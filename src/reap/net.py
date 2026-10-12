@@ -45,11 +45,14 @@ def _require_https(url: str) -> None:
 
 
 class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
-    """Refuse a redirect to a non-HTTPS URL before it is followed."""
+    """Refuse a redirect to a non-HTTPS URL before it is followed; drop Authorization when the host changes."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _require_https(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urlparse(newurl).hostname != urlparse(req.full_url).hostname:
+            new.remove_header("Authorization")
+        return new
 
 
 _opener = urllib.request.build_opener(_HttpsOnlyRedirects)

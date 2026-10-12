@@ -57,6 +57,19 @@ def test_redirect_handler_allows_https():
     assert new is not None and new.full_url == "https://example.org/b"
 
 
+def test_redirect_to_another_host_drops_authorization():
+    request = urllib.request.Request("https://api.github.com/a", headers={"Authorization": "Bearer tok", "X-Thing": "1"})
+    new = _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "https://objects.example.org/b")
+    assert not new.has_header("Authorization")
+    assert new.get_header("X-thing") == "1"
+
+
+def test_redirect_on_the_same_host_keeps_authorization():
+    request = urllib.request.Request("https://api.github.com/a", headers={"Authorization": "Bearer tok"})
+    new = _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "https://api.github.com/b")
+    assert new.get_header("Authorization") == "Bearer tok"
+
+
 def test_http_errors_raise_with_the_status():
     web = FakeWeb({"https://example.org/missing": Page(b"", status=404)})
     with pytest.raises(NetError, match="404"):
