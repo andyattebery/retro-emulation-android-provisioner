@@ -81,3 +81,22 @@ def test_verify_latest_tag_adds_a_latest_missing_from_the_list():
     latest = rel("v9", "2026-05-01T00:00:00Z", "a-v9.apk")
     found = resolve([rel("v1", "2026-01-01T00:00:00Z", "a-v1.apk")], latest=latest, verifyLatestTag=True)
     assert found.version == "v9"
+
+
+def test_empty_version_tag_is_refused():
+    with pytest.raises(ResolveError, match="no version tag"):
+        resolve([rel("", "2026-01-01T00:00:00Z", "a.apk", name="")])
+
+
+def test_missing_version_tag_is_refused():
+    release = rel("v1", "2026-01-01T00:00:00Z", "a.apk", name=None)
+    del release["tag_name"]
+    release["name"] = None
+    with pytest.raises(ResolveError, match="no version tag"):
+        resolve([release])
+
+
+def test_non_list_response_is_refused():
+    pages = {f"{API}?per_page=100": json.dumps({"message": "API rate limit exceeded"})}
+    with pytest.raises(ResolveError, match="no release list"):
+        resolve_github(entry(), Http(transport=FakeWeb(pages)))

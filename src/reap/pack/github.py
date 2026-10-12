@@ -92,7 +92,10 @@ def resolve_github(entry: PackEntry, http: Http) -> Found:
     base = f"https://api.github.com/repos/{owner}/{repo}/releases"
     settings = entry.settings
     latest = http.get_json(f"{base}/latest") if settings.get("verifyLatestTag") is True else None
-    releases = list(http.get_json(f"{base}?per_page=100"))
+    fetched = http.get_json(f"{base}?per_page=100")
+    if not isinstance(fetched, list):
+        raise ResolveError(f"{entry.name}: GitHub returned no release list for {owner}/{repo}")
+    releases = list(fetched)
     if latest is not None and not any(_tag(r) == _tag(latest) for r in releases):
         releases = [latest, *releases]
     releases.sort(key=_published)
@@ -102,4 +105,7 @@ def resolve_github(entry: PackEntry, http: Http) -> Found:
     if chosen is None:
         raise ResolveError(f"{entry.name}: no release with a matching APK in {owner}/{repo}")
     release, candidates = chosen
-    return Found(version=str(_tag(release) or ""), candidates=candidates)
+    version = str(_tag(release) or "")
+    if not version:
+        raise ResolveError(f"{entry.name}: release in {owner}/{repo} has no version tag")
+    return Found(version=version, candidates=candidates)
