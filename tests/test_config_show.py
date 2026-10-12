@@ -1,0 +1,52 @@
+import io
+
+from reap import cli
+from reap.config.resolve import Resolved
+from reap.config.show import render
+from tests.fakes import FakeAdb, FakeDevice
+
+
+def test_render_lines_name_the_source():
+    resolved = Resolved(
+        values={"pack": {"variant": "dual-screen"}, "chipsets": {"f": {"soc_models": ["A", "B"]}}},
+        sources={("pack", "variant"): 'built-in model profile "thor"', ("chipsets", "f", "soc_models"): "built-in defaults"},
+        family="f",
+        layers=(),
+    )
+    lines = render(resolved).splitlines()
+    assert lines[0].split() == ["chipsets.f.soc_models", "[A,", "B]", "built-in", "defaults"]
+    assert lines[1].split() == ["pack.variant", "dual-screen", "built-in", "model", "profile", '"thor"']
+
+
+def test_unused_core_is_marked():
+    resolved = Resolved(
+        values={"systems": {"nintendo_snes": {"emulator": "eden", "core": "snes9x"}}},
+        sources={("systems", "nintendo_snes", "emulator"): "config.yaml top level",
+                 ("systems", "nintendo_snes", "core"): "built-in defaults"},
+        family=None,
+        layers=(),
+    )
+    core_line = [line for line in render(resolved).splitlines() if ".core" in line][0]
+    assert core_line.split()[1:3] == ["snes9x", "(unused)"]
+
+
+def test_an_outlier_runs_over_on_its_own_row_only():
+    resolved = Resolved(
+        values={"a": {"long_value": "x" * 70, "short": "y", "k" * 70: "z"}},
+        sources={("a", "long_value"): "built-in defaults", ("a", "short"): "built-in defaults",
+                 ("a", "k" * 70): "built-in defaults"},
+        family=None,
+        layers=(),
+    )
+    short = [line for line in render(resolved).splitlines() if line.startswith("a.short")][0]
+    assert short.index("y") < 50
+    assert short.index("built-in defaults") < 80
+
+
+def test_config_show_command_resolves_the_selected_device(tmp_path):
+    (tmp_path / "config.yaml").write_text("systems:\n  nintendo_ds: {enabled: true}\n", encoding="utf-8")
+    out = io.StringIO()
+    code = cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out)
+    assert code == 0
+    line = [l for l in out.getvalue().splitlines() if l.startswith("systems.nintendo_ds.enabled")][0]
+    assert line.split() == ["systems.nintendo_ds.enabled", "true", "config.yaml", "top", "level"]

@@ -1,0 +1,48 @@
+"""Text for `reap config show`: every value and the tier that set it (docs/topics/configuration.md)."""
+
+from __future__ import annotations
+
+from typing import Any, Iterator
+
+from reap.config.resolve import Resolved
+
+# Columns align up to these widths. A longer key or value runs over on its own row, so one outlier
+# (Obtainium's source settings, mupen64plus_next's builds) doesn't push every row past the terminal.
+KEY_WIDTH_MAX = 48
+VALUE_WIDTH_MAX = 24
+
+
+def _leaves(values: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], Any]]:
+    for key in sorted(values):
+        value = values[key]
+        path = prefix + (key,)
+        if isinstance(value, dict) and value:
+            yield from _leaves(value, path)
+        else:
+            yield path, value
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return "[" + ", ".join(_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{k}: {_text(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+def _unused(path: tuple[str, ...], values: dict) -> bool:
+    if len(path) == 3 and path[0] == "systems" and path[2] == "core":
+        return values["systems"][path[1]].get("emulator") != "retroarch"
+    return False
+
+
+def render(resolved: Resolved) -> str:
+    rows = []
+    for path, value in _leaves(resolved.values):
+        text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
+        rows.append((".".join(path), text, resolved.sources.get(path, "")))
+    key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)
+    value_width = max((len(r[1]) for r in rows if len(r[1]) <= VALUE_WIDTH_MAX), default=0)
+    return "\n".join(f"{k:<{key_width}}  {v:<{value_width}}  {s}".rstrip() for k, v, s in rows)
