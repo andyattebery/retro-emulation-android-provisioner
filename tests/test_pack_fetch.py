@@ -49,3 +49,29 @@ def test_a_release_without_the_variant_is_an_error(tmp_path):
     web = FakeWeb({f"{PACK_API}/releases/tags/v1.0.0": json.dumps({"tag_name": "v1.0.0", "assets": []})})
     with pytest.raises(ResolveError, match="obtainium-emulation-pack-v1.0.0.json"):
         fetch_pack(Http(transport=web), tmp_path, "v1.0.0", "standard")
+
+
+def test_a_non_json_asset_is_an_error_and_is_not_cached(tmp_path):
+    web = FakeWeb({
+        f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"),
+        "https://dl.example/std-v7.19.0.json": "<html>rate limited</html>",
+    })
+    with pytest.raises(ResolveError, match="obtainium-emulation-pack-v7.19.0.json"):
+        fetch_pack(Http(transport=web), tmp_path, "v7.19.0", "standard")
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
+@pytest.mark.parametrize("bad", ["", ".", "..", "../x", "a/b", "a\\b"])
+def test_an_unsafe_configured_version_is_refused_before_any_request(tmp_path, bad):
+    web = FakeWeb({})
+    with pytest.raises(ResolveError, match="unsafe pack tag"):
+        fetch_pack(Http(transport=web), tmp_path, bad, "standard")
+    assert web.requests == []
+
+
+def test_an_unsafe_tag_name_from_the_api_is_refused_and_nothing_is_written(tmp_path):
+    web = FakeWeb({f"{PACK_API}/releases/tags/v1.0.0": json.dumps({"tag_name": "../evil", "assets": []})})
+    with pytest.raises(ResolveError, match="unsafe pack tag"):
+        fetch_pack(Http(transport=web), tmp_path, "v1.0.0", "standard")
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+    assert not (tmp_path.parent / "evil").exists()
