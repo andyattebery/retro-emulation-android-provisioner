@@ -1,0 +1,190 @@
+# Installing apps
+
+This doc covers what `reap plan` decides and what `reap apply` does with apps. It also covers extra
+APKs, updates, errors, safety, and the record reap keeps on the computer. Where APKs come from is in
+[pack.md](pack.md). Cores are in [retroarch.md](retroarch.md), and Obtainium in [obtainium.md](obtainium.md).
+
+## Device facts
+
+reap reads these once per device per run:
+
+- **getprop:**
+  - identity: `ro.serialno`, `ro.product.manufacturer`, `ro.product.model`, `ro.product.device`,
+    `ro.soc.model`
+  - hardware and OS: `ro.product.cpu.abilist`, `ro.build.version.sdk`, `ro.opengles.version`
+- **Installed packages and their versionCodes:** `pm list packages --show-versioncode`.
+- **For RetroArch, when cores are involved:** from `dumpsys package <pkg>`, the `firstInstallTime`
+  and `primaryCpuAbi` ([retroarch.md](retroarch.md#the-record)).
+- **Grant state:** `appops get <pkg> <op>` for the grants below.
+
+## Target set
+
+The apps a device should have are the union of:
+
+1. the emulator of every enabled system ([defaults.md](defaults.md#systems));
+2. every app with `install: true`;
+3. every `*.apk` in `extra_apks.dir` ([Extra APKs](#extra-apks));
+4. Obtainium, when `obtainium.install` is on.
+
+The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If an app in
+the target set has no entry in this pack release, that app fails with an error naming the missing
+`pack_id`.
+
+## Download and inspect
+
+1. **Resolve** each pack app to one APK URL ([pack.md](pack.md#resolving-an-entry-to-one-apk)).
+   Resolution happens once per run and is shared by every device with the same variant and ABI list.
+2. **Download** over HTTPS into the cache, keyed by URL.
+   - A cached file is revalidated with `ETag` or `Last-Modified` when the server sends them, and
+     downloaded again otherwise.
+   - The file's SHA-256 is recorded.
+3. **Read from the APK on the computer** (no Android SDK tools needed):
+   - package, versionCode, versionName, `minSdkVersion`;
+   - native ABIs, from the `lib/<abi>/` folders;
+   - the SHA-256 of every signing certificate in the v3 and v2 signature blocks. A v1-only APK has no
+     such block, so its signer is unknown. Android's own signature check at install time is then the
+     safeguard.
+
+Extra APKs are inspected the same way.
+
+## Package identity
+
+- **Match:** the APK's package must equal the app's `package` in the catalog, which defaults to
+  `pack_id` when that is a package name.
+- **Mismatch where the pack entry has `allowIdChange: true`:** the APK is accepted with a warning to
+  update the catalog.
+- **Any other mismatch:** the app is **blocked**, because the pack entry now points at a different app.
+- **Shared packages:** if an extra APK has the same package as a pack app, the extra APK wins and
+  `plan` says so. Two extra APKs with the same package is an error, since reap can't tell which you
+  meant.
+
+## Outcomes
+
+Every target gets exactly one outcome in `plan`:
+
+| outcome | when | `apply` does |
+|---|---|---|
+| install | not installed | `adb install -r` |
+| upgrade | installed, the candidate's versionCode is higher, not held, `updates.apps` on | `adb install -r` |
+| unchanged | same versionCode | nothing |
+| update available | the candidate is higher, but the app has `hold: true` or `updates.apps` is off | nothing; shows both versions |
+| newer installed | the installed versionCode is higher, e.g. Obtainium updated it | nothing; **never downgrades** |
+| blocked | signer mismatch, `minSdkVersion` above the device's SDK, no matching ABI, or an identity mismatch | nothing; says why and what you can do |
+
+## Signer check
+
+When an app is already installed and would be upgraded, reap compares signers first:
+
+1. `adb shell pm path <pkg>` gives the path of `base.apk`.
+2. `adb pull` copies it to the computer.
+3. reap compares its certificates with the candidate's. They match when any certificate is shared,
+   so a key rotated under APK Signature Scheme v3 (the old key stays in the v2 block) still matches. If
+   either side has no v2/v3 block, the signer is unknown and the check doesn't block. The result is
+   cached per package and versionCode.
+
+If the signers differ, the installed copy came from somewhere else, such as the Play Store or another
+fork. The app is **blocked**. Android would refuse the update anyway (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`),
+and getting past that means uninstalling, which deletes the app's data, saves included. reap tells you
+this and leaves the choice to you.
+
+## Order of an apply
+
+1. Pack apps, in catalog order, then extra APKs by file name.
+2. Obtainium.
+3. Grants.
+4. RetroArch cores ([retroarch.md](retroarch.md)), which need RetroArch installed and granted.
+5. The Obtainium import ([obtainium.md](obtainium.md#import)), last, so it covers everything installed.
+
+State is written after each step that changes something.
+
+A failure stops only the app it belongs to, and anything that needs that app: a grant for an app
+that failed to install isn't attempted. The run carries on and exits with code 1
+([cli.md](cli.md#exit-codes)).
+
+An error that belongs to no single app, such as adb losing the device, stops that device. During
+`apply`, reap reports what it had already done and which steps didn't run. During `plan`, it reports
+the error, and nothing is applied to that device. Either way it goes on to the next device.
+
+## Grants
+
+| app | grant | why |
+|---|---|---|
+| RetroArch | `appops set --uid <pkg> MANAGE_EXTERNAL_STORAGE allow` (all-files access) | RetroArch asks for it on first launch. The first launch before sideloading cores must not stop at that prompt ([retroarch.md](retroarch.md#procedure)). |
+| Obtainium | `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow` | It installs updates without the "install unknown apps" detour ([obtainium.md](obtainium.md#install)). |
+
+`plan` lists a grant only when `appops get` shows it isn't already allowed. Whether these grants take
+effect on each target device is open check 7 in [devices.md](devices.md#open-checks).
+
+## Extra APKs
+
+- `extra_apks.dir` defaults to `extra-apks/` in the workspace. reap reads the `*.apk` files at its top
+  level, not in subfolders.
+- Every extra APK goes to every device. To give one device a different set, point `extra_apks.dir` at
+  another folder in a `devices:` entry ([configuration.md](configuration.md)).
+- They have the same outcomes as pack apps: upgraded when the file's versionCode is higher, never
+  downgraded.
+- They aren't imported into Obtainium, because there is no source to update them from.
+- reap never writes to this folder. Paid APKs such as ES-DE stay there, and the folder is never
+  committed.
+
+## Updates
+
+- An app is upgraded only on a **higher versionCode**. The pack's HTML sources often have only
+  pseudo-versions, and versionCode is the one number every APK carries and every source agrees on.
+- `apps.<key>.hold: true` freezes one app. `updates.apps: false` turns app upgrades off everywhere;
+  `plan` still lists them as "update available".
+- Obtainium can update the same apps on the device. How the two paths fit together is in
+  [obtainium.md](obtainium.md#updates).
+
+## Errors
+
+| what happened | what reap does |
+|---|---|
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | reported as a signer mismatch. Normally the signer check catches it first and the plan shows the app as blocked |
+| `INSTALL_FAILED_OLDER_SDK` | reported (`minSdkVersion`). Normally caught first; the plan shows it as blocked |
+| `INSTALL_FAILED_NO_MATCHING_ABIS` | reported (ABI). Normally caught first; the plan shows it as blocked |
+| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` (Android 14+, target SDK too old) | reported. reap never passes `--bypass-low-target-sdk-block` |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | reported as a reap bug, because reap never downgrades |
+| `INSTALL_FAILED_INSUFFICIENT_STORAGE` | reported |
+| `INSTALL_PARSE_FAILED_*` | the cached file is deleted and the error reported. The next run downloads it again |
+| device offline, unauthorized, or none connected | the run stops before changing anything |
+| resolver or download error | that app fails and the others carry on |
+
+## Safety rules
+
+These are the details behind feature 10 in the [spec](../spec.md#10-safety):
+
+- **No uninstalls or data wipes:** reap never runs `pm uninstall` or `pm clear`.
+- **No downgrades:** it never installs a lower versionCode.
+- **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
+  ([retroarch.md](retroarch.md#procedure)).
+- **Signer mismatch:** it blocks the app and never works around it.
+- **Downloads:** HTTPS only, with an honest User-Agent ([pack.md](pack.md#http)).
+- **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first
+  unless given `--yes`.
+
+## State and cache
+
+```
+var/
+  cache/
+    packs/<tag>/<variant>.json     pack files
+    apks/<sha256>.apk              downloaded APKs
+    apks/index.json                URL → sha256, ETag, Last-Modified
+    cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores
+    signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
+  devices/<serial>/state.json      what reap did to this device
+```
+
+`state.json` holds:
+
+- the pack's tag and variant;
+- for each app (keyed by package): its app key or extra-APK file name, versionCode, versionName,
+  source URL, SHA-256 and install time;
+- for each core: its build id, CRC and install time;
+- RetroArch's `firstInstallTime`;
+- the Obtainium import: the entry ids it contained, its pack tag, and when it was sent.
+
+For apps, the device is the source of truth; `state.json` records what reap did. Files are written
+atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never
+committed.

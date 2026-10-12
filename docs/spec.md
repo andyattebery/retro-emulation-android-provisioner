@@ -1,0 +1,170 @@
+# reap: specification
+
+Read this first, every session. It lists what reap does: each feature, **how** it works, and **why**
+it works that way. Each feature links to the topic doc that holds the details. When a feature changes,
+change it here first and then in its topic doc. Every fact lives in exactly one topic doc, so this file
+only summarises. How the code is organised is in [architecture.md](architecture.md).
+
+**Status:** revision 1, installation. Updated 2026-10-12.
+
+## What reap is
+
+reap is a command-line tool that runs on a computer. Over ADB, it installs and configures emulation
+apps on Android retro handhelds such as Retroid, AYN, AYANEO and Anbernic devices. It is a public tool:
+documented, and configurable at every level. It targets the Retroid Pocket 5, Retroid Pocket Nova,
+AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has been checked on each.
+
+## Features
+
+### 1. Desired-state config
+
+- **How:** `config.yaml` says what each device should have. `reap plan` lists every change and why it
+  is needed. `reap apply` makes exactly those changes once you confirm. Run `plan` again afterwards
+  and it lists nothing.
+- **Why:** running reap again is always safe, and nothing happens to a device that you didn't see first.
+- **Details:** [install.md](topics/install.md), [cli.md](topics/cli.md)
+
+### 2. Config waterfall
+
+- **How:** settings come from seven tiers. From lowest to highest:
+  1. built-in defaults
+  2. built-in chipset profiles
+  3. built-in model profiles
+  4. the top level of your config
+  5. your device entries matched by chipset
+  6. your device entries matched by model
+  7. your device entries matched by serial.
+
+  Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
+  merge; other values replace. `reap config show` names the tier behind every value.
+- **Why:**
+  - one config covers many devices;
+  - shared hardware gets sensible defaults;
+  - you override at the level you mean;
+  - the provenance answers "why did it do that?".
+- **Details:** [configuration.md](topics/configuration.md)
+
+### 3. Chipset families
+
+- **How:** a table maps SoC part numbers (from `ro.soc.model`) to families. For example,
+  `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families and part numbers.
+- **Why:** the same silicon ships under several part numbers (retail, IoT, gaming bins) and needs the
+  same treatment. Per-model profiles alone don't scale to a public device list.
+- **Details:** [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md)
+
+### 4. Systems with default emulators
+
+- **How:** there are 49 system IDs, named `<maker>_<system>` (`nintendo_snes`, `sony_playstation_2`).
+  Each has a built-in default emulator, plus a core when that emulator is RetroArch. You enable the
+  systems you want, and you can change the emulator or core at any tier.
+- **Why:**
+  - people think in systems, not apps;
+  - the same IDs name the ROM folders in a later revision;
+  - the defaults make a nearly empty config useful.
+- **Details:** [defaults.md](topics/defaults.md)
+
+### 5. Install apps from the Obtainium Emulation Pack
+
+- **How:**
+  1. reap fetches the latest release of the
+     [Obtainium Emulation Pack](https://github.com/RJNY/Obtainium-Emulation-Pack), or a pinned tag. It
+     uses the variant each device needs: `standard`, or `dual-screen` for the Thor.
+  2. It resolves each app it needs to a single APK on the computer, using the pack's own rules.
+  3. It downloads the APK over HTTPS and reads the package, version and signer from the APK.
+  4. It installs the APK with `adb install`.
+- **Why:** the pack is a maintained catalogue of official sources and is tested daily, so reap keeps
+  no download URLs of its own. Installing from the computer needs no taps on the device.
+- **Details:** [pack.md](topics/pack.md), [install.md](topics/install.md)
+
+### 6. Extra APKs
+
+- **How:** every `*.apk` in `extra-apks/` is installed on every device. reap reads the app's identity
+  from the APK. If it has the same package as a pack app, reap installs the extra APK instead.
+- **Why:** some apps aren't in the pack; ES-DE, for example, is paid. You bring the file, and reap
+  never downloads or redistributes paid apps.
+- **Details:** [install.md](topics/install.md)
+
+### 7. RetroArch cores
+
+- **How:** for every enabled system that runs on RetroArch, reap downloads the core from the libretro
+  buildbot, which is where RetroArch's own updater gets it. reap checks the core against the
+  buildbot's CRC and hands it to RetroArch's exported `CoreSideloadActivity`. It confirms success in
+  logcat, and keeps a record of installed cores for each device on the computer.
+- **Why:** cores live in RetroArch's private storage, which nothing but RetroArch can write without
+  root. The sideload activity is RetroArch's own way to install a core over ADB.
+- **Details:** [retroarch.md](topics/retroarch.md)
+
+### 8. Obtainium hand-off
+
+- **How:** reap installs Obtainium and grants it permission to install apps. It then sends an
+  `obtainium://apps/…` link holding two things:
+  - the pack entries reap installed, with their real package names;
+  - the pack's track-only entries.
+
+  You tap Import on the device. A very large import is split across several links, each with its own
+  tap. reap can't see the tap, and says so.
+- **Why:** the device can then keep itself updated without a computer, as the pack intends. Importing
+  only what is installed stops Obtainium polling about 65 apps, and the whole pack doesn't fit in one
+  link.
+- **Details:** [obtainium.md](topics/obtainium.md)
+
+### 9. Updates from either side
+
+- **How:**
+  - `reap apply` upgrades an app when a higher versionCode resolves, and re-sideloads a core whose CRC
+    has changed.
+  - Obtainium updates the same apps on the device.
+  - `hold` freezes one app, and switches turn app or core updates off.
+  - Nothing is ever downgraded.
+- **Why:** you choose whether updates come from the computer or the device. versionCode is the only
+  version number that compares across every source.
+- **Details:** [install.md](topics/install.md), [obtainium.md](topics/obtainium.md)
+
+### 10. Safety
+
+- **How:**
+  - reap never uninstalls, downgrades or clears an app's data;
+  - it deletes no file on the device except its own staged copies;
+  - a signer mismatch blocks that app and says why;
+  - downloads use HTTPS only, with reap's own User-Agent.
+- **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
+  irreversible things on its own.
+- **Details:** [install.md](topics/install.md)
+
+### 11. Honest status
+
+- **How:**
+  - anything reap can't check is reported as unverified;
+  - device facts that haven't been confirmed are kept as open checks;
+  - facts about other projects' apps cite the source they came from.
+- **Why:** a run must never report "done" for something nobody checked.
+- **Details:** [devices.md](topics/devices.md)
+
+## Commands
+
+`reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap pack`, `reap doctor`. See
+[cli.md](topics/cli.md).
+
+## Planned (revision 2 onwards)
+
+These list what each feature does and why. How it works is decided when each one is specified.
+
+- **ROM folder:** one ROM location that every app points at, so a library copied to the device just
+  works.
+- **BIOS placement:** BIOS files you supply are copied to wherever each app looks, so the systems that
+  need them start.
+- **Saves and states:** the same save folders across apps, so they can be backed up and synced.
+- **Hotkeys:** one hotkey scheme across apps, so muscle memory carries over.
+- **RetroArch per-core settings:** shaders and core options for each core, so each system looks and
+  runs right.
+- **ES-DE setup:** ES-DE's ROM folder and the default emulator for each system, taken from the same
+  systems config.
+
+## Not doing
+
+- Root.
+- An app on the device.
+- Play Store installs.
+- Downloading ROMs, BIOS, keys or firmware.
+- Uninstalling.
+- Downgrading.

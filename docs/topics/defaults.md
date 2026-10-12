@@ -1,0 +1,189 @@
+# Built-in defaults
+
+This is the data reap ships with. It forms tiers 1–3 of the waterfall
+([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
+
+Until the code exists, this doc is the source of truth. After that, the data files in the package are,
+and this doc points to them rather than repeating them.
+
+Where the facts come from:
+- Every core below was present in the arm64-v8a buildbot index
+  (`https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/`) on 2026-10-12.
+- Every pack id comes from Obtainium Emulation Pack v7.19.0.
+
+## Systems
+
+All 49 systems ship with `enabled: false`. You enable the ones you want.
+
+| system | emulator | core |
+|---|---|---|
+| arcade_finalburnneo | retroarch | fbneo |
+| arcade_mame2003plus | retroarch | mame2003_plus |
+| atari_2600 | retroarch | stella |
+| atari_5200 | retroarch | a5200 |
+| atari_7800 | retroarch | prosystem |
+| atari_jaguar | retroarch | virtualjaguar |
+| atari_lynx | retroarch | handy |
+| cbs_colecovision | retroarch | bluemsx |
+| commodore_64 | retroarch | vice_x64sc |
+| microsoft_xbox | xemu | |
+| microsoft_xbox_360 | xendroid | |
+| nec_supergrafx | retroarch | mednafen_supergrafx |
+| nec_turbografx_16 | retroarch | mednafen_pce_fast |
+| nec_turbografx_cd | retroarch | mednafen_pce_fast |
+| nintendo_3ds | azahar | |
+| nintendo_64 | retroarch | mupen64plus_next |
+| nintendo_ds | melonds (Thor profile: watermelonds) | |
+| nintendo_famicom_disk_system | retroarch | mesen |
+| nintendo_game_boy_advance | retroarch | mgba |
+| nintendo_game_boy_color | retroarch | gambatte |
+| nintendo_game_boy | retroarch | gambatte |
+| nintendo_gamecube | dolphin | |
+| nintendo_nes | retroarch | mesen |
+| nintendo_pokemon_mini | retroarch | pokemini |
+| nintendo_snes | retroarch | snes9x |
+| nintendo_super_game_boy | retroarch | mesen-s |
+| nintendo_switch | eden | |
+| nintendo_virtual_boy | retroarch | mednafen_vb |
+| nintendo_wiiu | cemu | |
+| nintendo_wii | dolphin | |
+| pico_8 | pico8 | |
+| sega_32x | retroarch | picodrive |
+| sega_cd | retroarch | genesis_plus_gx |
+| sega_dreamcast | flycast | |
+| sega_game_gear | retroarch | genesis_plus_gx |
+| sega_genesis | retroarch | genesis_plus_gx |
+| sega_master_system | retroarch | genesis_plus_gx |
+| sega_naomi | flycast | |
+| sega_saturn | retroarch | yabasanshiro |
+| sega_sg_1000 | retroarch | genesis_plus_gx |
+| snk_neo_geo | retroarch | fbneo |
+| snk_neo_geo_cd | retroarch | neocd |
+| snk_neo_geo_pocket | retroarch | mednafen_ngp |
+| snk_neo_geo_pocket_color | retroarch | mednafen_ngp |
+| sony_playstation_2 | nethersx2 | |
+| sony_playstation_3 | aps3e | |
+| sony_playstation_portable | ppsspp | |
+| sony_playstation_vita | vita3k | |
+| sony_playstation | duckstation | |
+
+33 systems use RetroArch and 16 use a standalone app.
+
+- **Arcade:** split by the core that defines the ROM set, because a FinalBurn Neo set and a MAME
+  2003-Plus set aren't interchangeable.
+- **Standalone apps:** used where they are the usual choice on Android: the PlayStation family,
+  GameCube and Wii, 3DS, DS, Switch, Wii U, Dreamcast/NAOMI and Vita.
+- **Experimental systems with several apps in the pack** (Xbox, Xbox 360, PS3, PICO-8): the default
+  is the app ES-DE can already launch, which keeps the later ES-DE revision simple. ES-DE's Android
+  launch rules (GitLab `es-de/emulationstation-de`, `resources/systems/android/es_find_rules.xml`,
+  checked 2026-10-12) name these exact packages:
+  - `X1-BOX` → `com.izzy2lost.x1box`
+  - `XENDROID` → `xendroid.compose`
+  - `APS3E` → `aenu.aps3e`
+  - `PICO-8` → `io.wip.pico8`
+
+  The same file also launches `WATERMELONDS` (`me.magnum.melondualds`).
+- **Wii U:** `cemu` is a single key in both pack variants. The variant decides which fork gets
+  installed ([pack.md](pack.md#variants)).
+
+## Apps
+
+| app key | pack entry (`name`) | `pack_id` | `package` | systems |
+|---|---|---|---|---|
+| retroarch | RetroArch (AArch64) | `487343354` | `com.retroarch.aarch64` | the 33 RetroArch systems |
+| duckstation | DuckStation | `com.github.stenzek.duckstation` | = pack_id | sony_playstation |
+| nethersx2 | NetherSX2 | `xyz.aethersx2.android` | = pack_id | sony_playstation_2 |
+| aps3e | aPS3e | `aenu.aps3e` | = pack_id | sony_playstation_3 |
+| ppsspp | PPSSPP | `org.ppsspp.ppsspp` | = pack_id | sony_playstation_portable |
+| vita3k | Vita3K | `org.vita3k.emulator` | = pack_id | sony_playstation_vita |
+| dolphin | Dolphin Emulator | `org.dolphinemu.dolphinemu` | = pack_id | nintendo_gamecube, nintendo_wii |
+| cemu | Cemu | `info.cemu.cemu` | = pack_id | nintendo_wiiu |
+| azahar | Azahar | `org.azahar_emu.azahar` | = pack_id | nintendo_3ds |
+| melonds | MelonDS | `me.magnum.melonds` | = pack_id | nintendo_ds |
+| watermelonds | WatermelonDS | `me.magnum.melondualds` | = pack_id | nintendo_ds (Thor) |
+| eden | Eden | `dev.eden.eden_emulator` | = pack_id | nintendo_switch |
+| flycast | Flycast | `com.flycast.emulator` | = pack_id | sega_dreamcast, sega_naomi |
+| xemu | Xemu Android | `com.izzy2lost.x1box` | = pack_id | microsoft_xbox |
+| xendroid | Xendroid | `xendroid.compose` | = pack_id | microsoft_xbox_360 |
+| pico8 | Pico8 Android | `io.wip.pico8` | = pack_id | pico_8 |
+| obtainium | not in the pack | (none) | `dev.imranr.obtainium` | none (see below) |
+
+- **RetroArch's package:** RetroArch 1.22.2's manifest declares `package="com.retroarch"`, and the
+  `aarch64` build flavor adds `applicationIdSuffix '.aarch64'` (`pkg/android/phoenix/build.gradle`).
+  The pack's RetroArch entry downloads that flavor's `RetroArch_aarch64.apk`. The pack id
+  `487343354` is a placeholder, not a package; see [pack.md](pack.md#entry-ids).
+- **Obtainium** isn't a pack entry, so it carries an inline `source` in Obtainium's own format, and
+  the same resolver handles it ([pack.md](pack.md#resolving-an-entry-to-one-apk)):
+
+  ```yaml
+  url: https://github.com/ImranR98/Obtainium
+  overrideSource: GitHub
+  additionalSettings: {apkFilterRegEx: fdroid, invertAPKFilter: true, autoApkFilterByArch: true,
+                       sortMethodChoice: date, fallbackToOlderReleases: true}
+  ```
+
+  - Release v1.6.17 publishes per-ABI APKs, a universal `app-release.apk`, and `fdroid` builds of
+    each.
+  - The inverted filter drops the `fdroid` builds, and the CPU filter keeps the device's own ABI.
+  - Each APK has a published `.sha256` file, which reap checks ([obtainium.md](obtainium.md#install)).
+
+## Cores
+
+Each core's `builds` defaults to `[{id: <core key>}]`, and the buildbot file is
+`<id>_libretro_android.so.zip`. Only one core needs more than one build.
+
+| core | builds (in order of preference) | systems |
+|---|---|---|
+| a5200 | default | atari_5200 |
+| bluemsx | default | cbs_colecovision |
+| fbneo | default | arcade_finalburnneo, snk_neo_geo |
+| gambatte | default | nintendo_game_boy, nintendo_game_boy_color |
+| genesis_plus_gx | default | sega_cd, sega_game_gear, sega_genesis, sega_master_system, sega_sg_1000 |
+| handy | default | atari_lynx |
+| mame2003_plus | default | arcade_mame2003plus |
+| mednafen_ngp | default | snk_neo_geo_pocket, snk_neo_geo_pocket_color |
+| mednafen_pce_fast | default | nec_turbografx_16, nec_turbografx_cd |
+| mednafen_supergrafx | default | nec_supergrafx |
+| mednafen_vb | default | nintendo_virtual_boy |
+| mesen | default | nintendo_nes, nintendo_famicom_disk_system |
+| mesen-s | default | nintendo_super_game_boy |
+| mgba | default | nintendo_game_boy_advance |
+| mupen64plus_next | `mupen64plus_next_gles3` (min_gles 3), then `mupen64plus_next_gles2` | nintendo_64 |
+| neocd | default | snk_neo_geo_cd |
+| picodrive | default | sega_32x |
+| pokemini | default | nintendo_pokemon_mini |
+| prosystem | default | atari_7800 |
+| snes9x | default | nintendo_snes |
+| stella | default | atari_2600 |
+| vice_x64sc | default | commodore_64 |
+| virtualjaguar | default | atari_jaguar |
+| yabasanshiro | default | sega_saturn |
+
+The buildbot has no plain `mupen64plus_next` build for Android, only the two GLES builds
+([retroarch.md](retroarch.md#build-choice)).
+
+## Chipset families
+
+| family | description | soc_models | target devices |
+|---|---|---|---|
+| snapdragon_865 | Snapdragon 865, Adreno 650 | SM8250 | Retroid Pocket 5 |
+| snapdragon_8_gen_2 | Snapdragon 8 Gen 2 class, Adreno 740 | SM8550, QCS8550, SG8275 | Retroid Pocket Nova (QCS8550), AYANEO Pocket DMG (SG8275); AYN Thor not yet confirmed |
+
+The part numbers come from earlier work on these devices. Open check 1 in
+[devices.md](devices.md#open-checks) re-reads them from each device and records the Thor's.
+
+## Device profiles
+
+| profile | tier | match | settings |
+|---|---|---|---|
+| thor | model | the Thor's `ro.product.model` (recorded by check 1) | `pack.variant: dual-screen`; `systems.nintendo_ds.emulator: watermelonds` |
+| rp5 | model | recorded by check 1 | none; marks it as a target device |
+| rp-nova | model | recorded by check 1 | none; marks it as a target device |
+| pocket-dmg | model | recorded by check 1 | none; marks it as a target device |
+
+There are no built-in chipset profiles in revision 1. No difference between chipsets affects
+installation yet. Later revisions (resolution caps, shader weight) add them.
+
+- **WatermelonDS on the Thor:** WatermelonDS is reported, from use on these devices, to support two
+  screens. Neither its pack entry ("Nintendo DS emulator") nor its repository description says so.
+  Whether it uses both screens without changing any setting is open check 8.

@@ -1,0 +1,207 @@
+# Configuration
+
+reap merges two sources into a single resolved config for each device:
+
+- **Built-in data,** which ships with reap. See [defaults.md](defaults.md).
+- **Your `config.yaml`,** in the workspace. See [cli.md](cli.md#workspace).
+
+This doc covers how they are merged, how a device is matched, how a merged config is checked, and
+every key.
+
+## The waterfall
+
+Seven tiers, applied in order. Each one overrides the tiers above it:
+
+| tier | source | applies to |
+|---|---|---|
+| 1 | built-in defaults | every device |
+| 2 | built-in chipset profile | devices in that chipset family |
+| 3 | built-in model profile | devices of that model |
+| 4 | `config.yaml`, top level | every device |
+| 5 | `config.yaml` `devices:` entries matched by chipset | devices in that family |
+| 6 | `config.yaml` `devices:` entries matched by model | devices of that model |
+| 7 | `config.yaml` `devices:` entries matched by serial | that one device |
+
+Two rules produce this order:
+
+- **Your settings beat built-in ones.** Any user tier (4–7) overrides any built-in tier (1–3).
+- **Specific beats general.** Within the built-in tiers and within the user tiers, chipset < model < serial.
+
+When several of your entries match at the same tier, they apply in file order, so the later one wins.
+A device can match at most one built-in model profile. If two match, the built-in data is wrong and
+reap stops with an error.
+
+## Matching a device
+
+reap reads these properties with `adb shell getprop`:
+
+| match key | property | compared |
+|---|---|---|
+| `chipset` | the chipset family that `ro.soc.model` belongs to (see below) | family name, exact |
+| `model` | `ro.product.model` | exact |
+| `manufacturer` | `ro.product.manufacturer` | exact; only narrows a `model` match |
+| `device` | `ro.product.device` | exact; only narrows a `model` match |
+| `serial` | `ro.serialno` | exact |
+
+A `match:` block matches a device when every key in it equals the device's value. Its tier is set by
+the most specific key it uses: `serial` beats `model` (with `manufacturer` or `device` alongside it),
+which beats `chipset`. An entry with both `chipset` and `model` is therefore a model-tier entry that
+also requires that chipset.
+
+The serial is `ro.serialno`, not the ADB connection id. Under wireless debugging the connection id is
+`ip:port` and changes from one session to the next.
+
+## Chipset families
+
+A chipset family is a name such as `snapdragon_8_gen_2`. It stands for every part number built from
+the same silicon:
+
+- retail (SM8550)
+- IoT (QCS8550)
+- gaming bins (SG8275, sold as G3x Gen 2).
+
+The `chipsets:` table lists each family's part numbers:
+
+- A device belongs to the family whose `soc_models` contains its `ro.soc.model`, compared without
+  regard to case.
+- A part number may appear in only one family. Listing it twice is an error.
+- An SoC that isn't listed belongs to no family, and no chipset tier applies. `reap devices` shows it
+  as "no family", and `reap config show` prints a warning.
+- `ro.soc.model` exists on Android 12 and later. Whether all four target devices report it is open
+  check 1 in [devices.md](devices.md#open-checks).
+
+**`chipsets:` is read only from tier 1 (built-in) and tier 4 (your top level)**, and it is read before
+any device is matched. You can add a family or more part numbers at your top level. A `devices:` entry
+or profile can't change the table. *Why:* if it could, an entry could change which chipset entries
+match the device, which is circular.
+
+## Merging
+
+- **Maps** merge key by key.
+- **Scalars and lists** are replaced whole by the higher tier.
+
+So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
+chose. To undo a lower tier's value, set your own value. There is no "unset".
+
+**A consequence worth knowing:** `pack.variant: standard` at your top level also applies to the Thor,
+because tier 4 beats the Thor's built-in model profile (tier 3). To set it everywhere except the Thor,
+put it in a `devices:` entry instead.
+
+**`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a per-device tweak
+would have to repeat the entire list.
+
+## Validation
+
+reap validates each layer and each device's merged result before doing anything:
+
+- **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
+  ("did you mean `emulator`?").
+- **References:**
+  - `systems.<id>.emulator` must be an `apps` key.
+  - `systems.<id>.core` must be a `cores` key, and is required when the emulator is `retroarch`. With
+    any other emulator it is **ignored**, and `config show` marks it `(unused)`. *Why:* merging keeps
+    the built-in `core` when you change only `emulator`, and there is no "unset", so treating it as an
+    error would make every switch away from RetroArch fail.
+- **System IDs:** a system ID must be one of the 49 in [defaults.md](defaults.md#systems).
+- **Allowed values:** `pack.variant` is `standard` or `dual-screen`. `pack.version` is `latest` or a
+  release tag.
+- **`devices:` entries:**
+  - each needs a unique `name` and a `match:` with at least one key;
+  - none may contain `chipsets` or `devices`.
+- **`apps.<key>.source`:** only the built-in data may use it (see the key reference). In
+  `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
+
+## `reap config show`
+
+This prints a device's merged config. Each value is labelled with the tier and entry that set it. The
+shape is shown below; the exact format is up to the implementation.
+
+```
+pack.variant                       dual-screen    built-in model profile "thor"
+systems.nintendo_ds.enabled        true           config.yaml top level
+systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
+```
+
+## Key reference
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `pack.version` | `latest` or a tag | `latest` | Which pack release to use ([pack.md](pack.md)). |
+| `pack.variant` | `standard` \| `dual-screen` | `standard` (`dual-screen` from the Thor profile) | Which file in that release to use. |
+| `chipsets.<family>.description` | string | built-in | Shown in `reap devices`. |
+| `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family. |
+| `systems.<id>.enabled` | bool | `false` | Install what this system needs. |
+| `systems.<id>.emulator` | app key | [defaults.md](defaults.md#systems) | The app that runs this system. |
+| `systems.<id>.core` | core key | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
+| `apps.<key>.pack_id` | string | built-in | The pack entry's `id`. |
+| `apps.<key>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
+| `apps.<key>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
+| `apps.<key>.install` | bool | `false` | Install even when no enabled system uses this app. |
+| `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
+| `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
+| `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
+| `obtainium.install` | bool | `true` | Install Obtainium ([obtainium.md](obtainium.md)). |
+| `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
+| `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
+| `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |
+| `devices[].name` | string | — | A name for this entry. It is used in `config show` and with `reap -d`. |
+| `devices[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
+| `devices[].<any key above except chipsets, devices>` | — | — | Overrides for matching devices. |
+
+A string counts as a package name when it has the Java package form: two or more dot-separated
+segments, each starting with a letter. RetroArch's pack id `487343354` isn't one, so its catalog entry
+sets `package` explicitly.
+
+## Worked example: the Thor
+
+**Built-in data** (tiers 1–3):
+
+```yaml
+# tier 1, built-in defaults (excerpt)
+pack: {version: latest, variant: standard}
+systems:
+  nintendo_ds:     {enabled: false, emulator: melonds}
+  nintendo_switch: {enabled: false, emulator: eden}
+  nintendo_3ds:    {enabled: false, emulator: azahar}
+# tier 2: no built-in chipset profiles in revision 1
+# tier 3, built-in model profile "thor"
+pack: {variant: dual-screen}
+systems:
+  nintendo_ds: {emulator: watermelonds}
+```
+
+**Your `config.yaml`** (tiers 4–7):
+
+```yaml
+systems:
+  nintendo_ds: {enabled: true}               # tier 4: every device
+devices:
+  - name: sd8g2
+    match: {chipset: snapdragon_8_gen_2}
+    systems:
+      nintendo_switch: {enabled: true}       # tier 5: only on capable silicon
+  - name: thor
+    match: {model: "<the Thor's ro.product.model, see devices.md check 1>"}
+    systems:
+      nintendo_3ds: {enabled: true}          # tier 6: two screens suit the 3DS
+  - name: my-thor
+    match: {serial: "<this unit's ro.serialno>"}
+    apps:
+      eden: {hold: true}                     # tier 7: freeze Eden on this unit
+```
+
+**What `reap config show -d my-thor` reports:**
+
+```
+pack.variant                       dual-screen    built-in model profile "thor"
+systems.nintendo_ds.enabled        true           config.yaml top level
+systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
+systems.nintendo_switch.enabled    true           config.yaml devices "sd8g2" (chipset)
+systems.nintendo_switch.emulator   eden           built-in defaults
+systems.nintendo_3ds.enabled       true           config.yaml devices "thor" (model)
+systems.nintendo_3ds.emulator      azahar         built-in defaults
+apps.eden.hold                     true           config.yaml devices "my-thor" (serial)
+```
+
+The two `match:` values are placeholders, not guesses. The Thor's model string is recorded by
+[devices.md](devices.md#open-checks) check 1, and a serial is unique to each unit.

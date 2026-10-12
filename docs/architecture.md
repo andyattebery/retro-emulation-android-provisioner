@@ -1,0 +1,170 @@
+# Architecture
+
+This doc covers how reap's code is organised. Read it before changing code. [spec.md](spec.md) says
+what reap does and why, and the topic docs in [topics/](topics/) hold each mechanism. This doc holds
+what neither does: where code goes, what may depend on what, and where new work plugs in.
+
+**Enforced vs. descriptive:** `tests/test_architecture.py` checks the [layer table](#layers). Every
+package and top-level module under `src/reap/` must appear in it, and every import of `reap` code must
+point to a lower layer. The rest of this doc is description, kept current by hand.
+
+## Shape
+
+reap is one Python package with one entry point (`reap`), one device layer and one HTTP client. The
+work for one device is a pipeline of **steps**. Each step plans its part, prints it, and carries it
+out.
+
+```
+config.yaml + built-in data ──resolve──┐
+adb getprop ──────read_facts──────────┼──►  DeviceRun   (one device, one run)
+pack release ──────fetch──────────────┘          │
+                                                 ▼
+          apps ──► grants ──► cores ──► obtainium import      (revision 2: settings, after cores)
+          each step:  plan(run, earlier)        -> StepPlan   printed by `reap plan`
+                      apply(run, plan, earlier) -> Outcomes   printed by `reap apply`
+```
+
+## Layers
+
+<!-- layers:begin -->
+| layer | units | holds |
+|---|---|---|
+| 0 | `reap`, `reap.errors`, `reap.workspace`, `reap.state` | version and constants; error types; workspace paths; the per-device state file |
+| 1 | `reap.context`, `reap.net`, `reap.device` | what every command gets; the only HTTP client; the only adb code, and device facts |
+| 2 | `reap.config`, `reap.pack`, `reap.apk` | the config waterfall; the pack and its resolver; reading APK files |
+| 3 | `reap.run` | the step contract |
+| 4 | `reap.install` | the apps and grants steps |
+| 5 | `reap.cores`, `reap.obtainium` | the cores and Obtainium-import steps |
+| 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
+| 7 | `reap.commands` | one module per command |
+| 8 | `reap.cli` | argument parsing and dispatch |
+| 9 | `reap.__main__` | `python -m reap`, which calls `reap.cli` |
+<!-- layers:end -->
+
+- **The rule:** code may import from a lower layer only. Two units in the same layer may not import each
+  other. Modules inside one package may import each other freely.
+- **A unit** is a package (`reap.config`) or a top-level module (`reap.errors`). `from reap import X`
+  counts as an import of `reap.X` when `X` is a module, and of `reap` (layer 0) otherwise.
+- **`reap.data`** holds YAML, not Python, so it has no layer.
+- **Why cores and Obtainium sit above install:** their steps read the apps step's plan.
+
+## Modules
+
+| module | responsibility | details |
+|---|---|---|
+| `__init__.py` | `__version__`, `PROJECT_URL` | [pack.md](topics/pack.md#http) |
+| `errors.py` | `ReapError` and its subclasses. A `ReapError` reaching the CLI prints `reap: error: …` and exits 1 | [cli.md](topics/cli.md#exit-codes) |
+| `workspace.py` | paths under the workspace | [cli.md](topics/cli.md#workspace) |
+| `state.py` | `DeviceState`: reads `state.json` and writes it atomically; `now()` | [install.md](topics/install.md#state-and-cache) |
+| `context.py` | `Context`: workspace, adb, http, output streams, the yes/no prompt | |
+| `net.py` | `Http`: HTTPS only, reap's User-Agent, `GITHUB_TOKEN`, conditional downloads | [pack.md](topics/pack.md#http) |
+| `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult` | |
+| `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` | [devices.md](topics/devices.md#how-a-device-is-identified) |
+| `config/builtin.py`, `config/user.py` | loading the built-in data and `config.yaml` | [configuration.md](topics/configuration.md) |
+| `config/validate.py` | checks on each layer and on the resolved config | [configuration.md](topics/configuration.md#validation) |
+| `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from | [configuration.md](topics/configuration.md#the-waterfall) |
+| `config/show.py` | the text of `reap config show` | [configuration.md](topics/configuration.md#reap-config-show) |
+| `data/defaults.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
+| `pack/model.py`, `pack/settings.py` | pack entries and the refusal rules | [pack.md](topics/pack.md#settings-reap-refuses) |
+| `pack/fetch.py` | release assets and their cache | [pack.md](topics/pack.md#releases) |
+| `pack/github.py`, `pack/html.py`, `pack/links.py`, `pack/compare.py` | Obtainium's GitHub and HTML sources, ported | [pack.md](topics/pack.md#resolving-an-entry-to-one-apk) |
+| `pack/choose.py`, `pack/resolve.py` | choosing one APK; the resolver, memoised per run | [pack.md](topics/pack.md#choosing-one-apk) |
+| `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
+| `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
+| `install/targets.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the target set, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
+| `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
+| `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
+| `cores/step.py` | `CoresStep` | [Steps](#steps) |
+| `obtainium/importset.py`, `links.py`, `send.py`, `verify.py` | the import set, deep links, sending, the checksum check | [obtainium.md](topics/obtainium.md) |
+| `obtainium/step.py` | `ObtainiumImportStep` | [Steps](#steps) |
+| `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
+| `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
+| `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
+
+## Steps
+
+The contract lives in `reap/run.py`:
+
+- **`DeviceRun`:** one device in one run. It holds the context, the device, its facts, the resolved
+  config, the pack, the installed packages and the device's state. The installed packages are read
+  once for planning. During apply, the pipeline re-reads them before each step after the first, so
+  each step sees what the earlier steps actually did.
+- **`Step.plan(run, earlier) -> StepPlan`:** decides and changes nothing. Earlier steps haven't run
+  yet, so a plan is a prediction: the device as it is, plus what earlier steps plan to change.
+  `earlier` maps the names of the steps before it to their plans, and is read-only.
+- **`StepPlan`:** the step's own data, the lines `reap plan` prints, and `changes`, `failed`,
+  `problems` and `notes`.
+- **`Step.apply(run, plan, earlier) -> list[Outcome]`:** carries out its own plan and nothing else,
+  but first checks that what the plan predicted still holds, because an earlier step may have failed.
+  Work whose precondition is gone becomes a failed `Outcome`, not an action. For example, a grant for
+  an app whose install failed isn't attempted. It records what it did in `run.state`.
+- **`Outcome(ok, message, pending)`:** one line of `reap apply` output. `pending` means it waits on
+  you, for example the Obtainium import tap, and makes the run exit 2
+  ([cli.md](topics/cli.md#exit-codes)).
+
+The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives and why:
+
+| step | class | reads from earlier steps |
+|---|---|---|
+| `apps` | `install.step.AppsStep` | nothing |
+| `grants` | `install.step.GrantsStep` | `apps` |
+| `cores` | `cores.step.CoresStep` | `apps` (RetroArch's plan) |
+| `obtainium import` | `obtainium.step.ObtainiumImportStep` | `apps` |
+
+The apps step's plan data is an `AppsPlan` (`reap.install.step`). Later steps ask it about apps:
+`get(key)` for one app, and `installed_after(installed)` for what the device will have once the apps
+step has run. They don't work these out from `AppPlan` fields themselves.
+
+Rules:
+
+- **Order:** the order lives in `pipeline.default_steps` and nowhere else.
+- **Reading other steps:** a step reads only earlier steps' plans, by name (`earlier["apps"].data`),
+  and never a later step.
+- **Flags:** a flag belongs to the step that uses it, for example `CoresStep(reinstall=…)` or
+  `ObtainiumImportStep(reimport=…)`. That way `plan_device` never grows a parameter.
+- **Run-wide caches:** they belong to the step object, such as the apps step's `Resolver` and the cores
+  step's index cache. `default_steps` builds the steps once per run, and every device shares them.
+- **Hooks between features** go through constructor arguments assembled in `pipeline.py`, never
+  through imports. For example, Obtainium's checksum check reaches the apps step as a verifier,
+  `AppsStep(verifiers={"obtainium": check_download})`, because `install` sits below `obtainium`.
+- **Errors:** a step reports what it can pin on one item (an app, a core, a grant) in its own plan
+  or outcomes, and carries on with the rest. Anything else it raises as a `ReapError`, and the
+  pipeline stops that device:
+  - in planning, the device's plan shows the error and nothing is applied to it;
+  - in apply, the outcomes so far are kept, and the step's failure names the steps that didn't run.
+
+  Either way the run goes on to the next device ([install.md](topics/install.md#order-of-an-apply)). The
+  pipeline keeps outcomes only from steps that finished, which is why the apps and cores steps catch
+  errors per app and per core.
+
+## Testing seams
+
+| seam | in code | in tests |
+|---|---|---|
+| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`; `InstallingDevice`, whose installs show up in its package list; `FakeAdb`), `tests/fakeretroarch.py` |
+| network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
+| time | `reap.state.now`, `reap.cores.sideload.sleep` | replaced with `monkeypatch` |
+| APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |
+| the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
+
+## Where revision 2 plugs in
+
+The settings features ([spec.md](spec.md#planned-revision-2-onwards)) need per-app configuration. Only
+the seam is reserved here; the design belongs to that revision.
+
+- A `reap.settings` package at layer 5, because it reads the apps step's plan to know what's installed.
+  It has one adapter per app. Each adapter knows that app's config files and their format, and writes
+  only the keys reap manages.
+- A `SettingsStep` in `default_steps`, after the cores step. A sideload starts RetroArch, and a normal
+  exit rewrites its config ([retroarch.md](topics/retroarch.md#note-for-the-settings-revisions)).
+- Every adapter force-stops its app before writing, for the same reason.
+- Like every step, the settings step plans from the device as it is and re-checks at apply time. An
+  app installed in the same run may have no config files until it first runs.
+
+## Changing the architecture
+
+- **A new package or top-level module:** add it to the layer table in the same change, or the test
+  fails.
+- **A new step:** implement `Step`, add it to `default_steps` at its place in the order, and update
+  [install.md](topics/install.md#order-of-an-apply).
+- **An import that would point upward:** that's a design change. Change this doc first.

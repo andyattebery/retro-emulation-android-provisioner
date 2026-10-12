@@ -1,0 +1,58 @@
+# Command line
+
+## Requirements
+
+- Python 3.11 or later on Windows, macOS or Linux.
+- `adb` from Android platform-tools, on your `PATH`.
+- Each device needs USB debugging or wireless debugging turned on, and must have authorized this
+  computer.
+- `GITHUB_TOKEN` is optional; it raises the GitHub API limit ([pack.md](pack.md#http)).
+
+## Commands
+
+| command | does |
+|---|---|
+| `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profile and `devices:` entries that match, Android SDK and ABIs. |
+| `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry behind every value ([configuration.md](configuration.md#reap-config-show)). |
+| `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, and the Obtainium import ([install.md](install.md#outcomes)). |
+| `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
+| `reap pack [-d DEVICE] [--resolve]` | Shows the pack release and variant for the device. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
+| `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, and the workspace (`config.yaml` parses, `extra-apks/` exists). |
+
+`apply` options:
+
+- `--yes`: don't ask before applying.
+- `--reimport`: send the Obtainium import even when it hasn't changed
+  ([obtainium.md](obtainium.md#when-it-is-sent)).
+- `--reinstall-cores`: sideload every needed core again, for example after clearing RetroArch's data
+  ([retroarch.md](retroarch.md#the-record)).
+
+## Choosing a device
+
+- **`-d`** takes a serial (`ro.serialno`) or the `name` of a `devices:` entry. If a name matches more
+  than one connected device (say, a chipset entry), reap asks for a serial instead.
+- **Without `-d`:** when exactly one device is connected, that one is used. Otherwise reap lists the
+  connected devices and asks for `-d` or `--all`.
+- **`--all`** (`plan` and `apply`) works through every connected device in turn. Downloads and
+  resolution are shared between them.
+
+## Exit codes
+
+| code | meaning |
+|---|---|
+| 0 | nothing to do, or everything done |
+| 1 | at least one failure, including any app that is **blocked** |
+| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that needs a tap on the device |
+
+## Workspace
+
+The workspace is the folder reap works in. It is the current directory unless you pass
+`--workspace PATH`, which every command accepts. It holds:
+
+| path | what | committed? |
+|---|---|---|
+| `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it no system is enabled, and only Obtainium and any extra APKs get installed | your choice |
+| `extra-apks/` | APKs you supply ([install.md](install.md#extra-apks)) | never |
+| `var/` | cache and per-device state ([install.md](install.md#state-and-cache)) | never |
+
+If you keep your workspace in git, add `extra-apks/` and `var/` to `.gitignore`.
