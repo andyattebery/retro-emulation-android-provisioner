@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reap"
+version = "0.1.0"
+description = "Install and configure emulation apps on Android retro handhelds over ADB"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0"]
+
+[project.scripts]
+reap = "reap.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

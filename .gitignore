@@ -9,3 +9,6 @@ plans/
 # per-machine output
 var/
 .pytest_cache/
+
+# APKs the user supplies (may be paid software; never committed)
+extra-apks/

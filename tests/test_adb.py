@@ -1,0 +1,98 @@
+import subprocess
+
+import pytest
+
+from reap.device.adb import Adb, AdbEntry, parse_devices
+from reap.errors import DeviceError
+
+
+def completed(returncode=0, stdout="", stderr=""):
+    return subprocess.CompletedProcess([], returncode, stdout, stderr)
+
+
+class Recorder:
+    """A runner that records each argument list and replays canned results."""
+
+    def __init__(self, *results):
+        self.calls = []
+        self._results = list(results)
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        return self._results.pop(0) if self._results else completed()
+
+
+def test_parse_devices_reads_states_and_skips_noise():
+    output = (
+        "* daemon not running; starting now at tcp:5037\n"
+        "* daemon started successfully\n"
+        "List of devices attached\n"
+        "ABC123         device usb:1-1 product:x model:RP5 device:y transport_id:3\n"
+        "192.168.1.5:41235 unauthorized transport_id:4\n"
+        "\n"
+    )
+    assert parse_devices(output) == [
+        AdbEntry("ABC123", "device", "usb:1-1 product:x model:RP5 device:y transport_id:3"),
+        AdbEntry("192.168.1.5:41235", "unauthorized", "transport_id:4"),
+    ]
+
+
+def test_missing_adb_is_reported_not_crashed():
+    def runner(args):
+        raise FileNotFoundError("adb")
+
+    adb = Adb(runner=runner)
+    assert adb.version() is None
+    with pytest.raises(DeviceError, match="platform-tools"):
+        adb.devices()
+
+
+def test_version_is_the_first_line():
+    adb = Adb(runner=Recorder(completed(stdout="Android Debug Bridge version 1.0.41\nVersion 36\n")))
+    assert adb.version() == "Android Debug Bridge version 1.0.41"
+
+
+def test_shell_targets_the_connection_id():
+    rec = Recorder(completed(stdout="hello\n"))
+    dev = Adb(runner=rec).device("ABC123")
+    assert dev.shell("echo hello") == "hello\n"
+    assert rec.calls == [["adb", "-s", "ABC123", "shell", "echo hello"]]
+
+
+def test_shell_failure_names_the_command():
+    dev = Adb(runner=Recorder(completed(returncode=1, stderr="boom"))).device("ABC123")
+    with pytest.raises(DeviceError, match="echo hi"):
+        dev.shell("echo hi")
+
+
+def test_install_reports_the_failure_code(tmp_path):
+    apk = tmp_path / "a.apk"
+    apk.write_bytes(b"x")
+    rec = Recorder(
+        completed(
+            returncode=1,
+            stdout="Performing Streamed Install\n",
+            stderr="adb: failed to install a.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: "
+            "Existing package com.x signatures do not match newer version; ignoring!]\n",
+        )
+    )
+    result = Adb(runner=rec).device("ABC123").install(apk)
+    assert rec.calls == [["adb", "-s", "ABC123", "install", "-r", str(apk)]]
+    assert result.ok is False
+    assert result.failure_code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+
+
+def test_install_success_has_no_failure_code(tmp_path):
+    apk = tmp_path / "a.apk"
+    apk.write_bytes(b"x")
+    result = Adb(runner=Recorder(completed(stdout="Performing Streamed Install\nSuccess\n"))).device("X").install(apk)
+    assert result.ok is True
+    assert result.failure_code is None
+
+
+def test_push_and_pull_failures_raise(tmp_path):
+    dev = Adb(runner=Recorder(completed(returncode=1, stderr="no space"), completed(returncode=1, stderr="no file"))).device("X")
+    with pytest.raises(DeviceError, match="no space"):
+        dev.push(tmp_path / "a", "/data/local/tmp/reap/a")
+    with pytest.raises(DeviceError, match="no file"):
+        dev.pull("/data/app/x/base.apk", tmp_path / "base.apk")

@@ -1,0 +1,136 @@
+# Built-in defaults: tier 1 of the waterfall (docs/topics/configuration.md#the-waterfall).
+# docs/topics/defaults.md describes this data. This file is the source of truth.
+
+pack:
+  version: latest
+  variant: standard
+
+extra_apks:
+  dir: extra-apks
+
+obtainium:
+  install: true
+  import: true
+
+updates:
+  apps: true
+  cores: true
+
+chipsets:
+  snapdragon_865:
+    description: Snapdragon 865, Adreno 650
+    soc_models: [SM8250]
+  snapdragon_8_gen_2:
+    description: Snapdragon 8 Gen 2 class, Adreno 740
+    soc_models: [SM8550, QCS8550, SG8275]
+
+systems:
+  arcade_finalburnneo: {enabled: false, emulator: retroarch, core: fbneo}
+  arcade_mame2003plus: {enabled: false, emulator: retroarch, core: mame2003_plus}
+  atari_2600: {enabled: false, emulator: retroarch, core: stella}
+  atari_5200: {enabled: false, emulator: retroarch, core: a5200}
+  atari_7800: {enabled: false, emulator: retroarch, core: prosystem}
+  atari_jaguar: {enabled: false, emulator: retroarch, core: virtualjaguar}
+  atari_lynx: {enabled: false, emulator: retroarch, core: handy}
+  cbs_colecovision: {enabled: false, emulator: retroarch, core: bluemsx}
+  commodore_64: {enabled: false, emulator: retroarch, core: vice_x64sc}
+  microsoft_xbox: {enabled: false, emulator: xemu}
+  microsoft_xbox_360: {enabled: false, emulator: xendroid}
+  nec_supergrafx: {enabled: false, emulator: retroarch, core: mednafen_supergrafx}
+  nec_turbografx_16: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
+  nec_turbografx_cd: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
+  nintendo_3ds: {enabled: false, emulator: azahar}
+  nintendo_64: {enabled: false, emulator: retroarch, core: mupen64plus_next}
+  nintendo_ds: {enabled: false, emulator: melonds}
+  nintendo_famicom_disk_system: {enabled: false, emulator: retroarch, core: mesen}
+  nintendo_game_boy_advance: {enabled: false, emulator: retroarch, core: mgba}
+  nintendo_game_boy_color: {enabled: false, emulator: retroarch, core: gambatte}
+  nintendo_game_boy: {enabled: false, emulator: retroarch, core: gambatte}
+  nintendo_gamecube: {enabled: false, emulator: dolphin}
+  nintendo_nes: {enabled: false, emulator: retroarch, core: mesen}
+  nintendo_pokemon_mini: {enabled: false, emulator: retroarch, core: pokemini}
+  nintendo_snes: {enabled: false, emulator: retroarch, core: snes9x}
+  nintendo_super_game_boy: {enabled: false, emulator: retroarch, core: mesen-s}
+  nintendo_switch: {enabled: false, emulator: eden}
+  nintendo_virtual_boy: {enabled: false, emulator: retroarch, core: mednafen_vb}
+  nintendo_wiiu: {enabled: false, emulator: cemu}
+  nintendo_wii: {enabled: false, emulator: dolphin}
+  pico_8: {enabled: false, emulator: pico8}
+  sega_32x: {enabled: false, emulator: retroarch, core: picodrive}
+  sega_cd: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_dreamcast: {enabled: false, emulator: flycast}
+  sega_game_gear: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_genesis: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_master_system: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_naomi: {enabled: false, emulator: flycast}
+  sega_saturn: {enabled: false, emulator: retroarch, core: yabasanshiro}
+  sega_sg_1000: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  snk_neo_geo: {enabled: false, emulator: retroarch, core: fbneo}
+  snk_neo_geo_cd: {enabled: false, emulator: retroarch, core: neocd}
+  snk_neo_geo_pocket: {enabled: false, emulator: retroarch, core: mednafen_ngp}
+  snk_neo_geo_pocket_color: {enabled: false, emulator: retroarch, core: mednafen_ngp}
+  sony_playstation_2: {enabled: false, emulator: nethersx2}
+  sony_playstation_3: {enabled: false, emulator: aps3e}
+  sony_playstation_portable: {enabled: false, emulator: ppsspp}
+  sony_playstation_vita: {enabled: false, emulator: vita3k}
+  sony_playstation: {enabled: false, emulator: duckstation}
+
+apps:
+  retroarch: {pack_id: "487343354", package: com.retroarch.aarch64, install: false, hold: false}
+  duckstation: {pack_id: com.github.stenzek.duckstation, install: false, hold: false}
+  nethersx2: {pack_id: xyz.aethersx2.android, install: false, hold: false}
+  aps3e: {pack_id: aenu.aps3e, install: false, hold: false}
+  ppsspp: {pack_id: org.ppsspp.ppsspp, install: false, hold: false}
+  vita3k: {pack_id: org.vita3k.emulator, install: false, hold: false}
+  dolphin: {pack_id: org.dolphinemu.dolphinemu, install: false, hold: false}
+  cemu: {pack_id: info.cemu.cemu, install: false, hold: false}
+  azahar: {pack_id: org.azahar_emu.azahar, install: false, hold: false}
+  melonds: {pack_id: me.magnum.melonds, install: false, hold: false}
+  watermelonds: {pack_id: me.magnum.melondualds, install: false, hold: false}
+  eden: {pack_id: dev.eden.eden_emulator, install: false, hold: false}
+  flycast: {pack_id: com.flycast.emulator, install: false, hold: false}
+  xemu: {pack_id: com.izzy2lost.x1box, install: false, hold: false}
+  xendroid: {pack_id: xendroid.compose, install: false, hold: false}
+  pico8: {pack_id: io.wip.pico8, install: false, hold: false}
+  obtainium:
+    package: dev.imranr.obtainium
+    install: false
+    hold: false
+    source:
+      url: https://github.com/ImranR98/Obtainium
+      overrideSource: GitHub
+      additionalSettings:
+        apkFilterRegEx: fdroid
+        invertAPKFilter: true
+        autoApkFilterByArch: true
+        sortMethodChoice: date
+        fallbackToOlderReleases: true
+
+cores:
+  a5200: {builds: [{id: a5200}]}
+  bluemsx: {builds: [{id: bluemsx}]}
+  fbneo: {builds: [{id: fbneo}]}
+  gambatte: {builds: [{id: gambatte}]}
+  genesis_plus_gx: {builds: [{id: genesis_plus_gx}]}
+  handy: {builds: [{id: handy}]}
+  mame2003_plus: {builds: [{id: mame2003_plus}]}
+  mednafen_ngp: {builds: [{id: mednafen_ngp}]}
+  mednafen_pce_fast: {builds: [{id: mednafen_pce_fast}]}
+  mednafen_supergrafx: {builds: [{id: mednafen_supergrafx}]}
+  mednafen_vb: {builds: [{id: mednafen_vb}]}
+  mesen: {builds: [{id: mesen}]}
+  mesen-s: {builds: [{id: mesen-s}]}
+  mgba: {builds: [{id: mgba}]}
+  mupen64plus_next:
+    builds:
+      - {id: mupen64plus_next_gles3, min_gles: 3}
+      - {id: mupen64plus_next_gles2}
+  neocd: {builds: [{id: neocd}]}
+  picodrive: {builds: [{id: picodrive}]}
+  pokemini: {builds: [{id: pokemini}]}
+  prosystem: {builds: [{id: prosystem}]}
+  snes9x: {builds: [{id: snes9x}]}
+  stella: {builds: [{id: stella}]}
+  vice_x64sc: {builds: [{id: vice_x64sc}]}
+  virtualjaguar: {builds: [{id: virtualjaguar}]}
+  yabasanshiro: {builds: [{id: yabasanshiro}]}

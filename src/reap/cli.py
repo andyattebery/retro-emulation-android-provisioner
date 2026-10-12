@@ -1,0 +1,72 @@
+"""The `reap` command line: parsing and dispatch (docs/topics/cli.md)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any, Callable, TextIO
+
+from reap import __version__
+from reap.context import Context
+from reap.errors import ReapError
+from reap.workspace import Workspace
+
+AddParser = Callable[[Any], None]
+Run = Callable[[Context, argparse.Namespace], int]
+
+
+def commands() -> dict[str, tuple[AddParser, Run]]:
+    """Every subcommand: name -> (adds its parser, runs it). Later tasks add entries here."""
+    from reap.commands import devices
+
+    return {"devices": (devices.add_parser, devices.run)}
+
+
+def build_parser(table: dict[str, tuple[AddParser, Run]]) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="reap",
+        description="Install and configure emulation apps on Android retro handhelds over ADB.",
+    )
+    parser.add_argument("--version", action="version", version=f"reap {__version__}")
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        default=None,
+        help="folder holding config.yaml, extra-apks/ and var/ (default: current directory)",
+    )
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+    for add_parser, _run in table.values():
+        add_parser(sub)
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    adb: Any = None,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+) -> int:
+    table = commands()
+    parser = build_parser(table)
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help(out or sys.stdout)
+        return 1
+    if adb is None:
+        from reap.device.adb import Adb
+
+        adb = Adb()
+    ctx = Context(
+        workspace=Workspace((args.workspace or Path.cwd()).resolve()),
+        adb=adb,
+        out=out or sys.stdout,
+        err=err or sys.stderr,
+    )
+    _add, run = table[args.command]
+    try:
+        return run(ctx, args)
+    except ReapError as exc:
+        print(f"reap: error: {exc}", file=ctx.err)
+        return 1

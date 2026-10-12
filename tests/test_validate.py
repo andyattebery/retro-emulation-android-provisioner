@@ -1,0 +1,114 @@
+import pytest
+
+from reap.config.user import load_user
+from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
+from reap.errors import ConfigError
+
+IDS = {"nintendo_snes", "nintendo_ds"}
+
+
+def problems(data, **kwargs):
+    with pytest.raises(ConfigError) as info:
+        validate_layer(data, "config.yaml", user=True, system_ids=IDS, **kwargs)
+    return str(info.value)
+
+
+def test_a_valid_user_layer_passes():
+    validate_layer(
+        {
+            "pack": {"version": "latest", "variant": "dual-screen"},
+            "systems": {"nintendo_snes": {"enabled": True}},
+            "apps": {"moonlight": {"pack_id": "com.limelight", "install": True}},
+            "profiles": [{"name": "thor", "match": {"model": "TestThor"}, "systems": {"nintendo_ds": {"enabled": True}}}],
+        },
+        "config.yaml",
+        user=True,
+        system_ids=IDS,
+    )
+
+
+def test_unknown_keys_suggest_the_closest():
+    message = problems({"systems": {"nintendo_snes": {"emulater": "retroarch"}}})
+    assert "unknown key `emulater` (did you mean `emulator`?)" in message
+
+
+def test_unknown_system_suggests_the_closest():
+    assert "did you mean `nintendo_snes`?" in problems({"systems": {"nintendo_snez": {"enabled": True}}})
+
+
+def test_every_problem_is_listed_at_once():
+    message = problems({"pack": {"variant": "triple"}, "updates": {"apps": "yes"}})
+    assert "pack.variant" in message and "updates.apps" in message
+
+
+def test_user_config_may_not_define_a_source():
+    assert "extra-apks/" in problems({"apps": {"x": {"source": {"url": "https://example.org"}}}})
+
+
+def test_profiles_need_a_name_and_a_match_and_may_not_hold_chipsets():
+    message = problems({"profiles": [{"match": {}}, {"name": "a", "match": {"model": "M"}, "chipsets": {}}]})
+    assert "needs a `name`" in message
+    assert "needs at least one of" in message
+    assert "unknown key `chipsets`" in message
+
+
+def test_manufacturer_only_narrows_a_model():
+    assert "only narrow a `model` match" in problems({"profiles": [{"name": "a", "match": {"manufacturer": "AYN"}}]})
+    assert "only narrow a `model` match" in problems({"profiles": [{"name": "b", "match": {"codename": "thor"}}]})
+
+
+def test_duplicate_profile_names_are_an_error():
+    profiles = [{"name": "a", "match": {"model": "M"}}, {"name": "a", "match": {"model": "N"}}]
+    assert "duplicate name `a`" in problems({"profiles": profiles})
+
+
+def test_resolved_references_are_checked():
+    values = {
+        "systems": {
+            "nintendo_snes": {"enabled": True, "emulator": "retroarch", "core": "snes9z"},
+            "nintendo_ds": {"enabled": False, "emulator": "melonsd"},
+        },
+        "apps": {"retroarch": {"pack_id": "487343354", "package": "com.retroarch.aarch64"}, "melonds": {"pack_id": "me.magnum.melonds"}},
+        "cores": {"snes9x": {"builds": [{"id": "snes9x"}]}},
+    }
+    with pytest.raises(ConfigError) as info:
+        validate_resolved(values, "config for S1")
+    assert "`snes9z` is not a core (did you mean `snes9x`?)" in str(info.value)
+    assert "`melonsd` is not an app (did you mean `melonds`?)" in str(info.value)
+
+
+def test_an_app_whose_pack_id_is_not_a_package_needs_package():
+    values = {"systems": {}, "apps": {"retroarch": {"pack_id": "487343354"}}, "cores": {}}
+    with pytest.raises(ConfigError, match="`package` is required"):
+        validate_resolved(values, "config for S1")
+
+
+def test_package_names():
+    assert is_package_name("com.izzy2lost.x1box")
+    assert is_package_name("org.azahar_emu.azahar")
+    assert not is_package_name("487343354")
+    assert not is_package_name("retroarch")
+
+
+def test_a_part_number_in_two_families_is_an_error():
+    with pytest.raises(ConfigError, match="SM8550"):
+        check_chipsets({"a": {"soc_models": ["SM8550"]}, "b": {"soc_models": ["sm8550"]}})
+
+
+def test_empty_and_missing_user_config_mean_no_settings(tmp_path):
+    assert load_user(tmp_path / "config.yaml", IDS) == {}
+    (tmp_path / "config.yaml").write_text("", encoding="utf-8")
+    assert load_user(tmp_path / "config.yaml", IDS) == {}
+
+
+def test_user_config_that_is_not_a_map_is_an_error(tmp_path):
+    (tmp_path / "config.yaml").write_text("- just\n- a list\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="top level"):
+        load_user(tmp_path / "config.yaml", IDS)
+
+
+def test_a_serial_with_leading_zeros_keeps_its_digits(tmp_path):
+    (tmp_path / "config.yaml").write_text(
+        "profiles:\n  - name: mine\n    match: {serial: 00123456}\n", encoding="utf-8"
+    )
+    assert load_user(tmp_path / "config.yaml", IDS)["profiles"][0]["match"] == {"serial": "00123456"}

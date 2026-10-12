@@ -1,0 +1,204 @@
+"""Checks on config layers and resolved configs (docs/topics/configuration.md#validation)."""
+
+from __future__ import annotations
+
+import difflib
+import re
+from typing import Any, Iterable
+
+from reap.errors import ConfigError
+
+TOP_KEYS = ("pack", "chipsets", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "profiles")
+PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
+SECTION_KEYS = {
+    "pack": ("version", "variant"),
+    "extra_apks": ("dir",),
+    "obtainium": ("install", "import"),
+    "updates": ("apps", "cores"),
+}
+ENTRY_KEYS = {
+    "chipsets": ("description", "soc_models"),
+    "systems": ("enabled", "emulator", "core"),
+    "apps": ("pack_id", "package", "source", "install", "hold"),
+    "cores": ("builds",),
+}
+BUILD_KEYS = ("id", "min_gles")
+MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
+VARIANTS = ("standard", "dual-screen")
+BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
+_PACKAGE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
+
+
+def is_package_name(value: str) -> bool:
+    return bool(_PACKAGE_NAME.match(value))
+
+
+def _hint(word: str, choices: Iterable[str]) -> str:
+    close = difflib.get_close_matches(str(word), list(choices), n=1, cutoff=0.6)
+    return f" (did you mean `{close[0]}`?)" if close else ""
+
+
+class _Problems:
+    def __init__(self, where: str):
+        self.where = where
+        self.items: list[str] = []
+
+    def unknown(self, path: str, key: str, allowed: Iterable[str]) -> None:
+        self.items.append(f"{path}: unknown key `{key}`{_hint(key, allowed)}")
+
+    def add(self, message: str) -> None:
+        self.items.append(message)
+
+    def raise_if_any(self) -> None:
+        if self.items:
+            raise ConfigError(f"{self.where}:\n  " + "\n  ".join(self.items))
+
+
+def validate_layer(data: Any, where: str, *, user: bool, system_ids: set[str] | None) -> None:
+    problems = _Problems(where)
+    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True)
+    problems.raise_if_any()
+
+
+def _check_layer(data, prefix, problems, *, user, system_ids, top) -> None:
+    if not isinstance(data, dict):
+        problems.add(f"{prefix or 'top level'}: expected a map")
+        return
+    allowed = TOP_KEYS if top else PROFILE_TOP_KEYS
+    for key, value in data.items():
+        path = f"{prefix}{key}"
+        if key not in allowed:
+            problems.unknown(prefix.rstrip(".") or "top level", key, allowed)
+        elif key in SECTION_KEYS:
+            _check_section(key, value, path, problems)
+        elif key in ENTRY_KEYS:
+            _check_entries(key, value, path, problems, user=user, system_ids=system_ids)
+        else:
+            _check_profiles(value, path, problems, user=user, system_ids=system_ids)
+
+
+def _check_section(section, value, path, problems) -> None:
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    for key, val in value.items():
+        if key not in SECTION_KEYS[section]:
+            problems.unknown(path, key, SECTION_KEYS[section])
+        elif key in BOOL_KEYS and not isinstance(val, bool):
+            problems.add(f"{path}.{key}: expected true or false")
+        elif section == "pack" and key == "variant" and val not in VARIANTS:
+            problems.add(f"{path}.variant: expected one of {', '.join(VARIANTS)}")
+        elif section in ("pack", "extra_apks") and not isinstance(val, str):
+            problems.add(f"{path}.{key}: expected text")
+
+
+def _check_entries(kind, value, path, problems, *, user, system_ids) -> None:
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    for name, entry in value.items():
+        here = f"{path}.{name}"
+        if kind == "systems" and system_ids is not None and name not in system_ids:
+            problems.unknown(path, name, system_ids)
+            continue
+        if not isinstance(entry, dict):
+            problems.add(f"{here}: expected a map")
+            continue
+        for key, val in entry.items():
+            if key not in ENTRY_KEYS[kind]:
+                problems.unknown(here, key, ENTRY_KEYS[kind])
+            elif key in BOOL_KEYS and not isinstance(val, bool):
+                problems.add(f"{here}.{key}: expected true or false")
+            elif kind == "apps" and key == "source" and user:
+                problems.add(f"{here}.source: only built-in data may define a source; put APKs from elsewhere in extra-apks/")
+            elif kind == "chipsets" and key == "soc_models" and not (
+                isinstance(val, list) and all(isinstance(part, str) for part in val)
+            ):
+                problems.add(f"{here}.soc_models: expected a list of part numbers")
+            elif kind == "cores" and key == "builds":
+                _check_builds(val, f"{here}.builds", problems)
+
+
+def _check_builds(value, path, problems) -> None:
+    if not isinstance(value, list) or not value:
+        problems.add(f"{path}: expected a non-empty list")
+        return
+    for index, build in enumerate(value):
+        here = f"{path}[{index}]"
+        if not isinstance(build, dict) or not isinstance(build.get("id"), str):
+            problems.add(f"{here}: needs an `id`")
+            continue
+        for key in build:
+            if key not in BUILD_KEYS:
+                problems.unknown(here, key, BUILD_KEYS)
+        if "min_gles" in build and not isinstance(build["min_gles"], int):
+            problems.add(f"{here}.min_gles: expected a whole number")
+
+
+def _check_profiles(value, path, problems, *, user, system_ids) -> None:
+    if not isinstance(value, list):
+        problems.add(f"{path}: expected a list of profiles")
+        return
+    names: set[str] = set()
+    for index, profile in enumerate(value):
+        here = f"{path}[{index}]"
+        if not isinstance(profile, dict):
+            problems.add(f"{here}: expected a map")
+            continue
+        name = profile.get("name")
+        if not isinstance(name, str) or not name:
+            problems.add(f"{here}: needs a `name`")
+        elif name in names:
+            problems.add(f"{here}: duplicate name `{name}`")
+        else:
+            names.add(name)
+        _check_match(profile.get("match"), f"{here}.match", problems)
+        overrides = {k: v for k, v in profile.items() if k not in ("name", "match")}
+        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False)
+
+
+def _check_match(match, path, problems) -> None:
+    if not isinstance(match, dict) or not match:
+        problems.add(f"{path}: needs at least one of {', '.join(MATCH_KEYS)}")
+        return
+    for key, value in match.items():
+        if key not in MATCH_KEYS:
+            problems.unknown(path, key, MATCH_KEYS)
+        elif isinstance(value, bool) or not isinstance(value, (str, int)):
+            problems.add(f"{path}.{key}: expected text")
+    if ({"manufacturer", "codename"} & match.keys()) and "model" not in match:
+        problems.add(f"{path}: `manufacturer` and `codename` only narrow a `model` match")
+
+
+def check_chipsets(chipsets: dict) -> None:
+    problems = _Problems("chipsets")
+    owners: dict[str, str] = {}
+    for family, spec in chipsets.items():
+        for part in spec.get("soc_models", []):
+            key = part.upper()
+            if key in owners and owners[key] != family:
+                problems.add(f"{key} is listed in both `{owners[key]}` and `{family}`")
+            owners.setdefault(key, family)
+    problems.raise_if_any()
+
+
+def validate_resolved(values: dict, where: str) -> None:
+    problems = _Problems(where)
+    apps = values.get("apps", {})
+    cores = values.get("cores", {})
+    for system, spec in values.get("systems", {}).items():
+        emulator = spec.get("emulator")
+        if emulator not in apps:
+            problems.add(f"systems.{system}.emulator: `{emulator}` is not an app{_hint(emulator, apps)}")
+        elif emulator == "retroarch":
+            core = spec.get("core")
+            if not core:
+                problems.add(f"systems.{system}: RetroArch needs a `core`")
+            elif core not in cores:
+                problems.add(f"systems.{system}.core: `{core}` is not a core{_hint(core, cores)}")
+    for key, spec in apps.items():
+        if "pack_id" not in spec and "source" not in spec:
+            problems.add(f"apps.{key}: needs a `pack_id`")
+        elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
+            problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
+    problems.raise_if_any()

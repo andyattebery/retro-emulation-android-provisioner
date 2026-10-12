@@ -1,0 +1,15 @@
+# Built-in profiles: tiers 2 (chipset) and 3 (model) of the waterfall.
+# docs/topics/defaults.md#model-profiles describes them. The model strings were read from the devices
+# by device check 1 (docs/topics/devices.md#open-checks).
+profiles:
+  - name: thor
+    match: {model: "AYN Thor"}
+    pack: {variant: dual-screen}
+    systems:
+      nintendo_ds: {emulator: watermelonds}
+  - name: rp5
+    match: {model: "Retroid Pocket 5"}
+  - name: rp-nova
+    match: {model: "Retroid Pocket Nova"}
+  - name: pocket-dmg
+    match: {model: "Pocket DMG"}

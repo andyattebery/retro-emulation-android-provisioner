@@ -3,8 +3,9 @@
 This is the data reap ships with. It forms tiers 1–3 of the waterfall
 ([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
 
-Until the code exists, this doc is the source of truth. After that, the data files in the package are,
-and this doc points to them rather than repeating them.
+The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, chipset families) and
+`src/reap/data/profiles.yaml` (model profiles). The tables below describe that data; if they
+disagree, the YAML wins. Fix the table.
 
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index

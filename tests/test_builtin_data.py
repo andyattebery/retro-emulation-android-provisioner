@@ -1,0 +1,77 @@
+from reap.config.builtin import load_builtin, system_ids
+
+SYSTEM_IDS = {
+    "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
+    "atari_jaguar", "atari_lynx", "cbs_colecovision", "commodore_64", "microsoft_xbox",
+    "microsoft_xbox_360", "nec_supergrafx", "nec_turbografx_16", "nec_turbografx_cd",
+    "nintendo_3ds", "nintendo_64", "nintendo_ds", "nintendo_famicom_disk_system",
+    "nintendo_game_boy_advance", "nintendo_game_boy_color", "nintendo_game_boy",
+    "nintendo_gamecube", "nintendo_nes", "nintendo_pokemon_mini", "nintendo_snes",
+    "nintendo_super_game_boy", "nintendo_switch", "nintendo_virtual_boy", "nintendo_wiiu",
+    "nintendo_wii", "pico_8", "sega_32x", "sega_cd", "sega_dreamcast", "sega_game_gear",
+    "sega_genesis", "sega_master_system", "sega_naomi", "sega_saturn", "sega_sg_1000",
+    "snk_neo_geo", "snk_neo_geo_cd", "snk_neo_geo_pocket", "snk_neo_geo_pocket_color",
+    "sony_playstation_2", "sony_playstation_3", "sony_playstation_portable",
+    "sony_playstation_vita", "sony_playstation",
+}
+
+
+def test_systems_are_exactly_the_49_ids():
+    builtin = load_builtin()
+    assert len(SYSTEM_IDS) == 49
+    assert system_ids(builtin) == SYSTEM_IDS
+
+
+def test_every_system_starts_disabled():
+    systems = load_builtin().defaults["systems"]
+    assert [s for s, spec in systems.items() if spec["enabled"] is not False] == []
+
+
+def test_33_systems_use_retroarch_and_16_standalone():
+    systems = load_builtin().defaults["systems"]
+    retroarch = [s for s, spec in systems.items() if spec["emulator"] == "retroarch"]
+    assert (len(retroarch), len(systems) - len(retroarch)) == (33, 16)
+
+
+def test_every_emulator_is_in_the_app_catalog_of_17():
+    defaults = load_builtin().defaults
+    assert len(defaults["apps"]) == 17
+    missing = {spec["emulator"] for spec in defaults["systems"].values()} - set(defaults["apps"])
+    assert missing == set()
+
+
+def test_cores_are_exactly_the_24_the_systems_use():
+    defaults = load_builtin().defaults
+    used = {spec["core"] for spec in defaults["systems"].values() if spec["emulator"] == "retroarch"}
+    assert len(used) == 24
+    assert set(defaults["cores"]) == used
+
+
+def test_standalone_systems_carry_no_core():
+    systems = load_builtin().defaults["systems"]
+    assert [s for s, spec in systems.items() if spec["emulator"] != "retroarch" and "core" in spec] == []
+
+
+def test_only_mupen64plus_next_has_two_builds():
+    cores = load_builtin().defaults["cores"]
+    multi = {key: spec["builds"] for key, spec in cores.items() if len(spec["builds"]) > 1}
+    assert multi == {
+        "mupen64plus_next": [{"id": "mupen64plus_next_gles3", "min_gles": 3}, {"id": "mupen64plus_next_gles2"}]
+    }
+
+
+def test_chipset_part_numbers_are_unique():
+    chipsets = load_builtin().defaults["chipsets"]
+    parts = [p.upper() for spec in chipsets.values() for p in spec["soc_models"]]
+    assert len(parts) == len(set(parts))
+
+
+def test_one_profile_per_target_model():
+    profiles = load_builtin().profiles
+    assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
+
+
+def test_thor_profile_settings():
+    thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
+    assert thor["pack"] == {"variant": "dual-screen"}
+    assert thor["systems"] == {"nintendo_ds": {"emulator": "watermelonds"}}

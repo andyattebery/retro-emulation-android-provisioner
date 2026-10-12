@@ -1,0 +1,72 @@
+"""Builds one device's config from the seven tiers (docs/topics/configuration.md#the-waterfall)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from reap.config.builtin import Builtin
+from reap.config.match import chipset_family, match_tier, matches
+from reap.config.merge import Layer, merge_layers
+from reap.config.validate import check_chipsets, validate_resolved
+from reap.device.facts import DeviceFacts
+from reap.errors import ConfigError
+
+_TIERS = {
+    ("built-in", "chipset"): 2,
+    ("built-in", "model"): 3,
+    ("user", "chipset"): 5,
+    ("user", "model"): 6,
+    ("user", "serial"): 7,
+}
+
+
+@dataclass(frozen=True)
+class Resolved:
+    values: dict[str, Any]
+    sources: dict[tuple[str, ...], str]
+    family: str | None
+    layers: tuple[str, ...]
+
+
+def merged_chipsets(builtin: Builtin, user: dict) -> dict:
+    """The chipsets table from tiers 1 and 4 only, so no profile can change its own match."""
+    chipsets = merge_layers(
+        [
+            Layer(1, "built-in defaults", {"chipsets": builtin.defaults.get("chipsets", {})}),
+            Layer(4, "config.yaml top level", {"chipsets": user.get("chipsets", {})}),
+        ]
+    ).values.get("chipsets", {})
+    check_chipsets(chipsets)
+    return chipsets
+
+
+def _overrides(entry: dict) -> dict:
+    return {key: value for key, value in entry.items() if key not in ("name", "match")}
+
+
+def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
+    family = chipset_family(facts.soc_model, merged_chipsets(builtin, user))
+    layers = [Layer(1, "built-in defaults", builtin.defaults)]
+
+    profiles = [p for p in builtin.profiles if matches(p["match"], facts, family)]
+    models = [p for p in profiles if match_tier(p["match"]) == "model"]
+    if len(models) > 1:
+        names = ", ".join(p["name"] for p in models)
+        raise ConfigError(f"{facts.serial}: built-in model profiles {names} all match; the built-in data is wrong")
+    for tier in ("chipset", "model"):
+        for profile in (p for p in profiles if match_tier(p["match"]) == tier):
+            label = f'built-in {tier} profile "{profile["name"]}"'
+            layers.append(Layer(_TIERS[("built-in", tier)], label, _overrides(profile)))
+
+    layers.append(Layer(4, "config.yaml top level", {k: v for k, v in user.items() if k != "profiles"}))
+
+    yours = [p for p in user.get("profiles", []) if matches(p["match"], facts, family)]
+    for tier in ("chipset", "model", "serial"):
+        for profile in (p for p in yours if match_tier(p["match"]) == tier):
+            label = f'config.yaml profile "{profile["name"]}" ({tier})'
+            layers.append(Layer(_TIERS[("user", tier)], label, _overrides(profile)))
+
+    merged = merge_layers(layers)
+    validate_resolved(merged.values, f"config for {facts.serial}")
+    return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers))

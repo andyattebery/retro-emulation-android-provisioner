@@ -1,0 +1,97 @@
+"""Stand-ins for adb. Every later test drives reap through these, never through a real device."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+from reap.device.adb import AdbEntry, InstallResult
+
+
+def device_props(**overrides: str) -> dict[str, str]:
+    """getprop values for a plausible 8 Gen 2 handheld; override any key."""
+    props = {
+        "ro.serialno": "THOR0001",
+        "ro.product.manufacturer": "AYN",
+        "ro.product.model": "TestThor",
+        "ro.product.device": "thor",
+        "ro.soc.model": "SM8550",
+        "ro.product.cpu.abilist": "arm64-v8a",
+        "ro.build.version.sdk": "34",
+        "ro.opengles.version": "196610",
+    }
+    props.update(overrides)
+    return props
+
+
+class FakeDevice:
+    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed."""
+
+    def __init__(
+        self,
+        connection_id: str = "FAKE1",
+        props: dict[str, str] | None = None,
+        packages: dict[str, int] | None = None,
+        dumpsys: dict[str, str] | None = None,
+    ):
+        self.connection_id = connection_id
+        self.props = dict(props if props is not None else device_props())
+        self.packages = dict(packages or {})
+        self.dumpsys = dict(dumpsys or {})
+        self.commands: list[str] = []
+        self.pushed: dict[str, bytes] = {}
+        self.pulled: list[tuple[str, Path]] = []
+        self.installed: list[Path] = []
+        self.install_outputs: dict[str, InstallResult] = {}
+        self.remote_files: dict[str, bytes] = {}
+        self._handlers: list[tuple[str, Callable[[str], str]]] = []
+
+    def on(self, prefix: str, handler: Callable[[str], str]) -> None:
+        self._handlers.append((prefix, handler))
+        self._handlers.sort(key=lambda item: len(item[0]), reverse=True)
+
+    def shell(self, command: str) -> str:
+        self.commands.append(command)
+        for prefix, handler in self._handlers:
+            if command.startswith(prefix):
+                return handler(command)
+        if command == "getprop":
+            return "".join(f"[{key}]: [{value}]\n" for key, value in self.props.items())
+        if command == "pm list packages --show-versioncode":
+            return "".join(f"package:{p} versionCode:{v}\n" for p, v in self.packages.items())
+        if command.startswith("dumpsys package "):
+            package = command.split()[-1]
+            return self.dumpsys.get(package, f"Unable to find package: {package}\n")
+        raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
+
+    def push(self, local: Path, remote: str) -> None:
+        self.pushed[remote] = Path(local).read_bytes()
+
+    def pull(self, remote: str, local: Path) -> None:
+        self.pulled.append((remote, Path(local)))
+        Path(local).write_bytes(self.remote_files[remote])
+
+    def install(self, apk: Path) -> InstallResult:
+        self.installed.append(Path(apk))
+        return self.install_outputs.get(Path(apk).name, InstallResult(ok=True, output="Success"))
+
+
+class FakeAdb:
+    def __init__(
+        self,
+        devices: list[FakeDevice],
+        states: dict[str, str] | None = None,
+        version: str | None = "Android Debug Bridge version 1.0.41",
+    ):
+        self._devices = {d.connection_id: d for d in devices}
+        self._states = dict(states or {})
+        self._version = version
+
+    def version(self) -> str | None:
+        return self._version
+
+    def devices(self) -> list[AdbEntry]:
+        return [AdbEntry(tid, self._states.get(tid, "device"), "") for tid in self._devices]
+
+    def device(self, connection_id: str) -> FakeDevice:
+        return self._devices[connection_id]
