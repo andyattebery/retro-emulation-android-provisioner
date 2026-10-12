@@ -26,6 +26,7 @@ BUILD_KEYS = ("id", "min_gles")
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
 VARIANTS = ("standard", "dual-screen")
 BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
+TEXT_KEYS = {"emulator", "core", "package"}
 _PACKAGE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
 
 
@@ -98,6 +99,9 @@ def _check_entries(kind, value, path, problems, *, user, system_ids) -> None:
         return
     for name, entry in value.items():
         here = f"{path}.{name}"
+        if not isinstance(name, str):
+            problems.add(f"{path}: names must be text; quote `{name}`")
+            continue
         if kind == "systems" and system_ids is not None and name not in system_ids:
             problems.unknown(path, name, system_ids)
             continue
@@ -109,6 +113,8 @@ def _check_entries(kind, value, path, problems, *, user, system_ids) -> None:
                 problems.unknown(here, key, ENTRY_KEYS[kind])
             elif key in BOOL_KEYS and not isinstance(val, bool):
                 problems.add(f"{here}.{key}: expected true or false")
+            elif key in TEXT_KEYS and not isinstance(val, str):
+                problems.add(f"{here}.{key}: expected text")
             elif kind == "apps" and key == "source" and user:
                 problems.add(f"{here}.source: only built-in data may define a source; put APKs from elsewhere in extra-apks/")
             elif kind == "chipsets" and key == "soc_models" and not (
@@ -146,8 +152,10 @@ def _check_profiles(value, path, problems, *, user, system_ids) -> None:
             problems.add(f"{here}: expected a map")
             continue
         name = profile.get("name")
-        if not isinstance(name, str) or not name:
+        if name is None or name == "":
             problems.add(f"{here}: needs a `name`")
+        elif not isinstance(name, str):
+            problems.add(f"{here}.name: expected text")
         elif name in names:
             problems.add(f"{here}: duplicate name `{name}`")
         else:

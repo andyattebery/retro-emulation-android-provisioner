@@ -112,3 +112,37 @@ def test_a_serial_with_leading_zeros_keeps_its_digits(tmp_path):
         "profiles:\n  - name: mine\n    match: {serial: 00123456}\n", encoding="utf-8"
     )
     assert load_user(tmp_path / "config.yaml", IDS)["profiles"][0]["match"] == {"serial": "00123456"}
+
+
+def test_values_and_names_of_the_wrong_type_are_reported_not_crashed():
+    message = problems({
+        "systems": {"nintendo_snes": {"emulator": ["retroarch"], "core": {"id": "snes9x"}}},
+        "apps": {2048: {"pack_id": "org.example.app"}, "x": {"pack_id": "a.b", "package": 7}},
+        "cores": {8550: {"builds": [{"id": "a"}]}},
+        "chipsets": {865: {"soc_models": ["SM8250"]}},
+        "profiles": [{"name": 12345678, "match": {"model": "M"}}],
+    })
+    assert "systems.nintendo_snes.emulator: expected text" in message
+    assert "systems.nintendo_snes.core: expected text" in message
+    assert "apps.x.package: expected text" in message
+    for name in ("apps", "cores", "chipsets"):
+        assert f"{name}: names must be text" in message
+    assert "profiles[0].name: expected text" in message
+
+
+def test_a_key_written_twice_is_an_error(tmp_path):
+    (tmp_path / "config.yaml").write_text(
+        "systems:\n  nintendo_snes: {enabled: true}\nsystems:\n  nintendo_ds: {enabled: true}\n", encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="`systems` appears twice"):
+        load_user(tmp_path / "config.yaml", IDS)
+
+
+def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
+    (tmp_path / "config.yaml").mkdir()
+    with pytest.raises(ConfigError, match="can't read"):
+        load_user(tmp_path / "config.yaml", IDS)
+    utf16 = tmp_path / "utf16.yaml"
+    utf16.write_text("pack: {variant: standard}\n", encoding="utf-16")
+    with pytest.raises(ConfigError, match="save it as UTF-8"):
+        load_user(utf16, IDS)

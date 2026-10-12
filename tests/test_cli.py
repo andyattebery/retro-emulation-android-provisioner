@@ -51,3 +51,11 @@ def test_workspace_paths(tmp_path):
     assert ws.extra_apks_dir("extra-apks") == tmp_path / "extra-apks"
     elsewhere = tmp_path / "elsewhere"
     assert ws.extra_apks_dir(str(elsewhere)) == elsewhere
+
+
+def test_usage_errors_exit_1_because_2_means_pending(capsys):
+    for argv in (["no-such-command"], ["config"]):
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main(argv)
+        assert exit_info.value.code == 1
+        assert "reap: error:" in capsys.readouterr().err

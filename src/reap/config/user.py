@@ -11,7 +11,27 @@ from reap.errors import ConfigError
 
 
 class _Loader(yaml.SafeLoader):
-    """YAML 1.1 reads `00123456` as an octal number; this keeps it as written, so such a serial still matches."""
+    """Two changes to plain YAML loading.
+
+    - YAML 1.1 reads `00123456` as an octal number; this keeps it as written, so such a serial still matches.
+    - A key written twice in one map is an error. Plain loading keeps the last one and silently drops the rest.
+    """
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        seen = set()
+        for key_node, _value_node in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                if key in seen:
+                    raise yaml.constructor.ConstructorError(
+                        None, None, f"`{key}` appears twice in the same map", key_node.start_mark
+                    )
+                seen.add(key)
+            except TypeError:
+                continue  # an unhashable key; the base class reports it
+        return super().construct_mapping(node, deep=deep)
 
 
 def _int_or_text(loader: _Loader, node: yaml.ScalarNode) -> int | str:
@@ -28,7 +48,13 @@ def load_user(path: Path, system_ids: set[str]) -> dict:
     if not path.exists():
         return {}
     try:
-        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path}: not UTF-8 text; save it as UTF-8") from exc
+    except OSError as exc:
+        raise ConfigError(f"{path}: can't read it: {exc.strerror or exc}") from exc
+    try:
+        data = yaml.load(text, Loader=_Loader)
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path}: not valid YAML: {exc}") from exc
     if data is None:

@@ -68,5 +68,10 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             layers.append(Layer(_TIERS[("user", tier)], label, _overrides(profile)))
 
     merged = merge_layers(layers)
+    for key, spec in merged.values.get("cores", {}).items():
+        if "builds" not in spec:  # the documented default (configuration.md key reference)
+            spec["builds"] = [{"id": key}]
+            merged.sources.pop(("cores", key), None)
+            merged.sources[("cores", key, "builds")] = "built-in defaults"
     validate_resolved(merged.values, f"config for {facts.serial}")
     return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers))

@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any, Callable, TextIO
+from typing import Any, Callable, NoReturn, TextIO
 
 from reap import __version__
 from reap.context import Context
@@ -27,8 +27,17 @@ def commands() -> dict[str, tuple[AddParser, Run]]:
     }
 
 
+class _Parser(argparse.ArgumentParser):
+    """A usage error exits 1 like any other failure, because 2 means something is pending
+    (docs/topics/cli.md#exit-codes). Subcommand parsers inherit this class."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(1, f"reap: error: {message}\n")
+
+
 def build_parser(table: dict[str, tuple[AddParser, Run]]) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="reap",
         description="Install and configure emulation apps on Android retro handhelds over ADB.",
     )

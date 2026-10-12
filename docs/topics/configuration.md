@@ -49,7 +49,8 @@ it), which beats `chipset`. A profile with both `chipset` and `model` is therefo
 that also requires that chipset.
 
 The serial is `ro.serialno`, not the ADB connection id. Under wireless debugging the connection id is
-`ip:port` and changes from one session to the next.
+`ip:port` and changes from one session to the next. A serial of letters and digits can go unquoted, and
+one written with leading zeros, such as `00123456`, is kept as written. Quote any other serial.
 
 ## Chipset families
 
@@ -96,6 +97,11 @@ reap validates each layer and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
   ("did you mean `emulator`?").
+- **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
+  one and silently drop the others.
+- **Types:** a true/false setting must be `true` or `false`. These must be text, so quote one that
+  YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
+  `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
 - **References:**
   - `systems.<id>.emulator` must be an `apps` key.
   - `systems.<id>.core` must be a `cores` key, and is required when the emulator is `retroarch`. With

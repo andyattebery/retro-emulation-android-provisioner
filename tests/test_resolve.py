@@ -116,3 +116,9 @@ def test_core_is_ignored_when_emulator_is_not_retroarch():
 def test_a_bad_reference_is_reported_for_the_device():
     with pytest.raises(ConfigError, match="config for SERIAL1"):
         resolve(BUILTIN, {"systems": {"nintendo_ds": {"emulator": "melonsd"}}}, thor())
+
+
+def test_a_core_without_builds_gets_the_default_build():
+    resolved = resolve(BUILTIN, {"cores": {"swanstation": {}}}, thor())
+    assert resolved.values["cores"]["swanstation"] == {"builds": [{"id": "swanstation"}]}
+    assert resolved.sources[("cores", "swanstation", "builds")] == "built-in defaults"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from reap.commands.common import STATE_HINTS, connected, load_configs
+from reap.commands.common import connected, load_configs, why_unusable
 from reap.errors import ReapError
 
 
@@ -33,7 +33,7 @@ def local_checks(ctx) -> list[Check]:
             checks.append(Check(False, "devices", str(exc)))
         else:
             for entry in unusable:
-                hint = STATE_HINTS.get(entry.state, "not usable")
+                hint = why_unusable(entry)
                 checks.append(Check(False, "devices", f"{entry.connection_id} {entry.state} ({hint})"))
             if ready:
                 checks.append(Check(True, "devices", ", ".join(t.facts.serial for t in ready)))

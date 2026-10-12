@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 
 from reap.config.builtin import Builtin, load_builtin, system_ids
@@ -18,7 +19,17 @@ STATE_HINTS = {
     "unauthorized": "accept the USB debugging prompt on the device",
     "offline": "reconnect the device, or restart adb with `adb kill-server`",
     "no permissions": "on Linux, add a udev rule for the device",
+    "authorizing": "wait a moment, then try again",
+    "connecting": "wait a moment, then try again",
 }
+UNREADABLE = "unreadable"  # adb lists the device, but reap couldn't read its properties
+
+
+def why_unusable(entry: AdbEntry) -> str:
+    """What to do about a connected device reap can't use."""
+    if entry.state == UNREADABLE:
+        return entry.description
+    return STATE_HINTS.get(entry.state, "not usable")
 
 
 @dataclass(frozen=True)
@@ -35,14 +46,19 @@ def load_configs(ctx: Context) -> tuple[Builtin, dict]:
 
 
 def connected(ctx: Context) -> tuple[list[Connected], list[AdbEntry]]:
+    """Every device adb lists: the ones reap can use, and the ones it can't."""
     ready: list[Connected] = []
     unusable: list[AdbEntry] = []
     for entry in ctx.adb.devices():
-        if entry.state == "device":
-            device = ctx.adb.device(entry.connection_id)
-            ready.append(Connected(device, read_facts(device)))
-        else:
+        if entry.state != "device":
             unusable.append(entry)
+            continue
+        device = ctx.adb.device(entry.connection_id)
+        try:
+            ready.append(Connected(device, read_facts(device)))
+        except DeviceError as exc:
+            reason = str(exc).removeprefix(f"{entry.connection_id}: ")
+            unusable.append(AdbEntry(entry.connection_id, UNREADABLE, reason))
     return ready, unusable
 
 
@@ -67,24 +83,57 @@ def _by_profile_name(builtin: Builtin, user: dict, ready: list[Connected], name:
     return [c for c in ready if matches(profile["match"], c.facts, chipset_family(c.facts.soc_model, chipsets))]
 
 
-def select(ctx: Context, builtin: Builtin, user: dict, device_arg: str | None, all_devices: bool) -> list[Connected]:
+def _listing(ready: list[Connected], unusable: list[AdbEntry]) -> str:
+    """Every connected device, for an error that asks you to choose. A shared serial gets its connection id."""
+    counts = Counter(c.facts.serial for c in ready)
+    usable = [
+        c.facts.serial if counts[c.facts.serial] == 1 else f"{c.facts.serial} ({c.facts.connection_id})"
+        for c in ready
+    ]
+    stuck = [f"{e.connection_id} is {e.state}: {why_unusable(e)}" for e in unusable]
+    return "; ".join(([", ".join(usable)] if usable else []) + stuck)
+
+
+def _named(builtin: Builtin, user: dict, ready: list[Connected], unusable: list[AdbEntry], device_arg: str) -> Connected:
+    hits = [c for c in ready if device_arg in (c.facts.serial, c.facts.connection_id)]
+    if not hits:
+        stuck = [e for e in unusable if e.connection_id == device_arg]
+        if stuck:
+            raise DeviceError(f"`{device_arg}` can't be used: {_listing([], stuck)}")
+        hits = _by_profile_name(builtin, user, ready, device_arg)
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        raise DeviceError(f"no connected device matches `{device_arg}`")
+    ids = ", ".join(c.facts.connection_id for c in hits)
+    raise DeviceError(f"`{device_arg}` matches {len(hits)} connected devices; use a connection id: {ids}")
+
+
+def select(
+    ctx: Context,
+    builtin: Builtin,
+    user: dict,
+    device_arg: str | None,
+    all_devices: bool,
+    *,
+    offer_all: bool = False,
+) -> list[Connected]:
+    """The devices a command works on. It never skips a connected device or guesses between several.
+
+    `offer_all` says the command has `--all`, so the advice may suggest it.
+    """
     ready, unusable = connected(ctx)
-    if not ready:
-        why = "; ".join(f"{e.connection_id} is {e.state}" for e in unusable)
-        raise DeviceError("no usable device connected" + (f" ({why})" if why else ""))
-    if all_devices:
-        return ready
+    if not ready and not unusable:
+        raise DeviceError("no device connected")
     if device_arg:
-        hits = [c for c in ready if device_arg in (c.facts.serial, c.facts.connection_id)]
-        if not hits:
-            hits = _by_profile_name(builtin, user, ready, device_arg)
-        if len(hits) == 1:
-            return hits
-        if not hits:
-            raise DeviceError(f"no connected device matches `{device_arg}`")
-        serials = ", ".join(c.facts.serial for c in hits)
-        raise DeviceError(f"`{device_arg}` matches {len(hits)} connected devices; use a serial: {serials}")
-    if len(ready) == 1:
+        return [_named(builtin, user, ready, unusable, device_arg)]
+    if not ready:
+        raise DeviceError(f"no usable device connected ({_listing([], unusable)})")
+    if all_devices:
+        if unusable:
+            raise DeviceError(f"--all needs every connected device to be usable: {_listing([], unusable)}")
         return ready
-    serials = ", ".join(c.facts.serial for c in ready)
-    raise DeviceError(f"several devices are connected; pick one with -d or use --all: {serials}")
+    if len(ready) == 1 and not unusable:
+        return ready
+    advice = "pick one with -d or use --all" if offer_all else "pick one with -d"
+    raise DeviceError(f"several devices are connected; {advice}: {_listing(ready, unusable)}")

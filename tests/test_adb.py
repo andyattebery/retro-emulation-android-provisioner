@@ -1,4 +1,5 @@
 import subprocess
+import sys
 
 import pytest
 
@@ -35,6 +36,35 @@ def test_parse_devices_reads_states_and_skips_noise():
         AdbEntry("ABC123", "device", "usb:1-1 product:x model:RP5 device:y transport_id:3"),
         AdbEntry("192.168.1.5:41235", "unauthorized", "transport_id:4"),
     ]
+
+
+def test_parse_devices_keeps_the_multi_word_no_permissions_state():
+    output = (
+        "List of devices attached\n"
+        "0123456789ABCDEF       no permissions (missing udev rules? user is in the plugdev group); "
+        "see [http://developer.android.com/tools/device.html] usb:1-1 transport_id:2\n"
+        "(no serial number)     no permissions (user in plugdev group; are your udev rules wrong?); "
+        "see [http://developer.android.com/tools/device.html] usb:1-2 transport_id:3\n"
+    )
+    assert [(e.connection_id, e.state) for e in parse_devices(output)] == [
+        ("0123456789ABCDEF", "no permissions"),
+        ("(no serial number)", "no permissions"),
+    ]
+
+
+def test_adb_that_cannot_run_is_a_device_error():
+    def runner(args):
+        raise PermissionError(13, "Permission denied", "adb")
+
+    adb = Adb(runner=runner)
+    assert adb.version() is None
+    with pytest.raises(DeviceError, match="Permission denied"):
+        adb.devices()
+
+
+def test_adb_output_is_read_as_utf8_and_bad_bytes_never_crash():
+    script = "import sys; sys.stdout.buffer.write('Álex\\n'.encode() + b'\\xff\\n')"
+    assert Adb(executable=sys.executable).run("-c", script).stdout == "Álex\n�\n"
 
 
 def test_missing_adb_is_reported_not_crashed():

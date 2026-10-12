@@ -13,10 +13,14 @@ from reap.errors import DeviceError
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
 
 _FAILURE_CODE = re.compile(r"\b(INSTALL_[A-Z_]+)\b")
+_NO_SERIAL = "(no serial number)"
 
 
 def _subprocess_runner(args: Sequence[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(list(args), capture_output=True, text=True, check=False)
+    # adb speaks UTF-8 whatever the computer's locale is (cp1252 on Windows); a bad byte must not crash reap.
+    return subprocess.run(
+        list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+    )
 
 
 @dataclass(frozen=True)
@@ -57,10 +61,18 @@ def parse_devices(output: str) -> list[AdbEntry]:
         line = raw.strip()
         if not line or line.startswith("*") or line.startswith("List of devices"):
             continue
-        parts = line.split(None, 2)
-        if len(parts) < 2:
+        if line.startswith(_NO_SERIAL):
+            connection_id, words = _NO_SERIAL, line[len(_NO_SERIAL) :].split()
+        else:
+            connection_id, *words = line.split()
+        if not words:
             continue
-        entries.append(AdbEntry(parts[0], parts[1], parts[2] if len(parts) == 3 else ""))
+        if words[:2] == ["no", "permissions"]:
+            # adb's only state of more than one word, followed by its help text: "no permissions (...); see [...]"
+            state, rest = "no permissions", words[2:]
+        else:
+            state, rest = words[0], words[1:]
+        entries.append(AdbEntry(connection_id, state, " ".join(rest)))
     return entries
 
 
@@ -74,11 +86,13 @@ class Adb:
             return self._runner([self._exe, *args])
         except FileNotFoundError as exc:
             raise DeviceError("adb not found on PATH; install Android platform-tools") from exc
+        except OSError as exc:
+            raise DeviceError(f"adb could not be run: {exc}") from exc
 
     def version(self) -> str | None:
         try:
             result = self._runner([self._exe, "version"])
-        except FileNotFoundError:
+        except OSError:
             return None
         lines = result.stdout.splitlines()
         return lines[0] if result.returncode == 0 and lines else None

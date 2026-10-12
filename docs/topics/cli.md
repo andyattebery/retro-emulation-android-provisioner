@@ -36,13 +36,17 @@
   connected devices and asks for `-d` or `--all`.
 - **`--all`** (`plan` and `apply`) works through every connected device in turn. Downloads and
   resolution are shared between them.
+- **A connected device reap can't use** still counts as connected: one that is unauthorized, offline,
+  without USB permissions, or whose properties can't be read. reap never skips it or picks around it.
+  `--all`, and a run without `-d`, stop and list it with what to do; `-d` naming it says why it can't
+  be used.
 
 ## Exit codes
 
 | code | meaning |
 |---|---|
 | 0 | nothing to do, or everything done |
-| 1 | at least one failure, including any app that is **blocked** |
+| 1 | at least one failure, including any app that is **blocked**, and a command line reap can't parse |
 | 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that needs a tap on the device |
 
 ## Workspace
