@@ -153,8 +153,10 @@ pseudo-versions) are for display only. reap decides upgrades by the APK's versio
 
 ## Choosing one APK
 
-This applies to GitHub entries. An HTML entry already has exactly one candidate. When more than one
-candidate is left, reap applies Obtainium's order:
+Steps 1 and 2 apply to every entry's candidates, because Obtainium's `getApp`
+(`lib/providers/source_provider.dart`) applies them to every source's result. An HTML entry has
+exactly one candidate, named by its file name. Step 1 can drop it, which is an error. Step 2 leaves
+it alone. When more than one candidate is left, reap applies Obtainium's order:
 
 | step | rule | Obtainium code |
 |---|---|---|
