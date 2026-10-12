@@ -8,3 +8,15 @@ class ConfigError(ReapError):
 
 class DeviceError(ReapError):
     """adb failed, or there is no usable device."""
+
+
+class NetError(ReapError):
+    """A download or API request failed."""
+
+
+class ResolveError(ReapError):
+    """A pack entry could not be resolved to one APK."""
+
+
+class ApkError(ReapError):
+    """A file is not a readable APK."""
