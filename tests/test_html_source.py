@@ -103,3 +103,13 @@ def test_extract_version_with_match_groups():
     assert extract_version(r"/(\d+)_(\d+)_(\d+)/ppsspp\.apk$", "$1.$2.$3", "https://x/files/1_19_3/ppsspp.apk") == "1.19.3"
     assert extract_version(r"dolphin-(.+)\.apk", "1", "dolphin-2509.apk") == "2509"
     assert extract_version("", "", "x") is None
+
+
+def test_intermediate_arch_filter_tests_the_link_url_not_its_text():
+    web = FakeWeb({
+        "https://h.example/": '<a href="/x_aarch64/">Next</a><a href="/x_x86_64/">Next</a>',
+        "https://h.example/x_aarch64/": '<a href="/x_aarch64/a-1.apk">a</a>',
+    })
+    e = entry("https://h.example/", intermediateLink=[{"customLinkFilterRegex": "/x_", "autoLinkFilterByArch": True}])
+    found = resolve_html(e, Http(transport=web), ("arm64-v8a",))
+    assert found.candidates[0].url == "https://h.example/x_aarch64/a-1.apk"

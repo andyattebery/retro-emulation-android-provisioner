@@ -27,7 +27,7 @@ def _headers(settings: dict[str, Any]) -> dict[str, str]:
 
 
 def _arch(links: list[Link], abis: Sequence[str]) -> list[Link]:
-    as_candidates = [Candidate(l.text, l.url) for l in links]
+    as_candidates = [Candidate(l.url, l.url) for l in links]
     kept = {c.url for c in filter_by_arch(as_candidates, abis)}
     return [l for l in links if l.url in kept]
 
