@@ -85,9 +85,42 @@ def manifest_xml(package: str, version_code: int, version_name: str = "1.0", min
     )
 
 
-def make_zip(files: dict[str, bytes]) -> bytes:
+def make_zip(files: dict[str, bytes], compression: int = zipfile.ZIP_STORED) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, data in files.items():
             archive.writestr(name, data)
     return buffer.getvalue()
+
+
+V2_ID, V3_ID = 0x7109871A, 0xF05368C0
+
+
+def _prefixed(data: bytes) -> bytes:
+    return struct.pack("<I", len(data)) + data
+
+
+def scheme_value(certs: list[bytes]) -> bytes:
+    """A v2/v3 block value with one signer holding `certs` (digests and signatures left empty)."""
+    signed_data = _prefixed(b"") + _prefixed(b"".join(_prefixed(c) for c in certs)) + _prefixed(b"")
+    signer = _prefixed(signed_data) + _prefixed(b"") + _prefixed(b"")
+    return _prefixed(_prefixed(signer))
+
+
+def add_signing_block(zip_bytes: bytes, pairs: dict[int, bytes]) -> bytes:
+    eocd = zip_bytes.rfind(b"PK\x05\x06")
+    cd_offset = struct.unpack_from("<I", zip_bytes, eocd + 16)[0]
+    content = b"".join(struct.pack("<QI", len(v) + 4, k) + v for k, v in pairs.items())
+    size = len(content) + 24
+    block = struct.pack("<Q", size) + content + struct.pack("<Q", size) + b"APK Sig Block 42"
+    out = zip_bytes[:cd_offset] + block + zip_bytes[cd_offset:]
+    eocd += len(block)
+    return out[: eocd + 16] + struct.pack("<I", cd_offset + len(block)) + out[eocd + 20 :]
+
+
+def make_apk(package, version_code, version_name="1.0", min_sdk=21, abis=("arm64-v8a",), certs=(b"cert-A",)) -> bytes:
+    files = {"AndroidManifest.xml": manifest_xml(package, version_code, version_name, min_sdk)}
+    for abi in abis:
+        files[f"lib/{abi}/libmain.so"] = b"\x7fELF"
+    apk = make_zip(files)
+    return add_signing_block(apk, {V2_ID: scheme_value(list(certs))}) if certs else apk
