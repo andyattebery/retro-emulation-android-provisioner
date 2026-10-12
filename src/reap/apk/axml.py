@@ -101,7 +101,9 @@ def parse_manifest(data: bytes) -> Manifest:
     resource_ids: list[int] = []
     values: dict[str, Any] = {}
     pos = struct.unpack_from("<H", data, 2)[0]
-    end = min(len(data), struct.unpack_from("<I", data, 4)[0])
+    end = struct.unpack_from("<I", data, 4)[0]
+    if end > len(data):
+        raise ApkError(f"truncated AndroidManifest.xml: {len(data)} of {end} bytes")
     try:
         while pos + 8 <= end:
             chunk_type, header_size, chunk_size = struct.unpack_from("<HHI", data, pos)
@@ -115,7 +117,7 @@ def parse_manifest(data: bytes) -> Manifest:
             elif chunk_type == _START_ELEMENT:
                 _element(data, pos, header_size, strings, resource_ids, values)
             pos += chunk_size
-    except struct.error as exc:
+    except (struct.error, IndexError) as exc:
         raise ApkError(f"corrupt AndroidManifest.xml: {exc}") from exc
     if "package" not in values:
         raise ApkError("AndroidManifest.xml has no package")
