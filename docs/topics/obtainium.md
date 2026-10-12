@@ -65,9 +65,13 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
    with its own dialog. Linux limits one command-line argument to 131,072 bytes (`MAX_ARG_STRLEN`),
    and 100,000 leaves a margin. The real limit on each device is open check 6
    ([devices.md](devices.md#open-checks)).
-4. It sends `obtainium://refresh` so Obtainium checks versions straight away.
-5. It prints: "sent N entries to Obtainium (M links). Tap Import on the device. reap can't check that
+4. It prints: "sent N entries to Obtainium (M links). Tap Import on the device. reap can't check that
    you did." The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
+
+reap doesn't send `obtainium://refresh` afterwards. On the Nova with Obtainium 1.6.17, a refresh link
+sent after an import that started Obtainium brought the import dialog back, with the same entries
+([devices.md](devices.md#results)). Obtainium checks for updates on its own schedule. To check
+straight away, pull down on its app list.
 
 ### When it is sent
 
@@ -98,9 +102,15 @@ reap records only that the import was sent, and when ([install.md](install.md#st
   same signers as reap. Either path can pick up where the other left off.
 - reap compares versionCodes. If Obtainium has installed something newer, reap reports "newer
   installed" and leaves it alone ([install.md](install.md#outcomes)).
-- **Expected, to confirm in open check 5:** Obtainium asks before each update of an app that ADB
-  installed. Obtainium declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, but that only skips the prompt
-  for apps it installed itself.
+- **Android asks before each update of an app ADB installed** (seen on the Nova, Android 13, 2026-10-12).
+  Obtainium declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, but that only skips the prompt for apps it
+  installed itself. After its first update, Obtainium is the app's installer of record.
+- **A harmless update right after the import:** Obtainium can offer an app's own build as an update
+  when the app's version name carries a word Obtainium doesn't count as packaging. RetroArch reports
+  `1.22.2_GIT`, while Obtainium 1.6.17 reads `1.22.2` from the release and doesn't ignore `git`
+  (`lib/utils/version_normalization.dart`). So it offers RetroArch's own build again. Taking it is an
+  ordinary update (same package, same signer), so the app keeps its data. Afterwards Obtainium records
+  the release version and stops offering it.
 - **Update ownership, Android 14+:** Obtainium's manifest also declares `ENFORCE_UPDATE_OWNERSHIP`.
   After Obtainium has updated an app, it may own that app's updates. Whether reap's `adb install -r`
   still works then is also open check 5.

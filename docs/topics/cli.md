@@ -12,7 +12,7 @@
 
 | command | does |
 |---|---|
-| `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profile and `devices:` entries that match, Android SDK and ABIs. |
+| `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profiles and your profiles that match, Android SDK and ABIs. |
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, and the Obtainium import ([install.md](install.md#outcomes)). |
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
@@ -29,8 +29,9 @@
 
 ## Choosing a device
 
-- **`-d`** takes a serial (`ro.serialno`) or the `name` of a `devices:` entry. If a name matches more
-  than one connected device (say, a chipset entry), reap asks for a serial instead.
+- **`-d`** names one device: its serial (`ro.serialno`), its ADB connection id, or the `name` of one
+  of your profiles that matches by serial. A profile that matches by chipset or model can cover several
+  devices, so `-d` refuses its name and asks for a serial.
 - **Without `-d`:** when exactly one device is connected, that one is used. Otherwise reap lists the
   connected devices and asks for `-d` or `--all`.
 - **`--all`** (`plan` and `apply`) works through every connected device in turn. Downloads and

@@ -17,18 +17,17 @@ reap reads these once per device per run:
   and `primaryCpuAbi` ([retroarch.md](retroarch.md#the-record)).
 - **Grant state:** `appops get <pkg> <op>` for the grants below.
 
-## Target set
+## Wanted apps
 
-The apps a device should have are the union of:
+The apps a device should have, its **wanted apps**, are the union of:
 
 1. the emulator of every enabled system ([defaults.md](defaults.md#systems));
 2. every app with `install: true`;
 3. every `*.apk` in `extra_apks.dir` ([Extra APKs](#extra-apks));
 4. Obtainium, when `obtainium.install` is on.
 
-The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If an app in
-the target set has no entry in this pack release, that app fails with an error naming the missing
-`pack_id`.
+The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If a wanted
+app has no entry in this pack release, that app fails with an error naming the missing `pack_id`.
 
 ## Download and inspect
 
@@ -60,7 +59,7 @@ Extra APKs are inspected the same way.
 
 ## Outcomes
 
-Every target gets exactly one outcome in `plan`:
+Every wanted app gets exactly one outcome in `plan`:
 
 | outcome | when | `apply` does |
 |---|---|---|
@@ -109,18 +108,35 @@ the error, and nothing is applied to that device. Either way it goes on to the n
 
 | app | grant | why |
 |---|---|---|
-| RetroArch | `appops set --uid <pkg> MANAGE_EXTERNAL_STORAGE allow` (all-files access) | RetroArch asks for it on first launch. The first launch before sideloading cores must not stop at that prompt ([retroarch.md](retroarch.md#procedure)). |
+| RetroArch | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
 | Obtainium | `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow` | It installs updates without the "install unknown apps" detour ([obtainium.md](obtainium.md#install)). |
 
-`plan` lists a grant only when `appops get` shows it isn't already allowed. Whether these grants take
-effect on each target device is open check 7 in [devices.md](devices.md#open-checks).
+`plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
+permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
+[devices.md](devices.md#open-checks) confirms that the grants take effect on each target model.
+
+## Storage access
+
+How an app reaches shared storage (ROMs, BIOS files, saves) decides what reap can set up for it from a
+computer:
+
+| model | the app | what reap can do over ADB |
+|---|---|---|
+| legacy storage | targets SDK 28 or lower, or SDK 29 with `requestLegacyExternalStorage` | grant `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`; the app can then use any path |
+| all-files access | requests `MANAGE_EXTERNAL_STORAGE` | set the `MANAGE_EXTERNAL_STORAGE` app op; the app can then use any path |
+| scoped storage | targets SDK 30 or higher without all-files access | nothing: the app reaches a folder only after you pick it in the app (the Storage Access Framework) |
+
+RetroArch's buildbot build targets SDK 28 and requests legacy storage, as read on the Nova on
+2026-10-12. That is why reap installs it and not the Play Store build
+([retroarch.md](retroarch.md#which-retroarch)). The other apps' models matter for the ROM-folder and
+BIOS features, and are recorded with them.
 
 ## Extra APKs
 
 - `extra_apks.dir` defaults to `extra-apks/` in the workspace. reap reads the `*.apk` files at its top
   level, not in subfolders.
 - Every extra APK goes to every device. To give one device a different set, point `extra_apks.dir` at
-  another folder in a `devices:` entry ([configuration.md](configuration.md)).
+  another folder in a profile ([configuration.md](configuration.md#matching-a-device)).
 - They have the same outcomes as pack apps: upgraded when the file's versionCode is higher, never
   downgraded.
 - They aren't imported into Obtainium, because there is no source to update them from.

@@ -71,7 +71,7 @@ pack release ──────fetch──────────────�
 | `pack/choose.py`, `pack/resolve.py` | choosing one APK; the resolver, memoised per run | [pack.md](topics/pack.md#choosing-one-apk) |
 | `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
 | `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
-| `install/targets.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the target set, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
+| `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
 | `cores/step.py` | `CoresStep` | [Steps](#steps) |

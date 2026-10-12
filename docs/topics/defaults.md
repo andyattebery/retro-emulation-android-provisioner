@@ -164,22 +164,22 @@ The buildbot has no plain `mupen64plus_next` build for Android, only the two GLE
 
 ## Chipset families
 
-| family | description | soc_models | target devices |
+| family | description | soc_models | target models |
 |---|---|---|---|
 | snapdragon_865 | Snapdragon 865, Adreno 650 | SM8250 | Retroid Pocket 5 |
-| snapdragon_8_gen_2 | Snapdragon 8 Gen 2 class, Adreno 740 | SM8550, QCS8550, SG8275 | Retroid Pocket Nova (QCS8550), AYANEO Pocket DMG (SG8275); AYN Thor not yet confirmed |
+| snapdragon_8_gen_2 | Snapdragon 8 Gen 2 class, Adreno 740 | SM8550, QCS8550, SG8275 | Retroid Pocket Nova (QCS8550), AYANEO Pocket DMG (SG8275), AYN Thor (QCS8550) |
 
-The part numbers come from earlier work on these devices. Open check 1 in
-[devices.md](devices.md#open-checks) re-reads them from each device and records the Thor's.
+Open check 1 read every part number in this table from a device of each model on 2026-10-12
+([devices.md](devices.md#recorded-properties)).
 
-## Device profiles
+## Model profiles
 
 | profile | tier | match | settings |
 |---|---|---|---|
-| thor | model | the Thor's `ro.product.model` (recorded by check 1) | `pack.variant: dual-screen`; `systems.nintendo_ds.emulator: watermelonds` |
-| rp5 | model | recorded by check 1 | none; marks it as a target device |
-| rp-nova | model | recorded by check 1 | none; marks it as a target device |
-| pocket-dmg | model | recorded by check 1 | none; marks it as a target device |
+| thor | model | the Thor's `ro.product.model` (the value is in `profiles.yaml`) | `pack.variant: dual-screen`; `systems.nintendo_ds.emulator: watermelonds` |
+| rp5 | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
+| rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
+| pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 
 There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 installation yet. Later revisions (resolution caps, shader weight) add them.

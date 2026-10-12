@@ -9,6 +9,13 @@ RetroArch comes from the pack entry "RetroArch (AArch64)", which is the libretro
 `RetroArch_aarch64.apk`. Its package is `com.retroarch.aarch64`; see [defaults.md](defaults.md#apps)
 for where that comes from. As of 2026-10-12 the latest stable release is 1.22.2, tagged 2025-11-20.
 
+This build targets SDK 28 and requests legacy storage (`requestLegacyExternalStorage`). With its two
+storage permissions ([install.md](install.md#grants)) it can read and write any folder by path. The
+Play Store build has to target a current SDK, so it can't. That is why reap installs this build and
+never the Play Store one ([install.md](install.md#storage-access)). Read on the Nova on 2026-10-12:
+`targetSdk=28`; requested permissions `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` only, with
+no `MANAGE_EXTERNAL_STORAGE`.
+
 ## Which cores
 
 reap installs the core of every enabled system whose emulator is `retroarch`
@@ -49,8 +56,8 @@ reap installs the core of every enabled system whose emulator is `retroarch`
 
 ## Procedure
 
-1. **Grant all-files access** ([install.md](install.md#grants)), so that RetroArch's first launch
-   doesn't stop at a permission prompt.
+1. **Grant the two storage permissions** ([install.md](install.md#grants)), so that RetroArch's first
+   launch has storage access without a prompt.
 2. **Launch RetroArch once,** wait about 3 seconds, then force-stop it. *Why:* the sideload copies into
    RetroArch's cores folder and refuses if that folder doesn't exist yet. It reports that only on the
    device's screen, so step 3 would otherwise fail without a trace.
@@ -68,9 +75,8 @@ reap installs the core of every enabled system whose emulator is `retroarch`
 
 reap reads logcat from a timestamp instead of clearing it, so other apps' logs are kept.
 
-Whether RetroArch can read from `/data/local/tmp/reap/` is open check 2 in
-[devices.md](devices.md#open-checks). Reading from `/data/local/tmp` itself worked on the Nova in
-earlier work.
+RetroArch reads the staged file from `/data/local/tmp/reap/`. Check 2 passed on the Nova on 2026-10-12
+([devices.md](devices.md#results)).
 
 ## What `CoreSideloadActivity` does
 

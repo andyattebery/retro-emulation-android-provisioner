@@ -18,16 +18,16 @@ Seven tiers, applied in order. Each one overrides the tiers above it:
 | 2 | built-in chipset profile | devices in that chipset family |
 | 3 | built-in model profile | devices of that model |
 | 4 | `config.yaml`, top level | every device |
-| 5 | `config.yaml` `devices:` entries matched by chipset | devices in that family |
-| 6 | `config.yaml` `devices:` entries matched by model | devices of that model |
-| 7 | `config.yaml` `devices:` entries matched by serial | that one device |
+| 5 | `config.yaml` profiles matched by chipset | devices in that family |
+| 6 | `config.yaml` profiles matched by model | devices of that model |
+| 7 | `config.yaml` profiles matched by serial | that one device |
 
 Two rules produce this order:
 
 - **Your settings beat built-in ones.** Any user tier (4–7) overrides any built-in tier (1–3).
 - **Specific beats general.** Within the built-in tiers and within the user tiers, chipset < model < serial.
 
-When several of your entries match at the same tier, they apply in file order, so the later one wins.
+When several of your profiles match at the same tier, they apply in file order, so the later one wins.
 A device can match at most one built-in model profile. If two match, the built-in data is wrong and
 reap stops with an error.
 
@@ -40,13 +40,13 @@ reap reads these properties with `adb shell getprop`:
 | `chipset` | the chipset family that `ro.soc.model` belongs to (see below) | family name, exact |
 | `model` | `ro.product.model` | exact |
 | `manufacturer` | `ro.product.manufacturer` | exact; only narrows a `model` match |
-| `device` | `ro.product.device` | exact; only narrows a `model` match |
+| `codename` | `ro.product.device` | exact; only narrows a `model` match |
 | `serial` | `ro.serialno` | exact |
 
 A `match:` block matches a device when every key in it equals the device's value. Its tier is set by
-the most specific key it uses: `serial` beats `model` (with `manufacturer` or `device` alongside it),
-which beats `chipset`. An entry with both `chipset` and `model` is therefore a model-tier entry that
-also requires that chipset.
+the most specific key it uses: `serial` beats `model` (with `manufacturer` or `codename` alongside
+it), which beats `chipset`. A profile with both `chipset` and `model` is therefore a model-tier profile
+that also requires that chipset.
 
 The serial is `ro.serialno`, not the ADB connection id. Under wireless debugging the connection id is
 `ip:port` and changes from one session to the next.
@@ -67,12 +67,12 @@ The `chipsets:` table lists each family's part numbers:
 - A part number may appear in only one family. Listing it twice is an error.
 - An SoC that isn't listed belongs to no family, and no chipset tier applies. `reap devices` shows it
   as "no family", and `reap config show` prints a warning.
-- `ro.soc.model` exists on Android 12 and later. Whether all four target devices report it is open
-  check 1 in [devices.md](devices.md#open-checks).
+- `ro.soc.model` exists on Android 12 and later. All four target models report it
+  ([devices.md](devices.md#recorded-properties)).
 
 **`chipsets:` is read only from tier 1 (built-in) and tier 4 (your top level)**, and it is read before
-any device is matched. You can add a family or more part numbers at your top level. A `devices:` entry
-or profile can't change the table. *Why:* if it could, an entry could change which chipset entries
+any device is matched. You can add a family or more part numbers at your top level. No profile,
+built-in or yours, can change the table. *Why:* if one could, it could change which chipset profiles
 match the device, which is circular.
 
 ## Merging
@@ -85,10 +85,10 @@ chose. To undo a lower tier's value, set your own value. There is no "unset".
 
 **A consequence worth knowing:** `pack.variant: standard` at your top level also applies to the Thor,
 because tier 4 beats the Thor's built-in model profile (tier 3). To set it everywhere except the Thor,
-put it in a `devices:` entry instead.
+put it in a profile instead.
 
-**`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a per-device tweak
-would have to repeat the entire list.
+**`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a tweak in one
+profile would have to repeat the entire list.
 
 ## Validation
 
@@ -105,15 +105,15 @@ reap validates each layer and each device's merged result before doing anything:
 - **System IDs:** a system ID must be one of the 49 in [defaults.md](defaults.md#systems).
 - **Allowed values:** `pack.variant` is `standard` or `dual-screen`. `pack.version` is `latest` or a
   release tag.
-- **`devices:` entries:**
+- **`profiles:`**
   - each needs a unique `name` and a `match:` with at least one key;
-  - none may contain `chipsets` or `devices`.
+  - none may contain `chipsets` or `profiles`.
 - **`apps.<key>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
 
 ## `reap config show`
 
-This prints a device's merged config. Each value is labelled with the tier and entry that set it. The
+This prints a device's merged config. Each value is labelled with the tier and profile that set it. The
 shape is shown below; the exact format is up to the implementation.
 
 ```
@@ -144,9 +144,9 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |
-| `devices[].name` | string | — | A name for this entry. It is used in `config show` and with `reap -d`. |
-| `devices[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
-| `devices[].<any key above except chipsets, devices>` | — | — | Overrides for matching devices. |
+| `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
+| `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
+| `profiles[].<any key above except chipsets, profiles>` | — | — | Settings for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated
 segments, each starting with a letter. RetroArch's pack id `487343354` isn't one, so its catalog entry
@@ -175,13 +175,13 @@ systems:
 ```yaml
 systems:
   nintendo_ds: {enabled: true}               # tier 4: every device
-devices:
+profiles:
   - name: sd8g2
     match: {chipset: snapdragon_8_gen_2}
     systems:
       nintendo_switch: {enabled: true}       # tier 5: only on capable silicon
   - name: thor
-    match: {model: "<the Thor's ro.product.model, see devices.md check 1>"}
+    match: {model: "AYN Thor"}
     systems:
       nintendo_3ds: {enabled: true}          # tier 6: two screens suit the 3DS
   - name: my-thor
@@ -196,12 +196,12 @@ devices:
 pack.variant                       dual-screen    built-in model profile "thor"
 systems.nintendo_ds.enabled        true           config.yaml top level
 systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
-systems.nintendo_switch.enabled    true           config.yaml devices "sd8g2" (chipset)
+systems.nintendo_switch.enabled    true           config.yaml profile "sd8g2" (chipset)
 systems.nintendo_switch.emulator   eden           built-in defaults
-systems.nintendo_3ds.enabled       true           config.yaml devices "thor" (model)
+systems.nintendo_3ds.enabled       true           config.yaml profile "thor" (model)
 systems.nintendo_3ds.emulator      azahar         built-in defaults
-apps.eden.hold                     true           config.yaml devices "my-thor" (serial)
+apps.eden.hold                     true           config.yaml profile "my-thor" (serial)
 ```
 
-The two `match:` values are placeholders, not guesses. The Thor's model string is recorded by
-[devices.md](devices.md#open-checks) check 1, and a serial is unique to each unit.
+`AYN Thor` is the Thor's `ro.product.model` ([devices.md](devices.md#recorded-properties)). The serial is
+a placeholder, because every unit has its own.

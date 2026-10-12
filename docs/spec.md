@@ -11,8 +11,24 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 
 reap is a command-line tool that runs on a computer. Over ADB, it installs and configures emulation
 apps on Android retro handhelds such as Retroid, AYN, AYANEO and Anbernic devices. It is a public tool:
-documented, and configurable at every level. It targets the Retroid Pocket 5, Retroid Pocket Nova,
-AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has been checked on each.
+documented, and configurable at every level. Its target models are the Retroid Pocket 5, Retroid
+Pocket Nova, AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) records what was
+checked, and on which device.
+
+## Terms
+
+- **Device:** one physical handheld you connect, identified by its **serial** (`ro.serialno`), as in
+  `adb devices`. Everything reap does in a run, it does to a device.
+- **Model:** a product, such as every Retroid Pocket 5. It is identified by `ro.product.model`,
+  narrowed by the manufacturer and the **codename** (`ro.product.device`, such as `thor`) when two
+  products share a model string.
+- **Chipset family:** every SoC part number built from the same silicon, such as
+  `snapdragon_8_gen_2`.
+- **Profile:** settings plus a `match:` on a chipset family, a model or a serial. reap has built-in
+  profiles for chipsets and models, and yours can also match a serial.
+- **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
+  Android and app behaviour rather than the handheld, so while the target models share an Android
+  version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
 
 ## Features
 
@@ -31,9 +47,9 @@ AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has 
   2. built-in chipset profiles
   3. built-in model profiles
   4. the top level of your config
-  5. your device entries matched by chipset
-  6. your device entries matched by model
-  7. your device entries matched by serial.
+  5. your chipset profiles
+  6. your model profiles
+  7. your serial profiles.
 
   Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
   merge; other values replace. `reap config show` names the tier behind every value.
@@ -49,7 +65,7 @@ AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has 
 - **How:** a table maps SoC part numbers (from `ro.soc.model`) to families. For example,
   `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families and part numbers.
 - **Why:** the same silicon ships under several part numbers (retail, IoT, gaming bins) and needs the
-  same treatment. Per-model profiles alone don't scale to a public device list.
+  same treatment. Model profiles alone don't scale to a public list of models.
 - **Details:** [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md)
 
 ### 4. Systems with default emulators
@@ -72,6 +88,10 @@ AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has 
   2. It resolves each app it needs to a single APK on the computer, using the pack's own rules.
   3. It downloads the APK over HTTPS and reads the package, version and signer from the APK.
   4. It installs the APK with `adb install`.
+
+  The build matters. For RetroArch, the pack's source is the libretro buildbot build, which targets an
+  old SDK so that it can use legacy storage and reach every folder. The Play Store build can't
+  ([retroarch.md](topics/retroarch.md#which-retroarch)).
 - **Why:** the pack is a maintained catalogue of official sources and is tested daily, so reap keeps
   no download URLs of its own. Installing from the computer needs no taps on the device.
 - **Details:** [pack.md](topics/pack.md), [install.md](topics/install.md)
@@ -135,7 +155,7 @@ AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has 
 
 - **How:**
   - anything reap can't check is reported as unverified;
-  - device facts that haven't been confirmed are kept as open checks;
+  - facts about the target models that haven't been confirmed are kept as open checks;
   - facts about other projects' apps cite the source they came from.
 - **Why:** a run must never report "done" for something nobody checked.
 - **Details:** [devices.md](topics/devices.md)
@@ -147,7 +167,9 @@ AYN Thor and AYANEO Pocket DMG. [devices.md](topics/devices.md) tracks what has 
 
 ## Planned (revision 2 onwards)
 
-These list what each feature does and why. How it works is decided when each one is specified.
+These list what each feature does and why. How it works is decided when each one is specified. Most
+of them depend on how each app reaches shared storage, which limits what reap can set up over ADB
+([install.md](topics/install.md#storage-access)).
 
 - **ROM folder:** one ROM location that every app points at, so a library copied to the device just
   works.
