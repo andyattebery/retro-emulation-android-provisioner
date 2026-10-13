@@ -126,6 +126,37 @@ def test_a_failed_install_is_reported_and_not_granted(tmp_path):
     assert not any(c.startswith("appops set") for c in dev.commands)
 
 
+RETROARCH_PAGE = "https://buildbot.example/stable/"
+READ = "android.permission.READ_EXTERNAL_STORAGE"
+WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
+
+
+def test_a_failed_grant_fails_only_that_grant(tmp_path):
+    web_ = web()
+    entry = {"id": "487343354", "url": RETROARCH_PAGE, "name": "RetroArch (AArch64)", "overrideSource": "HTML",
+             "additionalSettings": json.dumps({"customLinkFilterRegex": r"RetroArch_aarch64\.apk$"})}
+    edit_pack(web_, lambda apps: apps.append(entry))
+    web_.pages[RETROARCH_PAGE] = Page(b'<a href="RetroArch_aarch64.apk">get</a>')
+    web_.pages[f"{RETROARCH_PAGE}RetroArch_aarch64.apk"] = Page(make_apk("com.retroarch.aarch64", 1))
+    dev = device()
+
+    def refuse(command):
+        raise DeviceError(f"FAKE1: `{command}` failed: java.lang.SecurityException: not allowed")
+
+    dev.on("pm grant", lambda c: "")
+    dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)
+    config = "apps: {retroarch: {install: true}}\nobtainium: {install: false}\n"
+    code, text = run(workspace(tmp_path, config=config), ["apply", "--yes"], dev, web_)
+    assert text.split("THOR0001:\n")[1].splitlines() == [
+        "  ok    retroarch: installed 1.0",
+        f"  FAIL  grant {READ} to com.retroarch.aarch64: "
+        f"FAKE1: `pm grant com.retroarch.aarch64 {READ}` failed: java.lang.SecurityException: not allowed",
+        f"  ok    granted {WRITE} to com.retroarch.aarch64",
+    ]
+    assert f"pm grant com.retroarch.aarch64 {WRITE}" in dev.commands
+    assert code == 1
+
+
 def test_extra_apk_supersedes_pack_app(tmp_path):
     ws = workspace(tmp_path)
     (ws / "extra-apks").mkdir()

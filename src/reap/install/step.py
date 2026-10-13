@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Iterator, Mapping
 
 from reap.apk.inspect import ApkInfo, inspect_apk
-from reap.errors import ReapError
+from reap.errors import DeviceError, ReapError
 from reap.install.apply import apply_apps
 from reap.install.cache import ApkCache
 from reap.install.grants import apply_grant, needed_grants
@@ -168,6 +168,10 @@ class GrantsStep:
                 message = f"grant {grant.name} to {grant.package}: not granted, because the app isn't installed"
                 outcomes.append(Outcome(False, message))
                 continue
-            apply_grant(run.device, grant)
+            try:
+                apply_grant(run.device, grant)
+            except DeviceError as exc:  # fails only this grant; a lost device is caught by the next step's adb call
+                outcomes.append(Outcome(False, f"grant {grant.name} to {grant.package}: {exc}"))
+                continue
             outcomes.append(Outcome(True, f"granted {grant.name} to {grant.package}"))
         return outcomes
