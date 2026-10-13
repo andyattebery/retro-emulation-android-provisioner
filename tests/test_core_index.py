@@ -3,7 +3,7 @@ import pytest
 from reap.cores.index import BUILDBOT, IndexCache, choose_build, core_url, parse_index
 from reap.errors import CoreError
 from reap.net import Http
-from tests.fakenet import FakeWeb
+from tests.fakenet import FakeWeb, Page
 
 INDEX = (
     "2026-10-11 d6b5c36e snes9x_libretro_android.so.zip\n"
@@ -44,6 +44,16 @@ def test_index_is_fetched_once_per_abi_per_run():
     cache.crcs("arm64-v8a")
     cache.crcs("arm64-v8a")
     assert len(web.requests) == 1
+
+
+def test_a_failed_index_fetch_is_not_cached():
+    # Cached, it would show every core as "no Android build" on the next device in the run.
+    web = FakeWeb({f"{BUILDBOT}/arm64-v8a/.index-extended": Page(b"", status=502)})
+    cache = IndexCache(Http(transport=web))
+    for _ in range(2):
+        with pytest.raises(CoreError, match="could not read the core index for arm64-v8a"):
+            cache.crcs("arm64-v8a")
+    assert len(web.requests) == 2
 
 
 @pytest.mark.parametrize("page", [
