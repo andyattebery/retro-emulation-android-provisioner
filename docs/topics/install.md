@@ -6,7 +6,8 @@ APKs, updates, errors, safety, and the record reap keeps on the computer. Where 
 
 ## Device facts
 
-reap reads these once per device per run:
+reap reads these once per device per run, except the installed packages, which `apply` reads again
+before each step after the first:
 
 - **getprop:**
   - identity: `ro.serialno`, `ro.product.manufacturer`, `ro.product.model`, `ro.product.device`,
@@ -15,7 +16,8 @@ reap reads these once per device per run:
 - **Installed packages and their versionCodes:** `pm list packages --show-versioncode`.
 - **For RetroArch, when cores are involved:** from `dumpsys package <pkg>`, the `firstInstallTime`
   and `primaryCpuAbi` ([retroarch.md](retroarch.md#the-record)).
-- **Grant state:** `appops get <pkg> <op>` for the grants below.
+- **Grant state:** for the grants below, `dumpsys package <pkg>` for a permission and
+  `appops get <pkg> <op>` for an app op.
 
 ## Wanted apps
 
@@ -201,8 +203,8 @@ var/
 `state.json` holds:
 
 - the pack's tag and variant;
-- for each app (keyed by package): its app key or extra-APK file name, versionCode, versionName,
-  source URL, SHA-256 and install time;
+- for each app (keyed by package): its app key, versionCode, versionName, source URL, SHA-256 and
+  install time. An extra APK records the key of the app it replaces, or else its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
 - the Obtainium import: the entry ids it contained, its pack tag, and when it was sent.

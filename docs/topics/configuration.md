@@ -142,7 +142,7 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `apps.<key>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<key>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
 | `apps.<key>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
-| `apps.<key>.install` | bool | `false` | Install even when no enabled system uses this app. |
+| `apps.<key>.install` | bool | `false` | Install even when no enabled system uses this app. Not for Obtainium: `obtainium.install` alone decides it. |
 | `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
 | `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |

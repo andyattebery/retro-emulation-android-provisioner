@@ -88,6 +88,14 @@ def test_apply_asks_and_a_no_changes_nothing(tmp_path):
     assert code == 2
 
 
+def test_apply_with_stdin_closed_takes_it_as_a_no(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    dev, out = device(), io.StringIO()
+    code = cli.main(["--workspace", str(workspace(tmp_path)), "apply"], adb=FakeAdb([dev]), out=out, http=web())
+    assert "nothing changed" in out.getvalue() and dev.installed == []
+    assert code == 2
+
+
 def test_a_no_to_a_plan_with_a_blocked_app_exits_1(tmp_path):
     dev = device()
     code, text = run(workspace(tmp_path), ["apply"], dev, web(ppsspp_min_sdk=40), answers=[False])

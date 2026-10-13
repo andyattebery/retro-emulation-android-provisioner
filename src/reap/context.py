@@ -5,7 +5,11 @@ from reap.workspace import Workspace
 
 
 def _ask_stdin(question: str) -> bool:
-    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:  # stdin is closed, so nobody can answer: that's a no
+        return False
+    return answer.strip().lower() in ("y", "yes")
 
 
 @dataclass
