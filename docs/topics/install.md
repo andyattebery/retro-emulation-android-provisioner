@@ -101,8 +101,10 @@ that failed to install isn't attempted. The run carries on and exits with code 1
 ([cli.md](cli.md#exit-codes)).
 
 An error that belongs to no single app, such as adb losing the device, stops that device. During
-`apply`, reap reports what it had already done and which steps didn't run. During `plan`, it reports
-the error, and nothing is applied to that device. Either way it goes on to the next device.
+`apply`, reap reports what it had already done and which steps didn't run. If adb loses the device
+while apps are being installed, the apps it hadn't reached yet are reported as not attempted. During
+`plan`, it reports the error, and nothing is applied to that device. Either way it goes on to the next
+device.
 
 ## Grants
 
@@ -163,7 +165,7 @@ BIOS features, and are recorded with them.
 | `INSTALL_FAILED_DEPRECATED_SDK_VERSION` (Android 14+, target SDK too old) | reported. reap never passes `--bypass-low-target-sdk-block` |
 | `INSTALL_FAILED_VERSION_DOWNGRADE` | reported as a reap bug, because reap never downgrades |
 | `INSTALL_FAILED_INSUFFICIENT_STORAGE` | reported |
-| `INSTALL_PARSE_FAILED_*` | the cached file is deleted and the error reported. The next run downloads it again |
+| `INSTALL_PARSE_FAILED_*` | the cached file is deleted and the error reported. The next run downloads it again. If the file can't be deleted, reap says which file to delete |
 | device offline, unauthorized, or none connected | the run stops before changing anything |
 | resolver or download error | that app fails and the others carry on |
 
