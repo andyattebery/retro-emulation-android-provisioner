@@ -4,20 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import zipfile
-import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 from reap.apk.axml import parse_manifest
 from reap.apk.signing import signer_digests
 from reap.errors import ApkError
-
-# What zipfile raises on a missing or corrupt archive: a bad structure or offset, no manifest, a broken
-# deflate stream, an unsupported zip feature, an encrypted entry. tests/test_apk_inspect.py corrupts APKs
-# byte by byte to find them.
-_UNREADABLE = (OSError, zipfile.BadZipFile, KeyError, zlib.error, NotImplementedError, RuntimeError)
-# Android reads only these. Refusing the rest up front means zipfile never reaches bz2 or lzma.
-_COMPRESSION = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 
 
 @dataclass(frozen=True)
@@ -41,19 +33,18 @@ def file_sha256(path: Path) -> str:
 
 def inspect_apk(path: Path) -> ApkInfo:
     path = Path(path)
+    # Only zipfile runs in this try. What it raises on a corrupt archive is an open set that changes
+    # between Python versions: BadZipFile, KeyError, OSError, zlib.error, UnicodeDecodeError, EOFError,
+    # NotImplementedError, RuntimeError, lzma.LZMAError, ...
     try:
         with zipfile.ZipFile(path) as archive:
-            entry = archive.getinfo("AndroidManifest.xml")
-            if entry.compress_type not in _COMPRESSION:
-                raise ApkError(f"{path.name}: AndroidManifest.xml has compression method {entry.compress_type}")
-            manifest = parse_manifest(archive.read(entry))
-            abis = sorted({
-                name.split("/")[1]
-                for name in archive.namelist()
-                if name.startswith("lib/") and name.count("/") >= 2 and name.endswith(".so")
-            })
-    except _UNREADABLE as exc:
+            data, names = archive.read("AndroidManifest.xml"), archive.namelist()
+    except Exception as exc:
         raise ApkError(f"{path.name}: not a readable APK ({exc})") from exc
+    manifest = parse_manifest(data)
+    abis = sorted({
+        name.split("/")[1] for name in names if name.startswith("lib/") and name.count("/") >= 2 and name.endswith(".so")
+    })
     return ApkInfo(
         package=manifest.package,
         version_code=manifest.version_code,

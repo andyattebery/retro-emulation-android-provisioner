@@ -92,11 +92,14 @@ def test_a_zip_without_a_manifest_is_an_apk_error(tmp_path):
         inspect_apk(path)
 
 
+@pytest.mark.parametrize("utf8_names", [False, True])
 @pytest.mark.parametrize("mask", [0x01, 0xFF])
-def test_a_corrupt_byte_raises_nothing_but_apk_error(tmp_path, mask):
-    # Deflated, as in a real APK, so a flipped byte can also break the compressed stream.
+def test_a_corrupt_byte_raises_nothing_but_apk_error(tmp_path, mask, utf8_names):
+    # Deflated, as in a real APK, so a flipped byte can also break the compressed stream. With UTF-8
+    # names (bit 11), a flipped name byte or name length can also break zipfile's name decoding.
     files = {"AndroidManifest.xml": manifest_xml("org.example", 1), "lib/arm64-v8a/libmain.so": b"\x7fELF"}
-    data = add_signing_block(make_zip(files, zipfile.ZIP_DEFLATED), {V2_ID: scheme_value([b"cert-A"])})
+    zipped = make_zip(files, zipfile.ZIP_DEFLATED, utf8_names=utf8_names)
+    data = add_signing_block(zipped, {V2_ID: scheme_value([b"cert-A"])})
     path = tmp_path / "flipped.apk"
     for i in range(len(data)):
         path.write_bytes(data[:i] + bytes([data[i] ^ mask]) + data[i + 1 :])

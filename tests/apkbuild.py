@@ -85,12 +85,26 @@ def manifest_xml(package: str, version_code: int, version_name: str = "1.0", min
     )
 
 
-def make_zip(files: dict[str, bytes], compression: int = zipfile.ZIP_STORED) -> bytes:
+def make_zip(files: dict[str, bytes], compression: int = zipfile.ZIP_STORED, utf8_names: bool = False) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, data in files.items():
             archive.writestr(name, data)
-    return buffer.getvalue()
+    return _flag_utf8_names(buffer.getvalue()) if utf8_names else buffer.getvalue()
+
+
+def _flag_utf8_names(zip_bytes: bytes) -> bytes:
+    """Sets bit 11 (UTF-8 name) on every entry, as some real APKs do; Python's writer sets it only for non-ASCII names."""
+    out = bytearray(zip_bytes)
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
+        entries = archive.infolist()
+    central = struct.unpack_from("<I", zip_bytes, zip_bytes.rfind(b"PK\x05\x06") + 16)[0]
+    for entry in entries:
+        for flags in (entry.header_offset + 6, central + 8):  # the local header's and the central directory's
+            struct.pack_into("<H", out, flags, struct.unpack_from("<H", out, flags)[0] | 0x800)
+        name, extra, comment = struct.unpack_from("<HHH", zip_bytes, central + 28)
+        central += 46 + name + extra + comment
+    return bytes(out)
 
 
 V2_ID, V3_ID = 0x7109871A, 0xF05368C0
