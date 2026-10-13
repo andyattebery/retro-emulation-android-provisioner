@@ -54,3 +54,10 @@ def test_reinstalled_retroarch_drops_the_record():
     assert effective_record(state, "2026-10-01 10:00:00") == {"snes9x": {"crc": "x"}}
     assert effective_record(state, "2026-10-12 09:00:00") == {}
     assert effective_record(state, None) == {}
+
+
+def test_an_unreadable_install_time_still_settles():
+    state = {"retroarch": {"first_install_time": ""}, "cores": {"snes9x": {"crc": "x"}}}
+    assert effective_record(state, "") == {"snes9x": {"crc": "x"}}
+    recorded = {"retroarch": {"first_install_time": "2026-10-01 10:00:00"}, "cores": {"snes9x": {"crc": "x"}}}
+    assert effective_record(recorded, "") == {}

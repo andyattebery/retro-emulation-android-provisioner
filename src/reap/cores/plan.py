@@ -27,8 +27,13 @@ def wanted_cores(values: dict) -> list[str]:
 
 
 def effective_record(state_data: dict, first_install_time: str | None) -> dict:
-    """The core record, unless RetroArch is missing or was reinstalled (its cores went with its data)."""
-    if not first_install_time:
+    """The core record, unless RetroArch is missing or was reinstalled (its cores went with its data).
+
+    `first_install_time` is None when RetroArch isn't installed. An empty one (dumpsys printed no `firstInstallTime`)
+    is compared like any other value, so the record still settles; a reinstall then goes unseen, as after clearing
+    RetroArch's data (docs/topics/retroarch.md#the-record).
+    """
+    if first_install_time is None:
         return {}
     if (state_data.get("retroarch") or {}).get("first_install_time") != first_install_time:
         return {}
