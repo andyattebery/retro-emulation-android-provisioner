@@ -43,7 +43,8 @@ reap installs the core of every enabled system whose emulator is `retroarch`
 - **No caching:** the index is fetched fresh on every run. A stale index would report core changes
   wrongly while looking authoritative.
 - **Checking a download:** after downloading, reap extracts the zip and requires exactly one `.so`. The
-  `.so`'s CRC32 must equal the index's. If it doesn't, reap deletes the cached zip and that core fails.
+  `.so`'s CRC32 must equal the index's. If it doesn't, reap discards the download, caches nothing for
+  that core, and that core fails.
 
 ## Build choice
 
