@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from reap.install.wanted import wanted_apps
 from reap.pack.model import parse_pack
@@ -47,17 +48,40 @@ def test_enabled_systems_install_flags_extras_then_obtainium(tmp_path):
     assert wants[1].hold is True and wants[1].expected_package == "org.ppsspp.ppsspp"
 
 
-def test_extra_apks_are_the_top_level_files_by_name(tmp_path):
+def test_extra_apks_are_top_level_apk_files_in_any_case_by_name(tmp_path):
     extra = tmp_path / "extra-apks"
     (extra / "sub").mkdir(parents=True)
-    for name in ("b.apk", "a.apk", "sub/c.apk"):
+    (extra / "dir.apk").mkdir()
+    for name in ("a.apk", "X.APK", "._a.apk", ".hidden.apk", "sub/d.apk"):
         (extra / name).write_bytes(b"x")
-    wants, _ = wanted_apps(values(obtainium={"install": False, "import": False}), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
-    assert [(w.key, w.path) for w in wants if w.kind == "extra"] == [("a.apk", extra / "a.apk"), ("b.apk", extra / "b.apk")]
+    wants, problems = wanted_apps(values(), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
+    assert problems == []
+    assert [(w.key, w.path) for w in wants if w.kind == "extra"] == [("a.apk", extra / "a.apk"), ("X.APK", extra / "X.APK")]
+
+
+def test_an_unreadable_extra_apks_folder_is_a_problem(tmp_path, monkeypatch):
+    extra = tmp_path / "extra-apks"
+    extra.mkdir()
+    (extra / "a.apk").write_bytes(b"x")
+
+    def denied(self):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "iterdir", denied)
+    wants, problems = wanted_apps(values(), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
+    assert problems == [f"{extra}: can't list the extra APKs (Permission denied)"]
+    assert [w.key for w in wants] == ["retroarch", "ppsspp", "syncthing", "obtainium"]
 
 
 def test_obtainium_is_left_out_when_turned_off(tmp_path):
     wants, _ = wanted_apps(values(obtainium={"install": False, "import": False}), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
+    assert "obtainium" not in [w.key for w in wants]
+
+
+def test_obtainium_install_alone_decides_obtainium(tmp_path):
+    v = values(obtainium={"install": False, "import": False})
+    v["apps"]["obtainium"]["install"] = True
+    wants, _ = wanted_apps(v, pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
     assert "obtainium" not in [w.key for w in wants]
 
 

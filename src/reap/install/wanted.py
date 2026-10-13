@@ -31,6 +31,7 @@ def wanted_apps(values: dict[str, Any], pack: Pack, extra_dir: Path) -> tuple[li
     apps = values["apps"]
     keys = {spec["emulator"] for spec in values["systems"].values() if spec.get("enabled")}
     keys |= {key for key, spec in apps.items() if spec.get("install")}
+    keys.discard("obtainium")  # obtainium.install alone decides (docs/topics/obtainium.md#install)
     if values["obtainium"]["install"] and "obtainium" in apps:
         keys.add("obtainium")
 
@@ -46,7 +47,18 @@ def wanted_apps(values: dict[str, Any], pack: Pack, extra_dir: Path) -> tuple[li
             continue
         pack_wants.append(Want(key, "pack", entry, _expected(spec), bool(spec.get("hold")), None))
 
-    extra_wants = []
-    if extra_dir.is_dir():
-        extra_wants = [Want(p.name, "extra", None, None, False, p) for p in sorted(extra_dir.glob("*.apk"))]
+    extra_wants = [Want(p.name, "extra", None, None, False, p) for p in _extra_apks(extra_dir, problems)]
     return pack_wants + extra_wants + source_wants, problems
+
+
+def _extra_apks(extra_dir: Path, problems: list[str]) -> list[Path]:
+    """The folder's top-level `.apk` files in any case, not hidden ones, in the same order on every OS."""
+    if not extra_dir.is_dir():
+        return []
+    try:
+        entries = list(extra_dir.iterdir())
+    except OSError as exc:
+        problems.append(f"{extra_dir}: can't list the extra APKs ({exc.strerror or exc})")
+        return []
+    apks = [p for p in entries if p.is_file() and not p.name.startswith(".") and p.suffix.lower() == ".apk"]
+    return sorted(apks, key=lambda p: (p.name.lower(), p.name))

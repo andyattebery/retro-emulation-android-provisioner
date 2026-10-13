@@ -22,9 +22,9 @@ reap reads these once per device per run:
 The apps a device should have, its **wanted apps**, are the union of:
 
 1. the emulator of every enabled system ([defaults.md](defaults.md#systems));
-2. every app with `install: true`;
-3. every `*.apk` in `extra_apks.dir` ([Extra APKs](#extra-apks));
-4. Obtainium, when `obtainium.install` is on.
+2. every app with `install: true`, except Obtainium, which item 4 decides;
+3. every extra APK in `extra_apks.dir` ([Extra APKs](#extra-apks));
+4. Obtainium, when `obtainium.install` is on, and only then.
 
 The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If a wanted
 app has no entry in this pack release, that app fails with an error naming the missing `pack_id`.
@@ -133,8 +133,9 @@ BIOS features, and are recorded with them.
 
 ## Extra APKs
 
-- `extra_apks.dir` defaults to `extra-apks/` in the workspace. reap reads the `*.apk` files at its top
-  level, not in subfolders.
+- `extra_apks.dir` defaults to `extra-apks/` in the workspace. reap reads every file at its top level
+  whose name ends in `.apk`, in any case, except hidden files, whose names start with a dot. It doesn't
+  look in subfolders, and it takes the files in file-name order, ignoring case.
 - Every extra APK goes to every device. To give one device a different set, point `extra_apks.dir` at
   another folder in a profile ([configuration.md](configuration.md#matching-a-device)).
 - They have the same outcomes as pack apps: upgraded when the file's versionCode is higher, never
