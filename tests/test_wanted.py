@@ -1,0 +1,67 @@
+import json
+
+from reap.install.wanted import wanted_apps
+from reap.pack.model import parse_pack
+
+
+def pack_with(*ids):
+    apps = [{"id": i, "url": f"https://github.com/o/{i}", "name": i, "overrideSource": "GitHub",
+             "preferredApkIndex": 0, "additionalSettings": json.dumps({"sortMethodChoice": "date"})} for i in ids]
+    return parse_pack({"apps": apps}, "v7.19.0", "standard")
+
+
+def values(**over):
+    v = {
+        "systems": {
+            "nintendo_snes": {"enabled": True, "emulator": "retroarch", "core": "snes9x"},
+            "nintendo_nes": {"enabled": True, "emulator": "retroarch", "core": "mesen"},
+            "sony_playstation_portable": {"enabled": True, "emulator": "ppsspp"},
+            "nintendo_ds": {"enabled": False, "emulator": "melonds"},
+        },
+        "apps": {
+            "retroarch": {"pack_id": "487343354", "package": "com.retroarch.aarch64", "install": False, "hold": False},
+            "ppsspp": {"pack_id": "org.ppsspp.ppsspp", "install": False, "hold": True},
+            "melonds": {"pack_id": "me.magnum.melonds", "install": False, "hold": False},
+            "syncthing": {"pack_id": "com.github.catfriend1.syncthingfork", "install": True, "hold": False},
+            "obtainium": {"package": "dev.imranr.obtainium", "install": False, "hold": False,
+                          "source": {"url": "https://github.com/ImranR98/Obtainium", "overrideSource": "GitHub",
+                                     "additionalSettings": {"sortMethodChoice": "date"}}},
+        },
+        "obtainium": {"install": True, "import": True},
+    }
+    v.update(over)
+    return v
+
+
+def test_enabled_systems_install_flags_extras_then_obtainium(tmp_path):
+    extra = tmp_path / "extra-apks"
+    extra.mkdir()
+    (extra / "ES-DE.apk").write_bytes(b"x")
+    (extra / "notes.txt").write_text("ignored")
+    wants, problems = wanted_apps(values(), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
+    assert problems == []
+    assert [(w.key, w.kind) for w in wants] == [
+        ("retroarch", "pack"), ("ppsspp", "pack"), ("syncthing", "pack"), ("ES-DE.apk", "extra"), ("obtainium", "source"),
+    ]
+    assert wants[0].expected_package == "com.retroarch.aarch64"
+    assert wants[1].hold is True and wants[1].expected_package == "org.ppsspp.ppsspp"
+
+
+def test_extra_apks_are_the_top_level_files_by_name(tmp_path):
+    extra = tmp_path / "extra-apks"
+    (extra / "sub").mkdir(parents=True)
+    for name in ("b.apk", "a.apk", "sub/c.apk"):
+        (extra / name).write_bytes(b"x")
+    wants, _ = wanted_apps(values(obtainium={"install": False, "import": False}), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
+    assert [(w.key, w.path) for w in wants if w.kind == "extra"] == [("a.apk", extra / "a.apk"), ("b.apk", extra / "b.apk")]
+
+
+def test_obtainium_is_left_out_when_turned_off(tmp_path):
+    wants, _ = wanted_apps(values(obtainium={"install": False, "import": False}), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
+    assert "obtainium" not in [w.key for w in wants]
+
+
+def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):
+    wants, problems = wanted_apps(values(), pack_with("487343354", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
+    assert problems == ["ppsspp: pack v7.19.0 (standard) has no entry org.ppsspp.ppsspp"]
+    assert "ppsspp" not in [w.key for w in wants]
