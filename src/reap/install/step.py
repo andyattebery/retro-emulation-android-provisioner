@@ -50,9 +50,10 @@ class AppsPlan:
 
 def take_over(wants: list[Want], extras: Mapping[Path, ApkInfo]) -> tuple[list[Want], list[str]]:
     """An extra APK whose package is a pack or source app's expected package is installed instead of that app,
-    and takes over its key, so grants and later steps find it under the key. The extras are read before anything
-    is resolved, so the app replaced is never resolved or downloaded, and whether its source answers doesn't
-    matter. Two extras with one package are left to settle_packages, which stops them both.
+    and takes over its key and its hold, so grants and later steps find it under the key, and a held app stays
+    held. The extras are read before anything is resolved, so the app replaced is never resolved or downloaded,
+    and whether its source answers doesn't matter. Two extras with one package are left to settle_packages,
+    which stops them both.
 
     `extras` holds every extra in `wants`, read. Returns the wants left, and notes for `plan`.
     """
@@ -61,15 +62,20 @@ def take_over(wants: list[Want], extras: Mapping[Path, ApkInfo]) -> tuple[list[W
         if want.kind == "extra":
             by_package.setdefault(extras[want.path].package, []).append(want)
     kept, notes = [], []
-    takes_key: dict[Path, str] = {}  # extra file -> the key of the app it replaces
+    takes: dict[Path, Want] = {}  # extra file -> the app it replaces
     for want in wants:
         same = by_package.get(want.expected_package or "", []) if want.kind != "extra" else []
         if len(same) == 1:
             notes.append(f"{want.key} ({want.expected_package}) is replaced by extra-apks/{same[0].path.name}")
-            takes_key.setdefault(same[0].path, want.key)
+            takes.setdefault(same[0].path, want)
             continue
         kept.append(want)
-    return [replace(w, key=takes_key[w.path]) if w.kind == "extra" and w.path in takes_key else w for w in kept], notes
+    return [_in_place_of(takes[w.path], w) if w.kind == "extra" and w.path in takes else w for w in kept], notes
+
+
+def _in_place_of(app: Want, extra: Want) -> Want:
+    """The extra that replaces `app`: it takes over the app's key and hold."""
+    return replace(extra, key=app.key, hold=app.hold)
 
 
 def _points_at_another_app(plan: AppPlan) -> bool:
@@ -80,8 +86,9 @@ def _points_at_another_app(plan: AppPlan) -> bool:
 def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str], list[str]]:
     """What take_over can't see before downloading: an extra APK with the package of a pack or source app's
     downloaded APK (one with `allowIdChange`, or no expected package) is installed instead of it, and takes over
-    its key. Two extras with one package is a problem: reap can't tell which was meant, so neither is installed,
-    nor the app they share the package with. An app whose pack entry now points at a different app keeps its
+    its key and its hold. The extra was planned as itself, without the hold, so the caller plans a held one again.
+    Two extras with one package is a problem: reap can't tell which was meant, so neither is installed, nor the
+    app they share the package with. An app whose pack entry now points at a different app keeps its
     block, which is a safety check: an extra with that other app's package never replaces it, and a clash over
     that package doesn't stop it.
 
@@ -98,7 +105,7 @@ def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str]
         problem = f"{', '.join(names[:-1])} and {names[-1]} are both {package}; keep one in extra-apks/"
         stopped.update({p.want.key: problem for p in plans if p.package == package and not _points_at_another_app(p)})
     kept, notes = [], []
-    takes_key: dict[str, str] = {}  # package -> the key of the app its extra replaces
+    takes: dict[str, Want] = {}  # package -> the app its extra replaces
     for plan in plans:
         if _points_at_another_app(plan):
             kept.append(plan)
@@ -107,11 +114,11 @@ def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str]
         elif plan.want.kind != "extra" and plan.package in extras:
             (extra,) = extras[plan.package]
             notes.append(f"{plan.want.key} ({plan.package}) is replaced by extra-apks/{extra.want.path.name}")
-            takes_key.setdefault(plan.package, plan.want.key)
+            takes.setdefault(plan.package, plan.want)
         else:
             kept.append(plan)
     kept = [
-        replace(p, want=replace(p.want, key=takes_key[p.package])) if p.want.kind == "extra" and p.package in takes_key else p
+        replace(p, want=_in_place_of(takes[p.package], p.want)) if p.want.kind == "extra" and p.package in takes else p
         for p in kept
     ]
     return kept, stopped, notes
@@ -165,6 +172,15 @@ class AppsStep:
                 failures[want.key] = f"{want.key}: {exc}"
                 problems.append(failures[want.key])
         plans, stopped, settled = settle_packages(plans)
+        # An extra held by settle_packages was decided before it took the hold, so a held extra is decided again
+        # (one held by take_over comes out the same). A held app never reaches the signer check, so this asks the
+        # device nothing.
+        updates_on = run.values["updates"]["apps"]
+        plans = [
+            decide(p.want, p.apk, p.apk_path, p.source_url, run.installed, run.facts, updates_on, signers)
+            if p.want.kind == "extra" and p.want.hold else p
+            for p in plans
+        ]
         notes += settled
         failures.update(stopped)
         problems += list(dict.fromkeys(stopped.values()))  # one line per clash, however many apps it stops

@@ -214,6 +214,37 @@ def test_an_extra_never_replaces_an_app_blocked_because_its_pack_entry_points_at
     assert code == 1
 
 
+def replaced_before_download(ws, web_, dev):
+    """take_over: the extra has ppsspp's expected package."""
+    (ws / "extra-apks" / "ppsspp-gold.apk").write_bytes(make_apk("org.ppsspp.ppsspp", 9))
+    dev.packages["org.ppsspp.ppsspp"] = 5
+    return "org.ppsspp.ppsspp"
+
+
+def replaced_after_download(ws, web_, dev):
+    """settle_packages: ppsspp's entry may change its id, and now yields the extra's package."""
+    edit_pack(web_, lambda apps: apps[0].update(allowIdChange=True))
+    web_.pages[PPSSPP_APK] = Page(make_apk("com.other.app", 7))
+    (ws / "extra-apks" / "ppsspp-gold.apk").write_bytes(make_apk("com.other.app", 9))
+    dev.packages["com.other.app"] = 5
+    return "com.other.app"
+
+
+@pytest.mark.parametrize("replaced", [replaced_before_download, replaced_after_download])
+def test_an_extra_that_replaces_a_held_app_is_held(tmp_path, replaced):
+    ws = workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled: true}\napps:\n  ppsspp: {hold: true}\n")
+    (ws / "extra-apks").mkdir()
+    dev, web_ = device(), web()
+    dev.on("pm path", lambda c: "")  # signers unknown: an upgrade isn't blocked by the signer check
+    package = replaced(ws, web_, dev)
+    code, text = run(ws, ["apply", "--yes"], dev, web_)
+    lines = text.splitlines()
+    ppsspp = f"  {'update available':<16} {'ppsspp':<14} {package:<34} 5 -> 9 (1.0)  from extra-apks/ppsspp-gold.apk"
+    assert lines[lines.index(ppsspp) + 1] == f"  {'':<16} {'':<14} held"
+    assert [p.name for p in dev.installed if p.name == "ppsspp-gold.apk"] == []
+    assert dev.packages[package] == 5
+
+
 def test_two_extras_with_one_package_is_a_problem(tmp_path):
     ws = workspace(tmp_path, config="apps: {obtainium: {install: false}}\n")
     (ws / "extra-apks").mkdir()
