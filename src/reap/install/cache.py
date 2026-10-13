@@ -9,6 +9,7 @@ from pathlib import Path
 from reap.apk.inspect import file_sha256
 from reap.errors import NetError
 from reap.net import Http
+from reap.state import write_json_atomic
 
 
 class ApkCache:
@@ -23,10 +24,7 @@ class ApkCache:
         return {}
 
     def _save(self, index: dict) -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.index_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(index, indent=2, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, self.index_path)
+        write_json_atomic(self.index_path, index)
 
     def fetch(self, url: str) -> Path:
         index = self._load()

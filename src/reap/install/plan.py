@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -15,6 +14,7 @@ from reap.device.adb import DeviceLike
 from reap.device.facts import DeviceFacts
 from reap.errors import DeviceError
 from reap.install.wanted import Want
+from reap.state import write_json_atomic
 
 CHANGES = ("install", "upgrade")
 SIGNER_MISMATCH = (
@@ -105,7 +105,5 @@ class InstalledSigners:
         finally:
             with contextlib.suppress(OSError):  # what can't be opened often can't be deleted either
                 local.unlink(missing_ok=True)
-        tmp = record.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(list(digests)), encoding="utf-8")
-        os.replace(tmp, record)
+        write_json_atomic(record, list(digests), indent=None)
         return digests
