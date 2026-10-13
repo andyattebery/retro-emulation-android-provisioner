@@ -56,8 +56,8 @@ def sideload(device: DeviceLike, package: str, local: Path, build_id: str) -> tu
         device.shell(f"am force-stop {package}")
         device.shell(f"rm -f {remote}")
     if f"Copying {remote} " in log:
-        return False, "the copy started but never finished; see `adb logcat -s sideload`"
+        return False, "the copy started but never finished; see `adb logcat -s sideload System.err`"
     return False, (
-        "the sideload logged nothing: RetroArch could not read the staged file, "
+        "the sideload logged nothing: RetroArch could not find the staged file, "
         "or its cores folder does not exist yet (open RetroArch once and run again)"
     )
