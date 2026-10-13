@@ -1,4 +1,6 @@
 import urllib.request
+from http.client import IncompleteRead, RemoteDisconnected
+from types import SimpleNamespace
 
 import pytest
 
@@ -86,3 +88,58 @@ def test_download_streams_to_a_file_and_passes_304(tmp_path):
     assert (first.status, (tmp_path / "a.part").read_bytes(), first.headers["etag"]) == (200, b"APK", '"v1"')
     second = http.download("https://example.org/b.apk", tmp_path / "b.part", {"If-None-Match": '"v1"'})
     assert second.status == 304
+
+
+class _BrokenBody:
+    """An open response whose body read fails, as a dropped connection does."""
+
+    status, headers = 200, {}
+
+    def __init__(self, error):
+        self.error = error
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def geturl(self):
+        return "https://example.org/a.apk"
+
+    def read(self, amt=None):
+        raise self.error
+
+
+@pytest.mark.parametrize("method", ["get", "download"])
+@pytest.mark.parametrize(
+    "error",
+    [TimeoutError("The read operation timed out"), IncompleteRead(b"AP", 98)],
+    ids=["timeout", "incomplete-read"],
+)
+def test_a_failed_body_read_raises_net_error(monkeypatch, tmp_path, error, method):
+    monkeypatch.setattr("reap.net._opener", SimpleNamespace(open=lambda request, timeout: _BrokenBody(error)))
+    args = (tmp_path / "a.part",) if method == "download" else ()
+    with pytest.raises(NetError, match="https://example.org/a.apk"):
+        getattr(Http(), method)("https://example.org/a.apk", *args)
+
+
+def test_a_connection_dropped_before_the_headers_raises_net_error(monkeypatch):
+    def dropped(request, timeout):
+        raise RemoteDisconnected("Remote end closed connection without response")
+
+    monkeypatch.setattr("reap.net._opener", SimpleNamespace(open=dropped))
+    with pytest.raises(NetError, match="https://example.org/a.apk"):
+        Http().get("https://example.org/a.apk")
+
+
+def test_a_net_error_from_the_opener_passes_through(monkeypatch):
+    refused = NetError("refusing http://example.org/b: reap only uses HTTPS")
+
+    def redirect_refused(request, timeout):
+        raise refused
+
+    monkeypatch.setattr("reap.net._opener", SimpleNamespace(open=redirect_refused))
+    with pytest.raises(NetError) as caught:
+        Http().get("https://example.org/a")
+    assert caught.value is refused

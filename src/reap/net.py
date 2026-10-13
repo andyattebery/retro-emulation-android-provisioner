@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -57,6 +58,10 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
 
 _opener = urllib.request.build_opener(_HttpsOnlyRedirects)
 
+# What urllib lets through unwrapped once a connection is up: a socket or TLS error (a timeout, a reset), or
+# a response cut off or malformed (IncompleteRead, RemoteDisconnected).
+_READ_ERRORS = (OSError, http.client.HTTPException)
+
 
 def _urllib_transport(request: urllib.request.Request, sink: BinaryIO | None = None) -> Response:
     try:
@@ -66,12 +71,17 @@ def _urllib_transport(request: urllib.request.Request, sink: BinaryIO | None = N
         return Response(exc.code, exc.geturl() or request.full_url, headers, b"")
     except urllib.error.URLError as exc:
         raise NetError(f"{request.full_url}: {exc.reason}") from exc
+    except _READ_ERRORS as exc:
+        raise NetError(f"{request.full_url}: {exc}") from exc
     with response:
         headers = {k.lower(): v for k, v in response.headers.items()}
-        if sink is None:
-            return Response(response.status, response.geturl(), headers, response.read())
-        while chunk := response.read(_CHUNK):
-            sink.write(chunk)
+        try:
+            if sink is None:
+                return Response(response.status, response.geturl(), headers, response.read())
+            while chunk := response.read(_CHUNK):
+                sink.write(chunk)
+        except _READ_ERRORS as exc:
+            raise NetError(f"{request.full_url}: {exc}") from exc
         return Response(response.status, response.geturl(), headers, b"")
 
 
