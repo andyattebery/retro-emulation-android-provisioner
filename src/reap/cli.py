@@ -18,12 +18,15 @@ Run = Callable[[Context, argparse.Namespace], int]
 
 def commands() -> dict[str, tuple[AddParser, Run]]:
     """Every subcommand: name -> (adds its parser, runs it). Later tasks add entries here."""
-    from reap.commands import config_show, devices, doctor
+    from reap.commands import config_show, devices, doctor, pack, plan_apply
 
     return {
         "devices": (devices.add_parser, devices.run),
         "config": (config_show.add_parser, config_show.run),
         "doctor": (doctor.add_parser, doctor.run),
+        "plan": (plan_apply.add_plan_parser, plan_apply.run_plan),
+        "apply": (plan_apply.add_apply_parser, plan_apply.run_apply),
+        "pack": (pack.add_parser, pack.run),
     }
 
 
@@ -60,7 +63,10 @@ def main(
     adb: Any = None,
     out: TextIO | None = None,
     err: TextIO | None = None,
+    http: Any = None,
+    ask: Callable[[str], bool] | None = None,
 ) -> int:
+    """`http` is an `Http`, or a bare transport (such as a test's `FakeWeb`) to wrap in one."""
     table = commands()
     parser = build_parser(table)
     args = parser.parse_args(argv)
@@ -71,12 +77,21 @@ def main(
         from reap.device.adb import Adb
 
         adb = Adb()
+    from reap.net import Http
+
+    if http is None:
+        http = Http()
+    elif not isinstance(http, Http):
+        http = Http(transport=http)
     ctx = Context(
         workspace=Workspace((args.workspace or Path.cwd()).resolve()),
         adb=adb,
         out=out or sys.stdout,
         err=err or sys.stderr,
+        http=http,
     )
+    if ask is not None:
+        ctx.ask = ask
     _add, run = table[args.command]
     try:
         return run(ctx, args)

@@ -1,11 +1,12 @@
-"""`reap doctor` (docs/topics/cli.md#commands). impl-02 adds the network checks."""
+"""`reap doctor` (docs/topics/cli.md#commands)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from reap.commands.common import connected, load_configs, why_unusable
-from reap.errors import ReapError
+from reap.errors import NetError, ReapError
+from reap.install.wanted import extra_apk_files
 
 
 @dataclass(frozen=True)
@@ -51,16 +52,39 @@ def local_checks(ctx) -> list[Check]:
             checks.append(Check(True, "config", "no config.yaml (nothing enabled)"))
         configured = user.get("extra_apks", {}).get("dir", builtin.defaults["extra_apks"]["dir"])
         folder = ctx.workspace.extra_apks_dir(configured)
-        if folder.is_dir():
-            count = len(list(folder.glob("*.apk")))
-            checks.append(Check(True, "extra-apks", f"{folder} ({count} APKs)"))
-        else:
+        if not folder.is_dir():
             checks.append(Check(True, "extra-apks", "no folder (no extra APKs)"))
+        else:
+            try:  # the same listing `plan` installs from, so the count agrees with it
+                count = len(extra_apk_files(folder))
+                checks.append(Check(True, "extra-apks", f"{folder} ({count} APKs)"))
+            except OSError as exc:
+                checks.append(Check(False, "extra-apks", f"{folder}: can't list the extra APKs ({exc.strerror or exc})"))
+    return checks
+
+
+def network_checks(ctx) -> list[Check]:
+    checks = []
+    try:
+        limit = ctx.http.get_json("https://api.github.com/rate_limit")["resources"]["core"]
+        left = f"{limit['remaining']} of {limit['limit']} API requests left"
+    except NetError as exc:
+        checks.append(Check(False, "github", f"api.github.com not reachable: {exc}"))
+    except (KeyError, TypeError, ValueError):
+        checks.append(Check(False, "github", "api.github.com sent an unexpected rate_limit answer"))
+    else:
+        token = "with GITHUB_TOKEN" if ctx.http.has_token else "anonymous; set GITHUB_TOKEN for more"
+        checks.append(Check(True, "github", f"{left} ({token})"))
+    try:
+        ctx.http.get("https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/.index-extended")
+        checks.append(Check(True, "buildbot", "buildbot.libretro.com reachable"))
+    except NetError as exc:
+        checks.append(Check(False, "buildbot", f"not reachable: {exc}"))
     return checks
 
 
 def run(ctx, args) -> int:
-    checks = local_checks(ctx)
+    checks = local_checks(ctx) + network_checks(ctx)
     for check in checks:
         print(f"{'ok  ' if check.ok else 'FAIL'}  {check.name}: {check.detail}", file=ctx.out)
     return 0 if all(check.ok for check in checks) else 1

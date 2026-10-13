@@ -1,0 +1,57 @@
+"""`reap plan` and `reap apply` (docs/topics/cli.md#commands)."""
+
+from __future__ import annotations
+
+from reap.commands.common import add_device_options, load_configs, select
+from reap.pipeline import apply_device, default_steps, plan_device, render_outcomes, render_plan
+
+
+def add_plan_parser(sub) -> None:
+    parser = sub.add_parser("plan", help="show what apply would do; change nothing")
+    add_device_options(parser, allow_all=True)
+
+
+def add_apply_parser(sub) -> None:
+    parser = sub.add_parser("apply", help="show the plan, ask, then carry it out")
+    add_device_options(parser, allow_all=True)
+    parser.add_argument("--yes", action="store_true", help="don't ask before applying")
+
+
+def _plans(ctx, args, steps):
+    builtin, user = load_configs(ctx)
+    chosen = select(ctx, builtin, user, args.device, args.all, offer_all=True)
+    return [plan_device(ctx, c.device, c.facts, builtin, user, steps) for c in chosen]
+
+
+def run_plan(ctx, args) -> int:
+    plans = _plans(ctx, args, default_steps(ctx, args))
+    for plan in plans:
+        print(render_plan(plan), file=ctx.out)
+    if any(p.failed for p in plans):
+        return 1
+    return 2 if any(p.changes for p in plans) else 0
+
+
+def run_apply(ctx, args) -> int:
+    """Exit codes as in docs/topics/cli.md#exit-codes: 1 for any failure, planned or applied; else 2 when
+    you answer no, or an outcome waits on you; else 0."""
+    steps = default_steps(ctx, args)
+    plans = _plans(ctx, args, steps)
+    for plan in plans:
+        print(render_plan(plan), file=ctx.out)
+    to_apply = [p for p in plans if p.changes]
+    failed = any(p.failed for p in plans)
+    if not to_apply:
+        return 1 if failed else 0
+    if not args.yes and not ctx.ask("Apply these changes?"):
+        print("nothing changed", file=ctx.out)
+        return 1 if failed else 2
+    waiting = False
+    for plan in to_apply:
+        outcomes = apply_device(plan, steps)
+        print(render_outcomes(plan.facts.serial, outcomes), file=ctx.out)
+        failed = failed or any(not o.ok for o in outcomes)
+        waiting = waiting or any(o.pending for o in outcomes)
+    if failed:
+        return 1
+    return 2 if waiting else 0

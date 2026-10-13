@@ -54,8 +54,9 @@ Extra APKs are inspected the same way.
   update the catalog.
 - **Any other mismatch:** the app is **blocked**, because the pack entry now points at a different app.
 - **Shared packages:** if an extra APK has the same package as a pack app, the extra APK wins and
-  `plan` says so. Two extra APKs with the same package is an error, since reap can't tell which you
-  meant.
+  `plan` says so. It takes the pack app's place, so it gets that app's grants. Two extra APKs with the
+  same package is an error, since reap can't tell which you meant: neither is installed, and nor is
+  the pack app with that package.
 
 ## Outcomes
 

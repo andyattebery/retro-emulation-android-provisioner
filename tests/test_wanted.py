@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-from reap.install.wanted import wanted_apps
+import pytest
+
+from reap.install.wanted import Problem, wanted_apps
 from reap.pack.model import parse_pack
 
 
@@ -59,17 +61,18 @@ def test_extra_apks_are_top_level_apk_files_in_any_case_by_name(tmp_path):
     assert [(w.key, w.path) for w in wants if w.kind == "extra"] == [("a.apk", extra / "a.apk"), ("X.APK", extra / "X.APK")]
 
 
-def test_an_unreadable_extra_apks_folder_is_a_problem(tmp_path, monkeypatch):
+@pytest.mark.parametrize("call", ["iterdir", "is_file"])  # is_file: a folder that can be read but not searched
+def test_an_unreadable_extra_apks_folder_is_a_problem(tmp_path, monkeypatch, call):
     extra = tmp_path / "extra-apks"
     extra.mkdir()
     (extra / "a.apk").write_bytes(b"x")
 
-    def denied(self):
+    def denied(self, *args, **kwargs):
         raise PermissionError(13, "Permission denied", str(self))
 
-    monkeypatch.setattr(Path, "iterdir", denied)
+    monkeypatch.setattr(Path, call, denied)
     wants, problems = wanted_apps(values(), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
-    assert problems == [f"{extra}: can't list the extra APKs (Permission denied)"]
+    assert problems == [Problem(f"{extra}: can't list the extra APKs (Permission denied)")]
     assert [w.key for w in wants] == ["retroarch", "ppsspp", "syncthing", "obtainium"]
 
 
@@ -87,5 +90,5 @@ def test_obtainium_install_alone_decides_obtainium(tmp_path):
 
 def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):
     wants, problems = wanted_apps(values(), pack_with("487343354", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert problems == ["ppsspp: pack v7.19.0 (standard) has no entry org.ppsspp.ppsspp"]
+    assert problems == [Problem("ppsspp: pack v7.19.0 (standard) has no entry org.ppsspp.ppsspp", "ppsspp")]
     assert "ppsspp" not in [w.key for w in wants]

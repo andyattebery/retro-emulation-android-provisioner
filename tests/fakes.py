@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
+from reap.apk.inspect import inspect_apk
 from reap.device.adb import AdbEntry, InstallResult
 
 
@@ -95,3 +96,24 @@ class FakeAdb:
 
     def device(self, connection_id: str) -> FakeDevice:
         return self._devices[connection_id]
+
+
+class InstallingDevice(FakeDevice):
+    """A FakeDevice whose successful installs show up in `pm list packages`, as on a real device.
+
+    `fail_packages` maps a package to the failure code its install returns.
+    """
+
+    def __init__(self, *args, fail_packages: dict[str, str] | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fail_packages = dict(fail_packages or {})
+
+    def install(self, apk: Path) -> InstallResult:
+        info = inspect_apk(apk)
+        if info.package in self.fail_packages:
+            self.installed.append(Path(apk))
+            return InstallResult(False, f"Failure [{self.fail_packages[info.package]}]")
+        result = super().install(apk)
+        if result.ok:
+            self.packages[info.package] = info.version_code
+        return result

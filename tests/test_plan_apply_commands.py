@@ -1,0 +1,208 @@
+import io
+import json
+
+import pytest
+
+from reap import cli
+from reap.commands import plan_apply
+from reap.errors import DeviceError
+from reap.pack.fetch import PACK_API
+from reap.run import Outcome, StepPlan
+from tests.apkbuild import make_apk
+from tests.fakenet import FakeWeb, Page
+from tests.fakes import FakeAdb, InstallingDevice, device_props
+
+PPSSPP_PAGE = "https://www.ppsspp.example/download/"
+PPSSPP_APK = "https://www.ppsspp.example/files/1_19_3/ppsspp.apk"
+
+
+def pack_json():
+    apps = [
+        {"id": "org.ppsspp.ppsspp", "url": PPSSPP_PAGE, "name": "PPSSPP", "overrideSource": "HTML", "preferredApkIndex": 0,
+         "additionalSettings": json.dumps({"sortMethodChoice": "date", "customLinkFilterRegex": r"ppsspp\.apk$"})},
+        {"id": "dev.imranr.obtainium.fake", "url": "https://github.com/x/y", "name": "Unused", "overrideSource": "GitHub",
+         "preferredApkIndex": 0, "additionalSettings": json.dumps({"sortMethodChoice": "date"})},
+    ]
+    return json.dumps({"apps": apps, "settings": {}})
+
+
+def web(ppsspp_code=7, obtainium_code=3, ppsspp_min_sdk=21):
+    releases = [{"tag_name": "v1.6.17", "name": "v1.6.17", "published_at": "2026-09-13T00:00:00Z", "prerelease": False, "draft": False,
+                 "assets": [{"name": "app-arm64-v8a-release.apk", "browser_download_url": "https://github.com/ImranR98/Obtainium/releases/download/v1.6.17/app-arm64-v8a-release.apk"}]}]
+    return FakeWeb({
+        f"{PACK_API}/releases/latest": json.dumps({"tag_name": "v7.19.0", "assets": [
+            {"name": "obtainium-emulation-pack-v7.19.0.json", "browser_download_url": "https://dl.example/pack.json"}]}),
+        "https://dl.example/pack.json": pack_json(),
+        PPSSPP_PAGE: '<a href="/files/1_19_3/ppsspp.apk">dl</a>',
+        PPSSPP_APK: Page(make_apk("org.ppsspp.ppsspp", ppsspp_code, min_sdk=ppsspp_min_sdk)),
+        "https://api.github.com/repos/ImranR98/Obtainium/releases?per_page=100": json.dumps(releases),
+        "https://github.com/ImranR98/Obtainium/releases/download/v1.6.17/app-arm64-v8a-release.apk": Page(make_apk("dev.imranr.obtainium", obtainium_code)),
+    })
+
+
+def workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled: true}\n"):
+    (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+    return tmp_path
+
+
+def device(connection_id="FAKE1", serial="THOR0001"):
+    dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))
+    dev.on("appops", lambda c: "")
+    return dev
+
+
+def run(tmp_path, args, devices, web_, answers=()):
+    out = io.StringIO()
+    replies = list(answers)
+    adb = FakeAdb(devices if isinstance(devices, list) else [devices])
+    code = cli.main(["--workspace", str(tmp_path), *args], adb=adb, out=out, http=web_, ask=lambda q: replies.pop(0))
+    return code, out.getvalue()
+
+
+def test_plan_lists_changes_and_exits_2(tmp_path):
+    code, text = run(workspace(tmp_path), ["plan"], device(), web())
+    assert code == 2
+    assert "pack v7.19.0 (standard)" in text
+    assert "install" in text and "ppsspp" in text and "org.ppsspp.ppsspp" in text
+    assert PPSSPP_APK in text
+    assert "grant" in text and "REQUEST_INSTALL_PACKAGES" in text
+
+
+def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
+    dev = device()
+    code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
+    assert code == 0
+    assert len(dev.installed) == 2
+    dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 0, text
+    (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line]
+    assert ppsspp.split()[0] == "unchanged" and ppsspp.endswith(f"from {PPSSPP_APK}")
+
+
+def test_apply_asks_and_a_no_changes_nothing(tmp_path):
+    dev = device()
+    code, text = run(workspace(tmp_path), ["apply"], dev, web(), answers=[False])
+    assert dev.installed == []
+    assert "nothing changed" in text
+    assert code == 2
+
+
+def test_a_no_to_a_plan_with_a_blocked_app_exits_1(tmp_path):
+    dev = device()
+    code, text = run(workspace(tmp_path), ["apply"], dev, web(ppsspp_min_sdk=40), answers=[False])
+    assert "blocked" in text and "needs Android SDK 40; the device has 34" in text
+    assert "nothing changed" in text and dev.installed == []
+    assert code == 1
+
+
+class Waits:
+    """A step whose outcome waits on you, as the Obtainium import's tap does."""
+
+    name = "waits"
+
+    def plan(self, run, earlier):
+        return StepPlan(self.name, lines=["  send something"], changes=True)
+
+    def apply(self, run, plan, earlier):
+        return [Outcome(True, "sent; tap Import on the device", pending=True)]
+
+
+def test_an_outcome_that_waits_on_you_exits_2(tmp_path, monkeypatch):
+    monkeypatch.setattr(plan_apply, "default_steps", lambda ctx, args: [Waits()])
+    code, text = run(workspace(tmp_path), ["apply", "--yes"], device(), web())
+    assert "ok    sent; tap Import on the device" in text
+    assert code == 2
+
+
+def test_a_failed_install_is_reported_and_not_granted(tmp_path):
+    dev = device()
+    dev.fail_packages["dev.imranr.obtainium"] = "INSTALL_FAILED_INSUFFICIENT_STORAGE"
+    code, text = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
+    assert code == 1
+    assert "ppsspp: installed" in text
+    assert "obtainium: INSTALL_FAILED_INSUFFICIENT_STORAGE: the device is out of storage" in text
+    assert "grant REQUEST_INSTALL_PACKAGES to dev.imranr.obtainium: not granted, because the app isn't installed" in text
+    assert not any(c.startswith("appops set") for c in dev.commands)
+
+
+def test_extra_apk_supersedes_pack_app(tmp_path):
+    ws = workspace(tmp_path)
+    (ws / "extra-apks").mkdir()
+    (ws / "extra-apks" / "ppsspp-gold.apk").write_bytes(make_apk("org.ppsspp.ppsspp", 9))
+    code, text = run(ws, ["plan"], device(), web())
+    assert code == 2
+    assert "ppsspp-gold.apk" in text
+    assert "replaced by extra-apks/ppsspp-gold.apk" in text
+    (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line and "replaced" not in line]
+    assert ppsspp.split()[:2] == ["install", "ppsspp"] and ppsspp.endswith("-> 9 (1.0)  from extra-apks/ppsspp-gold.apk")
+
+
+def test_two_extras_with_one_package_is_a_problem(tmp_path):
+    ws = workspace(tmp_path, config="obtainium: {install: false}\n")
+    (ws / "extra-apks").mkdir()
+    (ws / "extra-apks" / "a.apk").write_bytes(make_apk("org.same", 1))
+    (ws / "extra-apks" / "b.apk").write_bytes(make_apk("org.same", 2))
+    code, text = run(ws, ["plan"], device(), web())
+    assert code == 1
+    assert "a.apk and b.apk are both org.same" in text
+
+
+def lose(command):
+    raise DeviceError(f"FAKE1: `{command}` failed: adb: device 'FAKE1' not found")
+
+
+def unresolvable(web_, dev):
+    web_.pages[PPSSPP_PAGE] = Page(b"<p>no links today</p>")
+
+
+def not_downloadable(web_, dev):
+    web_.pages[PPSSPP_APK] = Page(status=404)
+
+
+def not_an_apk(web_, dev):
+    web_.pages[PPSSPP_APK] = Page(b"not an apk")
+
+
+def signer_unreadable(web_, dev):
+    dev.packages["org.ppsspp.ppsspp"] = 5
+    dev.on("pm path", lose)
+
+
+@pytest.mark.parametrize("breaks, problem", [
+    (unresolvable, f"PPSSPP: no APK link on {PPSSPP_PAGE}"),
+    (not_downloadable, f"{PPSSPP_APK}: HTTP 404"),
+    (not_an_apk, ".apk: not a readable APK"),
+    (signer_unreadable, "FAKE1: `pm path org.ppsspp.ppsspp` failed"),
+])
+def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem):
+    dev, web_ = device(), web()
+    breaks(web_, dev)
+    code, text = run(workspace(tmp_path), ["plan"], dev, web_)
+    assert code == 1
+    (line,) = [line for line in text.splitlines() if line.startswith(f"  {'problem':<16} ppsspp: ")]
+    assert problem in line
+    assert not any(line.split()[:2] == ["install", "ppsspp"] for line in text.splitlines())
+    assert any(line.split()[:2] == ["install", "obtainium"] for line in text.splitlines())
+
+
+def test_an_error_before_the_steps_stops_only_that_device(tmp_path):
+    broken, fine = device("FAKE1", "THOR0001"), device("FAKE2", "THOR0002")
+    broken.on("pm list packages", lose)
+    code, text = run(workspace(tmp_path), ["plan", "--all"], [broken, fine], web())
+    assert code == 1
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    assert first.splitlines() == [
+        "THOR0001 (AYN TestThor)",
+        f"  {'problem':<16} FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found; "
+        "planning stopped, so nothing is applied to this device",
+    ]
+    assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
+
+
+def test_pack_resolve_shows_urls_without_installing(tmp_path):
+    dev = device()
+    code, text = run(workspace(tmp_path), ["pack", "--resolve"], dev, web())
+    assert code == 0
+    assert "ppsspp" in text and PPSSPP_APK in text
+    assert dev.installed == []

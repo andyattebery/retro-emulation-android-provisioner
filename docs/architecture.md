@@ -112,8 +112,9 @@ The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives 
 | `obtainium import` | `obtainium.step.ObtainiumImportStep` | `apps` |
 
 The apps step's plan data is an `AppsPlan` (`reap.install.step`). Later steps ask it about apps:
-`get(key)` for one app, and `installed_after(installed)` for what the device will have once the apps
-step has run. They don't work these out from `AppPlan` fields themselves.
+`get(key)` for one app, `failure(key)` for why a wanted app has no plan (so "RetroArch failed" is told
+apart from "RetroArch isn't wanted"), and `installed_after(installed)` for what the device will have
+once the apps step has run. They don't work these out from `AppPlan` fields themselves.
 
 Rules:
 
