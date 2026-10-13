@@ -107,9 +107,9 @@ that failed to install isn't attempted. The run carries on and exits with code 1
 
 An error that belongs to no single app, such as adb losing the device, stops that device. During
 `apply`, reap reports what it had already done and which steps didn't run. If adb loses the device
-while apps are being installed, the apps it hadn't reached yet are reported as not attempted. During
-`plan`, it reports the error, and nothing is applied to that device. Either way it goes on to the next
-device.
+while apps or cores are being installed, the apps or cores it hadn't reached yet are reported as not
+attempted. During `plan`, it reports the error, and nothing is applied to that device. Either way it
+goes on to the next device.
 
 ## Grants
 
