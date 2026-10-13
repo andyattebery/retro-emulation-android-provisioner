@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Callable, Iterator, Mapping
 
 from reap.apk.inspect import ApkInfo, inspect_apk
@@ -47,10 +48,35 @@ class AppsPlan:
         return {**installed, **{app.package: app.apk.version_code for app in self.items if app.outcome in CHANGES}}
 
 
+def take_over(wants: list[Want], extras: Mapping[Path, ApkInfo]) -> tuple[list[Want], list[str]]:
+    """An extra APK whose package is a pack or source app's expected package is installed instead of that app,
+    and takes over its key, so grants and later steps find it under the key. The extras are read before anything
+    is resolved, so the app replaced is never resolved or downloaded, and whether its source answers doesn't
+    matter. Two extras with one package are left to settle_packages, which stops them both.
+
+    `extras` holds every extra in `wants`, read. Returns the wants left, and notes for `plan`.
+    """
+    by_package: dict[str, list[Want]] = {}
+    for want in wants:
+        if want.kind == "extra":
+            by_package.setdefault(extras[want.path].package, []).append(want)
+    kept, notes = [], []
+    takes_key: dict[Path, str] = {}  # extra file -> the key of the app it replaces
+    for want in wants:
+        same = by_package.get(want.expected_package or "", []) if want.kind != "extra" else []
+        if len(same) == 1:
+            notes.append(f"{want.key} ({want.expected_package}) is replaced by extra-apks/{same[0].path.name}")
+            takes_key.setdefault(same[0].path, want.key)
+            continue
+        kept.append(want)
+    return [replace(w, key=takes_key[w.path]) if w.kind == "extra" and w.path in takes_key else w for w in kept], notes
+
+
 def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str], list[str]]:
-    """An extra APK is installed instead of a pack or source app with the same package, and takes over that
-    app's key, so grants and later steps find it under the key. Two extras with one package is a problem:
-    reap can't tell which was meant, so neither is installed, nor the app they share the package with.
+    """What take_over can't see before downloading: an extra APK with the package of a pack or source app's
+    downloaded APK (one with `allowIdChange`, or no expected package) is installed instead of it, and takes over
+    its key. Two extras with one package is a problem: reap can't tell which was meant, so neither is installed,
+    nor the app they share the package with.
 
     Returns the plans kept, the apps a clash stops (app key -> problem), and notes for `plan`.
     """
@@ -114,14 +140,23 @@ class AppsStep:
         failures = {p.key: str(p) for p in wanted_problems if p.key}
         cache = ApkCache(workspace.cache / "apks", self._http)
         signers = InstalledSigners(run.device, workspace.cache / "signers" / run.facts.serial)
+        extras: dict[Path, ApkInfo] = {}  # local files, read first so that they can replace apps before any download
+        for want in [w for w in wants if w.kind == "extra"]:
+            try:
+                extras[want.path] = inspect_apk(want.path)
+            except ReapError as exc:
+                failures[want.key] = f"{want.key}: {exc}"
+                problems.append(failures[want.key])
+        wants, notes = take_over([w for w in wants if w.kind != "extra" or w.path in extras], extras)
         plans: list[AppPlan] = []
         for want in wants:
             try:
-                plans.append(self._plan_app(run, want, cache, signers))
+                plans.append(self._plan_app(run, want, cache, signers, extras))
             except ReapError as exc:  # resolving, downloading, reading or checking an app fails only that app
                 failures[want.key] = f"{want.key}: {exc}"
                 problems.append(failures[want.key])
-        plans, stopped, notes = settle_packages(plans)
+        plans, stopped, settled = settle_packages(plans)
+        notes += settled
         failures.update(stopped)
         problems += list(dict.fromkeys(stopped.values()))  # one line per clash, however many apps it stops
         return StepPlan(
@@ -134,13 +169,15 @@ class AppsStep:
             notes=[*run.pack.skipped, *notes],
         )
 
-    def _plan_app(self, run: DeviceRun, want: Want, cache: ApkCache, signers: InstalledSigners) -> AppPlan:
+    def _plan_app(
+        self, run: DeviceRun, want: Want, cache: ApkCache, signers: InstalledSigners, extras: Mapping[Path, ApkInfo]
+    ) -> AppPlan:
         if want.kind == "extra":
-            path, url = want.path, None
+            path, url, apk = want.path, None, extras[want.path]
         else:
             url = self._resolver.resolve(want.entry, run.facts.abis).url
             path = cache.fetch(url)  # the plan holds this exact file: apply installs it, and names it if it must go
-        apk = inspect_apk(path)
+            apk = inspect_apk(path)
         verify = self._verifiers.get(want.key)
         verify_warning = verify(self._http, url, apk) if verify and url else ""
         app = decide(want, apk, path, url, run.installed, run.facts, run.values["updates"]["apps"], signers)

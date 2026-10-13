@@ -169,6 +169,21 @@ def test_extra_apk_supersedes_pack_app(tmp_path):
     assert ppsspp.split()[:2] == ["install", "ppsspp"] and ppsspp.endswith("-> 9 (1.0)  from extra-apks/ppsspp-gold.apk")
 
 
+def test_an_extra_takes_over_a_pack_app_whose_source_is_unreachable(tmp_path):
+    ws = workspace(tmp_path)
+    (ws / "extra-apks").mkdir()
+    (ws / "extra-apks" / "ppsspp-gold.apk").write_bytes(make_apk("org.ppsspp.ppsspp", 9))
+    web_ = web()
+    web_.pages[PPSSPP_PAGE] = Page(status=403)
+    code, text = run(ws, ["plan"], device(), web_)
+    assert not [line for line in text.splitlines() if line.startswith(f"  {'problem':<16} ppsspp")]
+    (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line and "replaced" not in line]
+    assert ppsspp.split()[:2] == ["install", "ppsspp"] and ppsspp.endswith("-> 9 (1.0)  from extra-apks/ppsspp-gold.apk")
+    assert f"  {'note':<16} ppsspp (org.ppsspp.ppsspp) is replaced by extra-apks/ppsspp-gold.apk" in text.splitlines()
+    assert PPSSPP_PAGE not in [url for url, _headers in web_.requests]
+    assert code == 2
+
+
 def test_two_extras_with_one_package_is_a_problem(tmp_path):
     ws = workspace(tmp_path, config="obtainium: {install: false}\n")
     (ws / "extra-apks").mkdir()
