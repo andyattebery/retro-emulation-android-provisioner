@@ -20,3 +20,4 @@ packages = ["src/reap"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["live: talks to the real network; run with REAP_LIVE=1"]
