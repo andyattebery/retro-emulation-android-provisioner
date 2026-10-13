@@ -230,7 +230,14 @@ def replaced_after_download(ws, web_, dev):
     return "com.other.app"
 
 
-@pytest.mark.parametrize("replaced", [replaced_before_download, replaced_after_download])
+def replaced_after_a_download_blocked_for_sdk(ws, web_, dev):
+    """settle_packages, as above, but the pack's APK also needs a newer SDK than the device has."""
+    package = replaced_after_download(ws, web_, dev)
+    web_.pages[PPSSPP_APK] = Page(make_apk(package, 7, min_sdk=40))
+    return package
+
+
+@pytest.mark.parametrize("replaced", [replaced_before_download, replaced_after_download, replaced_after_a_download_blocked_for_sdk])
 def test_an_extra_that_replaces_a_held_app_is_held(tmp_path, replaced):
     ws = workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled: true}\napps:\n  ppsspp: {hold: true}\n")
     (ws / "extra-apks").mkdir()

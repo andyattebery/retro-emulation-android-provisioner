@@ -79,8 +79,12 @@ def _in_place_of(app: Want, extra: Want) -> Want:
 
 
 def _points_at_another_app(plan: AppPlan) -> bool:
-    """Blocked because its APK isn't the app's expected package: the pack entry now points at a different app."""
-    return plan.outcome == "blocked" and plan.want.expected_package not in (None, plan.package)
+    """Blocked because its APK isn't the app's expected package and its entry has no `allowIdChange`: the pack
+    entry now points at a different app. An `allowIdChange` app blocked for another reason, such as SDK or ABI,
+    isn't this."""
+    entry = plan.want.entry
+    allowed = entry is not None and entry.allow_id_change
+    return plan.outcome == "blocked" and plan.want.expected_package not in (None, plan.package) and not allowed
 
 
 def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str], list[str]]:
