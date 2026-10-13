@@ -13,9 +13,10 @@ PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"
 SECTION_KEYS = {
     "pack": ("version", "variant"),
     "extra_apks": ("dir",),
-    "obtainium": ("install", "import"),
+    "obtainium": ("import",),
     "updates": ("apps", "cores"),
 }
+MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unknown; the error names the new key
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
     "systems": ("enabled", "emulator", "core"),
@@ -44,8 +45,9 @@ class _Problems:
         self.where = where
         self.items: list[str] = []
 
-    def unknown(self, path: str, key: str, allowed: Iterable[str]) -> None:
-        self.items.append(f"{path}: unknown key `{key}`{_hint(key, allowed)}")
+    def unknown(self, path: str, key: str, allowed: Iterable[str], moved_to: str | None = None) -> None:
+        hint = f" (did you mean `{moved_to}`?)" if moved_to else _hint(key, allowed)
+        self.items.append(f"{path}: unknown key `{key}`{hint}")
 
     def add(self, message: str) -> None:
         self.items.append(message)
@@ -84,7 +86,7 @@ def _check_section(section, value, path, problems) -> None:
         return
     for key, val in value.items():
         if key not in SECTION_KEYS[section]:
-            problems.unknown(path, key, SECTION_KEYS[section])
+            problems.unknown(path, key, SECTION_KEYS[section], MOVED_KEYS.get((section, key)))
         elif key in BOOL_KEYS and not isinstance(val, bool):
             problems.add(f"{path}.{key}: expected true or false")
         elif section == "pack" and key == "variant" and val not in VARIANTS:

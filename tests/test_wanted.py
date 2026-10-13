@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from reap.config.builtin import load_builtin
 from reap.install.wanted import Problem, wanted_apps
-from reap.pack.model import parse_pack
+from reap.pack.model import Pack, parse_pack
 
 
 def pack_with(*ids):
@@ -13,8 +14,8 @@ def pack_with(*ids):
     return parse_pack({"apps": apps}, "v7.19.0", "standard")
 
 
-def values(**over):
-    v = {
+def values():
+    return {
         "systems": {
             "nintendo_snes": {"enabled": True, "emulator": "retroarch", "core": "snes9x"},
             "nintendo_nes": {"enabled": True, "emulator": "retroarch", "core": "mesen"},
@@ -26,14 +27,12 @@ def values(**over):
             "ppsspp": {"pack_id": "org.ppsspp.ppsspp", "install": False, "hold": True},
             "melonds": {"pack_id": "me.magnum.melonds", "install": False, "hold": False},
             "syncthing": {"pack_id": "com.github.catfriend1.syncthingfork", "install": True, "hold": False},
-            "obtainium": {"package": "dev.imranr.obtainium", "install": False, "hold": False,
+            "obtainium": {"package": "dev.imranr.obtainium", "install": True, "hold": False,
                           "source": {"url": "https://github.com/ImranR98/Obtainium", "overrideSource": "GitHub",
                                      "additionalSettings": {"sortMethodChoice": "date"}}},
         },
-        "obtainium": {"install": True, "import": True},
+        "obtainium": {"import": True},
     }
-    v.update(over)
-    return v
 
 
 def test_enabled_systems_install_flags_extras_then_obtainium(tmp_path):
@@ -76,16 +75,19 @@ def test_an_unreadable_extra_apks_folder_is_a_problem(tmp_path, monkeypatch, cal
     assert [w.key for w in wants] == ["retroarch", "ppsspp", "syncthing", "obtainium"]
 
 
-def test_obtainium_is_left_out_when_turned_off(tmp_path):
-    wants, _ = wanted_apps(values(obtainium={"install": False, "import": False}), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert "obtainium" not in [w.key for w in wants]
-
-
-def test_obtainium_install_alone_decides_obtainium(tmp_path):
-    v = values(obtainium={"install": False, "import": False})
-    v["apps"]["obtainium"]["install"] = True
+def test_obtainium_is_left_out_when_its_install_is_off(tmp_path):
+    v = values()
+    v["apps"]["obtainium"]["install"] = False
     wants, _ = wanted_apps(v, pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
     assert "obtainium" not in [w.key for w in wants]
+
+
+def test_the_built_in_defaults_want_obtainium_and_nothing_else(tmp_path):
+    defaults = load_builtin().defaults
+    assert defaults["apps"]["obtainium"]["install"] is True
+    wants, problems = wanted_apps(defaults, Pack("v7.19.0", "standard", ()), tmp_path / "none")
+    assert problems == []
+    assert [(w.key, w.kind) for w in wants] == [("obtainium", "source")]
 
 
 def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):

@@ -42,9 +42,6 @@ def wanted_apps(values: dict[str, Any], pack: Pack, extra_dir: Path) -> tuple[li
     apps = values["apps"]
     keys = {spec["emulator"] for spec in values["systems"].values() if spec.get("enabled")}
     keys |= {key for key, spec in apps.items() if spec.get("install")}
-    keys.discard("obtainium")  # obtainium.install alone decides (docs/topics/obtainium.md#install)
-    if values["obtainium"]["install"] and "obtainium" in apps:
-        keys.add("obtainium")
 
     pack_wants, source_wants, problems = [], [], []
     for key in [k for k in apps if k in keys]:

@@ -96,7 +96,8 @@ profile would have to repeat the entire list.
 reap validates each layer and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
-  ("did you mean `emulator`?").
+  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
+  suggests the new key.
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
 - **Types:** a true/false setting must be `true` or `false`. These must be text, so quote one that
@@ -142,11 +143,10 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `apps.<key>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<key>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
 | `apps.<key>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
-| `apps.<key>.install` | bool | `false` | Install even when no enabled system uses this app. Not for Obtainium: `obtainium.install` alone decides it. |
+| `apps.<key>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
 | `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
-| `obtainium.install` | bool | `true` | Install Obtainium ([obtainium.md](obtainium.md)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |

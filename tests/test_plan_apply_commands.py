@@ -154,7 +154,7 @@ def test_a_failed_grant_fails_only_that_grant(tmp_path):
 
     dev.on("pm grant", lambda c: "")
     dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)
-    config = "apps: {retroarch: {install: true}}\nobtainium: {install: false}\n"
+    config = "apps: {retroarch: {install: true}, obtainium: {install: false}}\n"
     code, text = run(workspace(tmp_path, config=config), ["apply", "--yes"], dev, web_)
     assert text.split("THOR0001:\n")[1].splitlines() == [
         "  ok    retroarch: installed 1.0",
@@ -194,7 +194,7 @@ def test_an_extra_takes_over_a_pack_app_whose_source_is_unreachable(tmp_path):
 
 
 def test_two_extras_with_one_package_is_a_problem(tmp_path):
-    ws = workspace(tmp_path, config="obtainium: {install: false}\n")
+    ws = workspace(tmp_path, config="apps: {obtainium: {install: false}}\n")
     (ws / "extra-apks").mkdir()
     (ws / "extra-apks" / "a.apk").write_bytes(make_apk("org.same", 1))
     (ws / "extra-apks" / "b.apk").write_bytes(make_apk("org.same", 2))

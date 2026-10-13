@@ -32,6 +32,15 @@ def test_unknown_keys_suggest_the_closest():
     assert "unknown key `emulater` (did you mean `emulator`?)" in message
 
 
+def test_obtainium_install_is_an_unknown_key_that_names_apps_obtainium_install():
+    message = problems({
+        "obtainium": {"install": False},
+        "profiles": [{"name": "a", "match": {"model": "M"}, "obtainium": {"install": False}}],
+    })
+    assert "\n  obtainium: unknown key `install` (did you mean `apps.obtainium.install`?)" in message
+    assert "profiles[0].obtainium: unknown key `install` (did you mean `apps.obtainium.install`?)" in message
+
+
 def test_unknown_system_suggests_the_closest():
     assert "did you mean `nintendo_snes`?" in problems({"systems": {"nintendo_snez": {"enabled": True}}})
 

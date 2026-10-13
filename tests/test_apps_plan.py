@@ -103,7 +103,7 @@ def device_run(tmp_path, pack, config, pages=None):
 
 PPSSPP_PAGE = "https://www.ppsspp.example/download/"
 PPSSPP_APK = "https://www.ppsspp.example/files/1_19_3/ppsspp.apk"
-PSP_ONLY = "systems: {sony_playstation_portable: {enabled: true}}\nobtainium: {install: false}\n"
+PSP_ONLY = "systems: {sony_playstation_portable: {enabled: true}}\napps: {obtainium: {install: false}}\n"
 
 
 def ppsspp_pack():
@@ -113,7 +113,7 @@ def ppsspp_pack():
 
 
 def test_a_wanted_app_missing_from_the_pack_is_a_failure_not_unwanted(tmp_path):
-    run = device_run(tmp_path, Pack("v7.19.0", "standard", ()), "systems: {nintendo_snes: {enabled: true}}\nobtainium: {install: false}\n")
+    run = device_run(tmp_path, Pack("v7.19.0", "standard", ()), "systems: {nintendo_snes: {enabled: true}}\napps: {obtainium: {install: false}}\n")
     plan = AppsStep(run.ctx.http).plan(run, {})
     missing = "retroarch: pack v7.19.0 (standard) has no entry 487343354"
     assert plan.data.get("retroarch") is None

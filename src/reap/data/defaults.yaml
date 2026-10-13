@@ -9,7 +9,6 @@ extra_apks:
   dir: extra-apks
 
 obtainium:
-  install: true
   import: true
 
 updates:
@@ -94,7 +93,7 @@ apps:
   pico8: {pack_id: io.wip.pico8, install: false, hold: false}
   obtainium:
     package: dev.imranr.obtainium
-    install: false
+    install: true
     hold: false
     source:
       url: https://github.com/ImranR98/Obtainium

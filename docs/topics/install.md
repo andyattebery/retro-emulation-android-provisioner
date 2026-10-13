@@ -24,9 +24,8 @@ before each step after the first:
 The apps a device should have, its **wanted apps**, are the union of:
 
 1. the emulator of every enabled system ([defaults.md](defaults.md#systems));
-2. every app with `install: true`, except Obtainium, which item 4 decides;
-3. every extra APK in `extra_apks.dir` ([Extra APKs](#extra-apks));
-4. Obtainium, when `obtainium.install` is on, and only then.
+2. every app with `install: true`;
+3. every extra APK in `extra_apks.dir` ([Extra APKs](#extra-apks)).
 
 The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If a wanted
 app has no entry in this pack release, that app fails with an error naming the missing `pack_id`.

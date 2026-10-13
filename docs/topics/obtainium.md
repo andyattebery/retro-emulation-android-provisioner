@@ -22,8 +22,8 @@ the apps reap installed, so the device can keep them updated without a computer.
 - **Grant:** `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow`
   ([install.md](install.md#grants)).
 
-With `obtainium.install: false`, reap neither installs nor updates Obtainium. The import still runs if
-Obtainium is already on the device; otherwise reap skips it and says why.
+With `apps.obtainium.install: false`, reap neither installs nor updates Obtainium. The import still runs
+if Obtainium is already on the device; otherwise reap skips it and says why.
 
 ## Import
 
