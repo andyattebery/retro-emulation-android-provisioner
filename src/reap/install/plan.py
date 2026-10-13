@@ -12,7 +12,7 @@ from reap.apk.inspect import ApkInfo
 from reap.apk.signing import signer_digests, signers_match
 from reap.device.adb import DeviceLike
 from reap.device.facts import DeviceFacts
-from reap.errors import DeviceError
+from reap.errors import ApkError
 from reap.install.wanted import Want
 from reap.state import write_json_atomic
 
@@ -110,11 +110,11 @@ class InstalledSigners:
         self._dir.mkdir(parents=True, exist_ok=True)
         local = self._dir / f"{package}-{version_code}.apk"
         try:
-            self._device.pull(remote, local)
+            self._device.pull(remote, local)  # a failed pull, such as a lost device, raises DeviceError
             digests = signer_digests(local)
-        except OSError as exc:  # the pull reported success, but left no file that opens
+        except OSError as exc:  # the pull reported success, so the device is there, but left no file that opens
             detail = exc.strerror or exc
-            raise DeviceError(f"{self._device.connection_id}: pull {remote} left no readable file ({detail})") from exc
+            raise ApkError(f"{self._device.connection_id}: pull {remote} left no readable file ({detail})") from exc
         finally:
             with contextlib.suppress(OSError):  # what can't be opened often can't be deleted either
                 local.unlink(missing_ok=True)

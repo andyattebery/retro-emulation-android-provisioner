@@ -91,11 +91,13 @@ def installed_example():
 
 
 @pytest.mark.parametrize("leave", [lambda local: None, lambda local: local.mkdir()], ids=["nothing", "a folder"])
-def test_a_pull_that_leaves_no_readable_file_is_a_device_error(tmp_path, leave):
+def test_a_pull_that_leaves_no_readable_file_is_an_apk_error(tmp_path, leave):
+    """adb said the pull worked, so the device is there: the problem is this app's, not the device's."""
     dev = installed_example()
     dev.pull = lambda remote, local: leave(Path(local))
-    with pytest.raises(DeviceError, match="left no readable file"):
+    with pytest.raises(ApkError, match="left no readable file") as raised:
         InstalledSigners(dev, tmp_path)("org.example", 5)
+    assert not isinstance(raised.value, DeviceError)
     assert not (tmp_path / "org.example-5.json").exists()
 
 

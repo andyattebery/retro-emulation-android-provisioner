@@ -271,9 +271,14 @@ def not_an_apk(web_, dev):
     web_.pages[PPSSPP_APK] = Page(b"not an apk")
 
 
-def signer_unreadable(web_, dev):
+PPSSPP_BASE_APK = "/data/app/~~x/org.ppsspp.ppsspp-1/base.apk"
+
+
+def signer_copy_corrupt(web_, dev):
+    """The device answers, but the copy of the installed base.apk it hands over isn't an APK."""
     dev.packages["org.ppsspp.ppsspp"] = 5
-    dev.on("pm path", lose)
+    dev.on("pm path", lambda c: f"package:{PPSSPP_BASE_APK}\n")
+    dev.remote_files[PPSSPP_BASE_APK] = b"not an apk"
 
 
 PACK_URL = "https://dl.example/pack.json"
@@ -295,7 +300,7 @@ def dart_regex(web_, dev):
     (unresolvable, f"PPSSPP: no APK link on {PPSSPP_PAGE}"),
     (not_downloadable, f"{PPSSPP_APK}: HTTP 404"),
     (not_an_apk, ".apk: not a readable APK"),
-    (signer_unreadable, "FAKE1: `pm path org.ppsspp.ppsspp` failed"),
+    (signer_copy_corrupt, "org.ppsspp.ppsspp-5.apk: not a zip file"),
     # re.error is named PatternError from Python 3.13, and error before it.
     (dart_regex, f"PPSSPP: unexpected data in the pack entry or from its source ({re.error.__name__}: unknown extension ?<f"),
 ])
@@ -328,6 +333,36 @@ def test_an_error_before_the_steps_stops_only_that_device(tmp_path):
     assert first.splitlines() == [
         "THOR0001 (AYN TestThor)",
         f"  {'problem':<16} FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found; "
+        "planning stopped, so nothing is applied to this device",
+    ]
+    assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
+
+
+def path_lost(dev):
+    dev.on("pm path", lose)
+    return "`pm path org.ppsspp.ppsspp`"
+
+
+def pull_lost(dev):
+    def lose_pull(remote, local):
+        raise DeviceError(f"FAKE1: pull {remote} failed: adb: device 'FAKE1' not found")
+
+    dev.on("pm path", lambda c: f"package:{PPSSPP_BASE_APK}\n")
+    dev.pull = lose_pull
+    return f"pull {PPSSPP_BASE_APK}"
+
+
+@pytest.mark.parametrize("lost", [path_lost, pull_lost])
+def test_adb_losing_the_device_while_planning_an_app_stops_only_that_device(tmp_path, lost):
+    broken, fine = device("FAKE1", "THOR0001"), device("FAKE2", "THOR0002")
+    broken.packages["org.ppsspp.ppsspp"] = 5  # an upgrade, so the signer check asks the device
+    command = lost(broken)
+    code, text = run(workspace(tmp_path), ["plan", "--all"], [broken, fine], web())
+    assert code == 1
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    assert first.splitlines() == [
+        "THOR0001 (AYN TestThor): pack v7.19.0 (standard)",
+        f"  {'problem':<16} apps: FAKE1: {command} failed: adb: device 'FAKE1' not found; "
         "planning stopped, so nothing is applied to this device",
     ]
     assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())

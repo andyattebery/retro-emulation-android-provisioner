@@ -168,6 +168,8 @@ class AppsStep:
         for want in wants:
             try:
                 plans.append(self._plan_app(run, want, cache, signers, extras))
+            except DeviceError:  # adb failing, as on a lost device, belongs to no one app: the pipeline stops the device
+                raise
             except ReapError as exc:  # resolving, downloading, reading or checking an app fails only that app
                 failures[want.key] = f"{want.key}: {exc}"
                 problems.append(failures[want.key])
