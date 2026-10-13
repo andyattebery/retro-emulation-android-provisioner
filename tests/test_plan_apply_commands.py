@@ -1,5 +1,6 @@
 import io
 import json
+import re
 
 import pytest
 
@@ -243,7 +244,8 @@ def dart_regex(web_, dev):
     (not_downloadable, f"{PPSSPP_APK}: HTTP 404"),
     (not_an_apk, ".apk: not a readable APK"),
     (signer_unreadable, "FAKE1: `pm path org.ppsspp.ppsspp` failed"),
-    (dart_regex, "PPSSPP: unexpected data in the pack entry or from its source (PatternError: unknown extension ?<f"),
+    # re.error is named PatternError from Python 3.13, and error before it.
+    (dart_regex, f"PPSSPP: unexpected data in the pack entry or from its source ({re.error.__name__}: unknown extension ?<f"),
 ])
 def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem):
     dev, web_ = device(), web()
