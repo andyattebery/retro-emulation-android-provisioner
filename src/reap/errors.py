@@ -20,3 +20,7 @@ class ResolveError(ReapError):
 
 class ApkError(ReapError):
     """A file is not a readable APK."""
+
+
+class CoreError(ReapError):
+    """A RetroArch core could not be downloaded, checked or sideloaded."""
