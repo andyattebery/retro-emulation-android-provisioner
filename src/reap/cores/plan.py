@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Collection
 
 from reap.cores.index import choose_build
 
 CORE_CHANGES = ("install", "update")
+CURRENT_BUILD_ONLY = "installs the buildbot's current build, not the recorded one (updates.cores is off)"
+RETROARCH_REINSTALLED = "RetroArch was reinstalled (its firstInstallTime changed), so its cores are gone"
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,10 @@ def effective_record(state_data: dict, first_install_time: str | None) -> dict:
     return state_data.get("cores") or {}
 
 
-def plan_cores(values: dict, crcs: dict[str, str], gles_major: int, record: dict, reinstall: bool) -> list[CorePlan]:
+def plan_cores(
+    values: dict, crcs: dict[str, str], gles_major: int, record: dict, reinstall: bool, dropped: Collection[str] = ()
+) -> list[CorePlan]:
+    """`dropped`: the cores of a record that effective_record dropped because RetroArch was reinstalled."""
     plans = []
     for core in wanted_cores(values):
         chosen = choose_build(values["cores"][core]["builds"], crcs, gles_major)
@@ -49,10 +55,17 @@ def plan_cores(values: dict, crcs: dict[str, str], gles_major: int, record: dict
             continue
         build, crc = chosen
         known = record.get(core)
+        matches = known is not None and known.get("crc") == crc and known.get("build") == build
         reason = ""
-        if reinstall or known is None:
+        if known is None:
             action = "install"
-        elif known.get("crc") == crc and known.get("build") == build:
+            if core in dropped and not reinstall:  # with --reinstall-cores, the user asked for it anyway
+                reason = RETROARCH_REINSTALLED
+        elif reinstall:
+            action = "install"
+            if not matches and not values["updates"]["cores"]:  # the buildbot serves only its current build
+                reason = CURRENT_BUILD_ONLY
+        elif matches:
             action = "unchanged"
         elif values["updates"]["cores"]:
             action = "update"

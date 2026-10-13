@@ -62,11 +62,14 @@ class CoresStep:
         else:
             abi = next((a for a in run.facts.abis if a in retroarch.apk.abis), run.facts.abis[0])
         record = effective_record(run.state.data, info.first_install_time if info else None)
+        # Installed with another firstInstallTime: RetroArch was reinstalled, and the recorded cores went with its data.
+        recorded = (run.state.data["retroarch"] or {}).get("first_install_time")
+        dropped = (run.state.data["cores"] or {}) if info is not None and info.first_install_time != recorded else {}
         try:
             crcs = self._index.crcs(abi)
         except ReapError as exc:  # a CoreError: "could not read the core index for <abi>: ..."
             return self._problem(f"cores: {exc}")
-        cores = plan_cores(run.values, crcs, run.facts.gles_major, record, self._reinstall)
+        cores = plan_cores(run.values, crcs, run.facts.gles_major, record, self._reinstall, dropped)
         return StepPlan(
             self.name,
             data=CoreWork(retroarch.package, abi, cores),

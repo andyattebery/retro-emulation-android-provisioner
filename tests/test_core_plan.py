@@ -22,6 +22,10 @@ def actions(plans):
     return {p.core: p.action for p in plans}
 
 
+def actions_and_reasons(plans):
+    return {p.core: (p.action, p.reason) for p in plans}
+
+
 def test_only_enabled_retroarch_systems_count_and_each_core_once():
     assert wanted_cores(values()) == ["gambatte", "snes9x"]
 
@@ -40,6 +44,28 @@ def test_changed_crc_updates_unless_updates_are_off():
 def test_reinstall_flag_installs_everything():
     record = {"snes9x": {"build": "snes9x", "crc": "aaaa0001"}, "gambatte": {"build": "gambatte", "crc": "bbbb0002"}}
     assert set(actions(plan_cores(values(), CRCS, 3, record, True)).values()) == {"install"}
+
+
+def test_a_reinstall_with_updates_off_says_it_takes_the_buildbots_current_build():
+    # snes9x's CRC and gambatte's build changed. With updates on, or for an unchanged core, the reinstall needs no reason.
+    changed = {"snes9x": {"build": "snes9x", "crc": "old00000"}, "gambatte": {"build": "gambatte_old", "crc": "bbbb0002"}}
+    unchanged = {"snes9x": {"build": "snes9x", "crc": "aaaa0001"}, "gambatte": {"build": "gambatte", "crc": "bbbb0002"}}
+    current = ("install", "installs the buildbot's current build, not the recorded one (updates.cores is off)")
+    no_reason = {"gambatte": ("install", ""), "snes9x": ("install", "")}
+    assert actions_and_reasons(plan_cores(values(updates_cores=False), CRCS, 3, changed, True)) == {
+        "gambatte": current, "snes9x": current}
+    assert actions_and_reasons(plan_cores(values(), CRCS, 3, changed, True)) == no_reason
+    assert actions_and_reasons(plan_cores(values(updates_cores=False), CRCS, 3, unchanged, True)) == no_reason
+
+
+def test_cores_dropped_with_a_reinstalled_retroarch_say_why():
+    dropped = {"snes9x": {"build": "snes9x", "crc": "aaaa0001"}}  # gambatte wasn't in the record
+    gone = ("install", "RetroArch was reinstalled (its firstInstallTime changed), so its cores are gone")
+    assert actions_and_reasons(plan_cores(values(), CRCS, 3, {}, False, dropped=dropped)) == {
+        "gambatte": ("install", ""), "snes9x": gone}
+    # --reinstall-cores asked for the reinstall: no reason needed
+    assert actions_and_reasons(plan_cores(values(), CRCS, 3, {}, True, dropped=dropped)) == {
+        "gambatte": ("install", ""), "snes9x": ("install", "")}
 
 
 def test_core_missing_from_the_index_fails_with_a_reason():

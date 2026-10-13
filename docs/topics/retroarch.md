@@ -110,10 +110,15 @@ Facts from RetroArch's source:
   is therefore the source of truth for which cores are installed.
 - A core is installed or reinstalled when:
   - it isn't in the record;
-  - the record's CRC differs from the index's and `updates.cores` is on;
+  - the record's build differs from the chosen build ([Build choice](#build-choice)), or its CRC from
+    the index's, and `updates.cores` is on;
   - `--reinstall-cores` is given ([cli.md](cli.md)).
+- With `updates.cores` off, `plan` lists a core whose build or CRC changed as "update available",
+  with the reason "updates.cores is off", and `apply` doesn't install it. With `--reinstall-cores`, it
+  gets the current build, the only one the buildbot serves, and `plan` says so.
 - The whole record is dropped when RetroArch's `firstInstallTime` changes. That means RetroArch was
-  reinstalled, and its data went with it.
+  reinstalled, and its data went with it. `plan` gives that as the reason for each core the record
+  held, unless `--reinstall-cores` is given.
 - reap can't detect the case where someone clears RetroArch's data in Android's settings, because
   `firstInstallTime` stays the same. Nor can it detect a reinstall on a device whose `dumpsys` shows
   no `firstInstallTime`, because reap then reads the same empty value before and after. Use

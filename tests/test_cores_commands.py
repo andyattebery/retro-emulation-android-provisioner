@@ -186,3 +186,63 @@ def test_a_core_update_held_back_by_updates_cores_says_why(tmp_path):
     held = f"  update available core {'snes9x':<14} snes9x"
     assert lines[lines.index(held) + 1] == f"  {'':<16} {'':<14} updates.cores is off"
     assert code == 0, text
+
+
+INSTALL_SNES9X = f"  {'install core':<16} {'snes9x':<14} snes9x"
+
+
+def state_file(tmp_path):
+    return tmp_path / "var" / "devices" / "THOR0001" / "state.json"
+
+
+def test_a_reinstall_held_back_by_updates_cores_says_it_takes_the_current_build(tmp_path):
+    dev = retroarch_device(installed=False)
+    run(tmp_path, ["apply", "--yes"], dev, web())
+    newer = b"\x7fELF snes9x core, a newer build"
+    w = web()
+    w.pages[f"{BUILDBOT}/arm64-v8a/.index-extended"] = Page(f"2026-10-13 {crc(newer)} snes9x_libretro_android.so.zip\n".encode())
+    w.pages[f"{BUILDBOT}/arm64-v8a/snes9x_libretro_android.so.zip"] = Page(make_zip({"snes9x_libretro_android.so": newer}))
+    config = CONFIG + "updates: {cores: false}\n"
+    code, text = run(tmp_path, ["apply", "--yes", "--reinstall-cores"], dev, w, config=config)  # prints the plan first
+    lines = text.splitlines()
+    reason = "installs the buildbot's current build, not the recorded one (updates.cores is off)"
+    assert lines[lines.index(INSTALL_SNES9X) + 1] == f"  {'':<16} {'':<14} {reason}"
+    assert DeviceState.load(state_file(tmp_path)).data["cores"]["snes9x"]["crc"] == crc(newer)
+    assert code == 0, text
+
+
+OLD_TIME, NEW_TIME = "2026-10-12 11:00:00", "2026-10-13 09:00:00"
+
+
+def reinstalled_retroarch(tmp_path):
+    """reap recorded snes9x for the RetroArch installed at OLD_TIME; the device's RetroArch was installed at NEW_TIME."""
+    record = {"snes9x": {"build": "snes9x", "crc": CRC, "installed_at": "2026-10-12T17:00:00+00:00"}}
+    DeviceState(state_file(tmp_path), {"retroarch": {"first_install_time": OLD_TIME}, "cores": record}).save()
+    return retroarch_device(installed=True, first_install_time=NEW_TIME)
+
+
+def test_a_reinstalled_retroarch_drops_the_record_and_says_why(tmp_path, monkeypatch):
+    monkeypatch.setattr("reap.state.now", lambda: "2026-10-13T17:00:00+00:00")
+    dev = reinstalled_retroarch(tmp_path)
+    code, text = run(tmp_path, ["plan"], dev, web())
+    lines = text.splitlines()
+    reason = "RetroArch was reinstalled (its firstInstallTime changed), so its cores are gone"
+    assert lines[lines.index(INSTALL_SNES9X) + 1] == f"  {'':<16} {'':<14} {reason}"
+    assert code == 2, text
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert code == 0, text
+    assert dev.pushed["/data/local/tmp/reap/snes9x_libretro_android.so"] == SO
+    state = DeviceState.load(state_file(tmp_path)).data
+    assert state["retroarch"] == {"first_install_time": NEW_TIME}
+    assert state["cores"] == {"snes9x": {"build": "snes9x", "crc": CRC, "installed_at": "2026-10-13T17:00:00+00:00"}}
+
+
+def test_a_core_that_fails_after_a_retroarch_reinstall_keeps_no_old_entry(tmp_path):
+    dev = reinstalled_retroarch(tmp_path)
+    dev.sideload_works = False
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert "  FAIL  core snes9x (snes9x): the sideload logged nothing" in text
+    assert code == 1, text
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert INSTALL_SNES9X in text.splitlines(), text  # with the old entry kept, the core would show as unchanged
+    assert DeviceState.load(state_file(tmp_path)).data["cores"] == {}
