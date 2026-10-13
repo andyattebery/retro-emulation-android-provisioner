@@ -208,3 +208,6 @@ var/
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never
 committed.
+
+A cache file reap can't read (`apks/index.json`, a signer record) counts as missing, and is written
+again. A `state.json` reap can't read stops that device, with an error naming the file.

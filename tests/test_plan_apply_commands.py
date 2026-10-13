@@ -225,6 +225,21 @@ def test_an_error_before_the_steps_stops_only_that_device(tmp_path):
     assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
 
 
+@pytest.mark.parametrize("content", ["{trunc", "[]"], ids=["not-json", "not-an-object"])
+def test_a_corrupt_state_file_stops_only_that_device_and_names_it(tmp_path, content):
+    ws = workspace(tmp_path)
+    state = (ws / "var" / "devices" / "THOR0001" / "state.json").resolve()
+    state.parent.mkdir(parents=True)
+    state.write_text(content, encoding="utf-8")
+    code, text = run(ws, ["plan", "--all"], [device("FAKE1", "THOR0001"), device("FAKE2", "THOR0002")], web())
+    assert code == 1
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    (problem,) = first.splitlines()[1:]
+    assert problem.startswith(f"  {'problem':<16} {state}: reap's record of this device can't be read (")
+    assert problem.endswith("; planning stopped, so nothing is applied to this device")
+    assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
+
+
 def test_pack_resolve_shows_urls_without_installing(tmp_path):
     dev = device()
     code, text = run(workspace(tmp_path), ["pack", "--resolve"], dev, web())

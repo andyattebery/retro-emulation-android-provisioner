@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,16 @@ def test_a_pull_that_leaves_no_readable_file_is_a_device_error(tmp_path, leave):
     with pytest.raises(DeviceError, match="left no readable file"):
         InstalledSigners(dev, tmp_path)("org.example", 5)
     assert not (tmp_path / "org.example-5.json").exists()
+
+
+@pytest.mark.parametrize("record", ["[\"trunc", '{"a": 1}'], ids=["not-json", "not-a-list-of-digests"])
+def test_a_corrupt_signer_record_counts_as_missing_and_is_written_again(tmp_path, record):
+    dev = installed_example()
+    dev.remote_files[BASE_APK] = make_apk("org.example", 5, certs=(b"cert-A",))
+    (tmp_path / "org.example-5.json").write_text(record, encoding="utf-8")
+    digests = InstalledSigners(dev, tmp_path)("org.example", 5)
+    assert len(digests) == 1 and len(dev.pulled) == 1
+    assert json.loads((tmp_path / "org.example-5.json").read_text(encoding="utf-8")) == list(digests)
 
 
 def test_a_corrupt_pulled_copy_is_an_apk_error_and_is_not_kept(tmp_path):

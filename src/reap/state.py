@@ -30,8 +30,12 @@ class DeviceState:
 
     @classmethod
     def load(cls, path: Path) -> DeviceState:
+        """Raises OSError or ValueError when the file can't be read or isn't a JSON object. The caller turns that
+        into a ReapError: reap.errors is in this module's layer, so it can't be imported here."""
         path = Path(path)
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
         return cls(path, {**json.loads(json.dumps(EMPTY)), **data})
 
     def record_pack(self, tag: str, variant: str) -> None:

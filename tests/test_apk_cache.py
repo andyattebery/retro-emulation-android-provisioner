@@ -1,4 +1,5 @@
 import hashlib
+import json
 
 import pytest
 
@@ -54,3 +55,19 @@ def test_a_failed_download_leaves_the_cache_as_it_was(tmp_path, page):
     with pytest.raises(NetError):
         ApkCache(tmp_path, Http(transport=FakeWeb({OTHER: page}))).fetch(OTHER)
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize(
+    "index",
+    ["{not json", "[]", json.dumps({URL: {"etag": '"e1"'}})],
+    ids=["not-json", "not-an-object", "entry-without-sha256"],
+)
+def test_a_corrupt_index_counts_as_missing_and_the_next_write_rebuilds_it(tmp_path, index):
+    (tmp_path / "index.json").write_text(index, encoding="utf-8")
+    web = FakeWeb({URL: Page(b"APK1")})
+    cache = ApkCache(tmp_path, Http(transport=web))
+    cache.forget(URL)
+    assert cache.fetch(URL).read_bytes() == b"APK1"
+    assert "if-none-match" not in web.requests[0][1]
+    rebuilt = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    assert rebuilt[URL]["sha256"] == hashlib.sha256(b"APK1").hexdigest()

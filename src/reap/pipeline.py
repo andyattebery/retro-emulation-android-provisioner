@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from reap.config.resolve import resolve
 from reap.device.facts import DeviceFacts, installed_packages
@@ -40,13 +41,21 @@ def default_steps(ctx, args) -> list[Step]:
     ]
 
 
+def _load_state(path: Path) -> DeviceState:
+    """A state file reap can't read stops this device, naming the file (docs/topics/install.md#state-and-cache)."""
+    try:
+        return DeviceState.load(path)
+    except (OSError, ValueError) as exc:
+        raise ReapError(f"{path}: reap's record of this device can't be read ({getattr(exc, 'strerror', None) or exc})") from exc
+
+
 def plan_device(ctx, device, facts: DeviceFacts, builtin, user, steps: list[Step]) -> DevicePlan:
     """A ReapError, before the steps or in one, stops planning this device only (install.md#order-of-an-apply)."""
     try:
         resolved = resolve(builtin, user, facts)
         values = resolved.values
         pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"], values["pack"]["variant"])
-        state = DeviceState.load(ctx.workspace.device_dir(facts.serial) / "state.json")
+        state = _load_state(ctx.workspace.device_dir(facts.serial) / "state.json")
         run = DeviceRun(ctx, device, facts, resolved, pack, installed_packages(device), state)
     except ReapError as exc:
         return DevicePlan(facts, None, {}, error=str(exc))

@@ -79,6 +79,18 @@ def decide(
     return make("newer installed", warning=warning)
 
 
+def _read_record(record: Path) -> tuple[str, ...] | None:
+    """The signers a record holds. None when it is missing, can't be read or isn't a list of digests, so the
+    caller pulls base.apk again and rewrites it."""
+    try:
+        digests = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(digests, list) and all(isinstance(d, str) for d in digests):
+        return tuple(digests)
+    return None
+
+
 class InstalledSigners:
     """Signers of the installed copy: pull base.apk once per package and versionCode."""
 
@@ -88,8 +100,9 @@ class InstalledSigners:
 
     def __call__(self, package: str, version_code: int) -> tuple[str, ...]:
         record = self._dir / f"{package}-{version_code}.json"
-        if record.exists():
-            return tuple(json.loads(record.read_text(encoding="utf-8")))
+        recorded = _read_record(record)
+        if recorded is not None:
+            return recorded
         lines = [l.strip()[len("package:"):] for l in self._device.shell(f"pm path {package}").splitlines() if l.strip().startswith("package:")]
         if not lines:
             return ()

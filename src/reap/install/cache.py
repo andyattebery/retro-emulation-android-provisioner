@@ -19,16 +19,25 @@ class ApkCache:
         self.index_path = self.dir / "index.json"
 
     def _load(self) -> dict:
-        if self.index_path.exists():
-            return json.loads(self.index_path.read_text(encoding="utf-8"))
-        return {}
+        """The index. One that is missing, can't be read or isn't an object counts as empty; the next write rebuilds it."""
+        try:
+            index = json.loads(self.index_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return index if isinstance(index, dict) else {}
+
+    @staticmethod
+    def _entry(index: dict, url: str) -> dict | None:
+        """The index entry for `url`. One without a sha256 counts as missing."""
+        entry = index.get(url)
+        return entry if isinstance(entry, dict) and isinstance(entry.get("sha256"), str) else None
 
     def _save(self, index: dict) -> None:
         write_json_atomic(self.index_path, index)
 
     def fetch(self, url: str) -> Path:
         index = self._load()
-        entry = index.get(url)
+        entry = self._entry(index, url)
         cached = self.dir / f"{entry['sha256']}.apk" if entry else None
         headers = {}
         if cached is not None and cached.exists():
@@ -58,7 +67,8 @@ class ApkCache:
 
     def forget(self, url: str) -> None:
         index = self._load()
-        entry = index.pop(url, None)
+        entry = self._entry(index, url)
         if entry:
+            del index[url]
             (self.dir / f"{entry['sha256']}.apk").unlink(missing_ok=True)
             self._save(index)
