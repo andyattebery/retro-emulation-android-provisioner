@@ -42,6 +42,10 @@ reap installs the core of every enabled system whose emulator is `retroarch`
   you checked the zip instead, every core would always look out of date.
 - **No caching:** the index is fetched fresh on every run. A stale index would report core changes
   wrongly while looking authoritative.
+- **An unreadable index:** if the index can't be fetched, or lists no core, the cores step fails with
+  "could not read the core index for <abi>" and installs no core; the other steps carry on. Only lines
+  whose CRC is 8 hex digits count, so an error page served in place of the index reads as unreadable,
+  not as every core missing.
 - **Checking a download:** after downloading, reap extracts the zip and requires exactly one `.so`. The
   `.so`'s CRC32 must equal the index's. If it doesn't, reap discards the download, caches nothing for
   that core, and that core fails.
@@ -111,7 +115,9 @@ Facts from RetroArch's source:
 - The whole record is dropped when RetroArch's `firstInstallTime` changes. That means RetroArch was
   reinstalled, and its data went with it.
 - reap can't detect the case where someone clears RetroArch's data in Android's settings, because
-  `firstInstallTime` stays the same. Use `--reinstall-cores` after doing that.
+  `firstInstallTime` stays the same. Nor can it detect a reinstall on a device whose `dumpsys` shows
+  no `firstInstallTime`, because reap then reads the same empty value before and after. Use
+  `--reinstall-cores` after either.
 - If you update cores with RetroArch's own updater, they come from the same buildbot. reap's record
   then shows an older CRC, so reap re-sideloads the same file. That is harmless.
 

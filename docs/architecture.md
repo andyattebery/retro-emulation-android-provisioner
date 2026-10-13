@@ -128,8 +128,9 @@ Rules:
 - **Hooks between features** go through constructor arguments assembled in `pipeline.py`, never
   through imports, because a lower layer can't import a higher one.
 - **Errors:** a step reports what it can pin on one item (an app, a core, a grant) in its own plan
-  or outcomes, and carries on with the rest. Anything else it raises as a `ReapError`, and the
-  pipeline stops that device:
+  or outcomes, and carries on with the rest. A failure that all of one step's items share, such as an
+  unreadable core index or a blocked RetroArch, is reported once as that step's own problem, and the
+  other steps carry on. Anything else it raises as a `ReapError`, and the pipeline stops that device:
   - in planning, the device's plan shows the error and nothing is applied to it;
   - in apply, the outcomes so far are kept, and the step's failure names the steps that didn't run.
 

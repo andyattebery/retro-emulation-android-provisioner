@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from reap.config.resolve import resolve
+from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
 from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
@@ -38,6 +39,7 @@ def default_steps(ctx, args) -> list[Step]:
     return [
         AppsStep(ctx.http),
         GrantsStep(),
+        CoresStep(ctx.http, reinstall=getattr(args, "reinstall_cores", False)),
     ]
 
 

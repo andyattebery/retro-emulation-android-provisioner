@@ -53,5 +53,8 @@ class DeviceState:
             "installed_at": now(),
         }
 
+    def record_core(self, core: str, build: str, crc: str) -> None:
+        self.data["cores"][core] = {"build": build, "crc": crc, "installed_at": now()}
+
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

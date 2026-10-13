@@ -49,6 +49,7 @@ def plan_cores(values: dict, crcs: dict[str, str], gles_major: int, record: dict
             continue
         build, crc = chosen
         known = record.get(core)
+        reason = ""
         if reinstall or known is None:
             action = "install"
         elif known.get("crc") == crc and known.get("build") == build:
@@ -56,6 +57,6 @@ def plan_cores(values: dict, crcs: dict[str, str], gles_major: int, record: dict
         elif values["updates"]["cores"]:
             action = "update"
         else:
-            action = "update available"
-        plans.append(CorePlan(core, build, crc, action))
+            action, reason = "update available", "updates.cores is off"
+        plans.append(CorePlan(core, build, crc, action, reason))
     return plans
