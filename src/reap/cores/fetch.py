@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import zipfile
 import zlib
@@ -16,12 +17,12 @@ def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -
     """Every failure is a ReapError and leaves no file behind, so the step can report it as this core's."""
     cache_dir = Path(cache_dir)
     dest = cache_dir / f"{build_id}-{crc}.so"
-    if dest.exists():
-        return dest
     url = core_url(abi, build_id)
     archive = cache_dir / f"{build_id}.zip.part"
     tmp = dest.with_suffix(".so.tmp")
     try:
+        if dest.exists():  # can raise when the cache folder can't be read, so it sits inside the try
+            return dest
         response = http.download(url, archive)
         # As ApkCache.fetch: urllib reports a body cut short as a 200, so check it against Content-Length.
         expected, size = response.headers.get("content-length", ""), archive.stat().st_size
@@ -42,9 +43,10 @@ def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -
             raise CoreError(f"{build_id}: CRC {actual} does not match the index's {crc}")
         tmp.write_bytes(payload)
         os.replace(tmp, dest)
-    except OSError as exc:  # the cache folder can't be written: this core fails, not the run
+    except OSError as exc:  # the cache folder can't be read or written: this core fails, not the run
         raise CoreError(f"{build_id}: {exc}") from exc
     finally:
-        archive.unlink(missing_ok=True)  # whatever is left is partial or not wanted
-        tmp.unlink(missing_ok=True)
+        for leftover in (archive, tmp):  # whatever is left is partial or not wanted
+            with contextlib.suppress(OSError):  # a broken cache folder fails this too; the real error must win
+                leftover.unlink(missing_ok=True)
     return dest

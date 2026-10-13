@@ -1,9 +1,9 @@
 # impl-03 Task 2: downloading and checking a core
 
 ## Status: Done
-Started: 2026-10-13 12:50 CDT · Updated: 2026-10-13 13:01 CDT
-Implemented with rulings 1 and 2, 7 tests pass, whole suite green on 3.13 and 3.11; committed on the
-branch. Two filesystem edge cases still escape as raw `OSError`s (Open), left to the controller.
+Started: 2026-10-13 12:50 CDT · Updated: 2026-10-13 13:20 CDT
+Task committed as `8c44e3b`, and fix round 1 on top of it: a broken cache folder now fails the core
+with a `CoreError`. 9 tests pass; the whole suite is green on 3.13 and 3.11.
 
 ## Goal
 
@@ -30,6 +30,13 @@ verbatim), plus the controller's two rulings (below). Mechanism: `docs/topics/re
   No zip is cached (install.md's cache layout keeps only checked `.so` files; the zip is a `.part` that
   is always removed). Reworded to "reap discards the download, caches nothing for that core, and that
   core fails."
+- **Fix round 1 ruling (controller, on the reviewer's Important finding):** a broken cache folder
+  fails the core, not the run. The cache-hit check moves inside the `try`, so its `OSError` becomes a
+  `CoreError` through the existing outer `except OSError`; the `finally`'s unlinks run under
+  `contextlib.suppress(OSError)`, so cleanup never replaces the real error. Both are needed: with mode
+  000 the cleanup's unlink raises `PermissionError` too. A new test, parametrized over a file in the
+  folder's place and a mode-000 folder (skipped as root and on Windows), makes the file 9 tests.
+  `ApkCache.fetch`, which has the same pattern, is impl-02 code and is left to the final review.
 
 ## Progress
 
@@ -61,17 +68,31 @@ verbatim), plus the controller's two rulings (below). Mechanism: `docs/topics/re
 - 2026-10-13 13:01 CDT: the live `2048` zip holds one entry, `2048_libretro_android.so`, deflated
   (method 8, 33,397 -> 76,264 bytes). Only that one zip was checked. These two entries were folded into
   the same commit.
+- 2026-10-13 13:18 CDT: fix round 1 RED. With the new test
+  `test_a_broken_cache_folder_fails_the_core_not_the_run`, the run gave 2 failed, 7 passed:
+  - `a-file-in-its-place`: `net.py:127`'s mkdir raises `FileExistsError`, and `fetch.py:46` wraps it
+    in a `CoreError`. Then `fetch.py:48`'s unlink raises `NotADirectoryError`, which replaces it.
+  - `mode-000`: `fetch.py:19` `dest.exists()` raises `PermissionError`.
+
+  The test's `finally` left the folder at mode 700 even though the test failed (checked with `ls`).
+- 2026-10-13 13:19 CDT: fix applied: the cache-hit check is inside the `try`, and each cleanup unlink
+  runs under `contextlib.suppress(OSError)`. GREEN: 9 passed.
+- ~2026-10-13 13:19 CDT: version check (scratch only), since the ruling allows for an `exists()` that
+  doesn't raise:
+  - in a mode-000 folder, `Path.exists()` raises `PermissionError` on 3.11.17 and 3.13.16, but
+    returns `False` on 3.14.8; `unlink(missing_ok=True)` raises `PermissionError` on all three;
+  - so on 3.14.8 the pre-fix code fails differently: the download's `open` gives a `CoreError`, and
+    the cleanup's `PermissionError` replaces it. Each half of the fix is needed for some version;
+  - the fixed file passes 9 on 3.14.8 too.
+- 2026-10-13 13:20 CDT: whole suite `uv run pytest -q` 327 passed, 2 skipped (3.13.16);
+  `uv run --isolated --python 3.11 pytest -q` 327 passed, 2 skipped (3.11.17). The `mode-000` case
+  ran, not skipped, on both. Committed as a new commit, `fix: a broken core cache folder fails the
+  core, not the run`, with this file.
 
 ## Open / blocked
 
-- **Two filesystem cases still escape as raw `OSError`s** (verified on 3.13.16 and 3.11.17, not
-  fixed: outside the brief and the rulings; left to the controller):
-  - a file where the cache folder should be: `Http.download`'s mkdir fails and becomes a `CoreError`,
-    but the `finally`'s `archive.unlink(missing_ok=True)` then raises `NotADirectoryError` (ENOTDIR
-    isn't "missing"), which replaces it;
-  - a cache folder without search permission (mode 000): `dest.exists()`, before the `try`, raises
-    `PermissionError`.
-  `ApkCache.fetch` has the same `finally` pattern.
+- `ApkCache.fetch` (`src/reap/install/cache.py:62-63`) has the same `finally` pattern. It is impl-02
+  code; the controller left it to the final review.
 - `test_zip_must_hold_exactly_one_so` matches with `re.search`, so it would also pass if the count
   error were rewrapped as "could not be unpacked (... expected one .so ...)". The structure (the check
   after the `try`) is what keeps it unwrapped; the probe above shows the message. Test left as the

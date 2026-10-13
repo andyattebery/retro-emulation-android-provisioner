@@ -1,4 +1,6 @@
+import os
 import struct
+import sys
 import zlib
 
 import pytest
@@ -61,3 +63,28 @@ def test_a_failed_download_is_a_reap_error_and_leaves_no_file(tmp_path, page):
     with pytest.raises(ReapError):
         fetch_core(Http(transport=FakeWeb({core_url("arm64-v8a", "snes9x"): page})), tmp_path, "arm64-v8a", "snes9x", CRC)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "a-file-in-its-place",
+        pytest.param(
+            "mode-000",
+            marks=pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="root and Windows ignore mode 000"),
+        ),
+    ],
+)
+def test_a_broken_cache_folder_fails_the_core_not_the_run(tmp_path, broken):
+    cache = tmp_path / "arm64-v8a"
+    if broken == "a-file-in-its-place":
+        cache.write_text("not a folder")
+    else:
+        cache.mkdir()
+        cache.chmod(0o000)
+    try:
+        with pytest.raises(CoreError):
+            fetch_core(Http(transport=web({"snes9x_libretro_android.so": SO})), cache, "arm64-v8a", "snes9x", CRC)
+    finally:
+        if broken == "mode-000":
+            cache.chmod(0o700)  # so that pytest can remove tmp_path
