@@ -96,7 +96,8 @@ this and leaves the choice to you.
 2. Obtainium.
 3. Grants.
 4. RetroArch cores ([retroarch.md](retroarch.md)), which need RetroArch installed and granted.
-5. The Obtainium import ([obtainium.md](obtainium.md#import)), last, so it covers everything installed.
+5. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
+   comes last, so that nothing reap starts afterwards covers its dialog.
 
 State is written after each step that changes something.
 
@@ -180,7 +181,7 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No uninstalls or data wipes:** reap never runs `pm uninstall` or `pm clear`.
 - **No downgrades:** it never installs a lower versionCode.
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
-  ([retroarch.md](retroarch.md#procedure)).
+  ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)).
 - **Signer mismatch:** it blocks the app and never works around it.
 - **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).
 - **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first
@@ -206,7 +207,7 @@ var/
   install time. An extra APK records the key of the app it replaces, or else its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
-- the Obtainium import: the entry ids it contained, its pack tag, and when it was sent.
+- the Obtainium import: the pack tag it sent, and when.
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

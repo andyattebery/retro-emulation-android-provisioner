@@ -126,7 +126,6 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   - Release v1.6.17 publishes per-ABI APKs, a universal `app-release.apk`, and `fdroid` builds of
     each.
   - The inverted filter drops the `fdroid` builds, and the CPU filter keeps the device's own ABI.
-  - Each APK has a published `.sha256` file, which reap checks ([obtainium.md](obtainium.md#install)).
 
 ## Cores
 

@@ -86,9 +86,9 @@ plan.
 | 1 | Identity properties | Read every property in the table above from one device of each target model, plus `ro.board.platform` and the Android version, and record them here, without serials. Put the model strings and the part numbers into the built-in data the code reads ([defaults.md](defaults.md#model-profiles)). | If `ro.soc.model` is empty on any device, chipset families gain a `board_platforms` fallback list. |
 | 2 | RetroArch can read a staged core | Sideload one core from `/data/local/tmp/reap/` and look for the success line ([retroarch.md](retroarch.md#procedure)). | First try `/data/local/tmp` itself, which worked on the Nova in earlier work. If that fails too, stage cores in RetroArch's own `Android/data/<pkg>/files/` folder. |
 | 3 | RetroArch's first launch creates its cores folder | After the one launch and force-stop, the first sideload succeeds. | Lengthen the wait. If that's not enough, the first launch becomes a manual step that reap asks you to do. |
-| 4 | The Obtainium import works as designed | Cold-start the import. Check that the dialog appears; that after Import every app reap installed shows as installed with its version, RetroArch included; and that none shows an update straight away. | Apps showing as not installed means rewriting the id doesn't work: send the entries unchanged and document that. An update showing straight away means reap chose a different APK from Obtainium: fix the resolver ([pack.md](pack.md#resolving-an-entry-to-one-apk)). |
+| 4 | The Obtainium import works as designed | Cold-start the import. Check that the dialog appears; that after Import every app reap installed shows as installed with its version, RetroArch included; and that none shows an update straight away. | An app reap installed showing as not installed means Obtainium doesn't match its pack id to it, and will offer to install the same build once: document that ([obtainium.md](obtainium.md#what-reap-cant-verify)). An update showing straight away means reap chose a different APK from Obtainium: fix the resolver ([pack.md](pack.md#resolving-an-entry-to-one-apk)). |
 | 5 | reap and Obtainium updates live together | Note whether Obtainium asks before each update of an app ADB installed (Android 12+). Then, on Android 14+ only, let Obtainium update one app and `adb install -r` a newer build. | If `adb install -r` is refused after an Obtainium update, reap reports "updated by Obtainium; update it there" for that app. |
-| 6 | Deep-link size | Send larger and larger deep links with `am start`, using a scheme no app handles so that no dialog opens. Record the largest each device accepts. | If any device's limit is below 100,000 bytes, lower the split threshold ([obtainium.md](obtainium.md#how-it-is-sent)). |
+| 6 | The whole pack fits in one link | Send the whole pack as one `obtainium://apps/` link, the way reap does ([obtainium.md](obtainium.md#how-it-is-sent)), and tap Import. | If Obtainium doesn't import every entry, the link has to be split, with one dialog per part. |
 | 7 | The grants take effect | RetroArch's two storage permissions show `granted=true` in `dumpsys package`, and it starts without a storage prompt. Obtainium's `appops get` shows `allow`, and it installs without the unknown-sources prompt. | That grant becomes a documented manual step. |
 | 8 | WatermelonDS uses both Thor screens | Launch a DS game on the Thor. | If it needs a setting changed, that setting goes into the settings revision. |
 
@@ -99,9 +99,9 @@ plan.
 | 1 | passed | one device of each target model, 2026-10-12 ([Recorded properties](#recorded-properties)) |
 | 2 | passed; staged in `/data/local/tmp/reap/` | the Nova, Android 13, 2026-10-12 |
 | 3 | passed | the Nova, Android 13, 2026-10-12 |
-| 4 | passed; see the notes below | the Nova, Android 13, 2026-10-12 |
+| 4 | passed for an import of the installed apps, with ids rewritten to their packages; see the notes below. Not yet run for the whole pack with its ids unchanged | the Nova, Android 13, 2026-10-12 |
 | 5 | Android asks before Obtainium updates an app that adb installed. The `adb install -r` half is n/a: it needs Android 14+ | the Nova, Android 13, 2026-10-12 |
-| 6 | not run: an import of the installed apps is about 9–40 KB, far under the 100,000-byte split | |
+| 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". The dual-screen link is 117,537 bytes. See the notes below | the Nova, Android 13, 2026-10-13 |
 | 7 | passed: RetroArch with `pm grant`; Obtainium's app op shows `allow`, and its update installed with no "install unknown apps" screen | the Nova, Android 13, 2026-10-12 |
 | 8 | deferred to the settings revision | the Thor |
 
@@ -114,5 +114,16 @@ plan.
   - Obtainium then offered RetroArch's own build as an update, because of its version name `1.22.2_GIT`.
     That's harmless ([obtainium.md](obtainium.md#updates)). Taking the update kept RetroArch's data
     (`firstInstallTime` unchanged), and Obtainium became RetroArch's installer of record.
-  - A refresh link sent afterwards brought the import dialog back, so reap doesn't send one
-    ([obtainium.md](obtainium.md#how-it-is-sent)).
+  - A refresh link sent afterwards was followed by the import dialog coming back. Check 6 saw the
+    dialog come back with no refresh sent at all, so the refresh probably wasn't the cause. reap
+    sends no refresh either way ([obtainium.md](obtainium.md#how-it-is-sent)).
+- Check 6 on the Nova, with Obtainium installed:
+  - The link went into a one-line script (`am start -a android.intent.action.VIEW -d '<link>'`),
+    pushed to `/data/local/tmp/reap/` and run with `adb shell sh`, which avoids adb's command-length
+    limit. The staged script was then deleted.
+  - Obtainium was already open. `am start` exited 0 with "Activity not started, its current task has
+    been brought to the front", and the link was delivered anyway.
+  - After Import, the dialog came back once more, and a second Import also said 65.
+  - RetroArch and Obtainium showed as installed. RetroArch had earlier been updated through Obtainium
+    itself, so this doesn't show whether Obtainium matches RetroArch's pack id `487343354` to a copy
+    installed by adb (check 4).

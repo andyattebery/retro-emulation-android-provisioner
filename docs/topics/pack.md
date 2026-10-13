@@ -60,8 +60,8 @@ Notes on what's in v7.19.0:
 
   reap shows each app's source URL in `plan`, so where an APK comes from is never hidden.
 - Four entries are `trackOnly: true`: Adreno-Tools-Drivers, Mr. Purple Turnip Drivers, ES-DE Custom
-  Systems and the pack itself. reap never installs them; it only passes them to Obtainium
-  ([obtainium.md](obtainium.md#import)).
+  Systems and the pack itself. reap never installs them; Obtainium gets them with the rest of the
+  pack ([obtainium.md](obtainium.md#import)).
 - ES-DE isn't in the pack, because it's paid. It goes in `extra-apks/` ([install.md](install.md#extra-apks)).
 
 ## Entry ids

@@ -75,7 +75,7 @@ pack release ──────fetch──────────────�
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
 | `cores/step.py` | `CoresStep` | [Steps](#steps) |
-| `obtainium/importset.py`, `links.py`, `send.py`, `verify.py` | the import set, deep links, sending, the checksum check | [obtainium.md](topics/obtainium.md) |
+| `obtainium/link.py` | the pack as one deep link, and sending it from a staged script | [obtainium.md](topics/obtainium.md#import) |
 | `obtainium/step.py` | `ObtainiumImportStep` | [Steps](#steps) |
 | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
 | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
@@ -126,8 +126,7 @@ Rules:
 - **Run-wide caches:** they belong to the step object, such as the apps step's `Resolver` and the cores
   step's index cache. `default_steps` builds the steps once per run, and every device shares them.
 - **Hooks between features** go through constructor arguments assembled in `pipeline.py`, never
-  through imports. For example, Obtainium's checksum check reaches the apps step as a verifier,
-  `AppsStep(verifiers={"obtainium": check_download})`, because `install` sits below `obtainium`.
+  through imports, because a lower layer can't import a higher one.
 - **Errors:** a step reports what it can pin on one item (an app, a core, a grant) in its own plan
   or outcomes, and carries on with the rest. Anything else it raises as a `ReapError`, and the
   pipeline stops that device:
