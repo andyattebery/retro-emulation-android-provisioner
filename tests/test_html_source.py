@@ -90,13 +90,15 @@ def test_no_matching_link_is_an_error():
         resolve_html(entry("https://h.example/"), Http(transport=web), ())
 
 
-def test_entry_headers_are_sent_but_not_user_agent():
-    web = FakeWeb({"https://h.example/": '<a href="/a.apk">a</a>'})
-    e = entry("https://h.example/", requestHeader=[{"requestHeader": "User-Agent: Obtainium/1.0"}, {"requestHeader": "X-Key: a:b"}])
+def test_entry_headers_are_sent_user_agent_included():
+    web = FakeWeb({
+        "https://h.example/": '<a href="/next/">next</a>',
+        "https://h.example/next/": '<a href="/a.apk">a</a>',
+    })
+    e = entry("https://h.example/", intermediateLink=[{"customLinkFilterRegex": "/next/"}],
+              requestHeader=[{"requestHeader": "User-Agent: Obtainium/1.0"}, {"requestHeader": "X-Key: a:b"}])
     resolve_html(e, Http(transport=web), ())
-    headers = web.requests[0][1]
-    assert headers["x-key"] == "a:b"
-    assert headers["user-agent"].startswith("reap/")
+    assert [(h["user-agent"], h["x-key"]) for _url, h in web.requests] == [("Obtainium/1.0", "a:b")] * 2
 
 
 def test_extract_version_with_match_groups():

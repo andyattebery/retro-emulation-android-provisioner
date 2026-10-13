@@ -145,7 +145,7 @@ Collecting links:
   whole URL, or only the last non-empty path segment when `sortByLastLinkSegment` is set. Then reverse
   the list when `reverseSort` is set.
 
-The entry's `requestHeader` values are sent, except `User-Agent` ([HTTP](#http)). Each header line is
+The entry's `requestHeader` values are sent, `User-Agent` included ([HTTP](#http)). Each header line is
 split at its first `:`.
 
 **Version strings** (`versionExtractionRegEx`, `matchGroupToUse`, `versionExtractWholePage`,
@@ -209,9 +209,12 @@ These settings are **ignored**, because they don't change which APK is chosen:
 ## HTTP
 
 - **HTTPS only.**
-- **User-Agent:** `reap/<version>`, plus ` (+<project URL>)` once the project is published. The pack sets `User-Agent: Obtainium/1.0` on its
-  HTML entries; reap doesn't send it, because reap isn't Obtainium. The pack's own contributor policy is
-  "do not spoof a browser User-Agent. Identify honestly." If a site rejects reap's User-Agent, that
-  entry fails. reap doesn't retry while pretending to be another client.
-- **GitHub API:** the anonymous limit is 60 requests an hour, and `GITHUB_TOKEN` in the environment
-  raises it. Each entry is resolved once per run and the result is shared by every device.
+- **Headers:** every request carries what a desktop browser sends: a Chrome `User-Agent`, `Accept` and
+  `Accept-Language`. dolphin-emu.org answers 403 to a browser User-Agent sent alone.
+- **An HTML entry's `requestHeader` values** are sent on that entry's pages as Obtainium sends them,
+  `User-Agent` included, each in place of the default of the same name. The pack sets
+  `User-Agent: Obtainium/1.0` on Dolphin's entry, and dolphin-emu.org redirects that to a page it keeps
+  for Obtainium.
+- **GitHub API:** requests get `Accept: application/vnd.github+json` in place of the browser's `Accept`.
+  The anonymous limit is 60 requests an hour, and `GITHUB_TOKEN` in the environment raises it. Each
+  entry is resolved once per run and the result is shared by every device.

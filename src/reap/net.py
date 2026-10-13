@@ -1,4 +1,4 @@
-"""reap's only HTTP client: HTTPS only, honest User-Agent (docs/topics/pack.md#http)."""
+"""reap's only HTTP client: HTTPS only, browser headers (docs/topics/pack.md#http)."""
 
 from __future__ import annotations
 
@@ -12,11 +12,18 @@ from pathlib import Path
 from typing import Any, BinaryIO, Callable
 from urllib.parse import urlparse
 
-import reap
 from reap.errors import NetError
 
 _TIMEOUT = 60
 _CHUNK = 1 << 16
+
+# What a desktop browser sends. dolphin-emu.org answers 403 to less (docs/topics/pack.md#http).
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+GITHUB_ACCEPT = "application/vnd.github+json"
 
 
 @dataclass(frozen=True)
@@ -37,10 +44,6 @@ class Response:
 
 
 Transport = Callable[[urllib.request.Request, "BinaryIO | None"], Response]
-
-
-def user_agent() -> str:
-    return f"reap/{reap.__version__}" + (f" (+{reap.PROJECT_URL})" if reap.PROJECT_URL else "")
 
 
 def _require_https(url: str) -> None:
@@ -89,8 +92,7 @@ def _urllib_transport(request: urllib.request.Request, sink: BinaryIO | None = N
 
 
 class Http:
-    def __init__(self, agent: str | None = None, github_token: str | None = None, transport: Transport | None = None):
-        self._user_agent = agent or user_agent()
+    def __init__(self, github_token: str | None = None, transport: Transport | None = None):
         self._token = github_token if github_token is not None else os.environ.get("GITHUB_TOKEN") or None
         self._transport = transport or _urllib_transport
 
@@ -100,13 +102,13 @@ class Http:
 
     def _request(self, url: str, headers: dict[str, str] | None) -> urllib.request.Request:
         _require_https(url)
-        merged = {k: v for k, v in (headers or {}).items() if k.lower() != "user-agent"}
-        merged["User-Agent"] = self._user_agent
+        # add_header, which Request calls for each of these in turn, replaces a header of the same name in any case.
+        request = urllib.request.Request(url, headers={**BROWSER_HEADERS, **(headers or {})})
         if urlparse(url).hostname == "api.github.com":
-            merged["Accept"] = "application/vnd.github+json"
+            request.add_header("Accept", GITHUB_ACCEPT)
             if self._token:
-                merged["Authorization"] = f"Bearer {self._token}"
-        return urllib.request.Request(url, headers=merged)
+                request.add_header("Authorization", f"Bearer {self._token}")
+        return request
 
     def _send(self, url: str, headers: dict[str, str] | None, sink: BinaryIO | None) -> Response:
         response = self._transport(self._request(url, headers), sink)

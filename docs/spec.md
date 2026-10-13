@@ -146,7 +146,7 @@ checked, and on which device.
   - reap never uninstalls, downgrades or clears an app's data;
   - it deletes no file on the device except its own staged copies;
   - a signer mismatch blocks that app and says why;
-  - downloads use HTTPS only, with reap's own User-Agent.
+  - downloads use HTTPS only and send the headers a browser sends.
 - **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
   irreversible things on its own.
 - **Details:** [install.md](topics/install.md)

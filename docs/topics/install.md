@@ -183,7 +183,7 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
   ([retroarch.md](retroarch.md#procedure)).
 - **Signer mismatch:** it blocks the app and never works around it.
-- **Downloads:** HTTPS only, with an honest User-Agent ([pack.md](pack.md#http)).
+- **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).
 - **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first
   unless given `--yes`.
 

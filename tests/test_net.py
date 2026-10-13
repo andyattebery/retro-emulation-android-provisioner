@@ -4,21 +4,33 @@ from types import SimpleNamespace
 
 import pytest
 
-from reap import __version__
 from reap.errors import NetError
-from reap.net import Http, _HttpsOnlyRedirects, user_agent
+from reap.net import Http, _HttpsOnlyRedirects
 from tests.fakenet import FakeWeb, Page
 
-
-def test_user_agent_is_honest():
-    assert user_agent() == f"reap/{__version__}"
+BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
 
-def test_get_sends_reaps_user_agent_and_drops_any_other():
+def is_desktop_chrome(agent: str) -> bool:
+    return agent.startswith("Mozilla/5.0 (") and " Chrome/" in agent and agent.endswith(" Safari/537.36")
+
+
+def test_a_plain_request_carries_browser_headers():
     web = FakeWeb({"https://example.org/": "hi"})
-    Http(transport=web).get("https://example.org/", {"User-Agent": "Obtainium/1.0", "X-Thing": "1"})
+    Http(transport=web).get("https://example.org/")
     _url, headers = web.requests[0]
-    assert headers["user-agent"] == f"reap/{__version__}"
+    assert is_desktop_chrome(headers["user-agent"]), headers["user-agent"]
+    assert headers["accept"] == BROWSER_ACCEPT
+    assert headers["accept-language"] == "en-US,en;q=0.9"
+
+
+def test_a_callers_headers_replace_the_defaults_of_the_same_name():
+    web = FakeWeb({"https://example.org/": "hi"})
+    Http(transport=web).get("https://example.org/", {"User-Agent": "Obtainium/1.0", "accept-language": "de", "X-Thing": "1"})
+    _url, headers = web.requests[0]
+    assert headers["user-agent"] == "Obtainium/1.0"
+    assert headers["accept-language"] == "de"
+    assert headers["accept"] == BROWSER_ACCEPT
     assert headers["x-thing"] == "1"
 
 
@@ -28,6 +40,7 @@ def test_github_api_gets_the_token_and_accept_header():
     _url, headers = web.requests[0]
     assert headers["authorization"] == "Bearer tok"
     assert headers["accept"] == "application/vnd.github+json"
+    assert is_desktop_chrome(headers["user-agent"]), headers["user-agent"]
 
 
 def test_token_is_not_sent_elsewhere():

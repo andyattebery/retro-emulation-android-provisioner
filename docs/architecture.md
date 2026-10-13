@@ -52,12 +52,12 @@ pack release ──────fetch──────────────�
 
 | module | responsibility | details |
 |---|---|---|
-| `__init__.py` | `__version__`, `PROJECT_URL` | [pack.md](topics/pack.md#http) |
+| `__init__.py` | `__version__` | |
 | `errors.py` | `ReapError` and its subclasses. A `ReapError` reaching the CLI prints `reap: error: …` and exits 1 | [cli.md](topics/cli.md#exit-codes) |
 | `workspace.py` | paths under the workspace | [cli.md](topics/cli.md#workspace) |
 | `state.py` | `DeviceState`: reads `state.json` and writes it atomically; `now()`; `write_json_atomic`, which the APK cache index and the signer records also use | [install.md](topics/install.md#state-and-cache) |
 | `context.py` | `Context`: workspace, adb, http, output streams, the yes/no prompt | |
-| `net.py` | `Http`: HTTPS only, reap's User-Agent, `GITHUB_TOKEN`, conditional downloads | [pack.md](topics/pack.md#http) |
+| `net.py` | `Http`: HTTPS only, browser headers, `GITHUB_TOKEN`, conditional downloads | [pack.md](topics/pack.md#http) |
 | `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult` | |
 | `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` | [devices.md](topics/devices.md#how-a-device-is-identified) |
 | `config/builtin.py`, `config/user.py` | loading the built-in data and `config.yaml` | [configuration.md](topics/configuration.md) |
