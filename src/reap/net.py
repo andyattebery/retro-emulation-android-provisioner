@@ -30,7 +30,10 @@ class Response:
         return self.body.decode("utf-8", errors="replace")
 
     def json(self) -> Any:
-        return json.loads(self.body)
+        try:
+            return json.loads(self.body)
+        except ValueError as exc:
+            raise NetError(f"{self.url}: the answer is not JSON ({exc})") from exc
 
 
 Transport = Callable[[urllib.request.Request, "BinaryIO | None"], Response]
@@ -71,7 +74,7 @@ def _urllib_transport(request: urllib.request.Request, sink: BinaryIO | None = N
         return Response(exc.code, exc.geturl() or request.full_url, headers, b"")
     except urllib.error.URLError as exc:
         raise NetError(f"{request.full_url}: {exc.reason}") from exc
-    except _READ_ERRORS as exc:
+    except (*_READ_ERRORS, ValueError) as exc:  # ValueError: a URL urllib can't send, such as one with a non-ASCII character
         raise NetError(f"{request.full_url}: {exc}") from exc
     with response:
         headers = {k.lower(): v for k, v in response.headers.items()}

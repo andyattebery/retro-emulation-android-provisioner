@@ -15,7 +15,8 @@ releases. Re-check them when the pack's format changes.
   - a tag uses `/releases/tags/<tag>`.
 - Each release has two assets: `obtainium-emulation-pack-<tag>.json` and
   `obtainium-emulation-pack-dual-screen-<tag>.json`, e.g. `obtainium-emulation-pack-v7.19.0.json`. If
-  the release lacks the asset for the variant a device needs, that device gets an error.
+  the release lacks the asset for the variant a device needs, that device gets an error. So does a
+  release, or a pack file, that reap can't read.
 - reap uses release assets, not the files on the `main` branch. Assets are versioned and don't change,
   and the tag in use is recorded in the device's state ([install.md](install.md#state-and-cache)).
 - A fetched pack is cached by tag and variant.
@@ -186,7 +187,13 @@ when any of these hold:
 - `overrideSource` is missing. *(v7.19.0)* Every entry sets it;
 - `additionalSettings`, or one of its `intermediateLink` steps, contains a key reap doesn't know;
 - the **chosen** file is `.xapk`, `.apkm` or `.apks`, since split-APK bundles are a non-goal for now;
-- any URL in the chain uses `http://`.
+- any URL in the chain uses `http://`;
+- the entry is malformed in the pack file, such as a missing `url` or an `additionalSettings` that isn't
+  JSON. An entry without an `id` can't be named by any app, so reap skips it and `plan` notes that.
+
+When an entry's data, or what its source returns, isn't what reap expects, the app that needs it fails
+and the others carry on. That includes a regex Python can't compile: Obtainium's regexes are Dart's,
+and the two differ in places, such as named groups (`(?<name>…)` in Dart).
 
 These settings are **ignored**, because they don't change which APK is chosen:
 

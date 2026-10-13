@@ -169,11 +169,27 @@ def signer_unreadable(web_, dev):
     dev.on("pm path", lose)
 
 
+PACK_URL = "https://dl.example/pack.json"
+
+
+def edit_pack(web_, change):
+    pack = json.loads(web_.pages[PACK_URL].body)
+    change(pack["apps"])
+    web_.pages[PACK_URL] = Page(json.dumps(pack).encode())
+
+
+def dart_regex(web_, dev):
+    """A named group in Dart's syntax, which Python's re doesn't accept."""
+    settings = json.dumps({"sortMethodChoice": "date", "customLinkFilterRegex": r"(?<f>ppsspp)\.apk$"})
+    edit_pack(web_, lambda apps: apps[0].update(additionalSettings=settings))
+
+
 @pytest.mark.parametrize("breaks, problem", [
     (unresolvable, f"PPSSPP: no APK link on {PPSSPP_PAGE}"),
     (not_downloadable, f"{PPSSPP_APK}: HTTP 404"),
     (not_an_apk, ".apk: not a readable APK"),
     (signer_unreadable, "FAKE1: `pm path org.ppsspp.ppsspp` failed"),
+    (dart_regex, "PPSSPP: unexpected data in the pack entry or from its source (PatternError: unknown extension ?<f"),
 ])
 def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem):
     dev, web_ = device(), web()
@@ -184,6 +200,15 @@ def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem
     assert problem in line
     assert not any(line.split()[:2] == ["install", "ppsspp"] for line in text.splitlines())
     assert any(line.split()[:2] == ["install", "obtainium"] for line in text.splitlines())
+
+
+def test_a_pack_entry_without_an_id_is_skipped_with_a_note(tmp_path):
+    web_ = web()
+    edit_pack(web_, lambda apps: apps.append({"url": "https://github.com/x/z", "name": "No Id", "overrideSource": "GitHub"}))
+    code, text = run(workspace(tmp_path), ["plan"], device(), web_)
+    assert code == 2, text
+    assert f"  {'note':<16} the pack's entry 3 (No Id) has no id, so reap skips it" in text.splitlines()
+    assert any(line.split()[:2] == ["install", "ppsspp"] for line in text.splitlines())
 
 
 def test_an_error_before_the_steps_stops_only_that_device(tmp_path):

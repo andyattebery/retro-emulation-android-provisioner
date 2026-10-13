@@ -85,3 +85,12 @@ def test_unknown_intermediate_step_keys_are_refused():
     raw = raw_entry(intermediateLink=[step])
     raw["overrideSource"] = "HTML"
     assert "unknown intermediate-link setting somethingNew" in refusal_reasons(parse_entry(raw))
+
+
+def test_a_malformed_entry_is_kept_and_refused_with_the_reason():
+    broken = raw_entry()
+    broken["additionalSettings"] = "{not json"
+    pack = parse_pack({"apps": [broken, raw_entry() | {"id": "org.example.other"}]}, "v7.19.0", "standard")
+    (reason,) = refusal_reasons(pack.by_id("org.example.app"))
+    assert reason.startswith("the pack's entry is malformed (JSONDecodeError: ")
+    assert refusal_reasons(pack.by_id("org.example.other")) == []

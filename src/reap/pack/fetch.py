@@ -8,7 +8,7 @@ from pathlib import Path
 
 from reap.errors import ResolveError
 from reap.net import Http
-from reap.pack.model import Pack, parse_pack
+from reap.pack.model import BAD_DATA, Pack, parse_pack
 
 PACK_API = "https://api.github.com/repos/RJNY/Obtainium-Emulation-Pack"
 
@@ -18,11 +18,15 @@ def asset_name(tag: str, variant: str) -> str:
     return f"obtainium-emulation-pack-{middle}{tag}.json"
 
 
-def _check_tag(tag: str) -> str:
+def _check_tag(tag) -> str:
     """A tag becomes a directory name in the cache, so it must be one plain path component."""
-    if not tag or tag in (".", "..") or "/" in tag or "\\" in tag:
+    if not isinstance(tag, str) or not tag or tag in (".", "..") or "/" in tag or "\\" in tag:
         raise ResolveError(f"unsafe pack tag {tag!r}")
     return tag
+
+
+def _unreadable(url: str, exc: Exception) -> ResolveError:
+    return ResolveError(f"{url}: not a release reap can read ({type(exc).__name__}: {exc})")
 
 
 def _decode(body: bytes, tag: str, variant: str, source: str) -> Pack:
@@ -30,6 +34,8 @@ def _decode(body: bytes, tag: str, variant: str, source: str) -> Pack:
         data = json.loads(body)
     except ValueError as exc:
         raise ResolveError(f"pack file {source} for {tag} is not JSON") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("apps"), list):
+        raise ResolveError(f"pack file {source} for {tag} has no list of apps")
     return parse_pack(data, tag, variant)
 
 
@@ -52,15 +58,23 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
             return _decode(cached.read_bytes(), version, variant, str(cached))
     url = f"{PACK_API}/releases/latest" if version == "latest" else f"{PACK_API}/releases/tags/{version}"
     release = http.get_json(url)
-    tag = _check_tag(release["tag_name"])
+    try:
+        tag = release["tag_name"]
+    except BAD_DATA as exc:
+        raise _unreadable(url, exc) from exc
+    tag = _check_tag(tag)
     cached = cache_dir / tag / f"{variant}.json"
     if cached.exists():
         return _decode(cached.read_bytes(), tag, variant, str(cached))
     name = asset_name(tag, variant)
-    asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
-    if asset is None:
+    try:
+        asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
+        download = None if asset is None else asset["browser_download_url"]
+    except BAD_DATA as exc:
+        raise _unreadable(url, exc) from exc
+    if download is None:
         raise ResolveError(f"pack release {tag} has no {name}")
-    body = http.get(asset["browser_download_url"]).body
+    body = http.get(download).body
     pack = _decode(body, tag, variant, name)  # validate before anything reaches the cache
     _write_atomic(cached, body)
     return pack

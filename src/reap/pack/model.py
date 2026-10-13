@@ -6,6 +6,10 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+# What data of the wrong shape raises when reap reads it: a missing key or item, a value of the wrong type, text
+# that isn't JSON or a number. The pack, GitHub and web pages are third-party and change without reap changing.
+BAD_DATA = (LookupError, TypeError, ValueError, AttributeError)
+
 
 @dataclass(frozen=True)
 class PackEntry:
@@ -17,6 +21,7 @@ class PackEntry:
     settings: dict[str, Any]
     allow_id_change: bool
     raw: dict[str, Any]
+    problem: str = ""  # set when the pack file has this entry malformed; reap refuses the entry with it
 
     @property
     def track_only(self) -> bool:
@@ -28,6 +33,7 @@ class Pack:
     tag: str
     variant: str
     entries: tuple[PackEntry, ...]
+    skipped: tuple[str, ...] = ()  # one line for each entry without an id, which no app can name
 
     def by_id(self, entry_id: str) -> PackEntry | None:
         return next((e for e in self.entries if e.id == entry_id), None)
@@ -51,7 +57,23 @@ def parse_entry(raw: dict[str, Any]) -> PackEntry:
 
 
 def parse_pack(data: dict[str, Any], tag: str, variant: str) -> Pack:
-    return Pack(tag, variant, tuple(parse_entry(raw) for raw in data.get("apps", [])))
+    """Every entry, read leniently: a malformed entry fails only an app that needs it, never the whole pack."""
+    entries, skipped = [], []
+    for number, raw in enumerate(data.get("apps", []), start=1):
+        try:
+            entries.append(parse_entry(raw))
+            continue
+        except BAD_DATA as exc:
+            problem = f"the pack's entry is malformed ({type(exc).__name__}: {exc})"
+        if isinstance(raw, dict) and raw.get("id") is not None:
+            entries.append(PackEntry(
+                str(raw["id"]), str(raw.get("name", "")), str(raw.get("url", "")),
+                str(raw.get("overrideSource") or ""), -1, {}, False, raw, problem,
+            ))
+        else:
+            name = f" ({raw['name']})" if isinstance(raw, dict) and raw.get("name") else ""
+            skipped.append(f"the pack's entry {number}{name} has no id, so reap skips it")
+    return Pack(tag, variant, tuple(entries), tuple(skipped))
 
 
 def entry_from_source(key: str, source: dict[str, Any]) -> PackEntry:

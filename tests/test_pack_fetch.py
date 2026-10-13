@@ -75,3 +75,21 @@ def test_an_unsafe_tag_name_from_the_api_is_refused_and_nothing_is_written(tmp_p
         fetch_pack(Http(transport=web), tmp_path, "v1.0.0", "standard")
     assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
     assert not (tmp_path.parent / "evil").exists()
+
+
+@pytest.mark.parametrize("answer", [
+    {"name": "v7.19.0"},
+    [],
+    {"tag_name": "v7.19.0", "assets": [{"name": "obtainium-emulation-pack-v7.19.0.json"}]},
+], ids=["no-tag", "not-an-object", "asset-without-url"])
+def test_a_release_reap_cant_read_is_an_error_naming_the_url(tmp_path, answer):
+    url = f"{PACK_API}/releases/tags/v7.19.0"
+    with pytest.raises(ResolveError, match=f"^{url}: not a release reap can read"):
+        fetch_pack(Http(transport=FakeWeb({url: json.dumps(answer)})), tmp_path, "v7.19.0", "standard")
+
+
+@pytest.mark.parametrize("body", [[], {"settings": {}}, {"apps": {}}], ids=["a-list", "no-apps", "apps-not-a-list"])
+def test_a_pack_file_without_a_list_of_apps_is_an_error_naming_the_file(tmp_path, body):
+    web = FakeWeb({f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"), "https://dl.example/std-v7.19.0.json": json.dumps(body)})
+    with pytest.raises(ResolveError, match="pack file obtainium-emulation-pack-v7.19.0.json for v7.19.0 has no list of apps"):
+        fetch_pack(Http(transport=web), tmp_path, "v7.19.0", "standard")

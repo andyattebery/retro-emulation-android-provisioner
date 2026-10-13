@@ -131,7 +131,7 @@ class AppsStep:
             changes=any(p.outcome in CHANGES for p in plans),
             failed=bool(problems) or any(p.outcome == "blocked" for p in plans),
             problems=problems,
-            notes=notes,
+            notes=[*run.pack.skipped, *notes],
         )
 
     def _plan_app(self, run: DeviceRun, want: Want, cache: ApkCache, signers: InstalledSigners) -> AppPlan:

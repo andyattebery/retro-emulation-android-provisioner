@@ -133,6 +133,24 @@ def test_a_connection_dropped_before_the_headers_raises_net_error(monkeypatch):
         Http().get("https://example.org/a.apk")
 
 
+def test_a_body_that_is_not_json_is_a_net_error_naming_the_url():
+    web = FakeWeb({"https://api.github.com/repos/a/b/releases": "<html>rate limited</html>"})
+    with pytest.raises(NetError, match="^https://api.github.com/repos/a/b/releases: the answer is not JSON"):
+        Http(transport=web).get_json("https://api.github.com/repos/a/b/releases")
+
+
+def test_a_link_with_a_non_ascii_character_is_a_net_error_naming_the_url(monkeypatch):
+    """urllib refuses the request line before it connects; the socket stand-in proves nothing went out."""
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("the test reached the network")
+
+    monkeypatch.setattr("socket.create_connection", no_network)
+    url = "https://www.ppsspp.example/files/ppsspp-ü.apk"
+    with pytest.raises(NetError, match=f"^{url}: 'ascii' codec can't encode"):
+        Http().get(url)
+
+
 def test_a_net_error_from_the_opener_passes_through(monkeypatch):
     refused = NetError("refusing http://example.org/b: reap only uses HTTPS")
 

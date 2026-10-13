@@ -30,6 +30,8 @@ _KNOWN = IMPLEMENTED | IGNORED | set(REFUSED_WHEN_TRUE) | set(REFUSED_WHEN_SET)
 
 
 def refusal_reasons(entry: PackEntry) -> list[str]:
+    if entry.problem:  # its settings couldn't be read, so they can't be checked either
+        return [entry.problem]
     s = entry.settings
     reasons = []
     if entry.source not in SUPPORTED_SOURCES:
