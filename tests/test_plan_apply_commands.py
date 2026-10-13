@@ -193,6 +193,27 @@ def test_an_extra_takes_over_a_pack_app_whose_source_is_unreachable(tmp_path):
     assert code == 2
 
 
+@pytest.mark.parametrize("names, extras_line", [
+    (["other.apk"], f"  {'install':<16} other.apk "),
+    (["a.apk", "b.apk"], f"  {'problem':<16} a.apk and b.apk are both com.other.app; keep one in extra-apks/"),
+], ids=["one-extra", "two-extras"])
+def test_an_extra_never_replaces_an_app_blocked_because_its_pack_entry_points_at_a_different_app(tmp_path, names, extras_line):
+    ws = workspace(tmp_path)
+    (ws / "extra-apks").mkdir()
+    for name in names:
+        (ws / "extra-apks" / name).write_bytes(make_apk("com.other.app", 9))
+    web_ = web()
+    web_.pages[PPSSPP_APK] = Page(make_apk("com.other.app", 7))
+    code, text = run(ws, ["plan"], device(), web_)
+    lines = text.splitlines()
+    assert "replaced by" not in text
+    (ppsspp,) = [line for line in lines if line.split()[:2] == ["blocked", "ppsspp"]]
+    assert ppsspp.split()[2] == "com.other.app"
+    assert "the APK is com.other.app, not org.ppsspp.ppsspp; the pack entry now points at a different app" in text
+    assert any(line.startswith(extras_line) for line in lines)
+    assert code == 1
+
+
 def test_two_extras_with_one_package_is_a_problem(tmp_path):
     ws = workspace(tmp_path, config="apps: {obtainium: {install: false}}\n")
     (ws / "extra-apks").mkdir()

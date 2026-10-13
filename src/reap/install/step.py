@@ -72,11 +72,18 @@ def take_over(wants: list[Want], extras: Mapping[Path, ApkInfo]) -> tuple[list[W
     return [replace(w, key=takes_key[w.path]) if w.kind == "extra" and w.path in takes_key else w for w in kept], notes
 
 
+def _points_at_another_app(plan: AppPlan) -> bool:
+    """Blocked because its APK isn't the app's expected package: the pack entry now points at a different app."""
+    return plan.outcome == "blocked" and plan.want.expected_package not in (None, plan.package)
+
+
 def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str], list[str]]:
     """What take_over can't see before downloading: an extra APK with the package of a pack or source app's
     downloaded APK (one with `allowIdChange`, or no expected package) is installed instead of it, and takes over
     its key. Two extras with one package is a problem: reap can't tell which was meant, so neither is installed,
-    nor the app they share the package with.
+    nor the app they share the package with. An app whose pack entry now points at a different app keeps its
+    block, which is a safety check: an extra with that other app's package never replaces it, and a clash over
+    that package doesn't stop it.
 
     Returns the plans kept, the apps a clash stops (app key -> problem), and notes for `plan`.
     """
@@ -89,18 +96,20 @@ def settle_packages(plans: list[AppPlan]) -> tuple[list[AppPlan], dict[str, str]
     for package in clashing:
         names = [p.want.key for p in extras[package]]
         problem = f"{', '.join(names[:-1])} and {names[-1]} are both {package}; keep one in extra-apks/"
-        stopped.update({p.want.key: problem for p in plans if p.package == package})
+        stopped.update({p.want.key: problem for p in plans if p.package == package and not _points_at_another_app(p)})
     kept, notes = [], []
     takes_key: dict[str, str] = {}  # package -> the key of the app its extra replaces
     for plan in plans:
-        if plan.package in clashing:
+        if _points_at_another_app(plan):
+            kept.append(plan)
+        elif plan.package in clashing:
             continue
-        if plan.want.kind != "extra" and plan.package in extras:
+        elif plan.want.kind != "extra" and plan.package in extras:
             (extra,) = extras[plan.package]
             notes.append(f"{plan.want.key} ({plan.package}) is replaced by extra-apks/{extra.want.path.name}")
             takes_key.setdefault(plan.package, plan.want.key)
-            continue
-        kept.append(plan)
+        else:
+            kept.append(plan)
     kept = [
         replace(p, want=replace(p.want, key=takes_key[p.package])) if p.want.kind == "extra" and p.package in takes_key else p
         for p in kept
