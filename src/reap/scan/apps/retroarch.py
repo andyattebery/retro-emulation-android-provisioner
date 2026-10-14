@@ -1,8 +1,9 @@
 """RetroArch's scanner: its places and their keys, read from RetroArch's source.
 
 At the release's commit it reads:
-- configuration.c: every retroarch.cfg setting (SETTING_* lines), every bind (input_config_bind_map), the
-  per-player keys, the keys read or written by name; the override and remap places; the remap files' keys;
+- configuration.c: every retroarch.cfg setting (SETTING_* lines), every bind (input_config_bind_map) in each
+  form, its labels included, the per-player keys, the keys read or written by name; the override and remap
+  places; the remap files' keys;
 - config.def.h: defaults, where a DEFAULT_* macro has exactly one plain definition;
 - UserPreferences.java: where retroarch.cfg lives;
 - platform_unix.c: the data folder and the folders under it, and the launcher's extras;
@@ -12,8 +13,8 @@ At the release's commit it reads:
 Places are facts the code states in one spot each. The scanner finds that spot, checks the tokens it relies
 on, and raises ScanError when they've moved, so a reshaped release is a scanner problem and never a silent
 change (docs/topics/scanning.md#building-or-fixing-a-scanner). The key families are checked the same way: no
-binds, no defaults, a SETTING_ line it can't read, or key strings of another count is a ScanError, not a set
-of keys gone.
+binds, a bind label its reader no longer builds, no defaults, a SETTING_ line it can't read, or key strings of
+another count is a ScanError, not a set of keys gone.
 """
 
 from __future__ import annotations
@@ -47,6 +48,9 @@ _ANY_SETTING = re.compile(r'^\s*SETTING_\w+\(\s*"')  # a setting by name, which 
 _BIND = re.compile(r"^\s*DECLARE_BIND\(\s*(\w+)\s*,")
 _META_BIND = re.compile(r"^\s*DECLARE_META_BIND\(\s*\d+\s*,\s*(\w+)\s*,")
 _BIND_FORMS = {"": "keyboard_key", "_btn": "button", "_axis": "axis", "_mbtn": "mouse_button"}
+# The label forms, and the function that reads each. Loading retroarch.cfg reads every bind through them
+# (config_read_keybinds_conf, in input/input_driver.c), and nothing writes them.
+_LABEL_FORMS = {"input_config_parse_joy_button": "btn_label", "input_config_parse_joy_axis": "axis_label"}
 _SUFFIX = re.compile(r'strlcpy\(\w+\s*\+\s*_len\s*,\s*"_([a-z0-9_]+)"')
 _FAMILY = re.compile(r'strlcpy\(\w+\s*,\s*"([a-z0-9_]+_p)"')
 _NOT_PLAYER_KEYS = {"btn", "axis", "mbtn", "key", "stk"}  # binds, and the remap files' keys
@@ -183,14 +187,28 @@ def _binds(lines: list[str], found: Found) -> tuple[dict[str, int], dict[str, in
             binds.setdefault(match.group(1), number)
         elif match := _META_BIND.match(line):
             meta.setdefault(match.group(1), number)
+    if not binds:
+        return binds, meta  # scan() reports it, once it has checked for any keys at all
+    forms = {**_BIND_FORMS, **_label_forms(lines)}
     for base, number in binds.items():
         for player in range(1, PLAYERS + 1):
-            for form, kind in _BIND_FORMS.items():
+            for form, kind in forms.items():
                 found.setdefault(f"input_player{player}_{base}{form}", (kind, None, f"{CONFIG}:{number}"))
     for base, number in meta.items():
-        for form, kind in _BIND_FORMS.items():
+        for form, kind in forms.items():
             found.setdefault(f"input_{base}{form}", (kind, None, f"{CONFIG}:{number}"))
     return binds, meta
+
+
+def _label_forms(lines: list[str]) -> dict[str, str]:
+    """A bind's label forms, which hold text: each is read by its own function, checked here."""
+    forms = {}
+    for function, form in _LABEL_FORMS.items():
+        _line, body = _body(lines, function, CONFIG)
+        if f'"{form}"' not in "\n".join(body):
+            raise ScanError(f"{CONFIG}: {function} no longer reads the {form} form")
+        forms[f"_{form}"] = "string"
+    return forms
 
 
 def _kind(lines: list[str], index: int) -> str:
@@ -223,7 +241,7 @@ def _body(lines: list[str], name: str, file: str) -> tuple[int, list[str]]:
         if found == name:
             end = functions[position + 1][1] if position + 1 < len(functions) else len(lines)
             return index + 1, lines[index:end]
-    raise ScanError(f"{file}: no function {name}, which the places are read from")
+    raise ScanError(f"{file}: no function {name}, which the scanner reads")
 
 
 def _other_keys(lines: list[str], found: Found) -> None:

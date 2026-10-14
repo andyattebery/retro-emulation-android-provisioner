@@ -82,6 +82,32 @@ static bool config_load_file(global_t *global, const char *path, settings_t *set
       settings->floats.video_msg_color_r = 1.0f;
 }
 
+void input_config_parse_joy_axis(char *s,
+      void *conf_data, const char *prefix,
+      const char *axis, void *bind_data)
+{
+   fill_pathname_join_delim(key, s,
+         "axis", '_', sizeof(key));
+   if (config_get_array(conf, key, tmp, sizeof(tmp)))
+      bind->valid = true;
+   fill_pathname_join_delim(key, s,
+         "axis_label", '_', sizeof(key));
+   tmp_a = config_get_entry(conf, key);
+}
+
+void input_config_parse_joy_button(
+      char *s,
+      void *data, const char *prefix,
+      const char *btn, void *bind_data)
+{
+   fill_pathname_join_delim(key, s, "btn", '_', sizeof(key));
+   if (config_get_array(conf, key, tmp, sizeof(tmp)))
+      bind->valid = true;
+   fill_pathname_join_delim(key, s,
+         "btn_label", '_', sizeof(key));
+   tmp_a = config_get_entry(conf, key);
+}
+
 bool config_save_file(const char *path)
 {
    config_set_string(conf, "log_verbosity", verbosity_is_enabled() ? "true" : "false");
@@ -335,6 +361,17 @@ def test_binds_cover_every_player_and_each_form():
     assert (CFG, ("input_player17_a",)) not in s
 
 
+def test_bind_labels_are_read_from_retroarch_cfg_as_text():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("input_player1_a_btn_label",))] == Key(CFG, ("input_player1_a_btn_label",), "string")
+    assert s[(CFG, ("input_player16_b_axis_label",))].type == "string"
+    assert s[(CFG, ("input_enable_hotkey_btn_label",))].type == "string"
+    assert s[(CFG, ("input_save_state_axis_label",))].type == "string"
+    assert (CFG, ("input_player1_save_state_btn_label",)) not in s
+    assert scan.where[key_item(CFG, ("input_player1_a_btn_label",))] == where("DECLARE_BIND(a,")
+
+
 def test_hotkeys_have_no_player_number():
     s = by_key(retroarch.scan(tree()))
     assert s[(CFG, ("input_enable_hotkey_btn",))].type == "button"
@@ -384,11 +421,11 @@ def test_other_files_keys_are_left_out():
 
 
 def test_every_setting_is_counted_once():
-    # retroarch.cfg: 18 keys, 2 binds x 16 players x 4 forms, 2 hotkeys x 4 forms, 3 per-player or per-port
+    # retroarch.cfg: 18 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
     # families x 16, 2 keys read by name; core_remap: 823
     scan = retroarch.scan(tree())
-    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 18 + 128 + 8 + 48 + 2
-    assert len(scan.facts.keys) == 204 + 823
+    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 18 + 192 + 12 + 48 + 2
+    assert len(scan.facts.keys) == 272 + 823
 
 
 def test_the_data_folder_and_its_launcher_extras():
@@ -549,6 +586,22 @@ def test_a_setting_line_the_scanner_cant_read_is_a_scanner_problem(old, new):
     config = CONFIG.replace(old, new)
     assert config != CONFIG
     with pytest.raises(ScanError, match=rf"configuration\.c:{line_of(config, new.splitlines()[0])}: can't read this SETTING_ line"):
+        retroarch.scan(tree(CONFIG=config))
+
+
+@pytest.mark.parametrize(
+    "old, new, message",
+    [
+        ('"btn_label"', '"btn_text"', "input_config_parse_joy_button no longer reads the btn_label form"),
+        ('"axis_label"', '"axis_text"', "input_config_parse_joy_axis no longer reads the axis_label form"),
+        ("void input_config_parse_joy_axis(", "void input_config_read_joy_axis(", "no function input_config_parse_joy_axis"),
+    ],
+    ids=["no btn_label", "no axis_label", "function renamed"],
+)
+def test_a_bind_label_reader_that_changed_is_a_scanner_problem(old, new, message):
+    config = CONFIG.replace(old, new)
+    assert config != CONFIG
+    with pytest.raises(ScanError, match=rf"configuration\.c: {message}"):
         retroarch.scan(tree(CONFIG=config))
 
 
