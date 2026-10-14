@@ -1,8 +1,11 @@
 import json
+import os
+import re
+import sys
 
 import pytest
 
-from reap.errors import ResolveError
+from reap.errors import CacheError, ResolveError
 from reap.net import Http
 from reap.pack.fetch import PACK_API, asset_name, fetch_pack
 from tests.fakenet import FakeWeb
@@ -93,3 +96,32 @@ def test_a_pack_file_without_a_list_of_apps_is_an_error_naming_the_file(tmp_path
     web = FakeWeb({f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"), "https://dl.example/std-v7.19.0.json": json.dumps(body)})
     with pytest.raises(ResolveError, match="pack file obtainium-emulation-pack-v7.19.0.json for v7.19.0 has no list of apps"):
         fetch_pack(Http(transport=web), tmp_path, "v7.19.0", "standard")
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "a-file-in-its-place",
+        pytest.param(
+            "mode-000",
+            marks=pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="root and Windows ignore mode 000"),
+        ),
+        "a-folder-in-place-of-the-pack-file",
+    ],
+)
+def test_a_broken_cache_folder_stops_the_device_not_the_run(tmp_path, broken):
+    cache = tmp_path / "packs"
+    if broken == "a-file-in-its-place":
+        cache.write_text("not a folder")
+    elif broken == "mode-000":
+        cache.mkdir()
+        cache.chmod(0o000)
+    else:  # the cache-hit check finds it, and reading it fails
+        (cache / "v7.19.0" / "standard.json").mkdir(parents=True)
+    web = FakeWeb({f"{PACK_API}/releases/latest": release("v7.19.0"), "https://dl.example/std-v7.19.0.json": json.dumps(PACK)})
+    try:
+        with pytest.raises(CacheError, match=re.escape("the pack cache can't be read or written (")):
+            fetch_pack(Http(transport=web), cache, "latest", "standard")
+    finally:
+        if broken == "mode-000":
+            cache.chmod(0o700)  # so that pytest can remove tmp_path

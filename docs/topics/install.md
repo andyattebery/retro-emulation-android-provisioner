@@ -174,6 +174,7 @@ BIOS features, and are recorded with them.
 | device offline, unauthorized, or none connected | the run stops before changing anything |
 | resolver or download error | that app fails and the others carry on |
 | a folder in reap's APK or core cache (`var/cache/apks/`, `var/cache/cores/`) can't be read or written | that app or core fails, and the others carry on |
+| a folder in reap's pack cache (`var/cache/packs/`) can't be read or written | that device stops, because every app needs the pack |
 
 ## Safety rules
 

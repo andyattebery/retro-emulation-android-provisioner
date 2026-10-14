@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from reap.errors import ResolveError
+from reap.errors import CacheError, ResolveError
 from reap.net import Http
 from reap.pack.model import BAD_DATA, Pack, parse_pack
 
@@ -39,6 +39,19 @@ def _decode(body: bytes, tag: str, variant: str, source: str) -> Pack:
     return parse_pack(data, tag, variant)
 
 
+def _cache_error(exc: OSError) -> CacheError:
+    """The cache folder can't be read or written. Every app needs the pack, so planning stops this device, not the run."""
+    return CacheError(f"the pack cache can't be read or written ({exc})")
+
+
+def _read_cached(path: Path) -> bytes | None:
+    """The cached pack file; None when it isn't cached."""
+    try:
+        return path.read_bytes() if path.exists() else None  # exists() can raise when the cache folder can't be read
+    except OSError as exc:
+        raise _cache_error(exc) from exc
+
+
 def _write_atomic(path: Path, body: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
@@ -54,8 +67,9 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
     if version != "latest":
         _check_tag(version)
         cached = cache_dir / version / f"{variant}.json"
-        if cached.exists():
-            return _decode(cached.read_bytes(), version, variant, str(cached))
+        body = _read_cached(cached)
+        if body is not None:
+            return _decode(body, version, variant, str(cached))
     url = f"{PACK_API}/releases/latest" if version == "latest" else f"{PACK_API}/releases/tags/{version}"
     release = http.get_json(url)
     try:
@@ -64,8 +78,9 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
         raise _unreadable(url, exc) from exc
     tag = _check_tag(tag)
     cached = cache_dir / tag / f"{variant}.json"
-    if cached.exists():
-        return _decode(cached.read_bytes(), tag, variant, str(cached))
+    body = _read_cached(cached)
+    if body is not None:
+        return _decode(body, tag, variant, str(cached))
     name = asset_name(tag, variant)
     try:
         asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
@@ -76,5 +91,8 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
         raise ResolveError(f"pack release {tag} has no {name}")
     body = http.get(download).body
     pack = _decode(body, tag, variant, name)  # validate before anything reaches the cache
-    _write_atomic(cached, body)
+    try:
+        _write_atomic(cached, body)
+    except OSError as exc:
+        raise _cache_error(exc) from exc
     return pack

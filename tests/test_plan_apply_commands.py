@@ -334,6 +334,18 @@ def test_a_broken_apk_cache_fails_each_app_not_the_run(tmp_path):
     assert code == 1
 
 
+def test_a_broken_pack_cache_stops_the_device_not_the_run(tmp_path):
+    ws = workspace(tmp_path)
+    (ws / "var" / "cache").mkdir(parents=True)
+    (ws / "var" / "cache" / "packs").write_text("not a folder")
+    code, text = run(ws, ["plan"], device(), web())
+    header, problem = text.splitlines()
+    assert header == "THOR0001 (AYN TestThor)"
+    assert problem.startswith(f"  {'problem':<16} the pack cache can't be read or written (")
+    assert problem.endswith("; planning stopped, so nothing is applied to this device")
+    assert code == 1
+
+
 def test_a_pack_entry_without_an_id_is_skipped_with_a_note(tmp_path):
     web_ = web()
     edit_pack(web_, lambda apps: apps.append({"url": "https://github.com/x/z", "name": "No Id", "overrideSource": "GitHub"}))
