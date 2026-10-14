@@ -51,31 +51,76 @@ def test_highest_tag_compares_numbers_not_text(tmp_path, upstream):
 
 
 def test_fetch_and_read(tmp_path, upstream):
+    url = upstream.as_uri()
     cache = GitCache(tmp_path / "cache")
-    commit = cache.fetch(upstream.as_uri(), "refs/tags/v1.10.0")
-    assert commit == _git(upstream, "rev-parse", "v1.10.0")
-    assert cache.read(upstream.as_uri(), commit, "dir/b.txt") == "bee\n"
-    assert cache.read(upstream.as_uri(), commit, "missing.txt") is None
-    assert (cache.repo_dir(upstream.as_uri()) / "HEAD").exists()
-    assert cache.repo_dir(upstream.as_uri()).is_relative_to(tmp_path / "cache" / "local")
+    listed = _git(upstream, "rev-parse", "v1.10.0")
+    assert cache.fetch(url, "refs/tags/v1.10.0", listed) == listed
+    assert cache.read(url, listed, "dir/b.txt") == "bee\n"
+    assert cache.read(url, listed, "missing.txt") is None
+    assert (cache.repo_dir(url) / "HEAD").exists()
+    assert cache.repo_dir(url).is_relative_to(tmp_path / "cache" / "local")
+    # nightly names the same commit, and isn't fetched with it
+    assert _git(cache.repo_dir(url), "for-each-ref", "--format=%(refname)") == "refs/tags/v1.10.0"
 
 
-def test_a_commit_in_the_cache_is_not_fetched_again(tmp_path, upstream):
+def test_reading_a_directory_gives_none(tmp_path, upstream):
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache")
+    commit = cache.fetch(url, "refs/tags/v1.10.0", _git(upstream, "rev-parse", "v1.10.0"))
+    assert cache.read(url, commit, "dir") is None
+    assert cache.read(url, commit, "dir/") is None
+
+
+def test_reading_a_source_that_was_never_fetched_is_a_scan_error(tmp_path, upstream):
+    with pytest.raises(ScanError, match="hasn't been fetched"):
+        GitCache(tmp_path / "cache").read(upstream.as_uri(), _git(upstream, "rev-parse", "v1.10.0"), "a.txt")
+
+
+def test_a_commit_in_the_cache_is_not_fetched_again_and_a_moved_tag_is(tmp_path, upstream):
     calls = []
 
     def run(args, **kwargs):
         calls.append(args)
         return subprocess.run(args, **kwargs)
 
+    def fetches():
+        return sum(1 for args in calls if args[1] == "fetch")
+
+    url = upstream.as_uri()
     cache = GitCache(tmp_path / "cache", run=run)
-    cache.fetch(upstream.as_uri(), "refs/tags/v1.9.0")
-    cache.fetch(upstream.as_uri(), "refs/tags/v1.9.0")
-    assert sum(1 for args in calls if args[1] == "fetch") == 1
+    old = cache.tags(url)["v1.9.0"]
+    assert cache.fetch(url, "refs/tags/v1.9.0", old) == old
+    assert cache.fetch(url, "refs/tags/v1.9.0", old) == old
+    assert fetches() == 1
+
+    _git(upstream, "tag", "-f", "-a", "-m", "moved", "v1.9.0", "main")
+    new = cache.tags(url)["v1.9.0"]
+    assert new == _git(upstream, "rev-parse", "main")
+    assert cache.fetch(url, "refs/tags/v1.9.0", new) == new
+    assert fetches() == 2
+    assert cache.read(url, new, "dir/b.txt") == "bee\n"
+
+    assert cache.fetch(url, "refs/tags/v1.9.0", old) == old
+    assert fetches() == 2
+
+
+def test_a_tag_that_moves_between_listing_and_fetching_is_a_scan_error(tmp_path, upstream):
+    def run(args, **kwargs):
+        if args[1] == "fetch":
+            _git(upstream, "tag", "-f", "v1.10.0", "v1.9.0^{commit}")
+        return subprocess.run(args, **kwargs)
+
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache", run=run)
+    listed = cache.tags(url)["v1.10.0"]
+    moved_to = _git(upstream, "rev-parse", "v1.9.0^{commit}")
+    with pytest.raises(ScanError, match=f"refs/tags/v1.10.0 moved .*{listed[:12]}.*{moved_to[:12]}"):
+        cache.fetch(url, "refs/tags/v1.10.0", listed)
 
 
 def test_a_tag_that_isnt_there_is_a_scan_error(tmp_path, upstream):
     with pytest.raises(ScanError, match="git fetch"):
-        GitCache(tmp_path / "cache").fetch(upstream.as_uri(), "refs/tags/v9.9.9")
+        GitCache(tmp_path / "cache").fetch(upstream.as_uri(), "refs/tags/v9.9.9", "0" * 40)
     with pytest.raises(ScanError, match="no tag v9.9.9"):
         tag_release(GitCache(tmp_path / "cache"), upstream.as_uri(), "v9.9.9")
     with pytest.raises(ScanError, match="no tag matches"):

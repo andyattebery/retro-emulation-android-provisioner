@@ -275,6 +275,8 @@ For each app:
      which brings the directory trees and nothing else.
    - Only the files a scanner reads are downloaded, each when it's first read.
    - Nothing is checked out, and a commit already in the cache isn't fetched again.
+   - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
+     fails rather than scan a different commit.
    - GitHub, GitLab and Forgejo are all handled the same way.
 3. **Scan:** the app's scanner is one function. It reads its named files and returns what the stored
    scan holds. For its report, it also notes the path and line behind each fact. It doesn't guess what

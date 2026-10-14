@@ -51,22 +51,37 @@ class GitCache:
                 tags.setdefault(name, sha)
         return tags
 
-    def fetch(self, url: str, ref: str) -> str:
-        """The commit `ref` names, fetched shallow and without file contents, unless the cache has it already."""
+    def fetch(self, url: str, ref: str, commit: str) -> str:
+        """`commit`, which `ref` named when `tags` listed it, fetched shallow and without file contents.
+
+        A commit already in the cache isn't fetched again. A ref that names another commit by the time it's
+        fetched has moved since it was listed, and is a ScanError.
+        """
         repo = self.repo_dir(url)
         if not (repo / "HEAD").exists():
             repo.mkdir(parents=True, exist_ok=True)
             self._git("init", "--quiet", "--bare", str(repo))
         try:
-            return self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=repo).strip()
+            # Without --no-lazy-fetch, git fetches a missing commit from the promisor remote, with its history.
+            self._git("--no-lazy-fetch", "cat-file", "-e", f"{commit}^{{commit}}", cwd=repo)
+            return commit
         except ScanError:
             pass
-        self._git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", url, f"+{ref}:{ref}", cwd=repo)
-        return self._git("rev-parse", "--verify", f"{ref}^{{commit}}", cwd=repo).strip()
+        self._git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)
+        fetched = self._git("rev-parse", "--verify", f"{ref}^{{commit}}", cwd=repo).strip()
+        if fetched != commit:
+            raise ScanError(
+                f"{url}: {ref} moved between listing and fetching: it named {commit[:12]}, now {fetched[:12]}"
+            )
+        return commit
 
     def read(self, url: str, commit: str, path: str) -> str | None:
         """One file's text at `commit`, downloaded on its first read. None if the commit has no such file."""
         repo = self.repo_dir(url)
-        if not self._git("ls-tree", commit, "--", path, cwd=repo).strip():
-            return None
-        return self._git("show", f"{commit}:{path}", cwd=repo)
+        if not (repo / "HEAD").exists():
+            raise ScanError(f"{url} hasn't been fetched, so there's nothing to read")
+        for entry in self._git("ls-tree", "-z", commit, "--", path, cwd=repo).split("\0"):
+            meta, _, name = entry.partition("\t")
+            if name == path and meta.split()[1] == "blob":
+                return self._git("show", f"{commit}:{path}", cwd=repo)
+        return None
