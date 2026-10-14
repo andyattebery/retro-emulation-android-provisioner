@@ -78,7 +78,7 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
 
 ## Open checks
 
-These are facts reap depends on that had to be confirmed on the target models. Each is listed with how
+These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed. Running them is
 the first implementation plan.
 
@@ -101,7 +101,7 @@ the first implementation plan.
 | 2 | passed; staged in `/data/local/tmp/reap/` | the Nova, Android 13, 2026-10-12 |
 | 3 | passed | the Nova, Android 13, 2026-10-12 |
 | 4 | passed for an import of the installed apps, with ids rewritten to their packages; see the notes below | the Nova, Android 13, 2026-10-12 |
-| 4 | the whole pack, ids unchanged: RetroArch, whose pack id is the placeholder `487343354`, showed as "Not Installed" although adb had installed it. Other apps adb had installed, whose pack ids are their packages, were recognised. After one Install tap in Obtainium and Android's update prompt, RetroArch showed as installed, with its data kept ([obtainium.md](obtainium.md#updates)). See the notes below | the Thor, Android 13, 2026-10-14 |
+| 4 | the whole pack, ids unchanged: RetroArch (placeholder `487343354`) showed as "Not Installed" although adb had installed it; one Install tap fixed it ([obtainium.md](obtainium.md#updates)). See the notes below | the Thor, Android 13, 2026-10-14 |
 | 5 | Android asks before Obtainium updates an app that adb installed. The `adb install -r` half is n/a: it needs Android 14+ | the Nova, Android 13, 2026-10-12 |
 | 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". See the notes below | the Nova, Android 13, 2026-10-13 |
 | 6 | passed: the whole dual-screen v7.19.0 pack (69 entries) as one 117,537-byte link, sent by reap; Obtainium reported 69 apps imported. See the notes below | the Thor, Android 13, 2026-10-14 |
@@ -112,7 +112,7 @@ the first implementation plan.
 - Check 4 on the Nova:
   - Obtainium showed its first-run screens first (the notification prompt, then a welcome dialog), and
     then the import dialog.
-  - After Import, RetroArch showed as installed under its real package name, and the four track-only
+  - After the import, RetroArch showed as installed under its real package name, and the four track-only
     entries were listed.
   - Obtainium then offered RetroArch's own build as an update, because of its version name `1.22.2_GIT`.
     That's harmless ([obtainium.md](obtainium.md#updates)). Taking the update kept RetroArch's data
@@ -126,7 +126,7 @@ the first implementation plan.
     limit. The staged script was then deleted.
   - Obtainium was already open. `am start` exited 0 with "Activity not started, its current task has
     been brought to the front", and the link was delivered anyway.
-  - After Import, the dialog came back once more, and a second Import also said 65.
+  - After the import, the dialog came back once more, and a second import also said 65.
   - RetroArch and Obtainium showed as installed. RetroArch had earlier been updated through Obtainium
     itself, so this doesn't show whether Obtainium matches RetroArch's pack id `487343354` to a copy
     installed by adb (check 4).
@@ -147,9 +147,8 @@ the first implementation plan.
     the dialog's Raw JSON showed the pack's last entry, so the whole link arrived. Obtainium 1.6.17
     closes the dialog first thing on Continue (`GeneratedFormModal` in
     `lib/components/generated_form_renderer.dart`). The Nova didn't show this.
-  - When the link reached the open Obtainium, Flutter logged "Null check operator used on a null value"
-    in `_WidgetsAppState._onUnknownRoute`: Flutter's own deep-link routing also tried to open the link
-    as a page. It didn't stop the import.
+  - Flutter logged "Null check operator used on a null value" in `_WidgetsAppState._onUnknownRoute`
+    when the link reached the open Obtainium; it didn't stop the import.
   - RetroArch (AArch64) showed as "Not Installed". Other pack apps that adb had installed, whose pack
     ids are their packages (Vita3K, Azahar and melonDS, for example), were recognised: Obtainium's
     background check logged "App will not be installed silently: Obtainium is not the installing
@@ -161,7 +160,8 @@ the first implementation plan.
   - Its entry in Obtainium then showed "A pseudo-version is in use", "1.22.2 Installed / Latest" and
     the file name `72917211-RetroArch_aarch64.apk`. Obtainium 1.6.17 shows that notice for a track-only
     app, or for an installed one whose `versionDetection` setting is off (`isVersionPseudo` in
-    `lib/models/app.dart`).
+    `lib/models/app.dart`). The pack sets `versionDetection: true` for RetroArch, so Obtainium turned it
+    off itself when it installed the app. Why isn't verified.
   - Why the Nova looked different: its check 4 imported ids rewritten to real packages, an approach
     dropped on 2026-10-13, and its check 6 imported into that same Obtainium, which already tracked
     RetroArch. The Thor's was the first run with a fresh Obtainium and the ids unchanged.

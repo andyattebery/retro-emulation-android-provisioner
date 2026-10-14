@@ -1,8 +1,8 @@
 # impl-04 Task 3 Step 2: record the Thor run in the docs
 
 ## Status: Done
-Started: 2026-10-14 12:54 CDT · Updated: 2026-10-14 13:01 CDT
-Docs updated and committed on `impl-04-obtainium`; 388 passed, 2 skipped.
+Started: 2026-10-14 12:54 CDT · Updated: 2026-10-14 13:13 CDT
+Docs committed (`78c3fc2`), then review fix round 1 committed on top of `428fce8`; 388 passed, 2 skipped.
 
 ## Goal
 
@@ -66,10 +66,25 @@ Stale statements found and fixed (line numbers before this change):
 - `docs/topics/pack.md:73` the `isTempId` claim kept; added that until then Obtainium doesn't match the
   placeholder to a copy adb installed.
 
+- 2026-10-14 13:01 CDT: committed `78c3fc2`.
+- 2026-10-14 13:13 CDT: review fix round 1 (3 Important, 4 Minor), on top of `428fce8` (the user's "Tap
+  Continue" fix, left intact):
+  - pack.md:173-176: "open check 4 in devices.md#open-checks" → "check 4 in devices.md#results"; added that
+    a placeholder-id app shows as not installed instead, so the outside check doesn't cover it.
+  - devices.md:163-164: added that the pack sets `versionDetection: true` for RetroArch, so Obtainium
+    turned it off itself when installing it; why isn't verified.
+  - obtainium.md:70: "after the first Import" → "after the first import" (the Nova's button label wasn't
+    recorded). Same change, same reason, in the Nova notes at devices.md:115 and :129 ("After Import",
+    "a second Import").
+  - devices.md:81: "had to be confirmed" → "need confirming" (check 5's Android 14+ half and check 8 are
+    still open).
+  - devices.md:104: Thor row 4 cut to a verdict plus "See the notes below".
+  - devices.md:150-151: the Flutter bullet cut to one sentence.
+  - obtainium.md:120: "because `import()` looks the app up by its `id`" → link to
+    `#the-links-obtainium-understands`, which already says it.
+  - `uv run pytest -q`: 388 passed, 2 skipped.
+
 ## Open / blocked
 
-- reap prints "Tap Import on the device", and the docs say "tap Import" (spec feature 8, obtainium.md), but
-  the Thor's dialog buttons are Cancel and Continue. Changing the message is a code change, out of scope.
-- `docs/topics/pack.md:173-175` (after this change) describes checking the resolver by "no update shown after the import". A
-  placeholder-id app (RetroArch) shows as not installed instead, so that outside check can't cover it until
-  Obtainium has installed it. Left as is: not contradicted, and not a fact the brief gave.
+- Resolved by `428fce8` (not this task): reap now says "Tap Continue in its Import apps dialog".
+- Resolved in fix round 1: pack.md's outside check now says it doesn't cover placeholder-id apps.

@@ -171,8 +171,9 @@ it alone. When more than one candidate is left, reap applies Obtainium's order:
 NetherSX2-Turnip (1) and X360 Mobile (1). None of them is a default app.
 
 Whether reap matches Obtainium is checked from the outside too. After the Obtainium import, Obtainium
-should show no update available for any app reap just installed (open check 4 in
-[devices.md](devices.md#open-checks)).
+should show no update available for any app reap just installed (check 4 in
+[devices.md](devices.md#results)). An app with a placeholder id, such as RetroArch, shows as not
+installed instead ([obtainium.md](obtainium.md#updates)), so this check doesn't cover it.
 
 ## Settings reap refuses
 

@@ -67,7 +67,7 @@ URL-encoded, v7.19.0 is one link of 110,773 bytes (standard) or 117,537 bytes (d
    that you did."
    The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
 
-Obtainium can show the import dialog a second time after the first Import, with no other link sent
+Obtainium can show the import dialog a second time after the first import, with no other link sent
 (seen on the Nova, 2026-10-13). It can also ignore the first press of the dialog's Continue button: the
 button shows as pressed and the dialog stays open, and a second press imports (seen on the Thor,
 2026-10-14). Neither cause is known. Tapping again is safe (see below).
@@ -117,12 +117,12 @@ added separately.
   installed itself. After its first update, Obtainium is the app's installer of record.
 - **An app with a placeholder id shows as not installed:** after the import, Obtainium doesn't match a
   placeholder id, such as RetroArch's `487343354` ([pack.md](pack.md#entry-ids)), to the app adb
-  installed, because `import()` looks the app up by its `id`. Apps adb installed whose id is their
-  package were recognised. The cost is one Install tap on the app's entry in Obtainium, then Android's
-  update prompt: Obtainium downloads the same build, and Android, which matches by package, updates the
-  app in place. The app keeps its data, and Obtainium becomes its installer of record. Until then,
-  Obtainium doesn't update that app; `reap apply` still does. Seen on the Thor, Android 13, 2026-10-14
-  ([devices.md](devices.md#results), check 4).
+  installed ([The links Obtainium understands](#the-links-obtainium-understands)). Apps adb installed
+  whose id is their package were recognised. The cost is one Install tap on the app's entry in
+  Obtainium, then Android's update prompt: Obtainium downloads the same build, and Android, which
+  matches by package, updates the app in place. The app keeps its data, and Obtainium becomes its
+  installer of record. Until then, Obtainium doesn't update that app; `reap apply` still does. Seen on
+  the Thor, Android 13, 2026-10-14 ([devices.md](devices.md#results), check 4).
 - **A harmless update right after the import:** Obtainium can offer an app's own build as an update
   when the app's version name carries a word Obtainium doesn't count as packaging. RetroArch reports
   `1.22.2_GIT`, while Obtainium 1.6.17 reads `1.22.2` from the release and doesn't ignore `git`
