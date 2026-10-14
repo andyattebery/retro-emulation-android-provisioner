@@ -100,7 +100,7 @@ class Mover:
         elif self.kept is not None:
             raise ValueError("only a picker mover has kept")
         needs_key = self.by == "key" or self.kept == "key"
-        if needs_key != (self.file is not None and self.key is not None):
+        if (self.file is not None, self.key is not None) != (needs_key, needs_key):
             raise ValueError(f"a {self.by} mover {'needs' if needs_key else 'takes no'} file and key")
         needs_name = self.by in ("preference", "launcher")
         if needs_name != (self.name is not None):
@@ -467,16 +467,23 @@ def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
     return stored
 
 
+def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
+    """The mapping's text and what it parses to. Each way it can be unreadable is a ConfigError naming the file."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = yaml.safe_load(text) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ConfigError(f"{path}: not readable YAML ({exc})") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: not a mapping")
+    return text, data
+
+
 def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
     path = Path(apps_dir) / f"{app}.yaml"
     if not path.exists():
         return None
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
-        raise ConfigError(f"{path}: not readable YAML ({exc})") from exc
-    if not isinstance(data, dict):
-        raise ConfigError(f"{path}: not a mapping")
+    _text, data = _read_mapping(path)
     reviewed = None
     if data.get("reviewed") is not None:
         r = data["reviewed"]
@@ -503,18 +510,34 @@ _REVIEWED = re.compile(r"^reviewed:[ \t]*(?:([^\s#].*)|#.*)?$", re.MULTILINE)
 
 def save_reviewed(apps_dir: Path, app: str, reviewed: Reviewed) -> None:
     """Write the `reviewed` line and nothing else: comments and every other line of the mapping stay as they
-    are. A new mapping starts with no routes."""
+    are. A new mapping starts with no routes.
+
+    The regex only finds the line. The new text is parsed before it is written, and it is written only when
+    it gives the new `reviewed` and every other top-level value as before, so a `reviewed` the line finder
+    misreads (wrapped over lines, or a key spelled another way) is refused and the file is left as it was."""
     path = Path(apps_dir) / f"{app}.yaml"
-    line = "reviewed: " + json.dumps({"release": reviewed.release, "commit": reviewed.commit, "version": reviewed.version})
+    wanted = {"release": reviewed.release, "commit": reviewed.commit, "version": reviewed.version}
+    line = "reviewed: " + json.dumps(wanted)
     if not path.exists():
-        text = f"# {app}'s mapping (docs/topics/scanning.md#the-two-files-for-each-app).\n{line}\nsettings: {{}}\n"
+        _write_atomic(path, f"# {app}'s mapping (docs/topics/scanning.md#the-two-files-for-each-app).\n{line}\nsettings: {{}}\n")
+        return
+    text, old = _read_mapping(path)
+    match = _REVIEWED.search(text)
+    if match is None:
+        text = line + "\n" + text
+    elif match.group(1) is None:
+        raise ConfigError(f"{path}: keep reviewed on one line, as {{release: ..., commit: ..., version: ...}}")
     else:
-        text = path.read_text(encoding="utf-8")
-        match = _REVIEWED.search(text)
-        if match is None:
-            text = line + "\n" + text
-        elif match.group(1) is None:
-            raise ConfigError(f"{path}: keep reviewed on one line, as {{release: ..., commit: ..., version: ...}}")
-        else:
-            text = text[: match.start()] + line + text[match.end() :]
+        text = text[: match.start()] + line + text[match.end() :]
+    try:
+        new = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        new = None
+    others = {name: value for name, value in old.items() if name != "reviewed"}
+    if (
+        not isinstance(new, dict)
+        or new.get("reviewed") != wanted
+        or {name: value for name, value in new.items() if name != "reviewed"} != others
+    ):
+        raise ConfigError(f"{path}: can't rewrite reviewed in place; write it as one line, reviewed: {{release: ..., commit: ..., version: ...}}")
     _write_atomic(path, text)

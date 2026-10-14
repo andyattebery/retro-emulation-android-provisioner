@@ -268,3 +268,44 @@ def test_a_reviewed_followed_by_a_comment_is_refused(tmp_path):
     )
     with pytest.raises(ConfigError, match="on one line"):
         save_reviewed(tmp_path, "retroarch", Reviewed("v2", "d", "2"))
+
+
+def test_a_reviewed_wrapped_over_two_lines_is_refused_and_the_file_kept(tmp_path):
+    path = tmp_path / "retroarch.yaml"
+    path.write_text("reviewed: {release: v1,\n  commit: c, version: '1'}\nsettings: {}\n", encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ConfigError, match="retroarch.yaml: can't rewrite reviewed in place"):
+        save_reviewed(tmp_path, "retroarch", Reviewed("v2", "d", "2"))
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("spelling", ['"reviewed":', "reviewed :"])
+def test_a_reviewed_key_the_line_finder_misses_is_refused_and_the_file_kept(tmp_path, spelling):
+    path = tmp_path / "retroarch.yaml"
+    path.write_text(f'{spelling} {{"release": "v1", "commit": "c", "version": "1"}}\nsettings: {{}}\n', encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ConfigError, match="retroarch.yaml: can't rewrite reviewed in place"):
+        save_reviewed(tmp_path, "retroarch", Reviewed("v2", "d", "2"))
+    assert path.read_bytes() == before
+
+
+def test_a_mover_has_both_file_and_key_or_neither():
+    with pytest.raises(ValueError, match="a preference mover takes no file and key"):
+        Mover("preference", file=CFG, name="global_config_enable")
+    with pytest.raises(ValueError, match="a launcher mover takes no file and key"):
+        Mover("launcher", key=("x",), name="SDCARD")
+    with pytest.raises(ValueError, match="a key mover needs file and key"):
+        Mover("key", file=CFG)
+    with pytest.raises(ValueError, match="a picker mover needs file and key"):
+        Mover("picker", key=("x",), kept="key")
+
+
+def test_a_file_that_isnt_utf8_is_a_config_error(tmp_path):
+    (tmp_path / "retroarch.yaml").write_bytes(b"reviewed: {release: \xff}\n")
+    with pytest.raises(ConfigError, match="retroarch.yaml: not readable"):
+        load_mapping(tmp_path, "retroarch")
+    with pytest.raises(ConfigError, match="retroarch.yaml: not readable"):
+        save_reviewed(tmp_path, "retroarch", Reviewed("v2", "d", "2"))
+    (tmp_path / "retroarch.scan.json").write_bytes(b'{"format": 1, "app": "\xff"}\n')
+    with pytest.raises(ConfigError, match="retroarch.scan.json: not a readable stored scan"):
+        load_stored(tmp_path, "retroarch")
