@@ -63,7 +63,8 @@ URL-encoded, v7.19.0 is one link of 110,773 bytes (standard) or 117,537 bytes (d
    from `am start`, either a non-zero exit or a line starting with `Error`, counts as not sent, and
    nothing is recorded. The script merges `am`'s two output streams, so reap sees an `Error` line
    whichever stream `am` prints it on.
-4. It prints: "sent pack <tag> to Obtainium. Tap Import on the device; reap can't check that you did."
+4. It prints: "sent pack <tag> to Obtainium. Tap Continue in its Import apps dialog; reap can't check
+   that you did."
    The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
 
 Obtainium can show the import dialog a second time after the first Import, with no other link sent
@@ -101,8 +102,8 @@ added separately.
 
 ### What reap can't verify
 
-- **The tap:** reap can't tell whether you tapped Import, because Obtainium keeps its app list in
-  private storage. reap records only what it sent, and when.
+- **The tap:** reap can't tell whether you tapped Continue in the Import apps dialog, because Obtainium
+  keeps its app list in private storage. reap records only what it sent, and when.
 
 ## Updates
 

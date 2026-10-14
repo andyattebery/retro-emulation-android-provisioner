@@ -95,7 +95,7 @@ def test_apply_sends_the_whole_pack_as_published_and_exits_2(tmp_path, monkeypat
     assert sent(dev) == APPS
     # The send is the last thing reap starts on the device; afterwards it only reads Obtainium's firstInstallTime.
     assert dev.commands[-3:] == [f"sh {SCRIPT}", f"rm -f {SCRIPT}", f"dumpsys package {OBTAINIUM}"]
-    assert "sent pack v7.19.0 to Obtainium. Tap Import on the device; reap can't check that you did." in text
+    assert "sent pack v7.19.0 to Obtainium. Tap Continue in its Import apps dialog; reap can't check that you did." in text
     assert recorded(tmp_path) == {  # the fake device's second new install, after PPSSPP's
         "tag": "v7.19.0", "variant": "standard", "obtainium_first_install_time": "2026-10-12 11:00:02",
         "sent_at": "2026-10-13T17:00:00+00:00",
