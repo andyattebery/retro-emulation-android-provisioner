@@ -1,0 +1,532 @@
+import pytest
+
+from reap.appdata import Alternative, Build, Mover, Condition, Input, Place, Key, place_item, key_item
+from reap.errors import ScanError
+from reap.scan.apps import SCANNERS, retroarch
+
+CFG = retroarch.CFG
+REMAP = retroarch.REMAP
+
+CONFIG = """\
+#define DECLARE_BIND(base, bind, desc) { #base, desc, 0, bind, true }
+#define DECLARE_META_BIND(level, base, bind, desc) { #base, desc, level, bind, true }
+
+const struct input_bind_map input_config_bind_map[RARCH_BIND_LIST_END_NULL] = {
+   DECLARE_BIND(b,                             RETRO_DEVICE_ID_JOYPAD_B,     MENU_ENUM_LABEL_VALUE_INPUT_JOYPAD_B),
+   DECLARE_BIND(a,                             RETRO_DEVICE_ID_JOYPAD_A,     MENU_ENUM_LABEL_VALUE_INPUT_JOYPAD_A),
+   DECLARE_META_BIND(2, enable_hotkey,         RARCH_ENABLE_HOTKEY,          MENU_ENUM_LABEL_VALUE_INPUT_META_ENABLE_HOTKEY),
+   DECLARE_META_BIND(2, save_state,            RARCH_SAVE_STATE_KEY,         MENU_ENUM_LABEL_VALUE_INPUT_META_SAVE_STATE_KEY),
+   DECLARE_META_BIND(2, save_state,            RARCH_SAVE_STATE_KEY,         MENU_ENUM_LABEL_VALUE_INPUT_META_SAVE_STATE_KEY),
+};
+
+static struct config_bool_setting *populate_settings_bool(settings_t *settings, int *size)
+{
+   SETTING_BOOL("video_smooth",                  &settings->bools.video_smooth, true, DEFAULT_VIDEO_SMOOTH, false);
+   SETTING_BOOL("config_save_on_exit",           &settings->bools.config_save_on_exit, true, DEFAULT_CONFIG_SAVE_ON_EXIT, false);
+   SETTING_BOOL("input_autodetect_enable",       &settings->bools.input_autodetect_enable, true, input_autodetect_enable, false);
+   SETTING_BOOL("config_save_on_exit",           &settings->bools.config_save_on_exit, true, false, false);
+   SETTING_BOOL("game_specific_options",         &settings->bools.game_specific_options, true, true, false);
+   SETTING_BOOL("auto_overrides_enable",         &settings->bools.auto_overrides_enable, true, true, false);
+   SETTING_BOOL("auto_remaps_enable",            &settings->bools.auto_remaps_enable, true, true, false);
+   SETTING_BOOL("global_core_options",           &settings->bools.global_core_options, true, false, false);
+   SETTING_BOOL("input_remap_sort_by_controller_enable",      &settings->bools.input_remap_sort_by_controller_enable, true, false, false);
+}
+
+static struct config_uint_setting *populate_settings_uint(settings_t *settings, int *size)
+{
+   SETTING_UINT("content_history_size",          &settings->uints.content_history_size, true, DEFAULT_CONTENT_HISTORY_SIZE, false);
+   SETTING_FLOAT("video_scale",                  &settings->floats.video_scale, true, 3.0f, false);
+   SETTING_PATH("system_directory",              settings->paths.directory_system, false, NULL, true);
+   SETTING_PATH("savefile_directory",            settings->paths.directory_savefile, false, NULL, true);
+   SETTING_PATH("savestate_directory",           settings->paths.directory_savestate, false, NULL, true);
+   SETTING_PATH("rgui_config_directory",         settings->paths.directory_menu_config, true, NULL, true);
+   SETTING_PATH("input_remapping_directory",     settings->paths.directory_input_remapping, false, NULL, true);
+   SETTING_PATH("core_options_path",             settings->paths.path_core_options, false, NULL, true);
+   SETTING_ARRAY("audio_driver",                 settings->arrays.audio_driver, false, NULL, true);
+   SETTING_ARRAY("cheevos_password",             settings->arrays.cheevos_password, false, NULL, true);
+   for (i = 0; i < MAX_USERS; i++)
+   {
+      char key[32];
+      size_t _len  = strlcpy(key, "input_player", sizeof(key));
+      _len += snprintf(key + _len, sizeof(key) - _len, "%u", i + 1);
+      strlcpy(key + _len, "_reserved_device", sizeof(key) - _len);
+      SETTING_ARRAY(strdup(key), settings->arrays.input_reserved_devices[i], false, NULL, true);
+   }
+}
+
+static bool config_load_file(global_t *global, const char *path, settings_t *settings)
+{
+   {
+      char tmp[64];
+      size_t _len = strlcpy(tmp, "network_remote_enable_user_p", sizeof(tmp));
+      for (i = 0; i < MAX_USERS; i++)
+      {
+         bool tmp_bool = false;
+         snprintf(tmp + _len, sizeof(tmp) - _len, "%u", i + 1);
+         if (config_get_bool(conf, tmp, &tmp_bool))
+            configuration_set_bool(settings, settings->bools.network_remote_enable_user[i], tmp_bool);
+      }
+   }
+   {
+      char prefix[64];
+      size_t _len    = strlcpy(prefix, "input_player", sizeof(prefix));
+      for (i = 0; i < MAX_USERS; i++)
+      {
+         strlcpy(prefix + _len, "_joypad_index", sizeof(prefix) - _len);
+         CONFIG_GET_INT_BASE(conf, settings, uints.input_joypad_index[i], prefix);
+      }
+   }
+   if (config_get_bool(conf, "log_verbosity", &tmp_bool))
+      verbosity_enable();
+   if (config_get_hex(conf, "video_message_color", &msg_color))
+      settings->floats.video_msg_color_r = 1.0f;
+}
+
+bool config_save_file(const char *path)
+{
+   config_set_string(conf, "log_verbosity", verbosity_is_enabled() ? "true" : "false");
+}
+
+static bool config_save_autoconf_profile(const char *device_name, unsigned user)
+{
+   config_set_int(conf, "input_vendor_id", vendor_id);
+}
+
+static bool config_save_file_salamander(void)
+{
+   config_set_path(conf, "libretro_path", libretro_path);
+}
+
+bool config_load_override(void *data)
+{
+   fill_pathname_application_special(config_directory, sizeof(config_directory), APPLICATION_SPECIAL_DIRECTORY_CONFIG);
+   fill_pathname_join_special_ext(game_path, config_directory, core_name, game_name, ".cfg", sizeof(game_path));
+   fill_pathname_join_special_ext(content_path, config_directory, core_name, content_dir_name, ".cfg", sizeof(content_path));
+   fill_pathname_join_special_ext(core_path, config_directory, core_name, core_name, ".cfg", sizeof(core_path));
+}
+
+bool config_load_remap(const char *directory_input_remapping, void *data)
+{
+   bool sort_remaps_by_controller = settings->bools.input_remap_sort_by_controller_enable;
+   fill_pathname_join_special_ext(game_path, directory_input_remapping, remap_path, game_name, FILE_PATH_REMAP_EXTENSION, sizeof(game_path));
+   if (input_remapping_load_file(new_conf, game_path))
+      goto success;
+}
+
+bool input_remapping_load_file(void *data, const char *path)
+{
+   config_set_int(conf, "not_a_saved_key", 1);
+}
+
+bool input_remapping_save_file(const char *path)
+{
+   char key_strings[RARCH_FIRST_CUSTOM_BIND + 8][8] =
+   {
+      "b",      "y",      "select", "start",
+      "up",     "down",   "left",   "right",
+      "a",      "x",      "l",      "r",
+      "l2",     "r2",     "l3",     "r3",
+      "l_x+",   "l_x-",   "l_y+",   "l_y-",
+      "r_x+",   "r_x-",   "r_y+",   "r_y-"
+   };
+   for (i = 0; i < MAX_USERS; i++)
+   {
+      _len       = strlcpy(prefix, "input_player",   sizeof(prefix));
+      _len       = strlcpy(s1, prefix, sizeof(s1));
+      strlcpy(s1 + _len, "_btn", sizeof(s1) - _len);
+      strlcpy(s2 + _len, "_key", sizeof(s2) - _len);
+      strlcpy(s3 + _len, "_stk", sizeof(s3) - _len);
+      _len = strlcpy(s1, "input_libretro_device_p", sizeof(s1));
+      config_set_int(conf, s1, input_config_get_device(i));
+      strlcpy(s1 + _len, "_analog_dpad_mode", sizeof(s1) - _len);
+      _len = strlcpy(s1, "input_remap_port_p", sizeof(s1));
+   }
+   config_set_string(conf, "input_turbo_enable", settings->bools.input_turbo_enable ? "true" : "false");
+   config_set_string(conf, "input_turbo_allow_dpad", settings->bools.input_turbo_allow_dpad ? "true" : "false");
+   config_set_int(conf, "input_turbo_mode", settings->uints.input_turbo_mode);
+   config_set_int(conf, "input_turbo_bind", settings->ints.input_turbo_bind);
+   config_set_int(conf, "input_turbo_button", settings->uints.input_turbo_button);
+   config_set_int(conf, "input_turbo_period", settings->uints.input_turbo_period);
+   config_set_int(conf, "input_turbo_duty_cycle", settings->uints.input_turbo_duty_cycle);
+}
+"""
+
+DEFAULTS = """\
+#if defined(HAVE_X)
+#define DEFAULT_VIDEO_SMOOTH true
+#else
+#define DEFAULT_VIDEO_SMOOTH false
+#endif
+#define DEFAULT_CONFIG_SAVE_ON_EXIT true
+#define DEFAULT_CONTENT_HISTORY_SIZE 200
+"""
+
+PREFERENCES = """\
+	public static String getDefaultConfigPath(Context ctx)
+	{
+		final String internal = ctx.getFilesDir().getAbsolutePath();
+		String external = null;
+		File extsd = ctx.getExternalFilesDir(null);
+		external = extsd.getAbsolutePath();
+		final boolean globalConfigEnabled = prefs.getBoolean("global_config_enable", true);
+			append_path = File.separator + "retroarch.cfg";
+	}
+"""
+
+PLATFORM = """\
+      jstring jstr = (*env)->CallObjectMethod(env, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "CONFIGFILE"));
+      jstr = (*env)->CallObjectMethod(env, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "SDCARD"));
+      jstr = (*env)->CallObjectMethod(env, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "EXTERNAL"));
+            switch (storage_permissions)
+            {
+               case INTERNAL_STORAGE_APPDIR_WRITABLE:
+                  strlcpy(parent_path, internal_storage_app_path, sizeof(parent_path));
+                  break;
+               case INTERNAL_STORAGE_NOT_WRITABLE:
+                  strlcpy(parent_path, app_dir, sizeof(parent_path));
+                  break;
+               case INTERNAL_STORAGE_WRITABLE:
+                  fill_pathname_join(parent_path,
+                        internal_storage_path, "RetroArch",
+                        sizeof(parent_path));
+                  break;
+            }
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_SRAM],
+                  parent_path, "saves",
+                  sizeof(g_defaults.dirs[DEFAULT_DIR_SRAM]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_SAVESTATE],
+                  parent_path, "states",
+                  sizeof(g_defaults.dirs[DEFAULT_DIR_SAVESTATE]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_SYSTEM],
+                  parent_path, "system",
+                  sizeof(g_defaults.dirs[DEFAULT_DIR_SYSTEM]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_MENU_CONFIG],
+                  parent_path, "config",
+                  sizeof(g_defaults.dirs[DEFAULT_DIR_MENU_CONFIG]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_REMAP],
+                  g_defaults.dirs[DEFAULT_DIR_MENU_CONFIG], "remaps",
+                  sizeof(g_defaults.dirs[DEFAULT_DIR_REMAP]));
+"""
+
+RUNLOOP = """\
+static bool validate_per_core_options(char *s, size_t len, bool mkdir, const char *core_name, const char *game_name)
+{
+   fill_pathname_join_special_ext(s, config_directory, core_name, game_name, ".opt", len);
+}
+
+static bool validate_folder_options(char *s, size_t len, bool mkdir)
+{
+   return validate_per_core_options(s, len, mkdir, core_name, folder_name);
+}
+
+static void runloop_init_core_options_path(bool game_specific_options, bool per_core_options, char *s, size_t len, char *s2, size_t len2)
+{
+   if (game_specific_options && validate_per_core_options(s, len, false, core_name, game_name) && path_is_valid(s))
+      return;
+   else if (game_specific_options && validate_folder_options(s, len, false) && path_is_valid(s))
+      return;
+   fill_pathname_resolve_relative(global_options_path, path_get(RARCH_PATH_CONFIG), FILE_PATH_CORE_OPTIONS_CONFIG, sizeof(global_options_path));
+}
+"""
+
+MANIFEST = """\
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.retroarch"
+    android:versionCode="1597175267"
+    android:versionName="1.22.2">
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <application
+        android:requestLegacyExternalStorage="true">
+"""
+
+GRADLE = """\
+android {
+  compileSdkVersion 30
+  defaultConfig {
+    minSdkVersion 16
+    targetSdkVersion 28
+  }
+  productFlavors {
+    aarch64 {
+      applicationIdSuffix '.aarch64'
+    }
+    playStorePlus {
+      minSdkVersion 26
+      targetSdkVersion 35
+      applicationIdSuffix '.aarch64'
+    }
+  }
+}
+"""
+
+
+def tree(**changes):
+    files = {
+        retroarch.CONFIG: CONFIG,
+        retroarch.DEFAULTS: DEFAULTS,
+        retroarch.PREFERENCES: PREFERENCES,
+        retroarch.PLATFORM: PLATFORM,
+        retroarch.RUNLOOP: RUNLOOP,
+        retroarch.MANIFEST: MANIFEST,
+        retroarch.GRADLE: GRADLE,
+    }
+    files.update({getattr(retroarch, name): text for name, text in changes.items()})
+
+    def read(path):
+        if path not in files:
+            raise ScanError(f"{path} is missing")
+        return files[path]
+
+    return read
+
+
+def line_of(text, needle):
+    return next(n for n, line in enumerate(text.splitlines(), 1) if needle in line)
+
+
+def where(needle, text=CONFIG, path=retroarch.CONFIG):
+    return f"{path}:{line_of(text, needle)}"
+
+
+def by_key(scan):
+    return {(s.file, s.key): s for s in scan.facts.keys}
+
+
+def test_retroarch_is_registered():
+    assert SCANNERS["retroarch"] is retroarch
+
+
+def test_settings_come_with_types_and_plain_defaults():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("config_save_on_exit",))] == Key(CFG, ("config_save_on_exit",), "bool", "true")
+    assert s[(CFG, ("content_history_size",))] == Key(CFG, ("content_history_size",), "int", "200")
+    assert s[(CFG, ("video_scale",))] == Key(CFG, ("video_scale",), "float", "3.0")
+    assert s[(CFG, ("system_directory",))] == Key(CFG, ("system_directory",), "path")
+    assert s[(CFG, ("audio_driver",))] == Key(CFG, ("audio_driver",), "string")
+    assert scan.where[key_item(CFG, ("config_save_on_exit",))] == where('"config_save_on_exit"')
+
+
+def test_a_default_defined_per_platform_or_not_a_macro_is_left_out():
+    s = by_key(retroarch.scan(tree()))
+    assert s[(CFG, ("video_smooth",))].default is None
+    assert s[(CFG, ("input_autodetect_enable",))].default is None
+
+
+def test_secrets_are_matched_by_whole_suffix():
+    s = by_key(retroarch.scan(tree()))
+    assert s[(CFG, ("cheevos_password",))].secret is True
+    assert s[(CFG, ("video_smooth",))].secret is False
+    assert retroarch.is_secret("netplay_password") and retroarch.is_secret("twitch_stream_key")
+    assert not retroarch.is_secret("netplay_show_passworded")
+
+
+def test_binds_cover_every_player_and_each_form():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("input_player1_a",))].type == "keyboard_key"
+    assert scan.where[key_item(CFG, ("input_player1_a",))] == where("DECLARE_BIND(a,")
+    assert s[(CFG, ("input_player1_a_btn",))].type == "button"
+    assert s[(CFG, ("input_player1_a_axis",))].type == "axis"
+    assert s[(CFG, ("input_player16_b_mbtn",))].type == "mouse_button"
+    assert (CFG, ("input_player17_a",)) not in s
+
+
+def test_hotkeys_have_no_player_number():
+    s = by_key(retroarch.scan(tree()))
+    assert s[(CFG, ("input_enable_hotkey_btn",))].type == "button"
+    assert s[(CFG, ("input_save_state_axis",))].type == "axis"
+    assert (CFG, ("input_player1_save_state",)) not in s
+
+
+def test_per_player_and_per_port_keys_take_their_types():
+    s = by_key(retroarch.scan(tree()))
+    assert s[(CFG, ("input_player1_reserved_device",))].type == "string"
+    assert s[(CFG, ("input_player16_joypad_index",))].type == "int"
+    assert s[(CFG, ("network_remote_enable_user_p3",))].type == "bool"
+
+
+def test_keys_read_or_written_by_name_take_the_read_calls_type():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("log_verbosity",))].type == "bool"
+    assert scan.where[key_item(CFG, ("log_verbosity",))] == where('config_get_bool(conf, "log_verbosity"')
+    assert s[(CFG, ("video_message_color",))].type == "hex"
+
+
+def test_the_remap_files_keys_are_listed_once_under_the_core_remap():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(REMAP, ("input_player1_btn_b",))] == Key(REMAP, ("input_player1_btn_b",), "int")
+    assert s[(REMAP, ("input_player16_key_r3",))].type == "int"
+    assert s[(REMAP, ("input_player2_stk_l_x+",))].type == "int"
+    assert s[(REMAP, ("input_player2_key_l_x+",))].type == "int"
+    assert (REMAP, ("input_player1_btn_l_x+",)) not in s
+    assert (REMAP, ("input_player1_stk_b",)) not in s
+    assert s[(REMAP, ("input_libretro_device_p2",))].type == "int"
+    assert s[(REMAP, ("input_player3_analog_dpad_mode",))].type == "int"
+    assert s[(REMAP, ("input_remap_port_p16",))].type == "int"
+    assert s[(REMAP, ("input_turbo_enable",))].type == "bool"
+    assert s[(REMAP, ("input_turbo_mode",))].type == "int"
+    assert (REMAP, ("not_a_saved_key",)) not in s
+    assert scan.where[key_item(REMAP, ("input_player1_btn_b",))] == where("char key_strings[")
+    assert scan.where[key_item(REMAP, ("input_turbo_mode",))] == where('"input_turbo_mode"')
+    assert sum(1 for file, _key in s if file == REMAP) == 16 * (16 * 2 + 8 * 2 + 3) + 7
+
+
+def test_other_files_keys_are_left_out():
+    s = by_key(retroarch.scan(tree()))
+    assert not any(key == ("input_vendor_id",) for _file, key in s)
+    assert not any(key == ("libretro_path",) for _file, key in s)
+
+
+def test_every_setting_is_counted_once():
+    # retroarch.cfg: 18 keys, 2 binds x 16 players x 4 forms, 2 hotkeys x 4 forms, 3 per-player or per-port
+    # families x 16, 2 keys read by name; core_remap: 823
+    scan = retroarch.scan(tree())
+    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 18 + 128 + 8 + 48 + 2
+    assert len(scan.facts.keys) == 204 + 823
+
+
+def test_the_data_folder_and_its_launcher_extras():
+    scan = retroarch.scan(tree())
+    assert scan.facts.places["data"] == Place(
+        "folder",
+        purpose="data",
+        at=(
+            Alternative("shared", "RetroArch", "path_access"),
+            Alternative("app_external"),
+            Alternative("private", when="fallback"),
+        ),
+        moved_by=(Mover("launcher", name="SDCARD"), Mover("launcher", name="EXTERNAL")),
+    )
+    assert scan.where[place_item("data")] == where("switch (storage_permissions)", PLATFORM, retroarch.PLATFORM)
+
+
+def test_retroarch_cfg_is_the_file_its_launcher_passes():
+    scan = retroarch.scan(tree())
+    assert scan.facts.places[CFG] == Place(
+        "file",
+        format="retroarch_cfg",
+        keys_from="own",
+        at=(Alternative("app_external", CFG), Alternative("private", CFG, "fallback")),
+        moved_by=(Mover("launcher", name="CONFIGFILE"), Mover("preference", name="global_config_enable")),
+    )
+    assert scan.where[place_item(CFG)] == where('"retroarch.cfg"', PREFERENCES, retroarch.PREFERENCES)
+
+
+def test_the_folders_under_the_data_folder_each_have_their_setting():
+    scan = retroarch.scan(tree())
+    places = scan.facts.places
+    assert places["saves"] == Place("folder", purpose="saves", at=(Alternative("data", "saves"),), moved_by=(Mover("key", CFG, ("savefile_directory",)),))
+    assert places["states"].purpose == "states" and places["states"].at[0].path == "states"
+    assert places["bios"] == Place("folder", purpose="bios", at=(Alternative("data", "system"),), moved_by=(Mover("key", CFG, ("system_directory",)),))
+    assert places["config"] == Place("folder", at=(Alternative("data", "config"),), moved_by=(Mover("key", CFG, ("rgui_config_directory",)),))
+    assert places["remaps"] == Place("folder", at=(Alternative("config", "remaps"),), moved_by=(Mover("key", CFG, ("input_remapping_directory",)),))
+    assert scan.where[place_item("saves")] == where("g_defaults.dirs[DEFAULT_DIR_SRAM],", PLATFORM, retroarch.PLATFORM)
+
+
+def test_overrides_stack_and_take_retroarch_cfgs_keys():
+    scan = retroarch.scan(tree())
+    on = (Condition(CFG, ("auto_overrides_enable",), "true"),)
+    assert scan.facts.places["core_override"] == Place(
+        "file", format="retroarch_cfg", keys_from=CFG, scope="core", layering="stack",
+        at=(Alternative("config", "{library_name}/{library_name}.cfg", "key", if_=on),),
+    )
+    assert scan.facts.places["content_folder_override"].at[0].path == "{library_name}/{content_folder}.cfg"
+    assert scan.facts.places["game_override"].at[0].path == "{library_name}/{game}.cfg"
+    assert scan.where[place_item("game_override")] == where("bool config_load_override(")
+
+
+def test_remaps_take_the_most_specific_file_and_may_sort_by_controller():
+    scan = retroarch.scan(tree())
+    on = Condition(CFG, ("auto_remaps_enable",), "true")
+    sorted_ = Condition(CFG, ("input_remap_sort_by_controller_enable",), "true")
+    assert scan.facts.places[REMAP] == Place(
+        "file", format="retroarch_cfg", keys_from="own", scope="core", layering="first",
+        at=(
+            Alternative("remaps", "{library_name}/{controller}/{library_name}.rmp", "key", if_=(on, sorted_)),
+            Alternative("remaps", "{library_name}/{library_name}.rmp", "key", if_=(on,)),
+        ),
+    )
+    assert scan.facts.places["game_remap"].keys_from == REMAP
+    assert scan.facts.places["game_remap"].at[1].path == "{library_name}/{game}.rmp"
+    assert scan.facts.places["content_folder_remap"].at[0].path == "{library_name}/{controller}/{content_folder}.rmp"
+
+
+def test_core_options_are_per_core_unless_global():
+    scan = retroarch.scan(tree())
+    places = scan.facts.places
+    assert places["core_options"] == Place(
+        "file", format="retroarch_cfg", keys_from="cores", scope="core", layering="first",
+        at=(Alternative("config", "{library_name}/{library_name}.opt", "key", if_=(Condition(CFG, ("global_core_options",), "false"),)),),
+    )
+    game_specific = (Condition(CFG, ("game_specific_options",), "true"),)
+    assert places["game_options"].at == (Alternative("config", "{library_name}/{game}.opt", "key", if_=game_specific),)
+    assert places["content_folder_options"].at == (Alternative("config", "{library_name}/{content_folder}.opt", "key", if_=game_specific),)
+    assert places["global_options"] == Place(
+        "file", format="retroarch_cfg", keys_from="cores",
+        at=(
+            Alternative("app_external", "retroarch-core-options.cfg", "key", if_=(Condition(CFG, ("global_core_options",), "true"),)),
+            Alternative("private", "retroarch-core-options.cfg", "fallback"),
+        ),
+        moved_by=(Mover("key", CFG, ("core_options_path",)),),
+    )
+    assert scan.where[place_item("core_options")] == where("runloop_init_core_options_path(", RUNLOOP, retroarch.RUNLOOP)
+
+
+def test_the_places_are_exactly_these():
+    assert sorted(retroarch.scan(tree()).facts.places) == sorted(
+        ["data", CFG, "saves", "states", "bios", "config", "remaps", "core_override", "content_folder_override", "game_override",
+         REMAP, "content_folder_remap", "game_remap", "core_options", "content_folder_options", "game_options", "global_options"]
+    )
+
+
+def test_build_version_and_controllers():
+    scan = retroarch.scan(tree())
+    assert scan.facts.build == Build("com.retroarch.aarch64", "aarch64", 28)
+    assert scan.where["build"] == f"{where('package=', MANIFEST, retroarch.MANIFEST)}, {where('targetSdkVersion 28', GRADLE, retroarch.GRADLE)}"
+    assert scan.facts.version == "1.22.2"
+    assert scan.where["version"] == where("versionName", MANIFEST, retroarch.MANIFEST)
+    assert scan.facts.input == Input("by_name", "input_enable_hotkey")
+    assert scan.where["input"] == where("enable_hotkey,")
+
+
+def test_the_aarch64_flavors_own_target_sdk_wins():
+    gradle = GRADLE.replace("applicationIdSuffix '.aarch64'\n    }\n    playStorePlus", "applicationIdSuffix '.aarch64'\n      targetSdkVersion 30\n    }\n    playStorePlus")
+    assert retroarch.scan(tree(GRADLE=gradle)).facts.build.target_sdk == 30
+
+
+def test_a_config_with_no_settings_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="no keys found"):
+        retroarch.scan(tree(CONFIG="/* moved elsewhere */\n"))
+
+
+def test_a_config_path_that_moved_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="can't find where retroarch.cfg lives"):
+        retroarch.scan(tree(PREFERENCES="public class UserPreferences {}\n"))
+
+
+def test_a_folder_whose_setting_is_gone_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="savefile_directory isn't a key"):
+        retroarch.scan(tree(CONFIG=CONFIG.replace('SETTING_PATH("savefile_directory"', 'SETTING_PATH("savefile_dir"')))
+
+
+def test_a_moved_override_function_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="config_load_override"):
+        retroarch.scan(tree(CONFIG=CONFIG.replace("bool config_load_override(", "bool config_load_overrides(")))
+
+
+def test_changed_remap_suffixes_are_a_scanner_problem():
+    with pytest.raises(ScanError, match="remap key suffixes"):
+        retroarch.scan(tree(CONFIG=CONFIG.replace('strlcpy(s3 + _len, "_stk"', 'strlcpy(s3 + _len, "_analog"')))
+
+
+def test_key_strings_that_never_close_are_a_scanner_problem():
+    config = CONFIG.replace('"r_y+",   "r_y-"\n   };', '"r_y+",   "r_y-"\n   }')
+    assert config != CONFIG
+    with pytest.raises(ScanError, match=r"configuration\.c: input_remapping_save_file's key_strings never closes"):
+        retroarch.scan(tree(CONFIG=config))

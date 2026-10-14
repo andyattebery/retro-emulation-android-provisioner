@@ -72,7 +72,7 @@ there ([install.md](install.md#storage-access)).
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
-- **`secret`:** `true` for a password, a token or a stream key. reap never prints its value.
+- **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
   It gives `first`, the first number, and `count`: the key path of the key that says how many, or the
   number itself where the app fixes it.

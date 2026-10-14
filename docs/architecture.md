@@ -76,6 +76,7 @@ pack release ──────fetch──────────────�
 | `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
 | `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
 | `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`; release rules | [scanning.md](topics/scanning.md#the-app-scan) |
+| `scan/apps/` | one scanner per app (`retroarch`), registered in `SCANNERS` | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
 | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
