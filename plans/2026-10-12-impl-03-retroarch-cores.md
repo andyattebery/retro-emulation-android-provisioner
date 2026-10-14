@@ -1,5 +1,7 @@
 # RetroArch Cores Implementation Plan
 
+**Status:** done 2026-10-13, on branch `impl-03-retroarch-cores` (14 commits, `54d8db6..746e617`, the last 3 a follow-up the user asked for: a broken APK cache fails the app, not the run; `plan` warns that installing cores closes RetroArch; the core cache keeps only the latest build). Merged to `main` at `746e617`, a fast-forward from `54d8db6`. Step 5 passed on the Nova: both cores installed, then a second `plan` listed nothing; fbneo's 72 MB copy took 1.74 s of the 4 s ceiling. The code departs from this plan in the rulings in `tasks/2026-10-13-impl-03-run.md`. Notable: an index line counts only with an 8-hex CRC; everything zipfile raises is a `CoreError`; a broken core cache fails the core, not the run; a lost device stops the cores loop and marks the rest not attempted; an empty `firstInstallTime` still settles the record; `plan` gives reasons for a held-back update, a reinstall with core updates off, and a RetroArch reinstall; core records go through `DeviceState.record_core`.
+
 > **How to run this plan:** with superpowers:subagent-driven-development, one fresh Opus subagent per task, on branch `impl-03-retroarch-cores` created from `impl-02-pack-and-install` (or from `main`, if that branch has been merged) in a worktree (superpowers:using-git-worktrees). The user's choice, 2026-10-12: "impl-02, impl-03, impl-04 should be changed to be executed by sub agents and in branches". Steps use checkbox (`- [ ]`) syntax for tracking.
 >
 > Until `plans/` is committed, give the skill this plan's path in the main checkout. If the worktree's directory isn't git-ignored, adding it to `.gitignore` is a commit on `main`, which needs the user's word. Before the worktree is removed, copy every file in its `tasks/` and `plans/` to the main checkout, then ask the user before removing it.
@@ -58,7 +60,7 @@
   - `IndexCache(http)`, with `.crcs(abi) -> dict[str, str]`. It raises `CoreError` "could not read the core index for <abi>" when the fetch fails or the index parses to no entries, so an unreadable index never shows as "no Android build" for every core.
   - `choose_build(builds, crcs, gles_major) -> tuple[str, str] | None`, returning `(build_id, crc)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_core_index.py`:
 
@@ -117,12 +119,12 @@ def test_an_index_with_no_entries_is_unreadable_not_a_missing_build():
         IndexCache(Http(transport=web)).crcs("arm64-v8a")
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_core_index.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.cores'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Append to `src/reap/errors.py`:
 
@@ -190,12 +192,12 @@ def choose_build(builds: list[dict], crcs: dict[str, str], gles_major: int) -> t
     return None
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_core_index.py -v`
 Expected: 7 passed.
 
-- [ ] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/errors.py src/reap/cores tests/test_core_index.py
@@ -217,7 +219,7 @@ git commit -m "feat: buildbot core index and build choice"
   - `core_url` and `SUFFIX` (Task 1); `CoreError`.
 - Produces: `reap.cores.fetch.fetch_core(http, cache_dir, abi, build_id, crc) -> Path`, returning `cache_dir/<build>-<crc>.so`. Every failure is a `ReapError` (`NetError` or `CoreError`), never a raw exception, and leaves no partial file behind.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_core_fetch.py`:
 
@@ -277,12 +279,12 @@ def test_a_failed_download_is_a_reap_error_and_leaves_no_file(tmp_path, page):
     assert list(tmp_path.iterdir()) == []
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_core_fetch.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.cores.fetch'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/cores/fetch.py`:
 
@@ -337,12 +339,12 @@ def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -
     return dest
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_core_fetch.py -v`
 Expected: 6 passed.
 
-- [ ] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/cores/fetch.py tests/test_core_fetch.py
@@ -366,7 +368,7 @@ git commit -m "feat: download and CRC-check cores"
   - `plan_cores(values, crcs, gles_major, record, reinstall) -> list[CorePlan]`
   - `effective_record(state_data, first_install_time) -> dict`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_core_plan.py`:
 
@@ -429,12 +431,12 @@ def test_reinstalled_retroarch_drops_the_record():
     assert effective_record(state, None) == {}
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_core_plan.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.cores.plan'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/cores/plan.py`:
 
@@ -497,12 +499,12 @@ def plan_cores(values: dict, crcs: dict[str, str], gles_major: int, record: dict
     return plans
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_core_plan.py -v`
 Expected: 6 passed.
 
-- [ ] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/cores/plan.py tests/test_core_plan.py
@@ -527,7 +529,7 @@ git commit -m "feat: core plan against the per-device record"
   - `reap.cores.sideload.sleep`, the module-level sleep that tests replace
   - `tests.fakeretroarch.retroarch_device(installed=True, sideload_works=True, first_install_time="2026-10-12 11:00:00") -> InstallingDevice`, a device that behaves like RetroArch for these commands. Its clock never moves, so every logcat read returns every sideload line so far, as a real read from the start of the same second can. `dev.sideload_works` can be changed between sideloads.
 
-- [ ] **Step 1: Write the fake RetroArch device and the failing tests**
+- [x] **Step 1: Write the fake RetroArch device and the failing tests**
 
 `tests/fakeretroarch.py`:
 
@@ -671,12 +673,12 @@ def test_a_refused_start_fails_the_core_with_its_own_message(tmp_path, refusal):
     assert dev.commands[-2:] == [f"am force-stop {PACKAGE}", f"rm -f {STAGING}/snes9x_libretro_android.so"]
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_sideload.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.cores.sideload'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/cores/sideload.py`:
 
@@ -746,12 +748,12 @@ def sideload(device: DeviceLike, package: str, local: Path, build_id: str) -> tu
     )
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_sideload.py -v`
 Expected: 8 passed.
 
-- [ ] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 5: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/cores/sideload.py tests/fakeretroarch.py tests/test_sideload.py
@@ -780,7 +782,7 @@ git commit -m "feat: sideload cores through RetroArch's activity"
   - the `default_steps` order becomes apps, grants, cores;
   - `reap apply --reinstall-cores`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_cores_commands.py`:
 
@@ -885,12 +887,12 @@ def test_failed_retroarch_is_reported_as_failed_not_missing(tmp_path):
 `CONFIG` turns Obtainium off with `apps: obtainium: {install: false}`. impl-02 removed the top-level
 `obtainium.install`, and validation refuses it.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_cores_commands.py -v`
 Expected: FAIL. `--reinstall-cores` is unknown, and no core is pushed.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/cores/step.py`:
 
@@ -1017,13 +1019,13 @@ def add_apply_parser(sub) -> None:
     parser.add_argument("--reinstall-cores", action="store_true", help="sideload every needed core again")
 ```
 
-- [ ] **Step 4: Run the whole suite**
+- [x] **Step 4: Run the whole suite**
 
 Run: `uv run pytest -v`
 Expected: every test passes, including `tests/test_architecture.py`. impl-02's command tests enable no
 RetroArch system, so their cores step plans nothing and fetches no index.
 
-- [ ] **Step 5: Try it on a real device (manual)**
+- [x] **Step 5: Try it on a real device (manual)**
 
 On a device of one target model, put `systems: {nintendo_game_boy: {enabled: true}}` in `config.yaml`, then run
 `uv run reap apply`.
@@ -1034,7 +1036,7 @@ Expected:
 
 Record the result under check 2 in `docs/topics/devices.md` if impl-00 hasn't covered that device.
 
-- [ ] **Step 6: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 6: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap tests/test_cores_commands.py
