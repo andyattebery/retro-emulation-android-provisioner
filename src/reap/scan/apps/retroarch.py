@@ -11,7 +11,9 @@ At the release's commit it reads:
 
 Places are facts the code states in one spot each. The scanner finds that spot, checks the tokens it relies
 on, and raises ScanError when they've moved, so a reshaped release is a scanner problem and never a silent
-change (docs/topics/scanning.md#building-or-fixing-a-scanner).
+change (docs/topics/scanning.md#building-or-fixing-a-scanner). The key families are checked the same way: no
+binds, no defaults, a SETTING_ line it can't read, or key strings of another count is a ScanError, not a set
+of keys gone.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ FMT = "retroarch_cfg"
 
 _TYPES = {"BOOL": "bool", "FLOAT": "float", "INT": "int", "UINT": "int", "SIZE": "int", "PATH": "path", "ARRAY": "string"}
 _SETTING = re.compile(r'^\s*SETTING_(BOOL|FLOAT|INT|UINT|SIZE|PATH|ARRAY)\(\s*"([^"]+)"\s*,([^;]*)\)\s*;')
+_ANY_SETTING = re.compile(r'^\s*SETTING_\w+\(\s*"')  # a setting by name, which _SETTING must read
 _BIND = re.compile(r"^\s*DECLARE_BIND\(\s*(\w+)\s*,")
 _META_BIND = re.compile(r"^\s*DECLARE_META_BIND\(\s*\d+\s*,\s*(\w+)\s*,")
 _BIND_FORMS = {"": "keyboard_key", "_btn": "button", "_axis": "axis", "_mbtn": "mouse_button"}
@@ -59,6 +62,7 @@ _TARGET = re.compile(r"^\s*targetSdkVersion\s+(\d+)")
 _SUFFIX_ID = re.compile(r"^\s*applicationIdSuffix\s+'([^']+)'")
 _VERSION = re.compile(r'android:versionName="([^"]+)"')
 _PACKAGE = re.compile(r'\bpackage="([^"]+)"')
+_KEY_STRINGS = re.compile(r"key_strings\[RARCH_FIRST_CUSTOM_BIND\s*\+\s*(\d+)\]")
 _REMAP_SUFFIX = re.compile(r'strlcpy\((s\d)\s*\+\s*_len\s*,\s*"_([a-z]+)"')
 _FOLDER = re.compile(
     r'fill_pathname_join\(g_defaults\.dirs\[(DEFAULT_DIR_\w+)\],\s*(parent_path|g_defaults\.dirs\[DEFAULT_DIR_MENU_CONFIG\]),\s*"([^"]+)"'
@@ -90,10 +94,12 @@ def scan(read: Callable[[str], str]) -> Scan:
     config = read(CONFIG).splitlines()
     cfg: Found = {}
     _key_lines(config, _defaults(read(DEFAULTS).splitlines()), cfg)
-    meta = _binds(config, cfg)
+    binds, meta = _binds(config, cfg)
     _other_keys(config, cfg)
     if not cfg:
         raise ScanError(f"{CONFIG}: no keys found")
+    if not binds:
+        raise ScanError(f"{CONFIG}: no DECLARE_BIND lines, which the player binds are read from")
     remap: Found = {}
     _remap_keys(config, remap)
     where: dict[str, str] = {}
@@ -141,13 +147,20 @@ def _defaults(lines: list[str]) -> dict[str, str]:
         match = _DEFINE.match(line)
         if match:
             seen.setdefault(match.group(1), []).append(match.group(2))
-    return {name: _plain(values[0]) for name, values in seen.items() if len(values) == 1 and _LITERAL.match(values[0])}
+    defaults = {name: _plain(values[0]) for name, values in seen.items() if len(values) == 1 and _LITERAL.match(values[0])}
+    if not defaults:
+        raise ScanError(f"{DEFAULTS}: no DEFAULT_* macro defined once as a plain value")
+    return defaults
 
 
 def _key_lines(lines: list[str], defaults: dict[str, str], found: Found) -> None:
     for number, line in enumerate(lines, 1):
         match = _SETTING.match(line)
-        if not match or match.group(2) in found:
+        if not match:
+            if _ANY_SETTING.match(line):
+                raise ScanError(f"{CONFIG}:{number}: can't read this SETTING_ line (a type it doesn't know, or wrapped over lines)")
+            continue
+        if match.group(2) in found:
             continue  # a key defined twice, under different #ifs: the first one counts
         kind, key, rest = match.groups()
         args = [arg.strip() for arg in rest.split(",")]
@@ -160,8 +173,9 @@ def _key_lines(lines: list[str], defaults: dict[str, str], found: Found) -> None
         found[key] = (_TYPES[kind], default, f"{CONFIG}:{number}")
 
 
-def _binds(lines: list[str], found: Found) -> dict[str, int]:
-    """Every player bind, for players 1-16, and every hotkey (player 1 only, prefix "input"), in each form."""
+def _binds(lines: list[str], found: Found) -> tuple[dict[str, int], dict[str, int]]:
+    """Every player bind, for players 1-16, and every hotkey (player 1 only, prefix "input"), in each form. Returns
+    each one's base and line: the player binds, then the hotkeys."""
     binds: dict[str, int] = {}
     meta: dict[str, int] = {}
     for number, line in enumerate(lines, 1):
@@ -176,7 +190,7 @@ def _binds(lines: list[str], found: Found) -> dict[str, int]:
     for base, number in meta.items():
         for form, kind in _BIND_FORMS.items():
             found.setdefault(f"input_{base}{form}", (kind, None, f"{CONFIG}:{number}"))
-    return meta
+    return binds, meta
 
 
 def _kind(lines: list[str], index: int) -> str:
@@ -252,13 +266,22 @@ def _remap_keys(lines: list[str], found: Found) -> None:
     strings_at = next((i for i, line in enumerate(body) if "key_strings[" in line), None)
     if strings_at is None:
         raise ScanError(f"{CONFIG}: input_remapping_save_file has no key_strings")
+    declared = _KEY_STRINGS.search(body[strings_at])
+    if declared is None:
+        raise ScanError(f"{CONFIG}: input_remapping_save_file's key_strings isn't declared as [RARCH_FIRST_CUSTOM_BIND + N]")
     end = next((i for i in range(strings_at, len(body)) if "};" in body[i]), None)
     if end is None:
         raise ScanError(f"{CONFIG}: input_remapping_save_file's key_strings never closes")
     strings = re.findall(r'"([^"]+)"', "\n".join(body[strings_at : end + 1]))
     suffixes = {var: suffix for var, suffix in _REMAP_SUFFIX.findall("\n".join(body))}
-    if sorted(suffixes.values()) != ["btn", "key", "stk"] or len(strings) <= FIRST_CUSTOM_BIND:
-        raise ScanError(f"{CONFIG}: the remap key suffixes or key strings changed shape in input_remapping_save_file")
+    if sorted(suffixes.values()) != ["btn", "key", "stk"]:
+        raise ScanError(f"{CONFIG}: the remap key suffixes changed shape in input_remapping_save_file")
+    analog = int(declared.group(1))
+    if len(strings) != FIRST_CUSTOM_BIND + analog:
+        raise ScanError(
+            f"{CONFIG}: input_remapping_save_file's key_strings has {len(strings)} strings, "
+            f"not RARCH_FIRST_CUSTOM_BIND ({FIRST_CUSTOM_BIND}) + {analog}"
+        )
     where = f"{CONFIG}:{start + strings_at}"
     singles = {}
     for literal, template in (
@@ -331,8 +354,10 @@ def _config_file(preferences: list[str], platform: list[str], places: dict[str, 
     name = _first(preferences, f'"{CFG}"')
     if external is None or name is None or _first(preferences, "getFilesDir()") is None:
         raise ScanError(f"{PREFERENCES}: can't find where {CFG} lives")
-    if _first(platform, '"CONFIGFILE"') is None or _first(preferences, '"global_config_enable"') is None:
-        raise ScanError(f"{PREFERENCES}: the CONFIGFILE extra or global_config_enable is gone")
+    if _first(platform, '"CONFIGFILE"') is None:
+        raise ScanError(f"{PLATFORM}: the launcher extra CONFIGFILE is gone")
+    if _first(preferences, '"global_config_enable"') is None:
+        raise ScanError(f"{PREFERENCES}: the preference global_config_enable is gone")
     places[CFG] = Place(
         "file",
         format=FMT,
@@ -441,37 +466,41 @@ def _core_options(runloop: list[str], cfg: Found, places: dict[str, Place], wher
 # --- build, version, input ---------------------------------------------------------------------
 
 
-def _flavor_block(lines: list[str]) -> list[tuple[int, str]]:
-    """The (1-based line, text) of each line inside the FLAVOR block of build.gradle."""
-    depth = None
-    block = []
-    for number, line in enumerate(lines, 1):
-        if depth is None:
-            if re.match(rf"{FLAVOR}\s*\{{", line.strip()):
-                depth = 0
-            else:
-                continue
+Lines = list[tuple[int, str]]  # (1-based line, text)
+
+
+def _gradle_block(lines: Lines, name: str, within: str) -> Lines:
+    """The block `name { ... }` that sits directly in `lines`, from its opening line to its closing brace, found by
+    counting braces. A block of that name nested deeper, such as sourceSets' aarch64, isn't it."""
+    depth = 0
+    for position, (_number, line) in enumerate(lines):
+        if depth == 0 and re.match(rf"{name}\s*\{{", line.strip()):
+            inner = 0
+            for end in range(position, len(lines)):
+                inner += lines[end][1].count("{") - lines[end][1].count("}")
+                if inner <= 0:
+                    return lines[position : end + 1]
+            raise ScanError(f"{GRADLE}: the {name} block {within} never closes")
         depth += line.count("{") - line.count("}")
-        block.append((number, line))
-        if depth <= 0:
-            break
-    if not block:
-        raise ScanError(f"{GRADLE}: no {FLAVOR} flavor")
-    return block
+    raise ScanError(f"{GRADLE}: no {name} block {within}")
+
+
+def _target(block: Lines) -> tuple[int, int] | None:
+    return next(((int(m.group(1)), n) for n, line in block if (m := _TARGET.match(line))), None)
 
 
 def _build(manifest: list[str], gradle: list[str]) -> tuple[Build, str]:
-    """The manifest's package plus the flavor's suffix, and the flavor's target SDK, or defaultConfig's."""
+    """The manifest's package plus the suffix of android { productFlavors { FLAVOR } }, and that flavor's target
+    SDK, or else android { defaultConfig }'s."""
     package = next(((m.group(1), n) for n, line in enumerate(manifest, 1) if (m := _PACKAGE.search(line))), None)
     if package is None:
         raise ScanError(f"{MANIFEST}: no package")
-    flavor = _flavor_block(gradle)
+    android = _gradle_block(list(enumerate(gradle, 1)), "android", "at the top level")[1:-1]
+    flavor = _gradle_block(_gradle_block(android, "productFlavors", "in android")[1:-1], FLAVOR, "in productFlavors")
     suffix = next((m.group(1) for _n, line in flavor if (m := _SUFFIX_ID.match(line))), "")
-    target = next(((int(m.group(1)), n) for n, line in flavor if (m := _TARGET.match(line))), None)
+    target = _target(flavor) or _target(_gradle_block(android, "defaultConfig", "in android"))
     if target is None:
-        target = next(((int(m.group(1)), n) for n, line in enumerate(gradle, 1) if (m := _TARGET.match(line))), None)
-    if target is None:
-        raise ScanError(f"{GRADLE}: no targetSdkVersion")
+        raise ScanError(f"{GRADLE}: no targetSdkVersion in the {FLAVOR} flavor or defaultConfig")
     return Build(package[0] + suffix, FLAVOR, target[0]), f"{MANIFEST}:{package[1]}, {GRADLE}:{target[1]}"
 
 
@@ -487,5 +516,6 @@ def _input(cfg: Found, meta: dict[str, int]) -> tuple[Input, str]:
     """RetroArch maps a pad by its name, from its autoconfig profiles, and has a hotkey-enable button."""
     if "enable_hotkey" not in meta:
         raise ScanError(f"{CONFIG}: no enable_hotkey bind")
-    autodetect = "by_name" if "input_autodetect_enable" in cfg else "none"
-    return Input(autodetect, "input_enable_hotkey"), f"{CONFIG}:{meta['enable_hotkey']}"
+    if "input_autodetect_enable" not in cfg:
+        raise ScanError(f"{CONFIG}: no input_autodetect_enable key, the switch for detecting a pad by name")
+    return Input("by_name", "input_enable_hotkey"), f"{CONFIG}:{meta['enable_hotkey']}"

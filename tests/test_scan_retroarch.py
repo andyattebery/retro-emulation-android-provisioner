@@ -530,3 +530,75 @@ def test_key_strings_that_never_close_are_a_scanner_problem():
     assert config != CONFIG
     with pytest.raises(ScanError, match=r"configuration\.c: input_remapping_save_file's key_strings never closes"):
         retroarch.scan(tree(CONFIG=config))
+
+
+def test_a_bind_map_with_no_player_binds_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"configuration\.c: no DECLARE_BIND"):
+        retroarch.scan(tree(CONFIG=CONFIG.replace("DECLARE_BIND(", "DECLARE_PAD_BIND(")))
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ('SETTING_UINT("content_history_size"', 'SETTING_UINT32("content_history_size"'),
+        ('SETTING_FLOAT("video_scale",                  &', 'SETTING_FLOAT("video_scale",\n      &'),
+    ],
+    ids=["a new type", "wrapped over lines"],
+)
+def test_a_setting_line_the_scanner_cant_read_is_a_scanner_problem(old, new):
+    config = CONFIG.replace(old, new)
+    assert config != CONFIG
+    with pytest.raises(ScanError, match=rf"configuration\.c:{line_of(config, new.splitlines()[0])}: can't read this SETTING_ line"):
+        retroarch.scan(tree(CONFIG=config))
+
+
+def test_a_defaults_file_with_no_defaults_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"config\.def\.h: no DEFAULT_"):
+        retroarch.scan(tree(DEFAULTS="/* moved elsewhere */\n"))
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ('"l3",     "r3",', '"l3",     "r3",     "m",'),
+        ("key_strings[RARCH_FIRST_CUSTOM_BIND + 8]", "key_strings[RARCH_ANALOG_BIND_LIST_END]"),
+    ],
+    ids=["one string more", "declared another way"],
+)
+def test_key_strings_of_another_count_are_a_scanner_problem(old, new):
+    config = CONFIG.replace(old, new)
+    assert config != CONFIG
+    with pytest.raises(ScanError, match=r"configuration\.c: input_remapping_save_file's key_strings"):
+        retroarch.scan(tree(CONFIG=config))
+
+
+SOURCE_SETS = "  sourceSets {\n    aarch64 {\n      res.srcDirs = ['res', 'res64']\n    }\n  }\n"
+
+
+def test_an_aarch64_block_outside_product_flavors_isnt_the_flavor():
+    gradle = GRADLE.replace("  productFlavors {", SOURCE_SETS + "  productFlavors {")
+    scan = retroarch.scan(tree(GRADLE=gradle))
+    assert scan.facts.build == Build("com.retroarch.aarch64", "aarch64", 28)
+    assert scan.where["build"].endswith(f"{retroarch.GRADLE}:{line_of(gradle, 'targetSdkVersion 28')}")
+
+
+def test_a_flavor_missing_from_product_flavors_is_a_scanner_problem():
+    gradle = GRADLE.replace("    aarch64 {\n      applicationIdSuffix '.aarch64'\n    }\n", "")
+    gradle = gradle.replace("  productFlavors {", SOURCE_SETS + "  productFlavors {")
+    with pytest.raises(ScanError, match=r"build\.gradle: no aarch64 block in productFlavors"):
+        retroarch.scan(tree(GRADLE=gradle))
+
+
+def test_the_target_sdk_falls_back_to_default_config_only():
+    with pytest.raises(ScanError, match=r"build\.gradle: no targetSdkVersion in the aarch64 flavor or defaultConfig"):
+        retroarch.scan(tree(GRADLE=GRADLE.replace("    targetSdkVersion 28", "    targetSdk 28")))
+
+
+def test_a_missing_configfile_extra_names_the_file_it_was_looked_for_in():
+    with pytest.raises(ScanError, match=r"frontend/drivers/platform_unix\.c: the launcher extra CONFIGFILE is gone"):
+        retroarch.scan(tree(PLATFORM=PLATFORM.replace('"CONFIGFILE"', '"CONFIG_FILE"')))
+
+
+def test_input_with_no_autodetect_switch_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"configuration\.c: no input_autodetect_enable key"):
+        retroarch.scan(tree(CONFIG=CONFIG.replace('"input_autodetect_enable"', '"input_autodetect"')))
