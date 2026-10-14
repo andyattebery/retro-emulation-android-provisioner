@@ -1,0 +1,520 @@
+"""reap's stored facts about each app: the stored scan and the mapping in reap/data/apps
+(docs/topics/scanning.md#the-two-files-for-each-app).
+
+The stored scan is a closed schema. Every vocabulary below is the one scanning.md lists, and a value
+outside it is refused when the object is built, so a scanner can't invent one. It is written in a fixed
+order, one place and one key per line, and loading refuses a file that isn't byte for byte what dump_stored
+writes for its facts: a hand edit that breaks that form fails at once, and one that keeps it shows as a
+change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the report only."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from reap.errors import ConfigError
+
+FORMAT = 1
+
+KINDS = ("folder", "file")
+PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences")
+BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
+WHENS = ("always", "path_access", "key", "fallback")
+VOLUMES = ("primary", "removable")
+MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
+KEPT = ("key", "private")
+SCOPES = ("core", "content_folder", "game")
+LAYERINGS = ("stack", "first")
+KEYS_FROM = ("own", "cores")  # or the name of a file place
+TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button")
+AUTODETECT = ("by_name", "by_keycode", "none")
+
+_PLACEHOLDERS = {"core": ("{library_name}",), "content_folder": ("{content_folder}",), "game": ("{game}", "{game_id}")}
+
+
+def _check(name: str, value: Any, allowed: tuple[str, ...]) -> None:
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(allowed)}, not {value!r}")
+
+
+def _path(key: Any) -> tuple[str, ...]:
+    if isinstance(key, str):
+        return (key,)
+    if isinstance(key, (list, tuple)) and key and all(isinstance(part, str) for part in key):
+        return tuple(key)
+    raise ValueError(f"a key is a list of names, not {key!r}")
+
+
+@dataclass(frozen=True)
+class Condition:
+    """A key with a given value: one entry of an alternative's `if`."""
+
+    file: str
+    key: tuple[str, ...]
+    is_: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", _path(self.key))
+
+
+@dataclass(frozen=True)
+class Alternative:
+    """One of a place's defaults (docs/topics/scanning.md#places)."""
+
+    base: str
+    path: str | None = None
+    when: str = "always"
+    volume: str = "primary"
+    sdk: tuple[int | None, int | None] | None = None
+    if_: tuple[Condition, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check("when", self.when, WHENS)
+        _check("volume", self.volume, VOLUMES)
+        if (self.when == "key") != bool(self.if_):
+            raise ValueError("when: key needs its if conditions, and no other when takes them")
+
+
+@dataclass(frozen=True)
+class Mover:
+    """How a place can be changed (docs/topics/scanning.md#places)."""
+
+    by: str
+    file: str | None = None
+    key: tuple[str, ...] | None = None
+    name: str | None = None
+    kept: str | None = None
+
+    def __post_init__(self) -> None:
+        _check("by", self.by, MOVED_BY)
+        if self.by == "picker":
+            _check("kept", self.kept, KEPT)
+        elif self.kept is not None:
+            raise ValueError("only a picker mover has kept")
+        needs_key = self.by == "key" or self.kept == "key"
+        if needs_key != (self.file is not None and self.key is not None):
+            raise ValueError(f"a {self.by} mover {'needs' if needs_key else 'takes no'} file and key")
+        needs_name = self.by in ("preference", "launcher")
+        if needs_name != (self.name is not None):
+            raise ValueError(f"a {self.by} mover {'needs' if needs_name else 'takes no'} name")
+        if self.key is not None:
+            object.__setattr__(self, "key", _path(self.key))
+
+
+@dataclass(frozen=True)
+class Place:
+    """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places)."""
+
+    kind: str
+    purpose: str | None = None
+    format: str | None = None
+    keys_from: str | None = None
+    scope: str | None = None
+    layering: str | None = None
+    at: tuple[Alternative, ...] = ()
+    moved_by: tuple[Mover, ...] = ()
+    marker: str | None = None
+    at_volume_root: bool = False
+
+    def __post_init__(self) -> None:
+        _check("kind", self.kind, KINDS)
+        for name, value, allowed in (
+            ("purpose", self.purpose, PURPOSES),
+            ("format", self.format, FORMATS),
+            ("scope", self.scope, SCOPES),
+            ("layering", self.layering, LAYERINGS),
+        ):
+            if value is not None:
+                _check(name, value, allowed)
+        if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering):
+            raise ValueError("a folder has no format, keys, scope or layering")
+        if self.kind == "file" and self.purpose is not None:
+            raise ValueError("a file has no purpose")
+        if self.kind == "file" and (self.format is None) != (self.keys_from is None):
+            raise ValueError("a config file has a format and keys_from; a picked file has neither")
+        if (self.scope is None) != (self.layering is None):
+            raise ValueError("a scoped place has a layering, and only a scoped place does")
+        if self.scope is not None:
+            for alternative in self.at:
+                if not any(mark in (alternative.path or "") for mark in _PLACEHOLDERS[self.scope]):
+                    raise ValueError(f"a {self.scope} place's path holds {' or '.join(_PLACEHOLDERS[self.scope])}")
+
+
+@dataclass(frozen=True)
+class ListRule:
+    """A key that repeats with a number: the first number, and how many (a number, or the count key's path)."""
+
+    first: int
+    count: int | tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.count, int):
+            object.__setattr__(self, "count", _path(self.count))
+
+
+@dataclass(frozen=True)
+class Key:
+    """One key an app has: its file place, its key path in that file, and what a value must be."""
+
+    file: str
+    key: tuple[str, ...]
+    type: str
+    default: str | None = None
+    values: tuple[tuple[str, str | None], ...] | None = None
+    label: str | None = None
+    secret: bool = False
+    list_: ListRule | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", _path(self.key))
+        _check("type", self.type, TYPES)
+        if (self.type == "enum") != (self.values is not None):
+            raise ValueError("an enum needs values, and only an enum has them")
+        if self.values is not None:
+            object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
+        if (self.list_ is not None) != any("{n}" in part for part in self.key):
+            raise ValueError("a list key holds {n}, and only a list key does")
+
+
+@dataclass(frozen=True)
+class Build:
+    package: str
+    flavor: str | None
+    target_sdk: int | None
+
+
+@dataclass(frozen=True)
+class Source:
+    repository: str
+    release: str
+    commit: str
+
+
+@dataclass(frozen=True)
+class Input:
+    autodetect: str
+    modifier: str | None
+
+    def __post_init__(self) -> None:
+        _check("autodetect", self.autodetect, AUTODETECT)
+
+
+def key_item(file: str, key: tuple[str, ...]) -> str:
+    """The `where` entry of a key."""
+    return f"key {file} {'/'.join(key)}"
+
+
+def place_item(name: str) -> str:
+    """The `where` entry of a place."""
+    return f"place {name}"
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What a scan finds and what the stored scan keeps: the same fields."""
+
+    build: Build
+    version: str
+    places: dict[str, Place]
+    input: Input | None
+    keys: tuple[Key, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda s: (s.file, s.key))))
+        files = {name for name, place in self.places.items() if place.kind == "file"}
+        for name, place in self.places.items():
+            for alternative in place.at:
+                if alternative.base not in BASES and alternative.base not in self.places:
+                    raise ValueError(f"place {name}: base {alternative.base} isn't a place")
+                for condition in alternative.if_:
+                    if condition.file not in files:
+                        raise ValueError(f"place {name}: {condition.file} isn't a file place")
+            for mover in place.moved_by:
+                if mover.file is not None and mover.file not in files:
+                    raise ValueError(f"place {name}: {mover.file} isn't a file place")
+            if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
+                raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
+        seen: set[tuple[str, tuple[str, ...]]] = set()
+        for setting in self.keys:
+            item = key_item(setting.file, setting.key)
+            if setting.file not in files:
+                raise ValueError(f"{item}: {setting.file} isn't a file place")
+            if self.places[setting.file].keys_from != "own":
+                raise ValueError(f"{item}: the stored scan takes {setting.file}'s keys from {self.places[setting.file].keys_from}")
+            if (setting.file, setting.key) in seen:
+                raise ValueError(f"{item}: listed twice")
+            seen.add((setting.file, setting.key))
+
+
+@dataclass(frozen=True)
+class Scan:
+    """A scanner's result: the facts, plus where each item was found (`path:line`), for the report only."""
+
+    facts: Facts
+    where: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class StoredScan:
+    app: str
+    source: Source
+    facts: Facts
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    release: str
+    commit: str
+    version: str
+
+
+@dataclass(frozen=True)
+class Mapping:
+    app: str
+    reviewed: Reviewed | None
+    settings: dict[str, dict[str, Any]]
+
+    def uses(self) -> set[tuple[str, tuple[str, ...]]]:
+        """(file, key) for every setting that reaches the app by the file route."""
+        return {(route["file"], _path(route["key"])) for route in self.settings.values() if route.get("route") == "file"}
+
+
+def data_dir() -> Path:
+    """reap/data in the installed package: src/reap/data in a development checkout."""
+    return Path(str(resources.files("reap") / "data"))
+
+
+# --- writing -----------------------------------------------------------------------------------------
+
+
+def _drop_none(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    return {name: value for name, value in pairs if value is not None}
+
+
+def _condition_json(c: Condition) -> dict[str, Any]:
+    return {"file": c.file, "key": list(c.key), "is": c.is_}
+
+
+def _alternative_json(a: Alternative) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("base", a.base),
+            ("path", a.path),
+            ("when", a.when),
+            ("if", [_condition_json(c) for c in a.if_] if a.if_ else None),
+            ("volume", a.volume if a.volume != "primary" else None),
+            ("sdk", list(a.sdk) if a.sdk else None),
+        ]
+    )
+
+
+def _mover_json(c: Mover) -> dict[str, Any]:
+    return _drop_none([("by", c.by), ("file", c.file), ("key", list(c.key) if c.key else None), ("name", c.name), ("kept", c.kept)])
+
+
+def place_json(p: Place) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("kind", p.kind),
+            ("purpose", p.purpose),
+            ("format", p.format),
+            ("keys_from", p.keys_from),
+            ("scope", p.scope),
+            ("layering", p.layering),
+            ("at", [_alternative_json(a) for a in p.at]),
+            ("moved_by", [_mover_json(c) for c in p.moved_by]),
+            ("marker", p.marker),
+            ("at_volume_root", True if p.at_volume_root else None),
+        ]
+    )
+
+
+def key_json(s: Key) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("file", s.file),
+            ("key", list(s.key)),
+            ("type", s.type),
+            ("default", s.default),
+            ("values", [_drop_none([("value", v), ("label", label)]) for v, label in s.values] if s.values is not None else None),
+            ("label", s.label),
+            ("secret", True if s.secret else None),
+            ("list", {"first": s.list_.first, "count": s.list_.count if isinstance(s.list_.count, int) else list(s.list_.count)} if s.list_ else None),
+        ]
+    )
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _lines(items: list[str]) -> list[str]:
+    return [f"    {item}{',' if i < len(items) - 1 else ''}" for i, item in enumerate(items)]
+
+
+def dump_stored(stored: StoredScan) -> str:
+    """The stored scan as text, in a fixed order with one place and one key per line, so that a diff
+    shows exactly what changed."""
+    facts = stored.facts
+    build = {"package": facts.build.package, "flavor": facts.build.flavor, "target_sdk": facts.build.target_sdk}
+    source = {"repository": stored.source.repository, "release": stored.source.release, "commit": stored.source.commit}
+    input = {"autodetect": facts.input.autodetect, "modifier": facts.input.modifier} if facts.input else None
+    places = [f"{_json(name)}: {_json(place_json(place))}" for name, place in sorted(facts.places.items())]
+    keys = [_json(key_json(s)) for s in sorted(facts.keys, key=lambda s: (s.file, s.key))]
+    lines = [
+        "{",
+        f'  "format": {FORMAT},',
+        f'  "app": {_json(stored.app)},',
+        f'  "build": {_json(build)},',
+        f'  "source": {_json(source)},',
+        f'  "version": {_json(facts.version)},',
+        '  "places": {',
+        *_lines(places),
+        "  },",
+        f'  "input": {_json(input)},',
+        '  "keys": [',
+        *_lines(keys),
+        "  ]",
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+def save_stored(apps_dir: Path, stored: StoredScan) -> None:
+    _write_atomic(Path(apps_dir) / f"{stored.app}.scan.json", dump_stored(stored))
+
+
+# --- reading -----------------------------------------------------------------------------------------
+
+
+def _condition_from(data: dict[str, Any]) -> Condition:
+    return Condition(data["file"], tuple(data["key"]), data["is"])
+
+
+def _alternative_from(data: dict[str, Any]) -> Alternative:
+    data = dict(data)
+    conditions = tuple(_condition_from(c) for c in data.pop("if", []))
+    sdk = data.pop("sdk", None)
+    return Alternative(**data, sdk=tuple(sdk) if sdk else None, if_=conditions)
+
+
+def _mover_from(data: dict[str, Any]) -> Mover:
+    data = dict(data)
+    key = data.pop("key", None)
+    return Mover(**data, key=tuple(key) if key else None)
+
+
+def _place_from(data: dict[str, Any]) -> Place:
+    data = dict(data)
+    at = tuple(_alternative_from(a) for a in data.pop("at", []))
+    moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
+    return Place(**data, at=at, moved_by=moved_by)
+
+
+def _key_from(data: dict[str, Any]) -> Key:
+    data = dict(data)
+    values = data.pop("values", None)
+    rule = data.pop("list", None)
+    return Key(
+        **{k: v for k, v in data.items() if k != "key"},
+        key=tuple(data["key"]),
+        values=tuple((v["value"], v.get("label")) for v in values) if values is not None else None,
+        list_=ListRule(rule["first"], rule["count"] if isinstance(rule["count"], int) else tuple(rule["count"])) if rule else None,
+    )
+
+
+def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
+    """The stored scan, or None when the app has none. A file that isn't exactly what `accept` writes is refused."""
+    path = Path(apps_dir) / f"{app}.scan.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+        if data.get("format") != FORMAT:
+            raise ConfigError(f"{path}: stored scan format {data.get('format')!r}, not {FORMAT}; accept the app again")
+        facts = Facts(
+            Build(**data["build"]),
+            data["version"],
+            {name: _place_from(place) for name, place in data["places"].items()},
+            Input(**data["input"]) if data["input"] is not None else None,
+            tuple(_key_from(s) for s in data["keys"]),
+        )
+        stored = StoredScan(data["app"], Source(**data["source"]), facts)
+    except ConfigError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ConfigError(f"{path}: not a readable stored scan ({exc})") from exc
+    if stored.app != app:
+        raise ConfigError(f"{path}: it is {stored.app}'s stored scan, not {app}'s")
+    if dump_stored(stored) != text:
+        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept the app again")
+    return stored
+
+
+def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
+    path = Path(apps_dir) / f"{app}.yaml"
+    if not path.exists():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise ConfigError(f"{path}: not readable YAML ({exc})") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: not a mapping")
+    reviewed = None
+    if data.get("reviewed") is not None:
+        r = data["reviewed"]
+        if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in ("release", "commit", "version")):
+            raise ConfigError(f"{path}: reviewed needs release, commit and version, as text")
+        reviewed = Reviewed(r["release"], r["commit"], r["version"])
+    settings = data.get("settings") or {}
+    if not isinstance(settings, dict) or not all(isinstance(route, dict) for route in settings.values()):
+        raise ConfigError(f"{path}: settings must map each setting to its route")
+    for name, route in settings.items():
+        if route.get("route") == "file":
+            try:
+                if not isinstance(route.get("file"), str):
+                    raise ValueError
+                _path(route.get("key"))
+            except ValueError:
+                raise ConfigError(f"{path}: settings.{name}: a file route needs file and key") from None
+    return Mapping(app, reviewed, settings)
+
+
+# The flow value is group 1. A bare `reviewed:`, or one followed only by a comment, starts block style.
+_REVIEWED = re.compile(r"^reviewed:[ \t]*(?:([^\s#].*)|#.*)?$", re.MULTILINE)
+
+
+def save_reviewed(apps_dir: Path, app: str, reviewed: Reviewed) -> None:
+    """Write the `reviewed` line and nothing else: comments and every other line of the mapping stay as they
+    are. A new mapping starts with no routes."""
+    path = Path(apps_dir) / f"{app}.yaml"
+    line = "reviewed: " + json.dumps({"release": reviewed.release, "commit": reviewed.commit, "version": reviewed.version})
+    if not path.exists():
+        text = f"# {app}'s mapping (docs/topics/scanning.md#the-two-files-for-each-app).\n{line}\nsettings: {{}}\n"
+    else:
+        text = path.read_text(encoding="utf-8")
+        match = _REVIEWED.search(text)
+        if match is None:
+            text = line + "\n" + text
+        elif match.group(1) is None:
+            raise ConfigError(f"{path}: keep reviewed on one line, as {{release: ..., commit: ..., version: ...}}")
+        else:
+            text = text[: match.start()] + line + text[match.end() :]
+    _write_atomic(path, text)

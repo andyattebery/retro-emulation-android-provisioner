@@ -33,7 +33,7 @@ pack release ──────fetch──────────────�
 | layer | units | holds |
 |---|---|---|
 | 0 | `reap`, `reap.errors`, `reap.workspace`, `reap.state` | version and constants; error types; workspace paths; the per-device state file |
-| 1 | `reap.context`, `reap.net`, `reap.device` | what every command gets; the only HTTP client; the only adb code, and device facts |
+| 1 | `reap.context`, `reap.net`, `reap.device`, `reap.appdata` | what every command gets; the only HTTP client; the only adb code, and device facts; reap's stored facts about apps |
 | 2 | `reap.config`, `reap.pack`, `reap.apk` | the config waterfall; the pack and its resolver; reading APK files |
 | 3 | `reap.run` | the step contract |
 | 4 | `reap.install` | the apps and grants steps |
@@ -61,6 +61,7 @@ pack release ──────fetch──────────────�
 | `state.py` | `DeviceState`: reads `state.json` and writes it atomically; `now()`; `write_json_atomic`, which the APK cache index and the signer records also use | [install.md](topics/install.md#state-and-cache) |
 | `context.py` | `Context`: workspace, adb, http, output streams, the yes/no prompt | |
 | `net.py` | `Http`: HTTPS only, browser headers, `GITHUB_TOKEN`, conditional downloads | [pack.md](topics/pack.md#http) |
+| `appdata.py` | the stored scans and mappings in `data/apps/`: the closed schema (`Place`, `Key`, `Facts`, `Scan`, `StoredScan`, `Mapping`), reading them, and writing them deterministically | [scanning.md](topics/scanning.md#the-two-files-for-each-app) |
 | `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult` | |
 | `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` | [devices.md](topics/devices.md#how-a-device-is-identified) |
 | `config/builtin.py`, `config/user.py` | loading the built-in data and `config.yaml` | [configuration.md](topics/configuration.md) |
@@ -159,7 +160,7 @@ Revision 2 adds three features ([spec.md](spec.md#12-app-settings-in-config), fe
 - knowing each app's settings ([scanning.md](topics/scanning.md));
 - writing them ([writing.md](topics/writing.md)).
 
-None of their units exists yet. Each joins the [layer table](#layers) in the change that creates it.
+Units that exist are in the [layer table](#layers). Each of the others joins it in the change that creates it.
 
 ```
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
