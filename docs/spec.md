@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
-is specified but not yet built. Updated 2026-10-13.
+is specified but not yet built. Updated 2026-10-14.
 
 ## What reap is
 
@@ -148,7 +148,8 @@ checked, and on which device.
 
 - **How:**
   - reap never uninstalls, downgrades or clears an app's data;
-  - it deletes no file on the device except its own staged copies;
+  - it deletes no file on the device except its own staged copies, and the files you tell it to move
+    with `--move-files` ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
   - a signer mismatch blocks that app and says why;
   - downloads use HTTPS only and send the headers a browser sends.
 - **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
@@ -173,6 +174,13 @@ checked, and on which device.
   - Each app and each core can override the shared settings for itself, and set its own keys.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
+  - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
+    reap points each app at your folders where the app allows it. Where an app fixes its BIOS folder,
+    BIOS placement copies your BIOS files there. Saves and states an app fixes stay where it keeps
+    them, and `plan` says where.
+  - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
+  - When a folder changes, `plan` warns about files left in the old folder, and
+    `reap apply --move-files` moves them.
   - Everything merges through the waterfall. Shared keys are checked against reap's list of shared
     settings, and an app's own keys against the list of every setting that app has (feature 13).
 - **Why:**
@@ -185,7 +193,15 @@ checked, and on which device.
 
 - **How:**
   - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
-    the app's source at a release and records every setting the app has. reap ships that list.
+    the app's source at a release, and records:
+    - every setting the app has;
+    - which build that describes;
+    - what the app asks for in storage access;
+    - where its data folder, config files and BIOS, save, state and ROM folders live, and what decides
+      each location: the app itself, a setting, a private choice, the folder picker, or the launcher.
+
+    reap ships that list. It keeps the facts and the commit they came from, which is enough to compare
+    the next release. An app with no public source gets the same list from a device probe.
   - Each app's mapping says how each shared setting reaches it. The routes are a file adb can write,
     the app's own settings import, scripted taps over adb, or by hand.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
@@ -204,8 +220,10 @@ checked, and on which device.
 - **How:**
   - A settings step runs after the cores step. It sets the controller mode first, then follows each
     app's mapping.
+  - On each device, reap works out what each app can reach and where each of its files is.
   - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
-    force-stops the app, writes only those keys, and reads the file back.
+    closes the app, writes only those keys, and reads the file back.
+  - A folder that only the app's own picker can grant is a by-hand step. reap creates the folder first.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -225,7 +243,7 @@ These list what each feature does and why. How it works is decided when each one
 build on features 12–14.
 
 - **BIOS placement:** BIOS files you supply are copied to wherever each app looks, so the systems that
-  need them start.
+  need them start. It serves the apps that don't let reap point them at your BIOS folder (feature 12).
 - **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
   core, added as shared settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
   looks and runs right on each chipset.

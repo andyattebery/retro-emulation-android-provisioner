@@ -147,4 +147,6 @@ Facts from RetroArch's source:
 
 Every sideload starts RetroArch. RetroArch rewrites `retroarch.cfg` when it exits normally, because
 `config_save_on_exit` is on by default. So configuration must be written **after** cores are
-installed, and RetroArch must be force-stopped rather than allowed to exit normally.
+installed, and RetroArch must not run between reap's write and the end of the run. The settings step
+closes it, which ends with a force-stop, before reading and writing, and leaves it closed
+([writing.md](writing.md#closing-an-app)).

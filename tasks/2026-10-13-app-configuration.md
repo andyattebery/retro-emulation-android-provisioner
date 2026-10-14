@@ -1,9 +1,9 @@
 # App configuration (revision 2): plan, then docs
 
-## Status: Blocked
-Started: 2026-10-13 22:06 CDT · Updated: 2026-10-13 23:51 CDT
-Phase 1 (docs) is committed, with the user's one change (`selected_folder`). Phase 2 (the impl-05 to
-impl-07 plans) waits for the user's word.
+## Status: In progress
+Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 12:12 CDT
+The design is settled and in the docs, and is mostly uncommitted. Next: two small doc edits, then impl-05
+revised to the places model and dry-run (Handoff). The user chose a fresh session for it, to save context.
 
 The start time is the first timestamp taken from the shell this session, when the plan was drafted.
 The planning itself began a little earlier.
@@ -127,7 +127,498 @@ shaped it, with the options that were rejected:
 
   `plans/2026-10-12-impl-04-obtainium.md`, modified by the other session's work, was left out.
 
+- 2026-10-14 00:05: phase 2 started, on the user's "continue". The writing-plans skill is loaded.
+  impl-05 is written first, and handed over alone before impl-06 and impl-07, because they use its
+  formats (`reap.appdata`, the stored list).
+- 00:05 to 00:18: `plans/2026-10-13-impl-05-app-scan.md` written, with 7 tasks: docs, `reap.appdata`,
+  the git cache and release rules, RetroArch's scanner, compare, the CLI, and storing RetroArch's list.
+  - **The RetroArch facts behind it** came from a bounded read of RetroArch v1.22.2 at commit
+    `69a4f0ea1e8a`: a blob-less, shallow fetch into the scratchpad, then only the named files, at the
+    lines the scanner parses. The files: `configuration.c`, `config.def.h`, `UserPreferences.java`,
+    `platform_unix.c`, `AndroidManifest.xml`, `build.gradle`.
+  - **Found in that read:**
+    - `retroarch.cfg` sits in `getExternalFilesDir(null)`, the app's `Android/data` folder. The earlier
+      data had its roots partly wrong;
+    - `/sdcard/RetroArch` is the data folder (saves, states, system, config) when shared storage is
+      writable;
+    - the buildbot versionCode is the build time, so `reviewed` records a version name instead. Task 1
+      fixes the docs to match.
+  - **The plan was dry-run.** Its code blocks went into a scratch clone, extracted by a script:
+    - the whole suite passed, 420 passed and 2 skipped, on 3.13 and on 3.11;
+    - the real RetroArch scan gave 3,450 settings, `accept` wrote both files, the reviewed scan
+      reproduced the stored list exactly, and a rescan reported "No change";
+    - all of Task 1's replacement targets exist in the current docs.
+  - **The dry run caught a gap.** Nine keys are read or written by name in direct
+    `config_get_*`/`config_set_*` calls, five of which the earlier data had. The fix: a rule for direct
+    calls, where a read call's type wins and code for other files (remap, autoconf, salamander) is left
+    out. Fixed in the plan and re-run.
+  - **Comparison with the earlier data:** 4,352 − 1,652 (labels and remap keys) + 750 (keyboard binds,
+    per-player and per-port keys, four keys written by name) = 3,450. Every other earlier key is in the
+    scan.
+
+- ~00:20 to 07:53 (no stamps taken in between; the end time is from the shell): the user's review of
+  impl-05.
+  - **"you can set the location of retroarch's configuration file … some apps let you set where its
+    data root is/individual things like configuration files".**
+    - Checked in RetroArch's source first. RetroArch uses whatever `CONFIGFILE` its launcher passes. Its
+      own icon passes `getDefaultConfigPath()`, which a private preference, `global_config_enable`,
+      can change. ES-DE passes `%EXTERNALDATA%/Android/data/%ANDROIDPACKAGE%/files/retroarch.cfg` in all
+      434 of its RetroArch commands (`resources/systems/android/es_systems.xml`, one grep).
+    - Decided with the user: the scan records what decides each location (the app, a readable setting,
+      a private choice, the launcher); for a private choice, "Known places, then ask"; for the launcher,
+      "One file, the default".
+  - **"some apps like PPSSPP have you pick the data root. which i want to set to a known like like
+    /sdcard/Emulators/PPSSPP. the same concept as setting saves to /sdcard/Save Files or states to
+    /sdcard/Save States".**
+    - `folders.data` was added, defaulting to `/sdcard/Emulators/{app}`, with `{app}` taken from the
+      mapping's new `folder`.
+    - The saves and states defaults changed to `/sdcard/Save Files` and `/sdcard/Save States`.
+    - `selected_folder` and `files.<file>` were removed, because setting the data folder covers what
+      declaring it did.
+  - **Docs updated directly, spec first:** `spec.md` (features 12 and 13), `scanning.md` (the stored
+    list holds every scanned fact, Locations, the mapping's `folder` and `reviewed` version name,
+    fetching, release rules, exit codes), `writing.md` (the lookup order, version names), `settings.md`
+    (`folders.data`, `{app}`), `configuration.md`, `defaults.md`, `install.md`. This includes the
+    corrections that were impl-05's Task 1. Links checked: 0 broken; no stale references; no TBD.
+  - **impl-05 changed:**
+    - its docs task is gone (the docs are done) and the tasks are renumbered 1–6;
+    - `FileFact` gains `set_by`;
+    - RetroArch's scanner records `CONFIGFILE` (the launcher) and `global_config_enable` (a preference)
+      for `retroarch.cfg`;
+    - the comparison reports a change to what decides a location, with a new test.
+  - **Dry run again:** 421 passed and 2 skipped, on 3.13 and 3.11. The real scan: 3,450 settings,
+    reproduces, no change, and `retroarch.cfg`'s `set_by` matches the real source lines
+    (`platform_unix.c:1430`, `UserPreferences.java:58`).
+  - Recorded in `plans/2026-10-13-app-configuration.md` as two decisions, one each in features 1 and 2.
+
+- 07:53 to 08:03: the user's next review message, on the folder design.
+  - **"/sdcard is an example. this should be a configuration value."** `device.storage` was added,
+    defaulting to `/storage/emulated/0`, which is the form apps write; `/sdcard` links to it. Folders
+    are relative to it unless they start with `/`. The defaults are `ROMs`, `BIOS`, `Save Files` and
+    `Save States`.
+  - **"not all apps support this concept … unless its just going to be null for most apps".**
+    - Counted in the earlier data (`answers.data_root.placed_by`): 8 of 20 apps let the owner choose
+      their data folder. They're ES-DE, PPSSPP, Azahar, Flycast, Vita3K (`config.yml: pref-path`) and
+      ARMSX1–3.
+    - Asked, the user chose "Per app, where supported". `apps.<key>.data_folder` is accepted only where
+      the stored list says the data folder can move, and has no built-in value.
+    - `folders.data`, `{app}` and the mapping's `folder` are gone.
+  - **Moving files: "well you made up the safety rules. it should be a switch when running to move the
+    files with it defaulting to warning".**
+    - The fix: `reap apply --move-files` (it never overwrites; a name that's taken in both folders is
+      reported and left where it was). Without it, `plan` and `apply` warn about files left in the old
+      folder.
+    - Spec feature 10, `install.md`'s safety rules and `writing.md`'s Safety now allow for the moves.
+    - The "deletes no file" rule was my revision-1 proposal. The memory `no-invented-policy-rules` now
+      records that the agent's own past proposals aren't the user's rules.
+  - **Docs edited:** `spec.md` (features 10 and 12), `settings.md` (Folders, the new "An app's data
+    folder"), `writing.md` (lookup order, the new "Moving files when a folder changes", Safety),
+    `configuration.md`, `defaults.md`, `scanning.md`, `install.md`, `cli.md`. Links checked: 0 broken; no
+    stale references.
+  - `plans/2026-10-13-app-configuration.md`: the `folders.data` row was replaced by three decision rows,
+    plus the shape and the table.
+
+- 2026-10-14 ~08:10: the user asked whether data under `src/` is idiomatic. Answer: yes for run-time
+  package data, read with `importlib.resources`. But `reap-scan accept` wrote through the installed
+  package's path, which could be `site-packages`. impl-05 changed (user: "yes make that change"):
+  - `reap-scan` writes into the source checkout at or above the current folder, or `--repo`, and
+    refuses outside one (`_checkout_data`);
+  - there's a new test, `test_outside_a_source_checkout_is_an_error`;
+  - **not dry-run yet.**
+
+- 2026-10-14 08:13: a new session picked up from the Handoff below, after the previous one ran out of
+  context. Read `spec.md`, `architecture.md`, impl-05 in full, and the app-configuration plan.
+- 08:13 to 08:17: **impl-05 dry-run again,** in a scratch `git clone --local` of `main` at `bc4d84f`.
+  - The 13 code blocks were written by a script (path line, blank lines, then the fenced block), then
+    the manual edits: an empty `scan/__init__.py`, `ScanError`, the `reap-scan` script, and the layer
+    rows for layers 1 and 3.
+  - 422 passed and 2 skipped (the live test) on 3.13.16 and on 3.11.17. Per task: 10, 6, 14, 8 and
+    11, as the plan says.
+  - `python -m reap.scan --help`, and `reap-scan apps --help` after `uv sync`, both exit 0.
+  - The real scan of RetroArch v1.22.2 (`69a4f0e`) gave 3,450 settings. `accept` wrote both files,
+    `--reviewed` reproduces, and a rescan says "No change".
+  - The checkout rule, run for real: outside a checkout, `reap-scan: error: no reap source checkout at
+    or above …` and exit 1; with `--repo`, it works; from `docs/` inside the checkout, it finds the
+    checkout.
+- 08:17: **two gaps found while checking, both fixed:**
+  - the checkout rule was in impl-05 but not in the docs. It's now in `scanning.md` "Running it";
+  - impl-05's `FileFact` docstring cites `scanning.md#locations`, which exists only in the review's
+    uncommitted docs. impl-05's Prerequisite now says those docs must be committed on `main` before its
+    branch is created. `bc4d84f` alone isn't enough.
+- 08:17: impl-04's branch (`impl-04-obtainium`, 2 commits ahead of `main`, run by another session)
+  touches none of impl-05's files.
+- 08:20 to 08:29: the user: "the plan is written for an agent. which is fine but its hard for me to know
+  what it really is doing or the design. i'm most interested in the architecture/design", and "what is
+  the schema for the json". Answered in chat, with the schema taken from the dry run's real
+  `retroarch.keys.json` (3,462 lines; 3,450 settings, all in `retroarch.cfg`; 554 with a default, none
+  with `allowed`; 10 types). Saved the memory `plan-review-design-view`.
+  **Design questions raised, waiting on the user** (plan line numbers as of 08:29):
+  1. **`facts` has no schema, but later code reads most of it:** `storage` (grants, `install.md:122`),
+     `first_run` (`writing.md:111`), `controllers` (`writing.md:119-142`), `data_root`
+     (`configuration.md:132`, `writing.md:58-61`). `load_stored` checks only that `facts` exists, and
+     `accept` reads only `version.name` (L2131). Proposed: typed fields in `reap.appdata`, like `FileFact`.
+  2. **A bug, shown in the scratch clone:** `compare` drops only a fact's top-level `where`
+     (`_without_where`), so a moved line inside `data_root.set_by` is reported as Changed. That breaks
+     L69 ("Line numbers in `where` never count") for the 8 apps whose data folder can move. No test
+     covers it. Item 1 would fix it; so would a recursive strip.
+  3. **No type vocabulary:** RetroArch's list uses 10 types. impl-07 checks raw values against `type`
+     (`settings.md:182`), and `load_stored` accepts any string.
+  4. **`first_run` and `imports` aren't read from source:** they're constants in the scanner
+     (L1264-1265), with no `where`. `scanning.md:40` says every fact has its file and line. Proposed:
+     move asserted facts to the mapping, which people own.
+  5. **Minor:** L63 says every JSON object has sorted keys. The top level has a fixed order instead.
+- 08:30 to 08:48: the user: "do the fixes", and asked how closed-source apps will work ("i think some
+  have configuration that can be accessed via adb. those will probably need some device based scanning
+  and stored in this schema too"), pointing at the earlier `duckstation.json`.
+  - **Case set, from a script over the 31 earlier app files:** 7 have no scanned source (citra, daijisho,
+    duckstation, nethersx2, redream, swiff, x360-mobile). In reap's catalog only DuckStation and
+    NetherSX2: both keep settings private (a pushed `settings.ini` ignored; nothing written anywhere
+    reachable), and both have data folders adb reaches (DuckStation: `bios/`, `memcards/`,
+    `savestates/`, `shaders/` in `Android/data`; NetherSX2: 15 app-external folders). redream, closed and
+    not in the pack, has a reachable `files/redream.cfg` (50 `key=value` lines, Nova 2026-09-18); its
+    earlier provenance points at a test fixture.
+  - **Found while designing the fixes,** from the docs the schema serves:
+    - `settings.md:172-174` addresses a raw key as the file, then its place (section and key for INI,
+      nested keys for YAML, TOML and XML). impl-05's `Setting` had no place, because RetroArch is flat;
+    - `scanning.md:27-28` promises "whether adb can reach that file", which nothing recorded;
+    - RetroArch's real source (bounded read through the scratch clone's cache): the data folder has
+      three cases in `platform_unix.c`'s `switch (storage_permissions)` (`<SDCARD>/RetroArch`, the
+      `EXTERNAL` folder, the private app folder), and both paths arrive as launcher intent extras
+      (`SDCARD` L1523, `EXTERNAL` L1567). `retroarch.cfg` is in `getExternalFilesDir(null)`, else
+      `getFilesDir()` (private). The plan's scanner asserted the second data root and missed the third.
+  - **Decided (fixes 1-5 as the user accepted them, made consistent):**
+    - the stored list becomes a closed, typed schema in `reap.appdata`: `version`, `storage`,
+      `data_folder` (a `Location`), `controllers` (`auto_map`, `modifier`); `files` with a `Location`;
+      settings as a list of `{file, key: [place], type, default, allowed, where}`;
+    - closed vocabularies, checked when a value is built: types, formats, roots (`app_external`,
+      `private`, `shared:<folder>`), `set_by` kinds, storage models, `auto_map`;
+    - every setting's file must be one of the scan's files, so private preferences are declared as a
+      file whose root is `private`;
+    - loading refuses a stored list that isn't byte for byte what `accept` writes, so "never edited by
+      hand" is checked, not just stated;
+    - asserted facts leave the stored list: `first_run`, `imports` and `chords` belong in the mapping
+      (impl-08 defines their shape; phase 3 fills them in);
+    - "the data folder can move" means a setting, a preference or a folder pick decides it. A launcher's
+      choice doesn't count;
+    - `compare` strips `where` at every depth, with a test for a moved line inside a location.
+  - **Closed-source apps: answered with a proposal, not built.** A device probe would write the same
+    two files, with device provenance. It waits for the user's yes.
+  - **Open, parked:** whether ES-DE passes `SDCARD` and `EXTERNAL` when it starts RetroArch. If it
+    doesn't, RetroArch started from ES-DE could keep its data in `Android/data`. Not checked; it
+    matters for impl-08 and impl-09.
+- 08:48 to 08:53: **docs edited for the fixes** (uncommitted): `scanning.md` (the stored list section
+  is now the schema: fields, locations, keys as places, the type vocabulary, a RetroArch example; the
+  mapping holds `first_run` and chords; "can move" defined under Locations; scan step 3 and compare
+  step 4), and `writing.md` (first run and chords come from the mapping). The example's line numbers
+  were checked against the source, after two guesses turned out wrong (switch L1670;
+  `input_autodetect_enable` L2175).
+  - **Code started in a scratch copy only:** a rewritten `reap/appdata.py` in the scratchpad's
+    `work05/`. Not run, and not in the plan.
+  - **08:53, the user: "wait on the code. there are still more design issues".** Stopped. The plan
+    hasn't changed; the fixes resume after the design discussion.
+- 08:55 to 09:12: the user: "you are re-discovering things the previous app took 5 tries to handle",
+  naming storage modes, config files that move, and folders whose storage model (SAF) decides how
+  they're picked. They asked to "list/evaluate what the old and new schemas model ... and see what's
+  missing". **Written up in `plans/2026-10-14-app-facts-review.md`,** for their decisions.
+  - **Method:** a schema-inventory script (scratchpad `tools/schema_inventory.py`) over all 31 app and 93
+    core files of the earlier data: every field path, count, type and small enum. Then classification
+    scripts over reap's 19 catalog apps that have a file. The old project's code wasn't read.
+  - **Main findings:**
+    - storage is a set of capabilities: 9 apps request all-files, 7 cap a permission with
+      `maxSdkVersion`, 8 use the picker, and the legacy flag works only for RetroArch;
+    - a key in a writable file reaches `folders.bios` in 2 apps and `folders.saves` in 5. Most apps fix
+      them inside their data folder;
+    - SAF folders need the picker's grant;
+    - Cemu's config appears only on exit;
+    - RetroArch's buildbot and Play Store "Plus" builds share `com.retroarch.aarch64` but target 28
+      and 35 (`build.gradle:41`, `:53`, `:84`-`:90`).
+  - Links checked in the review, `scanning.md` and `writing.md`: 0 broken.
+  - **Waiting on:** the user's answers to the review's section 5. impl-05's code stays paused.
+- 09:12 to 09:41: **the user's answers:**
+  - 1–3, 5 and 7: "yes";
+  - 4: "the folders should be moved to the shared location if they can be. otherwise the bios files
+    should be copied to where the app expects them";
+  - 6: "idk, try to gracefully close the app?";
+  - 9: "i guess";
+  - on provenance: "the new app should just keep track of enough to know how to check for changes between
+    versions and know the facts".
+
+  Recorded in the review's section 5 and in three decision rows of `plans/2026-10-13-app-configuration.md`.
+  - **Applied to the docs:**
+    - `spec.md`: features 12–14, BIOS placement, the date;
+    - `scanning.md`: the schema v2 section, the mapping, Locations, apps with no public source, scan and
+      compare;
+    - `settings.md`: Folders, the picker, secrets, enum values;
+    - `writing.md`: the build check, the file route by conditions, closing an app, a new Folders
+      section, safety;
+    - `install.md`: storage access worked out per device, the all-files row;
+    - `configuration.md`: secrets in `config show`;
+    - `retroarch.md` and `architecture.md`: force-stop becomes the gentle close.
+  - **Schema v2:**
+    - `format`, `build`, `source`, `version`;
+    - `storage` as what the app asks for, with `maxSdkVersion` and `picker`;
+    - locations as roots with `path`, `when` (`default`, `shared_access`, `chosen`, `fallback`),
+      `volume` and `sdk`;
+    - `folders` per purpose;
+    - files with a path and a location or `data_folder`;
+    - settings with enums, labels, `secret` and `list`;
+    - **no line numbers**, following the provenance answer. The scan still reports them.
+  - **Checked against the case set** (review section 6). Every one of the 19 apps fits, apart from four
+    cases that each need a small addition, all proposed:
+    - ES-DE's "volume root";
+    - melonDS's saves beside the ROM (`use_rom_dir`, default true);
+    - firmware that the app installs itself (Vita3K, Eden, ARMSX3);
+    - ARMSX1–3's three first-run choices, whose roots are unknown.
+  - **Verified in RetroArch's source on the way:**
+    - `playStorePlus` shares `com.retroarch.aarch64` with `aarch64` but targets 35 (`build.gradle:41`,
+      `:53`, `:84`-`:90`);
+    - the picker code exists (`platform_unix.c:616`, under `HAVE_SAF`), but whether the buildbot build
+      enables it is open;
+    - BIOS, saves and states default to `system`, `saves` and `states` under the data folder.
+  - **Fixed in the read-through:** `plan` must not close apps, since it changes nothing, so only `apply`
+    closes them. Also three wording inconsistencies in `scanning.md`.
+  - Links: 0 broken across 15 docs and plans.
+  - **My readings, flagged to the user:**
+    - saves and states that an app fixes stay put (the answer to 4 named BIOS files only);
+    - BIOS copying is the planned BIOS placement feature, and its timing is the user's call;
+    - the gentle close is Home, wait, force-stop. Whether that's enough for Cemu is a device check;
+    - the device probe for closed-source apps is taken as accepted in principle.
+- 09:41 to 09:58: **the user on the flagged readings:**
+  - saves and states stay put: "yeah, i guess that's all we can do";
+  - BIOS placement: "only do now if it will affect this work". It doesn't affect phase 2, because the
+    stored list already records where each app expects BIOS files, so it stays a later plan;
+  - the device probe: "yeah its all that we can do".
+
+  They also asked: "so how is all of the storage permission stuff being discovered? source? app
+  manifest? on device?"
+  - **Checked in the code for the answer:**
+    - `reap.apk.axml` reads only the package, both versions and `minSdkVersion` (`_WANTED`, L15);
+    - `DeviceFacts.sdk` comes from `ro.build.version.sdk`;
+    - the grants step reads `granted=true` from `dumpsys package` and the app op from `appops get`
+      (`install/grants.py:31-33`).
+  - **Found while answering: a path key needs shared access.** On a device where the app has only the
+    picker, a path written into its config gets it nothing. Dolphin (SDK 37, no all-files) has
+    memory-card path keys it can't use for `/storage/emulated/0/...`. `writing.md`'s Folders section was
+    rewritten with access as the first question, and the `settings.md` summary line to match.
+  - **Answered with a proposal, not built:**
+    - read what the app asks for from the APK manifest reap already downloads and parses;
+    - read the effective state on the device;
+    - keep only code behaviour (location conditions, `picker`) from source.
+
+    Waiting for the user's answer.
+- 09:58 to 10:12: **the user: "if that truly is the best place for it yes."** They added: "this does
+  mean the steps need to be well defined since those will have to happen before the config writing".
+  And they asked: "should each app just have one class and different interfaces for these concerns
+  (config writing, device reading, etc) or should these be completely seperate".
+  - **Checked that it truly is the best place.** reap downloads and inspects every wanted APK on each
+    run (`install.md`, Download and inspect).
+    - **Refined:** for an installed app the device is the truth, not the APK. Android has already
+      dropped permissions above their `maxSdkVersion` and decided legacy storage, as `dumpsys package`
+      and the `LEGACY_STORAGE` app op show.
+    - The APK is the prediction, for `plan` before install.
+  - **Docs:**
+    - `install.md`: Download and inspect reads the storage facts; Storage access says where each fact
+      comes from;
+    - `scanning.md`: `storage` leaves the stored list, apart from `picker`; `build` gains `target_sdk`
+      as the build check's fingerprint;
+    - `writing.md`: the settings step's order per app (build, access, locations, read, changes,
+      write); the build check uses `build.target_sdk`;
+    - `devices.md`: open checks 10 (the device reports storage access) and 11 (Cemu and the gentle
+      close).
+    - Links: 0 broken.
+  - **The architecture question: answered with a recommendation, waiting for the user.** The
+    recommendation:
+    - keep the concerns separate, as `architecture.md` already says ("There is no adapter per app");
+    - per-app knowledge is data (the stored list and the mapping);
+    - per-app code only in scanners (maintainer side) and in named handlers for real quirks;
+    - a new, small storage-access unit, shared by the grants and settings steps.
+
+    `architecture.md` is unchanged until the user picks.
+- 10:12 to 10:27: the user asked whether everything discussed is in a file, or some only in the chat.
+  - **Checked by reading the review end to end.** Four gaps:
+    - section 6 still described storage as stored-list facts;
+    - section 2.4's counts ignored the access rule;
+    - the user's later answers weren't in it;
+    - the storage-source comparison and the architecture question were only in the chat.
+  - **Fixed:**
+    - a new section 7 in the review: 7.1 storage sources, 7.2 a path needs access, 7.3 the
+      follow-ups and the step order, 7.4 the open architecture question with the recommendation;
+    - notes in 2.4 and 6, and a new intro;
+    - this Handoff now describes the extraction script, rather than pointing at a scratchpad path a new
+      session won't have.
+  - **Still only in a scratchpad:** the extraction and schema-inventory scripts. The method is described
+    here and in the review.
+- 10:27 to 10:29: **the user: "keep them separate".** The architecture question is decided: no class per
+  app.
+  - **Recorded:** review 7.4 marked decided; a bullet in the app-configuration plan's Architecture section.
+  - **`architecture.md`, "Where revision 2 plugs in":**
+    - the decision with its reasons;
+    - the new `reap.access` unit (layer 3, shared by the grants and settings steps);
+    - `reap.apk` and `reap.device` growing;
+    - the per-app order in the diagram;
+    - a `FakeDevice` seam for `dumpsys package` and `appops get`.
+
+    The enforced layer table is unchanged, because units join it in the change that creates them.
+  - `tests/test_architecture.py`: 3 passed. Links: 0 broken, after fixing one anchor of my own.
+  - **The design questions raised so far are all answered.** impl-05's code stays paused until the user
+    lifts "wait on the code".
+- 10:29 to 10:43: the user: "i think you need to read plans/2026-10-14-app-facts-review.md and reallly
+  think through all of these concerns and verify that the schema and approach trully handles this".
+  Verification written as section 8 of the review.
+  - **Case set:** 12 dimensions, 9 decisions, 4 gaps, 4 follow-ups; 19 apps with data plus WatermelonDS.
+    The catalog maps one package per app (`defaults.yaml:80-89`).
+  - **Docs read end to end:** `writing.md` in full; the relevant ranges of `scanning.md`, `install.md`,
+    `configuration.md`, `settings.md` and `architecture.md`; the plan's phases.
+  - **New fact:** `watermelonds` is `me.magnum.melondualds`, which the old data lists as a build from
+    melonDS's repository. That contradicts `scanning.md:334`.
+  - **Findings F1–F8:**
+    - F1: a build is one package, and a mismatch should write with a note rather than skip, per the
+      user's earlier "Write, with a note";
+    - F2: a chosen root doesn't name its `set_by` entry;
+    - F3: access is per volume and per read/write. Under Android's 4.4 rule, legacy apps can't write a
+      removable volume, and the user's devices use SD cards;
+    - F4: a data folder changed by a by-hand pick has a window where reap's value isn't in effect yet;
+    - F5: `picker` is unknown for device-probed apps;
+    - F6: cores need file-name templates, and `library_name` belongs in the stored list;
+    - F7: the mapping's schema, the device probe and `reap.access` have no plan slot;
+    - F8: stale text in `install.md:122,124`, `writing.md:40,175`, `settings.md:120-121` and
+      `scanning.md:334`.
+  - **Also:** 7 smaller findings; device checks 12–15 proposed. They're in the review only, not yet in
+    `devices.md`.
+  - **Nothing fixed yet.** Waiting for the user on F1, F3, F4 and F7. Those are design calls; F8 is
+    wording.
+- 10:43 to 11:15: **the user's answers:**
+  - F1: "yea write with a note";
+  - F7: "yeah those plans are fine";
+  - F3, a question: "that's not the case with SAF right?";
+  - F4, a question: "how does reap know what folder is currently in use? i thought these apps kept that
+    in perferences or private data".
+  - **Applied:**
+    - F1: `build` has one `package`, and a mismatch is written to with a note, in `scanning.md` and
+      `writing.md`;
+    - F7: slots for the device probe (impl-06), the mapping's schema (impl-07), and `reap.access` with
+      the grants change (impl-08), in the plan's phases;
+    - F8: `install.md` grants rows, `writing.md:40` and the BIOS-copying wording, `settings.md`, and
+      `scanning.md`'s WatermelonDS row.
+  - **Correction on the way:** Pico8 also targets SDK 28 and asks for read/write (old data), so it's
+    named beside RetroArch in the legacy grant row.
+  - **Answered, not applied** (the questions aren't work orders); both answers are in the review's
+    section 8:
+    - F3: yes, the picker works on the SD card. The restriction only hits path routes there;
+    - F4: reap can't read the choice. Proposed instead: evidence, meaning the app's own file in the
+      folders reap knows, plus the picker grant if `dumpsys` shows it.
+  - **Waiting:** F2–F6 for the user's confirmation.
+- 11:15 to 11:42: the user: "sure apply those. but the whole point of this conversation right now is that
+  there are so many dimensions and combinations to this. and the same app can support multiple for
+  different things (the app root vs paths for like saves). i just want to model all of this in a sane
+  way".
+  - **Done: one model, places, instead of F2–F6 as patches.**
+    - Each place has `default` (alternatives with base, path, when, volume, sdk), `choices` (setting,
+      picker with `kept`, preference, first_run, launcher) and `marker`.
+    - Three rules apply to every place: what the app can reach (per volume), where a place is now
+      (evidence for private choices), and moving it to your folder (first working choice).
+  - **Docs:**
+    - `scanning.md`: the stored list's `places` replaces `picker`, `data_folder`, `folders` and `files`.
+      The Places section is new; Locations is gone; Cores gets `retroarch:<place>` and `library_name`; the
+      probe asks for choices;
+    - `writing.md`: Places, with three rules, replaces Folders. The file route and the step order refer
+      to it, and `state.json` keeps where a marker was last seen;
+    - `install.md`: a By volume table (legacy storage writes an SD card only in its own folder; all-files
+      is check 14);
+    - `settings.md` and `architecture.md`: links and wording.
+  - **Corrected on the way:**
+    - section 8's smaller finding said melonDS picks each BIOS file. The old data has two BIOS folders
+      (`bios_dir`, `dsi_bios_dir`); the per-file picker is Xemu's (`flash`, `hdd`, `mcpx`);
+    - `first_run` choices work only before the app first runs.
+  - **Verified:** RetroArch's `system_directory`, `savefile_directory`, `savestate_directory`,
+    `rgui_config_directory` and `global_core_options` (default false) exist in the real scan.
+  - Review section 9: the model, how it absorbs F2–F6, and all 19 apps as places. Every case fits, and
+    what's left are facts for scanners: ARMSX's first-run roots, the both-volume apps, NetherSX2, the `?`
+    cells.
+  - Decision row added to the app-configuration plan. Links: 0 broken.
+  - **Not done yet:**
+    - device checks 12–15 are now in `devices.md`, because `install.md` and `writing.md` cite them;
+    - impl-05's code waits for the user to lift "wait on the code".
+- 11:42 to 12:07: the user, on RetroArch's per-system, per-game and per-directory config files ("will
+  matter for setting things like the per system nintendo layout and shaders").
+  - **Verified in RetroArch's source** (`configuration.c`):
+    - overrides at `:4577`, layered core, then folder, then game, keyed by `library_name` (`:4586`);
+    - remaps at `:4868`: the most specific only (`goto success`), with an optional controller folder;
+    - the switches' defaults from the scan.
+  - **The places model gains `scope`, path names, `keys`/`like` and `layering`** (`scanning.md`), and
+    `writing.md` says how core files are written and how folder and game files are read.
+  - **Case set:** 6 of 24 default cores serve several systems, plus Dolphin and Flycast. Each group shares
+    a maker, so a per-core layout suffices. Per system matters for display, and for RetroArch it depends
+    on the ROM layout.
+  - Review section 10 records it all. **Asked:** a `systems.<id>.settings` scope (now, or with display),
+    and whether RetroArch's scoped places and remap keys go in impl-05 or impl-09.
+
+## Handoff
+
+For a fresh session. The design is settled and written into the docs, and the code is next. Read first:
+- `docs/spec.md` and `docs/architecture.md`;
+- `docs/topics/scanning.md`: the stored list and Places;
+- `docs/topics/writing.md`: The settings step and Places;
+- `plans/2026-10-14-app-facts-review.md`, sections 5–10: every decision, with the user's words;
+- this file's Progress, from 2026-10-14 08:13.
+
+1. **Two doc edits still to make** (answers given at 12:12, recorded in review section 10):
+   - **per-system settings** (user: "yeah, i think it has to"): add `systems.<id>.settings` to
+     `settings.md` (Overrides for one app or core becomes "app, core or system") and to `configuration.md`
+     (key reference, validation). A system is more specific than its core, so it wins over the core. For
+     RetroArch, it writes the content-folder files: `{content_folder}` is the system's ES-DE ROM folder.
+     Spec feature 12 gets one line;
+   - **the ROM layout** (user: "its really just es-de's system dirs"): ROMs sit in ES-DE's system folders
+     under `folders.roms`. Drop the gate item "the ROM folder layout ES-DE needs, and the sub-folders per
+     system and per app" from the app-configuration plan (phase 4 and "Open until the gate").
+2. **Revise impl-05 to the places model** (user: "sure impl-05"):
+   - **`reap.appdata`:** the stored list exactly as `scanning.md` gives it:
+     - `format`, `app`, `build {package, flavor, target_sdk}`, `source`, `version`;
+     - `places`: `kind`, `format`, `default` alternatives, `choices`, `marker`, `scope`, `keys`/`like`,
+       `layering`, `at_volume_root`;
+     - `controllers`;
+     - `settings`: `file` names a place; `key` is a list; `type` includes `picker_uri` and `enum`; plus
+       `default`, `values`, `label`, `secret`, `list`.
+
+     The vocabularies are closed. Loading refuses a file that isn't byte for byte what `accept` writes.
+     No line numbers are stored; the scan keeps them in memory for its report;
+   - **RetroArch's scanner:**
+     - its places: `data`, `retroarch.cfg`, `bios`, `saves`, `states`, and the core, folder and game
+       overrides, remaps and core options as scoped places. The source facts are in review sections 9
+       and 10, with line numbers;
+     - the remap files' keys: take `remap` out of `_OTHER_FILES`, and read the remap save and load code;
+     - secrets matched by whole suffix: `_password`, `_token`, `_stream_key`, `_username`. Not
+       `netplay_show_passworded`;
+     - no storage facts;
+   - **compare and the CLI:** work on the v2 fields, with report lines taken from the scan.
+3. **Dry-run impl-05 again:**
+   - a scratch `git clone --local`;
+   - a short script that writes every code block the plan introduces with a line that is only
+     `` `src/...` `` or `` `tests/...` `` and a colon: skip blank lines, then copy up to the closing fence;
+   - the manual edits: an empty `scan/__init__.py`, `ScanError`, the `reap-scan` script, and the layer
+     rows for layers 1 and 3;
+   - `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`;
+   - inside the clone: `uv run python -m reap.scan apps scan retroarch`, then `accept`, `--reviewed`, and
+     a rescan. Record the new counts.
+4. **Hand impl-05 to the user** with a design view first (the memory `plan-review-design-view`). Then
+   write impl-06 (the model probe and the device probe) and impl-07 (declaring settings and the
+   mapping's schema).
+
 ## Open / blocked
 
-- **Phase 2** (writing the impl-05, impl-06 and impl-07 plans) waits for the user's word.
+- **The user's review of schema v2:** the docs listed under 09:41, plus the review's section 6 and the
+  readings flagged there. Nothing from the 2026-10-14 reviews is committed yet. The commit waits for the
+  user's word.
+- **Then impl-05 is revised to v2:**
+  - `reap.appdata`;
+  - the RetroArch scanner. It gains `build`, `folders`, storage permissions with limits, `picker` and
+    secrets, reads all three data-folder cases, and keeps no line numbers;
+  - compare, and the CLI, which reports lines from the scan.
+
+  Then it's dry-run again. impl-06 and impl-07 follow.
+- **Open checks:**
+  - ES-DE and `SDCARD`/`EXTERNAL`;
+  - whether RetroArch's buildbot build enables `HAVE_SAF`;
+  - Cemu and the gentle close;
+  - whether `dumpsys` shows picker grants.
 - **The gate items in the plan:** automation, app imports, the ROM folder layout.

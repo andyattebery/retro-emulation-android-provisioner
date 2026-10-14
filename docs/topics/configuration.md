@@ -125,8 +125,12 @@ reap validates each layer and each device's merged result before doing anything:
 - **An app's own keys:** `apps.<key>.raw` and `cores.<key>.options` are checked against that app's or
   core's stored list ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
   suggested. An app with no stored list takes no raw keys.
-- **Paths on the device:** `settings.folders.*` and `apps.<key>.selected_folder` must be absolute
-  paths.
+- **Paths on the device:**
+  - `device.storage` must be an absolute path;
+  - `settings.folders.*` and `apps.<key>.data_folder` are relative to it unless they start with `/`
+    ([settings.md](settings.md#folders));
+  - `data_folder` is accepted only for an app whose stored list says its data folder can move
+    ([settings.md](settings.md#an-apps-data-folder)).
 - **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
   describes one model's pad, or one unit's back buttons ([devices.md](devices.md#controllers)).
 
@@ -140,6 +144,9 @@ pack.variant                       dual-screen    built-in model profile "thor"
 systems.nintendo_ds.enabled        true           config.yaml top level
 systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 ```
+
+A raw key that the app's stored list marks `secret` shows `(secret)` instead of its value
+([settings.md](settings.md#an-apps-own-keys)).
 
 ## Key reference
 
@@ -159,7 +166,7 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<key>.settings` | the keys of `settings` | none | Shared settings for this app only ([settings.md](settings.md#overrides-for-one-app-or-core)). |
 | `apps.<key>.raw` | map: file, then the key's place in it | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
-| `apps.<key>.selected_folder` | absolute path | none | The folder you picked in the app for its data ([settings.md](settings.md#folders-you-pick-in-the-app)). |
+| `apps.<key>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<key>.settings` | the keys of `settings` | none | Shared settings for this core only. |
 | `cores.<key>.options` | map: option, value | none | The core's options. |
@@ -168,9 +175,10 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |
 | `device.controller_mode` | `xbox` \| `retro` | `xbox` | The handheld's controller arrangement ([settings.md](settings.md#controls)). |
+| `device.storage` | absolute path | `/storage/emulated/0` | The storage the folders live on; every relative folder is under it ([settings.md](settings.md#folders)). |
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
-| `settings.folders.<name>` | absolute path | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
+| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/` | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models | A model's pad: its arrangement switch, its identity, and the keycode for each position ([devices.md](devices.md#controllers)). Only in a profile that matches by model or serial. |

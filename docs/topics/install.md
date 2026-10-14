@@ -40,6 +40,8 @@ app has no entry in this pack release, that app fails with an error naming the m
    - The file's SHA-256 is recorded.
 3. **Read from the APK on the computer** (no Android SDK tools needed):
    - package, versionCode, versionName, `minSdkVersion`;
+   - what the app asks for in storage access: `targetSdkVersion`, each storage permission with its
+     `maxSdkVersion`, and `requestLegacyExternalStorage` ([Storage access](#storage-access));
    - native ABIs, from the `lib/<abi>/` folders;
    - the SHA-256 of every signing certificate in the v3 and v2 signature blocks. A v1-only APK has no
      such block, so its signer is unknown. Android's own signature check at install time is then the
@@ -117,9 +119,9 @@ goes on to the next device.
 
 | app | grant | why |
 |---|---|---|
-| RetroArch | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
+| every app with legacy storage that asks for the storage permissions: in the catalog, RetroArch and Pico8 (both target SDK 28) | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
 | Obtainium | `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow` | It installs updates without the "install unknown apps" detour ([obtainium.md](obtainium.md#install)). |
-| every app whose mapping says all-files access, such as ES-DE ([scanning.md](scanning.md#the-two-files-for-each-app)) | `appops set <pkg> MANAGE_EXTERNAL_STORAGE allow` | Its first run then reaches shared storage without a prompt, and it can read the folders and files reap sets up there ([writing.md](writing.md)). |
+| every app whose APK requests all-files access (`MANAGE_EXTERNAL_STORAGE`), such as ES-DE ([Storage access](#storage-access)) | `appops set <pkg> MANAGE_EXTERNAL_STORAGE allow` | Its first run then reaches shared storage without a prompt, and it can read the folders and files reap sets up there ([writing.md](writing.md)). |
 
 `plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
 permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
@@ -134,15 +136,57 @@ computer:
 
 | model | the app | what reap can do over ADB |
 |---|---|---|
-| legacy storage | targets SDK 28 or lower, or SDK 29 with `requestLegacyExternalStorage` | grant `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`; the app can then use any path |
-| all-files access | requests `MANAGE_EXTERNAL_STORAGE` | set the `MANAGE_EXTERNAL_STORAGE` app op; the app can then use any path |
+| legacy storage | targets SDK 28 or lower, or SDK 29 with `requestLegacyExternalStorage` | grant `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`; the app can then use any path on the primary volume, and read an SD card ([By volume](#by-volume)) |
+| all-files access | requests `MANAGE_EXTERNAL_STORAGE` | set the `MANAGE_EXTERNAL_STORAGE` app op; the app can then use any path ([By volume](#by-volume)) |
 | scoped storage | targets SDK 30 or higher without all-files access | nothing: the app reaches a folder only after you pick it in the app (the Storage Access Framework) |
 
 RetroArch's buildbot build targets SDK 28 and requests legacy storage, as read on the Nova on
 2026-10-12. That is why reap installs it and not the Play Store build
-([retroarch.md](retroarch.md#which-retroarch)). Each other app's model is recorded in its mapping
-([scanning.md](scanning.md#the-two-files-for-each-app)), and decides how its settings can be written
-([writing.md](writing.md#routes)).
+([retroarch.md](retroarch.md#which-retroarch)).
+
+**An app's model depends on the device,** and an app can have more than one:
+- **more than one:** all-files access once it's granted, and the picker until then;
+- **the legacy flag:** Android ignores it on Android 11 and later for an app that targets SDK 30 or
+  higher;
+- **permissions that stop:** a permission with a `maxSdkVersion` doesn't exist on a newer device.
+  ARMSX1–3's write permission stops at SDK 28.
+
+So reap doesn't keep these facts itself. It reads them where they're decided:
+
+- **Once the app is installed, from the device,** which is the truth. Android has already dropped any
+  permission whose `maxSdkVersion` is below the device's, and decided whether legacy storage applies.
+  - `dumpsys package` gives the target SDK, the storage permissions the app requests, and which of them
+    are granted;
+  - `appops get` gives the all-files app op (`MANAGE_EXTERNAL_STORAGE`), and whether legacy storage is
+    in effect (`LEGACY_STORAGE`).
+- **Before it's installed, from the APK** reap is about to install ([Download and inspect](#download-and-inspect)).
+  `plan` predicts from it, and from the grants the grants step plans. `apply` reads the device once the
+  apps and grants steps have run.
+- **From source, only what code shows:** whether the app calls the folder picker, and where it puts
+  files with and without shared access. That's in its stored list
+  ([scanning.md](scanning.md#the-two-files-for-each-app)).
+
+The result decides how the app's settings and folders can be written ([writing.md](writing.md#routes),
+[writing.md](writing.md#places)).
+
+Whether the device reports all this as expected is open check 10 in [devices.md](devices.md#open-checks).
+
+### By volume
+
+What an app can do by path differs between the primary volume and an SD card. Since Android 4.4, an app
+can write to an SD card by path only inside its own folder there. That's Android's documented rule, not
+yet checked on the target models.
+
+| the app has | on the primary volume | on an SD card |
+|---|---|---|
+| legacy storage, with its permissions granted | read and write | read; write only in its own folder there |
+| all-files access, granted | read and write | read and write (open check 14) |
+| neither | its own folders only | its own folders only |
+
+A folder you pick in the app's picker is readable and writable through the pick, on either volume. It must
+be a subfolder: the picker refuses the root of a volume, `Download` and `Android/data`. This is what reap
+reads to decide where an app's places are and how they can move
+([writing.md](writing.md#what-the-app-can-reach)).
 
 ## Extra APKs
 
@@ -189,7 +233,8 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No uninstalls or data wipes:** reap never runs `pm uninstall` or `pm clear`.
 - **No downgrades:** it never installs a lower versionCode.
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
-  ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)).
+  ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)), and the files
+  you tell it to move with `--move-files` ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **Signer mismatch:** it blocks the app and never works around it.
 - **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).
 - **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first

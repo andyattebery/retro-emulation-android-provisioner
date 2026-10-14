@@ -181,13 +181,18 @@ these on every app that can take them.
 | `settings.hotkeys.exit` | `start` |
 | `settings.hotkeys.show_fps` | `north` |
 | `settings.controls.layout` | `xbox` |
-| `settings.folders.roms` | `/sdcard/ROMs` |
-| `settings.folders.bios` | `/sdcard/BIOS` |
-| `settings.folders.saves` | `/sdcard/Saves` |
-| `settings.folders.states` | `/sdcard/States` |
+| `device.storage` | `/storage/emulated/0` |
+| `settings.folders.roms` | `ROMs` |
+| `settings.folders.bios` | `BIOS` |
+| `settings.folders.saves` | `Save Files` |
+| `settings.folders.states` | `Save States` |
 
 - **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the user's
   earlier work used them, with X and Y named by position (`west`, `north`).
+- **The folders** are relative to `device.storage`, so the saves default is
+  `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
+- **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
+  unless you set one ([settings.md](settings.md#an-apps-data-folder)).
 - **No display defaults:** display settings are planned for a later revision
   ([spec.md](../spec.md#planned-later-revisions)).
 

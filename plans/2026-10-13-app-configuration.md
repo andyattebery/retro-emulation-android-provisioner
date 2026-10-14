@@ -1,8 +1,15 @@
 # Plan: app configuration (revision 2)
 
-Drafted 2026-10-13 22:06 CDT. Approved 23:32 CDT. Status: phase 1 (docs) committed 23:51 CDT, with the
-user's one change (`selected_folder`); phases 2–6 not started. The working record is
-`tasks/2026-10-13-app-configuration.md`.
+Drafted 2026-10-13 22:06 CDT. Approved 23:32 CDT. Status:
+
+- phase 1 (docs) was committed at 23:51 CDT, with the user's one change (`selected_folder`);
+- phase 2 is in progress. The impl-05 plan was written and dry-run at 2026-10-14 00:18 CDT, changed in
+  review, and dry-run again at 08:17 CDT. The review then redesigned its stored-list schema (v2, in the
+  docs; see `plans/2026-10-14-app-facts-review.md`). impl-05's code is to be revised to v2 and dry-run
+  again;
+- phases 3–6 haven't started.
+
+The working record is `tasks/2026-10-13-app-configuration.md`.
 
 ## Context
 
@@ -100,6 +107,10 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
   starts afterwards covers its dialog. `install.md` gives that rule.
 - **`tests/test_architecture.py`** fails until each new package is in the layer table. Each row is
   added in the same change that creates the package.
+- **No class per app; the concerns stay separate** (user, 2026-10-14: "keep them separate"). An app is
+  data, its stored list and its mapping, and its only code is its scanner. Storage access is its own unit,
+  `reap.access` (layer 3), which the grants and settings steps share. The reasons are in
+  `plans/2026-10-14-app-facts-review.md`, section 7.4, and the result is in `architecture.md`.
 
 ## Feature 1: declaring settings
 
@@ -114,6 +125,10 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 | **Positions are the target:** a button name means the same physical position on every model. | Proposed, inferred from "keep it in xbox mode globally". Correct this if you'd rather the printed labels win on the Thor and the DMG, whose face buttons send the printed letter's keycode. |
 | **Raw keys are validated against feature 2's stored lists,** as config validation works today: an unknown key is an error with the closest match suggested, and values are checked against type and allowed values. | User: the full lists exist so "any raw settings were validatable". |
 | **Shared settings are defined as data.** `src/reap/data/settings.yaml` lists each shared key with its value type and allowed values, and its default sits in `defaults.yaml` like every built-in value. Validation, `reap config show` and the settings step all read that file, and none of them names a setting in code. | Proposed. User: "i just want to make sure that this design can easily add new settings". |
+| **Data folders are set per app, only where the app supports it:** `apps.<key>.data_folder`. That's 8 of 20 apps: ES-DE, PPSSPP, Azahar, Flycast, Vita3K, ARMSX1–3. Validation rejects it for the others, and it has no built-in value. Each app reaches it by its own route: Vita3K's `pref-path` is a setting reap writes, PPSSPP's memstick is a by-hand pick. An earlier draft had a shared `folders.data` defaulting to `/sdcard/Emulators/{app}`; the user rejected it, because most apps would have had nothing for it. | User: "some apps like PPSSPP have you pick the data root. which i want to set to a known like like /sdcard/Emulators/PPSSPP"; then "not all apps support this concept. so idk folders.data is the right way to handle it unless its just going to be null for most apps"; asked: "Per app, where supported". |
+| **Folders are relative to `device.storage`, which defaults to `/storage/emulated/0`.** A value that starts with `/` is absolute. `/storage/emulated/0` is the form apps write, and `/sdcard` links to it. The default folders are `ROMs`, `BIOS`, `Save Files` and `Save States`. | User: "/sdcard is an example. this should be a configuration value", and "the same concept as setting saves to /sdcard/Save Files or states to /sdcard/Save States". |
+| **When a folder changes, `plan` warns about files left in the old folder, and `reap apply --move-files` moves them.** Moving never overwrites; a name that's taken in both folders is reported and left where it was. Spec feature 10's "deletes no file" rule now allows for the moves. That rule was mine, from revision 1; the user hadn't asked for it. | User: "well you made up the safety rules. it should be a switch when running to move the files with it defaulting to warning". |
+| **Folders move to your shared folders where the app allows it; otherwise BIOS files are copied to where the app expects them** (BIOS placement), and saves and states the app fixes stay put, with `plan` saying where. Found in review, 2026-10-14: a key reaches `folders.bios` in 2 of 19 apps and `folders.saves` in 5. A folder only the picker can grant is a by-hand step, after reap creates it. | User, on `plans/2026-10-14-app-facts-review.md`: "the folders should be moved to the shared location if they can be. otherwise the bios files should be copied to where the app expects them"; and "yes" to the picker as a by-hand step. Saves staying put, asked: "yeah, i guess that's all we can do". BIOS placement's timing, asked: "only do now if it will affect this work". It doesn't affect phase 2, because the stored list already records where each app expects BIOS files, so it stays a later plan. Found while answering, 2026-10-14: a path reaches an app only with shared access, so with the picker only, a folder is a by-hand pick even where the app has a path key. |
 
 ### The shape
 
@@ -126,7 +141,7 @@ settings:                     # every app
   hotkeys:  {modifier: select, menu: west, save_state: r1, load_state: l1,
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
-  folders:  {roms: /sdcard/ROMs, bios: /sdcard/BIOS, saves: /sdcard/Saves, states: /sdcard/States}
+  folders:  {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}   # relative to device.storage
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # shared settings, for this app only
@@ -143,7 +158,8 @@ cores:
 | `hotkeys.modifier` | a button, or `none` (hotkeys bound directly, with no modifier) | `select` |
 | `hotkeys.menu`, `save_state`, `load_state`, `fast_forward`, `exit`, `show_fps` | a button, or `none` | `west`, `r1`, `l1`, `r2`, `start`, `north` |
 | `controls.layout` | `xbox`, `nintendo` | `xbox` |
-| `folders.roms`, `bios`, `saves`, `states` | an absolute path on the device | `/sdcard/ROMs`, `/sdcard/BIOS`, `/sdcard/Saves`, `/sdcard/States` (proposed) |
+| `device.storage` | an absolute path | `/storage/emulated/0` |
+| `folders.roms`, `bios`, `saves`, `states` | a path, relative to `device.storage` unless it starts with `/` | `ROMs`, `BIOS`, `Save Files`, `Save States` |
 
 - **Button names:**
   - they are positions: `north`, `south`, `east`, `west`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`,
@@ -173,6 +189,9 @@ cores:
 | **One maintainer command, `reap-scan`, separate from `reap`:** `reap-scan apps` reads app source and `reap-scan models` probes a model's controller. | Following the user's pointer to `scan-layouts`. Users never run it. |
 | **Controller facts go in the built-in model profiles, under `controller:`.** Your own profile can describe a model reap doesn't know. | Proposed. Model profiles already carry per-model facts (the Thor's pack variant). |
 | **ARMSX1, ARMSX2 and ARMSX3 join the app catalog**, as options rather than any system's default. | Proposed. You asked for them, and reap only configures apps that are in its catalog. |
+| **The scan records what decides each file's location** (the app, a setting in a file reap can read, a private choice, or the launcher), in each file fact's `set_by`, and `docs/topics/scanning.md#locations` tables it. A private choice: reap looks in the places the scan knows about and asks when the file isn't there. A launcher choice: reap manages the file the app's own launcher passes, and keeps ES-DE passing it. Added during review, 2026-10-14. | User: "you can set the location of retroarch's configuration file. this is one of the tricky things for this feature. some apps let you set where its data root is/individual things like configuration files". Asked how: "Known places, then ask" and "One file, the default". |
+| **Stored list schema v2** (`docs/topics/scanning.md`), from the review of the old and new schemas (`plans/2026-10-14-app-facts-review.md`): facts per build (packages and flavor); storage kept as what the app asks for (target SDK, permissions with `maxSdkVersion`, legacy flag, picker), with the model worked out per device; locations as roots with a path, a condition, a volume and an SDK range; folders per purpose; settings with enums, labels, `secret` and list keys; a `format` version; no line numbers. Closed-source apps get the same list from a device probe (user: "yeah its all that we can do"). | User: "yes" to builds, storage and locations; "yes" to settings; "i guess" to a schema version and device provenance; and "the new app should just keep track of enough to know how to check for changes between versions and know the facts". |
+| **Places: one model for every folder and file an app uses** (`docs/topics/scanning.md#places`, `docs/topics/writing.md#places`). Each place has a `default` (alternatives with conditions), `choices` (how it can be changed) and a `marker` (evidence it's in use). Three rules apply to every place of every app: what the app can reach (per volume), where a place is now, and moving it to your folder. It replaces schema v2's separate data folder, folders, files, `set_by` and picker flag, and absorbs findings F2–F6 of the review's section 8. | User: "sure apply those. but the whole point of this conversation right now is that there are so many dimensions and combinations to this. and the same app can support multiple for different things (the app root vs paths for like saves). i just want to model all of this in a sane way". |
 
 **From the earlier data,** reap takes:
 
@@ -182,7 +201,8 @@ cores:
 - files with alternative roots, resolved on the device;
 - positional controller slots and named hotkey slots;
 - who creates each folder, and whether reap may create it first;
-- picker folders declared in config (Azahar, PPSSPP);
+- picker folders declared in config (Azahar, PPSSPP). Superseded during review: reap now sets them,
+  through each app's `data_folder`;
 - core `library_name`;
 - the full setting lists;
 - the probed controller facts.
@@ -320,6 +340,7 @@ The probe only reads, apart from flipping the arrangement switch, which it puts 
 | **What reap can't check** (an app import, unverifiable automation, a by-hand setting) is recorded in the device's state with its value. It shows again only when the value changes, the way the Obtainium import records its pack tag. | Proposed. It keeps "a second `plan` lists nothing" true. |
 | **Before reap first changes a file on a device, it keeps the original** under `var/devices/<serial>/`. | Proposed. It makes changes reversible (spec feature 10), which matters more now that defaults ship. |
 | **reap applies `device.controller_mode` through the model's switch:** `settings put system flip_button_layout 1` for `xbox` and `0` for `retro`, on the Nova, the RP5 and the Thor. A model without a switch (the DMG) has only one arrangement. A value that doesn't match it gets a note, not a failure. | User: "this should be a config with xbox as the default". |
+| **reap closes an app gently before it reads or writes its files:** it sends the app to the background with the Home key, waits, then force-stops it. Some apps write their config only on exit, as Cemu does. Whether the background is enough for Cemu is a device check. | User: "idk, try to gracefully close the app?" |
 
 ### How it works
 
@@ -402,9 +423,12 @@ ever needs code outside an encoder, that test fails.
    runs like impl-02–04 (subagents on a branch) unless you say otherwise:
    - **impl-05, the app scan,** with RetroArch's scanner first, tested on fakes and made-up trees;
    - **impl-06, the model probe,** tested against `FakeDevice` with `getevent`, `dumpsys input` and
-     `settings list` output written for the tests;
+     `settings list` output written for the tests. It also gets the device probe for apps with no public
+     source, which shares the device side (user, 2026-10-14: "yeah those plans are fine");
    - **impl-07, declaring settings:** `settings.yaml`, the default scheme, the overrides,
-     validation (including raw keys against stored lists), and `reap config show`.
+     validation (including raw keys against stored lists), and `reap config show`. It also gets the
+     mapping's schema, since phase 3 writes 20 mappings: routes, slots, value tables, lists, device-name
+     binds, folder rows, `first_run`, chords, and the version each was checked on.
 3. **Feature 2's data:**
    - a scanner, stored list and mapping for each app, one app per task: ES-DE, the 24 default cores
      (`library_name` and core options; the earlier data lacks mesen-s and yabasanshiro), then the
@@ -422,7 +446,8 @@ ever needs code outside an encoder, that test fails.
    You approve the result.
 5. **Feature 3,** each plan written with writing-plans:
    1. impl-08: the settings step, the file route, format handlers, value encoders and the controller
-      mode;
+      mode. Also `reap.access` (what an app can reach on a device), reading storage facts from the APK,
+      and the grants step granting what each app asks for;
    2. impl-09: RetroArch per-core settings and ES-DE;
    3. impl-10: app imports, and automation if the gate kept it.
 6. **On the devices:**

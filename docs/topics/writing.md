@@ -21,11 +21,26 @@ files until its first run ([Files that don't exist yet](#files-that-dont-exist-y
 Within the step:
 
 1. **The controller mode** is set first, because the apps' binds depend on the arrangement.
-2. **Each wanted app** with a mapping follows, in catalog order and then extra APKs by file name, as for
-   installs. Within an app, the settings go in the order of its mapping.
+2. **Each wanted app** with a stored list and a mapping follows, in catalog order and then extra APKs by
+   file name, as for installs. For each app, in this order:
+   1. **Build:** whether the installed build is the one its stored list describes. Another build gets a
+      note, and is written to anyway ([The file route](#the-file-route)).
+   2. **Access:** what the app can reach on this device ([install.md](install.md#storage-access)).
+      - `plan` predicts it from the APK and from the grants step's plan;
+      - `apply` reads it from the device, after the apps and grants steps have run.
+   3. **Places:** where each of its places is now ([Where a place is now](#where-a-place-is-now)).
+   4. **Read:** each file over adb, as it is. `apply` closes the app first and reads it again
+      ([Closing an app](#closing-an-app)).
+   5. **Changes:** each setting by its mapping's route, in the mapping's order, and each folder by
+      [Moving a place to your folder](#moving-a-place-to-your-folder).
+   6. **Write,** in `apply` only: the managed keys, then a read-back. A by-hand step is listed once for
+      each value.
 
-`plan` warns that writing an app's settings closes that app: reap force-stops it first, so a game
-left open in it is closed.
+   Steps 1 to 5 only read the device and work out changes, so `plan` runs them too; only `apply` writes.
+   A failure in one app stops that app only.
+
+`plan` warns that writing an app's settings closes that app ([Closing an app](#closing-an-app)), so a
+game left open in it is closed.
 
 ## The controller mode
 
@@ -46,7 +61,7 @@ Each setting reaches its app by the route its mapping names:
 
 | route | `plan` | `apply` |
 |---|---|---|
-| **file** | reads the file over adb and lists each managed key, old → new | force-stops the app, writes only the managed keys, then reads the file back |
+| **file** | reads the file over adb and lists each managed key, old → new | closes the app, writes only the managed keys, then reads the file back |
 | **app import** | lists the import the first time, then only when a value in it changes | writes the import file to shared storage, then starts the import, or asks you to tap Import in the app |
 | **automation** | lists the steps the first time, then only when the value changes | runs the mapping's steps over adb (`input`, `uiautomator`) |
 | **by hand** | lists the app, the setting, its value and where it is in the app, the first time and then only when the value changes | nothing on the device. The outcome is pending until you do it |
@@ -55,19 +70,25 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
 
 ### The file route
 
-1. **Find the file.** Each file in a mapping has one or more roots. reap uses the first root, in the
-   mapping's order, under which the file exists:
-   - an app's `Android/data` folder;
-   - a folder on shared storage, such as `/sdcard/RetroArch`;
-   - a folder you picked in the app ([settings.md](settings.md#folders-you-pick-in-the-app)).
-2. **Read it** with `adb exec-out cat`, which copes with any bytes, and parse it with the handler for
+1. **Check the build.** The facts describe the build in the stored list's `build`. If the installed app's
+   target SDK, from `dumpsys package`, differs from the list's `build.target_sdk`, it's another build,
+   such as RetroArch's Play Store build under the same package. reap writes anyway, and `plan` names
+   both builds, as it does for a newer version ([When the app is newer than its
+   mapping](#when-the-app-is-newer-than-its-mapping)). Locations still hold, because they follow what the
+   app can reach on this device.
+2. **Find the file.** A config file is a place, so it's wherever
+   [Where a place is now](#where-a-place-is-now) finds it. If it's nowhere, and the first run doesn't
+   create it ([Files that don't exist yet](#files-that-dont-exist-yet)), the outcome says where reap
+   looked, and asks you to set that app's `data_folder` to where its data is.
+3. **Read it** with `adb exec-out cat`, which copes with any bytes, and parse it with the handler for
    its format ([Encoders and formats](#encoders-and-formats)).
-3. **Compare.** Each managed key's wanted value, after encoding, is compared with the one in the file.
-   `plan` lists every key that differs.
-4. **Write it,** in `apply`:
+4. **Compare.** Each managed key's wanted value, after encoding, is compared with the one in the file.
+   `plan` lists every key that differs. A secret key's values print as `(secret)`.
+5. **Write it,** in `apply`:
    1. check that what the plan predicted still holds: the app is installed and the file is still
       there;
-   2. force-stop the app;
+   2. close the app ([Closing an app](#closing-an-app)), then read the file again, since closing can
+      rewrite it;
    3. keep the original on the computer, if reap hasn't kept one for this file yet
       ([What reap records](#what-reap-records));
    4. push the new file next to the old one under a temporary name, then move it over the old one, so
@@ -93,16 +114,95 @@ That keeps a second `plan` empty.
 
 ### Files that don't exist yet
 
-An app may create its config files only on its first run:
+An app may create its config files only on its first run, and some only when they're closed: Cemu
+writes `settings.xml` on exit, not at first launch (from the user's earlier work).
 
-- **The first run needs no taps** (from the mapping): `apply` launches the app once, waits for the
-  file, and force-stops it, as the cores step does with RetroArch. `plan` says it will.
+- **The first run needs no taps** (from the mapping): `apply` launches the app once, closes it
+  ([Closing an app](#closing-an-app)), and checks for the file. `plan` says it will. If the file still
+  isn't there, the outcome is pending and asks you to open the app once and leave it.
 - **The first run needs you,** such as PPSSPP's folder pick on Android 12+: the outcome is pending, and
   says what to do in the app. The app's settings follow on the next run.
 
+### Closing an app
+
+In `apply`, before reap writes an app's files, or waits for a file the app's first run creates, it closes
+the app gently. `plan` changes nothing, so it reads files as they are and closes nothing. When the app was
+running, `apply` reads the file again once the app is closed.
+
+The gentle close:
+
+1. It sends the app to the background with the Home key. The app then runs what it runs when you leave
+   it, which is when many apps save.
+2. It waits a few seconds.
+3. It force-stops the app, so that nothing is running while reap writes.
+
+A force-stop on its own skips the app's own saving, so a file written on exit would never appear. Whether
+going to the background is enough for Cemu is open check 11 in [devices.md](devices.md#open-checks).
+
+## Places
+
+Every folder and file reap finds or changes is a place of its app ([scanning.md](scanning.md#places)).
+Three rules use a place's facts, the same way for every app.
+
+### What the app can reach
+
+On each device, reap works out what the app can read and write by path, on each volume
+([install.md](install.md#storage-access)). A folder you pick in the app's picker is readable and writable
+through the pick, on either volume. The app's own folders always are.
+
+### Where a place is now
+
+- **Fixed, or moved only by a launcher:** its default, taking the first alternative whose `when` holds
+  on this device. reap keeps every launcher it sets up passing what the app's own launcher passes. For
+  example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
+- **Moved by a setting reap can read:** that setting's value, or the default when it's unset.
+- **Moved by the picker, with the URI in a setting reap can read:** the URI, decoded.
+- **Moved privately,** by a `preference`, a `first_run` choice, or the picker with the URI kept
+  privately: reap can't read the choice, so it looks for evidence. That's the place's `marker`, in the
+  folders reap knows about:
+  - the folder you set;
+  - the place's defaults;
+  - the folder where reap last found the marker, which `state.json` keeps.
+
+  It may also read the app's picker grant, if `dumpsys` shows it (open check 15). What it finds decides:
+  - **the marker in your folder:** the place is there;
+  - **only in another folder:** the place is there for now. reap uses it, and says your change is still
+    due;
+  - **in two folders:** reap reports both and changes neither;
+  - **nowhere, or no marker to look for:** reap can't tell. It lists what to do, once for each value, and
+    records it.
+- **Inside another place:** wherever that place is now.
+
+A copy found in a folder where the place isn't now is reported, never changed. It's likely left over from
+an older install or another storage mode. reap never searches beyond the folders it knows about.
+
+### Moving a place to your folder
+
+reap takes the place's first choice that works on this device:
+
+| choice | what reap does | it works when |
+|---|---|---|
+| `setting` | writes your folder's path, by the file route | the app can reach your folder by path: read for `roms`, `bios` and `firmware`, read and write for the rest |
+| `picker` | a by-hand step: pick your folder in the app. reap creates the folder first | always. The folder must be a subfolder, not the root of a volume, `Download` or `Android/data` |
+| `preference` | a by-hand step that names your folder | always |
+| `first_run` | a by-hand step for the app's first run: choose your folder | only before the app has first run. After that, `plan` says the folder can't move: reap never clears an app's data |
+| `launcher` | nothing: reap keeps the default | never |
+
+A place with no choice that works can't be moved:
+- **inside the data folder:** moving the data folder, where the app allows it, moves it too;
+- **BIOS files:** BIOS placement, a later plan, copies yours in. Until then `plan` says where the app
+  expects them;
+- **otherwise:** `plan` says where the app keeps it.
+
+With `--move-files`, the place's contents move too ([Moving files when a folder
+changes](#moving-files-when-a-folder-changes)). For a place moved by hand, the marker moves with the files
+before you've made the change. If the app then recreates its files in the old folder, the next run finds
+both and reports it.
+
 ## Hotkeys
 
-`settings.hotkeys` ([settings.md](settings.md#hotkeys)) reaches each app as its mapping allows:
+`settings.hotkeys` ([settings.md](settings.md#hotkeys)) reaches each app as the app allows. Its stored
+list says whether it has a hotkey modifier, and its mapping whether it takes two-button chords:
 
 | the app has | reap writes |
 |---|---|
@@ -140,12 +240,39 @@ ties its binds to a device name), so `plan` lists every bind before `apply` writ
   `systems.<id>.emulator` ([defaults.md](defaults.md#systems)). How ES-DE stores each choice is in
   its mapping.
 - **A core's options** (`cores.<key>.options`) and its own shared settings (`cores.<key>.settings`)
-  go into RetroArch's per-core files, under the folder named by the core's `library_name`. RetroArch's
-  mapping names those files ([scanning.md](scanning.md#cores)).
+  go into RetroArch's per-core files, under the folder named by the core's `library_name`
+  ([scanning.md](scanning.md#places)). They're places with `scope: core`.
+- **Files for a folder or a game** override the core's file, so reap reads them even though config has
+  nothing to write to them yet:
+  - **layered files** (`stack`, such as overrides): a folder's or game's file can set a key reap manages
+    for the core. `plan` names the file and the games it affects;
+  - **most-specific files** (`first`, such as remaps): a folder's or game's file replaces the core's file
+    for those games entirely. `plan` names it;
+  - **switched off:** where a setting stops the app reading them (`auto_overrides_enable`,
+    `auto_remaps_enable`), `plan` says the core's settings won't take effect.
+
+## Moving files when a folder changes
+
+Pointing an app at a new folder doesn't move what's in the old one: the saves, states or data stay where
+they were, and the app stops seeing them. This applies to any folder setting, a `folders.*` value or an
+app's `data_folder`, whenever its new value differs from the folder the app uses now.
+
+- **By default, reap warns.** `plan` names the old folder and how many files it holds, and that the app
+  won't see them after the change. `apply` makes the change and repeats the warning.
+- **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)):
+  - before the setting changes, reap moves the old folder's contents into the new folder with
+    `adb shell mv`;
+  - it never overwrites a file already in the new folder. A name that's taken in both folders is
+    reported and left where it was;
+  - for a folder you pick by hand, the files are moved before the step is listed, so the folder you pick
+    already holds them.
+
+  The switch applies to one run. Without it, the next `plan` warns again for anything left behind.
 
 ## When the app is newer than its mapping
 
-When the installed versionCode differs from the mapping's `reviewed` one, reap writes anyway, and
+When the installed version name doesn't start with the mapping's reviewed version (RetroArch 1.22.2
+reports `1.22.2_GIT`), reap writes anyway, and
 `plan` names both versions. If the new version renamed a key, the setting doesn't stick and the next
 `plan` isn't empty. The maintainers' next scan finds the rename ([scanning.md](scanning.md#the-app-scan)).
 
@@ -172,6 +299,8 @@ isn't a failure, so the run's exit code doesn't change.
 - **In `state.json`** ([install.md](install.md#state-and-cache)), for each setting reap can't check
   (app import, automation, by hand): the app, the setting, the value, and when reap listed it or sent
   it.
+- **Also in `state.json`,** for each place moved privately: the folder where reap last found its marker.
+  That's something reap saw, not something it asked for.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
 
@@ -193,8 +322,10 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps every file's original;
-- it deletes no file on the device except its own temporary copies;
+- it deletes no file on the device except its own temporary copies, and the files it moves with
+  `--move-files`;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private setting goes by another route;
-- it force-stops an app before writing, because a normal exit can rewrite the config. RetroArch
-  rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit.
+- it closes an app, ending with a force-stop, before it reads and writes the app's files, and the app
+  stays closed until reap is done. A normal exit can rewrite the config: RetroArch rewrites
+  `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit.

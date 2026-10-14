@@ -3,8 +3,8 @@
 This doc covers the settings you declare:
 
 - the shared settings and their defaults;
-- the device's controller mode;
-- folders you pick inside an app;
+- the device's controller mode and storage;
+- an app's own data folder;
 - overrides for one app or one core;
 - an app's own keys;
 - how a shared setting is defined, and how a new one is added.
@@ -21,15 +21,17 @@ The values shown are the built-in defaults ([defaults.md](defaults.md#settings))
 ```yaml
 device:                       # the handheld itself
   controller_mode: xbox
+  storage: /storage/emulated/0
 settings:                     # every app
   hotkeys:  {modifier: select, menu: west, save_state: r1, load_state: l1,
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
-  folders:  {roms: /sdcard/ROMs, bios: /sdcard/BIOS, saves: /sdcard/Saves, states: /sdcard/States}
+  folders:  {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # shared settings, for this app only
     raw: {<file>: {<section>: {<key>: <value>}}}  # the app's own keys
+    data_folder: Emulators/<App>                  # only for an app that lets its data folder move
 cores:
   <core>:
     settings: {controls: {layout: nintendo}}      # shared settings, for this core only
@@ -47,7 +49,7 @@ cores:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `folders.roms`, `folders.bios`, `folders.saves`, `folders.states` | an absolute path on the device | where each app looks for games and BIOS files, and where it keeps saves and states |
+| `folders.roms`, `folders.bios`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where each app looks for games and BIOS files, and where it keeps saves and states |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -108,28 +110,58 @@ where an app wouldn't get that by itself ([writing.md](writing.md#controller-bin
 
 ### Folders
 
-Each folder is an absolute path on the device, and reap points each app at it as given. "Folders"
-means where each app looks; copying BIOS files you supply is the separately planned BIOS placement
-([spec.md](../spec.md#planned-later-revisions)).
+"Folders" means where each app looks. For each app and each folder:
 
-An app that reaches folders only through Android's folder picker can't be pointed at one over adb.
-For that app, the folder is a by-hand setting, and `plan` names the path to pick
-([writing.md](writing.md#routes)).
+- **The app lets reap move it:** reap points the app at your folder. It writes a key when the app can
+  use paths on that device and its config can be reached; otherwise it lists a by-hand step, usually a
+  folder to pick ([writing.md](writing.md#moving-a-place-to-your-folder)).
+- **The app fixes it:** most apps keep BIOS files and saves in fixed folders inside their own data
+  folder. In the user's earlier data, that's 9 of 19 apps for BIOS files and 7 for saves.
+  - BIOS files you supply are copied to where the app expects them. That's BIOS placement, a later plan
+    ([spec.md](../spec.md#planned-later-revisions)). Until then, `plan` says where the app expects them.
+  - Saves and states stay where the app keeps them, and `plan` says where that is.
+  - Moving the app's data folder, where it allows that, moves them too
+    ([An app's data folder](#an-apps-data-folder)).
 
-## Folders you pick in the app
+What each app allows is in its stored list and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
-Some apps keep their config in a folder you choose in the app, through Android's folder picker, and
-remember that choice in private storage. Azahar's user folder and PPSSPP's memstick are two
-([scanning.md](scanning.md#starting-facts)). reap can't read the choice, so you declare it:
+- **`device.storage`** is the storage the folders live on, `/storage/emulated/0` unless you say
+  otherwise. Set it per device in a profile, for example to an SD card such as `/storage/1234-ABCD`.
+  - The default is the path apps write themselves. `/sdcard` is a link to it, and writing another form
+    risks an app normalising it, so that `plan` never settles.
+  - A folder is relative to `device.storage` unless it starts with `/`, so `Save Files` means
+    `/storage/emulated/0/Save Files`.
+- **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
+  gives the app access to the folder, so writing the folder's address into the app's config achieves
+  nothing. reap creates the folder, and `plan` lists a by-hand step that names the path to pick
+  ([writing.md](writing.md#moving-a-place-to-your-folder)). The picker refuses the root of a storage volume, `Download` and
+  `Android/data`, so such a folder must be a subfolder.
+- **Moving a folder doesn't move what's in it,** unless you ask: see
+  [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
+
+### An app's data folder
+
+Some apps let you choose where they keep their own data:
+
+- ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in a folder picker;
+- Flycast's home folder, which is a preference;
+- Vita3K's `pref-path`, which is a setting in its `config.yml`;
+- ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own.
+
+That's 8 of the 20 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
+goes. For those 8, set `apps.<key>.data_folder`:
 
 ```yaml
 apps:
-  azahar: {selected_folder: /sdcard/Azahar}
+  ppsspp: {data_folder: Emulators/PPSSPP}
 ```
 
-reap then finds that app's config files under the folder you declared ([writing.md](writing.md#the-file-route)).
-Without it, the app's file settings can't be found, and `plan` asks you to pick a folder in the app
-and declare it.
+- **Only apps that support it:** validation accepts `data_folder` only for an app whose stored list says
+  its data folder can move ([scanning.md](scanning.md#places)).
+- **No built-in value:** reap moves an app's data folder only when you set one.
+- **How it's set:** each app by its own route. Vita3K's is a setting reap writes; PPSSPP's is a by-hand
+  pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
+- **Leaving it out** means reap looks where the app keeps its data by default.
 
 ## Overrides for one app or core
 
@@ -161,7 +193,9 @@ Rules:
 - **Checked against the stored list:** reap validates these keys against the list of every setting
   that app or core has. An unknown key is an error, with the closest known key suggested, as for every
   other key ([configuration.md](configuration.md#validation)). A value is checked against the key's
-  type and allowed values, where the list has them.
+  type, and against its values when it's an enum.
+- **Secrets:** a key the stored list marks `secret`, such as a password, is never printed. `plan` and
+  `reap config show` show `(secret)` in its place.
 - **Beats a shared setting:** a raw key beats a shared setting that writes the same key, and `plan`
   names both.
 - **Private keys:** a raw key that the app keeps in private storage can't be written over adb, so it
@@ -178,7 +212,7 @@ them names a setting in code.
 |---|---|
 | a button, or `none` | `hotkeys.*` |
 | a choice from a list | `device.controller_mode`, `controls.layout` |
-| an absolute path on the device | `folders.*` |
+| a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
 
 ## Adding a setting
 
