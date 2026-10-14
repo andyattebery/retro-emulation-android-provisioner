@@ -24,3 +24,7 @@ class ApkError(ReapError):
 
 class CoreError(ReapError):
     """A RetroArch core could not be downloaded, checked or sideloaded."""
+
+
+class CacheError(ReapError):
+    """A file in reap's download cache can't be read or written."""

@@ -173,6 +173,7 @@ BIOS features, and are recorded with them.
 | `INSTALL_PARSE_FAILED_*` | the cached file is deleted and the error reported. The next run downloads it again. If the file can't be deleted, reap says which file to delete |
 | device offline, unauthorized, or none connected | the run stops before changing anything |
 | resolver or download error | that app fails and the others carry on |
+| a folder in reap's APK or core cache (`var/cache/apks/`, `var/cache/cores/`) can't be read or written | that app or core fails, and the others carry on |
 
 ## Safety rules
 

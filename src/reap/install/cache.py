@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
 
 from reap.apk.inspect import file_sha256
-from reap.errors import NetError
+from reap.errors import CacheError, NetError
 from reap.net import Http
 from reap.state import write_json_atomic
 
@@ -39,15 +40,15 @@ class ApkCache:
         index = self._load()
         entry = self._entry(index, url)
         cached = self.dir / f"{entry['sha256']}.apk" if entry else None
-        headers = {}
-        if cached is not None and cached.exists():
-            if entry.get("etag"):
-                headers["If-None-Match"] = entry["etag"]
-            if entry.get("last_modified"):
-                headers["If-Modified-Since"] = entry["last_modified"]
         part = self.dir / "download.part"
         try:
-            response = self.http.download(url, part, headers)
+            headers = {}
+            if cached is not None and cached.exists():  # can raise when the cache folder can't be read
+                if entry.get("etag"):
+                    headers["If-None-Match"] = entry["etag"]
+                if entry.get("last_modified"):
+                    headers["If-Modified-Since"] = entry["last_modified"]
+            response = self.http.download(url, part, headers)  # makes the folder and opens `part`; doesn't wrap an OSError from either
             if response.status == 304 and cached is not None and cached.exists():
                 return cached
             if response.status != 200:
@@ -59,10 +60,13 @@ class ApkCache:
             digest = file_sha256(part)
             final = self.dir / f"{digest}.apk"
             os.replace(part, final)
+            index[url] = {"sha256": digest, "etag": response.headers.get("etag"), "last_modified": response.headers.get("last-modified")}
+            self._save(index)
+        except OSError as exc:  # the cache folder can't be read or written: this app fails, not the run
+            raise CacheError(f"{url}: the APK cache can't be read or written ({exc})") from exc
         finally:
-            part.unlink(missing_ok=True)  # whatever is left is empty, partial or not wanted
-        index[url] = {"sha256": digest, "etag": response.headers.get("etag"), "last_modified": response.headers.get("last-modified")}
-        self._save(index)
+            with contextlib.suppress(OSError):  # a broken cache folder fails this too; the real error must win
+                part.unlink(missing_ok=True)  # whatever is left is empty, partial or not wanted
         return final
 
     def forget(self, url: str) -> None:

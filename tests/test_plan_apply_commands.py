@@ -322,6 +322,18 @@ def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem
     assert any(line.split()[:2] == ["install", "obtainium"] for line in text.splitlines())
 
 
+def test_a_broken_apk_cache_fails_each_app_not_the_run(tmp_path):
+    ws = workspace(tmp_path)
+    (ws / "var" / "cache").mkdir(parents=True)
+    (ws / "var" / "cache" / "apks").write_text("not a folder")
+    code, text = run(ws, ["plan"], device(), web())
+    problems = [line for line in text.splitlines() if line.startswith(f"  {'problem':<16} ")]
+    for key in ("ppsspp", "obtainium"):  # the apps step goes on to the next app
+        (line,) = [line for line in problems if line.startswith(f"  {'problem':<16} {key}: https://")]
+        assert ": the APK cache can't be read or written (" in line
+    assert code == 1
+
+
 def test_a_pack_entry_without_an_id_is_skipped_with_a_note(tmp_path):
     web_ = web()
     edit_pack(web_, lambda apps: apps.append({"url": "https://github.com/x/z", "name": "No Id", "overrideSource": "GitHub"}))

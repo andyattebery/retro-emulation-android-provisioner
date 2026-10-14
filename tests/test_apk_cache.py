@@ -1,9 +1,12 @@
 import hashlib
 import json
+import os
+import re
+import sys
 
 import pytest
 
-from reap.errors import NetError
+from reap.errors import CacheError, NetError
 from reap.install.cache import ApkCache
 from reap.net import Http
 from tests.fakenet import FakeWeb, Page
@@ -71,3 +74,28 @@ def test_a_corrupt_index_counts_as_missing_and_the_next_write_rebuilds_it(tmp_pa
     assert "if-none-match" not in web.requests[0][1]
     rebuilt = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     assert rebuilt[URL]["sha256"] == hashlib.sha256(b"APK1").hexdigest()
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "a-file-in-its-place",
+        pytest.param(
+            "mode-000",
+            marks=pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="root and Windows ignore mode 000"),
+        ),
+    ],
+)
+def test_a_broken_cache_folder_fails_the_app_not_the_run(tmp_path, broken):
+    cache = tmp_path / "apks"
+    if broken == "a-file-in-its-place":
+        cache.write_text("not a folder")
+    else:
+        cache.mkdir()
+        cache.chmod(0o000)
+    try:
+        with pytest.raises(CacheError, match=re.escape(f"{URL}: the APK cache can't be read or written (")):
+            ApkCache(cache, Http(transport=FakeWeb({URL: Page(b"APK1")}))).fetch(URL)
+    finally:
+        if broken == "mode-000":
+            cache.chmod(0o700)  # so that pytest can remove tmp_path
