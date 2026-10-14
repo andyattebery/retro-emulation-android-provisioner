@@ -14,6 +14,7 @@ from tests.fakenet import FakeWeb, Page
 
 SO = b"\x7fELF fake core"
 CRC = f"{zlib.crc32(SO) & 0xFFFFFFFF:08x}"
+OLD = "0badc0de"  # the CRC of an older version
 
 
 def web(files):
@@ -88,3 +89,41 @@ def test_a_broken_cache_folder_fails_the_core_not_the_run(tmp_path, broken):
     finally:
         if broken == "mode-000":
             cache.chmod(0o700)  # so that pytest can remove tmp_path
+
+
+@pytest.mark.parametrize("cached", [False, True], ids=["downloaded", "already-cached"])
+def test_the_cache_keeps_only_the_latest_version_of_each_build(tmp_path, cached):
+    others = [f"gambatte-{OLD}.so", f"snes9x2010-{OLD}.so", f"snes9x-bar-{OLD}.so"]  # other builds' files
+    for name in [f"snes9x-{OLD}.so", *others]:
+        (tmp_path / name).write_bytes(b"\x7fELF an older core")
+    if cached:
+        (tmp_path / f"snes9x-{CRC}.so").write_bytes(SO)
+    w = web({"snes9x_libretro_android.so": SO})
+    path = fetch_core(Http(transport=w), tmp_path, "arm64-v8a", "snes9x", CRC)
+    assert path.read_bytes() == SO
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([f"snes9x-{CRC}.so", *others])
+    assert len(w.requests) == (0 if cached else 1)
+
+
+@pytest.mark.parametrize(
+    "stuck",
+    [
+        "a-version-that-cannot-be-deleted",
+        pytest.param(
+            "a-folder-that-cannot-be-listed",
+            marks=pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="root and Windows ignore mode bits"),
+        ),
+    ],
+)
+def test_clearing_older_versions_never_fails_the_core(tmp_path, stuck):
+    cache = tmp_path / "arm64-v8a"
+    cache.mkdir()
+    if stuck == "a-version-that-cannot-be-deleted":
+        (cache / f"snes9x-{OLD}.so").mkdir()  # unlink refuses a folder
+    else:
+        cache.chmod(0o300)  # files can be made and opened by name, but the folder can't be listed
+    try:
+        path = fetch_core(Http(transport=web({"snes9x_libretro_android.so": SO})), cache, "arm64-v8a", "snes9x", CRC)
+        assert path.read_bytes() == SO
+    finally:
+        cache.chmod(0o700)  # so that pytest can remove tmp_path

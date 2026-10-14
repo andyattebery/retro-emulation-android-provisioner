@@ -196,7 +196,7 @@ var/
     packs/<tag>/<variant>.json     pack files
     apks/<sha256>.apk              downloaded APKs
     apks/index.json                URL → sha256, ETag, Last-Modified
-    cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores
+    cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
     signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
   devices/<serial>/state.json      what reap did to this device
 ```

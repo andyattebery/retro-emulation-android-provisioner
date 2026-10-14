@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import zipfile
 import zlib
 from pathlib import Path
@@ -11,6 +12,18 @@ from pathlib import Path
 from reap.cores.index import core_url
 from reap.errors import CoreError, NetError
 from reap.net import Http
+
+
+def _drop_other_versions(cache_dir: Path, build_id: str, keep: Path) -> None:
+    """The cache keeps only the latest version of each build (docs/topics/install.md#state-and-cache): reap never
+    installs an older one from it. Whole names only, so another build's files (`foo-bar-<crc>.so`,
+    `foo2010-<crc>.so`) stay. Best effort: an error here never fails the core."""
+    version = re.compile(re.escape(build_id) + r"-[0-9a-f]{8}\.so")
+    with contextlib.suppress(OSError):  # the folder can't be listed
+        for path in cache_dir.iterdir():
+            if path.name != keep.name and version.fullmatch(path.name):
+                with contextlib.suppress(OSError):  # one that can't be deleted doesn't stop the others
+                    path.unlink()
 
 
 def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -> Path:
@@ -22,6 +35,7 @@ def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -
     tmp = dest.with_suffix(".so.tmp")
     try:
         if dest.exists():  # can raise when the cache folder can't be read, so it sits inside the try
+            _drop_other_versions(cache_dir, build_id, dest)
             return dest
         response = http.download(url, archive)
         # As ApkCache.fetch: urllib reports a body cut short as a 200, so check it against Content-Length.
@@ -49,4 +63,5 @@ def fetch_core(http: Http, cache_dir: Path, abi: str, build_id: str, crc: str) -
         for leftover in (archive, tmp):  # whatever is left is partial or not wanted
             with contextlib.suppress(OSError):  # a broken cache folder fails this too; the real error must win
                 leftover.unlink(missing_ok=True)
+    _drop_other_versions(cache_dir, build_id, dest)
     return dest
