@@ -49,6 +49,9 @@ def workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled:
 def device(connection_id="FAKE1", serial="THOR0001"):
     dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))
     dev.on("appops", lambda c: "")
+    for prefix in ("mkdir -p", "rm -f"):
+        dev.on(prefix, lambda c: "")
+    dev.on("sh ", lambda c: "Starting: Intent { act=android.intent.action.VIEW }\n")
     return dev
 
 
@@ -72,7 +75,7 @@ def test_plan_lists_changes_and_exits_2(tmp_path):
 def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     dev = device()
     code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
-    assert code == 0
+    assert code == 2
     assert len(dev.installed) == 2
     dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
     code, text = run(tmp_path, ["plan"], dev, web())

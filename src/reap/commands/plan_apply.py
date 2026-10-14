@@ -16,6 +16,7 @@ def add_apply_parser(sub) -> None:
     add_device_options(parser, allow_all=True)
     parser.add_argument("--yes", action="store_true", help="don't ask before applying")
     parser.add_argument("--reinstall-cores", action="store_true", help="sideload every needed core again")
+    parser.add_argument("--reimport", action="store_true", help="send the pack to Obtainium even if its tag hasn't changed")
 
 
 def _plans(ctx, args, steps):

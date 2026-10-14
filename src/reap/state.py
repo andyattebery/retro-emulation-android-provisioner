@@ -56,5 +56,8 @@ class DeviceState:
     def record_core(self, core: str, build: str, crc: str) -> None:
         self.data["cores"][core] = {"build": build, "crc": crc, "installed_at": now()}
 
+    def record_obtainium_import(self, tag: str) -> None:
+        self.data["obtainium_import"] = {"tag": tag, "sent_at": now()}
+
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

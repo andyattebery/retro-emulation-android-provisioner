@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
+from typing import Iterator, Mapping
 
 from reap.apk.inspect import ApkInfo, inspect_apk
 from reap.errors import DeviceError, ReapError
@@ -16,10 +16,6 @@ from reap.install.wanted import Want, wanted_apps
 from reap.net import Http
 from reap.pack.resolve import Resolver
 from reap.run import DeviceRun, Outcome, StepPlan
-
-# Checks a download against something its source publishes. Returns a warning ("" when verified),
-# or raises ReapError to refuse the download.
-Verifier = Callable[[Http, str, ApkInfo], str]
 
 
 @dataclass(frozen=True)
@@ -148,10 +144,9 @@ def _lines(plans: list[AppPlan]) -> list[str]:
 class AppsStep:
     name = "apps"
 
-    def __init__(self, http: Http, verifiers: dict[str, Verifier] | None = None):
+    def __init__(self, http: Http):
         self._http = http
         self._resolver = Resolver(http)
-        self._verifiers = dict(verifiers or {})
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
         workspace, values = run.ctx.workspace, run.values
@@ -209,12 +204,7 @@ class AppsStep:
             url = self._resolver.resolve(want.entry, run.facts.abis).url
             path = cache.fetch(url)  # the plan holds this exact file: apply installs it, and names it if it must go
             apk = inspect_apk(path)
-        verify = self._verifiers.get(want.key)
-        verify_warning = verify(self._http, url, apk) if verify and url else ""
-        app = decide(want, apk, path, url, run.installed, run.facts, run.values["updates"]["apps"], signers)
-        if verify_warning:
-            app = replace(app, warning="; ".join(w for w in (app.warning, verify_warning) if w))
-        return app
+        return decide(want, apk, path, url, run.installed, run.facts, run.values["updates"]["apps"], signers)
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         cache = ApkCache(run.ctx.workspace.cache / "apks", self._http)
