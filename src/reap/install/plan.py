@@ -12,7 +12,7 @@ from reap.apk.inspect import ApkInfo
 from reap.apk.signing import signer_digests, signers_match
 from reap.device.adb import DeviceLike
 from reap.device.facts import DeviceFacts
-from reap.errors import ApkError
+from reap.errors import ApkError, CacheError
 from reap.install.wanted import Want
 from reap.state import write_json_atomic
 
@@ -91,6 +91,11 @@ def _read_record(record: Path) -> tuple[str, ...] | None:
     return None
 
 
+def _cache_error(package: str, exc: OSError) -> CacheError:
+    """The signer cache folder can't be read or written: this app fails, not the run."""
+    return CacheError(f"{package}: the signer cache can't be read or written ({exc})")
+
+
 class InstalledSigners:
     """Signers of the installed copy: pull base.apk once per package and versionCode."""
 
@@ -107,7 +112,10 @@ class InstalledSigners:
         if not lines:
             return ()
         remote = next((l for l in lines if l.endswith("/base.apk")), lines[0])
-        self._dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self._dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise _cache_error(package, exc) from exc
         local = self._dir / f"{package}-{version_code}.apk"
         try:
             self._device.pull(remote, local)  # a failed pull, such as a lost device, raises DeviceError
@@ -118,5 +126,8 @@ class InstalledSigners:
         finally:
             with contextlib.suppress(OSError):  # what can't be opened often can't be deleted either
                 local.unlink(missing_ok=True)
-        write_json_atomic(record, list(digests), indent=None)
+        try:
+            write_json_atomic(record, list(digests), indent=None)
+        except OSError as exc:
+            raise _cache_error(package, exc) from exc
         return digests

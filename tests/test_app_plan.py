@@ -1,11 +1,12 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from reap.apk.inspect import ApkInfo
 from reap.device.facts import DeviceFacts
-from reap.errors import ApkError, DeviceError
+from reap.errors import ApkError, CacheError, DeviceError
 from reap.install.plan import SIGNER_MISMATCH, InstalledSigners, decide
 from reap.install.wanted import Want
 from reap.pack.model import PackEntry
@@ -117,3 +118,16 @@ def test_a_corrupt_pulled_copy_is_an_apk_error_and_is_not_kept(tmp_path):
     with pytest.raises(ApkError):
         InstalledSigners(dev, tmp_path)("org.example", 5)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("broken", ["a-file-in-its-place", "a-folder-in-place-of-the-record"])
+def test_a_broken_signer_cache_fails_the_app_not_the_run(tmp_path, broken):
+    dev = installed_example()
+    dev.remote_files[BASE_APK] = make_apk("org.example", 5, certs=(b"cert-A",))
+    cache = tmp_path / "signers"
+    if broken == "a-file-in-its-place":
+        cache.write_text("not a folder")
+    else:  # the pull works, and writing the record fails
+        (cache / "org.example-5.json").mkdir(parents=True)
+    with pytest.raises(CacheError, match=re.escape("org.example: the signer cache can't be read or written (")):
+        InstalledSigners(dev, cache)("org.example", 5)
