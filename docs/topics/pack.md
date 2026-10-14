@@ -72,6 +72,8 @@ Notes on what's in v7.19.0:
 - The track-only entries have numeric ids.
 - Obtainium swaps a placeholder for the real package when it installs the app itself
   (`isTempId` in Obtainium's `lib/models/app.dart`, used in `lib/providers/apps_provider_install.dart`).
+  Until then, it doesn't match the placeholder to a copy that adb installed, and shows the app as not
+  installed ([obtainium.md](obtainium.md#updates)).
 
 `allowIdChange: true` marks entries whose upstream package may change. *(v7.19.0)* Nine entries set it,
 among them Azahar, Eden and WatermelonDS.

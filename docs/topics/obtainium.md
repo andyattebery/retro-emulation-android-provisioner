@@ -67,7 +67,9 @@ URL-encoded, v7.19.0 is one link of 110,773 bytes (standard) or 117,537 bytes (d
    The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
 
 Obtainium can show the import dialog a second time after the first Import, with no other link sent
-(seen on the Nova, 2026-10-13). Tapping Import again is safe (see below).
+(seen on the Nova, 2026-10-13). It can also ignore the first press of the dialog's Continue button: the
+button shows as pressed and the dialog stays open, and a second press imports (seen on the Thor,
+2026-10-14). Neither cause is known. Tapping again is safe (see below).
 
 reap doesn't send `obtainium://refresh`. Obtainium checks for updates on its own schedule. To check
 straight away, pull down on its app list.
@@ -101,26 +103,32 @@ added separately.
 
 - **The tap:** reap can't tell whether you tapped Import, because Obtainium keeps its app list in
   private storage. reap records only what it sent, and when.
-- **Placeholder ids:** whether Obtainium matches a placeholder id, such as RetroArch's `487343354`
-  ([pack.md](pack.md#entry-ids)), to the app reap installed hasn't been shown. `import()` looks the app
-  up by its `id`. The worst case is that Obtainium offers to install the same build once. This is
-  open check 4 ([devices.md](devices.md#open-checks)).
 
 ## Updates
 
 - Obtainium updates the apps it tracks from the same pack entries, so it uses the same sources and the
-  same signers as reap. Either path can pick up where the other left off.
+  same signers as reap. Either path can pick up where the other left off, except that Obtainium doesn't
+  update an app with a placeholder id until it has installed it once (below).
 - reap compares versionCodes. If Obtainium has installed something newer, reap reports "newer
   installed" and leaves it alone ([install.md](install.md#outcomes)).
 - **Android asks before each update of an app ADB installed** (seen on the Nova, Android 13, 2026-10-12).
   Obtainium declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, but that only skips the prompt for apps it
   installed itself. After its first update, Obtainium is the app's installer of record.
+- **An app with a placeholder id shows as not installed:** after the import, Obtainium doesn't match a
+  placeholder id, such as RetroArch's `487343354` ([pack.md](pack.md#entry-ids)), to the app adb
+  installed, because `import()` looks the app up by its `id`. Apps adb installed whose id is their
+  package were recognised. The cost is one Install tap on the app's entry in Obtainium, then Android's
+  update prompt: Obtainium downloads the same build, and Android, which matches by package, updates the
+  app in place. The app keeps its data, and Obtainium becomes its installer of record. Until then,
+  Obtainium doesn't update that app; `reap apply` still does. Seen on the Thor, Android 13, 2026-10-14
+  ([devices.md](devices.md#results), check 4).
 - **A harmless update right after the import:** Obtainium can offer an app's own build as an update
   when the app's version name carries a word Obtainium doesn't count as packaging. RetroArch reports
   `1.22.2_GIT`, while Obtainium 1.6.17 reads `1.22.2` from the release and doesn't ignore `git`
   (`lib/utils/version_normalization.dart`). So it offers RetroArch's own build again. Taking it is an
   ordinary update (same package, same signer), so the app keeps its data. Afterwards Obtainium records
-  the release version and stops offering it.
+  the release version and stops offering it. This was seen on the Nova, whose import had RetroArch's id
+  rewritten to its package. With the pack's own id, RetroArch shows as not installed instead (above).
 - **Update ownership, Android 14+:** Obtainium's manifest also declares `ENFORCE_UPDATE_OWNERSHIP`.
   After Obtainium has updated an app, it may own that app's updates. Whether reap's `adb install -r`
   still works then is also open check 5.
