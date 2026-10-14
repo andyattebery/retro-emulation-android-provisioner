@@ -1,0 +1,122 @@
+from dataclasses import replace
+
+from reap.appdata import Alternative, Build, Facts, Input, Place, Scan, Key, Source, StoredScan, place_item, key_item
+from reap.scan.compare import compare, reproduce
+
+FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
+BUILD = Build("com.example.app", None, 30)
+
+
+def make_scan(keys, version="1.0", places=None, build=BUILD, where=None):
+    places = {"a.cfg": FILE} if places is None else places
+    facts = Facts(build, version, places, None, tuple(Key("a.cfg", (key,), kind, default) for key, (kind, default) in keys.items()))
+    where = where or {}
+    for key in keys:
+        where.setdefault(key_item("a.cfg", (key,)), f"Config.cpp:{10 + len(key)}")
+    for name in places:
+        where.setdefault(place_item(name), "Paths.java:3")
+    where.setdefault("build", "build.gradle:9")
+    where.setdefault("version", "Manifest.xml:2")
+    return Scan(facts, where)
+
+
+OLD = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")})
+STORED = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), OLD.facts)
+
+
+def test_no_stored_scan_reports_counts_not_every_key():
+    report = compare("app", "v1", "c1c1c1c1", None, OLD, set())
+    assert not report.failed
+    assert report.new == []
+    assert report.render() == (
+        "app v1 (c1c1c1c) against no stored scan\n"
+        "  No stored scan yet: 2 keys in 1 place. Accept to store them."
+    )
+
+
+def test_with_no_stored_scan_a_used_key_the_scan_lacks_is_broken():
+    report = compare("app", "v1", "c1c1c1c1", None, OLD, {("a.cfg", ("turbo",)), ("a.cfg", ("vsync",))})
+    assert report.broken == ["key a.cfg vsync (not in v1): a mapping uses it"]
+    assert report.failed
+    assert report.render() == (
+        "app v1 (c1c1c1c) against no stored scan\n"
+        "  Broken (1):\n"
+        "    key a.cfg vsync (not in v1): a mapping uses it"
+    )
+
+
+def test_the_same_facts_from_other_lines_are_no_change():
+    moved = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, where={key_item("a.cfg", ("speed",)): "Config.cpp:99"})
+    report = compare("app", "v2", "c2c2c2c2", STORED, moved, set())
+    assert report.render() == "app v2 (c2c2c2c) against the stored scan (v1)\n  No change."
+
+
+def test_new_gone_and_changed():
+    newer = make_scan({"speed": ("int", "2"), "vsync": ("bool", "true")})
+    report = compare("app", "v2", "c2c2c2c2", STORED, newer, set())
+    assert report.new == ["key a.cfg vsync (Config.cpp:15)"]
+    assert report.gone == ["key a.cfg turbo (was in v1)"]
+    assert report.changed == ['key a.cfg speed: default "1" -> "2" (Config.cpp:15)']
+    assert not report.failed
+    assert "  New (1):\n    key a.cfg vsync (Config.cpp:15)" in report.render()
+
+
+def test_a_gone_key_that_a_mapping_uses_is_broken():
+    newer = make_scan({"speed": ("int", "1")})
+    report = compare("app", "v2", "c2c2c2c2", STORED, newer, {("a.cfg", ("turbo",))})
+    assert report.broken == ["key a.cfg turbo (was in v1): a mapping uses it"]
+    assert report.gone == []
+    assert report.failed
+
+
+def test_a_changed_version_or_build_is_reported():
+    newer = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, version="1.1", build=Build("com.example.app", None, 33))
+    report = compare("app", "v2", "c2c2c2c2", STORED, newer, set())
+    assert report.changed == [
+        "build: target_sdk 30 -> 33 (build.gradle:9)",
+        'version: "1.0" -> "1.1" (Manifest.xml:2)',
+    ]
+
+
+def test_changed_values_are_json_so_none_and_empty_differ():
+    unset = StoredScan(STORED.app, STORED.source, make_scan({"speed": ("int", None), "turbo": ("bool", "false")}).facts)
+    empty = make_scan({"speed": ("int", ""), "turbo": ("bool", "false")})
+    assert compare("app", "v2", "c2c2c2c2", unset, empty, set()).changed == ['key a.cfg speed: default null -> "" (Config.cpp:15)']
+    hotkey = Scan(replace(OLD.facts, input=Input("by_name", "hk")), {**OLD.where, "input": "retroarch.cfg:5"})
+    assert compare("app", "v2", "c2c2c2c2", STORED, hotkey, set()).changed == [
+        'input: null -> {"autodetect": "by_name", "modifier": "hk"} (retroarch.cfg:5)'
+    ]
+
+
+def test_a_changed_place_names_the_fields():
+    moved = Place("file", format="ini", keys_from="own", at=(Alternative("shared", "App/a.cfg", "path_access"), Alternative("app_external", "a.cfg")))
+    newer = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, places={"a.cfg": moved})
+    report = compare("app", "v2", "c2c2c2c2", STORED, newer, set())
+    assert report.changed == [
+        'place a.cfg: at [{"base": "app_external", "path": "a.cfg", "when": "always"}] -> '
+        '[{"base": "shared", "path": "App/a.cfg", "when": "path_access"}, {"base": "app_external", "path": "a.cfg", "when": "always"}] (Paths.java:3)'
+    ]
+
+
+def test_a_new_place_and_a_gone_place():
+    newer = make_scan(
+        {"speed": ("int", "1"), "turbo": ("bool", "false")},
+        places={"a.cfg": FILE, "saves": Place("folder", purpose="saves", at=(Alternative("app_external", "saves"),))},
+    )
+    assert compare("app", "v2", "c2c2c2c2", STORED, newer, set()).new == ["place saves (Paths.java:3)"]
+    older = StoredScan(STORED.app, STORED.source, newer.facts)
+    assert compare("app", "v2", "c2c2c2c2", older, OLD, set()).gone == ["place saves (was in v1)"]
+
+
+def test_reproduce_is_the_diff_of_what_accept_would_write():
+    assert reproduce(STORED, OLD) == []
+    changed = make_scan({"speed": ("int", "1"), "turbo": ("int", "false")})
+    diff = reproduce(STORED, changed)
+    assert any(line.startswith('-    {"file": "a.cfg", "key": ["turbo"], "type": "bool"') for line in diff)
+    assert any(line.startswith('+    {"file": "a.cfg", "key": ["turbo"], "type": "int"') for line in diff)
+
+
+def test_reproduce_sees_a_line_separator_inside_a_value():
+    stored = StoredScan(STORED.app, STORED.source, make_scan({"speed": ("int", "1\u20282"), "turbo": ("bool", "false")}).facts)
+    other = make_scan({"speed": ("int", "1\u20292"), "turbo": ("bool", "false")})
+    assert reproduce(stored, other) != []

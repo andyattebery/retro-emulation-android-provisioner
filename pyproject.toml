@@ -11,6 +11,7 @@ dependencies = ["PyYAML>=6.0"]
 
 [project.scripts]
 reap = "reap.cli:main"
+reap-scan = "reap.scan.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
