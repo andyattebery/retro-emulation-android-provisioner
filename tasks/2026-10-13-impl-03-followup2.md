@@ -1,9 +1,9 @@
 # impl-03 follow-up 2: the pack and signer caches fail cleanly too
 
 ## Status: Done
-Started: 2026-10-13 21:58 CDT · Updated: 2026-10-13 22:08 CDT
-Both items committed, one commit each (this file with item 2's); whole suite 370 passed, 2 skipped on 3.13
-and 3.11. One deviation from the brief's docs text, below and in Open.
+Started: 2026-10-13 21:58 CDT · Updated: 2026-10-13 22:25 CDT
+Both items committed (ac890d7, 248b86b) and approved in review; fix round 1 committed (9235f37 and the
+pinned-version test with this file). Whole suite 373 passed, 2 skipped on 3.13 and 3.11.
 
 ## Goal
 
@@ -97,10 +97,28 @@ One commit per item, staged by path.
   - Whole suite 370 passed, 2 skipped on 3.13, on 3.11 (`--isolated`) and on 3.13 with `-W error`; the
     skips are the two live tests. Committed with this file as `fix: a broken signer cache fails the app,
     not the run`.
+- 2026-10-13 22:25 CDT: fix round 1 done. The review approved both items, and the controller ruled to fix
+  its two Minor findings.
+  - The signer exception sentence named "a signer folder", which can be read as `var/cache/signers/`
+    itself. When that folder can't be written and the device's folder doesn't exist, the folder creation
+    fails and only the app fails. "An `adb` failure stops the device" was also broader than the code:
+    `adb install` returns an `InstallResult` without `_check` (`device/adb.py:134-137`), and a failed
+    grant fails only that grant (`install/step.py:241`). Both checked in the code before the edit.
+    install.md now has the reviewer's wording: "the device's own signer folder (`var/cache/signers/<serial>/`)
+    when it exists but can't be written: … a failed pull stops the device, as a lost device does".
+    Committed 9235f37 `docs: the signer cache exception names the device's own folder`.
+  - The pinned-version cache-hit site (`pack/fetch.py:70-72`) had no test: every broken-cache case
+    called `fetch_pack` with `"latest"`. The test now also runs with `"v7.19.0"`, through a stacked
+    `version` parametrize, and `FakeWeb` serves `releases/tags/v7.19.0`. That gives six cases. The pair
+    the review asked for is `[mode-000-v7.19.0]` and `[a-folder-in-place-of-the-pack-file-v7.19.0]`;
+    `[a-file-in-its-place-v7.19.0]` comes with the stacking. With the raw `exists()`/`read_bytes()` put
+    back at :70-72 (`__pycache__` cleared), exactly those two fail, with a raw `PermissionError` and a raw
+    `IsADirectoryError`. With the wrap restored (src matches HEAD), all six pass.
+  - `uv run pytest tests/test_pack_fetch.py -v`: 25 passed. Whole suite 373 passed, 2 skipped on 3.13,
+    on 3.11 (`--isolated`) and on 3.13 with `-W error`. Committed with this file as `test: a broken pack
+    cache with a pinned version`.
 
 ## Open / blocked
 
-- For the controller: the Errors row's exception sentence goes beyond the brief's wording, which would
-  have claimed "that app fails" for an existing signer folder reap can't write. There the `adb pull` fails
-  and stops the device. Keep the sentence, or make that pull failure an app's error (a code change the
-  brief ruled out: "Leave the pull and its errors as they are").
+- None. The exception sentence that was open here was kept, at the controller's ruling, with the
+  reviewer's narrower wording.

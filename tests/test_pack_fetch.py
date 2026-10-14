@@ -98,6 +98,7 @@ def test_a_pack_file_without_a_list_of_apps_is_an_error_naming_the_file(tmp_path
         fetch_pack(Http(transport=web), tmp_path, "v7.19.0", "standard")
 
 
+@pytest.mark.parametrize("version", ["latest", "v7.19.0"])  # a pinned version is looked up in the cache before any request
 @pytest.mark.parametrize(
     "broken",
     [
@@ -109,7 +110,7 @@ def test_a_pack_file_without_a_list_of_apps_is_an_error_naming_the_file(tmp_path
         "a-folder-in-place-of-the-pack-file",
     ],
 )
-def test_a_broken_cache_folder_stops_the_device_not_the_run(tmp_path, broken):
+def test_a_broken_cache_folder_stops_the_device_not_the_run(tmp_path, broken, version):
     cache = tmp_path / "packs"
     if broken == "a-file-in-its-place":
         cache.write_text("not a folder")
@@ -118,10 +119,14 @@ def test_a_broken_cache_folder_stops_the_device_not_the_run(tmp_path, broken):
         cache.chmod(0o000)
     else:  # the cache-hit check finds it, and reading it fails
         (cache / "v7.19.0" / "standard.json").mkdir(parents=True)
-    web = FakeWeb({f"{PACK_API}/releases/latest": release("v7.19.0"), "https://dl.example/std-v7.19.0.json": json.dumps(PACK)})
+    web = FakeWeb({
+        f"{PACK_API}/releases/latest": release("v7.19.0"),
+        f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"),
+        "https://dl.example/std-v7.19.0.json": json.dumps(PACK),
+    })
     try:
         with pytest.raises(CacheError, match=re.escape("the pack cache can't be read or written (")):
-            fetch_pack(Http(transport=web), cache, "latest", "standard")
+            fetch_pack(Http(transport=web), cache, version, "standard")
     finally:
         if broken == "mode-000":
             cache.chmod(0o700)  # so that pytest can remove tmp_path
