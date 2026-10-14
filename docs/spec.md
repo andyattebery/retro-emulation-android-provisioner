@@ -5,7 +5,7 @@ it works that way. Each feature links to the topic doc that holds the details. W
 change it here first and then in its topic doc. Every fact lives in exactly one topic doc, so this file
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
-**Status:** revision 1, installation. Updated 2026-10-13.
+**Status:** revision 1, installation. Updated 2026-10-14.
 
 ## What reap is
 
@@ -120,8 +120,10 @@ checked, and on which device.
 
 - **How:** reap installs Obtainium and grants it permission to install apps. It then sends the whole
   pack for the device's variant, every entry exactly as published, as one `obtainium://apps/…` link.
-  You tap Import on the device. reap can't see the tap, and says so. It records the pack tag it sent,
-  and sends the pack again only when the tag changes, so each new pack release costs one tap.
+  You tap Import on the device. reap can't see the tap, and says so. It records the pack tag and
+  variant it sent, and when Obtainium was installed. It sends the pack again when any of them changes:
+  a new pack release, the other variant, or a reset device or reinstalled Obtainium, whose app list
+  starts empty. Each costs one tap.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
   release can only be taken up by importing the whole pack again, so reap sends it as published rather
   than building a list of its own.

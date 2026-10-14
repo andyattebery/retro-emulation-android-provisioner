@@ -16,6 +16,8 @@ before each step after the first:
 - **Installed packages and their versionCodes:** `pm list packages --show-versioncode`.
 - **For RetroArch, when cores are involved:** from `dumpsys package <pkg>`, the `firstInstallTime`
   and `primaryCpuAbi` ([retroarch.md](retroarch.md#the-record)).
+- **For Obtainium, when the import is on:** from `dumpsys package <pkg>`, the `firstInstallTime`
+  ([obtainium.md](obtainium.md#when-it-is-sent)).
 - **Grant state:** for the grants below, `dumpsys package <pkg>` for a permission and
   `appops get <pkg> <op>` for an app op.
 
@@ -209,7 +211,8 @@ var/
   install time. An extra APK records the key of the app it replaces, or else its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
-- the Obtainium import: the pack tag it sent, and when.
+- the Obtainium import: the pack tag and variant it sent, Obtainium's `firstInstallTime` then, and
+  when it was sent.
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

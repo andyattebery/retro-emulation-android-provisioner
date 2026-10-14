@@ -74,16 +74,33 @@ straight away, pull down on its app list.
 
 ### When it is sent
 
-reap sends the pack on the first apply that has `obtainium.import` on and Obtainium installed. It
-records the pack tag in the device's state ([install.md](install.md#state-and-cache)), and sends the
-pack again only when the tag changes, or when you pass `--reimport`, for example after dismissing the
-dialog. Re-sending is safe: the pack's FAQ says re-importing updates existing entries without removing
-apps added separately.
+With `obtainium.import` on and Obtainium installed, or about to be, an apply sends the pack when the
+first of these holds. `plan` prints the reason under the import line.
+
+| when | reason |
+|---|---|
+| you pass `--reimport`, for example after dismissing the dialog | `--reimport` |
+| reap has no record of sending the pack to this device | not sent to this device before |
+| Obtainium isn't installed yet, so the apps step installs it in this run, as on a reset device | Obtainium isn't installed yet, and a new install starts with an empty app list |
+| Obtainium's `firstInstallTime` (from `dumpsys package`) differs from the record: it was reinstalled, and its app list went with its data | Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty |
+| the pack tag differs from the record, as on a new pack release | the pack tag changed from `<tag>` |
+| the variant differs from the record | the variant changed from `<variant>` |
+
+After a send, reap records the pack tag, the variant and Obtainium's `firstInstallTime` in the device's
+state ([install.md](install.md#state-and-cache)).
+
+reap can't detect the case where someone clears Obtainium's data in Android's settings, because
+`firstInstallTime` stays the same. Nor can it detect a reinstall on a device whose `dumpsys` shows no
+`firstInstallTime`, because reap then reads the same empty value before and after. Use `--reimport`
+after either.
+
+Re-sending is safe: the pack's FAQ says re-importing updates existing entries without removing apps
+added separately.
 
 ### What reap can't verify
 
 - **The tap:** reap can't tell whether you tapped Import, because Obtainium keeps its app list in
-  private storage. reap records only that the pack was sent, and when.
+  private storage. reap records only what it sent, and when.
 - **Placeholder ids:** whether Obtainium matches a placeholder id, such as RetroArch's `487343354`
   ([pack.md](pack.md#entry-ids)), to the app reap installed hasn't been shown. `import()` looks the app
   up by its `id`. The worst case is that Obtainium offers to install the same build once. This is
