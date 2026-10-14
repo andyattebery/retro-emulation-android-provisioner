@@ -1,8 +1,9 @@
 # impl-05 task 4: comparing a scan with the stored scan
 
 ## Status: Done
-Started: 2026-10-14 15:55 CDT · Updated: 2026-10-14 15:58 CDT
-`reap.scan.compare` built from the brief; 8 tests pass. Whole suite 466 passed, 2 skipped on 3.13 and 3.11.
+Started: 2026-10-14 15:55 CDT · Updated: 2026-10-14 16:05 CDT
+Built (`63094e7`), then review round 1's two Minors fixed by ruling: changed values print as JSON, and
+`reproduce` splits on LF only. 10 tests pass; whole suite 468 passed, 2 skipped on 3.13 and 3.11.
 
 ## Goal
 
@@ -24,10 +25,22 @@ in `docs/architecture.md`. Brief: `.superpowers/sdd/2026-10-13-impl-05-app-scan/
     said New, Gone and Changed come "each with its file and line". A Gone (or Broken) item isn't in the
     new scan; its line names the stored scan's release (`(was in v1)`). Both now say New and Changed
     give the file and line, step 4 adds that a Gone item gives the stored scan's release.
-- Not changed, reported as a concern: `_key_diff`, the build line and the input line print values with
-  `str()`, so `values`, `list`, `secret`, a `None` and `Input` show as Python reprs
-  (`secret None -> True`, `input: Input(autodetect='by_name', ...) -> ...`), while `_place_diff` prints
-  JSON. The brief's tests pin `default 1 -> 2` unquoted, so switching to JSON would change them.
+- First round: `_key_diff`, the build line and the input line printed values with `str()` as the brief
+  had them, reported as a concern. Superseded by the ruling below.
+- Review ruling (controller): every changed value is printed with `_json`, so one rule covers every
+  line. Why: with `str()`, a `""` -> `"x"` default printed `default  -> x` and a `None` -> `""` one
+  `default None -> `, `values` and `Input` printed as Python reprs, and Task 5's CLI tests will pin the
+  rendered lines, so a later fix would touch both tasks' tests. Now `default "1" -> "2"`,
+  `default null -> ""`, `version: "1.0" -> "1.1"`, `build: target_sdk 30 -> 33`,
+  `input: null -> {"autodetect": ..., "modifier": ...}`.
+- `input_json(Input)` added to `reap.appdata`, and `dump_stored` uses it. Why: the ruling says a
+  dataclass is printed through its JSON form from appdata, as places are with `place_json`; Input's form
+  was written inline in `dump_stored`, so it now has one definition that both use. `dump_stored`'s
+  output is unchanged (`test_appdata.py` passes).
+- Review ruling: `reproduce` splits with `.split("\n")`, not `str.splitlines()`. Why: `splitlines`
+  also splits on U+2028, U+2029 and U+0085, which `json.dumps(ensure_ascii=False)` leaves in the text,
+  so a default `1<U+2028>2` and one `1<U+2029>2` gave the same lines and `reproduce` returned `[]`.
+  `dump_stored` ends lines with LF only, so splitting on LF is exact.
 
 ## Progress
 
@@ -39,9 +52,17 @@ in `docs/architecture.md`. Brief: `.superpowers/sdd/2026-10-13-impl-05-app-scan/
 - 2026-10-14 15:57 CDT: scanning.md corrections (see Decisions).
 - 2026-10-14 15:58 CDT: whole suite 466 passed, 2 skipped on 3.13 and on 3.11 (`--isolated`, Python
   3.11.17); `-W error` on `test_scan_compare.py`, `test_architecture.py`, `test_docs_terms.py`: 12 passed.
+- 2026-10-14 16:04 CDT: review round 1 received (Approved; two Minors fixed by ruling). Tests first:
+  `default "1" -> "2"`, `version: "1.0" -> "1.1"`, a new test for `null -> ""` and an input change
+  (`null -> {...}` with its `where`), and a new test that `reproduce` sees U+2028 vs U+2029 in a
+  default. RED: 4 failed, each on the old output (`default 1 -> 2`, `version: 1.0 -> 1.1`,
+  `default None ->  (...)`, and `reproduce` returning `[]`). GREEN: 10 passed;
+  `test_scan_compare.py` + `test_appdata.py` 33 passed; whole suite 468 passed, 2 skipped on 3.13 and
+  3.11.
 
 ## Open / blocked
 
-- The repr-vs-JSON formatting of key, build and input diffs (see Decisions); for the controller.
-- Not covered by a test: an input change, and a key's `values`, `label`, `secret` or `list` change.
-  The code paths are the same `_key_diff` / input lines the covered cases use.
+- Not reached by any test through `compare`: a key's `type`, `values`, `label`, `secret` or `list`
+  change (only `default` changes are tested; all go through the same `_key_diff` expression), a build
+  `package` or `flavor` change (only `target_sdk`), an input change from one `Input` to another or to
+  None (only None -> `Input`), and a place's fields other than `at`.

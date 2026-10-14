@@ -352,6 +352,10 @@ def key_json(s: Key) -> dict[str, Any]:
     )
 
 
+def input_json(i: Input) -> dict[str, Any]:
+    return {"autodetect": i.autodetect, "modifier": i.modifier}
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
@@ -366,7 +370,7 @@ def dump_stored(stored: StoredScan) -> str:
     facts = stored.facts
     build = {"package": facts.build.package, "flavor": facts.build.flavor, "target_sdk": facts.build.target_sdk}
     source = {"repository": stored.source.repository, "release": stored.source.release, "commit": stored.source.commit}
-    input = {"autodetect": facts.input.autodetect, "modifier": facts.input.modifier} if facts.input else None
+    input = input_json(facts.input) if facts.input else None
     places = [f"{_json(name)}: {_json(place_json(place))}" for name, place in sorted(facts.places.items())]
     keys = [_json(key_json(s)) for s in sorted(facts.keys, key=lambda s: (s.file, s.key))]
     lines = [

@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from reap.appdata import Place, Scan, Key, StoredScan, dump_stored, place_item, place_json, key_item, key_json
+from reap.appdata import Input, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json
 
 
 @dataclass
@@ -60,6 +60,10 @@ def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _input(value: Input | None) -> dict[str, Any] | None:
+    return input_json(value) if value else None
+
+
 def _at(scan: Scan, item: str) -> str:
     where = scan.where.get(item)
     return f" ({where})" if where else ""
@@ -67,7 +71,7 @@ def _at(scan: Scan, item: str) -> str:
 
 def _key_diff(before: Key, after: Key) -> str:
     old, new = key_json(before), key_json(after)
-    return ", ".join(f"{name} {old.get(name)} -> {new.get(name)}" for name in ("type", "default", "values", "label", "secret", "list") if old.get(name) != new.get(name))
+    return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in ("type", "default", "values", "label", "secret", "list") if old.get(name) != new.get(name))
 
 
 def _place_diff(before: Place, after: Place) -> str:
@@ -107,21 +111,21 @@ def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan
             report.changed.append(f"{place_item(name)}: {diff}{_at(scan, place_item(name))}")
     if stored.facts.build != scan.facts.build:
         fields = ", ".join(
-            f"{name} {getattr(stored.facts.build, name)} -> {getattr(scan.facts.build, name)}"
+            f"{name} {_json(getattr(stored.facts.build, name))} -> {_json(getattr(scan.facts.build, name))}"
             for name in ("package", "flavor", "target_sdk")
             if getattr(stored.facts.build, name) != getattr(scan.facts.build, name)
         )
         report.changed.append(f"build: {fields}{_at(scan, 'build')}")
     if stored.facts.version != scan.facts.version:
-        report.changed.append(f"version: {stored.facts.version} -> {scan.facts.version}{_at(scan, 'version')}")
+        report.changed.append(f"version: {_json(stored.facts.version)} -> {_json(scan.facts.version)}{_at(scan, 'version')}")
     if stored.facts.input != scan.facts.input:
-        report.changed.append(f"input: {stored.facts.input} -> {scan.facts.input}{_at(scan, 'input')}")
+        report.changed.append(f"input: {_json(_input(stored.facts.input))} -> {_json(_input(scan.facts.input))}{_at(scan, 'input')}")
     return report
 
 
 def reproduce(stored: StoredScan, scan: Scan) -> list[str]:
     """How the text `accept` would write for this scan differs from the stored scan, as a unified diff. Empty
     when a scan of the reviewed commit reproduces the stored scan exactly."""
-    before = dump_stored(stored).splitlines()
-    after = dump_stored(StoredScan(stored.app, stored.source, scan.facts)).splitlines()
+    before = dump_stored(stored).split("\n")
+    after = dump_stored(StoredScan(stored.app, stored.source, scan.facts)).split("\n")
     return list(difflib.unified_diff(before, after, "stored", "scanned", n=0, lineterm=""))
