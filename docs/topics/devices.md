@@ -80,7 +80,7 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
 
 ## Controllers
 
-Each target model's built-in controller, as the user's earlier work probed it on one device of each
+Each target model's built-in controller, as the earlier project probed it on one device of each
 model in 2026-09 (`retro-emulation-scripts/discovered/device_specs.yaml`). These facts go into each
 model's built-in profile under `controller:` ([defaults.md](defaults.md#model-profiles)).
 `reap-scan models` probes a model again ([scanning.md](scanning.md#the-model-probe)).
@@ -121,9 +121,9 @@ plan.
 | 8 | WatermelonDS uses both Thor screens | Launch a DS game on the Thor. | If it needs a setting changed, that setting goes into the settings revision. |
 | 9 | adb can write an app's `Android/data` folder | Push a file into an app's `Android/data/<pkg>/files/` and read it back. | Settings kept in those folders become by-hand settings ([writing.md](writing.md#routes)). |
 | 10 | The device reports each app's storage access | For an app with a storage permission capped below the device's SDK (ARMSX2's write permission stops at 28): `dumpsys package` doesn't list it as requested. For RetroArch: `appops get <pkg> LEGACY_STORAGE` shows legacy storage in effect ([install.md](install.md#storage-access)). | reap works the access out from the APK's manifest and Android's rules instead, and says it's a prediction. |
-| 11 | Going to the background makes Cemu write `settings.xml` | Launch Cemu once, press Home, wait, then force-stop it, and look for the file ([writing.md](writing.md#closing-an-app)). | Cemu's first run becomes a by-hand step: open it once and leave it. |
+| 11 | Going to the background makes Cemu write `settings.xml` | Launch Cemu once, press Home, wait, then force-stop it, and look for the file ([writing.md](writing.md#closing-an-app)). | Cemu's first run becomes an instruction: open it once and leave it. |
 | 12 | adb can write a folder on the SD card | Create a folder and push a file into it on the SD card volume, then read it back. | Folders on the SD card can't be created or filled by reap: `plan` says to create them by hand, or to keep `device.storage` on the primary volume. |
-| 13 | An app reads, and later rewrites, a config file reap replaced in its `Android/data` folder | Replace RetroArch's `retroarch.cfg` the way reap writes ([writing.md](writing.md#the-file-route)), start RetroArch, change a setting, quit normally, and read the file back. Check 9 showed only that adb can write there. | The file route can't own files in `Android/data`: those settings become by-hand settings. |
+| 13 | An app reads, and later rewrites, a file reap replaced in its `Android/data` folder | Replace RetroArch's `retroarch.cfg` the way reap writes ([writing.md](writing.md#the-file-route)), start RetroArch, change a setting, quit normally, and read the file back. Check 9 showed only that adb can write there. | The file route can't own files in `Android/data`: those settings become by-hand settings. |
 | 14 | Writing an SD card by path | RetroArch (legacy storage) can read a folder on the SD card outside its own folder, but can't write it. An app with all-files access, ES-DE or ARMSX2, can write it ([install.md](install.md#by-volume)). | If all-files access can't write the card, its row in the By volume table changes to read only, and saves and states on the card need the picker. |
 | 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. | Where a place was moved privately, reap uses its marker alone ([writing.md](writing.md#where-a-place-is-now)). |
 
@@ -139,7 +139,7 @@ plan.
 | 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". The dual-screen link is 117,537 bytes. See the notes below | the Nova, Android 13, 2026-10-13 |
 | 7 | passed: RetroArch with `pm grant`; Obtainium's app op shows `allow`, and its update installed with no "install unknown apps" screen | the Nova, Android 13, 2026-10-12 |
 | 8 | deferred to the settings revision | the Thor |
-| 9 | passed, from the user's earlier work: a `settings.ini` pushed into DuckStation's `Android/data` folder landed there. The app ignored it, which is a separate fact ([scanning.md](scanning.md#starting-facts)) | the Nova, Android 13, 2026-09-17 |
+| 9 | passed, from the earlier project: a `settings.ini` pushed into DuckStation's `Android/data` folder landed there. The app ignored it, which is a separate fact ([scanning.md](scanning.md#starting-facts)) | the Nova, Android 13, 2026-09-17 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.
 - Check 4 on the Nova:

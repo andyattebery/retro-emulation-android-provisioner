@@ -30,10 +30,23 @@ checked, and on which device.
 - **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
-- **Shared setting:** a setting you write once in reap's own terms, such as the save-state hotkey. reap
-  translates it into each app's own keys.
-- **Mapping:** for one app, how each shared setting reaches it: the file and key, or another route when
-  adb can't write the place the app keeps it.
+- **Setting:** one of reap's own settings, such as `hotkeys.save_state`, written once in reap's terms and
+  defined in `settings.yaml`. reap translates it into each app's keys.
+- **Key:** an entry in an app's own file, located by its **key path**: the section and name in an INI
+  file, the nested names in YAML, TOML or XML, the bare name in RetroArch's cfg. An app's keys are what
+  `reap-scan` records.
+- **Place:** a folder or file of an app that reap finds or changes. A folder's **purpose** says what reap
+  uses it for: `data`, `roms`, `bios`, `saves`, `states` or `firmware`.
+- **Stored scan:** `<app>.scan.json`, an app's places and keys as `reap-scan` read them from its source at
+  a release.
+- **Mapping:** `<app>.yaml`, for one app, the **route** each setting takes to reach it: a file reap writes,
+  the app's own import, automation over adb, or by hand.
+- **Step:** one stage of a run: apps, grants, cores, settings, Obtainium import. Something reap asks you to
+  do yourself is an **instruction**; what automation does over adb is its **actions**.
+- **Tier:** one of the seven sources of the config waterfall. A **layer** is a level of reap's code.
+- **Revision:** a numbered stage of reap's scope: revision 1 is installation, revision 2 is settings.
+- **People:** "you" is whoever runs reap. A **maintainer** keeps reap's data current with `reap-scan`. "The
+  earlier project" is `retro-emulation-scripts`, whose findings seeded reap's data.
 
 ## Features
 
@@ -168,10 +181,11 @@ checked, and on which device.
 ### 12. App settings in config
 
 - **How:**
-  - `settings:` holds the shared settings: hotkeys, controls and folders, in reap's own terms. Buttons
+  - `settings:` holds the settings: hotkeys, controls and folders, in reap's own terms. Buttons
     are named by their position on the handheld. reap ships a default scheme, so a near-empty config
     configures every app.
-  - Each app and each core can override the shared settings for itself, and set its own keys.
+  - Each app, core and system can override the settings for itself, and an app or core can set its own
+    keys.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
@@ -181,32 +195,32 @@ checked, and on which device.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them.
-  - Everything merges through the waterfall. Shared keys are checked against reap's list of shared
-    settings, and an app's own keys against the list of every setting that app has (feature 13).
+  - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
+    own keys against its stored scan (feature 13).
 - **Why:**
   - one scheme across every emulator, so muscle memory carries over;
   - the defaults make a near-empty config useful;
   - a misspelt key fails before anything reaches a device.
 - **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
 
-### 13. Knowing each app's settings
+### 13. Knowing each app's keys
 
 - **How:**
   - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
     the app's source at a release, and records:
-    - every setting the app has;
+    - every key the app has;
     - which build that describes;
-    - what the app asks for in storage access;
-    - where its data folder, config files and BIOS, save, state and ROM folders live, and what decides
-      each location: the app itself, a setting, a private choice, the folder picker, or the launcher.
+    - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
+      and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
+      the launcher.
 
-    reap ships that list. It keeps the facts and the commit they came from, which is enough to compare
-    the next release. An app with no public source gets the same list from a device probe.
-  - Each app's mapping says how each shared setting reaches it. The routes are a file adb can write,
+    reap ships that stored scan. It keeps the facts and the commit they came from, which is enough to
+    compare the next release. An app with no public source gets the same scan from a device probe.
+  - Each app's mapping says how each setting reaches it. The routes are a file adb can write,
     the app's own settings import, scripted taps over adb, or by hand.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
     model offers.
-  - A new release is scanned and compared with the stored list. It's accepted only when nothing a
+  - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
     mapping uses has gone.
 - **Why:**
   - apps keep their settings in different formats and places, and some keep them in private storage
@@ -223,7 +237,7 @@ checked, and on which device.
   - On each device, reap works out what each app can reach and where each of its files is.
   - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
     closes the app, writes only those keys, and reads the file back.
-  - A folder that only the app's own picker can grant is a by-hand step. reap creates the folder first.
+  - A folder that only the app's own picker can grant is an instruction. reap creates the folder first.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -245,7 +259,7 @@ build on features 12–14.
 - **BIOS placement:** BIOS files you supply are copied to wherever each app looks, so the systems that
   need them start. It serves the apps that don't let reap point them at your BIOS folder (feature 12).
 - **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
-  core, added as shared settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
+  core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
   looks and runs right on each chipset.
 
 ## Not doing

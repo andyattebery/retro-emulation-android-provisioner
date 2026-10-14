@@ -1,9 +1,9 @@
 # App configuration (revision 2): plan, then docs
 
 ## Status: In progress
-Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 12:12 CDT
-The design is settled and in the docs, and is mostly uncommitted. Next: two small doc edits, then impl-05
-revised to the places model and dry-run (Handoff). The user chose a fresh session for it, to save context.
+Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 14:08 CDT
+The core terms are settled (spec.md Terms) and applied to the docs and impl-05; the dry run holds. Everything
+from 2026-10-14 12:18 onwards is uncommitted. Next: the user's review and commit, then impl-05 runs (Handoff).
 
 The start time is the first timestamp taken from the shell this session, when the plan was drafted.
 The planning itself began a little earlier.
@@ -552,73 +552,135 @@ shaped it, with the options that were rejected:
     on the ROM layout.
   - Review section 10 records it all. **Asked:** a `systems.<id>.settings` scope (now, or with display),
     and whether RetroArch's scoped places and remap keys go in impl-05 or impl-09.
+- 2026-10-14 12:18 to 12:27: a new session picked up from the Handoff. The user: "before revising impl-05,
+  check the places model against review section 9". **Checked:** `scanning.md` Places (L107-203) and the
+  example (L87-93), and `writing.md` Places (L142-200), against section 9's model table (L789-818), its
+  three rules, F2–F6 (L821-835), the 19 app rows (L844-870) and section 10's four additions (L897-902).
+  - **Holds:** every value in section 9's table is in `scanning.md` (bases L130-136, `when` L138-142,
+    `volume`/`sdk` L143-144, choices L145-151, marker L152-153); the three rules are `writing.md`
+    L147-151, L153-177 and L179-195; F2–F6 each have their place (`kept` L147; per volume L149 and L185;
+    `state.json` L165; picker per place L147 and the probe L250; `{library_name}` L137,
+    `retroarch:<place>` L235, `global_core_options` L197). Section 10's additions are L155-168. All 19
+    rows fit, checked one by one.
+  - **Gaps, all shapes the code needs that the doc leaves open:**
+    - G1: several places for one purpose (melonDS's two BIOS folders, Xemu's three BIOS files, Vita3K's
+      three firmware folders, Dolphin's `GC` and `Wii` saves). L114-120 give one name per purpose and
+      `places` is keyed by name, so `settings.folders.bios` can't find them all. Decided: a `purpose`
+      field (`data`, `bios`, `saves`, `states`, `roms`, `firmware`), names free;
+    - G2: a `setting` choice on a `list` key (Dolphin `ISOPath{n}`, Eden's game folders): L146 and
+      `writing.md:185` speak of one path. Decided: reap adds your folder to the list;
+    - G3: `at_volume_root` (L170) is named, not defined. Decided: a boolean on the place; the place sits
+      at its `path` directly under a volume, so only the volume can be chosen;
+    - G4: `when` at two levels (alternatives L138-142; place-level L168, L197-198). Decided: one `when`,
+      on alternatives. "Read only while a setting is on" is an alternative with `when: setting`; a place
+      with no alternative that holds isn't in use;
+    - G5: `keys` (L162) has no shape. Decided: `own`, `cores` (core options come from the cores' lists),
+      or the name of the file place whose keys it takes;
+    - G6: compare (L272-277) still says "key or file", "location", "picker, data folder, folders".
+  - **Source for the revision:** the earlier session's scratchpad (`6f0ab90c…/scratchpad/dry05`) still
+    holds RetroArch's blob-less git cache and `probe/` has `configuration.c`, `platform_unix.c` and
+    `UserPreferences.java` from v1.22.2.
+- 12:35: **docs edited** (uncommitted), spec first:
+  - **Handoff item 1a, per-system settings:** `spec.md` feature 12 (one line); `settings.md` (the shape,
+    "Overrides for one app, core or system", with the system beating core and app, and where a system's
+    settings go); `configuration.md` (key reference row, validation); `writing.md` (ES-DE and RetroArch's
+    cores: `scope: content_folder` with `{content_folder}` the system's folder under `folders.roms`).
+    The anchor `#overrides-for-one-app-or-core` became `#overrides-for-one-app-core-or-system`, in its
+    two references.
+  - **Handoff item 1b, the ROM layout:** `settings.md` Folders says `folders.roms` is laid out as ES-DE's
+    system folders; the gate items in `plans/2026-10-13-app-configuration.md` (phase 4, "Open until the
+    gate", and the sub-folders line) are gone, and a decision row records the per-system override.
+  - **G1–G6 from the check,** in `scanning.md`: `purpose` on folders (names free, `places` keyed by
+    name); `keys` is `own`, `cores` or a file place's name; one `when`, on alternatives; `at_volume_root`
+    defined; `list` has `first` and `count`; compare speaks of settings and places. The example gained
+    `config`, `core_options` and `core_override`. `writing.md`'s `setting` row covers a `list` key.
+  - Links: 0 broken across `docs/` and `plans/` (the checker's 8 hits are architecture.md table rows
+    quoted inside impl-05's code blocks).
+- 12:35 to 13:21: **impl-05 revised to the places model and dry-run.**
+  - **The plan** (`plans/2026-10-13-impl-05-app-scan.md`, rewritten in full): Task 1 is the closed schema in
+    `reap.appdata` (vocabularies as tuples, every dataclass checked in `__post_init__`, cross-references in
+    `Facts`, a fixed dump order, loading that refuses anything but `dump_stored`'s bytes); Task 2 unchanged;
+    Task 3 is RetroArch's scanner with 17 places (`data`, `retroarch.cfg`, five folders, nine scoped places,
+    `global_options`) and the remap files' 823 keys under `core_remap`; Task 4 compares settings and places
+    and reproduces by text diff; Task 5's CLI reports a `ValueError` from a scanner as a scanner problem;
+    Task 6's expected counts are from this dry run. Places are read as shape checks on the functions the
+    code states them in (tokens present, else `ScanError`), with the facts' line numbers in the task's
+    header, not as a C parser.
+  - **Decided while writing it,** beyond the check's G1–G6: a `when: setting` alternative takes `if`, a
+    list of conditions that must all hold, because a per-controller remap is read only while both
+    `auto_remaps_enable` and `input_remap_sort_by_controller_enable` are on (`configuration.c:4899`); the
+    remap keys are listed once, under `core_remap`, and the folder and game remaps take `keys: core_remap`;
+    the global core-options file is its own place, `global_options`, beside `retroarch.cfg`. `scanning.md`
+    says so (`if`; the example).
+  - **Dry run,** in a scratch `git clone --local` (`dc5d3bcb…/scratchpad/dry05b`), the 13 code blocks
+    written by the extraction script, then the manual edits. Three fixes went back into the plan: `Facts`
+    sorts its settings so a loaded list equals the scan; a YAML key path with `{n}` must be quoted in the
+    test; a folder's `where` is its `fill_pathname_join` line.
+    - 441 passed, 2 skipped on 3.13 and on 3.11 (373 before; 17 + 6 + 25 + 8 + 12 new).
+    - the real scan of v1.22.2 (`69a4f0e`), with the earlier session's git cache copied in: **4,273 settings
+      in 17 places** (3,450 in `retroarch.cfg`, 823 in `core_remap`); `accept` wrote both files (4,302
+      lines); `--reviewed` reproduces; a rescan says "No change". 12 secrets, `cheevos_password` to
+      `youtube_stream_key`.
+    - `python -m reap.scan --help` exits 0.
+- 13:38: the user asked whether the docs held enough about the apps, or more research was needed. Answer:
+  not confident. The check's case set was section 9's table, built by me from the old data; only RetroArch
+  has been read at source, and it exercises none of `none`, `first_run`, `picker` kept privately,
+  `beside_rom`, `at_volume_root`, an `sdk` range or a marker. **Decided** ("ok do that"): phase 3 starts
+  with ES-DE, PPSSPP and melonDS, and the schema's `format` is unstable until they reproduce; a bump
+  re-accepts every stored app in the same change. In `plans/2026-10-13-app-configuration.md` (phase 3, its
+  verification, and a feature 2 decision row).
+- 13:40 to 13:48: the user: "review the docs for conflation of terms ... before continuing we need to decide on
+  some core terminology". **Review written as section 12 of the facts review:** 21 terms with several senses,
+  each with lines (`setting` has six; `place` means both a folder-or-file and a key's position in a file;
+  two JSON fields named `default` with different types; `shared` is both a setting and storage), one stale
+  reference (`writing.md:77` "Locations"), and a proposed set of core terms with the renames each implies.
+  Nothing renamed yet: the user decides. The rename is cheap now and expensive after impl-05 runs.
+- 13:50 to 14:08: **the terms applied** (user: "yeah, 1" for `input` over "pad"; "the rest of your suggestions
+  are fine. make those changes now"). `spec.md` Terms is the glossary. Renames across the topic docs,
+  `architecture.md`, and impl-05's prose and code: setting (reap's own) / key (an app's, by key path);
+  stored scan (`<app>.scan.json`, field `keys`); place `at` and `moved_by` (`by`: `key`, `picker`, …);
+  `keys_from` for whose keys a file holds; `input` (`autodetect`, `modifier`) for the app field; type
+  `keyboard_key`; instruction and actions for the two kinds of non-pipeline step; tier for the waterfall;
+  "the earlier project" for retro-emulation-scripts; `<app>`, `<core>`, `<system>` placeholders.
+  - **Dry run repeated** in the scratch clone after the rename: 441 passed, 2 skipped on 3.13 and 3.11; the
+    real scan gives 4,273 keys in 17 places, `accept` writes `retroarch.scan.json`, `--reviewed` reproduces,
+    rescan "No change".
+  - **New test** `tests/test_docs_terms.py` greps `docs/` for the dropped phrasings; it passes. Suite: 374.
+  - Not renamed: the app-configuration plan's and the review's earlier sections, which are records and hold
+    the user's words; a note at the top of the plan maps old terms to new.
 
 ## Handoff
 
-For a fresh session. The design is settled and written into the docs, and the code is next. Read first:
+For the next session. Read first:
 - `docs/spec.md` and `docs/architecture.md`;
 - `docs/topics/scanning.md`: the stored list and Places;
 - `docs/topics/writing.md`: The settings step and Places;
-- `plans/2026-10-14-app-facts-review.md`, sections 5–10: every decision, with the user's words;
-- this file's Progress, from 2026-10-14 08:13.
+- `plans/2026-10-14-app-facts-review.md`, sections 5–11: every decision, with the user's words;
+- `plans/2026-10-13-impl-05-app-scan.md`, revised 2026-10-14 and dry-run;
+- this file's Progress, from 2026-10-14 12:18.
 
-1. **Two doc edits still to make** (answers given at 12:12, recorded in review section 10):
-   - **per-system settings** (user: "yeah, i think it has to"): add `systems.<id>.settings` to
-     `settings.md` (Overrides for one app or core becomes "app, core or system") and to `configuration.md`
-     (key reference, validation). A system is more specific than its core, so it wins over the core. For
-     RetroArch, it writes the content-folder files: `{content_folder}` is the system's ES-DE ROM folder.
-     Spec feature 12 gets one line;
-   - **the ROM layout** (user: "its really just es-de's system dirs"): ROMs sit in ES-DE's system folders
-     under `folders.roms`. Drop the gate item "the ROM folder layout ES-DE needs, and the sub-folders per
-     system and per app" from the app-configuration plan (phase 4 and "Open until the gate").
-2. **Revise impl-05 to the places model** (user: "sure impl-05"):
-   - **`reap.appdata`:** the stored list exactly as `scanning.md` gives it:
-     - `format`, `app`, `build {package, flavor, target_sdk}`, `source`, `version`;
-     - `places`: `kind`, `format`, `default` alternatives, `choices`, `marker`, `scope`, `keys`/`like`,
-       `layering`, `at_volume_root`;
-     - `controllers`;
-     - `settings`: `file` names a place; `key` is a list; `type` includes `picker_uri` and `enum`; plus
-       `default`, `values`, `label`, `secret`, `list`.
-
-     The vocabularies are closed. Loading refuses a file that isn't byte for byte what `accept` writes.
-     No line numbers are stored; the scan keeps them in memory for its report;
-   - **RetroArch's scanner:**
-     - its places: `data`, `retroarch.cfg`, `bios`, `saves`, `states`, and the core, folder and game
-       overrides, remaps and core options as scoped places. The source facts are in review sections 9
-       and 10, with line numbers;
-     - the remap files' keys: take `remap` out of `_OTHER_FILES`, and read the remap save and load code;
-     - secrets matched by whole suffix: `_password`, `_token`, `_stream_key`, `_username`. Not
-       `netplay_show_passworded`;
-     - no storage facts;
-   - **compare and the CLI:** work on the v2 fields, with report lines taken from the scan.
-3. **Dry-run impl-05 again:**
-   - a scratch `git clone --local`;
-   - a short script that writes every code block the plan introduces with a line that is only
-     `` `src/...` `` or `` `tests/...` `` and a colon: skip blank lines, then copy up to the closing fence;
-   - the manual edits: an empty `scan/__init__.py`, `ScanError`, the `reap-scan` script, and the layer
-     rows for layers 1 and 3;
-   - `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`;
-   - inside the clone: `uv run python -m reap.scan apps scan retroarch`, then `accept`, `--reviewed`, and
-     a rescan. Record the new counts.
-4. **Hand impl-05 to the user** with a design view first (the memory `plan-review-design-view`). Then
-   write impl-06 (the model probe and the device probe) and impl-07 (declaring settings and the
-   mapping's schema).
+1. **Waiting on the user:** the decisions of 2026-10-14 12:18 onwards (review section 11: `purpose`, `keys`,
+   one `when` with an `if` list, `at_volume_root`, `list`, remap keys once under `core_remap`,
+   `global_options`), the per-system settings and ROM-layout doc edits, and impl-05 itself. Nothing from
+   today's session is committed; the commit waits for the user's word.
+2. **Then impl-05 runs** as its header says (subagents on `impl-05-app-scan`, from `main` with today's docs
+   committed). The dry run's scratch clone is disposable; its method: `git clone --local`, a script that
+   writes every code block introduced by a line that is only `` `src/...` `` or `` `tests/...` `` and a colon
+   (skip blank lines, copy to the closing fence), then the manual edits (an empty `scan/__init__.py`,
+   `ScanError`, the `reap-scan` script, the layer rows for layers 1 and 3), `uv run pytest -q` on both
+   Pythons, and the real scan.
+3. **Then impl-06** (the model probe and the device probe for apps with no public source) and **impl-07**
+   (declaring settings, validation of raw keys against stored lists, `reap config show`, and the mapping's
+   schema), each with superpowers:writing-plans, handed over with a design view first (memory
+   `plan-review-design-view`).
 
 ## Open / blocked
 
-- **The user's review of schema v2:** the docs listed under 09:41, plus the review's section 6 and the
-  readings flagged there. Nothing from the 2026-10-14 reviews is committed yet. The commit waits for the
-  user's word.
-- **Then impl-05 is revised to v2:**
-  - `reap.appdata`;
-  - the RetroArch scanner. It gains `build`, `folders`, storage permissions with limits, `picker` and
-    secrets, reads all three data-folder cases, and keeps no line numbers;
-  - compare, and the CLI, which reports lines from the scan.
-
-  Then it's dry-run again. impl-06 and impl-07 follow.
-- **Open checks:**
-  - ES-DE and `SDCARD`/`EXTERNAL`;
-  - whether RetroArch's buildbot build enables `HAVE_SAF`;
-  - Cemu and the gentle close;
-  - whether `dumpsys` shows picker grants.
-- **The gate items in the plan:** automation, app imports, the ROM folder layout.
+- **The user's review** of the 2026-10-14 decisions, the doc edits and impl-05 (Handoff 1). Nothing from
+  today's sessions is committed.
+- **Open checks** (`devices.md` 10–15): ES-DE and `SDCARD`/`EXTERNAL`; whether RetroArch's buildbot build
+  enables `HAVE_SAF`; Cemu and the gentle close; whether `dumpsys` shows picker grants.
+- **The gate items in the plan:** automation and app imports. The ROM layout is decided (ES-DE's system
+  folders); ES-DE's custom systems stay open.
+- **For impl-09:** when `global_core_options` is on, a core's options go to RetroArch's `global_options`
+  place, not `core_options`; the writer picks by the switch.

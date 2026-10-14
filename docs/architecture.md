@@ -8,6 +8,9 @@ what neither does: where code goes, what may depend on what, and where new work 
 package and top-level module under `src/reap/` must appear in it, and every import of `reap` code must
 point to a lower layer. The rest of this doc is description, kept current by hand.
 
+**Terms:** the docs use each word in [spec.md's Terms](spec.md#terms) in one sense. `tests/test_docs_terms.py`
+greps `docs/` for the phrasings dropped when the terms were settled, so they can't creep back.
+
 ## Shape
 
 reap is one Python package with one entry point (`reap`), one device layer and one HTTP client. The
@@ -61,7 +64,7 @@ pack release ──────fetch──────────────�
 | `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult` | |
 | `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` | [devices.md](topics/devices.md#how-a-device-is-identified) |
 | `config/builtin.py`, `config/user.py` | loading the built-in data and `config.yaml` | [configuration.md](topics/configuration.md) |
-| `config/validate.py` | checks on each layer and on the resolved config | [configuration.md](topics/configuration.md#validation) |
+| `config/validate.py` | checks on each tier and on the resolved config | [configuration.md](topics/configuration.md#validation) |
 | `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from | [configuration.md](topics/configuration.md#the-waterfall) |
 | `config/show.py` | the text of `reap config show` | [configuration.md](topics/configuration.md#reap-config-show) |
 | `data/defaults.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
@@ -160,7 +163,7 @@ None of their units exists yet. Each joins the [layer table](#layers) in the cha
 
 ```
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
-  app source at a release ── reap-scan apps ───► data/apps/<app>.keys.json  every setting, generated
+  app source at a release ── reap-scan apps ───► data/apps/<app>.scan.json  every key and place, generated
     (bare git cache)            + you map ─────► data/apps/<app>.yaml       a route per setting
   a device you hold ──────── reap-scan models ─► data/profiles.yaml         controller: facts
                                                        │
@@ -168,12 +171,12 @@ FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
                                                        │ features 1 and 3
                                                        ▼
 FEATURE 1 · DECLARING              you: `config.yaml` (reap.config)
-  data/settings.yaml  shared keys, types ───┐
+  data/settings.yaml  the settings, types ──┐
   data/defaults.yaml  the default scheme ───┼──► waterfall ──► validate ──► resolved settings
-  config.yaml         device:, settings:, ──┘    7 tiers       shared keys against   │
+  config.yaml         device:, settings:, ──┘    7 tiers       settings against      │
                       apps.<k>.settings|raw,                   settings.yaml; raw    │
                       cores.<k>.settings|options               keys against the      │
-                                                               stored lists          │
+                                                               stored scans          │
                                                                                      ▼
 FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
   apps ──► grants ──► cores ──► settings ──► obtainium import
@@ -195,8 +198,8 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 
 | unit | layer | holds | reads | writes |
 |---|---|---|---|---|
-| `reap.appdata` | 1 | loading the shared-settings list, the stored lists and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | nothing |
-| `reap.config` (already exists) | 2 | the shared settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
+| `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | nothing |
+| `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
 | `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `controller:` in `data/profiles.yaml` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |
 | `reap.settings` | 5 | `SettingsStep`: routes, format handlers, encoders, the controller mode | the resolved config, `reap.appdata`, the device, `state.json`, the apps step's plan | files and settings on the device, `state.json`, originals under `var/devices/<serial>/` |
@@ -215,7 +218,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
   - **New settings stay code-free** ([settings.md](topics/settings.md#adding-a-setting)).
   - **No drift:** every app goes through the same tested code to locate, close, read and write.
 
-  So an app is data: its stored list and its mapping. The only code per app is its scanner. A quirk the
+  So an app is data: its stored scan and its mapping. The only code per app is its scanner. A quirk the
   data can't express gets a named handler, such as an encoder that the mapping names, not an app class.
 - **`reap.access` sits at layer 3,** because it reads `reap.apk`'s facts (layer 2), and both the grants
   step (layer 4) and the settings step (layer 5) use it. The grants step uses it for the all-files app op
@@ -232,12 +235,12 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
   - like every step, it plans from the device as it is and re-checks at apply time. For each app it goes
     build, access, places, read, changes, write
     ([writing.md](topics/writing.md#the-settings-step));
-  - an app installed in the same run may have no config files until it first runs.
+  - an app installed in the same run may have no files until it first runs.
 - **New testing seams:**
   - made-up git trees for the scanners;
   - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
   - `dumpsys package` and `appops get` output on `FakeDevice` for `reap.access`;
-  - a made-up shared setting in test data, for the structural check in
+  - a made-up setting in test data, for the structural check in
     [settings.md](topics/settings.md#adding-a-setting).
 
 ## Changing the architecture

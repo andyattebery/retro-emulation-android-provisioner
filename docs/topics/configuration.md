@@ -24,7 +24,7 @@ Seven tiers, applied in order. Each one overrides the tiers above it:
 
 Two rules produce this order:
 
-- **Your settings beat built-in ones.** Any user tier (4–7) overrides any built-in tier (1–3).
+- **Yours beat built-in.** Any user tier (4–7) overrides any built-in tier (1–3).
 - **Specific beats general.** Within the built-in tiers and within the user tiers, chipset < model < serial.
 
 When several of your profiles match at the same tier, they apply in file order, so the later one wins.
@@ -82,8 +82,8 @@ match the device, which is circular.
 - **Scalars and lists** are replaced whole by the higher tier.
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
-chose. To undo a lower tier's value, set your own value. There is no "unset". A shared setting that
-should do nothing takes the value `none` ([settings.md](settings.md#shared-settings)).
+chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
+nothing takes the value `none` ([settings.md](settings.md#the-settings)).
 
 **A consequence worth knowing:** `pack.variant: standard` at your top level also applies to the Thor,
 because tier 4 beats the Thor's built-in model profile (tier 3). To set it everywhere except the Thor,
@@ -94,19 +94,19 @@ profile would have to repeat the entire list.
 
 ## Validation
 
-reap validates each layer and each device's merged result before doing anything:
+reap validates each tier and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
   ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
   suggests the new key.
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
-- **Types:** a true/false setting must be `true` or `false`. These must be text, so quote one that
+- **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
 - **References:**
-  - `systems.<id>.emulator` must be an `apps` key.
-  - `systems.<id>.core` must be a `cores` key, and is required when the emulator is `retroarch`. With
+  - `systems.<system>.emulator` must be a name under `apps`.
+  - `systems.<system>.core` must be a name under `cores`, and is required when the emulator is `retroarch`. With
     any other emulator it is **ignored**, and `config show` marks it `(unused)`. *Why:* merging keeps
     the built-in `core` when you change only `emulator`, and there is no "unset", so treating it as an
     error would make every switch away from RetroArch fail.
@@ -116,20 +116,20 @@ reap validates each layer and each device's merged result before doing anything:
 - **`profiles:`**
   - each needs a unique `name` and a `match:` with at least one key;
   - none may contain `chipsets` or `profiles`.
-- **`apps.<key>.source`:** only the built-in data may use it (see the key reference). In
+- **`apps.<app>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
-- **Shared settings:** each key and value under `settings:`, `apps.<key>.settings` and
-  `cores.<key>.settings` is checked against reap's list of shared settings
-  ([settings.md](settings.md#how-a-shared-setting-is-defined)). `device` isn't allowed under an app's
-  or a core's `settings`, because it applies to the whole handheld.
-- **An app's own keys:** `apps.<key>.raw` and `cores.<key>.options` are checked against that app's or
-  core's stored list ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
-  suggested. An app with no stored list takes no raw keys.
+- **Settings:** each key and value under `settings:`, `apps.<app>.settings`, `cores.<core>.settings`
+  and `systems.<system>.settings` is checked against reap's settings
+  ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
+  a core's or a system's `settings`, because it applies to the whole handheld.
+- **An app's own keys:** `apps.<app>.raw` and `cores.<core>.options` are checked against that app's or
+  core's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
+  suggested. An app with no stored scan takes no raw keys.
 - **Paths on the device:**
   - `device.storage` must be an absolute path;
-  - `settings.folders.*` and `apps.<key>.data_folder` are relative to it unless they start with `/`
+  - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
-  - `data_folder` is accepted only for an app whose stored list says its data folder can move
+  - `data_folder` is accepted only for an app whose stored scan says its data folder can move
     ([settings.md](settings.md#an-apps-data-folder)).
 - **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
   describes one model's pad, or one unit's back buttons ([devices.md](devices.md#controllers)).
@@ -145,7 +145,7 @@ systems.nintendo_ds.enabled        true           config.yaml top level
 systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 ```
 
-A raw key that the app's stored list marks `secret` shows `(secret)` instead of its value
+A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
 
 ## Key reference
@@ -156,20 +156,21 @@ A raw key that the app's stored list marks `secret` shows `(secret)` instead of 
 | `pack.variant` | `standard` \| `dual-screen` | `standard` (`dual-screen` from the Thor profile) | Which file in that release to use. |
 | `chipsets.<family>.description` | string | built-in | Shown in `reap devices`. |
 | `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family. |
-| `systems.<id>.enabled` | bool | `false` | Install what this system needs. |
-| `systems.<id>.emulator` | app key | [defaults.md](defaults.md#systems) | The app that runs this system. |
-| `systems.<id>.core` | core key | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
-| `apps.<key>.pack_id` | string | built-in | The pack entry's `id`. |
-| `apps.<key>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
-| `apps.<key>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
-| `apps.<key>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
-| `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
-| `apps.<key>.settings` | the keys of `settings` | none | Shared settings for this app only ([settings.md](settings.md#overrides-for-one-app-or-core)). |
-| `apps.<key>.raw` | map: file, then the key's place in it | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
-| `apps.<key>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
-| `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
-| `cores.<key>.settings` | the keys of `settings` | none | Shared settings for this core only. |
-| `cores.<key>.options` | map: option, value | none | The core's options. |
+| `systems.<system>.enabled` | bool | `false` | Install what this system needs. |
+| `systems.<system>.emulator` | an app's name | [defaults.md](defaults.md#systems) | The app that runs this system. |
+| `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
+| `systems.<system>.settings` | the keys of `settings` | none | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
+| `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
+| `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
+| `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
+| `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
+| `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
+| `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
+| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
+| `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
+| `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |
+| `cores.<core>.options` | map: option, value | none | The core's options. |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
@@ -182,7 +183,7 @@ A raw key that the app's stored list marks `secret` shows `(secret)` instead of 
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models | A model's pad: its arrangement switch, its identity, and the keycode for each position ([devices.md](devices.md#controllers)). Only in a profile that matches by model or serial. |
-| `profiles[].<any key above except chipsets, profiles>` | — | — | Settings for the devices it matches. |
+| `profiles[].<any key above except chipsets, profiles>` | — | — | Values for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated
 segments, each starting with a letter. RetroArch's pack id `487343354` isn't one, so its catalog entry

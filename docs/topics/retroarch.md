@@ -54,7 +54,7 @@ reap installs the core of every enabled system whose emulator is `retroarch`
 
 ## Build choice
 
-- `cores.<key>.builds` lists the builds in order of preference.
+- `cores.<core>.builds` lists the builds in order of preference.
 - reap takes the first build that is in the index and whose `min_gles` is at most the device's GLES
   major version: `ro.opengles.version >> 16`, so 196610 means GLES 3.2, major 3.
 - `mupen64plus_next` has no plain Android build, only `mupen64plus_next_gles3` and

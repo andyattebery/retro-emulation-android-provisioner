@@ -1,13 +1,13 @@
-# App settings
+# Settings
 
 This doc covers the settings you declare:
 
-- the shared settings and their defaults;
+- the settings and their defaults;
 - the device's controller mode and storage;
 - an app's own data folder;
-- overrides for one app or one core;
+- overrides for one app, one core or one system;
 - an app's own keys;
-- how a shared setting is defined, and how a new one is added.
+- how a setting is defined, and how a new one is added.
 
 How reap finds out what each app has, and how each setting reaches it, is in
 [scanning.md](scanning.md). How reap writes the settings is in [writing.md](writing.md). Every key is
@@ -29,16 +29,19 @@ settings:                     # every app
   folders:  {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
 apps:
   <app>:
-    settings: {controls: {layout: nintendo}}      # shared settings, for this app only
+    settings: {controls: {layout: nintendo}}      # settings, for this app only
     raw: {<file>: {<section>: {<key>: <value>}}}  # the app's own keys
     data_folder: Emulators/<App>                  # only for an app that lets its data folder move
 cores:
   <core>:
-    settings: {controls: {layout: nintendo}}      # shared settings, for this core only
+    settings: {controls: {layout: nintendo}}      # settings, for this core only
     options: {<option>: <value>}                  # the core's options
+systems:
+  <system>:
+    settings: {controls: {layout: nintendo}}      # settings, for this system only
 ```
 
-## Shared settings
+## The settings
 
 | key | values | what it sets |
 |---|---|---|
@@ -65,7 +68,7 @@ A button is named by its position on the handheld, not by the letter printed on 
 
 *Why:* the printed letters differ between handhelds. The Nova and the Thor print A on the east button,
 and the RP5 prints it on the south button ([devices.md](devices.md#controllers)), so a letter would
-name a different button on each. A position means the same place on every model.
+name a different button on each. A position means the same position on every model.
 
 On an Xbox pad, `west` is X and `north` is Y. Which keycode a position sends differs between models,
 even in the same arrangement, and each model's controller facts record it
@@ -74,7 +77,7 @@ even in the same arrangement, and each model's controller facts record it
 ### Hotkeys
 
 A hotkey is the modifier held together with one other button. The defaults are the Retro Game Corps
-guide's "Recommended RetroArch hotkeys", as the user's earlier work used them. With Select held:
+guide's "Recommended RetroArch hotkeys", as the earlier project used them. With Select held:
 
 - west (X) opens the menu;
 - R1 saves a state, and L1 loads one;
@@ -103,28 +106,32 @@ user's earlier work.
   - B, X and Y move with it.
 
   The default is `xbox` everywhere. Set `nintendo` for one app or one core, such as the SNES core
-  ([Overrides](#overrides-for-one-app-or-core)).
+  ([Overrides](#overrides-for-one-app-core-or-system)).
 
 The same position does the same thing on every model, in every app. reap writes controller binds only
 where an app wouldn't get that by itself ([writing.md](writing.md#controller-binds)).
 
 ### Folders
 
-"Folders" means where each app looks. For each app and each folder:
+The four `folders.*` settings name the **purpose folders**: where every app looks for games and BIOS files,
+and where it keeps saves and save states. For each app and each purpose:
 
 - **The app lets reap move it:** reap points the app at your folder. It writes a key when the app can
-  use paths on that device and its config can be reached; otherwise it lists a by-hand step, usually a
+  use paths on that device and its file can be reached; otherwise it lists an instruction, usually a
   folder to pick ([writing.md](writing.md#moving-a-place-to-your-folder)).
 - **The app fixes it:** most apps keep BIOS files and saves in fixed folders inside their own data
-  folder. In the user's earlier data, that's 9 of 19 apps for BIOS files and 7 for saves.
-  - BIOS files you supply are copied to where the app expects them. That's BIOS placement, a later plan
+  folder. In the earlier project's data, that's 9 of 19 apps for BIOS files and 7 for saves.
+  - BIOS files you supply are copied to where the app expects them. That's BIOS placement, a later revision
     ([spec.md](../spec.md#planned-later-revisions)). Until then, `plan` says where the app expects them.
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
 
-What each app allows is in its stored list and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
+What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
+- **`folders.roms` is laid out as ES-DE's system folders:** one folder per system under it, the layout
+  ES-DE scans. That's what makes a per-system file of RetroArch's a content-folder file
+  ([writing.md](writing.md#es-de-and-retroarchs-cores)).
 - **`device.storage`** is the storage the folders live on, `/storage/emulated/0` unless you say
   otherwise. Set it per device in a profile, for example to an SD card such as `/storage/1234-ABCD`.
   - The default is the path apps write themselves. `/sdcard` is a link to it, and writing another form
@@ -133,7 +140,7 @@ What each app allows is in its stored list and mapping ([scanning.md](scanning.m
     `/storage/emulated/0/Save Files`.
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
-  nothing. reap creates the folder, and `plan` lists a by-hand step that names the path to pick
+  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
   ([writing.md](writing.md#moving-a-place-to-your-folder)). The picker refuses the root of a storage volume, `Download` and
   `Android/data`, so such a folder must be a subfolder.
 - **Moving a folder doesn't move what's in it,** unless you ask: see
@@ -143,33 +150,36 @@ What each app allows is in its stored list and mapping ([scanning.md](scanning.m
 
 Some apps let you choose where they keep their own data:
 
-- ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in a folder picker;
+- ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in Android's folder picker;
 - Flycast's home folder, which is a preference;
-- Vita3K's `pref-path`, which is a setting in its `config.yml`;
+- Vita3K's `pref-path`, which is a key in its `config.yml`;
 - ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own.
 
 That's 8 of the 20 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
-goes. For those 8, set `apps.<key>.data_folder`:
+goes. For those 8, set `apps.<app>.data_folder`:
 
 ```yaml
 apps:
   ppsspp: {data_folder: Emulators/PPSSPP}
 ```
 
-- **Only apps that support it:** validation accepts `data_folder` only for an app whose stored list says
+- **Only apps that support it:** validation accepts `data_folder` only for an app whose stored scan says
   its data folder can move ([scanning.md](scanning.md#places)).
 - **No built-in value:** reap moves an app's data folder only when you set one.
-- **How it's set:** each app by its own route. Vita3K's is a setting reap writes; PPSSPP's is a by-hand
-  pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
+- **How it's set:** by whatever moves that app's data place. Vita3K's is a key reap writes; PPSSPP's is a
+  pick you make. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
 - **Leaving it out** means reap looks where the app keeps its data by default.
 
-## Overrides for one app or core
+## Overrides for one app, core or system
 
-`apps.<key>.settings` and `cores.<key>.settings` take the same keys as `settings:`, apart from
-`device`. They apply to that app, or that core, only.
+`apps.<app>.settings`, `cores.<core>.settings` and `systems.<system>.settings` take the same keys as
+`settings:`, apart from `device`. They apply to that app, that core, or that system, only.
 
-- **Precedence, key by key:** a core's setting beats RetroArch's, and an app's setting beats
-  `settings:`. The waterfall tiers apply within each, as usual.
+- **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
+  RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.
+- **Where a system's settings go:** for RetroArch, into the files for the system's content folder, which
+  is its folder under `folders.roms` ([writing.md](writing.md#es-de-and-retroarchs-cores)). An app with
+  no file per folder can't take them, and `plan` says so.
 - **Example:**
 
   ```yaml
@@ -177,33 +187,35 @@ apps:
     snes9x: {settings: {controls: {layout: nintendo}}}
   apps:
     dolphin: {settings: {controls: {layout: nintendo}}}
+  systems:
+    sega_game_gear: {settings: {controls: {layout: nintendo}}}
   ```
 
 ## An app's own keys
 
-Anything the shared settings don't cover, you write in the app's or core's own terms:
+Anything the settings don't cover, you write in the app's or core's own terms:
 
-- **`apps.<key>.raw`:** the file, then the key's place inside it. That's section and key for an INI
-  file, nested keys for YAML, TOML and XML, and just the key for RetroArch's `retroarch.cfg`. The names
-  are the ones in the app's stored list ([scanning.md](scanning.md#the-two-files-for-each-app)).
-- **`cores.<key>.options`:** core option names and values, as the core defines them.
+- **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
+  names for YAML, TOML and XML, and just the name for RetroArch's `retroarch.cfg`. The names are the ones
+  in the app's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)).
+- **`cores.<core>.options`:** core option names and values, as the core defines them.
 
 Rules:
 
-- **Checked against the stored list:** reap validates these keys against the list of every setting
-  that app or core has. An unknown key is an error, with the closest known key suggested, as for every
+- **Checked against the stored scan:** reap validates these against every key that app has, or every
+  option that core has. An unknown key is an error, with the closest known key suggested, as for every
   other key ([configuration.md](configuration.md#validation)). A value is checked against the key's
   type, and against its values when it's an enum.
-- **Secrets:** a key the stored list marks `secret`, such as a password, is never printed. `plan` and
+- **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
-- **Beats a shared setting:** a raw key beats a shared setting that writes the same key, and `plan`
+- **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`
   names both.
-- **Private keys:** a raw key that the app keeps in private storage can't be written over adb, so it
-  becomes a by-hand setting ([writing.md](writing.md#routes)).
+- **Private keys:** a raw key that the app keeps in private storage can't be written over adb, so its
+  route is by hand ([writing.md](writing.md#routes)).
 
-## How a shared setting is defined
+## How a setting is defined
 
-The shared settings are data, not code. `src/reap/data/settings.yaml` lists each shared key, with its
+The settings are data, not code. `src/reap/data/settings.yaml` lists each setting, with its
 value type and allowed values. Its default sits in `src/reap/data/defaults.yaml`, like every other
 built-in value. Validation, `reap config show` and the settings step all read that list, and none of
 them names a setting in code.
@@ -211,20 +223,20 @@ them names a setting in code.
 | value type | used by |
 |---|---|
 | a button, or `none` | `hotkeys.*` |
-| a choice from a list | `device.controller_mode`, `controls.layout` |
+| one of a fixed list | `device.controller_mode`, `controls.layout` |
 | a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
 
 ## Adding a setting
 
-A new shared setting, such as the planned display settings, needs one change in each of the three
+A new setting, such as the planned display settings, needs one change in each of the three
 features:
 
 | feature | change | code? |
 |---|---|---|
 | declaring (this doc) | one entry in `settings.yaml`, and its default in `defaults.yaml`, or in a chipset profile for a value that depends on the chipset | no |
-| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored list. The lists already hold every setting, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
+| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
-A test enforces this. It defines a made-up shared setting in test data only, and maps it for a fake
+A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
 app. It then checks that the setting is validated, shown by `reap config show`, planned and written.
 If adding a setting ever needs code outside an encoder, that test fails.

@@ -163,7 +163,7 @@ So reap doesn't keep these facts itself. It reads them where they're decided:
   `plan` predicts from it, and from the grants the grants step plans. `apply` reads the device once the
   apps and grants steps have run.
 - **From source, only what code shows:** whether the app calls the folder picker, and where it puts
-  files with and without shared access. That's in its stored list
+  files with and without shared access. That's in its stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
 The result decides how the app's settings and folders can be written ([writing.md](writing.md#routes),
@@ -205,7 +205,7 @@ reads to decide where an app's places are and how they can move
 
 - An app is upgraded only on a **higher versionCode**. The pack's HTML sources often have only
   pseudo-versions, and versionCode is the one number every APK carries and every source agrees on.
-- `apps.<key>.hold: true` freezes one app. `updates.apps: false` turns app upgrades off everywhere;
+- `apps.<app>.hold: true` freezes one app. `updates.apps: false` turns app upgrades off everywhere;
   `plan` still lists them as "update available".
 - Obtainium can update the same apps on the device. How the two paths fit together is in
   [obtainium.md](obtainium.md#updates).

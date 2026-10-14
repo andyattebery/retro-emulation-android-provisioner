@@ -927,3 +927,117 @@ same kind of place, and their scanners will say which they have.
 3. The ROM layout: "idk what the rom layout decision is. because its really just es-de's system dirs". So
    ROMs sit in ES-DE's system folders under `folders.roms`, which makes RetroArch's content-folder files
    per system.
+
+## 11. The places model checked against the docs (2026-10-14)
+
+The user, handing over to a fresh session: "before revising impl-05, check the places model against review
+section 9". The check: `scanning.md` Places and its example, and `writing.md` Places, against section 9's
+model table, its three rules, the F2–F6 absorption, the 19 app rows, and section 10's four additions.
+
+**Holds:** every value in section 9's table is in `scanning.md`; the three rules are `writing.md`'s three
+sub-sections; F2–F6 each have their place; section 10's additions are there; all 19 rows fit, checked one by
+one.
+
+**Six gaps, all shapes the code needs that the doc left open, and how each was closed:**
+
+| gap | case that showed it | decided |
+|---|---|---|
+| G1: several places for one purpose | melonDS's two BIOS folders, Xemu's three BIOS files, Vita3K's three firmware folders, Dolphin's `GC` and `Wii` saves; `places` is keyed by name | a `purpose` field on folders (`data`, `bios`, `saves`, `states`, `roms`, `firmware`); names are free |
+| G2: a `setting` choice on a list key | Dolphin's `ISOPath{n}`, Eden's game folders | reap adds your folder to the list |
+| G3: `at_volume_root` named, not defined | ES-DE's `data` is `<volume>/ES-DE` | a boolean on the place: only the volume can be chosen |
+| G4: `when` at two levels | core options "read only while a setting is on" | one `when`, on alternatives; a place with no alternative that holds isn't in use. An alternative's `when: setting` takes `if`, a list of conditions that must all hold, because a per-controller remap needs two switches on |
+| G5: `keys` had no shape | overrides take `retroarch.cfg`'s keys; core-option files take the cores' | `own`, `cores`, or the name of the file place whose keys it takes |
+| G6: compare still spoke of files and locations | | compare speaks of settings and places |
+
+**Also decided for RetroArch's scanner:** the remap files' 823 keys are listed once, under `core_remap`, and
+the folder and game remaps take `keys: core_remap`; the global core-options file is its own place,
+`global_options`, beside `retroarch.cfg`, read while `global_core_options` is on. When it is, impl-09 writes
+a core's options there, not to `core_options`.
+
+**Per-system settings and the ROM layout** (the user's answers in section 10) are in the docs: `spec.md`
+feature 12, `settings.md`, `configuration.md`, `writing.md`, and the app-configuration plan's gate.
+
+**Honest labelling:** the vocabularies and shapes are structural, because `reap.appdata` refuses any other
+value and the dry run's stored list is the proof (4,273 settings in 17 places, reproduced from the reviewed
+commit). "Every row fits" is a reading, checked row by row and recorded in the task file, not enforced by
+anything.
+
+## 12. Terms (2026-10-14)
+
+The user: "review the docs for conflation of terms. for example 'setting' can mean many different things.
+i think before continuing we need to decide on some core terminology to build on".
+
+**Case set:** `spec.md` (Terms, features 12–14), `architecture.md` (Where revision 2 plugs in),
+`settings.md`, `scanning.md`, `writing.md`, `configuration.md`, read end to end; `install.md`,
+`devices.md` and `defaults.md` by grep. Counts of the overloaded words per doc were taken first
+(`setting`/`settings`: 55 in scanning.md, 62 in writing.md, 56 in configuration.md; `key`: 41 in
+configuration.md, 35 in scanning.md; `folder`: 47 and 45; `default`: 19 in scanning.md).
+
+### Findings, each with its lines
+
+| term | senses found | where |
+|---|---|---|
+| **setting** | (1) reap's own setting, `hotkeys.menu`; (2) an entry in an app's file; (3) any config value; (4) an Android system setting; (5) the name of a mechanism; (6) a core option | (1) settings.md:44, spec Terms; (2) scanning.md:10, :46, :52, spec feature 13's title; settings.md:204 "every setting that app or core has" beside :205 "An unknown key", the same thing in two words; (3) configuration.md:27, :186, spec Terms "Profile: settings plus"; (4) writing.md:50–52, scanning.md:333–334; (5) `how: setting` scanning.md:153, `when: setting` :147; (6) scanning.md:243. Also "by-hand setting" settings.md:213 and "file-route setting" writing.md:311, which are routes |
+| **key** | a config.yaml key; an app's file key; the keyboard-key type; the app identifier `apps.<key>` (but `systems.<id>` and `<app>`); the place field `keys`; "stream key"; "match key"; "managed keys" | configuration.md:99, :153; settings.md:193; scanning.md:70; configuration.md:163 vs :159 vs settings.md:31; scanning.md:128, :169; :74; configuration.md:38; writing.md:36 |
+| **place** | a folder or file of the app; **also** "the key's place in the file" | scanning.md:113 vs :55–57, settings.md:197, configuration.md:169. Two meanings of the model's central word, in the same section |
+| **default** | tier-1 built-in defaults; the default scheme; an app key's own default value; a place's locations | configuration.md:17, settings.md:19; settings.md:79; scanning.md:71, :101; scanning.md:134, :89. Two JSON fields called `default` with different types, 12 lines apart (:89, :101). writing.md:155 "its default" (place) and :158 "the default when it's unset" (key) |
+| **shared** | a shared setting; shared storage | settings.md:44 vs scanning.md:139 `base: shared`, install.md:134, :166 |
+| **config** | reap's resolved config; an app's config file; RetroArch's `config` place and `CONFIGFILE`; `reap config show`; "config has nothing to write" | configuration.md:3; writing.md:18, scanning.md:54; scanning.md:90, :94; writing.md:250 |
+| **folder** | any directory; the four `settings.folders` purposes; `data_folder`; a content folder; "your folder" | settings.md:116; scanning.md:123 "the folders behind `settings.folders`" (the four have no name of their own); :165–166; writing.md:163, :179 |
+| **map, mapping, remap** | the routes file; a mapping line; "mapped from"; "candidates for mapping"; "Remap it" beside RetroArch's remap files; `auto_map`; YAML maps | scanning.md:214; :234; :108; :401; :400 vs :163, :210; :45, writing.md:223; configuration.md:81 |
+| **route vs choice** | a setting's route; a place's `choices`; "route" used for a choice; `choices` vs "a choice from a list" vs ES-DE's "each choice" | writing.md:60; scanning.md:152; settings.md:168; settings.md:225, writing.md:240 |
+| **step** | a pipeline step; a by-hand step; automation steps | writing.md:6; :36, :186–188, settings.md:119; scanning.md:224, writing.md:66 |
+| **state** | save states; `state.json` | settings.md:29, writing.md:260; writing.md:303, :306 |
+| **system** | a console; Android; RetroArch's BIOS folder | `systems.<id>`; scanning.md:154 "the system picker", writing.md:52, scanning.md:333; scanning.md:89 path `system` |
+| **plan** | `reap plan`; a project planning doc | settings.md:123, writing.md:193 "a later plan", in docs for users |
+| **layer, tier, layout, layering** | waterfall tiers called layers; code layers; `controls.layout`; place `layering` | configuration.md:97, architecture.md:64 vs architecture.md:27; settings.md:54; scanning.md:172 |
+| **controller(s)** | a model's controller facts; the app's `controllers`; `{controller}`; `profiles[].controller` | settings.md:74, writing.md:48; scanning.md:45; :168; configuration.md:185 |
+| **list** | the stored list; the `list` field; the list of shared settings; a key "as a list"; YAML lists | scanning.md:20; :75; configuration.md:122; scanning.md:55; configuration.md:82. The file is `<app>.keys.json`, called a list, and holds places and the build |
+| **source** | app source code; the stored `source`; `apps.<key>.source`, an Obtainium entry; "two sources" | scanning.md:9; :42; configuration.md:165; configuration.md:3 |
+| **type** | a setting's "value type"; a key's `type` | settings.md:222 vs scanning.md:58, two vocabularies |
+| **people** | "you"; "the owner"; "a person"; "the user's earlier work" | settings.md:3; scanning.md:68; scanning.md:23, :280; settings.md:80, :122, scanning.md:249, :316, :354, writing.md:118, :214, devices.md:83, :142, defaults.md:190. To a reader who is the user, "the user" is someone else |
+| **emulator vs app** | `systems.<id>.emulator` takes an app key | configuration.md:108, :160 (revision 1) |
+| stale | "Locations still hold": the section is gone | writing.md:77 |
+
+### Proposed core terms
+
+One sense each. The user decides; the recommendation is the whole table.
+
+| term | means only | what changes |
+|---|---|---|
+| **setting** | one of reap's own: `hotkeys.*`, `controls.layout`, `folders.*`, `device.*`, defined in `settings.yaml` | "shared setting" is dropped; `settings:` in config stays |
+| **key** | an entry in an app's own file, located by its **key path** (`[section, name]`) | the scan's `settings` → `keys`; `raw` holds keys; feature 13 "Knowing each app's keys"; `how: setting` → `how: key`; `when: setting` → `when: key`; the type `key` → `keyboard_key`; "the key's place" → "key path". A config.yaml key is a "config key" where it needs saying |
+| **place** | a folder or file of an app | nothing else is a place |
+| **purpose** | what reap uses a folder for: `data`, `roms`, `bios`, `saves`, `states`, `firmware` | `folders.*` are "the purpose folders"; "your `saves` folder" |
+| **at** | where a place can be, in order (the alternatives) | the place field `default` → `at`. `default` then means a key's own default, and "built-in defaults" the tier |
+| **moved by** | how a place can move: `key`, `picker`, `preference`, `first_run`, `launcher` | `choices` → `moved_by`, `how` → `by`; "choice" is freed |
+| **route** | how a setting reaches an app: file, import, automation, by hand | unchanged |
+| **mapping** | the per-app file of routes, and nothing with "map" in it elsewhere | "Remap it" → "give it another route"; "candidates for mapping" → "candidates for a route"; `auto_map` → `autodetect`; "auto-maps a pad" → "detects the pad" |
+| **controller** | the physical pad, and the model's facts about it (`controller:`) | the app's field `controllers` → `input` (`autodetect`, `modifier`): how the app handles input, not a second "controller". Prose: "the model's controller facts" and "how the app handles input". User, 2026-10-14: "yeah, 1" to this over renaming the pad |
+| **stored scan** | `<app>.scan.json`, what `accept` keeps; compared with a new scan | "the stored list" is dropped; `Facts` → the scan's facts. Alternative: keep `keys.json` and call it "the keys file", though it holds places and the build |
+| **tier** | a waterfall tier; **layer** is a code layer only | configuration.md:97 and architecture.md:64 |
+| **step** | a pipeline step | a by-hand step → an **instruction**; automation steps → **actions** |
+| **save state** | always both words in prose | `state.json` is "the state file" |
+| **Android** | the OS, named | "the system picker" → "Android's folder picker"; RetroArch's BIOS folder is "its `system` folder" |
+| **you, a maintainer, the earlier project** | the reader; whoever runs `reap-scan`; `retro-emulation-scripts` | "the user's earlier work" → "the earlier project" |
+| **revision** | a later version of reap | "a later plan" → "a later revision" |
+
+Not proposed: renaming `systems.<id>.emulator` or `profiles[].controller`, both revision 1 and in users'
+configs. Placeholders: `<app>`, `<core>`, `<system>` instead of `<key>` and `<id>`.
+
+**Cost now versus later.** Renaming now is a pass over six docs, the impl-05 plan's code blocks and this
+review; no other revision-2 code exists, so impl-05's stored scan and tests come out in the new terms.
+Renaming after impl-05 has run is the same pass plus the stored scan, the mapping, five test files and a
+`format` bump.
+
+**What enforces it afterwards:** a doc test that greps the docs for the dropped phrasings ("the key's
+place", "shared setting", "stored list", "by-hand step", "auto-map", "the user's earlier", "a later plan")
+is structural. The glossary in `spec.md` Terms is a place to point at, not a check.
+
+**Done (2026-10-14 14:08 CDT).** The user: "the rest of your suggestions are fine. make those changes now". Applied to
+`spec.md` (Terms is now the glossary), `architecture.md`, the topic docs, the impl-05 plan and its code
+blocks. Two names settled while applying: the place field that says whose keys a file holds is `keys_from`
+(`own`, `cores`, or a file place), so that `keys` means only the scan's list of keys; and a `moved_by` entry
+is a `Mover` in code, with `by` naming the mechanism. The dry run was repeated after the rename: 441 tests
+pass on both Pythons and RetroArch's scan gives 4,273 keys in 17 places, reproduced. `tests/test_docs_terms.py`
+greps the docs for the dropped phrasings.

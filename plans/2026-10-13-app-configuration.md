@@ -11,6 +11,11 @@ Drafted 2026-10-13 22:06 CDT. Approved 23:32 CDT. Status:
 
 The working record is `tasks/2026-10-13-app-configuration.md`.
 
+> **Terms (2026-10-14):** this plan predates the glossary in `docs/spec.md` (Terms) and keeps the user's words as
+> said. Read it with: "shared setting" = setting; an app's "setting" = key; "stored list" = stored scan
+> (`<app>.scan.json`); a place's "default" = `at`, its "choices" = `moved_by`; "by-hand step" = instruction;
+> automation "steps" = actions; "controllers" (the app's) = `input`. The review's section 12 has the full table.
+
 ## Context
 
 Revision 1 installs apps and RetroArch cores. Revision 2 configures them: the emulators (standalone
@@ -119,6 +124,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 | decision | why |
 |---|---|
 | **Shared + raw.** `settings:` applies to every app. Each app and core can override the shared settings for itself (`apps.<key>.settings`, `cores.<key>.settings`) and set its own keys (`apps.<key>.raw`, `cores.<key>.options`). All of it merges through the waterfall. | User: "Shared + raw"; and for the override, "have an option per core/app to use the nintendo layout". The key names are proposed. |
+| **A per-system override too:** `systems.<id>.settings`, which beats the core's and the app's. For RetroArch it goes into the content-folder files of the system's folder under `folders.roms`; an app with no per-folder file can't take it, and `plan` says so. | User, 2026-10-14, asked whether config should get a per-system scope: "yeah, i think it has to". The case: 6 of 24 default cores serve several systems, and display settings (a later plan) differ per system (review section 10). |
 | **reap ships a default scheme,** so a near-empty config configures every app. reap owns those keys: a change you make in the app shows up in the next `plan` as a change back, and you override it in config instead. | User: "Ship a default scheme". |
 | **Hotkeys are a modifier plus one button per action.** The defaults are the old app's, Retro Game Corps' recommended RetroArch hotkeys. | User: "ideally the modifier approach. but not apps support this", and the user pasted the defaults. How each app expresses them is feature 2's job. |
 | **Controls:** the device's controller mode is a setting, `device.controller_mode`, which is `xbox` or `retro` and defaults to `xbox`. The Nintendo layout is an option per app or core. `device:` settings apply to the whole handheld, so they have no per-app or per-core override, and validation rejects one. | User: "keep it in xbox mode globally and have an option per core/app to use the nintendo layout"; and "this should be a config with xbox as the default". |
@@ -171,7 +177,8 @@ cores:
 - **Select and RetroArch:** with `modifier: select`, RetroArch's hotkey block delay swallows Select for
   a few frames, which games that use Select will feel. `hotkeys.modifier: none` on that app or core
   binds the hotkeys directly (from the old app's notes).
-- **Sub-folders** per system and per app belong to the ROM layout decision at the gate.
+- **ROM layout:** `folders.roms` holds ES-DE's system folders, one per system. RetroArch's content-folder
+  files are therefore per system (user, 2026-10-14: "its really just es-de's system dirs").
 
 ## Feature 2: knowing the settings
 
@@ -179,6 +186,7 @@ cores:
 
 | decision | why |
 |---|---|
+| **The places model is tested by scanners, not by more doc work.** The model was checked against section 9's 19 rows, a table built from the old project's data by the same author, so it can't show a dimension that data never recorded; only RetroArch has been read at source. ES-DE, PPSSPP and melonDS are the first three phase-3 scanners, and `format` is unstable until they reproduce. | User, 2026-10-14, asked whether the docs held enough about the apps or more research was needed; answer: not confident, the research that tests the model is reading source through scanners. User: "ok do that". |
 | **App facts come from source scanners:** code that reads named files of each app's source, at a release, deterministically. They're seeded from the earlier data's `source.searched` lists. | User: "my only issue with you reading the source was that you were doing it without a plan. code that deterministically reads certains files like the other app does is fine"; asked whether to switch: "Source scanners". The mechanism comes from the user's `retro-emulation-library-copy/docs/scanning.md`. |
 | **Model controller facts come from a probe,** by the same compare-and-accept method. | User: "doing the same needs to be added the device facts, right?" |
 | **Each setting's route is chosen setting by setting and recorded in the app's mapping:** **file** → **app import** (even if it needs a tap) → **automation** (scripted adb taps) → **by hand**. | User: "Also use app routes"; "so some apps are going to have to be set up by hand or some scripted automation via adb". One app can split its settings between a reachable file and private preferences. |
@@ -430,9 +438,15 @@ ever needs code outside an encoder, that test fails.
      mapping's schema, since phase 3 writes 20 mappings: routes, slots, value tables, lists, device-name
      binds, folder rows, `first_run`, chords, and the version each was checked on.
 3. **Feature 2's data:**
-   - a scanner, stored list and mapping for each app, one app per task: ES-DE, the 24 default cores
-     (`library_name` and core options; the earlier data lacks mesen-s and yabasanshiro), then the
-     standalone apps, ARMSX1–3 included, in an order you pick;
+   - a scanner, stored list and mapping for each app, one app per task. **The first three test the places
+     model** with the shapes RetroArch doesn't use: ES-DE (`none`, `first_run`, `at_volume_root`, a marker),
+     PPSSPP (an `sdk` range, a `picker` kept privately) and melonDS (`beside_rom`, two `bios` places, private
+     preferences). Then the 24 default cores (`library_name` and core options; the earlier data lacks mesen-s
+     and yabasanshiro), then the other standalone apps, ARMSX1–3 included, in an order you pick;
+   - **the schema is unstable until those three reproduce.** A scanner that needs a shape the schema lacks
+     changes `reap.appdata` and `scanning.md`, bumps `format`, and re-accepts every stored app in the same
+     change. Only RetroArch is stored by then, so that costs one re-accept. After the three, a `format` bump
+     is a decision for you;
    - mapping questions come to you;
    - one device step: you run the model probe on the Nova, and its facts must match the imported ones,
      or the difference gets explained. Other models are probed only for a new model, a firmware
@@ -440,8 +454,7 @@ ever needs code outside an encoder, that test fails.
 4. **Gate:** count the routes for each app and setting, then decide:
    - whether automation is worth building, and how its steps are stored. Seven of the 20 apps are
      private;
-   - the app imports: melonDS's backup and restore, and NetherSX2's Transfer Data;
-   - the ROM folder layout ES-DE needs, and the sub-folders per system and per app.
+   - the app imports: melonDS's backup and restore, and NetherSX2's Transfer Data.
 
    You approve the result.
 5. **Feature 3,** each plan written with writing-plans:
@@ -469,6 +482,8 @@ ever needs code outside an encoder, that test fails.
 - **Phase 3:**
   - every scanner has a test on a made-up tree;
   - a scan of each reviewed commit reproduces its stored list exactly;
+  - ES-DE, PPSSPP and melonDS reproduce before any other scanner is written, and every `format` bump
+    re-accepts every stored app in the same commit (checked by `reap-scan apps scan --reviewed` over all);
   - first outputs agree with the earlier data, or the difference is explained in the task file;
   - every mapping has a route for every setting in scope;
   - the Nova's probe matches its imported facts.
@@ -480,7 +495,7 @@ ever needs code outside an encoder, that test fails.
 ## Open until the gate
 
 - Whether automation gets built, and in what form.
-- The ROM folder layout, ES-DE's custom systems, and the sub-folders per system and per app.
+- ES-DE's custom systems.
 - How many apps get a scanner, which follows from the systems you enable.
 
 ## Later plans

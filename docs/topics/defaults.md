@@ -167,7 +167,7 @@ The buildbot has no plain `mupen64plus_next` build for Android, only the two GLE
 
 ## Settings
 
-The default scheme for the shared settings ([settings.md](settings.md)). A near-empty config gets
+The default scheme for the settings ([settings.md](settings.md)). A near-empty config gets
 these on every app that can take them.
 
 | key | default |
@@ -187,8 +187,8 @@ these on every app that can take them.
 | `settings.folders.saves` | `Save Files` |
 | `settings.folders.states` | `Save States` |
 
-- **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the user's
-  earlier work used them, with X and Y named by position (`west`, `north`).
+- **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the earlier
+  project used them, with X and Y named by position (`west`, `north`).
 - **The folders** are relative to `device.storage`, so the saves default is
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
