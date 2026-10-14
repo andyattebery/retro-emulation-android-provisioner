@@ -13,6 +13,7 @@ from tests.apkbuild import make_apk
 from tests.fakenet import FakeWeb, Page
 from tests.fakes import FakeAdb, InstallingDevice
 
+OBTAINIUM = "dev.imranr.obtainium"
 OBT = "https://github.com/ImranR98/Obtainium/releases/download/v1.6.17/app-arm64-v8a-release.apk"
 PSP_PAGE = "https://www.ppsspp.example/download/"
 APPS = [  # one app reap installs, one it doesn't, one track-only
@@ -21,6 +22,9 @@ APPS = [  # one app reap installs, one it doesn't, one track-only
     {"id": "487343354", "url": "https://buildbot.example/stable/", "name": "RetroArch (AArch64)", "overrideSource": "HTML"},
     {"id": "904332840", "url": "https://github.com/RJNY/Obtainium-Emulation-Pack", "name": "Obtainium Emulation Pack",
      "overrideSource": "GitHub", "additionalSettings": json.dumps({"trackOnly": True})},
+]
+DUAL_APPS = APPS + [  # the dual-screen pack has entries the standard pack lacks
+    {"id": "com.example.dualonly", "url": "https://github.com/x/dualonly", "name": "Dual-screen only", "overrideSource": "GitHub"},
 ]
 CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\n"
 NO_OBTAINIUM = CONFIG + "apps:\n  obtainium: {install: false}\n"
@@ -31,12 +35,14 @@ def web(tag="v7.19.0"):
                  "draft": False, "assets": [{"name": "app-arm64-v8a-release.apk", "browser_download_url": OBT}]}]
     return FakeWeb({
         f"{PACK_API}/releases/latest": json.dumps({"tag_name": tag, "assets": [
-            {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": "https://dl.example/pack.json"}]}),
+            {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": "https://dl.example/pack.json"},
+            {"name": f"obtainium-emulation-pack-dual-screen-{tag}.json", "browser_download_url": "https://dl.example/dual.json"}]}),
         "https://dl.example/pack.json": json.dumps({"apps": APPS, "settings": {}}),
+        "https://dl.example/dual.json": json.dumps({"apps": DUAL_APPS, "settings": {}}),
         PSP_PAGE: '<a href="/files/1_19_3/ppsspp.apk">dl</a>',
         "https://www.ppsspp.example/files/1_19_3/ppsspp.apk": Page(make_apk("org.ppsspp.ppsspp", 7)),
         "https://api.github.com/repos/ImranR98/Obtainium/releases?per_page=100": json.dumps(releases),
-        OBT: Page(make_apk("dev.imranr.obtainium", 3)),
+        OBT: Page(make_apk(OBTAINIUM, 3)),
     })
 
 
@@ -69,25 +75,42 @@ def recorded(tmp_path):
     return DeviceState.load(tmp_path / "var" / "devices" / "THOR0001" / "state.json").data["obtainium_import"]
 
 
+def reason(text):
+    """The line under the import line of the printed plan, which says why the pack is sent."""
+    lines = text.splitlines()
+    (index,) = [i for i, line in enumerate(lines) if line.startswith(f"  {'import':<16} pack ")]
+    return lines[index + 1]
+
+
+def because(why):
+    return f"  {'':<16} {why}"
+
+
 def test_apply_sends_the_whole_pack_as_published_and_exits_2(tmp_path, monkeypatch):
     monkeypatch.setattr("reap.state.now", lambda: "2026-10-13T17:00:00+00:00")
     dev = device()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web())
     assert code == 2, text
+    assert reason(text) == because("not sent to this device before")  # apply prints its plan first
     assert sent(dev) == APPS
-    assert dev.commands[-2:] == [f"sh {SCRIPT}", f"rm -f {SCRIPT}"]
+    # The send is the last thing reap starts on the device; afterwards it only reads Obtainium's firstInstallTime.
+    assert dev.commands[-3:] == [f"sh {SCRIPT}", f"rm -f {SCRIPT}", f"dumpsys package {OBTAINIUM}"]
     assert "sent pack v7.19.0 to Obtainium. Tap Import on the device; reap can't check that you did." in text
-    assert recorded(tmp_path) == {"tag": "v7.19.0", "sent_at": "2026-10-13T17:00:00+00:00"}
+    assert recorded(tmp_path) == {  # the fake device's second new install, after PPSSPP's
+        "tag": "v7.19.0", "variant": "standard", "obtainium_first_install_time": "2026-10-12 11:00:02",
+        "sent_at": "2026-10-13T17:00:00+00:00",
+    }
 
 
-def test_sent_again_only_when_the_tag_changes(tmp_path):
+def test_not_sent_again_while_nothing_changed_and_sent_on_a_new_tag(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
     dev.pushed.clear()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web())
     assert (code, sent(dev)) == (0, None), text
-    code, _ = run(tmp_path, ["apply", "--yes"], dev, web(tag="v7.20.0"))
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(tag="v7.20.0"))
     assert (code, sent(dev)) == (2, APPS)
+    assert reason(text) == because("the pack tag changed from v7.19.0")
     assert recorded(tmp_path)["tag"] == "v7.20.0"
 
 
@@ -95,8 +118,56 @@ def test_reimport_sends_the_same_tag_again(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
     dev.pushed.clear()
-    code, _ = run(tmp_path, ["apply", "--yes", "--reimport"], dev, web())
+    code, text = run(tmp_path, ["apply", "--yes", "--reimport"], dev, web())
     assert (code, sent(dev)) == (2, APPS)
+    assert reason(text) == because("--reimport")
+
+
+def test_obtainium_gone_since_the_last_send_is_installed_and_sent_the_pack_again(tmp_path):
+    dev = device()
+    run(tmp_path, ["apply", "--yes"], dev, web())
+    del dev.packages[OBTAINIUM], dev.dumpsys[OBTAINIUM]  # uninstalled, or the device was reset; reap's record stays
+    dev.pushed.clear()
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 2, text
+    assert reason(text) == because("Obtainium isn't installed yet, and a new install starts with an empty app list")
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (2, APPS), text
+    assert OBTAINIUM in dev.packages
+    assert recorded(tmp_path)["obtainium_first_install_time"] == "2026-10-12 11:00:03"
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 0, text
+
+
+def test_obtainium_reinstalled_by_hand_is_sent_the_pack_again(tmp_path):
+    dev = device()
+    run(tmp_path, ["apply", "--yes"], dev, web())
+    dev.dumpsys[OBTAINIUM] = "    versionName=1.0\n    firstInstallTime=2026-10-14 09:00:00\n"  # reinstalled outside reap
+    dev.pushed.clear()
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (2, APPS), text
+    assert reason(text) == because("Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty")
+    assert recorded(tmp_path)["obtainium_first_install_time"] == "2026-10-14 09:00:00"
+
+
+def test_without_a_first_install_time_in_dumpsys_the_record_still_settles(tmp_path):
+    dev = device(**{OBTAINIUM: 3})
+    dev.dumpsys[OBTAINIUM] = "    versionName=1.0\n"
+    run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
+    assert recorded(tmp_path)["obtainium_first_install_time"] == ""
+    dev.pushed.clear()
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
+    assert (code, sent(dev)) == (0, None), text
+
+
+def test_the_other_variant_with_the_same_tag_is_sent(tmp_path):
+    dev = device()
+    run(tmp_path, ["apply", "--yes"], dev, web())
+    dev.pushed.clear()
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(), config=CONFIG + "pack: {variant: dual-screen}\n")
+    assert (code, sent(dev)) == (2, DUAL_APPS), text
+    assert reason(text) == because("the variant changed from standard")
+    assert recorded(tmp_path)["variant"] == "dual-screen"
 
 
 def test_without_obtainium_the_import_is_skipped_with_a_note(tmp_path):
@@ -106,7 +177,7 @@ def test_without_obtainium_the_import_is_skipped_with_a_note(tmp_path):
 
 
 def test_obtainium_already_installed_still_gets_the_pack(tmp_path):
-    dev = device(**{"dev.imranr.obtainium": 3})
+    dev = device(**{OBTAINIUM: 3})
     code, _ = run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
     assert (code, sent(dev)) == (2, APPS)
 

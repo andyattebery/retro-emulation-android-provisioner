@@ -56,8 +56,14 @@ class DeviceState:
     def record_core(self, core: str, build: str, crc: str) -> None:
         self.data["cores"][core] = {"build": build, "crc": crc, "installed_at": now()}
 
-    def record_obtainium_import(self, tag: str) -> None:
-        self.data["obtainium_import"] = {"tag": tag, "sent_at": now()}
+    def record_obtainium_import(self, tag: str, variant: str, first_install_time: str | None) -> None:
+        """`first_install_time` is Obtainium's, from dumpsys; None when dumpsys didn't find Obtainium."""
+        self.data["obtainium_import"] = {
+            "tag": tag,
+            "variant": variant,
+            "obtainium_first_install_time": first_install_time,
+            "sent_at": now(),
+        }
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

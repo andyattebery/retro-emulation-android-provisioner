@@ -99,7 +99,9 @@ class FakeAdb:
 
 
 class InstallingDevice(FakeDevice):
-    """A FakeDevice whose successful installs show up in `pm list packages`, as on a real device.
+    """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
+    device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
+    n-th new install.
 
     `fail_packages` maps a package to the failure code its install returns.
     """
@@ -107,6 +109,7 @@ class InstallingDevice(FakeDevice):
     def __init__(self, *args, fail_packages: dict[str, str] | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fail_packages = dict(fail_packages or {})
+        self.new_installs = 0
 
     def install(self, apk: Path) -> InstallResult:
         info = inspect_apk(apk)
@@ -115,5 +118,10 @@ class InstallingDevice(FakeDevice):
             return InstallResult(False, f"Failure [{self.fail_packages[info.package]}]")
         result = super().install(apk)
         if result.ok:
+            if info.package not in self.packages:
+                self.new_installs += 1
+                self.dumpsys[info.package] = (
+                    f"    versionName={info.version_name}\n    firstInstallTime=2026-10-12 11:00:{self.new_installs:02d}\n"
+                )
             self.packages[info.package] = info.version_code
         return result

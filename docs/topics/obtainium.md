@@ -81,7 +81,7 @@ first of these holds. `plan` prints the reason under the import line.
 |---|---|
 | you pass `--reimport`, for example after dismissing the dialog | `--reimport` |
 | reap has no record of sending the pack to this device | not sent to this device before |
-| Obtainium isn't installed yet, so the apps step installs it in this run, as on a reset device | Obtainium isn't installed yet, and a new install starts with an empty app list |
+| Obtainium isn't installed yet, so the apps step installs it in this run, as after a factory reset or an uninstall | Obtainium isn't installed yet, and a new install starts with an empty app list |
 | Obtainium's `firstInstallTime` (from `dumpsys package`) differs from the record: it was reinstalled, and its app list went with its data | Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty |
 | the pack tag differs from the record, as on a new pack release | the pack tag changed from `<tag>` |
 | the variant differs from the record | the variant changed from `<variant>` |
