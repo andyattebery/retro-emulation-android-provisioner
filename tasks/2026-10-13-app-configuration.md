@@ -1,9 +1,9 @@
 # App configuration (revision 2): plan, then docs
 
 ## Status: In progress
-Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 14:08 CDT
+Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 14:29 CDT
 The core terms are settled (spec.md Terms) and applied to the docs and impl-05; the dry run holds. Everything
-from 2026-10-14 12:18 onwards is uncommitted. Next: the user's review and commit, then impl-05 runs (Handoff).
+from 2026-10-14 12:18 onwards is uncommitted. Committed (2026-10-14, `04ad3c1`) and impl-04 merged. Next: a fresh session runs impl-05 (Handoff).
 
 The start time is the first timestamp taken from the shell this session, when the plan was drafted.
 The planning itself began a little earlier.
@@ -651,28 +651,21 @@ shaped it, with the options that were rejected:
 
 ## Handoff
 
-For the next session. Read first:
-- `docs/spec.md` and `docs/architecture.md`;
-- `docs/topics/scanning.md`: the stored list and Places;
-- `docs/topics/writing.md`: The settings step and Places;
-- `plans/2026-10-14-app-facts-review.md`, sections 5–11: every decision, with the user's words;
-- `plans/2026-10-13-impl-05-app-scan.md`, revised 2026-10-14 and dry-run;
-- this file's Progress, from 2026-10-14 12:18.
+For a fresh session, to **run impl-05**. Everything it needs is committed on `main` (`04ad3c1`, then the
+impl-04 merge `17ddec3`); the suite on `main` is 389 passed, 2 skipped.
 
-1. **Waiting on the user:** the decisions of 2026-10-14 12:18 onwards (review section 11: `purpose`, `keys`,
-   one `when` with an `if` list, `at_volume_root`, `list`, remap keys once under `core_remap`,
-   `global_options`), the per-system settings and ROM-layout doc edits, and impl-05 itself. Nothing from
-   today's session is committed; the commit waits for the user's word.
-2. **Then impl-05 runs** as its header says (subagents on `impl-05-app-scan`, from `main` with today's docs
-   committed). The dry run's scratch clone is disposable; its method: `git clone --local`, a script that
-   writes every code block introduced by a line that is only `` `src/...` `` or `` `tests/...` `` and a colon
-   (skip blank lines, copy to the closing fence), then the manual edits (an empty `scan/__init__.py`,
-   `ScanError`, the `reap-scan` script, the layer rows for layers 1 and 3), `uv run pytest -q` on both
-   Pythons, and the real scan.
-3. **Then impl-06** (the model probe and the device probe for apps with no public source) and **impl-07**
-   (declaring settings, validation of raw keys against stored lists, `reap config show`, and the mapping's
-   schema), each with superpowers:writing-plans, handed over with a design view first (memory
-   `plan-review-design-view`).
+1. **Run `plans/2026-10-13-impl-05-app-scan.md`** as its header says: superpowers:subagent-driven-development,
+   one fresh Opus subagent per task, branch `impl-05-app-scan` from `main` in a worktree. Its Prerequisite
+   holds. Task 6 needs the network. Each implementer commits on the branch (the user's standing words are
+   quoted in Global Constraints). Merging needs the user's word.
+2. **Before the worktree is removed,** copy its `tasks/` and `plans/` files to the main checkout, then ask.
+3. **Then phase 3's first three scanners,** ES-DE, PPSSPP and melonDS, one task each, with the schema's
+   `format` unstable until they reproduce (`plans/2026-10-13-app-configuration.md`, phase 3).
+4. **Then impl-06 and impl-07,** each with superpowers:writing-plans and a design view first.
+
+Read first: `docs/spec.md` (Terms is the glossary), `docs/architecture.md`, `docs/topics/scanning.md`, the
+plan. The review (`plans/2026-10-14-app-facts-review.md`) sections 9–12 hold the decisions; this file's
+Progress from 2026-10-14 12:18 holds the record. The dry run's scratch clone is disposable and not needed.
 
 ## Open / blocked
 
