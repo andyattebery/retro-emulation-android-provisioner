@@ -243,15 +243,15 @@ class Facts:
             if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
                 raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
         seen: set[tuple[str, tuple[str, ...]]] = set()
-        for setting in self.keys:
-            item = key_item(setting.file, setting.key)
-            if setting.file not in files:
-                raise ValueError(f"{item}: {setting.file} isn't a file place")
-            if self.places[setting.file].keys_from != "own":
-                raise ValueError(f"{item}: the stored scan takes {setting.file}'s keys from {self.places[setting.file].keys_from}")
-            if (setting.file, setting.key) in seen:
+        for key in self.keys:
+            item = key_item(key.file, key.key)
+            if key.file not in files:
+                raise ValueError(f"{item}: {key.file} isn't a file place")
+            if self.places[key.file].keys_from != "own":
+                raise ValueError(f"{item}: the stored scan takes {key.file}'s keys from {self.places[key.file].keys_from}")
+            if (key.file, key.key) in seen:
                 raise ValueError(f"{item}: listed twice")
-            seen.add((setting.file, setting.key))
+            seen.add((key.file, key.key))
 
 
 @dataclass(frozen=True)

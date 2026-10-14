@@ -1,7 +1,7 @@
 """RetroArch's scanner: its places and their keys, read from RetroArch's source.
 
 At the release's commit it reads:
-- configuration.c: every retroarch.cfg setting (SETTING_* lines), every bind (input_config_bind_map) in each
+- configuration.c: every retroarch.cfg key (SETTING_* lines), every bind (input_config_bind_map) in each
   form, its labels included, the per-player keys, the keys read or written by name; the override and remap
   places; the remap files' keys;
 - config.def.h: defaults, where a DEFAULT_* macro has exactly one plain definition;
@@ -44,7 +44,7 @@ FMT = "retroarch_cfg"
 
 _TYPES = {"BOOL": "bool", "FLOAT": "float", "INT": "int", "UINT": "int", "SIZE": "int", "PATH": "path", "ARRAY": "string"}
 _SETTING = re.compile(r'^\s*SETTING_(BOOL|FLOAT|INT|UINT|SIZE|PATH|ARRAY)\(\s*"([^"]+)"\s*,([^;]*)\)\s*;')
-_ANY_SETTING = re.compile(r'^\s*SETTING_\w+\(\s*"')  # a setting by name, which _SETTING must read
+_ANY_SETTING = re.compile(r'^\s*SETTING_\w+\(\s*"')  # a SETTING_ line naming a key, which _SETTING must read
 _BIND = re.compile(r"^\s*DECLARE_BIND\(\s*(\w+)\s*,")
 _META_BIND = re.compile(r"^\s*DECLARE_META_BIND\(\s*\d+\s*,\s*(\w+)\s*,")
 _BIND_FORMS = {"": "keyboard_key", "_btn": "button", "_axis": "axis", "_mbtn": "mouse_button"}

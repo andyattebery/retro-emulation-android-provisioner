@@ -101,11 +101,15 @@ def _reader(cache: Any, url: str, commit: str) -> Callable[[str], str]:
 
 
 def _run_scanner(name: str, scanner: Any, cache: Any, commit: str) -> appdata.Scan:
-    """The scanner's result. A value outside the schema is the scanner's bug, so it's reported as a scanner problem."""
+    """The scanner's result. A value outside the schema is the scanner's bug, and a scan with no keys means the
+    scanner no longer finds them, so both are reported as scanner problems, never as every key gone."""
     try:
-        return scanner.scan(_reader(cache, scanner.SOURCE, commit))
+        scan = scanner.scan(_reader(cache, scanner.SOURCE, commit))
     except ValueError as exc:
         raise ScanError(f"{name}'s scanner built a value outside the schema: {exc}") from exc
+    if not scan.facts.keys:
+        raise ScanError(f"{name}'s scanner found no keys")
+    return scan
 
 
 def _scan(names: list[str], reviewed: bool, scanners: dict[str, Any], cache: Any, apps_dir: Path, out: TextIO) -> int:

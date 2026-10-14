@@ -121,7 +121,7 @@ def test_an_unreadable_stored_scan_is_a_config_error(tmp_path):
 def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
     path.write_text(json.dumps(json.loads(dump_stored(STORED)), indent=2), encoding="utf-8")
-    with pytest.raises(ConfigError, match="not exactly what accept writes"):
+    with pytest.raises(ConfigError, match="not exactly what accept writes, so it was edited by hand; accept the app again"):
         load_stored(tmp_path, "retroarch")
 
 

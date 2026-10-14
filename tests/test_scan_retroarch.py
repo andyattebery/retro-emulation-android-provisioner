@@ -325,7 +325,7 @@ def test_retroarch_is_registered():
     assert SCANNERS["retroarch"] is retroarch
 
 
-def test_settings_come_with_types_and_plain_defaults():
+def test_keys_come_with_types_and_plain_defaults():
     scan = retroarch.scan(tree())
     s = by_key(scan)
     assert s[(CFG, ("config_save_on_exit",))] == Key(CFG, ("config_save_on_exit",), "bool", "true")
@@ -420,7 +420,7 @@ def test_other_files_keys_are_left_out():
     assert not any(key == ("libretro_path",) for _file, key in s)
 
 
-def test_every_setting_is_counted_once():
+def test_every_key_is_counted_once():
     # retroarch.cfg: 18 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
     # families x 16, 2 keys read by name; core_remap: 823
     scan = retroarch.scan(tree())
@@ -455,7 +455,7 @@ def test_retroarch_cfg_is_the_file_its_launcher_passes():
     assert scan.where[place_item(CFG)] == where('"retroarch.cfg"', PREFERENCES, retroarch.PREFERENCES)
 
 
-def test_the_folders_under_the_data_folder_each_have_their_setting():
+def test_the_folders_under_the_data_folder_each_have_their_key():
     scan = retroarch.scan(tree())
     places = scan.facts.places
     assert places["saves"] == Place("folder", purpose="saves", at=(Alternative("data", "saves"),), moved_by=(Mover("key", CFG, ("savefile_directory",)),))
@@ -537,7 +537,7 @@ def test_the_aarch64_flavors_own_target_sdk_wins():
     assert retroarch.scan(tree(GRADLE=gradle)).facts.build.target_sdk == 30
 
 
-def test_a_config_with_no_settings_is_a_scanner_problem():
+def test_a_config_with_no_keys_is_a_scanner_problem():
     with pytest.raises(ScanError, match="no keys found"):
         retroarch.scan(tree(CONFIG="/* moved elsewhere */\n"))
 
@@ -547,7 +547,7 @@ def test_a_config_path_that_moved_is_a_scanner_problem():
         retroarch.scan(tree(PREFERENCES="public class UserPreferences {}\n"))
 
 
-def test_a_folder_whose_setting_is_gone_is_a_scanner_problem():
+def test_a_folder_whose_key_is_gone_is_a_scanner_problem():
     with pytest.raises(ScanError, match="savefile_directory isn't a key"):
         retroarch.scan(tree(CONFIG=CONFIG.replace('SETTING_PATH("savefile_directory"', 'SETTING_PATH("savefile_dir"')))
 

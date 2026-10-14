@@ -47,10 +47,10 @@ class FakeCache:
         return self.releases[commit.removesuffix("-commit")].get(path)
 
 
-def run(tmp_path, cache, *argv):
+def run(tmp_path, cache, *argv, scanner=FAKE):
     out, err = io.StringIO(), io.StringIO()
     code = main(
-        ["--workspace", str(tmp_path), *argv], out=out, err=err, cache=cache, scanners={"app": FAKE}, data=tmp_path / "data"
+        ["--workspace", str(tmp_path), *argv], out=out, err=err, cache=cache, scanners={"app": scanner}, data=tmp_path / "data"
     )
     return code, out.getvalue(), err.getvalue()
 
@@ -158,6 +158,19 @@ def test_a_missing_file_is_a_scanner_problem_not_everything_gone(tmp_path):
     assert code == 1
     assert "Scanner problem (1):" in out
     assert "settings.txt isn't in" in out
+    assert "Gone" not in out
+
+
+def test_a_scan_with_no_keys_is_a_scanner_problem_not_everything_gone(tmp_path):
+    def no_keys(read):
+        places = {"app.cfg": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "app.cfg"),))}
+        return Scan(Facts(Build("com.example.app", None, 30), read("VERSION").strip(), places, None, ()))
+
+    run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
+    keyless = types.SimpleNamespace(SOURCE=URL, newest=FAKE.newest, scan=no_keys)
+    code, out, _err = run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "scan", scanner=keyless)
+    assert code == 1
+    assert "  Scanner problem (1):\n    app's scanner found no keys" in out
     assert "Gone" not in out
 
 

@@ -13,9 +13,9 @@ greps `docs/` for the phrasings dropped when the terms were settled, so they can
 
 ## Shape
 
-reap is one Python package with one entry point (`reap`), one device layer and one HTTP client. The
-work for one device is a pipeline of **steps**. Each step plans its part, prints it, and carries it
-out.
+reap is one Python package with two entry points (`reap`, and `reap-scan` for maintainers), one device
+layer and one HTTP client. The work for one device is a pipeline of **steps**. Each step plans its part,
+prints it, and carries it out.
 
 ```
 config.yaml + built-in data ──resolve──┐
@@ -48,7 +48,7 @@ pack release ──────fetch──────────────�
   other. Modules inside one package may import each other freely.
 - **A unit** is a package (`reap.config`) or a top-level module (`reap.errors`). `from reap import X`
   counts as an import of `reap.X` when `X` is a module, and of `reap` (layer 0) otherwise.
-- **`reap.data`** holds YAML, not Python, so it has no layer.
+- **`reap.data`** holds YAML and JSON (the stored scans), not Python, so it has no layer.
 - **Why cores and Obtainium sit above install:** their steps read the apps step's plan.
 
 ## Modules
@@ -156,6 +156,9 @@ Rules:
 | time | `reap.state.now`, `reap.cores.sideload.sleep` | replaced with `monkeypatch` |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
+| the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner and a temporary `data/` |
+| git | `GitCache(root, run=…)` | `tests/test_scan_git.py`: a made-up local repository, fetched by `file://` URL, and runners that count fetches, move a tag mid-fetch, or fail as a missing `git` does |
+| app source | each scanner's `scan(read)` | `tests/test_scan_retroarch.py`: `read` over a made-up source tree |
 
 ## Where revision 2 plugs in
 
@@ -204,7 +207,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 
 | unit | layer | holds | reads | writes |
 |---|---|---|---|---|
-| `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | nothing |
+| `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | for `reap-scan apps accept`, the stored scan (`save_stored`) and the mapping's one `reviewed` line (`save_reviewed`) |
 | `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
 | `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `controller:` in `data/profiles.yaml` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |
@@ -243,7 +246,8 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
     ([writing.md](topics/writing.md#the-settings-step));
   - an app installed in the same run may have no files until it first runs.
 - **New testing seams:**
-  - made-up git trees for the scanners;
+  - made-up source trees for the scanners, and a local git repository for the caches (both built, in
+    [Testing seams](#testing-seams));
   - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
   - `dumpsys package` and `appops get` output on `FakeDevice` for `reap.access`;
   - a made-up setting in test data, for the structural check in

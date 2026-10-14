@@ -6,7 +6,9 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
-is specified but not yet built. Updated 2026-10-14.
+is specified and partly built: of feature 13, `reap-scan apps` and RetroArch's stored scan are built.
+Features 12 and 14, and the rest of 13 (`reap-scan models`, the other apps' scanners, the mappings'
+routes), are not built yet. Updated 2026-10-14.
 
 ## What reap is
 

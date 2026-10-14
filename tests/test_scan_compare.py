@@ -7,11 +7,11 @@ FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_externa
 BUILD = Build("com.example.app", None, 30)
 
 
-def make_scan(settings, version="1.0", places=None, build=BUILD, where=None):
+def make_scan(keys, version="1.0", places=None, build=BUILD, where=None):
     places = {"a.cfg": FILE} if places is None else places
-    facts = Facts(build, version, places, None, tuple(Key("a.cfg", (key,), kind, default) for key, (kind, default) in settings.items()))
+    facts = Facts(build, version, places, None, tuple(Key("a.cfg", (key,), kind, default) for key, (kind, default) in keys.items()))
     where = where or {}
-    for key in settings:
+    for key in keys:
         where.setdefault(key_item("a.cfg", (key,)), f"Config.cpp:{10 + len(key)}")
     for name in places:
         where.setdefault(place_item(name), "Paths.java:3")
@@ -24,7 +24,7 @@ OLD = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")})
 STORED = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), OLD.facts)
 
 
-def test_no_stored_list_reports_counts_not_every_key():
+def test_no_stored_scan_reports_counts_not_every_key():
     report = compare("app", "v1", "c1c1c1c1", None, OLD, set())
     assert not report.failed
     assert report.new == []
