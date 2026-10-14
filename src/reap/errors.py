@@ -28,3 +28,7 @@ class CoreError(ReapError):
 
 class CacheError(ReapError):
     """A file in reap's download cache can't be read or written."""
+
+
+class ScanError(ReapError):
+    """reap-scan couldn't fetch or read an app's source, or a scanner found something it can't read."""

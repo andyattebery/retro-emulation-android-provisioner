@@ -35,7 +35,7 @@ pack release ──────fetch──────────────�
 | 0 | `reap`, `reap.errors`, `reap.workspace`, `reap.state` | version and constants; error types; workspace paths; the per-device state file |
 | 1 | `reap.context`, `reap.net`, `reap.device`, `reap.appdata` | what every command gets; the only HTTP client; the only adb code, and device facts; reap's stored facts about apps |
 | 2 | `reap.config`, `reap.pack`, `reap.apk` | the config waterfall; the pack and its resolver; reading APK files |
-| 3 | `reap.run` | the step contract |
+| 3 | `reap.run`, `reap.scan` | the step contract; `reap-scan`, the maintainer command |
 | 4 | `reap.install` | the apps and grants steps |
 | 5 | `reap.cores`, `reap.obtainium` | the cores and Obtainium-import steps |
 | 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
@@ -75,6 +75,7 @@ pack release ──────fetch──────────────�
 | `pack/choose.py`, `pack/resolve.py` | choosing one APK; the resolver, memoised per run | [pack.md](topics/pack.md#choosing-one-apk) |
 | `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
 | `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
+| `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`; release rules | [scanning.md](topics/scanning.md#the-app-scan) |
 | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
