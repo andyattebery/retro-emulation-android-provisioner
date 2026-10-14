@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 # What data of the wrong shape raises when reap reads it: a missing key or item, a value of the wrong type, text
@@ -34,6 +34,8 @@ class Pack:
     variant: str
     entries: tuple[PackEntry, ...]
     skipped: tuple[str, ...] = ()  # one line for each entry without an id, which no app can name
+    # The `apps` list exactly as published, every item, for the Obtainium import (docs/topics/obtainium.md#what-reap-sends).
+    published: tuple[Any, ...] = field(default=(), compare=False, repr=False)
 
     def by_id(self, entry_id: str) -> PackEntry | None:
         return next((e for e in self.entries if e.id == entry_id), None)
@@ -73,7 +75,7 @@ def parse_pack(data: dict[str, Any], tag: str, variant: str) -> Pack:
         else:
             name = f" ({raw['name']})" if isinstance(raw, dict) and raw.get("name") else ""
             skipped.append(f"the pack's entry {number}{name} has no id, so reap skips it")
-    return Pack(tag, variant, tuple(entries), tuple(skipped))
+    return Pack(tag, variant, tuple(entries), tuple(skipped), tuple(data.get("apps", [])))
 
 
 def entry_from_source(key: str, source: dict[str, Any]) -> PackEntry:

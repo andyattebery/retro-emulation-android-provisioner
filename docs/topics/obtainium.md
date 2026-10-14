@@ -56,12 +56,13 @@ URL-encoded, v7.19.0 is one link of 110,773 bytes (standard) or 117,537 bytes (d
 1. reap encodes the `apps` list as compact JSON and percent-encodes it as one path segment, everything
    except unreserved characters.
 2. The link is too long for one adb command. So reap writes
-   `am start -a android.intent.action.VIEW -d '<link>'` into a one-line script, pushes it to
+   `am start -a android.intent.action.VIEW -d '<link>' 2>&1` into a one-line script, pushes it to
    `/data/local/tmp/reap/`, runs it with `adb shell sh`, and deletes it.
 3. If Obtainium is already open, `am start` prints "Activity not started, its current task has been
    brought to the front" and exits 0. The link is delivered anyway, so reap counts it as sent. An error
    from `am start`, either a non-zero exit or a line starting with `Error`, counts as not sent, and
-   nothing is recorded.
+   nothing is recorded. The script merges `am`'s two output streams, so reap sees an `Error` line
+   whichever stream `am` prints it on.
 4. It prints: "sent pack <tag> to Obtainium. Tap Import on the device; reap can't check that you did."
    The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
 
