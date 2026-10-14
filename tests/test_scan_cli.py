@@ -100,17 +100,23 @@ def test_accept_refuses_while_a_used_key_is_gone(tmp_path):
         ),
         encoding="utf-8",
     )
+    before = mapping.read_bytes()
     code, out, _err = run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "accept", "app")
     assert code == 1
     assert "Broken (1):" in out
     assert "app: not accepted while anything is Broken" in out
     assert load_stored(apps_dir(tmp_path), "app").source.release == "v1"
+    assert mapping.read_bytes() == before
 
 
 def test_accept_with_no_stored_scan_refuses_a_used_key_the_scan_lacks(tmp_path):
     apps = apps_dir(tmp_path)
     apps.mkdir(parents=True)
     (apps / "app.yaml").write_text("settings:\n  hotkeys.menu: {route: file, file: app.cfg, key: [turbo]}\n", encoding="utf-8")
+    code, out, _err = run(tmp_path, FakeCache({"v2": V2}), "apps", "scan")
+    assert code == 1
+    assert "  Broken (1):\n    key app.cfg turbo (not in v2): a mapping uses it" in out
+    assert "Accept to store them" not in out
     code, out, _err = run(tmp_path, FakeCache({"v2": V2}), "apps", "accept", "app")
     assert code == 1
     assert "  Broken (1):\n    key app.cfg turbo (not in v2): a mapping uses it" in out

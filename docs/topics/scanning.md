@@ -291,6 +291,7 @@ For each app:
 
      Each New or Changed item in the report gives its path and line in the new scan, and each Gone
      item the release of the stored scan. A key that a mapping uses and that is Gone is **Broken**.
+     With no stored scan yet, a key that a mapping uses and that the new scan lacks is Broken.
    - **Reviewed against stored:** a scan of the reviewed commit must reproduce the stored scan
      exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
      `accept` writes still loads), and neither is mistaken for an app change.
@@ -301,8 +302,7 @@ For each app:
    into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
    open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
    - **A stored scan it can't read,** in another format or not in the form `accept` writes, is replaced
-     as if there were none. With no stored scan, a key a mapping uses is Broken when the new scan lacks
-     it.
+     as if there were none.
 
 ### Release rules
 
@@ -405,12 +405,13 @@ reap. Its git caches go under `var/sources/` in the workspace, which `--workspac
 The report has these sections:
 
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed.
-- **Broken:** a key a mapping uses has gone. Give that setting another route, or ask the user.
+- **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan. Give that
+  setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.
 
-An app with no stored scan yet isn't listed key by key: the report gives the number of keys and places
-that `accept` would store.
+An app with no stored scan yet isn't listed key by key: unless something is Broken, the report gives the
+number of keys and places that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. Otherwise it exits 0.

@@ -34,6 +34,17 @@ def test_no_stored_list_reports_counts_not_every_key():
     )
 
 
+def test_with_no_stored_scan_a_used_key_the_scan_lacks_is_broken():
+    report = compare("app", "v1", "c1c1c1c1", None, OLD, {("a.cfg", ("turbo",)), ("a.cfg", ("vsync",))})
+    assert report.broken == ["key a.cfg vsync (not in v1): a mapping uses it"]
+    assert report.failed
+    assert report.render() == (
+        "app v1 (c1c1c1c) against no stored scan\n"
+        "  Broken (1):\n"
+        "    key a.cfg vsync (not in v1): a mapping uses it"
+    )
+
+
 def test_the_same_facts_from_other_lines_are_no_change():
     moved = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, where={key_item("a.cfg", ("speed",)): "Config.cpp:99"})
     report = compare("app", "v2", "c2c2c2c2", STORED, moved, set())

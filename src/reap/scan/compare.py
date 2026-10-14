@@ -81,9 +81,13 @@ def _place_diff(before: Place, after: Place) -> str:
 
 
 def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan: Scan, uses: set[tuple[str, tuple[str, ...]]]) -> Report:
-    """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken."""
+    """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken, and with
+    no stored scan, so is a used key the new scan lacks."""
     if stored is None:
-        return Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places))
+        report = Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places))
+        for file, key in sorted(uses - {(s.file, s.key) for s in scan.facts.keys}):
+            report.broken.append(f"{key_item(file, key)} (not in {release}): a mapping uses it")
+        return report
     report = Report(app, release, commit, stored.source.release)
     was = f"(was in {stored.source.release})"
     old = {(s.file, s.key): s for s in stored.facts.keys}

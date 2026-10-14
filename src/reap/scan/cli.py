@@ -170,15 +170,10 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
         print(f"{name}: the stored scan can't be read, so it's replaced as if there were none: {exc}", file=err)
         stored = None
     mapping = appdata.load_mapping(apps_dir, name)
-    uses = mapping.uses() if mapping else set()
     release = scanner.newest(cache)
     commit = cache.fetch(scanner.SOURCE, release.ref, release.commit)
     scan = _run_scanner(name, scanner, cache, commit)
-    report = compare(name, release.name, commit, stored, scan, uses)
-    if stored is None:
-        # compare finds Broken among the stored scan's keys. With none, a used key the new scan lacks is Broken.
-        lacking = uses - {(key.file, key.key) for key in scan.facts.keys}
-        report.broken += [f"{appdata.key_item(file, key)} (not in {release.name}): a mapping uses it" for file, key in sorted(lacking)]
+    report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set())
     if report.failed:
         print(report.render(), file=out)
         print(f"{name}: not accepted while anything is Broken", file=out)
