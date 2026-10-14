@@ -3,9 +3,9 @@
 This is the data reap ships with. It forms tiers 1–3 of the waterfall
 ([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
 
-The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, chipset families) and
-`src/reap/data/profiles.yaml` (model profiles). The tables below describe that data; if they
-disagree, the YAML wins. Fix the table.
+The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
+families) and `src/reap/data/profiles.yaml` (model profiles, with their controller facts). The tables
+below describe that data; if they disagree, the YAML wins. Fix the table.
 
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
@@ -107,6 +107,9 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | xemu | Xemu Android | `com.izzy2lost.x1box` | = pack_id | microsoft_xbox |
 | xendroid | Xendroid | `xendroid.compose` | = pack_id | microsoft_xbox_360 |
 | pico8 | Pico8 Android | `io.wip.pico8` | = pack_id | pico_8 |
+| armsx1 | ARMSX1 | `com.nanodata.armsx` | = pack_id | none by default; an option for sony_playstation |
+| armsx2 | ARMSX2 | `com.armsx2` | = pack_id | none by default; an option for sony_playstation_2 |
+| armsx3 | ARMSX3 | `com.armsx3` | = pack_id | none by default; an option for sony_playstation_3 |
 | obtainium | not in the pack | (none) | `dev.imranr.obtainium` | none (see below) |
 
 - **RetroArch's package:** RetroArch 1.22.2's manifest declares `package="com.retroarch"`, and the
@@ -162,6 +165,32 @@ Each core's `builds` defaults to `[{id: <core key>}]`, and the buildbot file is
 The buildbot has no plain `mupen64plus_next` build for Android, only the two GLES builds
 ([retroarch.md](retroarch.md#build-choice)).
 
+## Settings
+
+The default scheme for the shared settings ([settings.md](settings.md)). A near-empty config gets
+these on every app that can take them.
+
+| key | default |
+|---|---|
+| `device.controller_mode` | `xbox` |
+| `settings.hotkeys.modifier` | `select` |
+| `settings.hotkeys.menu` | `west` |
+| `settings.hotkeys.save_state` | `r1` |
+| `settings.hotkeys.load_state` | `l1` |
+| `settings.hotkeys.fast_forward` | `r2` |
+| `settings.hotkeys.exit` | `start` |
+| `settings.hotkeys.show_fps` | `north` |
+| `settings.controls.layout` | `xbox` |
+| `settings.folders.roms` | `/sdcard/ROMs` |
+| `settings.folders.bios` | `/sdcard/BIOS` |
+| `settings.folders.saves` | `/sdcard/Saves` |
+| `settings.folders.states` | `/sdcard/States` |
+
+- **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the user's
+  earlier work used them, with X and Y named by position (`west`, `north`).
+- **No display defaults:** display settings are planned for a later revision
+  ([spec.md](../spec.md#planned-later-revisions)).
+
 ## Chipset families
 
 | family | description | soc_models | target models |
@@ -180,6 +209,10 @@ Open check 1 read every part number in this table from a device of each model on
 | rp5 | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
+
+Each target model's profile also carries its controller facts under `controller:`: the arrangement
+switch, the pad's identity, and the keycode for each position, in each arrangement. They're tabled in
+[devices.md](devices.md#controllers).
 
 There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 installation yet. Later revisions (resolution caps, shader weight) add them.

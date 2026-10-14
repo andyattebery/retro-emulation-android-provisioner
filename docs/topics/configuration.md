@@ -82,7 +82,8 @@ match the device, which is circular.
 - **Scalars and lists** are replaced whole by the higher tier.
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
-chose. To undo a lower tier's value, set your own value. There is no "unset".
+chose. To undo a lower tier's value, set your own value. There is no "unset". A shared setting that
+should do nothing takes the value `none` ([settings.md](settings.md#shared-settings)).
 
 **A consequence worth knowing:** `pack.variant: standard` at your top level also applies to the Thor,
 because tier 4 beats the Thor's built-in model profile (tier 3). To set it everywhere except the Thor,
@@ -117,6 +118,17 @@ reap validates each layer and each device's merged result before doing anything:
   - none may contain `chipsets` or `profiles`.
 - **`apps.<key>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
+- **Shared settings:** each key and value under `settings:`, `apps.<key>.settings` and
+  `cores.<key>.settings` is checked against reap's list of shared settings
+  ([settings.md](settings.md#how-a-shared-setting-is-defined)). `device` isn't allowed under an app's
+  or a core's `settings`, because it applies to the whole handheld.
+- **An app's own keys:** `apps.<key>.raw` and `cores.<key>.options` are checked against that app's or
+  core's stored list ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
+  suggested. An app with no stored list takes no raw keys.
+- **Paths on the device:** `settings.folders.*` and `apps.<key>.selected_folder` must be absolute
+  paths.
+- **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
+  describes one model's pad, or one unit's back buttons ([devices.md](devices.md#controllers)).
 
 ## `reap config show`
 
@@ -145,13 +157,23 @@ systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
 | `apps.<key>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
 | `apps.<key>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<key>.hold` | bool | `false` | Never upgrade this app. |
+| `apps.<key>.settings` | the keys of `settings` | none | Shared settings for this app only ([settings.md](settings.md#overrides-for-one-app-or-core)). |
+| `apps.<key>.raw` | map: file, then the key's place in it | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.<key>.selected_folder` | absolute path | none | The folder you picked in the app for its data ([settings.md](settings.md#folders-you-pick-in-the-app)). |
 | `cores.<key>.builds` | list of `{id, min_gles}` | `[{id: <key>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
+| `cores.<key>.settings` | the keys of `settings` | none | Shared settings for this core only. |
+| `cores.<key>.options` | map: option, value | none | The core's options. |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |
+| `device.controller_mode` | `xbox` \| `retro` | `xbox` | The handheld's controller arrangement ([settings.md](settings.md#controls)). |
+| `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
+| `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
+| `settings.folders.<name>` | absolute path | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
+| `profiles[].controller` | controller facts | built in for the target models | A model's pad: its arrangement switch, its identity, and the keycode for each position ([devices.md](devices.md#controllers)). Only in a profile that matches by model or serial. |
 | `profiles[].<any key above except chipsets, profiles>` | — | — | Settings for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated

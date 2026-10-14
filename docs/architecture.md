@@ -19,7 +19,7 @@ config.yaml + built-in data ──resolve──┐
 adb getprop ──────read_facts──────────┼──►  DeviceRun   (one device, one run)
 pack release ──────fetch──────────────┘          │
                                                  ▼
-          apps ──► grants ──► cores ──► obtainium import      (revision 2: settings, after cores)
+          apps ──► grants ──► cores ──► obtainium import      (revision 2: settings, before the import)
           each step:  plan(run, earlier)        -> StepPlan   printed by `reap plan`
                       apply(run, plan, earlier) -> Outcomes   printed by `reap apply`
 ```
@@ -150,17 +150,70 @@ Rules:
 
 ## Where revision 2 plugs in
 
-The settings features ([spec.md](spec.md#planned-revision-2-onwards)) need per-app configuration. Only
-the seam is reserved here; the design belongs to that revision.
+Revision 2 adds three features ([spec.md](spec.md#12-app-settings-in-config), features 12–14):
 
-- A `reap.settings` package at layer 5, because it reads the apps step's plan to know what's installed.
-  It has one adapter per app. Each adapter knows that app's config files and their format, and writes
-  only the keys reap manages.
-- A `SettingsStep` in `default_steps`, after the cores step. A sideload starts RetroArch, and a normal
-  exit rewrites its config ([retroarch.md](topics/retroarch.md#note-for-the-settings-revisions)).
-- Every adapter force-stops its app before writing, for the same reason.
-- Like every step, the settings step plans from the device as it is and re-checks at apply time. An
-  app installed in the same run may have no config files until it first runs.
+- declaring settings ([settings.md](topics/settings.md));
+- knowing each app's settings ([scanning.md](topics/scanning.md));
+- writing them ([writing.md](topics/writing.md)).
+
+None of their units exists yet. Each joins the [layer table](#layers) in the change that creates it.
+
+```
+FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
+  app source at a release ── reap-scan apps ───► data/apps/<app>.keys.json  every setting, generated
+    (bare git cache)            + you map ─────► data/apps/<app>.yaml       a route per setting
+  a device you hold ──────── reap-scan models ─► data/profiles.yaml         controller: facts
+                                                       │
+                                                       │ read through reap.appdata, by
+                                                       │ features 1 and 3
+                                                       ▼
+FEATURE 1 · DECLARING              you: `config.yaml` (reap.config)
+  data/settings.yaml  shared keys, types ───┐
+  data/defaults.yaml  the default scheme ───┼──► waterfall ──► validate ──► resolved settings
+  config.yaml         device:, settings:, ──┘    7 tiers       shared keys against   │
+                      apps.<k>.settings|raw,                   settings.yaml; raw    │
+                      cores.<k>.settings|options               keys against the      │
+                                                               stored lists          │
+                                                                                     ▼
+FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
+  apps ──► grants ──► cores ──► settings ──► obtainium import
+                                   │
+                                   ├─ 1. device.controller_mode, through the model's switch
+                                   └─ 2. each app, each setting, by its mapping's route:
+                                        file        read over adb ─► diff the managed keys ─►
+                                                    force-stop, write, read back
+                                        import      ┐ recorded in state.json and listed once
+                                        automation  ├ per value; pending when it needs you
+                                        by hand     ┘
+                                        an encoder writes each value in the app's encoding
+```
+
+| unit | layer | holds | reads | writes |
+|---|---|---|---|---|
+| `reap.appdata` | 1 | loading the shared-settings list, the stored lists and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | nothing |
+| `reap.config` (already exists) | 2 | the shared settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
+| `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `controller:` in `data/profiles.yaml` |
+| `reap.settings` | 5 | `SettingsStep`: routes, format handlers, encoders, the controller mode | the resolved config, `reap.appdata`, the device, `state.json`, the apps step's plan | files and settings on the device, `state.json`, originals under `var/devices/<serial>/` |
+
+- **`reap.appdata` sits at layer 1,** because `reap.config`, `reap.scan` and `reap.settings` all read
+  it, and a unit imports only from lower layers.
+- **`reap.scan` sits at layer 3,** beside `reap.run`, and neither imports the other. It's the only
+  unit that runs `git`, which only maintainers need. It also adds the second entry point, `reap-scan`.
+- **There is no adapter per app.** An app's mapping is data. The step's code is format handlers and
+  encoders, and names no app and no setting, so a new shared setting needs no code
+  ([settings.md](topics/settings.md#adding-a-setting)).
+- **`SettingsStep` goes in `default_steps`** between the cores step and the Obtainium import
+  ([writing.md](topics/writing.md#the-settings-step)):
+  - a sideload starts RetroArch, and a normal exit rewrites its config
+    ([retroarch.md](topics/retroarch.md#note-for-the-settings-revisions)), so the step force-stops each
+    app before writing;
+  - like every step, it plans from the device as it is and re-checks at apply time;
+  - an app installed in the same run may have no config files until it first runs.
+- **New testing seams:**
+  - made-up git trees for the scanners;
+  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
+  - a made-up shared setting in test data, for the structural check in
+    [settings.md](topics/settings.md#adding-a-setting).
 
 ## Changing the architecture
 

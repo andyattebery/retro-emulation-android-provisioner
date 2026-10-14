@@ -35,6 +35,9 @@ To support another model:
 2. Put its settings in a profile that matches its model
    ([configuration.md](configuration.md#matching-a-device)), or contribute a built-in model profile.
 3. If its SoC part number is missing, add it to a chipset family.
+4. Probe its controller with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)),
+   and put the facts in its profile under `controller:`. Without them, reap writes no controller binds
+   on that model ([writing.md](writing.md#the-controller-mode)).
 
 ## How a device is identified
 
@@ -75,6 +78,31 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
 - `ro.product.manufacturer` on the RP5 and the Nova is the board maker, Moorechip, not Retroid.
 - All four ran Android 13 (SDK 33) when read.
 
+## Controllers
+
+Each target model's built-in controller, as the user's earlier work probed it on one device of each
+model in 2026-09 (`retro-emulation-scripts/discovered/device_specs.yaml`). These facts go into each
+model's built-in profile under `controller:` ([defaults.md](defaults.md#model-profiles)).
+`reap-scan models` probes a model again ([scanning.md](scanning.md#the-model-probe)).
+
+| model | arrangement switch | pad, Xbox arrangement | pad, retro arrangement | face keycodes | printed labels |
+|---|---|---|---|---|---|
+| Retroid Pocket Nova | `system flip_button_layout`: `1` xbox, `0` retro | "Xbox Wireless Controller", 2022:3002 | "Retroid Pocket Controller", 2022:3001 | follow position in the Xbox arrangement: the switch swaps A with B and X with Y | Nintendo: A east |
+| Retroid Pocket 5 | the same | "Xbox Wireless Controller", 2022:3002 | "Retroid Pocket Controller", 2022:3001 | follow position in the Xbox arrangement | Xbox: A south |
+| AYN Thor | the same | "Xbox Wireless Controller", 2020:0112 | "Odin Controller", 2020:0111 | follow the printed letter in both arrangements: the switch changes only the pad's identity and its trigger axes | Nintendo: A east |
+| AYANEO Pocket DMG | none: one arrangement | — | — | follow the printed letter. The pad is always "AYANEO Controller", 4001:0428 | Nintendo: A east |
+
+- **Axes:**
+  - on all four, the left stick is axes 0 and 1, the right stick is 11 and 14, and the d-pad is a hat
+    on axes 15 and 16, with no d-pad keycodes;
+  - the triggers are 17 and 18 on the RP5 and the Thor in the Xbox arrangement, and 23 and 22 in retro;
+  - the Nova (measured in the Xbox arrangement) and the DMG report 23 and 22.
+- **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so the
+  built-in profiles leave them unset. A profile that matches one unit by serial can name them.
+- **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so
+  it's not bound. Its pad powers off when the screen sleeps, and
+  `settings put global stay_on_while_plugged_in 7` keeps the screen awake during a session.
+
 ## Open checks
 
 These are facts reap depends on but that haven't been confirmed on the target models yet. Each is
@@ -91,6 +119,7 @@ plan.
 | 6 | The whole pack fits in one link | Send the whole pack as one `obtainium://apps/` link, the way reap does ([obtainium.md](obtainium.md#how-it-is-sent)), and tap Import. | If Obtainium doesn't import every entry, the link has to be split, with one dialog per part. |
 | 7 | The grants take effect | RetroArch's two storage permissions show `granted=true` in `dumpsys package`, and it starts without a storage prompt. Obtainium's `appops get` shows `allow`, and it installs without the unknown-sources prompt. | That grant becomes a documented manual step. |
 | 8 | WatermelonDS uses both Thor screens | Launch a DS game on the Thor. | If it needs a setting changed, that setting goes into the settings revision. |
+| 9 | adb can write an app's `Android/data` folder | Push a file into an app's `Android/data/<pkg>/files/` and read it back. | Settings kept in those folders become by-hand settings ([writing.md](writing.md#routes)). |
 
 ### Results
 
@@ -104,6 +133,7 @@ plan.
 | 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". The dual-screen link is 117,537 bytes. See the notes below | the Nova, Android 13, 2026-10-13 |
 | 7 | passed: RetroArch with `pm grant`; Obtainium's app op shows `allow`, and its update installed with no "install unknown apps" screen | the Nova, Android 13, 2026-10-12 |
 | 8 | deferred to the settings revision | the Thor |
+| 9 | passed, from the user's earlier work: a `settings.ini` pushed into DuckStation's `Android/data` folder landed there. The app ignored it, which is a separate fact ([scanning.md](scanning.md#starting-facts)) | the Nova, Android 13, 2026-09-17 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.
 - Check 4 on the Nova:

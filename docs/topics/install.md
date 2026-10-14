@@ -96,7 +96,9 @@ this and leaves the choice to you.
 2. Obtainium.
 3. Grants.
 4. RetroArch cores ([retroarch.md](retroarch.md)), which need RetroArch installed and granted.
-5. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
+5. App settings ([writing.md](writing.md)). They come after the cores: a core sideload starts
+   RetroArch, and RetroArch rewrites its config when it exits normally.
+6. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
    comes last, so that nothing reap starts afterwards covers its dialog.
 
 State is written after each step that changes something.
@@ -117,10 +119,13 @@ goes on to the next device.
 |---|---|---|
 | RetroArch | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
 | Obtainium | `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow` | It installs updates without the "install unknown apps" detour ([obtainium.md](obtainium.md#install)). |
+| every app whose mapping says all-files access, such as ES-DE ([scanning.md](scanning.md#the-two-files-for-each-app)) | `appops set <pkg> MANAGE_EXTERNAL_STORAGE allow` | Its first run then reaches shared storage without a prompt, and it can read the folders and files reap sets up there ([writing.md](writing.md)). |
 
 `plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
 permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
-[devices.md](devices.md#open-checks) confirms that the grants take effect on each target model.
+[devices.md](devices.md#open-checks) confirmed RetroArch's and Obtainium's grants. reap reads every
+grant back after making it, so a grant that doesn't take effect, the all-files app op included, fails
+there.
 
 ## Storage access
 
@@ -135,8 +140,9 @@ computer:
 
 RetroArch's buildbot build targets SDK 28 and requests legacy storage, as read on the Nova on
 2026-10-12. That is why reap installs it and not the Play Store build
-([retroarch.md](retroarch.md#which-retroarch)). The other apps' models matter for the ROM-folder and
-BIOS features, and are recorded with them.
+([retroarch.md](retroarch.md#which-retroarch)). Each other app's model is recorded in its mapping
+([scanning.md](scanning.md#the-two-files-for-each-app)), and decides how its settings can be written
+([writing.md](writing.md#routes)).
 
 ## Extra APKs
 
@@ -200,6 +206,8 @@ var/
     cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
     signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
   devices/<serial>/state.json      what reap did to this device
+  devices/<serial>/originals/<package>/<path>   files as they were before reap first changed them (writing.md)
+  sources/<host>/<owner>/<repo>    bare git caches for reap-scan, on a maintainer's computer only (scanning.md)
 ```
 
 `state.json` holds:
@@ -209,7 +217,9 @@ var/
   install time. An extra APK records the key of the app it replaces, or else its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
-- the Obtainium import: the pack tag it sent, and when.
+- the Obtainium import: the pack tag it sent, and when;
+- for each setting reap can't check (an app import, automation, or a by-hand setting): the app, the
+  setting, the value, and when reap listed it or sent it ([writing.md](writing.md#what-reap-records)).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

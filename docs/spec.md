@@ -5,7 +5,8 @@ it works that way. Each feature links to the topic doc that holds the details. W
 change it here first and then in its topic doc. Every fact lives in exactly one topic doc, so this file
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
-**Status:** revision 1, installation. Updated 2026-10-13.
+**Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
+is specified but not yet built. Updated 2026-10-13.
 
 ## What reap is
 
@@ -29,6 +30,10 @@ checked, and on which device.
 - **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
+- **Shared setting:** a setting you write once in reap's own terms, such as the save-state hotkey. reap
+  translates it into each app's own keys.
+- **Mapping:** for one app, how each shared setting reaches it: the file and key, or another route when
+  adb can't write the place the app keeps it.
 
 ## Features
 
@@ -159,27 +164,71 @@ checked, and on which device.
 - **Why:** a run must never report "done" for something nobody checked.
 - **Details:** [devices.md](topics/devices.md)
 
+### 12. App settings in config
+
+- **How:**
+  - `settings:` holds the shared settings: hotkeys, controls and folders, in reap's own terms. Buttons
+    are named by their position on the handheld. reap ships a default scheme, so a near-empty config
+    configures every app.
+  - Each app and each core can override the shared settings for itself, and set its own keys.
+    `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
+    otherwise.
+  - Everything merges through the waterfall. Shared keys are checked against reap's list of shared
+    settings, and an app's own keys against the list of every setting that app has (feature 13).
+- **Why:**
+  - one scheme across every emulator, so muscle memory carries over;
+  - the defaults make a near-empty config useful;
+  - a misspelt key fails before anything reaches a device.
+- **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
+
+### 13. Knowing each app's settings
+
+- **How:**
+  - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
+    the app's source at a release and records every setting the app has. reap ships that list.
+  - Each app's mapping says how each shared setting reaches it. The routes are a file adb can write,
+    the app's own settings import, scripted taps over adb, or by hand.
+  - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
+    model offers.
+  - A new release is scanned and compared with the stored list. It's accepted only when nothing a
+    mapping uses has gone.
+- **Why:**
+  - apps keep their settings in different formats and places, and some keep them in private storage
+    that adb can't write without root;
+  - code that re-reads named files on every release keeps those facts current, so reap can say what
+    it can set and what it can't.
+- **Details:** [scanning.md](topics/scanning.md)
+
+### 14. Writing app settings
+
+- **How:**
+  - A settings step runs after the cores step. It sets the controller mode first, then follows each
+    app's mapping.
+  - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
+    force-stops the app, writes only those keys, and reads the file back.
+  - A setting reap can't write itself is listed with what to do, once for each value it takes.
+  - reap keeps a copy of every file before it first changes it.
+- **Why:** it's the same promise as installing:
+  - you see every change first;
+  - a second `plan` lists nothing;
+  - a changed file can be put back.
+- **Details:** [writing.md](topics/writing.md)
+
 ## Commands
 
 `reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap pack`, `reap doctor`. See
-[cli.md](topics/cli.md).
+[cli.md](topics/cli.md). Maintainers also have `reap-scan` ([scanning.md](topics/scanning.md)).
 
-## Planned (revision 2 onwards)
+## Planned (later revisions)
 
-These list what each feature does and why. How it works is decided when each one is specified. Most
-of them depend on how each app reaches shared storage, which limits what reap can set up over ADB
-([install.md](topics/install.md#storage-access)).
+These list what each feature does and why. How it works is decided when each one is specified. Both
+build on features 12–14.
 
-- **ROM folder:** one ROM location that every app points at, so a library copied to the device just
-  works.
 - **BIOS placement:** BIOS files you supply are copied to wherever each app looks, so the systems that
   need them start.
-- **Saves and states:** the same save folders across apps, so they can be backed up and synced.
-- **Hotkeys:** one hotkey scheme across apps, so muscle memory carries over.
-- **RetroArch per-core settings:** shaders and core options for each core, so each system looks and
-  runs right.
-- **ES-DE setup:** ES-DE's ROM folder and the default emulator for each system, taken from the same
-  systems config.
+- **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
+  core, added as shared settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
+  looks and runs right on each chipset.
 
 ## Not doing
 

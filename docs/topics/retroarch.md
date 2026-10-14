@@ -1,7 +1,9 @@
 # RetroArch
 
-Revision 1 covers installing **cores**. Later revisions add RetroArch settings here: shaders, core
-options and overrides.
+This doc covers installing **cores**. RetroArch's settings, each core's options among them, are
+declared and written like every app's ([settings.md](settings.md), [writing.md](writing.md)). Its
+mapping names the files ([scanning.md](scanning.md#cores)). Shaders come with the planned display
+settings.
 
 ## Which RetroArch
 
