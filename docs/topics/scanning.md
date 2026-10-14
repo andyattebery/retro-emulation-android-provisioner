@@ -285,11 +285,12 @@ For each app:
    - **Newest against stored:**
      - a key or a place is New or Gone;
      - a key's type, default, values, label, `secret` or `list` Changed;
-     - a place's kind, format, purpose, `at`, `moved_by`, marker, scope, `keys_from` or layering Changed;
+     - a place's kind, format, purpose, `at`, `moved_by`, marker, scope, `keys_from`, layering or
+       `at_volume_root` Changed;
      - the build, version or input Changed.
 
-     Each item in the report gives its path and line in the new scan. A key that a mapping uses and
-     that is Gone is **Broken**.
+     Each New or Changed item in the report gives its path and line in the new scan, and each Gone
+     item the release of the stored scan. A key that a mapping uses and that is Gone is **Broken**.
    - **Reviewed against stored:** a scan of the reviewed commit must reproduce the stored scan
      exactly. If it doesn't, the scanner has changed, and a scanner change is never mistaken for an
      app change.
@@ -401,7 +402,7 @@ The report has these sections:
 
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed.
 - **Broken:** a key a mapping uses has gone. Give that setting another route, or ask the user.
-- **New, Gone, Changed:** candidates for a route, each with its file and line.
+- **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.
 
 An app with no stored scan yet isn't listed key by key: the report gives the number of keys and places
