@@ -78,6 +78,9 @@ reap installs the core of every enabled system whose emulator is `retroarch`
    5. Delete the staged file.
    6. Record the core's build and CRC in state ([install.md](install.md#state-and-cache)).
 
+Because steps 2 and 3 force-stop RetroArch, which closes a game left open in it and loses anything
+unsaved, `plan` warns before apply whenever a core will be installed or updated.
+
 reap reads logcat from a timestamp instead of clearing it, so other apps' logs are kept.
 
 RetroArch reads the staged file from `/data/local/tmp/reap/`. Check 2 passed on the Nova on 2026-10-12

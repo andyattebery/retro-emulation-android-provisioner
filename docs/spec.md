@@ -109,9 +109,11 @@ checked, and on which device.
 - **How:** for every enabled system that runs on RetroArch, reap downloads the core from the libretro
   buildbot, which is where RetroArch's own updater gets it. reap checks the core against the
   buildbot's CRC and hands it to RetroArch's exported `CoreSideloadActivity`. It confirms success in
-  logcat, and keeps a record of installed cores for each device on the computer.
+  logcat, and keeps a record of installed cores for each device on the computer. `plan` warns that
+  installing cores closes RetroArch.
 - **Why:** cores live in RetroArch's private storage, which nothing but RetroArch can write without
-  root. The sideload activity is RetroArch's own way to install a core over ADB.
+  root. The sideload activity is RetroArch's own way to install a core over ADB. `plan` warns because
+  a sideload starts RetroArch and reap force-stops it, so a game left open in RetroArch would be closed.
 - **Details:** [retroarch.md](topics/retroarch.md)
 
 ### 8. Obtainium hand-off

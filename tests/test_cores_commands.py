@@ -21,6 +21,7 @@ from tests.fakes import FakeAdb
 SO = b"\x7fELF snes9x core"
 CRC = f"{zlib.crc32(SO) & 0xFFFFFFFF:08x}"
 CONFIG = "apps:\n  obtainium: {install: false}\nsystems:\n  nintendo_snes: {enabled: true}\n"
+WARNING = f"  {'warning':<16} installing cores closes RetroArch: save any game in progress first"
 
 
 @pytest.fixture(autouse=True)
@@ -66,10 +67,12 @@ def test_apply_installs_retroarch_then_sideloads_the_core(tmp_path, monkeypatch)
 
 def test_second_plan_shows_the_core_unchanged(tmp_path):
     dev = retroarch_device(installed=False)
-    run(tmp_path, ["apply", "--yes"], dev, web())
+    _, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert WARNING in text.splitlines()  # apply prints its plan first
     code, text = run(tmp_path, ["plan"], dev, web())
     assert code == 0, text
     assert "unchanged core" in text
+    assert WARNING not in text.splitlines()
 
 
 def test_reinstall_cores_sideloads_again(tmp_path):
@@ -120,6 +123,14 @@ def three_core_web():
     for name, so in CORES.items():
         w.pages[f"{BUILDBOT}/arm64-v8a/{name}_libretro_android.so.zip"] = Page(make_zip({f"{name}_libretro_android.so": so}))
     return w
+
+
+def test_a_plan_that_installs_cores_warns_once_that_this_closes_retroarch(tmp_path):
+    code, text = run(tmp_path, ["plan"], retroarch_device(installed=True), three_core_web(), config=CONFIG3)
+    lines = text.splitlines()
+    assert lines.count(WARNING) == 1
+    assert lines[lines.index(WARNING) - 1] == f"  {'install core':<16} {'snes9x':<14} snes9x"  # after the last core line
+    assert code == 2, text
 
 
 def lose_after(dev, trigger):
@@ -185,6 +196,7 @@ def test_a_core_update_held_back_by_updates_cores_says_why(tmp_path):
     lines = text.splitlines()
     held = f"  update available core {'snes9x':<14} snes9x"
     assert lines[lines.index(held) + 1] == f"  {'':<16} {'':<14} updates.cores is off"
+    assert WARNING not in lines
     assert code == 0, text
 
 

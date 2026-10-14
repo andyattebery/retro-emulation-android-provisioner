@@ -70,11 +70,15 @@ class CoresStep:
         except ReapError as exc:  # a CoreError: "could not read the core index for <abi>: ..."
             return self._problem(f"cores: {exc}")
         cores = plan_cores(run.values, crcs, run.facts.gles_major, record, self._reinstall, dropped)
+        changes = any(c.action in CORE_CHANGES for c in cores)
+        lines = _lines(cores)
+        if changes:  # applying starts RetroArch and force-stops it, which closes a game left open (retroarch.md#procedure)
+            lines.append(f"  {'warning':<16} installing cores closes RetroArch: save any game in progress first")
         return StepPlan(
             self.name,
             data=CoreWork(retroarch.package, abi, cores),
-            lines=_lines(cores),
-            changes=any(c.action in CORE_CHANGES for c in cores),
+            lines=lines,
+            changes=changes,
             failed=any(c.action == "failed" for c in cores),
             problems=[f"core {c.core}: {c.reason}" for c in cores if c.action == "failed"],
         )
