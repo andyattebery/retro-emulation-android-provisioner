@@ -72,6 +72,8 @@ Notes on what's in v7.19.0:
 - The track-only entries have numeric ids.
 - Obtainium swaps a placeholder for the real package when it installs the app itself
   (`isTempId` in Obtainium's `lib/models/app.dart`, used in `lib/providers/apps_provider_install.dart`).
+  Until then, it doesn't match the placeholder to a copy that adb installed, and shows the app as not
+  installed ([obtainium.md](obtainium.md#updates)).
 
 `allowIdChange: true` marks entries whose upstream package may change. *(v7.19.0)* Nine entries set it,
 among them Azahar, Eden and WatermelonDS.
@@ -169,8 +171,9 @@ it alone. When more than one candidate is left, reap applies Obtainium's order:
 NetherSX2-Turnip (1) and X360 Mobile (1). None of them is a default app.
 
 Whether reap matches Obtainium is checked from the outside too. After the Obtainium import, Obtainium
-should show no update available for any app reap just installed (open check 4 in
-[devices.md](devices.md#open-checks)).
+should show no update available for any app reap just installed (check 4 in
+[devices.md](devices.md#results)). An app with a placeholder id, such as RetroArch, shows as not
+installed instead ([obtainium.md](obtainium.md#updates)), so this check doesn't cover it.
 
 ## Settings reap refuses
 

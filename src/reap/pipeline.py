@@ -10,6 +10,7 @@ from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
 from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
+from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
 from reap.run import DeviceRun, Outcome, Step, StepPlan
 from reap.state import DeviceState
@@ -40,6 +41,7 @@ def default_steps(ctx, args) -> list[Step]:
         AppsStep(ctx.http),
         GrantsStep(),
         CoresStep(ctx.http, reinstall=getattr(args, "reinstall_cores", False)),
+        ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
     ]
 
 

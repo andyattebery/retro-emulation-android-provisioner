@@ -5,7 +5,8 @@
 reap's built-in model profiles are written for the four models below, its **target models**.
 
 The [open checks](#open-checks) test Android and app behaviour, not the handheld. All four run
-Android 13 and get the same app builds, so checks 2–7 ran once, on the Nova, and stand for all four.
+Android 13 and get the same app builds, so checks 2–7 need one device and stand for all four. They ran
+on the Nova. Check 4 was answered on the Thor, which also ran check 6 with the dual-screen link.
 Only check 1 (identity) and check 8 (the Thor's second screen) depend on the model. A check runs again
 when the Android version or an app build it depends on changes. On every run, reap also confirms each
 action on the device it acts on: the install result, `granted=true`, the sideload's log line. So a
@@ -105,18 +106,18 @@ model's built-in profile under `controller:` ([defaults.md](defaults.md#model-pr
 
 ## Open checks
 
-These are facts reap depends on but that haven't been confirmed on the target models yet. Each is
-listed with how to check it and what changes if it fails. Running them is the first implementation
-plan.
+These are facts reap depends on that need confirming on the target models. Each is listed with how
+to check it and what changes if it fails. [Results](#results) says what each showed. Running them is
+the first implementation plan.
 
 | # | check | how | if it fails |
 |---|---|---|---|
 | 1 | Identity properties | Read every property in the table above from one device of each target model, plus `ro.board.platform` and the Android version, and record them here, without serials. Put the model strings and the part numbers into the built-in data the code reads ([defaults.md](defaults.md#model-profiles)). | If `ro.soc.model` is empty on any device, chipset families gain a `board_platforms` fallback list. |
 | 2 | RetroArch can read a staged core | Sideload one core from `/data/local/tmp/reap/` and look for the success line ([retroarch.md](retroarch.md#procedure)). | First try `/data/local/tmp` itself, which worked on the Nova in earlier work. If that fails too, stage cores in RetroArch's own `Android/data/<pkg>/files/` folder. |
 | 3 | RetroArch's first launch creates its cores folder | After the one launch and force-stop, the first sideload succeeds. | Lengthen the wait. If that's not enough, the first launch becomes a manual step that reap asks you to do. |
-| 4 | The Obtainium import works as designed | Cold-start the import. Check that the dialog appears; that after Import every app reap installed shows as installed with its version, RetroArch included; and that none shows an update straight away. | An app reap installed showing as not installed means Obtainium doesn't match its pack id to it, and will offer to install the same build once: document that ([obtainium.md](obtainium.md#what-reap-cant-verify)). An update showing straight away means reap chose a different APK from Obtainium: fix the resolver ([pack.md](pack.md#resolving-an-entry-to-one-apk)). |
+| 4 | The Obtainium import works as designed | Cold-start the import. Check that the dialog appears; that after Continue every app reap installed shows as installed with its version, RetroArch included; and that none shows an update straight away. | An app reap installed showing as not installed means Obtainium doesn't match its pack id to it, and will offer to install the same build once: document that ([obtainium.md](obtainium.md#updates)). An update showing straight away means reap chose a different APK from Obtainium: fix the resolver ([pack.md](pack.md#resolving-an-entry-to-one-apk)). |
 | 5 | reap and Obtainium updates live together | Note whether Obtainium asks before each update of an app ADB installed (Android 12+). Then, on Android 14+ only, let Obtainium update one app and `adb install -r` a newer build. | If `adb install -r` is refused after an Obtainium update, reap reports "updated by Obtainium; update it there" for that app. |
-| 6 | The whole pack fits in one link | Send the whole pack as one `obtainium://apps/` link, the way reap does ([obtainium.md](obtainium.md#how-it-is-sent)), and tap Import. | If Obtainium doesn't import every entry, the link has to be split, with one dialog per part. |
+| 6 | The whole pack fits in one link | Send the whole pack as one `obtainium://apps/` link, the way reap does ([obtainium.md](obtainium.md#how-it-is-sent)), and tap Continue. | If Obtainium doesn't import every entry, the link has to be split, with one dialog per part. |
 | 7 | The grants take effect | RetroArch's two storage permissions show `granted=true` in `dumpsys package`, and it starts without a storage prompt. Obtainium's `appops get` shows `allow`, and it installs without the unknown-sources prompt. | That grant becomes a documented manual step. |
 | 8 | WatermelonDS uses both Thor screens | Launch a DS game on the Thor. | If it needs a setting changed, that setting goes into the settings revision. |
 | 9 | adb can write an app's `Android/data` folder | Push a file into an app's `Android/data/<pkg>/files/` and read it back. | Settings kept in those folders become by-hand settings ([writing.md](writing.md#routes)). |
@@ -134,9 +135,11 @@ plan.
 | 1 | passed | one device of each target model, 2026-10-12 ([Recorded properties](#recorded-properties)) |
 | 2 | passed; staged in `/data/local/tmp/reap/` | the Nova, Android 13, 2026-10-12 |
 | 3 | passed | the Nova, Android 13, 2026-10-12 |
-| 4 | passed for an import of the installed apps, with ids rewritten to their packages; see the notes below. Not yet run for the whole pack with its ids unchanged | the Nova, Android 13, 2026-10-12 |
+| 4 | passed for an import of the installed apps, with ids rewritten to their packages; see the notes below | the Nova, Android 13, 2026-10-12 |
+| 4 | the whole pack, ids unchanged: RetroArch (placeholder `487343354`) showed as "Not Installed" although adb had installed it; one Install tap fixed it ([obtainium.md](obtainium.md#updates)). See the notes below | the Thor, Android 13, 2026-10-14 |
 | 5 | Android asks before Obtainium updates an app that adb installed. The `adb install -r` half is n/a: it needs Android 14+ | the Nova, Android 13, 2026-10-12 |
-| 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". The dual-screen link is 117,537 bytes. See the notes below | the Nova, Android 13, 2026-10-13 |
+| 6 | passed: the whole standard v7.19.0 pack (65 entries) as one 110,773-byte link; Obtainium showed "Imported 65 apps". See the notes below | the Nova, Android 13, 2026-10-13 |
+| 6 | passed: the whole dual-screen v7.19.0 pack (69 entries) as one 117,537-byte link, sent by reap; Obtainium reported 69 apps imported. See the notes below | the Thor, Android 13, 2026-10-14 |
 | 7 | passed: RetroArch with `pm grant`; Obtainium's app op shows `allow`, and its update installed with no "install unknown apps" screen | the Nova, Android 13, 2026-10-12 |
 | 8 | deferred to the settings revision | the Thor |
 | 9 | passed, from the earlier project: a `settings.ini` pushed into DuckStation's `Android/data` folder landed there. The app ignored it, which is a separate fact ([scanning.md](scanning.md#starting-facts)) | the Nova, Android 13, 2026-09-17 |
@@ -145,7 +148,7 @@ plan.
 - Check 4 on the Nova:
   - Obtainium showed its first-run screens first (the notification prompt, then a welcome dialog), and
     then the import dialog.
-  - After Import, RetroArch showed as installed under its real package name, and the four track-only
+  - After the import, RetroArch showed as installed under its real package name, and the four track-only
     entries were listed.
   - Obtainium then offered RetroArch's own build as an update, because of its version name `1.22.2_GIT`.
     That's harmless ([obtainium.md](obtainium.md#updates)). Taking the update kept RetroArch's data
@@ -159,7 +162,44 @@ plan.
     limit. The staged script was then deleted.
   - Obtainium was already open. `am start` exited 0 with "Activity not started, its current task has
     been brought to the front", and the link was delivered anyway.
-  - After Import, the dialog came back once more, and a second Import also said 65.
+  - After the import, the dialog came back once more, and a second import also said 65.
   - RetroArch and Obtainium showed as installed. RetroArch had earlier been updated through Obtainium
     itself, so this doesn't show whether Obtainium matches RetroArch's pack id `487343354` to a copy
     installed by adb (check 4).
+- Checks 4 and 6 on the Thor, with reap's own sending code:
+  - Obtainium had been uninstalled. RetroArch (`com.retroarch.aarch64`, 1.22.2_GIT, versionCode
+    1763607214) had been installed by adb on 2026-04-27 and never updated since.
+  - reap ran with no `config.yaml`, so it installed only Obtainium 1.6.17, granted its app op and sent
+    the whole dual-screen pack. It printed the "sent pack" line and exited 2, and
+    `/data/local/tmp/reap/` was empty afterwards.
+  - Obtainium started cold on the link: the notification prompt, its welcome screens, then the import
+    dialog ("Import apps", with Cancel and Continue).
+  - The first send imported nothing: Continue did nothing visible, and the dialog was then closed by
+    accident. reap had recorded the send, since it can't see the tap, so `reap apply --reimport` sent
+    the pack again, to the open Obtainium.
+  - The dialog came back. The first Continue press showed as pressed, but the dialog stayed open, with
+    nothing in logcat. A second press imported 69 apps, and the dialog didn't come back. The cause isn't
+    known. It isn't the Raw JSON section, which was closed at the first failure, nor the link's size:
+    the dialog's Raw JSON showed the pack's last entry, so the whole link arrived. Obtainium 1.6.17
+    closes the dialog first thing on Continue (`GeneratedFormModal` in
+    `lib/components/generated_form_renderer.dart`). The Nova didn't show this.
+  - Flutter logged "Null check operator used on a null value" in `_WidgetsAppState._onUnknownRoute`
+    when the link reached the open Obtainium; it didn't stop the import.
+  - RetroArch (AArch64) showed as "Not Installed". Other pack apps that adb had installed, whose pack
+    ids are their packages (Vita3K, Azahar and melonDS, for example), were recognised: Obtainium's
+    background check logged "App will not be installed silently: Obtainium is not the installing
+    package (current installer: null)" for each.
+  - Tapping Install on RetroArch's entry: Obtainium downloaded the build, and Android asked "Do you
+    want to update this app?". After Update, Obtainium showed RetroArch as installed. `dumpsys package`
+    showed the same versionCode and versionName, the same `firstInstallTime` (so it kept its data), a
+    new `lastUpdateTime`, and `installerPackageName=dev.imranr.obtainium`.
+  - Its entry in Obtainium then showed "A pseudo-version is in use", "1.22.2 Installed / Latest" and
+    the file name `72917211-RetroArch_aarch64.apk`. Obtainium 1.6.17 shows that notice for a track-only
+    app, or for an installed one whose `versionDetection` setting is off (`isVersionPseudo` in
+    `lib/models/app.dart`). The pack sets `versionDetection: true` for RetroArch, so Obtainium turned it
+    off itself when it installed the app. Why isn't verified.
+  - Why the Nova looked different: its check 4 imported ids rewritten to real packages, an approach
+    dropped on 2026-10-13, and its check 6 imported into that same Obtainium, which already tracked
+    RetroArch. The Thor's was the first run with a fresh Obtainium and the ids unchanged.
+  - A second `reap plan` printed "nothing to do" and exited 0: the `firstInstallTime` reap had recorded
+    for Obtainium matched the device's.

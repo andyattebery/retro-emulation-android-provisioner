@@ -145,7 +145,7 @@ Rules:
 
 | seam | in code | in tests |
 |---|---|---|
-| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`; `InstallingDevice`, whose installs show up in its package list; `FakeAdb`), `tests/fakeretroarch.py` |
+| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`; `InstallingDevice`, whose installs show up in its package list and in `dumpsys package`; `FakeAdb`), `tests/fakeretroarch.py` |
 | network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
 | time | `reap.state.now`, `reap.cores.sideload.sleep` | replaced with `monkeypatch` |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |

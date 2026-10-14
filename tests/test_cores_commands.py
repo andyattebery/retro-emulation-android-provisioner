@@ -163,12 +163,15 @@ def test_a_device_lost_during_the_cores_stops_the_loop_and_reports_the_rest(tmp_
     dev, w = retroarch_device(installed=False), three_core_web()
     tried = lose_after(dev, lambda command: command.startswith("rm -f"))  # lost right after the first core
     code, text = run(tmp_path, ["apply", "--yes"], dev, w, config=CONFIG3)
-    assert text.splitlines()[-3:] == [
+    assert text.splitlines()[-4:] == [
         "  ok    core gambatte (gambatte): installed",
         "  FAIL  core mgba (mgba): FAKE1: `mkdir -p /data/local/tmp/reap` failed: adb: device 'FAKE1' not found",
         "  FAIL  core snes9x (snes9x): not attempted: the device was lost",
+        "  FAIL  obtainium import: FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found",
     ]
-    assert tried == ["mkdir -p /data/local/tmp/reap"]  # nothing is sent to the device after the call that failed
+    # Nothing more is sent to the device in the cores step after the call that failed. The next step's adb call,
+    # the pipeline's re-read of the installed packages, is what stops the device (docs/architecture.md#steps).
+    assert tried == ["mkdir -p /data/local/tmp/reap", "pm list packages --show-versioncode"]
     assert f"{BUILDBOT}/arm64-v8a/snes9x_libretro_android.so.zip" not in [url for url, _headers in w.requests]
     state = DeviceState.load(tmp_path / "var" / "devices" / "THOR0001" / "state.json").data
     assert list(state["cores"]) == ["gambatte"]

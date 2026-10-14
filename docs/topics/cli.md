@@ -22,8 +22,9 @@
 `apply` options:
 
 - `--yes`: don't ask before applying.
-- `--reimport`: send the pack to Obtainium even when its tag hasn't changed, for example after you
-  dismissed the import dialog ([obtainium.md](obtainium.md#when-it-is-sent)).
+- `--reimport`: send the pack to Obtainium even when nothing reap records has changed, for example
+  after you dismissed the import dialog or cleared Obtainium's data
+  ([obtainium.md](obtainium.md#when-it-is-sent)).
 - `--reinstall-cores`: sideload every needed core again, for example after clearing RetroArch's data
   ([retroarch.md](retroarch.md#the-record)).
 - `--move-files`: when a folder setting changes, move the files in the old folder into the new one,

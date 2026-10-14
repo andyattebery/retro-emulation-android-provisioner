@@ -7,6 +7,7 @@ import pytest
 from reap import cli
 from reap.commands import plan_apply
 from reap.errors import DeviceError
+from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
 from reap.run import Outcome, StepPlan
 from tests.apkbuild import make_apk
@@ -49,6 +50,9 @@ def workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled:
 def device(connection_id="FAKE1", serial="THOR0001"):
     dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))
     dev.on("appops", lambda c: "")
+    for prefix in ("mkdir -p", "rm -f"):
+        dev.on(prefix, lambda c: "")
+    dev.on("sh ", lambda c: "Starting: Intent { act=android.intent.action.VIEW }\n")
     return dev
 
 
@@ -72,7 +76,7 @@ def test_plan_lists_changes_and_exits_2(tmp_path):
 def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     dev = device()
     code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
-    assert code == 0
+    assert code == 2
     assert len(dev.installed) == 2
     dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
     code, text = run(tmp_path, ["plan"], dev, web())
@@ -133,6 +137,8 @@ def test_a_failed_install_is_reported_and_not_granted(tmp_path):
     assert "obtainium: INSTALL_FAILED_INSUFFICIENT_STORAGE: the device is out of storage" in text
     assert "grant REQUEST_INSTALL_PACKAGES to dev.imranr.obtainium: not granted, because the app isn't installed" in text
     assert not any(c.startswith("appops set") for c in dev.commands)
+    assert "FAIL  obtainium import: Obtainium isn't installed, so the pack was not sent" in text
+    assert SCRIPT not in dev.pushed
 
 
 RETROARCH_PAGE = "https://buildbot.example/stable/"
