@@ -1,8 +1,10 @@
 # Obtainium Hand-off Implementation Plan
 
-> **How to run this plan:** with superpowers:subagent-driven-development, one fresh subagent per task, on branch `impl-04-obtainium` created from `impl-03-retroarch-cores` (or from `main`, if that branch has been merged) in a worktree (superpowers:using-git-worktrees). The user's choice, 2026-10-12: "impl-02, impl-03, impl-04 should be changed to be executed by sub agents and in branches". Steps use checkbox (`- [ ]`) syntax for tracking.
+**Status:** done 2026-10-14, on branch `impl-04-obtainium` from `main` `b3d1bdb` (7 commits, `b3d1bdb..e4d290e`). Merged into `main` at `17ddec3`, a merge commit because `main` had moved on (two doc conflicts, resolved). Tasks 1 and 2 are done (`917ea9a`, `766f260`, both reviews clean). The final review's fix is done (`9e76411`, `4601518`, re-review clean). Task 3 ran on the Thor: the dual-screen pack (69 apps) imported, though Continue needed a second press, and a second `plan` listed nothing. Check 4's answer: Obtainium shows RetroArch, with its placeholder id, as "Not Installed" until one Install tap. Recorded in `78c3fc2`, with `428fce8` (reap says "Tap Continue") and `e4d290e` (review fixes). The suite gives 388 passed, 2 skipped on 3.13 and 3.11. The code departs from this plan in the rulings in `tasks/2026-10-13-impl-04-run.md`. Notable: the staged script line ends with ` 2>&1`; the step records through `DeviceState.record_obtainium_import`; `tests/test_cores_commands.py`'s lost-device test gains the import step's FAIL line. On the user's word ("do 1"), the pack is sent again when the tag, the variant or Obtainium's `firstInstallTime` changes, not only the tag, and `plan` gives the reason (spec.md feature 8 changed first).
+
+> **How to run this plan:** with superpowers:subagent-driven-development, one fresh Opus subagent per task, on branch `impl-04-obtainium` created from `main` in a worktree (superpowers:using-git-worktrees). impl-03 is merged into `main` and its branch is gone (2026-10-13). The user's choice, 2026-10-12: "impl-02, impl-03, impl-04 should be changed to be executed by sub agents and in branches". Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> `plans/` is git-ignored, so the worktree has no copy of this file: give the skill this file's path in the main checkout. If the worktree's directory isn't git-ignored, adding it to `.gitignore` is a commit on `main`, which needs the user's word.
+> `plans/` is tracked (since `54d8db6`), so the worktree has this file as of its branch point. A worktree session can't write to the main checkout, so edits made to this plan during the run go in the worktree's copy, uncommitted, and are copied to the main checkout when the run ends. The skill reads the task texts from the main checkout's copy (the same text): its workspace is keyed to the path it was first given. The worktree's directory, `.claude/worktrees/`, is ignored by `.git/info/exclude`, so `.gitignore` needs no change. Before the worktree is removed, copy every file in its `tasks/` and `plans/` that isn't committed to the main checkout, then ask the user before removing it.
 >
 > **Task 3 is a device step,** so no subagent runs it. After Task 2's review, the main session runs Task 3 with the user: say what to look for, wait for their "ready", run only that step, then ask what they saw. A fix it needs is one more commit on the branch.
 >
@@ -29,7 +31,7 @@
 - **Sent or not:** "Activity not started, its current task has been brought to the front" means sent: Obtainium was already open, and the link was delivered anyway (check 6). Only a non-zero exit or a line starting with `Error` means not sent, and then nothing is recorded.
 - **Honest output:** reap never claims the import happened. The output says the user must tap Import, and that reap can't check it.
 - **Layers:** `reap.obtainium` is at layer 5 of `docs/architecture.md#layers`, so it imports only units at layers 0–4, `reap.install` included. In particular it never imports `reap.cores`, which shares its layer. `tests/test_architecture.py` checks it.
-- **Git:** work on branch `impl-04-obtainium`, not `main`. The subagent-driven-development implementer commits each task on that branch. The user authorized that on 2026-10-12, asked whether subagents could commit each task on the plan branch: "yes they can. the sub agent approach doesn't work without it". Quote it in each implementer's brief. Merging into `main`, pushing, or opening a PR still needs the user's word.
+- **Git:** work on branch `impl-04-obtainium`, not `main`. Each implementer subagent (Opus) commits its own work on that branch without asking. The user's words: "sub agents should commit on their own in this repo and don't prompt me". Quote them in each implementer's brief. Merging into `main` needs the user's word, and "merge" means the merge only: not a push, and not removing the branch or the worktree. Pushing or opening a PR also needs the user's word.
 
 ## Review Focus
 
@@ -56,7 +58,7 @@
   - `reap.obtainium.link.send(device, link) -> str | None`: `None` when the link was delivered, else the `Error` line `am start` printed. It raises `DeviceError` when adb fails or `am start` exits non-zero.
   - `reap.obtainium.link.STAGING`, `SCRIPT`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_obtainium_link.py`:
 
@@ -123,12 +125,12 @@ def test_the_script_is_deleted_when_running_it_fails():
     assert dev.commands[-1] == f"rm -f {SCRIPT}"
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_obtainium_link.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.obtainium'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 In `src/reap/pack/model.py`, import `field` (`from dataclasses import dataclass, field`), add the field to `Pack`, and fill it in `parse_pack`:
 
@@ -198,12 +200,12 @@ def send(device: DeviceLike, link: str) -> str | None:
     return next((line for line in output.splitlines() if line.startswith("Error")), None)
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_obtainium_link.py tests/test_pack_model.py -v`
 Expected: every test passes; `tests/test_obtainium_link.py` has 5.
 
-- [ ] **Step 5: Commit (only with authorization)**
+- [x] **Step 5: Commit (only with authorization)**
 
 ```bash
 git add src/reap/pack/model.py src/reap/obtainium tests/test_obtainium_link.py
@@ -237,7 +239,7 @@ git commit -m "feat: the pack as one Obtainium link, sent from a staged script"
 
 `run_apply` already exits 2 when any `Outcome` is pending, so the exit code needs no change here.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_obtainium_commands.py`:
 
@@ -360,12 +362,12 @@ def test_an_error_from_am_start_fails_and_records_nothing(tmp_path):
     assert recorded(tmp_path) is None
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_obtainium_commands.py -v`
 Expected: 6 failed. No import is sent, and `--reimport` is unknown.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/obtainium/step.py`:
 
@@ -464,12 +466,12 @@ Modify `tests/test_plan_apply_commands.py` (impl-02):
 
 `test_a_failed_install_is_reported_and_not_granted` needs no change: Obtainium never got installed, so the import step reports that the pack wasn't sent, and the run still exits 1.
 
-- [ ] **Step 4: Run the whole suite**
+- [x] **Step 4: Run the whole suite**
 
 Run: `uv run pytest -v`
 Expected: every test passes, including `tests/test_architecture.py`. `reap.obtainium` imports only lower layers, and only `reap.pipeline` imports it.
 
-- [ ] **Step 5: Commit (only with authorization)**
+- [x] **Step 5: Commit (only with authorization)**
 
 ```bash
 git add src/reap tests/test_obtainium_commands.py tests/test_plan_apply_commands.py
@@ -482,7 +484,7 @@ git commit -m "feat: the Obtainium import step"
 
 This answers the one question nothing else does (open check 4, `docs/topics/devices.md#open-checks`): does Obtainium match RetroArch's placeholder id `487343354` to a RetroArch that adb installed? Check 6 couldn't show it, because Obtainium had already updated RetroArch on the Nova. It is also the first run of reap's own sending code on a device.
 
-- [ ] **Step 1: Run reap on a device whose Obtainium has never installed or updated RetroArch**
+- [x] **Step 1: Run reap on a device whose Obtainium has never installed or updated RetroArch**
 
 For example a target model reap hasn't set up yet; the Thor also sends the larger dual-screen link. With a RetroArch system enabled in `config.yaml`, run `uv run reap apply`.
 Expected:
@@ -491,6 +493,6 @@ Expected:
 - Obtainium shows the import dialog, after its first-run screens. Tap Import. It reports the pack's entry count;
 - in Obtainium's list, note whether RetroArch shows as installed.
 
-- [ ] **Step 2: Record the result**
+- [x] **Step 2: Record the result**
 
 Record what RetroArch showed under check 4 in `docs/topics/devices.md#results`, with the device and date. If it showed as not installed, say in `docs/topics/obtainium.md#what-reap-cant-verify` that Obtainium offers to install the same build once. Commit the doc change on the branch (only with authorization).
