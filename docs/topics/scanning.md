@@ -292,13 +292,17 @@ For each app:
      Each New or Changed item in the report gives its path and line in the new scan, and each Gone
      item the release of the stored scan. A key that a mapping uses and that is Gone is **Broken**.
    - **Reviewed against stored:** a scan of the reviewed commit must reproduce the stored scan
-     exactly. If it doesn't, the scanner has changed, and a scanner change is never mistaken for an
-     app change.
+     exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
+     `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
      parse, or the scan finds no keys. The report shows the problem instead of a comparison, so an app
      that moved its files doesn't look like one that removed every key.
 5. **Accept:** writes the newest scan into `<app>.scan.json`, and the release, commit and version name
-   into the mapping's `reviewed`. It refuses while anything is Broken or a scanner problem is open.
+   into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
+   open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
+   - **A stored scan it can't read,** in another format or not in the form `accept` writes, is replaced
+     as if there were none. With no stored scan, a key a mapping uses is Broken when the new scan lacks
+     it.
 
 ### Release rules
 
