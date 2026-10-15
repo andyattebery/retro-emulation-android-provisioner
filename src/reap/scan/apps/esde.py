@@ -320,7 +320,7 @@ def _gamelists(systemdata: list[str], parser: list[str], places: dict[str, Place
     line = _find(systemdata, '"/gamelists/"', SYSTEMDATA, "getGamelistPath")
     _find(systemdata, '"/gamelist.xml"', SYSTEMDATA, "getGamelistPath")
     key_line = _find(parser, 'doc.child("alternativeEmulator")', GAMELIST_PARSER, "the gamelist parser")
-    for token in ('child("label")', 'prepend_child("alternativeEmulator")'):
+    for token in ('child("label")', 'doc.prepend_child("alternativeEmulator")'):
         _find(parser, token, GAMELIST_PARSER, "the gamelist parser")
     places[GAMELIST] = Place(
         "file", format="es_gamelist_xml", keys_from="own", scope="system", layering="first", at=(Alternative("data", "gamelists/{system}/gamelist.xml"),)

@@ -1,7 +1,7 @@
 # esde-scanner task 1: stored scan format 2, RetroArch re-accepted
 
 ## Status: Done
-Started: 2026-10-14 23:25 CDT · Updated: 2026-10-14 23:32 CDT
+Started: 2026-10-14 23:25 CDT · Updated: 2026-10-15 08:37 CDT
 Format 2 built test-first, RetroArch re-accepted (2-line diff), whole suite 499 passed, 2 skipped on 3.13
 and 3.11; committed on `esde-scanner`.
 
@@ -11,7 +11,7 @@ Task 1 of the esde-scanner plan, run as a subagent on branch `esde-scanner`: wid
 schema to `format` 2 in `reap.appdata` (systems, `saved`, `values_from`, `kept: grant`, scope `system`,
 new formats and autodetect, `at_volume_root` removed), teach `reap.scan.compare` about systems, update
 `docs/topics/scanning.md`, `docs/topics/writing.md` and `docs/architecture.md`, and re-accept RetroArch's
-stored scan at the new format. Brief: `.superpowers/sdd/2026-10-14-esde-scanner/task-1-brief.md`, plus the
+stored scan at the new format. Brief: the Task 1 section of `plans/2026-10-14-esde-scanner.md`, plus the
 controller's six corrections in the dispatch.
 
 ## Decisions
@@ -43,10 +43,13 @@ controller's six corrections in the dispatch.
   and `"systems": null,` only. The mapping's `reviewed` line didn't change.
 - 2026-10-14 23:32 CDT: Step 10: `uv run pytest -q` 499 passed, 2 skipped; `uv run --isolated --python 3.11
   pytest -q` 499 passed, 2 skipped (490 + 9).
+- 2026-10-15 08:37 CDT: Task 3's docs commit `8f788dd` closed the check 15 item below (`devices.md` now
+  covers a `kept: grant` place's fallback) and the label kept in Decisions (now "**Files per core, folder,
+  game or system.**"). The `compare` item stays open: `compare.py:116` still reads `or {}`.
 
 ## Open / blocked
 
 - `compare` reads `systems` as `stored.facts.systems or {}`, so a change between `null` and `{}` reports
   No change; `scan --reviewed` (`reproduce`, a text diff) still catches it. Brief's code, left as is.
 - `docs/topics/devices.md` open check 15's "if it fails" column still says a privately moved place uses its
-  marker alone; it doesn't mention `kept: grant`. Not in this task's edits.
+  marker alone; it doesn't mention `kept: grant`. Not in this task's edits. Closed by `8f788dd` (Progress).

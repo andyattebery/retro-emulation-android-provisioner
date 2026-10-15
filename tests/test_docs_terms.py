@@ -17,6 +17,7 @@ DROPPED = {
     r"a later plan": "a later revision",
     r"each layer\b": "each tier",
     r"system picker": "Android's folder picker",
+    r"system's grant": "Android's grant table",
     r"`choices`": "`moved_by`",
     r"\.<key>\.": "<app> or <core>",
     r"systems\.<id>|^\s*<id>:": "<system>",

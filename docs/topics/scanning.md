@@ -164,7 +164,7 @@ file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` 
    - `key` (`file`, `key`): a key that holds a path, in one of the app's files;
    - `picker` (`kept`): Android's folder picker, which the app may offer at first run and again whenever
      the picked folder is missing. `kept` says where the picked folder can be read: a key reap can read
-     (`file`, `key`), `grant` (the system's persisted URI grant, which `dumpsys activity permissions` lists
+     (`file`, `key`), `grant` (Android's persisted URI grant, which `dumpsys activity permissions` lists
      for the app's uid), or `private` (nowhere reap can read);
    - `preference` (`name`): a private preference;
    - `first_run`: a pick the app offers on its own screens when it first runs, kept privately;
@@ -223,7 +223,7 @@ the app's own launcher passes.
   they are by default (`configuration.c:1796-1797`, `:4577`, `:4868`, v1.22.2);
 - ES-DE's data folder (`ES-DE`) and ROM folder (`ROMs`) are each picked in Android's folder picker during
   its first-run configurator, which asks again whenever a picked folder is missing; the picks are readable
-  in the system's grant table (`kept: grant`), and ES-DE writes `settings/es_settings.xml` and `.nomedia`
+  in Android's grant table (`kept: grant`), and ES-DE writes `settings/es_settings.xml` and `.nomedia`
   into them (their markers);
 - ES-DE keeps each system's emulator in `gamelists/<system>/gamelist.xml`, one file per system
   (`scope: system`), as the label of one of that system's commands (`values_from: systems`).
@@ -392,7 +392,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | app | config | adb reach | notes |
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
-| ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in the system's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
+| ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
 | Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
 | PPSSPP | `ppsspp.ini`, `controls.ini` under the memstick folder | file, once you've picked the folder | Android 12+ has no default memstick |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |

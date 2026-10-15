@@ -470,6 +470,13 @@ def test_the_gamelist_place_and_its_key():
     assert scan.where[key_item(GAMELIST, ("alternativeEmulator", "label"))].startswith(f"{esde.GAMELIST_PARSER}:")
 
 
+def test_a_gamelist_element_moved_inside_the_root_is_a_scanner_problem():
+    # ES-DE's comments plan this move; its reader already takes either place, so only the writer shows it.
+    read = edit(esde.GAMELIST_PARSER, 'doc.prepend_child("alternativeEmulator")', 'root.prepend_child("alternativeEmulator")')
+    with pytest.raises(ScanError, match=r'GamelistFileParser\.cpp: the gamelist parser no longer has \'doc\.prepend_child\("alternativeEmulator"\)\''):
+        esde.scan(read)
+
+
 def test_the_media_and_custom_systems_folders():
     scan = esde.scan(tree())
     assert scan.facts.places["downloaded_media"] == Place("folder", at=(Alternative("data", "downloaded_media"),), moved_by=(Mover("key", CFG, ("MediaDirectory",)),))

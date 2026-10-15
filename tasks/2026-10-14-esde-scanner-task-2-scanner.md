@@ -1,7 +1,7 @@
 # esde-scanner task 2: ES-DE's scanner
 
 ## Status: Done
-Started: 2026-10-14 23:37 CDT · Updated: 2026-10-14 23:52 CDT
+Started: 2026-10-14 23:37 CDT · Updated: ~2026-10-15 08:13 CDT
 ES-DE's scanner built test-first with both corrections and the task review's two fixes, 32 passed; whole
 suite 531 passed, 2 skipped on 3.13 and 3.11; committed on `esde-scanner`.
 
@@ -64,6 +64,8 @@ dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap
   and `test_a_reworded_roms_location_is_a_scanner_problem` added. RED: 2 failed (DID NOT RAISE), 30
   passed. Fixed: 32 passed. `uv run pytest -q` 531 passed, 2 skipped; `uv run --isolated --python 3.11
   pytest -q` 531 passed, 2 skipped.
+- ~2026-10-15 08:13 CDT (reconstructed): the Goal's brief citation corrected to the plan's Task 2 section, in
+  `3a4ed2e`.
 
 ## Open / blocked
 

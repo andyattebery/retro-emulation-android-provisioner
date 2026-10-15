@@ -1,7 +1,7 @@
 # esde-scanner task 3: ES-DE's stored scan
 
 ## Status: Done
-Started: 2026-10-14 23:56 CDT · Updated: 2026-10-15 08:13 CDT
+Started: 2026-10-14 23:56 CDT · Updated: 2026-10-15 08:35 CDT
 ES-DE v3.5.0 (`50e4b60`) accepted with no scanner change: 204 keys in 6 places, 195 systems. Every difference
 from the earlier data is the expected one; all 49 copy-library folders are scan systems. `--reviewed`
 reproduces, a rescan says No change. Whole suite 531 passed, 2 skipped on 3.13 and 3.11; committed on
@@ -96,6 +96,8 @@ and check 15's fallback text covering a grant-kept pick).
   - This file and Task 2's cite the plan's Task 3 and Task 2 sections, not the ignored brief files.
   `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`: 4 passed. `uv run pytest -q`:
   531 passed, 2 skipped; `uv run --isolated --python 3.11 pytest -q`: 531 passed, 2 skipped.
+- 2026-10-15 08:35 CDT: the final review's fix wave: Open gains the re-picked grant item; the Task 1 citation
+  item is closed (Task 1's file now cites the plan's Task 1 section).
 
 ## Comparison with the earlier data (Step 2)
 
@@ -149,10 +151,12 @@ system name in the scan's `systems` (195): none missing. Nothing for the user he
 
 ## Open / blocked
 
-- `plans/2026-10-14-esde-scanner.md`, which this file and Task 2's now cite, isn't in any commit yet
+- `plans/2026-10-14-esde-scanner.md`, which this file, Task 1's and Task 2's now cite, isn't in any commit yet
   (`git log --all` on that path is empty); the citation resolves once the plan is committed.
-- Task 1's file (`tasks/2026-10-14-esde-scanner-task-1-format-2.md:14`) still cites its ignored brief file;
-  the review's ruling named Task 2's and Task 3's only.
+- For the ES-DE route (impl-09): what reap does with a grant whose folder was re-picked or renamed. ES-DE
+  reruns its configurator when a picked folder is missing ("rename either the ES-DE or ROMs directory as
+  this will also trigger the configurator", `ANDROID.md:27` at v3.5.0). Undecided; `writing.md` says
+  nothing about stale grants.
 - The brief's doc texts carry 2026-10-14: "Scanned 2026-10-14" (Step 1's scan did run then; the accept ran
   2026-10-15 07:59) and "read from the source on 2026-10-14" for check 10 (the pre-flight's reading; this
   task re-checked it on 2026-10-15). Kept verbatim.

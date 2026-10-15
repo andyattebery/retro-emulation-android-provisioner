@@ -161,8 +161,10 @@ through the pick, on either volume. The app's own folders always are.
   example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
 - **Moved by a key reap can read:** that key's value, or its default when it's unset.
 - **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
-- **Moved by the picker, with the pick in the system's grant table** (`kept: grant`): the picked folder, read
+- **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
+  Where the app holds more than one grant, reap tells which grant is which place by the place's `marker`
+  inside the granted folder: ES-DE's data folder holds `settings/es_settings.xml`, its ROM folder `.nomedia`.
   Where `dumpsys` doesn't show the grant, reap looks for the place's `marker` instead, as for a place moved
   privately (below).
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
@@ -297,7 +299,10 @@ isn't a failure, so the run's exit code doesn't change.
 - **Format handlers** read a file, change named keys, and write it back. The formats are:
   - RetroArch's cfg, for RetroArch;
   - INI, for PPSSPP, Dolphin, Eden, Flycast, Azahar and ARMSX2;
-  - XML, for ES-DE and Cemu;
+  - XML, for Cemu;
+  - `es_settings_xml` and `es_gamelist_xml`, for ES-DE: its settings file has no root element and one element
+    per key named after its type, and its gamelist keeps the key in an element beside the `gameList` root
+    ([scanning.md](scanning.md#places));
   - YAML, for Vita3K, aPS3e and ARMSX3;
   - TOML, for Xendroid.
 - **Encoders** turn a value into the form one app writes. For example, a button can be written as the
