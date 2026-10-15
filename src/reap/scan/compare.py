@@ -76,7 +76,7 @@ def _key_diff(before: Key, after: Key) -> str:
 
 def _place_diff(before: Place, after: Place) -> str:
     old, new = place_json(before), place_json(after)
-    fields = ("kind", "purpose", "format", "keys_from", "keeps_foreign", "scope", "layering", "at", "moved_by", "marker")
+    fields = ("kind", "purpose", "format", "keys_from", "takes", "keeps_foreign", "scope", "layering", "at", "moved_by", "marker")
     return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
 
 

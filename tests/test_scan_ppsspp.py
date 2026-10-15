@@ -68,9 +68,21 @@ static const ConfigSetting cpuSettings[] = {
 	ConfigSetting("JitDisableFlags", SETTING(g_Config, uJitDisableFlags), (uint32_t)0, CfgFlag::PER_GAME),
 };
 
+bool DisplayLayoutConfig::ResetToDefault(std::string_view blockName) {
+	static const DisplayLayoutConfig defaultLayout = DisplayLayoutConfig();
+	*this = defaultLayout;
+	if (endsWith(blockName, ".Portrait")) {
+		// TODO: On mobile, where the aspect is fixed, we should use the screen size to compute this properly,
+		fDisplayOffsetY = 0.25f;
+		bImmersiveMode = false;
+	}
+	return true;
+}
+
 static const ConfigSetting displayLayoutSettings[] = {
 	ConfigSetting("BufferFiltering", SETTING(g_Config.displayLayoutLandscape, iDisplayFilter), CfgFlag::PER_GAME),
 	ConfigSetting("DisplayOffsetX", SETTING(g_Config.displayLayoutLandscape, fDisplayOffsetX), CfgFlag::PER_GAME),
+	ConfigSetting("DisplayOffsetY", SETTING(g_Config.displayLayoutLandscape, fDisplayOffsetY), CfgFlag::PER_GAME),
 };
 
 static const ConfigSetting gestureControlSettings[] = {
@@ -217,6 +229,7 @@ struct DisplayLayoutConfig : public ConfigBlock {
 	int iDisplayFilter = SCALE_LINEAR;    // 1 = linear, 2 = nearest
 	bool bDisplayStretch = false;
 	float fDisplayOffsetX = 0.5f;
+	float fDisplayOffsetY = 0.5f;
 	bool CanResetToDefault() const override { return true; }
 	bool ResetToDefault(std::string_view blockName) override;
 	size_t Size() const override { return sizeof(DisplayLayoutConfig); }
@@ -631,6 +644,19 @@ void MemStickScreen::UseInternalStorage(UI::EventParams &params) {
 }
 """
 
+GAMEPAD_EMU_CPP = """\
+void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, float xres, float yres, float globalScale) {
+	const float scale = globalScale;
+	auto initTouchPos = [=](ConfigTouchPos *touch, float x, float y, float extraScale = 1.0f) {
+		if (touch->x == -1.0f || touch->y == -1.0f) {
+			touch->x = x / xres;
+			touch->y = std::max(y, 20.0f * globalScale) / yres;
+			touch->scale = scale * extraScale;
+		}
+	};
+}
+"""
+
 GRADLE_KTS = """\
 android {
 	namespace = "org.ppsspp.ppsspp"
@@ -696,6 +722,7 @@ FILES = {
     ppsspp.PROXY: PROXY_JAVA,
     ppsspp.MEMSTICK: MEMSTICK_CPP,
     ppsspp.MEMSTICK_SCREEN: MEMSTICK_SCREEN_CPP,
+    ppsspp.GAMEPAD_EMU: GAMEPAD_EMU_CPP,
     ppsspp.GRADLE: GRADLE_KTS,
     ppsspp.README: README_MD,
 }
@@ -828,10 +855,47 @@ def test_a_reset_that_keeps_per_setting_defaults_is_a_scanner_problem():
 def test_a_touch_position_defaulted_only_like_the_rest_is_a_scanner_problem():
     read = edit(
         ppsspp.SETTINGS_CPP,
-        "if (!section || (!section->Get(ini3_, &touchPos->scale) && applyDefaultIfMissing)) {",
-        "if ((!section || !section->Get(ini3_, &touchPos->scale)) && applyDefaultIfMissing) {",
+        "if (!section || (!section->Get(ini2_, &touchPos->y) && applyDefaultIfMissing)) {",
+        "if ((!section || !section->Get(ini2_, &touchPos->y)) && applyDefaultIfMissing) {",
     )
-    with pytest.raises(ScanError, match=r"ConfigSettings\.cpp: ReadFromIniSection no longer has '!section \|\| \(!section->Get\(ini3_, &touchPos->scale\) && applyDefaultIfMissing\)'"):
+    with pytest.raises(ScanError, match=r"ConfigSettings\.cpp: ReadFromIniSection no longer has '!section \|\| \(!section->Get\(ini2_, &touchPos->y\) && applyDefaultIfMissing\)'"):
+        ppsspp.scan(read)
+
+
+def test_a_touch_position_s_scale_has_no_default():
+    keys = keys_of(ppsspp.scan(tree()))
+    section = "TouchControls.Landscape"
+    for x, y, scale in (("ActionButtonCenterX", "ActionButtonCenterY", "ActionButtonScale"), ("DPadX", "DPadY", "DPadScale"), ("fcombo0X", "fcombo0Y", "comboKeyScale0")):
+        assert keys[(section, x)].default == keys[(section, y)].default == "-1.000000"
+        assert keys[(section, scale)].default is None
+    assert keys[(section, "LeftStickHeadScale")].default == "1.000000"
+
+
+def test_a_scale_that_init_pad_layout_no_longer_computes_is_a_scanner_problem():
+    read = edit(ppsspp.GAMEPAD_EMU, "touch->scale = scale * extraScale;", "touch->scale = extraScale;")
+    with pytest.raises(ScanError, match=r"GamepadEmu\.cpp: InitPadLayout no longer has 'touch->scale = scale \* extraScale;'"):
+        ppsspp.scan(read)
+
+
+def test_the_portrait_reset_s_members_have_no_default_in_portrait():
+    keys = keys_of(ppsspp.scan(tree()))
+    assert keys[("DisplayLayout.Portrait", "DisplayOffsetY")] == Key(INI, ("DisplayLayout.Portrait", "DisplayOffsetY"), "float", None, per_game=True)
+    assert keys[("DisplayLayout.Landscape", "DisplayOffsetY")].default == "0.500000"
+    assert keys[("DisplayLayout.Portrait", "DisplayOffsetX")].default == "0.500000"
+
+
+def test_a_missing_portrait_reset_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, 'if (endsWith(blockName, ".Portrait")) {', 'if (endsWith(blockName, ".Vertical")) {')
+    with pytest.raises(ScanError, match=r"Config\.cpp: the portrait reset no longer has 'if \(endsWith\(blockName, \"\.Portrait\"\)\) \{'"):
+        ppsspp.scan(read)
+    read = edit(ppsspp.CONFIG, "bool DisplayLayoutConfig::ResetToDefault(std::string_view blockName) {", "bool DisplayLayoutConfig::Reset(std::string_view blockName) {")
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: the \.Portrait branch isn't in a ResetToDefault"):
+        ppsspp.scan(read)
+
+
+def test_an_unreadable_portrait_reset_line_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, "\t\tfDisplayOffsetY = 0.25f;\n", "\t\tif (IsMobile()) fDisplayOffsetY = 0.25f;\n")
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't read this line of the \.Portrait reset"):
         ppsspp.scan(read)
 
 
@@ -841,7 +905,7 @@ def test_a_reformatted_reset_declaration_is_a_scanner_problem():
         "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override { return true; }\n",
         "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override {\n\t\treturn true;\n\t}\n",
     )
-    with pytest.raises(ScanError, match=r"Config\.h:33: can't read this CanResetToDefault line"):
+    with pytest.raises(ScanError, match=r"Config\.h:34: can't read this CanResetToDefault line"):
         ppsspp.scan(read)
 
 
@@ -857,9 +921,8 @@ def test_a_touch_position_is_four_keys():
     section = "TouchControls.Landscape"
     assert keys[(section, "DPadX")].default == "-1.000000"
     assert keys[(section, "DPadY")].default == "-1.000000"
-    assert keys[(section, "DPadScale")] == Key(INI, (section, "DPadScale"), "float", "1.150000", per_game=True)
+    assert keys[(section, "DPadScale")] == Key(INI, (section, "DPadScale"), "float", None, per_game=True)
     assert keys[(section, "ShowTouchDpad")] == Key(INI, (section, "ShowTouchDpad"), "bool", None, per_game=True)
-    assert keys[(section, "comboKeyScale0")].default == "1.150000"
     assert (section, "ActionButtonCenterX") in keys
     assert not any(name == "nullptr" for _, name in keys)
 
@@ -968,7 +1031,7 @@ def test_the_numbered_keys():
 def test_the_control_keys_under_their_ifs():
     keys = keys_of(ppsspp.scan(tree()), CONTROLS)
     assert set(keys) == {("ControlMapping", name) for name in ("Up", "Cross", "An.Up", "Fast-forward", "Save State", "Display Portrait", "Home")}
-    assert keys[("ControlMapping", "Cross")] == Key(CONTROLS, ("ControlMapping", "Cross"), "binding", per_game=True)
+    assert keys[("ControlMapping", "Cross")] == Key(CONTROLS, ("ControlMapping", "Cross"), "binding")
 
 
 def test_a_changed_binding_encoding_is_a_scanner_problem():
@@ -1032,9 +1095,18 @@ def test_the_files_and_the_per_game_places():
     assert places[INI] == Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/ppsspp.ini"),))
     assert places[CONTROLS] == Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/controls.ini"),))
     game = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
-    assert places[ppsspp.GAME_CONFIG] == Place("file", format="ini", keys_from=INI, scope="game", layering="stack", at=(game,))
-    assert places[ppsspp.GAME_CONTROLS] == Place("file", format="ini", keys_from=CONTROLS, scope="game", layering="first", at=(game,))
+    assert places[ppsspp.GAME_CONFIG] == Place("file", format="ini", keys_from=INI, takes="per_game", scope="game", layering="stack", at=(game,))
+    assert places[ppsspp.GAME_CONTROLS] == Place("file", format="ini", keys_from=CONTROLS, takes="all", scope="game", layering="first", at=(game,))
     assert set(places) == {"data", "saves", "states", INI, CONTROLS, ppsspp.GAME_CONFIG, ppsspp.GAME_CONTROLS}
+
+
+def test_a_per_game_file_without_the_whole_control_map_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, "\tKeyMap::SaveToIni(iniFile);\n", "")
+    with pytest.raises(ScanError, match=r"Config\.cpp: SaveGameConfig no longer has 'KeyMap::SaveToIni\(iniFile\);'"):
+        ppsspp.scan(read)
+    read = edit(ppsspp.CONFIG, "\tKeyMap::LoadFromIni(iniFile);\n", "")
+    with pytest.raises(ScanError, match=r"Config\.cpp: LoadGameConfig no longer has 'KeyMap::LoadFromIni\(iniFile\);'"):
+        ppsspp.scan(read)
 
 
 def test_a_save_that_rewrites_the_file_is_a_scanner_problem():
@@ -1093,5 +1165,5 @@ def test_where_covers_every_fact():
     scan = ppsspp.scan(tree())
     expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
     assert set(scan.where) == expected
-    assert len(scan.facts.keys) == 68
+    assert len(scan.facts.keys) == 70
     assert scan.where[key_item(INI, ("General", "FirstRun"))] == f"{ppsspp.CONFIG}:31"

@@ -36,7 +36,7 @@ maintainer decides about the app goes in the mapping.
 
 | field | holds |
 |---|---|
-| `format` | the schema version, `3`. A stored scan in another version is refused, with a message to accept it again |
+| `format` | the schema version, `4`. A stored scan in another version is refused, with a message to accept it again |
 | `app` | reap's key for the app |
 | `build` | the build the facts describe: its `package` (the catalog's `pack_id`), its `flavor` (the source's build variant) or `null`, and its `target_sdk` where the source's build file gives it. At run time a different build is written to anyway, with a note ([writing.md](writing.md#the-file-route)) |
 | `source` | the `repository`, `release` and `commit` the facts were read from. For an app read on a device, the device instead ([Apps with no public source](#apps-with-no-public-source)) |
@@ -85,10 +85,9 @@ there ([install.md](install.md#storage-access)).
   it doesn't write, the value lasts; where it rewrites the file from its own state, or the scan doesn't say,
   the value lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app
   saves it.
-- **`per_game`:** `true` for a key the app also writes in its per-game file, so that a `game` place's
-  `keys_from` takes it ([Files per core, folder, game or system](#places)). Left out otherwise. Where no key
-  of a file is `per_game`, a `game` place that takes its keys takes every key, as RetroArch's overrides do;
-  where some are, it takes only those.
+- **`per_game`:** `true` for a key the app also writes in its per-game file, so that a `game` place with
+  `takes: per_game` takes it ([Files per core, folder, game or system](#places)). A key is marked only where a
+  `game` place takes `per_game` from its file, and left out otherwise.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
   It gives `first`, the first number, and `count`: the key path of the key that says how many, the number
   itself where the app fixes it, or `null` where the app writes as many as there are, numbered from
@@ -98,7 +97,7 @@ RetroArch's, abridged:
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},
@@ -106,8 +105,8 @@ RetroArch's, abridged:
   "places": {
     "bios": {"kind": "folder", "purpose": "bios", "at": [{"base": "data", "path": "system", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["system_directory"]}]},
     "config": {"kind": "folder", "at": [{"base": "data", "path": "config", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["rgui_config_directory"]}]},
-    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "scope": "core", "layering": "first", "at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", "if": [{"file": "retroarch.cfg", "key": ["global_core_options"], "is": "false"}]}], "moved_by": []},
-    "core_override": {"kind": "file", "format": "retroarch_cfg", "keys_from": "retroarch.cfg", "scope": "core", "layering": "stack", "at": [{"base": "config", "path": "{library_name}/{library_name}.cfg", "when": "key", "if": [{"file": "retroarch.cfg", "key": ["auto_overrides_enable"], "is": "true"}]}], "moved_by": []},
+    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "takes": "all", "scope": "core", "layering": "first", "at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", "if": [{"file": "retroarch.cfg", "key": ["global_core_options"], "is": "false"}]}], "moved_by": []},
+    "core_override": {"kind": "file", "format": "retroarch_cfg", "keys_from": "retroarch.cfg", "takes": "all", "scope": "core", "layering": "stack", "at": [{"base": "config", "path": "{library_name}/{library_name}.cfg", "when": "key", "if": [{"file": "retroarch.cfg", "key": ["auto_overrides_enable"], "is": "true"}]}], "moved_by": []},
     "data": {"kind": "folder", "purpose": "data", "at": [{"base": "shared", "path": "RetroArch", "when": "path_access"}, {"base": "app_external", "when": "always"}, {"base": "private", "when": "fallback"}], "moved_by": [{"by": "launcher", "name": "SDCARD"}, {"by": "launcher", "name": "EXTERNAL"}]},
     "retroarch.cfg": {"kind": "file", "format": "retroarch_cfg", "keys_from": "own", "at": [{"base": "app_external", "path": "retroarch.cfg", "when": "always"}, {"base": "private", "path": "retroarch.cfg", "when": "fallback"}], "moved_by": [{"by": "launcher", "name": "CONFIGFILE"}, {"by": "preference", "name": "global_config_enable"}]},
     "saves": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "saves", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["savefile_directory"]}]},
@@ -147,12 +146,13 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences or DataStore),
 `es_settings_xml` (ES-DE's settings: one element per key named after its type, with `name` and `value`
 attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element beside the `gameList`
-root), and `keys_from`, which is `own` unless the file is one per core, folder, game or system (below). A
-file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no
-`keys_from`. A config file may also say whether the app keeps the lines it doesn't write, `keeps_foreign`:
-`true` where a save loads the file and changes only the app's own keys, as PPSSPP's does, `false` where
-the app rewrites the file from its own state, as ES-DE does (not yet read by its scanner); left out where
-the scanner doesn't read the writer.
+root), and `keys_from`, which is `own` unless the file takes keys listed elsewhere, as most files per core,
+folder, game or system do (below); such a file also says which of those keys it `takes`. A file the app has
+you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no `keys_from`. A config
+file may also say whether the app keeps the lines it doesn't write, `keeps_foreign`: `true` where a save
+loads the file and changes only the app's own keys, as PPSSPP's does, `false` where the app rewrites the
+file from its own state, as ES-DE does (not yet read by its scanner); left out where the scanner doesn't read
+the writer.
 
 **Three facts describe where a place is and how it moves:**
 
@@ -198,7 +198,10 @@ files. Such a place has:
   `{controller}` folder, the pad's name, is added where the app sorts files by controller;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored scans, for RetroArch's core options files), or the name of
-  the file place whose keys it takes. RetroArch's overrides take any `retroarch.cfg` key;
+  the file place whose keys it takes;
+- `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
+  `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
+  `retroarch.cfg`'s keys;
 - `layering`, which is one of:
   - `stack`: the app reads every scope's file in turn, the most specific last, as RetroArch does with
     its overrides (core, then folder, then game);
@@ -230,7 +233,8 @@ the app's own launcher passes.
   with `to: app_external`); its marker is `PSP/SYSTEM/ppsspp.ini`;
 - PPSSPP's per-game file `PSP/SYSTEM/<game id>_ppsspp.ini` takes the per-game subset of `ppsspp.ini`'s
   keys over the main file (`stack`) and its `[ControlMapping]` in place of `controls.ini`'s (`first`):
-  two file places with one path, `game_config` and `game_controls`, each with its own `keys_from`;
+  two file places with one path, each with its own `keys_from` and `takes`: `game_config` takes `per_game`
+  from `ppsspp.ini`, and `game_controls` takes `all` of `controls.ini`;
 - PPSSPP's free-keyed sections `[PostShaderSetting]`, `[HostAliases]` and `[PlayTime]` hold no fixed keys and
   aren't in the stored scan, so a raw key there is refused as unknown
   ([settings.md](settings.md#an-apps-own-keys));
@@ -337,8 +341,8 @@ For each app:
      - a key or a place is New or Gone;
      - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
        or `list` Changed;
-     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, scope, `keys_from` or
-       layering Changed;
+     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, scope, `keys_from`,
+       `takes` or layering Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - the build, version or input Changed.
 

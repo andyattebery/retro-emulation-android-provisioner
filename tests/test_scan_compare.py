@@ -150,7 +150,7 @@ def test_changed_written_as_per_game_and_keeps_foreign_are_reported():
     before = make_scan({"speed": ("int", "1")})
     stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
     flagged = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("app_external", "a.cfg"),))
-    game = Place("file", format="ini", keys_from="a.cfg", scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
+    game = Place("file", format="ini", keys_from="a.cfg", takes="per_game", scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
     after = Scan(
         Facts(BUILD, "1.0", {"a.cfg": flagged, "game": game}, None, (Key("a.cfg", ("speed",), "int", "1", per_game=True),)),
         {key_item("a.cfg", ("speed",)): "Config.cpp:15", place_item("a.cfg"): "Paths.java:3", place_item("game"): "Paths.java:4", "build": "b:1", "version": "v:1"},
@@ -167,3 +167,16 @@ def test_changed_written_as_per_game_and_keeps_foreign_are_reported():
     )
     report = compare("app", "v2", "c2c2c2c2", stored, styled, set())
     assert report.changed == ['key a.cfg speed: type "int" -> "enum", values null -> [{"value": "1", "label": "one"}], written_as null -> "{value} ({label})" (Config.cpp:16)']
+
+
+def test_a_changed_takes_is_reported():
+    game = Place("file", format="ini", keys_from="a.cfg", takes="all", scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
+    where = {key_item("a.cfg", ("speed",)): "Config.cpp:15", place_item("a.cfg"): "Paths.java:3", place_item("game"): "Paths.java:4", "build": "b:1", "version": "v:1"}
+    before = Scan(Facts(BUILD, "1.0", {"a.cfg": FILE, "game": game}, None, (Key("a.cfg", ("speed",), "int", "1"),)), where)
+    stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
+    subset = replace(game, takes="per_game")
+    after = Scan(Facts(BUILD, "1.0", {"a.cfg": FILE, "game": subset}, None, (Key("a.cfg", ("speed",), "int", "1", per_game=True),)), where)
+    assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
+        "key a.cfg speed: per_game null -> true (Config.cpp:15)",
+        'place game: takes "all" -> "per_game" (Paths.java:4)',
+    ]

@@ -3,6 +3,7 @@ import json
 import pytest
 
 from reap.appdata import (
+    FORMAT,
     Alternative,
     Build,
     Command,
@@ -19,6 +20,7 @@ from reap.appdata import (
     Source,
     StoredScan,
     System,
+    data_dir,
     dump_stored,
     key_json,
     load_mapping,
@@ -62,6 +64,7 @@ PLACES = {
         "file",
         format="retroarch_cfg",
         keys_from="cores",
+        takes="all",
         scope="core",
         layering="first",
         at=(
@@ -81,7 +84,7 @@ PLACES = {
     ),
     "controls.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/controls.ini"),)),
     "game_controls": Place(
-        "file", format="ini", keys_from="controls.ini", scope="game", layering="first", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
+        "file", format="ini", keys_from="controls.ini", takes="per_game", scope="game", layering="first", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
     ),
     "memstick": Place(
         "folder",
@@ -128,7 +131,7 @@ def test_a_stored_scan_round_trips(tmp_path):
 def test_the_stored_scan_is_laid_out_for_diffs():
     text = dump_stored(STORED)
     lines = text.splitlines()
-    assert lines[:3] == ["{", '  "format": 3,', '  "app": "retroarch",']
+    assert lines[:3] == ["{", '  "format": 4,', '  "app": "retroarch",']
     assert '    {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},' in lines
     assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
     assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
@@ -141,11 +144,15 @@ def test_the_stored_scan_is_laid_out_for_diffs():
     ) in lines
     assert '    "controls.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "PSP/SYSTEM/controls.ini", "when": "always"}], "moved_by": []},' in lines
     assert (
+        '    "game_controls": {"kind": "file", "format": "ini", "keys_from": "controls.ini", "takes": "per_game", "scope": "game", "layering": "first", '
+        '"at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},'
+    ) in lines
+    assert (
         '    "memstick": {"kind": "folder", "at": [{"base": "shared", "when": "path_access"}, {"base": "none", "when": "always", "sdk": [30, null]}], '
         '"moved_by": [{"by": "picker", "kept": "grant"}, {"by": "first_run", "to": "app_external"}], "marker": "PSP/SYSTEM/ppsspp.ini"},'
     ) in lines
     assert (
-        '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "scope": "core", "layering": "first", '
+        '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "takes": "all", "scope": "core", "layering": "first", '
         '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
         '"if": [{"file": "retroarch.cfg", "key": ["global_core_options"], "is": "false"}]}], "moved_by": []},'
     ) in lines
@@ -188,8 +195,8 @@ def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
 
 def test_another_format_version_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
-    path.write_text(dump_stored(STORED).replace('"format": 3', '"format": 2'), encoding="utf-8")
-    with pytest.raises(ConfigError, match="format 2.*accept"):
+    path.write_text(dump_stored(STORED).replace('"format": 4', '"format": 3'), encoding="utf-8")
+    with pytest.raises(ConfigError, match="format 3.*accept"):
         load_stored(tmp_path, "retroarch")
 
 
@@ -323,22 +330,66 @@ def test_a_list_count_may_be_null():
     assert '"list": {"first": 0, "count": null}' in text
 
 
-def test_a_per_game_key_needs_a_game_place_taking_its_file():
+def test_a_place_taking_keys_listed_elsewhere_says_which_it_takes():
+    game = (Alternative("data", "{game_id}.ini"),)
+    for keys_from in ("a.ini", "cores"):
+        with pytest.raises(ValueError, match="a place whose keys_from isn't own says which of its source's keys it takes"):
+            Place("file", format="ini", keys_from=keys_from, scope="game", layering="stack", at=game)
+    with pytest.raises(ValueError, match="a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does"):
+        Place("file", format="ini", keys_from="own", takes="all", at=(Alternative("data", "a.ini"),))
+    with pytest.raises(ValueError, match="only such a place does"):
+        Place("folder", takes="all")
+    with pytest.raises(ValueError, match="takes must be one of all, per_game, not 'some'"):
+        Place("file", format="ini", keys_from="a.ini", takes="some", scope="game", layering="stack", at=game)
+    with pytest.raises(ValueError, match="only a game place takes per_game keys"):
+        Place("file", format="ini", keys_from="a.ini", takes="per_game", scope="core", layering="stack", at=(Alternative("data", "{library_name}.ini"),))
+    with pytest.raises(ValueError, match="only a game place takes per_game keys"):
+        Place("file", format="ini", keys_from="a.ini", takes="per_game", at=(Alternative("data", "b.ini"),))
+    unscoped = Place("file", format="retroarch_cfg", keys_from="cores", takes="all", at=(Alternative("app_external", "retroarch-core-options.cfg"),))
+    assert place_json(unscoped)["takes"] == "all"
+    written = place_json(Place("file", format="ini", keys_from="a.ini", takes="per_game", keeps_foreign=True, scope="game", layering="stack", at=game))
+    assert list(written) == ["kind", "format", "keys_from", "takes", "keeps_foreign", "scope", "layering", "at", "moved_by"]
+    assert "takes" not in place_json(PLACES[CFG])
+
+
+def test_a_per_game_key_needs_a_game_place_taking_per_game_from_its_file():
+    game = (Alternative("app_external", "{game_id}.cfg"),)
+    marked = (Key(CFG, ("a",), "int", per_game=True), Key(CFG, ("b",), "int"))
     places = {CFG: PLACES[CFG]}
-    with pytest.raises(ValueError, match="per_game, but no game place takes"):
-        Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int", per_game=True),))
-    places["game"] = Place("file", format="retroarch_cfg", keys_from=CFG, scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
-    Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int", per_game=True),))
+    with pytest.raises(ValueError, match=r"key retroarch.cfg a: per_game, but no game place takes per_game keys from retroarch.cfg"):
+        Facts(FACTS.build, "1", places, None, marked)
+    places["game"] = Place("file", format="retroarch_cfg", keys_from=CFG, takes="all", scope="game", layering="stack", at=game)
+    with pytest.raises(ValueError, match=r"key retroarch.cfg a: per_game, but no game place takes per_game keys from retroarch.cfg"):
+        Facts(FACTS.build, "1", places, None, marked)
+    Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int"),))
+    places["game"] = Place("file", format="retroarch_cfg", keys_from=CFG, takes="per_game", scope="game", layering="stack", at=game)
+    Facts(FACTS.build, "1", places, None, marked)
+    with pytest.raises(ValueError, match=r"place game: takes per_game keys from retroarch.cfg, which has none"):
+        Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int"),))
+    own = {"game.cfg": Place("file", format="retroarch_cfg", keys_from="own", scope="game", layering="stack", at=game)}
+    with pytest.raises(ValueError, match=r"key game.cfg a: per_game, but no game place takes per_game keys from game.cfg"):
+        Facts(FACTS.build, "1", own, None, (Key("game.cfg", ("a",), "int", per_game=True),))
 
 
 def test_two_file_places_sharing_a_path_take_keys_from_different_sources():
     same = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
+    cross = (Key("controls.ini", ("ControlMapping", "Cross"), "binding", per_game=True),)
     places = dict(PLACES)
-    places["game_config"] = Place("file", format="ini", keys_from="controls.ini", scope="game", layering="stack", at=(same,))
+    places["game_config"] = Place("file", format="ini", keys_from="controls.ini", takes="all", scope="game", layering="stack", at=(same,))
     with pytest.raises(ValueError, match="shares data/PSP/SYSTEM/{game_id}_ppsspp.ini with game_controls"):
-        Facts(FACTS.build, "1", places, None, ())
-    places["game_config"] = Place("file", format="ini", keys_from=CFG, scope="game", layering="stack", at=(same,))
-    Facts(FACTS.build, "1", places, None, ())
+        Facts(FACTS.build, "1", places, None, cross)
+    places["game_config"] = Place("file", format="ini", keys_from=CFG, takes="all", scope="game", layering="stack", at=(same,))
+    Facts(FACTS.build, "1", places, None, cross)
+
+
+def test_every_shipped_stored_scan_and_mapping_loads():
+    apps_dir = data_dir() / "apps"
+    stored = sorted(path.name.removesuffix(".scan.json") for path in apps_dir.glob("*.scan.json"))
+    assert stored, f"no stored scans in {apps_dir}"
+    for app in stored:
+        assert json.loads((apps_dir / f"{app}.scan.json").read_text(encoding="utf-8"))["format"] == FORMAT, app
+        assert load_stored(apps_dir, app).app == app
+        assert load_mapping(apps_dir, app) is not None, app
 
 
 def test_two_picked_files_may_both_wait_for_a_choice():
@@ -351,8 +402,8 @@ def test_each_file_place_on_a_path_is_checked_against_every_earlier_one():
     places = {
         CFG: PLACES[CFG],
         "x": Place("file", format="ini", keys_from="own", at=same),
-        "y": Place("file", format="ini", keys_from=CFG, at=same),
-        "z": Place("file", format="ini", keys_from=CFG, at=same),
+        "y": Place("file", format="ini", keys_from=CFG, takes="all", at=same),
+        "z": Place("file", format="ini", keys_from=CFG, takes="all", at=same),
     }
     with pytest.raises(ValueError, match="place z: shares app_external/a.ini with y and takes its keys from the same source"):
         Facts(FACTS.build, "1", places, None, ())
@@ -393,7 +444,7 @@ def test_cross_references_are_checked():
     with pytest.raises(ValueError, match="place saves: base nowhere"):
         Facts(FACTS.build, "1", {**file, "saves": Place("folder", at=(Alternative("nowhere", "saves"),))}, None, ())
     with pytest.raises(ValueError, match="place x: keys_from core_remap"):
-        Facts(FACTS.build, "1", {**file, "x": Place("file", format="ini", keys_from="core_remap")}, None, ())
+        Facts(FACTS.build, "1", {**file, "x": Place("file", format="ini", keys_from="core_remap", takes="all")}, None, ())
     with pytest.raises(ValueError, match="listed twice"):
         Facts(FACTS.build, "1", file, None, (Key(CFG, ("a",), "int"), Key(CFG, ("a",), "bool")))
     with pytest.raises(ValueError, match="takes core_options's keys from cores"):

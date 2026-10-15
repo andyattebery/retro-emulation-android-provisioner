@@ -405,7 +405,9 @@ def _folders(platform: list[str], cfg: Found, places: dict[str, Place], where: d
 
 
 def _scoped(name: str, scope: str, keys_from: str, layering: str, alternatives: tuple[Alternative, ...]) -> Place:
-    return Place("file", format=FMT, keys_from=keys_from, scope=scope, layering=layering, at=alternatives)
+    """A file per core, content folder or game. One that takes its keys from elsewhere takes all of them: an
+    override any retroarch.cfg key, a remap any of the core's remap keys, an options file any core option."""
+    return Place("file", format=FMT, keys_from=keys_from, takes=None if keys_from == "own" else "all", scope=scope, layering=layering, at=alternatives)
 
 
 def _overrides(config: list[str], cfg: Found, places: dict[str, Place], where: dict[str, str]) -> None:
@@ -472,6 +474,7 @@ def _core_options(runloop: list[str], cfg: Found, places: dict[str, Place], wher
         "file",
         format=FMT,
         keys_from="cores",
+        takes="all",
         at=(
             Alternative("app_external", "retroarch-core-options.cfg", "key", if_=(_on(cfg, "global_core_options", "true"),)),
             Alternative("private", "retroarch-core-options.cfg", "fallback"),

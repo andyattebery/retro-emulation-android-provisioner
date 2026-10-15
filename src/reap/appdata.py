@@ -22,7 +22,7 @@ import yaml
 
 from reap.errors import ConfigError
 
-FORMAT = 3
+FORMAT = 4
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
@@ -35,6 +35,7 @@ KEPT = ("key", "private", "grant")
 SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores")  # or the name of a file place
+TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
 VALUES_FROM = ("systems",)
@@ -127,6 +128,7 @@ class Place:
     purpose: str | None = None
     format: str | None = None
     keys_from: str | None = None
+    takes: str | None = None
     keeps_foreign: bool | None = None
     scope: str | None = None
     layering: str | None = None
@@ -139,6 +141,7 @@ class Place:
         for name, value, allowed in (
             ("purpose", self.purpose, PURPOSES),
             ("format", self.format, FORMATS),
+            ("takes", self.takes, TAKES),
             ("scope", self.scope, SCOPES),
             ("layering", self.layering, LAYERINGS),
         ):
@@ -152,6 +155,10 @@ class Place:
             raise ValueError("a file has no purpose")
         if self.kind == "file" and (self.format is None) != (self.keys_from is None):
             raise ValueError("a config file has a format and keys_from; a picked file has neither")
+        if (self.keys_from not in (None, "own")) != (self.takes is not None):
+            raise ValueError("a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does")
+        if self.takes == "per_game" and self.scope != "game":
+            raise ValueError("only a game place takes per_game keys")
         if self.keeps_foreign is not None and self.format is None:
             raise ValueError("only a config file says whether the app keeps lines it doesn't write (keeps_foreign)")
         if (self.scope is None) != (self.layering is None):
@@ -291,7 +298,7 @@ class Facts:
     def __post_init__(self) -> None:
         object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
         files = {name for name, place in self.places.items() if place.kind == "file"}
-        game_files = {place.keys_from for place in self.places.values() if place.scope == "game"}
+        per_game_sources = {place.keys_from for place in self.places.values() if place.takes == "per_game"}
         shared: dict[tuple[str, str | None], dict[str | None, str]] = {}
         for name, place in self.places.items():
             for alternative in place.at:
@@ -322,11 +329,15 @@ class Facts:
                 raise ValueError(f"{item}: the stored scan takes {key.file}'s keys from {self.places[key.file].keys_from}")
             if key.values_from == "systems" and self.systems is None:
                 raise ValueError(f"{item}: takes its values from systems, which this app has none of")
-            if key.per_game and key.file not in game_files and self.places[key.file].scope != "game":
-                raise ValueError(f"{item}: per_game, but no game place takes {key.file}'s keys")
+            if key.per_game and key.file not in per_game_sources:
+                raise ValueError(f"{item}: per_game, but no game place takes per_game keys from {key.file}")
             if (key.file, key.key) in seen:
                 raise ValueError(f"{item}: listed twice")
             seen.add((key.file, key.key))
+        marked = {key.file for key in self.keys if key.per_game}
+        for name, place in self.places.items():
+            if place.takes == "per_game" and place.keys_from not in marked:
+                raise ValueError(f"place {name}: takes per_game keys from {place.keys_from}, which has none")
 
 
 @dataclass(frozen=True)
@@ -402,6 +413,7 @@ def place_json(p: Place) -> dict[str, Any]:
             ("purpose", p.purpose),
             ("format", p.format),
             ("keys_from", p.keys_from),
+            ("takes", p.takes),
             ("keeps_foreign", p.keeps_foreign),
             ("scope", p.scope),
             ("layering", p.layering),

@@ -5,9 +5,12 @@ At the release's commit it reads:
   build takes, with g_sectionMeta for each table's section(s); the never-saved and per-game flags; the file
   names; that a save loads the file first (foreign lines stay); the numbered [Recent], [PinnedPaths] and
   [PostShaderList] keys; the GraphicsBackend translator; that a block which resets itself reads its keys with
-  no per-setting default;
+  no per-setting default, and the members its reset sets apart for a .Portrait block, which have no default
+  there; that the per-game file saves and loads the whole control map;
 - Core/ConfigSettings.h and .cpp: the flag values, the never-saved check, and that a touch position takes its
-  line's default whenever its section is missing;
+  line's X and Y whenever its section is missing;
+- UI/GamepadEmu.cpp: that InitPadLayout computes a touch position's scale from the screen, so its Scale key has
+  no default;
 - Core/Config.h: each member's C++ type, which is the key's type, and the initializers the three block structs
   reset to, which are their keys' defaults;
 - Core/ConfigValues.h, Core/HLE/sceUtility.h and Common/Log.h: the named constants defaults use;
@@ -44,6 +47,7 @@ CONFIG = "Core/Config.cpp"
 CONFIG_H = "Core/Config.h"
 SETTINGS_H = "Core/ConfigSettings.h"
 SETTINGS_CPP = "Core/ConfigSettings.cpp"
+GAMEPAD_EMU = "UI/GamepadEmu.cpp"
 VALUES_H = "Core/ConfigValues.h"
 UTILITY_H = "Core/HLE/sceUtility.h"
 LOG_H = "Common/Log.h"
@@ -92,7 +96,11 @@ _MEMBER = re.compile(r"^\s*((?:std::)?[\w:]+(?:<[\w:<>\s]*>)?)\s+(\w+)(?:\[[^\]]
 _RESETS = "bool CanResetToDefault() const override { return true; }"
 _RESET_TOKEN = "if (configBlock->ResetToDefault(meta.section)) {"
 _NO_LINE_DEFAULTS = "applyDefaultPerSetting = false;"
-_TOUCH_READS = tuple(f"!section || (!section->Get({ini}, &touchPos->{member}) && applyDefaultIfMissing)" for ini, member in (("iniKey_", "x"), ("ini2_", "y"), ("ini3_", "scale")))
+_TOUCH_READS = tuple(f"!section || (!section->Get({ini}, &touchPos->{member}) && applyDefaultIfMissing)" for ini, member in (("iniKey_", "x"), ("ini2_", "y")))
+_PAD_SCALE = "touch->scale = scale * extraScale;"
+_PORTRAIT = 'if (endsWith(blockName, ".Portrait")) {'
+_RESET_METHOD = re.compile(r"^bool (\w+)::ResetToDefault\(std::string_view blockName\) \{$")
+_ASSIGNMENT = re.compile(r"^(\w+) = [^;]+;$")
 _CONSTEXPR = re.compile(r"^constexpr int (\w+) = (-?\d+);")
 _DEFINE = re.compile(r"^#define\s+(\w+)\s+(-?\d+)\b")
 _ENUM = re.compile(r"^enum(?: class)?(?: (\w+))?(?:\s*:\s*\w+)?\s*\{")
@@ -102,7 +110,6 @@ _CAST = re.compile(r"^\((?:int|bool|float|uint32_t|uint64_t)\)\s*")
 _INT = re.compile(r"^-?\d+$")
 _FLOAT = re.compile(r"^-?\d+\.\d+f?$")
 _TOUCH_DEFAULT = re.compile(r"^static const ConfigTouchPos (\w+) = \{\s*([^,]+?),\s*([^,]+?),\s*([^,]+?),\s*(?:true|false)\s*\};")
-_CONTROL_SCALE = re.compile(r"^static const float defaultControlScale = (-?\d+\.\d+)f?;")
 _TRANSLATOR = re.compile(r"^typedef ConfigTranslator<(\w+), \w+, \w+> (\w+);")
 _WRITTEN_AS_TOKEN = 'return StringFromInt(v) + " (" + FTo(T(v)) + ")";'
 _WRITTEN_AS = "{value} ({label})"
@@ -153,7 +160,7 @@ def scan(read: Callable[[str], str]) -> Scan:
     structs, resets = _structs(read(CONFIG_H).splitlines())
     settings_cpp = read(SETTINGS_CPP).splitlines()
     _flags_and_writer(read(SETTINGS_H).splitlines(), settings_cpp)
-    _default_rules(config, settings_cpp)
+    _default_rules(config, settings_cpp, read(GAMEPAD_EMU).splitlines())
     keys: list[Key] = []
     _table_keys(config, constants, structs, resets, keys, where)
     _log_keys(read(LOG_MANAGER).splitlines(), config, constants, keys, where)
@@ -311,15 +318,46 @@ def _flags_and_writer(settings_h: list[str], settings_cpp: list[str]) -> None:
     find(settings_cpp, "if (!SaveSetting()) {", SETTINGS_CPP, "WriteToIniSection")
 
 
-def _default_rules(config: list[str], settings_cpp: list[str]) -> None:
-    """The two facts the stored defaults rest on: a block that resets itself reads its keys with no per-setting
-    default, so a resetting struct's keys default to its initializers; and a touch position takes its line's X,
-    Y and Scale whenever its section is missing, whatever applyDefaultIfMissing says, so a fresh file gets the
-    line's."""
+def _default_rules(config: list[str], settings_cpp: list[str], gamepad_emu: list[str]) -> None:
+    """The facts the stored defaults rest on: a block that resets itself reads its keys with no per-setting
+    default, so a resetting struct's keys default to its initializers; a touch position takes its line's X and
+    Y whenever its section is missing, whatever applyDefaultIfMissing says, so a fresh file gets the line's;
+    and InitPadLayout computes a fresh touch position's scale from the screen, so its Scale has no default.
+    The .Portrait reset is read where its keys are, in _portrait_reset."""
     reset = find(config, _RESET_TOKEN, CONFIG, "ReadAllSettings")
     find(config[reset : reset + 1], _NO_LINE_DEFAULTS, CONFIG, "ReadAllSettings")
     for token in _TOUCH_READS:
         find(settings_cpp, token, SETTINGS_CPP, "ReadFromIniSection")
+    find(gamepad_emu, _PAD_SCALE, GAMEPAD_EMU, "InitPadLayout")
+
+
+def _portrait_reset(config: list[str]) -> tuple[str, set[str]]:
+    """The struct whose ResetToDefault sets members apart for a .Portrait block, and those members: the reset
+    overrides the struct's initializers there, so their keys in a .Portrait section have no default. A branch
+    outside a ResetToDefault, or a line in it other than an assignment, is a scanner problem."""
+    line = find(config, _PORTRAIT, CONFIG, "the portrait reset")
+    struct = None
+    for raw in reversed(config[: line - 1]):
+        if raw.rstrip() == "}":
+            break
+        match = _RESET_METHOD.match(raw.rstrip())
+        if match:
+            struct = match.group(1)
+            break
+    if struct is None:
+        raise ScanError(f"{CONFIG}:{line}: the .Portrait branch isn't in a ResetToDefault")
+    members: set[str] = set()
+    for number, raw in enumerate(config[line:], line + 1):
+        text = strip_comment(raw).strip()
+        if text == "}":
+            return struct, members
+        if not text:
+            continue
+        match = _ASSIGNMENT.match(text)
+        if match is None:
+            raise ScanError(f"{CONFIG}:{number}: can't read this line of the .Portrait reset")
+        members.add(match.group(1))
+    raise ScanError(f"{CONFIG}:{line}: the .Portrait branch never ends")
 
 
 # --- the tables ---------------------------------------------------------------------------------------
@@ -397,24 +435,20 @@ def _translators(config: list[str]) -> dict[str, str]:
     return {match.group(2): match.group(1) for line in config if (match := _TRANSLATOR.match(line))}
 
 
-def _touch_defaults(config: list[str]) -> dict[str, tuple[float, float, float]]:
-    """Each named ConfigTouchPos default's X, Y and Scale, with defaultControlScale resolved."""
-    scale = next((float(match.group(1)) for line in config if (match := _CONTROL_SCALE.match(line))), None)
-    defaults: dict[str, tuple[float, float, float]] = {}
+def _touch_defaults(config: list[str]) -> dict[str, tuple[float, float]]:
+    """Each named ConfigTouchPos default's X and Y. Its scale isn't a default: InitPadLayout computes it."""
+    defaults: dict[str, tuple[float, float]] = {}
     for number, line in enumerate(config, 1):
         match = _TOUCH_DEFAULT.match(line)
         if match is None:
             continue
         parts: list[float] = []
-        for text in match.groups()[1:]:
+        for text in match.groups()[1:3]:
             text = text.strip()
-            if _FLOAT.match(text):
-                parts.append(float(text.rstrip("f")))
-            elif text == "defaultControlScale" and scale is not None:
-                parts.append(scale)
-            else:
+            if not _FLOAT.match(text):
                 raise ScanError(f"{CONFIG}:{number}: can't read the touch default {text!r}")
-        defaults[match.group(1)] = (parts[0], parts[1], parts[2])
+            parts.append(float(text.rstrip("f")))
+        defaults[match.group(1)] = (parts[0], parts[1])
     return defaults
 
 
@@ -494,6 +528,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
         find(config, token, CONFIG, "the tables")
     translators = _translators(config)
     touch_defaults = _touch_defaults(config)
+    portrait_struct, portrait_members = _portrait_reset(config)
     tables = _tables(config)
     sections = _sections(config, tables)
     condition = _condition_in(CONFIG)
@@ -551,7 +586,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                     for i, (name, form) in enumerate(zip(names, _TOUCH_FORMS)):
                         if name == "nullptr":
                             continue
-                        default = _written(form, touch_defaults[middle[0]][i], number) if i < 3 else None
+                        default = _written(form, touch_defaults[middle[0]][i], number) if i < 2 else None  # X and Y; Scale is computed
                         add(section, name, form, default, flags, number)
                 elif member.ctype == "ConfigCustomButton":
                     if len(names) != 5 or len(middle) != 1 or not (middle[0].startswith("{") and middle[0].endswith("}")):
@@ -575,7 +610,9 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                         if not values:
                             raise ScanError(f"{CONFIG}:{number}: {names[0]}'s enum {translators[translator]} has no values in {VALUES_H}")
                         written_as = _WRITTEN_AS
-                    if not middle or struct in resets:  # a resetting struct ignores the line's literal
+                    if struct == portrait_struct and section.endswith(".Portrait") and member_name in portrait_members:
+                        default = None  # the .Portrait reset overrides the struct's initializer
+                    elif not middle or struct in resets:  # a resetting struct ignores the line's literal
                         default = _resolve(member.init, form, constants, structs, number) if member.init is not None else None
                     else:
                         default = _resolve(middle[0], form, constants, structs, number)
@@ -642,8 +679,7 @@ def _control_keys(keymap: list[str], config: list[str], input_state: list[str], 
         find(input_state, token, INPUT_STATE, "the binding encoding")
     for token in ("AXIS_BIND_NKCODE_START = 4000", "DEVICE_ID_PAD_0 = 10"):
         find(input_state_h, token, INPUT_STATE_H, "the binding encoding")
-    for token in ("KeyMap::SaveToIni(controllerIniFile);", "KeyMap::SaveToIni(iniFile);", "KeyMap::LoadFromIni(iniFile);"):
-        find(config, token, CONFIG, "the control files")
+    find(config, "KeyMap::SaveToIni(controllerIniFile);", CONFIG, "the control file")
     start = find(keymap, _BUTTON_NAMES, KEYMAP, "the control names") - 1
     end = next((i for i in range(start + 1, len(keymap)) if keymap[i].rstrip() == "};"), None)
     if end is None:
@@ -660,7 +696,7 @@ def _control_keys(keymap: list[str], config: list[str], input_state: list[str], 
         if name in found:
             raise ScanError(f"{KEYMAP}:{number}: the control name {name!r} is listed twice")
         found.add(name)
-        keys.append(Key(CONTROLS, ("ControlMapping", name), "binding", per_game=True))
+        keys.append(Key(CONTROLS, ("ControlMapping", name), "binding"))
         where[key_item(CONTROLS, ("ControlMapping", name))] = f"{KEYMAP}:{number}"
     if not found:
         raise ScanError(f"{KEYMAP}: no control names")
@@ -712,21 +748,24 @@ def _memstick(native_app: list[str], app_android: list[str], activity: list[str]
 def _files(config: list[str], path_util: list[str], places: dict[str, Place], where: dict[str, str]) -> None:
     """ppsspp.ini and controls.ini under PSP/SYSTEM, both loaded before a save (foreign lines stay); the
     per-game file as two places with one path: the per-game subset of ppsspp.ini's keys layered over the main
-    file, and a [ControlMapping] that replaces controls.ini's."""
+    file (SaveGameConfig writes only the PerGame settings), and a [ControlMapping] that replaces controls.ini's
+    with all of its keys (SaveGameConfig and LoadGameConfig save and load the whole control map)."""
     ini = find(config, '"ppsspp.ini"', CONFIG, "UpdateIniLocation")
     controls = find(config, '"controls.ini"', CONFIG, "UpdateIniLocation")
     for token in ("iniFile.Load(iniFilename_)", "controllerIniFile.Load(controllerIniFilename_)", "if (IsGameSpecific() && (meta.settings[j].Flags() & CfgFlag::PER_GAME))"):
         find(config, token, CONFIG, "Save")
-    find(config, "if (meta.settings[j].PerGame())", CONFIG, "SaveGameConfig")
+    for token in ("if (meta.settings[j].PerGame())", "KeyMap::SaveToIni(iniFile);"):
+        find(config, token, CONFIG, "SaveGameConfig")
+    find(config, "KeyMap::LoadFromIni(iniFile);", CONFIG, "LoadGameConfig")
     game = find(path_util, '"_ppsspp.ini"', PATH_UTIL, "GetGameConfigFilePath")
     places[INI] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/ppsspp.ini"),))
     where[place_item(INI)] = f"{CONFIG}:{ini}"
     places[CONTROLS] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/controls.ini"),))
     where[place_item(CONTROLS)] = f"{CONFIG}:{controls}"
     path = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
-    places[GAME_CONFIG] = Place("file", format="ini", keys_from=INI, scope="game", layering="stack", at=(path,))
+    places[GAME_CONFIG] = Place("file", format="ini", keys_from=INI, takes="per_game", scope="game", layering="stack", at=(path,))
     where[place_item(GAME_CONFIG)] = f"{PATH_UTIL}:{game}"
-    places[GAME_CONTROLS] = Place("file", format="ini", keys_from=CONTROLS, scope="game", layering="first", at=(path,))
+    places[GAME_CONTROLS] = Place("file", format="ini", keys_from=CONTROLS, takes="all", scope="game", layering="first", at=(path,))
     where[place_item(GAME_CONTROLS)] = f"{PATH_UTIL}:{game}"
 
 
