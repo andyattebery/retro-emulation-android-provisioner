@@ -1,7 +1,7 @@
 # App configuration (revision 2): plan, then docs
 
 ## Status: In progress
-Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 14:29 CDT
+Started: 2026-10-13 22:06 CDT · Updated: 2026-10-14 18:52 CDT
 The core terms are settled (spec.md Terms) and applied to the docs and impl-05; the dry run holds. Everything
 from 2026-10-14 12:18 onwards is uncommitted. Committed (2026-10-14, `04ad3c1`) and impl-04 merged. Next: a fresh session runs impl-05 (Handoff).
 
@@ -649,10 +649,19 @@ shaped it, with the options that were rejected:
   - Not renamed: the app-configuration plan's and the review's earlier sections, which are records and hold
     the user's words; a note at the top of the plan maps old terms to new.
 
+- 2026-10-14 18:52 CDT: **impl-05 run and merged** (`a8ba628`; record in `tasks/2026-10-14-impl-05-run.md`). Suite 490
+  passed, 2 skipped. What differs from the plan: `GitCache.fetch(url, ref, commit)` keyed on the listed commit;
+  RetroArch's scanner release-checks its key families and gradle blocks; the stored scan has **5541 keys** (the
+  1,268 `*_label` keys are read from `retroarch.cfg`, never written) in 17 places, four purposed folders;
+  `compare` renders changes as JSON and makes a used key the scan lacks Broken with no stored scan; `accept`
+  writes `reviewed` first and survives an unreadable stored scan. Parked for the user: `accept --reviewed`
+  (before phase 3's first scanner fix); the ten `SETTING_PATH` keys that aren't paths (impl-07 must not check
+  them as paths). The user: "ok merge and continue" → phase 3, ES-DE first.
+
 ## Handoff
 
-For a fresh session, to **run impl-05**. Everything it needs is committed on `main` (`04ad3c1`, then the
-impl-04 merge `17ddec3`); the suite on `main` is 389 passed, 2 skipped.
+impl-05 is merged (`a8ba628`; the suite on `main` is 490 passed, 2 skipped). For a fresh session, the next step is
+phase 3's first scanner (step 3 below); step 1 is done and kept for the record.
 
 1. **Run `plans/2026-10-13-impl-05-app-scan.md`** as its header says: superpowers:subagent-driven-development,
    one fresh Opus subagent per task, branch `impl-05-app-scan` from `main` in a worktree. Its Prerequisite

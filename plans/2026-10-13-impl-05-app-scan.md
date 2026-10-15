@@ -17,6 +17,26 @@ numbers and no storage facts, places replace files and locations, keys carry a k
 and RetroArch's scanner also records its override, remap and core-option places and the remap files' keys
 (user: "sure impl-05").
 
+**Run outcome (2026-10-14):** run as the header says, on branch `impl-05-app-scan` from `main` `f77e715`;
+every task done and reviewed, one fix round each for Tasks 1–5, a final whole-branch review and one fix wave.
+The record is `tasks/2026-10-14-impl-05-run.md` (rulings, deferred minors) and the per-task files
+`tasks/2026-10-14-impl-05-task-*.md`. Where the result differs from this text:
+
+- **`GitCache.fetch(url, ref, commit)`** (Task 2): the cache is keyed on the commit `ls-remote` listed, fetches
+  with `--no-tags`, and refuses a ref that moved; the plan's `fetch(url, ref)` kept a moved tag at its old commit.
+- **RetroArch's scanner release-checks its key families and reads `build.gradle`'s own blocks** (Task 3), and
+  **records the 1,268 `*_btn_label` / `*_axis_label` keys** (Task 6): RetroArch reads them from `retroarch.cfg`
+  (`config_load_file` → `config_read_keybinds_conf` → the two label readers) and never writes them, so Step 2's
+  check came out the other way. The stored scan has **5541 keys (4718 in `retroarch.cfg`, 823 in `core_remap`)
+  in 17 places**, not 4273 / 3450; **four** folders carry a `purpose` (`data`, `bios`, `saves`, `states`), not five.
+- **`compare` renders changed values as JSON** (Task 4) and **makes a used key the scan lacks Broken when there is
+  no stored scan** (Task 5); **`accept` writes `reviewed` before the stored scan** and **survives an unreadable
+  stored scan**; the `--reviewed` message names "the scanner or the stored scan"; `save_reviewed` re-parses what
+  it writes (Task 1).
+- **Parked for the user** (final review): an `accept --reviewed` command, needed before phase 3's first scanner
+  fix; ten `retroarch.cfg` keys typed `path` because the source declares URLs, passwords, an IP and a nickname
+  with `SETTING_PATH`.
+
 **Goal:** Build the maintainer command `reap-scan apps`. It reads each app's source at a release with a
 deterministic scanner, compares the result with the stored scan, and stores it on `accept`. Also build
 the loader for the files it writes, and RetroArch's scanner, the first one, and store RetroArch's list.
@@ -157,7 +177,7 @@ plan. Nothing here touches the `reap` pipeline: `reap` never imports `reap.scan`
   - every malformed file raises `reap.errors.ConfigError` naming the file; a value outside the schema
     raises `ValueError` where it's built
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_appdata.py`:
 
@@ -426,12 +446,12 @@ def test_a_block_style_reviewed_is_refused(tmp_path):
         save_reviewed(tmp_path, "retroarch", Reviewed("v2", "d", "2"))
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_appdata.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.appdata'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/appdata.py`:
 
@@ -957,12 +977,12 @@ def save_reviewed(apps_dir: Path, app: str, reviewed: Reviewed) -> None:
     _write_atomic(path, text)
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_appdata.py -v`
 Expected: 17 passed.
 
-- [ ] **Step 5: Record the new unit in `docs/architecture.md`**
+- [x] **Step 5: Record the new unit in `docs/architecture.md`**
 
 - In the layer table, change the layer 1 row to:
 
@@ -981,12 +1001,12 @@ Expected: 17 passed.
 Run: `uv run pytest tests/test_architecture.py -q`
 Expected: 3 passed.
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass, with 17 more tests than before.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/appdata.py tests/test_appdata.py docs/architecture.md
@@ -1021,7 +1041,7 @@ Unchanged from the plan's first version, which was dry-run on `bc4d84f`.
   - `tag_release(cache, url, name) -> Release`
   - every git failure, a missing `git` included, raises `ScanError`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_scan_git.py`:
 
@@ -1118,12 +1138,12 @@ def test_missing_git_is_a_scan_error(tmp_path):
         GitCache(tmp_path / "cache", run=run).tags("https://example.invalid/app.git")
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_scan_git.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.scan'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Append to `src/reap/errors.py`:
 
@@ -1255,13 +1275,13 @@ def tag_release(cache: GitCache, url: str, name: str) -> Release:
     return Release(name, f"refs/tags/{name}", tags[name])
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_scan_git.py -v`
 Expected: 6 passed. If they're all skipped, `git` isn't on `PATH`: install it, because reap-scan needs
 it.
 
-- [ ] **Step 5: Record the new unit in `docs/architecture.md`**
+- [x] **Step 5: Record the new unit in `docs/architecture.md`**
 
 - In the layer table, change the layer 3 row to:
 
@@ -1277,12 +1297,12 @@ it.
 Run: `uv run pytest tests/test_architecture.py -q`
 Expected: 3 passed.
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/errors.py src/reap/scan/__init__.py src/reap/scan/gitcache.py src/reap/scan/release.py tests/test_scan_git.py docs/architecture.md
@@ -1377,7 +1397,7 @@ are from that commit, checked on 2026-10-14:
     `FILE_PATH_REMAP_EXTENSION` is a scanner problem, not a silent change. Every key a place's mover or
     condition names must be in the scan, or that's a scanner problem too.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_scan_retroarch.py`:
 
@@ -1909,12 +1929,12 @@ def test_changed_remap_suffixes_are_a_scanner_problem():
         retroarch.scan(tree(CONFIG=CONFIG.replace('strlcpy(s3 + _len, "_stk"', 'strlcpy(s3 + _len, "_analog"')))
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_scan_retroarch.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.scan.apps'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/scan/apps/__init__.py`:
 
@@ -2425,12 +2445,12 @@ def _input(cfg: Found, meta: dict[str, int]) -> tuple[Input, str]:
     return Input(autodetect, "input_enable_hotkey"), f"{CONFIG}:{meta['enable_hotkey']}"
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_scan_retroarch.py -v`
 Expected: 25 passed.
 
-- [ ] **Step 5: Add the module to `docs/architecture.md`**
+- [x] **Step 5: Add the module to `docs/architecture.md`**
 
 In the Modules table, after the `scan/gitcache.py` row, add:
 
@@ -2438,12 +2458,12 @@ In the Modules table, after the `scan/gitcache.py` row, add:
 | `scan/apps/` | one scanner per app (`retroarch`), registered in `SCANNERS` | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
 ```
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/apps/__init__.py src/reap/scan/apps/retroarch.py tests/test_scan_retroarch.py docs/architecture.md
@@ -2471,7 +2491,7 @@ git commit -m "feat: RetroArch's scanner: its places and their keys"
   - `reproduce(stored: StoredScan, scan: Scan) -> list[str]`: the unified diff between the stored text and
     the text `accept` would write for this scan with the same source. Empty when they match exactly.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_scan_compare.py`:
 
@@ -2571,12 +2591,12 @@ def test_reproduce_is_the_diff_of_what_accept_would_write():
     assert any(line.startswith('+    {"file": "a.cfg", "key": ["turbo"], "type": "int"') for line in diff)
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_scan_compare.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.scan.compare'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/scan/compare.py`:
 
@@ -2710,12 +2730,12 @@ def reproduce(stored: StoredScan, scan: Scan) -> list[str]:
     return list(difflib.unified_diff(before, after, "stored", "scanned", n=0, lineterm=""))
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_scan_compare.py -v`
 Expected: 8 passed.
 
-- [ ] **Step 5: Add the module to `docs/architecture.md`**
+- [x] **Step 5: Add the module to `docs/architecture.md`**
 
 In the Modules table, after the `scan/apps/` row, add:
 
@@ -2723,12 +2743,12 @@ In the Modules table, after the `scan/apps/` row, add:
 | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
 ```
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/compare.py tests/test_scan_compare.py docs/architecture.md
@@ -2760,7 +2780,7 @@ git commit -m "feat: compare a scan with the stored scan"
     the source checkout at or above the current folder (or `--repo`), never into an installed package.
   - `python -m reap.scan`, and the console script `reap-scan`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_scan_cli.py`:
 
@@ -2928,12 +2948,12 @@ def test_an_unknown_app_is_an_error(tmp_path):
     assert "reap-scan: error: unknown app nope; scanners exist for: app" in err
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_scan_cli.py -v`
 Expected: FAIL during collection with `ModuleNotFoundError: No module named 'reap.scan.cli'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `src/reap/scan/cli.py`:
 
@@ -3136,12 +3156,12 @@ In `pyproject.toml`, under `[project.scripts]`, add a line after `reap = "reap.c
 reap-scan = "reap.scan.cli:main"
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_scan_cli.py -v`
 Expected: 12 passed.
 
-- [ ] **Step 5: Check the entry points**
+- [x] **Step 5: Check the entry points**
 
 Run: `uv run python -m reap.scan --help`
 Expected: usage for `reap-scan` with the part `apps`, exit 0.
@@ -3149,7 +3169,7 @@ Expected: usage for `reap-scan` with the part `apps`, exit 0.
 Run: `uv sync && uv run reap-scan apps --help`
 Expected: usage listing `scan` and `accept`, exit 0.
 
-- [ ] **Step 6: Add the modules to `docs/architecture.md`**
+- [x] **Step 6: Add the modules to `docs/architecture.md`**
 
 In the Modules table, after the `scan/compare.py` row, add:
 
@@ -3157,12 +3177,12 @@ In the Modules table, after the `scan/compare.py` row, add:
 | `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
 ```
 
-- [ ] **Step 7: Run the whole suite on both Pythons**
+- [x] **Step 7: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass.
 
-- [ ] **Step 8: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 8: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/cli.py src/reap/scan/__main__.py tests/test_scan_cli.py pyproject.toml docs/architecture.md
@@ -3186,7 +3206,7 @@ This is the scanner's first real run. It fetches RetroArch's source from GitHub,
 - Produces: RetroArch's stored scan and mapping, which impl-07 (raw-key validation) and phase 3 (the
   mapping lines) build on.
 
-- [ ] **Step 1: Scan RetroArch**
+- [x] **Step 1: Scan RetroArch**
 
 Run: `uv run python -m reap.scan apps scan retroarch`
 Expected, for v1.22.2:
@@ -3195,6 +3215,8 @@ Expected, for v1.22.2:
 retroarch v1.22.2 (69a4f0e) against no stored scan
   No stored scan yet: 4273 keys in 17 places. Accept to store them.
 ```
+
+*(The run found 5541 keys; see Run outcome. The label keys below were real.)*
 
 That adds up as:
 
@@ -3211,7 +3233,7 @@ numbers differ: record what you got in the task file.
 A failure here is a scanner problem with the real source. Fix the scanner and its test on a made-up tree
 in the new shape, then rerun. If one round of fixing doesn't settle it, stop and report what's unknown.
 
-- [ ] **Step 2: Compare with the earlier facts**
+- [x] **Step 2: Compare with the earlier facts**
 
 The earlier project recorded 4,352 RetroArch keys, in
 `retro-emulation-scripts/discovered/apps/retroarch.json`, a file the user named for this purpose. Compare
@@ -3249,19 +3271,19 @@ these differences against v1.22.2. Every other earlier key is in the scan.
 If a group differs in a way that shows the scanner missing real `retroarch.cfg` keys, fix the scanner
 before accepting.
 
-- [ ] **Step 3: Accept**
+- [x] **Step 3: Accept**
 
 Run: `uv run python -m reap.scan apps accept retroarch`
-Expected: `retroarch: accepted v1.22.2 (69a4f0e): 4273 keys in 17 places`.
+Expected: `retroarch: accepted v1.22.2 (69a4f0e): 4273 keys in 17 places`. *(Got 5541; see Run outcome.)*
 `src/reap/data/apps/retroarch.scan.json` and `retroarch.yaml` now exist. The mapping holds the `reviewed`
 line and `settings: {}`. Its routes are phase 3's work, with the user.
 
 Check the stored scan by eye against `scanning.md`'s example: `places` has the 17 places with `purpose` on
-the five folders that have one, `core_remap` has `keys_from: own` and the other two remaps `keys_from: core_remap`,
+the five folders that have one *(four, in the run)*, `core_remap` has `keys_from: own` and the other two remaps `keys_from: core_remap`,
 and the 12 keys ending in `_password`, `_token`, `_stream_key` or `_username` carry `"secret": true`
 (`cheevos_password` to `youtube_stream_key`; `netplay_show_passworded` doesn't).
 
-- [ ] **Step 4: Check that the scan is deterministic**
+- [x] **Step 4: Check that the scan is deterministic**
 
 Run: `uv run python -m reap.scan apps scan retroarch --reviewed`
 Expected: `retroarch v1.22.2: reproduces the stored scan`.
@@ -3269,7 +3291,7 @@ Expected: `retroarch v1.22.2: reproduces the stored scan`.
 Run: `uv run python -m reap.scan apps scan retroarch`
 Expected: the report ends with `No change.`
 
-- [ ] **Step 5: Add the data files to `docs/architecture.md`**
+- [x] **Step 5: Add the data files to `docs/architecture.md`**
 
 In the Modules table, after the `data/defaults.yaml` row, add:
 
@@ -3277,12 +3299,12 @@ In the Modules table, after the `data/defaults.yaml` row, add:
 | `data/apps/<app>.scan.json`, `data/apps/<app>.yaml` | each app's stored scan (generated by `reap-scan apps accept`) and its mapping | [scanning.md](topics/scanning.md#the-two-files-for-each-app) |
 ```
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass. The data files don't change any test, because nothing reads them yet.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/data/apps/retroarch.scan.json src/reap/data/apps/retroarch.yaml docs/architecture.md
