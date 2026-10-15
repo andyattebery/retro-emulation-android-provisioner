@@ -1,9 +1,9 @@
 # esde-scanner task 2: ES-DE's scanner
 
 ## Status: Done
-Started: 2026-10-14 23:37 CDT · Updated: 2026-10-14 23:41 CDT
-ES-DE's scanner built test-first with both corrections, 29 passed; whole suite 528 passed, 2 skipped on
-3.13 and 3.11; committed on `esde-scanner`.
+Started: 2026-10-14 23:37 CDT · Updated: 2026-10-14 23:43 CDT
+ES-DE's scanner built test-first with both corrections, 30 passed (the saveMap guard's test added after
+the controller's ruling); whole suite 529 passed, 2 skipped on 3.13 and 3.11; committed on `esde-scanner`.
 
 ## Goal
 
@@ -25,8 +25,8 @@ dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap
   the first later line that is `}` at the signature's indentation (the preflight read the real closing brace
   as `    }`). Inline there, so the brief's `_method` (exact signature, lone `}` at column 0) stays untouched.
   The made-up `saveMap` got a loop body with the skip check and the node writes, as ES-DE's has.
-- No test of its own for the saveMap check: the controller's counts (29, 528) leave room for only correction
-  1's test. Probed ad hoc instead (scratchpad script, not committed).
+- The saveMap check first went without a test of its own (the counts given, 29 and 528, left no room). The
+  controller then ruled the count was the cause and asked for one: added as a second commit.
 
 ## Progress
 
@@ -42,13 +42,18 @@ dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap
 - 2026-10-14 23:40 CDT: Step 5, architecture.md's `scan/apps/` row and `app source` seam row.
 - 2026-10-14 23:41 CDT: Step 6: `uv run pytest -q` 528 passed, 2 skipped; `uv run --isolated --python 3.11
   pytest -q` 528 passed, 2 skipped (499 + 29). Diff against the brief's two blocks: only the two corrections.
+  Committed as 107e5b2.
+- 2026-10-14 23:43 CDT: `test_a_save_map_without_the_skip_check_is_a_scanner_problem` added: removes the
+  skip block at saveMap's indentation (it occurs once; saveFile's `settingsSkipSaving.cbegin()` stays) and
+  expects `saveMap no longer has 'settingsSkipSaving.cbegin()'`. The scanner without its saveMap lines
+  raises nothing on that tree, so the test needs the guard. 30 passed; `uv run pytest -q` 529 passed,
+  2 skipped; `uv run --isolated --python 3.11 pytest -q` 529 passed, 2 skipped.
 
 ## Open / blocked
 
 - saveMap's end is the first later line that is `}` at the signature's indentation. If a reformat moved that
   brace, the search would run on into saveFile's string loop (whose `    }` matches) and pass on saveFile's
   token: the probe shows it. Same kind of rule as `_method`'s lone `}`; left as is.
-- The saveMap check has no committed test (see Decisions); only the ad hoc probe covers it.
 - The real ES-DE source wasn't read here (no network in this task); the preflight's reading of v3.5.0
   (12 unlabelled commands, all `PLACEHOLDER %ROM%`; saveMap's closing `    }`) is what the two corrections
   rest on. Task 3's real scan is where they meet the real files.

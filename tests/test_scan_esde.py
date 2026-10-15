@@ -420,6 +420,19 @@ def test_a_changed_settings_writer_is_a_scanner_problem():
         esde.scan(read)
 
 
+def test_a_save_map_without_the_skip_check_is_a_scanner_problem():
+    # saveMap's skip check, at its indentation; saveFile's, indented less, stays.
+    skip = """\
+            if (std::find(settingsSkipSaving.cbegin(), settingsSkipSaving.cend(), it->first) !=
+                settingsSkipSaving.cend()) {
+                continue;
+            }
+"""
+    read = edit(esde.SETTINGS, skip, "")
+    with pytest.raises(ScanError, match=r"Settings\.cpp: saveMap no longer has 'settingsSkipSaving\.cbegin\(\)'"):
+        esde.scan(read)
+
+
 def test_the_data_and_rom_folders_are_picked_and_marked():
     scan = esde.scan(tree())
     picker = (Mover("picker", kept="grant"),)
