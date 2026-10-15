@@ -173,7 +173,7 @@ through the pick, on either volume. The app's own folders always are.
   can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;
   - the place's `at` alternatives;
-  - the folder a `first_run` mover's `to` names (PPSSPP's App Private Data folder);
+  - the folder a `first_run` mover's `to` names (PPSSPP's `Android/data` folder, `app_external`);
   - the folder where reap last found the marker, which `state.json` keeps.
 
   What it finds decides:
