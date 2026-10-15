@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},
@@ -24,6 +24,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "states", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["savestate_directory"]}]}
   },
   "input": {"autodetect": "by_name", "modifier": "input_enable_hotkey"},
+  "systems": null,
   "keys": [
     {"file": "core_remap", "key": ["input_libretro_device_p1"], "type": "int"},
     {"file": "core_remap", "key": ["input_libretro_device_p10"], "type": "int"},
