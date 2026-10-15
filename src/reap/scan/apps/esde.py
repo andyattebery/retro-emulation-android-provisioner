@@ -72,7 +72,7 @@ _CONFIGURATOR = (
     "Android::getCreateSystemDirectories()",
 )
 _DATA_PHRASES = ("define an application data directory", "placed in the _ES-DE_ directory in the root of your device's internal storage")
-_ROMS_PHRASES = ("select a ROMs directory", "named _ROMs_", "Android file selector GUI")
+_ROMS_PHRASES = ("select a ROMs directory", "named _ROMs_", "located in the root of you device's internal storage", "Android file selector GUI")  # the doc's "you"
 _REOFFER = "rename either the ES-DE or ROMs directory as this will also trigger the configurator"
 _SAVE_TOKENS = (
     '"/settings/es_settings.xml"',
@@ -408,6 +408,8 @@ def _systems(systems_text: str, rules_text: str, where: dict[str, str]) -> dict[
             emulator = match.group(1) if (match := _EMULATOR.search(text)) else None
             if emulator is not None and emulator not in rules:
                 raise ScanError(f"{SYSTEMS}: {name}'s command {label!r} uses %EMULATOR_{emulator}%, which {FIND_RULES} has no rule for")
+            if emulator is not None and rules[emulator] == ():
+                raise ScanError(f"{SYSTEMS}: {name}'s command {label!r} uses %EMULATOR_{emulator}%, whose rule in {FIND_RULES} has no Android package")
             core = _CORE.search(text)
             if emulator == "RETROARCH" and core is None:
                 raise ScanError(f"{SYSTEMS}: {name}'s command {label!r} launches RetroArch with no /cores/<core>_libretro… .so")

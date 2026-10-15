@@ -1,9 +1,9 @@
 # esde-scanner task 2: ES-DE's scanner
 
 ## Status: Done
-Started: 2026-10-14 23:37 CDT · Updated: 2026-10-14 23:43 CDT
-ES-DE's scanner built test-first with both corrections, 30 passed (the saveMap guard's test added after
-the controller's ruling); whole suite 529 passed, 2 skipped on 3.13 and 3.11; committed on `esde-scanner`.
+Started: 2026-10-14 23:37 CDT · Updated: 2026-10-14 23:52 CDT
+ES-DE's scanner built test-first with both corrections and the task review's two fixes, 32 passed; whole
+suite 531 passed, 2 skipped on 3.13 and 3.11; committed on `esde-scanner`.
 
 ## Goal
 
@@ -27,6 +27,14 @@ dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap
   The made-up `saveMap` got a loop body with the skip check and the node writes, as ES-DE's has.
 - The saveMap check first went without a test of its own (the counts given, 29 and 528, left no room). The
   controller then ruled the count was the cause and asked for one: added as a second commit.
+- Task review, two fixes the controller ruled in (a scanner problem is never a silent change):
+  - A find rule with no `androidpackage` entry is a scanner problem when a command names it, not commands
+    stored with `packages=()`.
+  - The ROMs folder's default location is checked against ANDROID.md: `"located in the root of you device's
+    internal storage"` joins `_ROMS_PHRASES`. It keeps the doc's "you" typo, so fixing the typo also forces
+    a re-read.
+  Both were checked read-only against a v3.5.0 clone (the controller's scratch copy) before the guards
+  went in, so neither fires on the real source.
 
 ## Progress
 
@@ -47,7 +55,15 @@ dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap
   skip block at saveMap's indentation (it occurs once; saveFile's `settingsSkipSaving.cbegin()` stays) and
   expects `saveMap no longer has 'settingsSkipSaving.cbegin()'`. The scanner without its saveMap lines
   raises nothing on that tree, so the test needs the guard. 30 passed; `uv run pytest -q` 529 passed,
-  2 skipped; `uv run --isolated --python 3.11 pytest -q` 529 passed, 2 skipped.
+  2 skipped; `uv run --isolated --python 3.11 pytest -q` 529 passed, 2 skipped. Committed as 013b054.
+- 2026-10-14 23:52 CDT: Review fixes. Clone checked first: HEAD 50e4b60 is the peeled commit of
+  `refs/tags/v3.5.0` (`.git/HEAD`, `packed-refs`). A `python3 -I` scratch script over its es_systems.xml,
+  es_find_rules.xml and ANDROID.md found: 105 rules, all of type `androidpackage`; 747 commands naming
+  104 emulators, none without a rule and none whose rule is empty (fewest packages: 1). The ROMs phrase
+  appears once, ANDROID.md:19. Tests `test_a_find_rule_without_an_android_package_is_a_scanner_problem`
+  and `test_a_reworded_roms_location_is_a_scanner_problem` added. RED: 2 failed (DID NOT RAISE), 30
+  passed. Fixed: 32 passed. `uv run pytest -q` 531 passed, 2 skipped; `uv run --isolated --python 3.11
+  pytest -q` 531 passed, 2 skipped.
 
 ## Open / blocked
 

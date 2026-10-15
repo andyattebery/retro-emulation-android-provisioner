@@ -448,6 +448,12 @@ def test_a_reworded_doc_is_a_scanner_problem():
         esde.scan(read)
 
 
+def test_a_reworded_roms_location_is_a_scanner_problem():
+    read = edit(esde.ANDROID_DOC, "located in the root of you device's internal storage", "located inside the _ES-DE_ directory")
+    with pytest.raises(ScanError, match=r"ANDROID\.md: the configurator's description no longer has \"located in the root of you device's internal storage\""):
+        esde.scan(read)
+
+
 def test_a_missing_configurator_call_is_a_scanner_problem():
     read = edit(esde.MAIN, "Android::setROMDirectory()", "Android::setRomsDirectory()")
     with pytest.raises(ScanError, match=r"main\.cpp: the start-up no longer has 'Android::setROMDirectory\(\)'"):
@@ -503,6 +509,12 @@ def test_an_unlabelled_command_that_isnt_a_placeholder_is_a_scanner_problem():
 def test_an_emulator_without_a_find_rule_is_a_scanner_problem():
     read = edit(esde.FIND_RULES, '<emulator name="M64PLUS-FZ">', '<emulator name="M64PLUS-FZ-NEW">')
     with pytest.raises(ScanError, match=r"es_systems\.xml: n64's command 'M64Plus FZ \(Standalone\)' uses %EMULATOR_M64PLUS-FZ%, which .*es_find_rules\.xml has no rule for"):
+        esde.scan(read)
+
+
+def test_a_find_rule_without_an_android_package_is_a_scanner_problem():
+    read = edit(esde.FIND_RULES, '<emulator name="M64PLUS-FZ">\n        <rule type="androidpackage">', '<emulator name="M64PLUS-FZ">\n        <rule type="staticpath">')
+    with pytest.raises(ScanError, match=r"es_systems\.xml: n64's command 'M64Plus FZ \(Standalone\)' uses %EMULATOR_M64PLUS-FZ%, whose rule in .*es_find_rules\.xml has no Android package"):
         esde.scan(read)
 
 
