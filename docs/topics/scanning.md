@@ -36,7 +36,7 @@ maintainer decides about the app goes in the mapping.
 
 | field | holds |
 |---|---|
-| `format` | the schema version, `2`. A stored scan in another version is refused, with a message to accept it again |
+| `format` | the schema version, `3`. A stored scan in another version is refused, with a message to accept it again |
 | `app` | reap's key for the app |
 | `build` | the build the facts describe: its `package` (the catalog's `pack_id`), its `flavor` (the source's build variant) or `null`, and its `target_sdk` where the source's build file gives it. At run time a different build is written to anyway, with a note ([writing.md](writing.md#the-file-route)) |
 | `source` | the `repository`, `release` and `commit` the facts were read from. For an app read on a device, the device instead ([Apps with no public source](#apps-with-no-public-source)) |
@@ -63,31 +63,40 @@ there ([install.md](install.md#storage-access)).
   | `bool` | true or false |
   | `int` | a whole number |
   | `float` | a number |
-  | `hex` | hexadecimal digits |
+  | `hex` | hexadecimal digits, written in the app's own form (PPSSPP writes a `0x` prefix and a fixed width); the encoder owns the form |
   | `string` | any text |
   | `path` | a path on the device |
   | `picker_uri` | a folder you pick, kept as the picker's URI. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
+  | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
 - **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
 - **`values_from`,** for an enum whose allowed values are another field's: `systems`, meaning the labels
   of the commands of the system the file is for.
+- **`written_as`,** for an enum the app writes with more than its value: a template over `{value}` and
+  `{label}`, such as PPSSPP's `{value} ({label})`, which writes `3 (VULKAN)` and reads the value back from
+  the leading number. The encoder writes the template; `values` keep the number.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
 - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
-- **`saved`:** `false` for a key the app reads from its file but never writes back, so a value written to
-  it lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app saves
-  it.
+- **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
+  it lives through depends on its file's `keeps_foreign` ([Places](#places)): where the app keeps the lines
+  it doesn't write, the value lasts; where it rewrites the file from its own state, or the scan doesn't say,
+  the value lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app
+  saves it.
+- **`per_game`:** `true` for a key the app also writes in its per-game file, so that a `game` place's
+  `keys_from` takes it ([Files per core, folder, game or system](#places)). Left out otherwise.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
-  It gives `first`, the first number, and `count`: the key path of the key that says how many, or the
-  number itself where the app fixes it.
+  It gives `first`, the first number, and `count`: the key path of the key that says how many, the number
+  itself where the app fixes it, or `null` where the app writes as many as there are, numbered from
+  `first` without gaps.
 
 RetroArch's, abridged:
 
 ```json
 {
-  "format": 2,
+  "format": 3,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},
@@ -138,7 +147,10 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element beside the `gameList`
 root), and `keys_from`, which is `own` unless the file is one per core, folder, game or system (below). A
 file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no
-`keys_from`.
+`keys_from`. A config file may also say whether the app keeps the lines it doesn't write, `keeps_foreign`:
+`true` where a save loads the file and changes only the app's own keys, as PPSSPP's does, `false` where
+the app rewrites the file from its own state, as ES-DE does; left out where the scanner doesn't read the
+writer.
 
 **Three facts describe where a place is and how it moves:**
 
@@ -167,7 +179,9 @@ file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` 
      (`file`, `key`), `grant` (Android's persisted URI grant, which `dumpsys activity permissions` lists
      for the app's uid), or `private` (nowhere reap can read);
    - `preference` (`name`): a private preference;
-   - `first_run`: a pick the app offers on its own screens when it first runs, kept privately;
+   - `first_run` (`to`, optional): a pick the app offers on its own screens when it first runs, kept
+     privately. Where one of its choices leads to a fixed folder, `to` names that folder's base:
+     PPSSPP's "Skip for now" puts the memstick in `app_external`;
    - `launcher` (`name`): an intent extra the app's launcher passes.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
@@ -199,7 +213,8 @@ the app's own launcher passes.
 - **What applies:** on each device, reap works out what the app can reach. That decides which `at`
   alternative applies and which of `moved_by` reap can use.
 - **Where it is now:** that comes from `at`, from a key reap can read, or from evidence, which is the
-  `marker` found in a folder reap knows about.
+  `marker` found in a folder reap knows about ([writing.md](writing.md#where-a-place-is-now)), among them
+  the folder a mover's `to` names.
 - **Moving it to your folder:** reap takes the first of `moved_by` that works there, either a key it
   writes (on a `list` key, your folder joins the list) or an instruction you follow in the app.
 
@@ -207,7 +222,13 @@ the app's own launcher passes.
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
   otherwise (`path_access`), while its saves folder is the key `savefile_directory` (`key`);
 - Dolphin uses `/sdcard/dolphin-emu` only with path access;
-- PPSSPP's data folder has no default from SDK 31 (`none`, with an `sdk` range) and moves by the picker;
+- PPSSPP's memstick is the root of shared storage with path access (`PSP/` beneath it) and has no default
+  from SDK 30 (`none`, with an `sdk` range); it moves by Android's folder picker, kept in the grant table,
+  or by the first-run choice "Skip for now", which fixes it to `Android/data/<pkg>/files` (`first_run`
+  with `to: app_external`); its marker is `PSP/SYSTEM/ppsspp.ini`;
+- PPSSPP's per-game file `PSP/SYSTEM/<game id>_ppsspp.ini` takes the per-game subset of `ppsspp.ini`'s
+  keys over the main file (`stack`) and its `[ControlMapping]` in place of `controls.ini`'s (`first`):
+  two file places with one path, `game_config` and `game_controls`, each with its own `keys_from`;
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
 - Vita3K's moves by the key `pref-path`, Flycast's by a preference, ARMSX1–3's by a first-run pick;
@@ -309,8 +330,10 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, `values_from`, label, `secret`, `saved` or `list` Changed;
-     - a place's kind, format, purpose, `at`, `moved_by`, marker, scope, `keys_from` or layering Changed;
+     - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
+       or `list` Changed;
+     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, scope, `keys_from` or
+       layering Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - the build, version or input Changed.
 

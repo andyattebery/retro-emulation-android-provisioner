@@ -169,6 +169,9 @@ apps:
 - **How it's set:** by whatever moves that app's data place. Vita3K's is a key reap writes; PPSSPP's is a
   pick you make. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
 - **Leaving it out** means reap looks where the app keeps its data by default.
+- **PPSSPP's memstick must not be a folder named `PSP`:** PPSSPP treats such a folder as the `PSP` folder
+  itself and moves every path beneath it up a level, so validation refuses that `data_folder` with the
+  reason.
 
 ## Overrides for one app, core or system
 

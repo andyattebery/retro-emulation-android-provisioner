@@ -98,9 +98,11 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
 Only the managed keys change. In a line-based format (RetroArch's cfg, INI), every other line stays as
 it was. In a structured format (XML, YAML, TOML), every other key keeps its value.
 
-A key whose stored scan says `saved: false` is one the app reads but never writes back: ES-DE drops such a
-key when it next saves its settings. reap writes it like any other key, and `plan` warns that the value lasts
-only until the app next saves, so a second `plan` may list it again.
+A key whose stored scan says `saved: false` is one the app reads but never writes back. Where its file's
+`keeps_foreign` is `true` (PPSSPP loads the file before saving and changes only its own keys), a value reap
+writes lasts. Where it is `false` or not stated (ES-DE rewrites the file from its own state), the value
+lasts only until the app next saves: reap writes it like any other key, and `plan` warns, so a second
+`plan` may list it again.
 
 ### The other routes
 
@@ -124,7 +126,7 @@ writes `settings.xml` on exit, not at first launch (from the earlier project).
 - **The first run needs no taps** (from the mapping): `apply` launches the app once, closes it
   ([Closing an app](#closing-an-app)), and checks for the file. `plan` says it will. If the file still
   isn't there, the outcome is pending and asks you to open the app once and leave it.
-- **The first run needs you,** such as PPSSPP's folder pick on Android 12+: the outcome is pending, and
+- **The first run needs you,** such as PPSSPP's folder pick on Android 11+: the outcome is pending, and
   says what to do in the app. The app's settings follow on the next run.
 
 ### Closing an app
@@ -171,6 +173,7 @@ through the pick, on either volume. The app's own folders always are.
   can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;
   - the place's `at` alternatives;
+  - the folder a `first_run` mover's `to` names (PPSSPP's App Private Data folder);
   - the folder where reap last found the marker, which `state.json` keeps.
 
   What it finds decides:
@@ -309,6 +312,8 @@ isn't a failure, so the run's exit code doesn't change.
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
   The step itself knows nothing about any particular setting, which is what keeps a new setting free of
   code ([settings.md](settings.md#adding-a-setting)).
+- **A `binding`** is written in the app's own list encoding (PPSSPP: `<device>-<code>` inputs, `:` for a
+  chord, `,` between alternatives, 4000 and up for an axis direction), by the encoder the mapping names.
 
 ## What reap records
 

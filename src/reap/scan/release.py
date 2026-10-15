@@ -17,12 +17,13 @@ class Release:
 
 
 def highest_tag(cache: GitCache, url: str, pattern: str) -> Release:
-    """The tag whose numbers, read from `pattern`'s groups, are highest. v1.10.0 beats v1.9.0."""
+    """The tag whose numbers, read from `pattern`'s groups, are highest. v1.10.0 beats v1.9.0, and a group the
+    tag leaves out (PPSSPP's two-part v1.20) counts as 0, so v1.20.4 beats v1.20 and v1.21 beats both."""
     best = None
     for name, commit in cache.tags(url).items():
         match = re.fullmatch(pattern, name)
         if match:
-            key = tuple(int(group) for group in match.groups())
+            key = tuple(int(group) if group is not None else 0 for group in match.groups())
             if best is None or key > best[0]:
                 best = (key, name, commit)
     if best is None:

@@ -127,7 +127,7 @@ def test_accept_with_no_stored_scan_refuses_a_used_key_the_scan_lacks(tmp_path):
 def test_accept_again_replaces_a_stored_scan_in_another_format(tmp_path):
     run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
     path = apps_dir(tmp_path) / "app.scan.json"
-    path.write_text(path.read_text(encoding="utf-8").replace('"format": 2,', '"format": 1,'), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace('"format": 3,', '"format": 2,'), encoding="utf-8")
     code, _out, err = run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "scan")
     assert code == 1
     assert err.startswith("reap-scan: error: ")

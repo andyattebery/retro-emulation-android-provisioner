@@ -144,3 +144,26 @@ def test_the_counts_line_mentions_systems():
         "app v1 (c1c1c1c) against no stored scan\n"
         "  No stored scan yet: 1 key in 1 place, with 2 systems. Accept to store them."
     )
+
+
+def test_changed_written_as_per_game_and_keeps_foreign_are_reported():
+    before = make_scan({"speed": ("int", "1")})
+    stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
+    flagged = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("app_external", "a.cfg"),))
+    game = Place("file", format="ini", keys_from="a.cfg", scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
+    after = Scan(
+        Facts(BUILD, "1.0", {"a.cfg": flagged, "game": game}, None, (Key("a.cfg", ("speed",), "int", "1", per_game=True),)),
+        {key_item("a.cfg", ("speed",)): "Config.cpp:15", place_item("a.cfg"): "Paths.java:3", place_item("game"): "Paths.java:4", "build": "b:1", "version": "v:1"},
+    )
+    report = compare("app", "v2", "c2c2c2c2", stored, after, set())
+    assert report.new == ["place game (Paths.java:4)"]
+    assert report.changed == [
+        "key a.cfg speed: per_game null -> true (Config.cpp:15)",
+        "place a.cfg: keeps_foreign null -> true (Paths.java:3)",
+    ]
+    styled = Scan(
+        Facts(BUILD, "1.0", {"a.cfg": FILE}, None, (Key("a.cfg", ("speed",), "enum", "1", values=(("1", "one"),), written_as="{value} ({label})"),)),
+        {key_item("a.cfg", ("speed",)): "Config.cpp:16", place_item("a.cfg"): "Paths.java:3", "build": "b:1", "version": "v:1"},
+    )
+    report = compare("app", "v2", "c2c2c2c2", stored, styled, set())
+    assert report.changed == ['key a.cfg speed: type "int" -> "enum", values null -> [{"value": "1", "label": "one"}], written_as null -> "{value} ({label})" (Config.cpp:16)']

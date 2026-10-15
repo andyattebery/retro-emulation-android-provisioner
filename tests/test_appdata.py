@@ -24,6 +24,7 @@ from reap.appdata import (
     load_mapping,
     load_stored,
     place_item,
+    place_json,
     save_reviewed,
     save_stored,
     key_item,
@@ -78,6 +79,16 @@ PLACES = {
         layering="first",
         at=(Alternative("data", "gamelists/{system}/gamelist.xml"),),
     ),
+    "controls.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/controls.ini"),)),
+    "game_controls": Place(
+        "file", format="ini", keys_from="controls.ini", scope="game", layering="first", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
+    ),
+    "memstick": Place(
+        "folder",
+        at=(Alternative("shared", when="path_access"), Alternative("none", sdk=(30, None))),
+        moved_by=(Mover("picker", kept="grant"), Mover("first_run", to="app_external")),
+        marker="PSP/SYSTEM/ppsspp.ini",
+    ),
 }
 KEYS = (
     Key(CFG, ("video_smooth",), "bool", "false"),
@@ -89,6 +100,9 @@ KEYS = (
     Key(CFG, ("global_core_options",), "bool", "false"),
     Key(CFG, ("screen_width",), "int", "0", saved=False),
     Key("gamelist.xml", ("alternativeEmulator", "label"), "enum", values_from="systems"),
+    Key("controls.ini", ("ControlMapping", "Cross"), "binding", per_game=True),
+    Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})"),
+    Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
 )
 SYSTEMS = {
     "n64": System(
@@ -114,11 +128,22 @@ def test_a_stored_scan_round_trips(tmp_path):
 def test_the_stored_scan_is_laid_out_for_diffs():
     text = dump_stored(STORED)
     lines = text.splitlines()
-    assert lines[:3] == ["{", '  "format": 2,', '  "app": "retroarch",']
+    assert lines[:3] == ["{", '  "format": 3,', '  "app": "retroarch",']
     assert '    {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},' in lines
     assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
     assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
     assert '    {"file": "gamelist.xml", "key": ["alternativeEmulator", "label"], "type": "enum", "values_from": "systems"},' in lines
+    assert '    {"file": "controls.ini", "key": ["ControlMapping", "Cross"], "type": "binding", "per_game": true},' in lines
+    assert '    {"file": "retroarch.cfg", "key": ["recent{n}"], "type": "string", "list": {"first": 0, "count": null}},' in lines
+    assert (
+        '    {"file": "retroarch.cfg", "key": ["video_driver"], "type": "enum", "default": "3", '
+        '"values": [{"value": "0", "label": "gl"}, {"value": "3", "label": "vulkan"}], "written_as": "{value} ({label})"},'
+    ) in lines
+    assert '    "controls.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "PSP/SYSTEM/controls.ini", "when": "always"}], "moved_by": []},' in lines
+    assert (
+        '    "memstick": {"kind": "folder", "at": [{"base": "shared", "when": "path_access"}, {"base": "none", "when": "always", "sdk": [30, null]}], '
+        '"moved_by": [{"by": "picker", "kept": "grant"}, {"by": "first_run", "to": "app_external"}], "marker": "PSP/SYSTEM/ppsspp.ini"},'
+    ) in lines
     assert (
         '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "scope": "core", "layering": "first", '
         '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
@@ -163,8 +188,8 @@ def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
 
 def test_another_format_version_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
-    path.write_text(dump_stored(STORED).replace('"format": 2', '"format": 1'), encoding="utf-8")
-    with pytest.raises(ConfigError, match="format 1.*accept"):
+    path.write_text(dump_stored(STORED).replace('"format": 3', '"format": 2'), encoding="utf-8")
+    with pytest.raises(ConfigError, match="format 2.*accept"):
         load_stored(tmp_path, "retroarch")
 
 
@@ -264,6 +289,72 @@ def test_an_app_without_systems_writes_null():
 def test_a_stored_scan_has_no_at_volume_root():
     with pytest.raises(TypeError):
         Place("folder", at_volume_root=True)
+
+
+def test_per_game_is_written_only_when_true():
+    assert "per_game" not in key_json(Key(CFG, ("a",), "int"))
+    assert key_json(Key(CFG, ("a",), "int", per_game=True))["per_game"] is True
+    assert list(key_json(Key(CFG, ("a",), "int", "1", secret=True, saved=False, per_game=True))) == ["file", "key", "type", "default", "secret", "saved", "per_game"]
+
+
+def test_written_as_needs_values_and_names_the_value():
+    with pytest.raises(ValueError, match="written_as"):
+        Key(CFG, ("a",), "int", written_as="{value}")
+    with pytest.raises(ValueError, match="written_as"):
+        Key(CFG, ("a",), "enum", values=(("1", "x"),), written_as="({label})")
+    key = Key(CFG, ("a",), "enum", values=(("1", "x"),), written_as="{value} ({label})")
+    assert list(key_json(key)) == ["file", "key", "type", "values", "written_as"]
+
+
+def test_a_first_run_mover_may_name_where_it_leads():
+    assert Mover("first_run", to="app_external").to == "app_external"
+    with pytest.raises(ValueError, match="only a first_run mover has to"):
+        Mover("picker", kept="grant", to="app_external")
+    with pytest.raises(ValueError, match="isn't a base or a place"):
+        Facts(FACTS.build, "1", {"d": Place("folder", at=(Alternative("none"),), moved_by=(Mover("first_run", to="elsewhere"),))}, None, ())
+    place = Place("folder", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"),))
+    assert place_json(place)["moved_by"] == [{"by": "first_run", "to": "app_external"}]
+
+
+def test_a_list_count_may_be_null():
+    key = Key(CFG, ("Path{n}",), "string", list_=ListRule(0, None))
+    assert key_json(key)["list"] == {"first": 0, "count": None}
+    text = dump_stored(StoredScan("retroarch", SOURCE, Facts(FACTS.build, "1", {CFG: PLACES[CFG]}, None, (key,))))
+    assert '"list": {"first": 0, "count": null}' in text
+
+
+def test_a_per_game_key_needs_a_game_place_taking_its_file():
+    places = {CFG: PLACES[CFG]}
+    with pytest.raises(ValueError, match="per_game, but no game place takes"):
+        Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int", per_game=True),))
+    places["game"] = Place("file", format="retroarch_cfg", keys_from=CFG, scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
+    Facts(FACTS.build, "1", places, None, (Key(CFG, ("a",), "int", per_game=True),))
+
+
+def test_two_file_places_sharing_a_path_take_keys_from_different_sources():
+    same = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
+    places = dict(PLACES)
+    places["game_config"] = Place("file", format="ini", keys_from="controls.ini", scope="game", layering="stack", at=(same,))
+    with pytest.raises(ValueError, match="shares data/PSP/SYSTEM/{game_id}_ppsspp.ini with game_controls"):
+        Facts(FACTS.build, "1", places, None, ())
+    places["game_config"] = Place("file", format="ini", keys_from=CFG, scope="game", layering="stack", at=(same,))
+    Facts(FACTS.build, "1", places, None, ())
+
+
+def test_keeps_foreign_is_written_only_when_stated():
+    file = Place("file", format="ini", keys_from="own", at=(Alternative("data", "a.ini"),))
+    assert "keeps_foreign" not in place_json(file)
+    assert place_json(Place("file", format="ini", keys_from="own", keeps_foreign=False, at=(Alternative("data", "a.ini"),)))["keeps_foreign"] is False
+    with pytest.raises(ValueError, match="keeps_foreign"):
+        Place("folder", keeps_foreign=True)
+    with pytest.raises(ValueError, match="keeps_foreign"):
+        Place("file", keeps_foreign=True, at=(Alternative("data", "bios.bin"),))
+
+
+def test_binding_is_a_type_and_the_rest_stay_closed():
+    assert Key("controls.ini", ("ControlMapping", "Cross"), "binding").type == "binding"
+    with pytest.raises(ValueError, match="type must be one of"):
+        Key("controls.ini", ("ControlMapping", "Cross"), "bindings")
 
 
 def test_cross_references_are_checked():
