@@ -98,6 +98,10 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
 Only the managed keys change. In a line-based format (RetroArch's cfg, INI), every other line stays as
 it was. In a structured format (XML, YAML, TOML), every other key keeps its value.
 
+A key whose stored scan says `saved: false` is one the app reads but never writes back: ES-DE drops such a
+key when it next saves its settings. reap writes it like any other key, and `plan` warns that the value lasts
+only until the app next saves, so a second `plan` may list it again.
+
 ### The other routes
 
 - **app import:** the mapping names the import file and how the import starts. reap writes the file
@@ -156,15 +160,16 @@ through the pick, on either volume. The app's own folders always are.
   on this device. reap keeps every launcher it sets up passing what the app's own launcher passes. For
   example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
 - **Moved by a key reap can read:** that key's value, or its default when it's unset.
-- **Moved by the picker, with the URI in a key reap can read:** the URI, decoded.
-- **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the URI kept
-  privately: reap can't read the pick, so it looks for evidence. That's the place's `marker`, in the
-  folders reap knows about:
+- **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
+- **Moved by the picker, with the pick in the system's grant table** (`kept: grant`): the picked folder, read
+  from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
+- **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
+  can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;
   - the place's `at` alternatives;
   - the folder where reap last found the marker, which `state.json` keeps.
 
-  It may also read the app's picker grant, if `dumpsys` shows it (open check 15). What it finds decides:
+  What it finds decides:
   - **the marker in your folder:** the place is there;
   - **only in another folder:** the place is there for now. reap uses it, and says your change is still
     due;
@@ -183,7 +188,7 @@ reap takes the first of the place's `moved_by` that works on this device:
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. On a `list` key, it adds your folder to the list | the app can reach your folder by path: read for `roms`, `bios` and `firmware`, read and write for the rest |
-| `picker` | an instruction: pick your folder in the app. reap creates the folder first | always. The folder must be a subfolder, not the root of a volume, `Download` or `Android/data` |
+| `picker` | an instruction: pick your folder in the app. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back afterwards | always. The folder must be a subfolder, not the root of a volume, `Download` or `Android/data` |
 | `preference` | an instruction that names your folder | always |
 | `first_run` | an instruction for the app's first run: choose your folder | only before the app has first run. After that, `plan` says the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |

@@ -3,9 +3,10 @@
 
 The stored scan is a closed schema. Every vocabulary below is the one scanning.md lists, and a value
 outside it is refused when the object is built, so a scanner can't invent one. It is written in a fixed
-order, one place and one key per line, and loading refuses a file that isn't byte for byte what dump_stored
-writes for its facts: a hand edit that breaks that form fails at once, and one that keeps it shows as a
-change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the report only."""
+order, one place, one system and one key per line, and loading refuses a file that isn't byte for byte
+what dump_stored writes for its facts: a hand edit that breaks that form fails at once, and one that keeps
+it shows as a change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the
+report only."""
 
 from __future__ import annotations
 
@@ -21,23 +22,29 @@ import yaml
 
 from reap.errors import ConfigError
 
-FORMAT = 1
+FORMAT = 2
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
-FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml")
 BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
 WHENS = ("always", "path_access", "key", "fallback")
 VOLUMES = ("primary", "removable")
 MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
-KEPT = ("key", "private")
-SCOPES = ("core", "content_folder", "game")
+KEPT = ("key", "private", "grant")
+SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores")  # or the name of a file place
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button")
-AUTODETECT = ("by_name", "by_keycode", "none")
+AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
+VALUES_FROM = ("systems",)
 
-_PLACEHOLDERS = {"core": ("{library_name}",), "content_folder": ("{content_folder}",), "game": ("{game}", "{game_id}")}
+_PLACEHOLDERS = {
+    "core": ("{library_name}",),
+    "content_folder": ("{content_folder}",),
+    "game": ("{game}", "{game_id}"),
+    "system": ("{system}",),
+}
 
 
 def _check(name: str, value: Any, allowed: tuple[str, ...]) -> None:
@@ -122,7 +129,6 @@ class Place:
     at: tuple[Alternative, ...] = ()
     moved_by: tuple[Mover, ...] = ()
     marker: str | None = None
-    at_volume_root: bool = False
 
     def __post_init__(self) -> None:
         _check("kind", self.kind, KINDS)
@@ -169,15 +175,22 @@ class Key:
     type: str
     default: str | None = None
     values: tuple[tuple[str, str | None], ...] | None = None
+    values_from: str | None = None
     label: str | None = None
     secret: bool = False
+    saved: bool = True
     list_: ListRule | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "key", _path(self.key))
         _check("type", self.type, TYPES)
-        if (self.type == "enum") != (self.values is not None):
-            raise ValueError("an enum needs values, and only an enum has them")
+        if self.values_from is not None:
+            _check("values_from", self.values_from, VALUES_FROM)
+        if self.type == "enum":
+            if (self.values is None) == (self.values_from is None):
+                raise ValueError("an enum needs values or values_from, and only one of them")
+        elif self.values is not None or self.values_from is not None:
+            raise ValueError("only an enum has values or values_from")
         if self.values is not None:
             object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
         if (self.list_ is not None) != any("{n}" in part for part in self.key):
@@ -207,6 +220,35 @@ class Input:
         _check("autodetect", self.autodetect, AUTODETECT)
 
 
+@dataclass(frozen=True)
+class Command:
+    """One way a frontend launches a system: its label, the emulator rule it names, that rule's packages, and
+    the core file where the emulator is RetroArch."""
+
+    label: str
+    emulator: str | None = None
+    packages: tuple[str, ...] = ()
+    core: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "packages", tuple(self.packages))
+
+
+@dataclass(frozen=True)
+class System:
+    """A system a frontend launches: its folder under the ROM folder, and its commands in the frontend's order,
+    the first being the default."""
+
+    folder: str
+    commands: tuple[Command, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "commands", tuple(self.commands))
+        labels = [command.label for command in self.commands]
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"system {self.folder}: two commands share a label")
+
+
 def key_item(file: str, key: tuple[str, ...]) -> str:
     """The `where` entry of a key."""
     return f"key {file} {'/'.join(key)}"
@@ -215,6 +257,11 @@ def key_item(file: str, key: tuple[str, ...]) -> str:
 def place_item(name: str) -> str:
     """The `where` entry of a place."""
     return f"place {name}"
+
+
+def system_item(name: str) -> str:
+    """The `where` entry of a system."""
+    return f"system {name}"
 
 
 @dataclass(frozen=True)
@@ -226,9 +273,10 @@ class Facts:
     places: dict[str, Place]
     input: Input | None
     keys: tuple[Key, ...]
+    systems: dict[str, System] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda s: (s.file, s.key))))
+        object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
         files = {name for name, place in self.places.items() if place.kind == "file"}
         for name, place in self.places.items():
             for alternative in place.at:
@@ -249,6 +297,8 @@ class Facts:
                 raise ValueError(f"{item}: {key.file} isn't a file place")
             if self.places[key.file].keys_from != "own":
                 raise ValueError(f"{item}: the stored scan takes {key.file}'s keys from {self.places[key.file].keys_from}")
+            if key.values_from == "systems" and self.systems is None:
+                raise ValueError(f"{item}: takes its values from systems, which this app has none of")
             if (key.file, key.key) in seen:
                 raise ValueError(f"{item}: listed twice")
             seen.add((key.file, key.key))
@@ -332,24 +382,33 @@ def place_json(p: Place) -> dict[str, Any]:
             ("at", [_alternative_json(a) for a in p.at]),
             ("moved_by", [_mover_json(c) for c in p.moved_by]),
             ("marker", p.marker),
-            ("at_volume_root", True if p.at_volume_root else None),
         ]
     )
 
 
-def key_json(s: Key) -> dict[str, Any]:
+def key_json(k: Key) -> dict[str, Any]:
     return _drop_none(
         [
-            ("file", s.file),
-            ("key", list(s.key)),
-            ("type", s.type),
-            ("default", s.default),
-            ("values", [_drop_none([("value", v), ("label", label)]) for v, label in s.values] if s.values is not None else None),
-            ("label", s.label),
-            ("secret", True if s.secret else None),
-            ("list", {"first": s.list_.first, "count": s.list_.count if isinstance(s.list_.count, int) else list(s.list_.count)} if s.list_ else None),
+            ("file", k.file),
+            ("key", list(k.key)),
+            ("type", k.type),
+            ("default", k.default),
+            ("values", [_drop_none([("value", v), ("label", label)]) for v, label in k.values] if k.values is not None else None),
+            ("values_from", k.values_from),
+            ("label", k.label),
+            ("secret", True if k.secret else None),
+            ("saved", False if not k.saved else None),
+            ("list", {"first": k.list_.first, "count": k.list_.count if isinstance(k.list_.count, int) else list(k.list_.count)} if k.list_ else None),
         ]
     )
+
+
+def command_json(c: Command) -> dict[str, Any]:
+    return _drop_none([("label", c.label), ("emulator", c.emulator), ("packages", list(c.packages) if c.packages else None), ("core", c.core)])
+
+
+def system_json(s: System) -> dict[str, Any]:
+    return {"folder": s.folder, "commands": [command_json(c) for c in s.commands]}
 
 
 def input_json(i: Input) -> dict[str, Any]:
@@ -365,14 +424,18 @@ def _lines(items: list[str]) -> list[str]:
 
 
 def dump_stored(stored: StoredScan) -> str:
-    """The stored scan as text, in a fixed order with one place and one key per line, so that a diff
-    shows exactly what changed."""
+    """The stored scan as text, in a fixed order with one place, one system and one key per line, so that a
+    diff shows exactly what changed."""
     facts = stored.facts
     build = {"package": facts.build.package, "flavor": facts.build.flavor, "target_sdk": facts.build.target_sdk}
     source = {"repository": stored.source.repository, "release": stored.source.release, "commit": stored.source.commit}
     input = input_json(facts.input) if facts.input else None
     places = [f"{_json(name)}: {_json(place_json(place))}" for name, place in sorted(facts.places.items())]
-    keys = [_json(key_json(s)) for s in sorted(facts.keys, key=lambda s: (s.file, s.key))]
+    keys = [_json(key_json(k)) for k in sorted(facts.keys, key=lambda k: (k.file, k.key))]
+    if facts.systems is None:
+        systems = ['  "systems": null,']
+    else:
+        systems = ['  "systems": {', *_lines([f"{_json(name)}: {_json(system_json(system))}" for name, system in sorted(facts.systems.items())]), "  },"]
     lines = [
         "{",
         f'  "format": {FORMAT},',
@@ -384,6 +447,7 @@ def dump_stored(stored: StoredScan) -> str:
         *_lines(places),
         "  },",
         f'  "input": {_json(input)},',
+        *systems,
         '  "keys": [',
         *_lines(keys),
         "  ]",
@@ -442,6 +506,14 @@ def _key_from(data: dict[str, Any]) -> Key:
     )
 
 
+def _command_from(data: dict[str, Any]) -> Command:
+    return Command(data["label"], data.get("emulator"), tuple(data.get("packages", [])), data.get("core"))
+
+
+def _system_from(data: dict[str, Any]) -> System:
+    return System(data["folder"], tuple(_command_from(c) for c in data["commands"]))
+
+
 def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
     """The stored scan, or None when the app has none. A file that isn't exactly what `accept` writes is refused."""
     path = Path(apps_dir) / f"{app}.scan.json"
@@ -457,7 +529,8 @@ def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
             data["version"],
             {name: _place_from(place) for name, place in data["places"].items()},
             Input(**data["input"]) if data["input"] is not None else None,
-            tuple(_key_from(s) for s in data["keys"]),
+            tuple(_key_from(k) for k in data["keys"]),
+            {name: _system_from(system) for name, system in data["systems"].items()} if data["systems"] is not None else None,
         )
         stored = StoredScan(data["app"], Source(**data["source"]), facts)
     except ConfigError:

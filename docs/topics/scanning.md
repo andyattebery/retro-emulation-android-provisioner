@@ -36,13 +36,14 @@ maintainer decides about the app goes in the mapping.
 
 | field | holds |
 |---|---|
-| `format` | the schema version, `1`. A stored scan in another version is refused, with a message to accept it again |
+| `format` | the schema version, `2`. A stored scan in another version is refused, with a message to accept it again |
 | `app` | reap's key for the app |
 | `build` | the build the facts describe: its `package` (the catalog's `pack_id`), its `flavor` (the source's build variant) or `null`, and its `target_sdk` where the source's build file gives it. At run time a different build is written to anyway, with a note ([writing.md](writing.md#the-file-route)) |
 | `source` | the `repository`, `release` and `commit` the facts were read from. For an app read on a device, the device instead ([Apps with no public source](#apps-with-no-public-source)) |
 | `version` | the version name the source declares |
 | `places` | every folder and file of the app that reap finds or changes, one per line ([Places](#places)) |
-| `input` | how the app handles input: whether it detects a pad (`autodetect`: `by_name`, `by_keycode` or `none`), and its hotkey-modifier key if it has one; or `null` |
+| `input` | how the app handles input: whether it detects a pad (`autodetect`: `by_name`, `by_keycode`, `by_guid` or `none`), and its hotkey-modifier key if it has one; or `null` |
+| `systems` | for a frontend, the systems it launches: for each system name, its `folder` under the ROM folder and its `commands` in the frontend's order (each a `label`, the `emulator` rule it names, that rule's `packages`, and the `core` file where the emulator is RetroArch), one system per line ([Systems](#systems)); `null` for other apps |
 | `keys` | every key (below) |
 
 **Storage access isn't in the stored scan.** What the app asks for (target SDK, storage permissions and
@@ -71,8 +72,13 @@ there ([install.md](install.md#storage-access)).
 - **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
+- **`values_from`,** for an enum whose allowed values are another field's: `systems`, meaning the labels
+  of the commands of the system the file is for.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
 - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
+- **`saved`:** `false` for a key the app reads from its file but never writes back, so a value written to
+  it lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app saves
+  it.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
   It gives `first`, the first number, and `count`: the key path of the key that says how many, or the
   number itself where the app fixes it.
@@ -81,7 +87,7 @@ RetroArch's, abridged:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},
@@ -97,6 +103,7 @@ RetroArch's, abridged:
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "states", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["savestate_directory"]}]}
   },
   "input": {"autodetect": "by_name", "modifier": "input_enable_hotkey"},
+  "systems": null,
   "keys": [
     {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},
     {"file": "retroarch.cfg", "key": ["content_history_size"], "type": "int", "default": "200"},
@@ -126,9 +133,12 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 - `firmware`: firmware the app installs itself, which BIOS placement can't copy in.
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
-`ini`, `xml`, `yaml`, `toml`, `json`, or `preferences` (private SharedPreferences or DataStore), and
-`keys_from`, which is `own` unless the file is one per core, folder or game (below). A file the app has
-you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no `keys_from`.
+`ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences or DataStore),
+`es_settings_xml` (ES-DE's settings: one element per key named after its type, with `name` and `value`
+attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element beside the `gameList`
+root), and `keys_from`, which is `own` unless the file is one per core, folder, game or system (below). A
+file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no
+`keys_from`.
 
 **Three facts describe where a place is and how it moves:**
 
@@ -152,21 +162,24 @@ you pick one at a time, such as Xemu's BIOS image, is a `file` with no format an
    - `sdk`: the SDK levels it applies to, as `[lowest, highest]` with either end `null`, when not all.
 2. **`moved_by`:** how the place can be moved, in the app's order. None means it's fixed. Each has a `by`:
    - `key` (`file`, `key`): a key that holds a path, in one of the app's files;
-   - `picker` (`kept`): Android's folder picker. `kept` says where the app keeps the picked URI: a key
-     reap can read (`file`, `key`), or `private`;
+   - `picker` (`kept`): Android's folder picker, which the app may offer at first run and again whenever
+     the picked folder is missing. `kept` says where the picked folder can be read: a key reap can read
+     (`file`, `key`), `grant` (the system's persisted URI grant, which `dumpsys activity permissions` lists
+     for the app's uid), or `private` (nowhere reap can read);
    - `preference` (`name`): a private preference;
-   - `first_run`: a pick the app offers when it first runs, kept privately;
+   - `first_run`: a pick the app offers on its own screens when it first runs, kept privately;
    - `launcher` (`name`): an intent extra the app's launcher passes.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
 
-**Files per core, folder or game.** Some files exist once per core, once per content folder, or once per
-game: RetroArch's overrides, remaps and core options, and other emulators' per-game files. Such a
-place has:
-- a `scope`: `core`, `content_folder` or `game`;
+**Files per core, folder or game.** Some files exist once per core, once per content folder, once per
+game, or once per system: RetroArch's overrides, remaps and core options, and other emulators' per-game
+files. Such a place has:
+- a `scope`: `core`, `content_folder`, `game` or `system`;
 - a path that holds the scope's name: `{library_name}`; `{content_folder}`, the name of the folder a game
-  is in; `{game}`, the game's file name without its extension; or `{game_id}`, an ID the app reads from
-  the game. A `{controller}` folder, the pad's name, is added where the app sorts files by controller;
+  is in; `{game}`, the game's file name without its extension, or `{game_id}`, an ID the app reads from
+  the game; or `{system}`, a frontend's system name, which is also its folder under the ROM folder. A
+  `{controller}` folder, the pad's name, is added where the app sorts files by controller;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored scans, for RetroArch's core options files), or the name of
   the file place whose keys it takes. RetroArch's overrides take any `retroarch.cfg` key;
@@ -176,9 +189,6 @@ place has:
   - `first`: the app reads only the most specific file that exists, as RetroArch does with its remaps;
 - where the app reads them only while a key is on, an `at` alternative with that `when: key`. A place
   with no alternative that holds isn't in use on that device.
-
-A place that must sit directly under a volume's root says so with `at_volume_root: true`: ES-DE's `data`
-is `<volume>/ES-DE`, so for it only the volume can be chosen.
 
 **The data folder can move**, and the app takes `data_folder`
 ([settings.md](settings.md#an-apps-data-folder)), when its `data` place is moved by anything other than a
@@ -210,7 +220,22 @@ the app's own launcher passes.
   `<library_name>.cfg`, then `<content folder>.cfg`, then `<game>.cfg`, each layered over the last. Its
   remaps use the same three names with `.rmp`, in its remap folder, and only the most specific one that
   exists is read. Both are read only while `auto_overrides_enable` and `auto_remaps_enable` are on, which
-  they are by default (`configuration.c:1796-1797`, `:4577`, `:4868`, v1.22.2).
+  they are by default (`configuration.c:1796-1797`, `:4577`, `:4868`, v1.22.2);
+- ES-DE's data folder (`ES-DE`) and ROM folder (`ROMs`) are each picked in Android's folder picker during
+  its first-run configurator, which asks again whenever a picked folder is missing; the picks are readable
+  in the system's grant table (`kept: grant`), and ES-DE writes `settings/es_settings.xml` and `.nomedia`
+  into them (their markers);
+- ES-DE keeps each system's emulator in `gamelists/<system>/gamelist.xml`, one file per system
+  (`scope: system`), as the label of one of that system's commands (`values_from: systems`).
+
+### Systems
+
+A frontend's stored scan also holds `systems`: every system it launches, keyed by the frontend's own system
+name. Each has its `folder` under the ROM folder and its `commands`, in the frontend's order, the first
+being its default. A command has the `label` the frontend shows, the `emulator` rule it names, that rule's
+Android `packages` in the frontend's order of preference, and, where the emulator is RetroArch, the `core`
+the command loads. A key whose values are a system's labels says so with `values_from: systems`. An app that
+launches nothing has `systems: null`.
 
 ### `<app>.yaml`: the mapping
 
@@ -284,9 +309,9 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, label, `secret` or `list` Changed;
-     - a place's kind, format, purpose, `at`, `moved_by`, marker, scope, `keys_from`, layering or
-       `at_volume_root` Changed;
+     - a key's type, default, values, `values_from`, label, `secret`, `saved` or `list` Changed;
+     - a place's kind, format, purpose, `at`, `moved_by`, marker, scope, `keys_from` or layering Changed;
+     - a system is New or Gone, or its folder or commands Changed;
      - the build, version or input Changed.
 
      Each New or Changed item in the report gives its path and line in the new scan, and each Gone
@@ -411,7 +436,7 @@ The report has these sections:
 - **No change:** accept the release.
 
 An app with no stored scan yet isn't listed key by key: unless something is Broken, the report gives the
-number of keys and places that `accept` would store.
+number of keys, places and systems that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. Otherwise it exits 0.

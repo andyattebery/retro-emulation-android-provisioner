@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from reap.appdata import Input, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json
+from reap.appdata import Input, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json, system_item, system_json
 
 
 @dataclass
@@ -18,6 +18,7 @@ class Report:
     against: str | None
     keys: int = 0
     places: int = 0
+    systems: int = 0
     problems: list[str] = field(default_factory=list)
     broken: list[str] = field(default_factory=list)
     new: list[str] = field(default_factory=list)
@@ -43,10 +44,8 @@ class Report:
                 lines += [f"    {item}" for item in items]
         if len(lines) == 1:
             if self.against is None:
-                lines.append(
-                    f"  No stored scan yet: {_count(self.keys, 'key')} in {_count(self.places, 'place')}. "
-                    "Accept to store them."
-                )
+                systems = f", with {_count(self.systems, 'system')}" if self.systems else ""
+                lines.append(f"  No stored scan yet: {_count(self.keys, 'key')} in {_count(self.places, 'place')}{systems}. Accept to store them.")
             else:
                 lines.append("  No change.")
         return "\n".join(lines)
@@ -71,12 +70,13 @@ def _at(scan: Scan, item: str) -> str:
 
 def _key_diff(before: Key, after: Key) -> str:
     old, new = key_json(before), key_json(after)
-    return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in ("type", "default", "values", "label", "secret", "list") if old.get(name) != new.get(name))
+    fields = ("type", "default", "values", "values_from", "label", "secret", "saved", "list")
+    return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
 
 
 def _place_diff(before: Place, after: Place) -> str:
     old, new = place_json(before), place_json(after)
-    fields = ("kind", "purpose", "format", "keys_from", "scope", "layering", "at", "moved_by", "marker", "at_volume_root")
+    fields = ("kind", "purpose", "format", "keys_from", "scope", "layering", "at", "moved_by", "marker")
     return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
 
 
@@ -84,7 +84,7 @@ def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan
     """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken, and with
     no stored scan, so is a used key the new scan lacks."""
     if stored is None:
-        report = Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places))
+        report = Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places), systems=len(scan.facts.systems or {}))
         for file, key in sorted(uses - {(s.file, s.key) for s in scan.facts.keys}):
             report.broken.append(f"{key_item(file, key)} (not in {release}): a mapping uses it")
         return report
@@ -113,6 +113,15 @@ def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan
         diff = _place_diff(old_places[name], new_places[name])
         if diff:
             report.changed.append(f"{place_item(name)}: {diff}{_at(scan, place_item(name))}")
+    old_systems, new_systems = stored.facts.systems or {}, scan.facts.systems or {}
+    for name in sorted(new_systems.keys() - old_systems.keys()):
+        report.new.append(f"{system_item(name)}{_at(scan, system_item(name))}")
+    for name in sorted(old_systems.keys() - new_systems.keys()):
+        report.gone.append(f"{system_item(name)} {was}")
+    for name in sorted(old_systems.keys() & new_systems.keys()):
+        before, after = system_json(old_systems[name]), system_json(new_systems[name])
+        if before != after:
+            report.changed.append(f"{system_item(name)}: {_json(before)} -> {_json(after)}{_at(scan, system_item(name))}")
     if stored.facts.build != scan.facts.build:
         fields = ", ".join(
             f"{name} {_json(getattr(stored.facts.build, name))} -> {_json(getattr(scan.facts.build, name))}"

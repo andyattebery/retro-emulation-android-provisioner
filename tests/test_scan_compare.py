@@ -1,20 +1,22 @@
 from dataclasses import replace
 
-from reap.appdata import Alternative, Build, Facts, Input, Place, Scan, Key, Source, StoredScan, place_item, key_item
+from reap.appdata import Alternative, Build, Command, Facts, Input, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
 from reap.scan.compare import compare, reproduce
 
 FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
 BUILD = Build("com.example.app", None, 30)
 
 
-def make_scan(keys, version="1.0", places=None, build=BUILD, where=None):
+def make_scan(keys, version="1.0", places=None, build=BUILD, where=None, systems=None):
     places = {"a.cfg": FILE} if places is None else places
-    facts = Facts(build, version, places, None, tuple(Key("a.cfg", (key,), kind, default) for key, (kind, default) in keys.items()))
+    facts = Facts(build, version, places, None, tuple(Key("a.cfg", (key,), kind, default) for key, (kind, default) in keys.items()), systems)
     where = where or {}
     for key in keys:
         where.setdefault(key_item("a.cfg", (key,)), f"Config.cpp:{10 + len(key)}")
     for name in places:
         where.setdefault(place_item(name), "Paths.java:3")
+    for name in systems or {}:
+        where.setdefault(system_item(name), "es_systems.xml:7")
     where.setdefault("build", "build.gradle:9")
     where.setdefault("version", "Manifest.xml:2")
     return Scan(facts, where)
@@ -120,3 +122,25 @@ def test_reproduce_sees_a_line_separator_inside_a_value():
     stored = StoredScan(STORED.app, STORED.source, make_scan({"speed": ("int", "1\u20282"), "turbo": ("bool", "false")}).facts)
     other = make_scan({"speed": ("int", "1\u20292"), "turbo": ("bool", "false")})
     assert reproduce(stored, other) != []
+
+
+def test_systems_new_gone_and_changed():
+    before = make_scan({"speed": ("int", "1")}, systems={"n64": System("n64", (Command("A"),)), "gb": System("gb")})
+    stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
+    after = make_scan({"speed": ("int", "1")}, systems={"n64": System("n64", (Command("B"),)), "gba": System("gba")})
+    report = compare("app", "v2", "c2c2c2c2", stored, after, set())
+    assert report.new == ["system gba (es_systems.xml:7)"]
+    assert report.gone == ["system gb (was in v1)"]
+    assert report.changed == [
+        'system n64: {"folder": "n64", "commands": [{"label": "A"}]} -> {"folder": "n64", "commands": [{"label": "B"}]} (es_systems.xml:7)'
+    ]
+    assert not report.failed
+
+
+def test_the_counts_line_mentions_systems():
+    scan = make_scan({"speed": ("int", "1")}, systems={"n64": System("n64"), "gb": System("gb")})
+    report = compare("app", "v1", "c1c1c1c1", None, scan, set())
+    assert report.render() == (
+        "app v1 (c1c1c1c) against no stored scan\n"
+        "  No stored scan yet: 1 key in 1 place, with 2 systems. Accept to store them."
+    )

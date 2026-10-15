@@ -5,6 +5,7 @@ import pytest
 from reap.appdata import (
     Alternative,
     Build,
+    Command,
     Mover,
     Condition,
     Input,
@@ -17,13 +18,16 @@ from reap.appdata import (
     Key,
     Source,
     StoredScan,
+    System,
     dump_stored,
+    key_json,
     load_mapping,
     load_stored,
     place_item,
     save_reviewed,
     save_stored,
     key_item,
+    system_item,
 )
 from reap.errors import ConfigError
 
@@ -65,6 +69,15 @@ PLACES = {
             ),
         ),
     ),
+    "roms": Place("folder", purpose="roms", at=(Alternative("shared", "ROMs"),), moved_by=(Mover("picker", kept="grant"),), marker=".nomedia"),
+    "gamelist.xml": Place(
+        "file",
+        format="es_gamelist_xml",
+        keys_from="own",
+        scope="system",
+        layering="first",
+        at=(Alternative("data", "gamelists/{system}/gamelist.xml"),),
+    ),
 }
 KEYS = (
     Key(CFG, ("video_smooth",), "bool", "false"),
@@ -74,8 +87,20 @@ KEYS = (
     Key(CFG, ("savefile_directory",), "path"),
     Key(CFG, ("rgui_config_directory",), "path"),
     Key(CFG, ("global_core_options",), "bool", "false"),
+    Key(CFG, ("screen_width",), "int", "0", saved=False),
+    Key("gamelist.xml", ("alternativeEmulator", "label"), "enum", values_from="systems"),
 )
-FACTS = Facts(Build("com.retroarch.aarch64", "aarch64", 28), "1.22.2", PLACES, Input("by_name", "input_enable_hotkey"), KEYS)
+SYSTEMS = {
+    "n64": System(
+        "n64",
+        (
+            Command("Mupen64Plus-Next", "RETROARCH", ("com.retroarch.aarch64", "com.retroarch"), "mupen64plus_next_gles3"),
+            Command("M64Plus FZ (Standalone)", "M64PLUS-FZ", ("org.mupen64plusae.v3.fzurita",)),
+        ),
+    ),
+    "ags": System("ags"),
+}
+FACTS = Facts(Build("com.retroarch.aarch64", "aarch64", 28), "1.22.2", PLACES, Input("by_name", "input_enable_hotkey"), KEYS, SYSTEMS)
 COMMIT = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 SOURCE = Source("https://github.com/libretro/RetroArch.git", "v1.22.2", COMMIT)
 STORED = StoredScan("retroarch", SOURCE, FACTS)
@@ -89,20 +114,31 @@ def test_a_stored_scan_round_trips(tmp_path):
 def test_the_stored_scan_is_laid_out_for_diffs():
     text = dump_stored(STORED)
     lines = text.splitlines()
-    assert lines[:3] == ["{", '  "format": 1,', '  "app": "retroarch",']
+    assert lines[:3] == ["{", '  "format": 2,', '  "app": "retroarch",']
     assert '    {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},' in lines
     assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
+    assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
+    assert '    {"file": "gamelist.xml", "key": ["alternativeEmulator", "label"], "type": "enum", "values_from": "systems"},' in lines
     assert (
         '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "scope": "core", "layering": "first", '
         '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
         '"if": [{"file": "retroarch.cfg", "key": ["global_core_options"], "is": "false"}]}], "moved_by": []},'
     ) in lines
-    places = [line.split('"')[1] for line in lines if line.startswith('    "')]
-    assert places == sorted(places)
+    assert '    "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "shared", "path": "ROMs", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": ".nomedia"},' in lines
+    assert '    "ags": {"folder": "ags", "commands": []},' in lines
+    assert (
+        '    "n64": {"folder": "n64", "commands": [{"label": "Mupen64Plus-Next", "emulator": "RETROARCH", '
+        '"packages": ["com.retroarch.aarch64", "com.retroarch"], "core": "mupen64plus_next_gles3"}, '
+        '{"label": "M64Plus FZ (Standalone)", "emulator": "M64PLUS-FZ", "packages": ["org.mupen64plusae.v3.fzurita"]}]}'
+    ) in lines
+    places_and_systems = [line.split('"')[1] for line in lines if line.startswith('    "')]
+    split = places_and_systems.index("ags")
+    assert places_and_systems[:split] == sorted(places_and_systems[:split])
+    assert places_and_systems[split:] == sorted(places_and_systems[split:])
     keys = [json.loads(line.rstrip(",")) for line in lines if line.startswith("    {")]
-    assert [k["key"] for k in keys] == sorted(k["key"] for k in keys)
+    assert [(k["file"], k["key"]) for k in keys] == sorted((k["file"], k["key"]) for k in keys)
     data = json.loads(text)
-    assert list(data) == ["format", "app", "build", "source", "version", "places", "input", "keys"]
+    assert list(data) == ["format", "app", "build", "source", "version", "places", "input", "systems", "keys"]
     assert data["source"]["commit"] == COMMIT
     assert "where" not in text
     assert dump_stored(STORED) == text
@@ -127,8 +163,8 @@ def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
 
 def test_another_format_version_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
-    path.write_text(dump_stored(STORED).replace('"format": 1', '"format": 2'), encoding="utf-8")
-    with pytest.raises(ConfigError, match="format 2.*accept"):
+    path.write_text(dump_stored(STORED).replace('"format": 2', '"format": 1'), encoding="utf-8")
+    with pytest.raises(ConfigError, match="format 1.*accept"):
         load_stored(tmp_path, "retroarch")
 
 
@@ -154,6 +190,13 @@ def test_vocabularies_are_closed():
         Place("folder", purpose="games")
     with pytest.raises(ValueError, match="autodetect must be one of"):
         Input("by_magic", None)
+    with pytest.raises(ValueError, match="values_from must be one of"):
+        Key(CFG, ("x",), "enum", values_from="moon")
+    with pytest.raises(ValueError, match="scope must be one of"):
+        Place("file", format="ini", keys_from="own", scope="folder", layering="first")
+    Mover("picker", kept="grant")
+    Input("by_guid", None)
+    Place("file", format="es_settings_xml", keys_from="own")
 
 
 def test_shapes_are_checked():
@@ -177,6 +220,50 @@ def test_shapes_are_checked():
         Key(CFG, ("x",), "enum")
     with pytest.raises(ValueError, match="{n}"):
         Key(CFG, ("ISOPath",), "path", list_=ListRule(0, ("General", "ISOPaths")))
+
+
+def test_an_enum_takes_values_or_values_from_and_only_one():
+    with pytest.raises(ValueError, match="an enum needs values or values_from"):
+        Key(CFG, ("x",), "enum")
+    with pytest.raises(ValueError, match="an enum needs values or values_from"):
+        Key(CFG, ("x",), "enum", values=(("a", None),), values_from="systems")
+    with pytest.raises(ValueError, match="only an enum has values or values_from"):
+        Key(CFG, ("x",), "string", values_from="systems")
+
+
+def test_values_from_systems_needs_systems():
+    gamelist = {"gamelist.xml": PLACES["gamelist.xml"], "data": PLACES["data"]}
+    key = Key("gamelist.xml", ("alternativeEmulator", "label"), "enum", values_from="systems")
+    with pytest.raises(ValueError, match="takes its values from systems"):
+        Facts(FACTS.build, "1", gamelist, None, (key,))
+    Facts(FACTS.build, "1", gamelist, None, (key,), {"gb": System("gb")})
+
+
+def test_a_system_place_holds_system():
+    with pytest.raises(ValueError, match=r"a system place's path holds \{system\}"):
+        Place("file", format="es_gamelist_xml", keys_from="own", scope="system", layering="first", at=(Alternative("data", "gamelists/gamelist.xml"),))
+
+
+def test_two_commands_with_one_label_are_refused():
+    with pytest.raises(ValueError, match="share a label"):
+        System("n64", (Command("Mupen64Plus-Next"), Command("Mupen64Plus-Next")))
+
+
+def test_saved_is_written_only_when_false():
+    assert "saved" not in key_json(Key(CFG, ("a",), "int"))
+    assert key_json(Key(CFG, ("a",), "int", saved=False))["saved"] is False
+
+
+def test_an_app_without_systems_writes_null():
+    facts = Facts(FACTS.build, "1", {CFG: PLACES[CFG]}, None, (Key(CFG, ("a",), "int"),))
+    text = dump_stored(StoredScan("app", SOURCE, facts))
+    assert '  "systems": null,' in text.splitlines()
+    assert "systems" in json.loads(text)
+
+
+def test_a_stored_scan_has_no_at_volume_root():
+    with pytest.raises(TypeError):
+        Place("folder", at_volume_root=True)
 
 
 def test_cross_references_are_checked():

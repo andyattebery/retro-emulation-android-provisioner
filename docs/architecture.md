@@ -172,7 +172,7 @@ Units that exist are in the [layer table](#layers). Each of the others joins it 
 
 ```
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
-  app source at a release ── reap-scan apps ───► data/apps/<app>.scan.json  every key and place, generated
+  app source at a release ── reap-scan apps ───► data/apps/<app>.scan.json  every key, place and system, generated
     (bare git cache)            + you map ─────► data/apps/<app>.yaml       a route per setting
   a device you hold ──────── reap-scan models ─► data/profiles.yaml         controller: facts
                                                        │
