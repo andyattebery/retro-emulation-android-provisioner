@@ -470,7 +470,7 @@ def test_overrides_stack_and_take_retroarch_cfgs_keys():
     scan = retroarch.scan(tree())
     on = (Condition(CFG, ("auto_overrides_enable",), "true"),)
     assert scan.facts.places["core_override"] == Place(
-        "file", format="retroarch_cfg", keys_from=CFG, scope="core", layering="stack",
+        "file", format="retroarch_cfg", keys_from=CFG, takes="all", scope="core", layering="stack",
         at=(Alternative("config", "{library_name}/{library_name}.cfg", "key", if_=on),),
     )
     assert scan.facts.places["content_folder_override"].at[0].path == "{library_name}/{content_folder}.cfg"
@@ -498,14 +498,14 @@ def test_core_options_are_per_core_unless_global():
     scan = retroarch.scan(tree())
     places = scan.facts.places
     assert places["core_options"] == Place(
-        "file", format="retroarch_cfg", keys_from="cores", scope="core", layering="first",
+        "file", format="retroarch_cfg", keys_from="cores", takes="all", scope="core", layering="first",
         at=(Alternative("config", "{library_name}/{library_name}.opt", "key", if_=(Condition(CFG, ("global_core_options",), "false"),)),),
     )
     game_specific = (Condition(CFG, ("game_specific_options",), "true"),)
     assert places["game_options"].at == (Alternative("config", "{library_name}/{game}.opt", "key", if_=game_specific),)
     assert places["content_folder_options"].at == (Alternative("config", "{library_name}/{content_folder}.opt", "key", if_=game_specific),)
     assert places["global_options"] == Place(
-        "file", format="retroarch_cfg", keys_from="cores",
+        "file", format="retroarch_cfg", keys_from="cores", takes="all",
         at=(
             Alternative("app_external", "retroarch-core-options.cfg", "key", if_=(Condition(CFG, ("global_core_options",), "true"),)),
             Alternative("private", "retroarch-core-options.cfg", "fallback"),
@@ -520,6 +520,15 @@ def test_the_places_are_exactly_these():
         ["data", CFG, "saves", "states", "bios", "config", "remaps", "core_override", "content_folder_override", "game_override",
          REMAP, "content_folder_remap", "game_remap", "core_options", "content_folder_options", "game_options", "global_options"]
     )
+
+
+def test_every_file_taking_keys_listed_elsewhere_takes_them_all():
+    places = retroarch.scan(tree()).facts.places
+    taking = {name for name, place in places.items() if place.keys_from not in (None, "own")}
+    assert taking == {"core_override", "content_folder_override", "game_override", "content_folder_remap", "game_remap",
+                      "core_options", "content_folder_options", "game_options", "global_options"}
+    assert {places[name].takes for name in taking} == {"all"}
+    assert places[REMAP].takes is None
 
 
 def test_build_version_and_controllers():

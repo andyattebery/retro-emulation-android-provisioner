@@ -22,7 +22,7 @@ import yaml
 
 from reap.errors import ConfigError
 
-FORMAT = 2
+FORMAT = 4
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
@@ -35,7 +35,8 @@ KEPT = ("key", "private", "grant")
 SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores")  # or the name of a file place
-TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button")
+TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
+TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
 VALUES_FROM = ("systems",)
 
@@ -99,6 +100,7 @@ class Mover:
     key: tuple[str, ...] | None = None
     name: str | None = None
     kept: str | None = None
+    to: str | None = None
 
     def __post_init__(self) -> None:
         _check("by", self.by, MOVED_BY)
@@ -106,6 +108,8 @@ class Mover:
             _check("kept", self.kept, KEPT)
         elif self.kept is not None:
             raise ValueError("only a picker mover has kept")
+        if self.to is not None and self.by != "first_run":
+            raise ValueError("only a first_run mover has to: the one base a fixed choice leads to")
         needs_key = self.by == "key" or self.kept == "key"
         if (self.file is not None, self.key is not None) != (needs_key, needs_key):
             raise ValueError(f"a {self.by} mover {'needs' if needs_key else 'takes no'} file and key")
@@ -124,6 +128,8 @@ class Place:
     purpose: str | None = None
     format: str | None = None
     keys_from: str | None = None
+    takes: str | None = None
+    keeps_foreign: bool | None = None
     scope: str | None = None
     layering: str | None = None
     at: tuple[Alternative, ...] = ()
@@ -135,17 +141,26 @@ class Place:
         for name, value, allowed in (
             ("purpose", self.purpose, PURPOSES),
             ("format", self.format, FORMATS),
+            ("takes", self.takes, TAKES),
             ("scope", self.scope, SCOPES),
             ("layering", self.layering, LAYERINGS),
         ):
             if value is not None:
                 _check(name, value, allowed)
-        if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering):
-            raise ValueError("a folder has no format, keys, scope or layering")
+        if self.keeps_foreign is not None and not isinstance(self.keeps_foreign, bool):
+            raise ValueError(f"keeps_foreign must be true or false, not {self.keeps_foreign!r}")
+        if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering or self.keeps_foreign is not None):
+            raise ValueError("a folder has no format, keys, keeps_foreign, scope or layering")
         if self.kind == "file" and self.purpose is not None:
             raise ValueError("a file has no purpose")
         if self.kind == "file" and (self.format is None) != (self.keys_from is None):
             raise ValueError("a config file has a format and keys_from; a picked file has neither")
+        if (self.keys_from not in (None, "own")) != (self.takes is not None):
+            raise ValueError("a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does")
+        if self.takes == "per_game" and self.scope != "game":
+            raise ValueError("only a game place takes per_game keys")
+        if self.keeps_foreign is not None and self.format is None:
+            raise ValueError("only a config file says whether the app keeps lines it doesn't write (keeps_foreign)")
         if (self.scope is None) != (self.layering is None):
             raise ValueError("a scoped place has a layering, and only a scoped place does")
         if self.scope is not None:
@@ -156,13 +171,14 @@ class Place:
 
 @dataclass(frozen=True)
 class ListRule:
-    """A key that repeats with a number: the first number, and how many (a number, or the count key's path)."""
+    """A key that repeats with a number: the first number, and how many (a number, the count key's path, or
+    None where the app writes as many as there are, numbered from `first` without gaps)."""
 
     first: int
-    count: int | tuple[str, ...]
+    count: int | tuple[str, ...] | None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.count, int):
+        if self.count is not None and not isinstance(self.count, int):
             object.__setattr__(self, "count", _path(self.count))
 
 
@@ -176,9 +192,11 @@ class Key:
     default: str | None = None
     values: tuple[tuple[str, str | None], ...] | None = None
     values_from: str | None = None
+    written_as: str | None = None
     label: str | None = None
     secret: bool = False
     saved: bool = True
+    per_game: bool = False
     list_: ListRule | None = None
 
     def __post_init__(self) -> None:
@@ -193,6 +211,8 @@ class Key:
             raise ValueError("only an enum has values or values_from")
         if self.values is not None:
             object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
+        if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
+            raise ValueError("written_as is a template over {value} and {label} for an enum with values")
         if (self.list_ is not None) != any("{n}" in part for part in self.key):
             raise ValueError("a list key holds {n}, and only a list key does")
 
@@ -278,6 +298,8 @@ class Facts:
     def __post_init__(self) -> None:
         object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
         files = {name for name, place in self.places.items() if place.kind == "file"}
+        per_game_sources = {place.keys_from for place in self.places.values() if place.takes == "per_game"}
+        shared: dict[tuple[str, str | None], dict[str | None, str]] = {}
         for name, place in self.places.items():
             for alternative in place.at:
                 if alternative.base not in BASES and alternative.base not in self.places:
@@ -285,9 +307,17 @@ class Facts:
                 for condition in alternative.if_:
                     if condition.file not in files:
                         raise ValueError(f"place {name}: {condition.file} isn't a file place")
+                if place.kind == "file" and alternative.base != "none":
+                    other = shared.setdefault((alternative.base, alternative.path), {}).setdefault(place.keys_from, name)
+                    if other != name:
+                        raise ValueError(f"place {name}: shares {alternative.base}/{alternative.path} with {other} and takes its keys from the same source")
             for mover in place.moved_by:
                 if mover.file is not None and mover.file not in files:
                     raise ValueError(f"place {name}: {mover.file} isn't a file place")
+                if mover.to is not None and mover.to not in BASES and mover.to not in self.places:
+                    raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't a base or a place")
+                if mover.to in (name, "none"):
+                    raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't another place or a base with a folder")
             if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
                 raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
         seen: set[tuple[str, tuple[str, ...]]] = set()
@@ -299,9 +329,15 @@ class Facts:
                 raise ValueError(f"{item}: the stored scan takes {key.file}'s keys from {self.places[key.file].keys_from}")
             if key.values_from == "systems" and self.systems is None:
                 raise ValueError(f"{item}: takes its values from systems, which this app has none of")
+            if key.per_game and key.file not in per_game_sources:
+                raise ValueError(f"{item}: per_game, but no game place takes per_game keys from {key.file}")
             if (key.file, key.key) in seen:
                 raise ValueError(f"{item}: listed twice")
             seen.add((key.file, key.key))
+        marked = {key.file for key in self.keys if key.per_game}
+        for name, place in self.places.items():
+            if place.takes == "per_game" and place.keys_from not in marked:
+                raise ValueError(f"place {name}: takes per_game keys from {place.keys_from}, which has none")
 
 
 @dataclass(frozen=True)
@@ -367,7 +403,7 @@ def _alternative_json(a: Alternative) -> dict[str, Any]:
 
 
 def _mover_json(c: Mover) -> dict[str, Any]:
-    return _drop_none([("by", c.by), ("file", c.file), ("key", list(c.key) if c.key else None), ("name", c.name), ("kept", c.kept)])
+    return _drop_none([("by", c.by), ("file", c.file), ("key", list(c.key) if c.key else None), ("name", c.name), ("kept", c.kept), ("to", c.to)])
 
 
 def place_json(p: Place) -> dict[str, Any]:
@@ -377,6 +413,8 @@ def place_json(p: Place) -> dict[str, Any]:
             ("purpose", p.purpose),
             ("format", p.format),
             ("keys_from", p.keys_from),
+            ("takes", p.takes),
+            ("keeps_foreign", p.keeps_foreign),
             ("scope", p.scope),
             ("layering", p.layering),
             ("at", [_alternative_json(a) for a in p.at]),
@@ -395,10 +433,12 @@ def key_json(k: Key) -> dict[str, Any]:
             ("default", k.default),
             ("values", [_drop_none([("value", v), ("label", label)]) for v, label in k.values] if k.values is not None else None),
             ("values_from", k.values_from),
+            ("written_as", k.written_as),
             ("label", k.label),
             ("secret", True if k.secret else None),
             ("saved", False if not k.saved else None),
-            ("list", {"first": k.list_.first, "count": k.list_.count if isinstance(k.list_.count, int) else list(k.list_.count)} if k.list_ else None),
+            ("per_game", True if k.per_game else None),
+            ("list", {"first": k.list_.first, "count": k.list_.count if isinstance(k.list_.count, int) or k.list_.count is None else list(k.list_.count)} if k.list_ else None),
         ]
     )
 
@@ -498,11 +538,12 @@ def _key_from(data: dict[str, Any]) -> Key:
     data = dict(data)
     values = data.pop("values", None)
     rule = data.pop("list", None)
+    count = rule["count"] if rule else None
     return Key(
         **{k: v for k, v in data.items() if k != "key"},
         key=tuple(data["key"]),
         values=tuple((v["value"], v.get("label")) for v in values) if values is not None else None,
-        list_=ListRule(rule["first"], rule["count"] if isinstance(rule["count"], int) else tuple(rule["count"])) if rule else None,
+        list_=ListRule(rule["first"], count if isinstance(count, int) or count is None else tuple(count)) if rule else None,
     )
 
 

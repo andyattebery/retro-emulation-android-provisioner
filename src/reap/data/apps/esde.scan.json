@@ -1,5 +1,5 @@
 {
-  "format": 2,
+  "format": 4,
   "app": "esde",
   "build": {"package": "org.es_de.frontend", "flavor": null, "target_sdk": null},
   "source": {"repository": "https://gitlab.com/es-de/emulationstation-de.git", "release": "v3.5.0", "commit": "50e4b600ae533d772bae3ff880d11a09b05dbe84"},
