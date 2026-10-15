@@ -26,6 +26,7 @@ from typing import Callable
 
 from reap.appdata import Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, key_item, place_item, system_item
 from reap.errors import ScanError
+from reap.scan.apps.cpp import compiled_lines, find, method, strip_comment
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 
@@ -52,7 +53,6 @@ KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__"
 _TYPES = {"Bool": "bool", "Int": "int", "Float": "float", "String": "string"}
 _MAP = re.compile(r'^\s*m(Bool|Int|Float|String)Map\["([^"]+)"\]\s*=\s*\{(.*)$')
 _ANY_MAP = re.compile(r"^\s*m\w*Map\[")  # a key definition, which _MAP must read
-_DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
 _DEFINED = re.compile(r"defined\s*\(\s*(\w+)\s*\)")
 _QUOTED = re.compile(r'"([^"]*)"')
 _STRING_DEFAULT = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*,')
@@ -119,36 +119,6 @@ def scan(read: Callable[[str], str]) -> Scan:
 # --- reading the source ------------------------------------------------------------------------------
 
 
-def _find(lines: list[str], token: str, file: str, context: str) -> int:
-    """The 1-based line of the first line holding `token`; its absence is a scanner problem."""
-    for number, line in enumerate(lines, 1):
-        if token in line:
-            return number
-    raise ScanError(f"{file}: {context} no longer has {token!r}")
-
-
-def _method(lines: list[str], signature: str, file: str) -> tuple[int, int]:
-    """0-based (start, end) of a method: its signature line to the next line that is a lone `}`."""
-    for index, line in enumerate(lines):
-        if line.strip() == signature:
-            for end in range(index + 1, len(lines)):
-                if lines[end].rstrip() == "}":
-                    return index, end
-            raise ScanError(f"{file}: {signature} never ends")
-    raise ScanError(f"{file}: no {signature}")
-
-
-def _strip_comment(line: str) -> str:
-    """The line without a trailing // comment, leaving // inside a string alone."""
-    quoted = False
-    for index, char in enumerate(line):
-        if char == '"' and (index == 0 or line[index - 1] != "\\"):
-            quoted = not quoted
-        elif not quoted and line.startswith("//", index):
-            return line[:index]
-    return line
-
-
 def _condition(expression: str, number: int) -> bool:
     """Whether an Android build takes a #if. A macro the scanner doesn't know is a scanner problem."""
 
@@ -168,50 +138,15 @@ def _condition(expression: str, number: int) -> bool:
         raise ScanError(f"{SETTINGS}:{number}: can't read #if {expression.strip()}") from exc
 
 
-def _android_lines(lines: list[str], start: int, end: int) -> list[tuple[int, str]]:
-    """(1-based line, text) of the lines an Android build compiles between two 0-based indices, following
-    #if, #ifdef, #ifndef, #elif, #else and #endif."""
-    stack: list[list[bool]] = []  # per open #if: [the enclosing branches hold, a branch was taken, this branch holds]
-    out: list[tuple[int, str]] = []
-    for index in range(start, end + 1):
-        line, number = lines[index], index + 1
-        directive = _DIRECTIVE.match(line)
-        if directive is None:
-            if all(level[2] for level in stack):
-                out.append((number, line))
-            continue
-        word, rest = directive.group(1), directive.group(2)
-        if word in ("if", "ifdef", "ifndef"):
-            enclosing = all(level[2] for level in stack)
-            if word != "if":
-                rest = f"{'!' if word == 'ifndef' else ''}defined({rest.strip()})"
-            holds = _condition(rest, number)
-            stack.append([enclosing, holds, enclosing and holds])
-        elif not stack:
-            raise ScanError(f"{SETTINGS}:{number}: #{word} without #if")
-        elif word == "elif":
-            enclosing, taken, _ = stack[-1]
-            holds = _condition(rest, number) and not taken
-            stack[-1] = [enclosing, taken or holds, enclosing and holds]
-        elif word == "else":
-            enclosing, taken, _ = stack[-1]
-            stack[-1] = [enclosing, True, enclosing and not taken]
-        else:
-            stack.pop()
-    if stack:
-        raise ScanError(f"{SETTINGS}: a #if in setDefaults never ends")
-    return out
-
-
 # --- keys --------------------------------------------------------------------------------------------
 
 
 def _skip_saving(settings: list[str]) -> set[str]:
     """The keys ES-DE reads but never writes back: settingsSkipSaving."""
-    start = _find(settings, "settingsSkipSaving {", SETTINGS, "the never-saved keys list")
+    start = find(settings, "settingsSkipSaving {", SETTINGS, "the never-saved keys list")
     names: set[str] = set()
     for line in settings[start:]:
-        text = _strip_comment(line)
+        text = strip_comment(line)
         if "};" in text:
             return names
         names.update(_QUOTED.findall(text))
@@ -246,11 +181,11 @@ def _default(kind: str, inner: str, number: int) -> str | None:
 
 def _keys(settings: list[str], skip: set[str], keys: list[Key], where: dict[str, str]) -> None:
     """Every key setDefaults defines in an Android build, with its type and default."""
-    start, end = _method(settings, "void Settings::setDefaults()", SETTINGS)
+    start, end = method(settings, "void Settings::setDefaults()", SETTINGS)
     found: dict[str, int] = {}
     pending: tuple[int, str, str, str] | None = None  # (line, kind, name, the text after `{`) across lines
-    for number, raw in _android_lines(settings, start, end):
-        line = _strip_comment(raw)
+    for number, raw in compiled_lines(settings, start, end, _condition, SETTINGS):
+        line = strip_comment(raw)
         if pending is None:
             match = _MAP.match(line)
             if match is None:
@@ -282,14 +217,14 @@ def _data_and_roms(main: list[str], doc: list[str], filedata: list[str], places:
     """The two folders the closed configurator has you pick: the code's calls into it and the files it writes
     into them are checked in main.cpp, the defaults and the picker in ANDROID.md's sentences."""
     for token in _CONFIGURATOR:
-        _find(main, token, MAIN, "the start-up")
-    _find(main, '"/settings/es_settings.xml"', MAIN, "the start-up")
-    _find(main, 'getROMDirectory() + ".nomedia"', MAIN, "the start-up")
-    _find(filedata, "return AndroidVariables::sROMDirectory;", FILEDATA, "getROMDirectory")
+        find(main, token, MAIN, "the start-up")
+    find(main, '"/settings/es_settings.xml"', MAIN, "the start-up")
+    find(main, 'getROMDirectory() + ".nomedia"', MAIN, "the start-up")
+    find(filedata, "return AndroidVariables::sROMDirectory;", FILEDATA, "getROMDirectory")
     context = "the configurator's description"
-    data_line = min(_find(doc, phrase, ANDROID_DOC, context) for phrase in _DATA_PHRASES)
-    roms_line = min(_find(doc, phrase, ANDROID_DOC, context) for phrase in _ROMS_PHRASES)
-    _find(doc, _REOFFER, ANDROID_DOC, context)
+    data_line = min(find(doc, phrase, ANDROID_DOC, context) for phrase in _DATA_PHRASES)
+    roms_line = min(find(doc, phrase, ANDROID_DOC, context) for phrase in _ROMS_PHRASES)
+    find(doc, _REOFFER, ANDROID_DOC, context)
     picker = (Mover("picker", kept="grant"),)
     places["data"] = Place("folder", purpose="data", at=(Alternative("shared", "ES-DE"),), moved_by=picker, marker="settings/es_settings.xml")
     where[place_item("data")] = f"{ANDROID_DOC}:{data_line}"
@@ -301,27 +236,27 @@ def _settings_file(settings: list[str], places: dict[str, Place], where: dict[st
     """es_settings.xml, as saveFile writes it: one element per key named after its type, with name and value.
     saveFile writes the strings itself and the bools, ints and floats through saveMap; both skip
     settingsSkipSaving."""
-    start, end = _method(settings, "void Settings::saveFile()", SETTINGS)
+    start, end = method(settings, "void Settings::saveFile()", SETTINGS)
     body = settings[start : end + 1]
     for token in _SAVE_TOKENS:
-        _find(body, token, SETTINGS, "saveFile")
-    map_start = _find(settings, "void saveMap(", SETTINGS, "the settings writer") - 1
+        find(body, token, SETTINGS, "saveFile")
+    map_start = find(settings, "void saveMap(", SETTINGS, "the settings writer") - 1
     indent = settings[map_start][: len(settings[map_start]) - len(settings[map_start].lstrip())]
     map_end = next((index for index in range(map_start + 1, len(settings)) if settings[index].rstrip() == indent + "}"), None)
     if map_end is None:
         raise ScanError(f"{SETTINGS}: saveMap never ends")
-    _find(settings[map_start : map_end + 1], "settingsSkipSaving.cbegin()", SETTINGS, "saveMap")
+    find(settings[map_start : map_end + 1], "settingsSkipSaving.cbegin()", SETTINGS, "saveMap")
     places[CFG] = Place("file", format="es_settings_xml", keys_from="own", at=(Alternative("data", "settings/es_settings.xml"),))
-    where[place_item(CFG)] = f"{SETTINGS}:{start + _find(body, _SAVE_TOKENS[0], SETTINGS, 'saveFile')}"
+    where[place_item(CFG)] = f"{SETTINGS}:{start + find(body, _SAVE_TOKENS[0], SETTINGS, 'saveFile')}"
 
 
 def _gamelists(systemdata: list[str], parser: list[str], places: dict[str, Place], keys: list[Key], where: dict[str, str]) -> None:
     """One gamelist.xml per system under the data folder, holding the system's alternativeEmulator label."""
-    line = _find(systemdata, '"/gamelists/"', SYSTEMDATA, "getGamelistPath")
-    _find(systemdata, '"/gamelist.xml"', SYSTEMDATA, "getGamelistPath")
-    key_line = _find(parser, 'doc.child("alternativeEmulator")', GAMELIST_PARSER, "the gamelist parser")
+    line = find(systemdata, '"/gamelists/"', SYSTEMDATA, "getGamelistPath")
+    find(systemdata, '"/gamelist.xml"', SYSTEMDATA, "getGamelistPath")
+    key_line = find(parser, 'doc.child("alternativeEmulator")', GAMELIST_PARSER, "the gamelist parser")
     for token in ('child("label")', 'doc.prepend_child("alternativeEmulator")'):
-        _find(parser, token, GAMELIST_PARSER, "the gamelist parser")
+        find(parser, token, GAMELIST_PARSER, "the gamelist parser")
     places[GAMELIST] = Place(
         "file", format="es_gamelist_xml", keys_from="own", scope="system", layering="first", at=(Alternative("data", "gamelists/{system}/gamelist.xml"),)
     )
@@ -335,11 +270,11 @@ def _folders(filedata: list[str], systemdata: list[str], cfg_keys: set[str], pla
     """The media folder, moved by the key MediaDirectory, and the custom_systems folder, both under data."""
     if "MediaDirectory" not in cfg_keys:
         raise ScanError(f"{SETTINGS}: no MediaDirectory key, which moves the media folder")
-    line = _find(filedata, 'getString("MediaDirectory")', FILEDATA, "getMediaDirectory")
-    _find(filedata, '"/downloaded_media/"', FILEDATA, "getMediaDirectory")
+    line = find(filedata, 'getString("MediaDirectory")', FILEDATA, "getMediaDirectory")
+    find(filedata, '"/downloaded_media/"', FILEDATA, "getMediaDirectory")
     places["downloaded_media"] = Place("folder", at=(Alternative("data", "downloaded_media"),), moved_by=(Mover("key", CFG, ("MediaDirectory",)),))
     where[place_item("downloaded_media")] = f"{FILEDATA}:{line}"
-    line = _find(systemdata, '"/custom_systems"', SYSTEMDATA, "the custom systems folder")
+    line = find(systemdata, '"/custom_systems"', SYSTEMDATA, "the custom systems folder")
     places["custom_systems"] = Place("folder", at=(Alternative("data", "custom_systems"),))
     where[place_item("custom_systems")] = f"{SYSTEMDATA}:{line}"
 
@@ -415,7 +350,7 @@ def _systems(systems_text: str, rules_text: str, where: dict[str, str]) -> dict[
                 raise ScanError(f"{SYSTEMS}: {name}'s command {label!r} launches RetroArch with no /cores/<core>_libretro… .so")
             commands.append(Command(label, emulator, rules.get(emulator, ()) if emulator else (), core.group(1) if core else None))
         systems[name] = System(path[len(_ROMPATH) :], tuple(commands))
-        where[system_item(name)] = f"{SYSTEMS}:{_find(lines, f'<name>{name}</name>', SYSTEMS, 'the system list')}"
+        where[system_item(name)] = f"{SYSTEMS}:{find(lines, f'<name>{name}</name>', SYSTEMS, 'the system list')}"
     if not systems:
         raise ScanError(f"{SYSTEMS}: no systems")
     return systems
@@ -444,6 +379,6 @@ def _version(header: list[str]) -> tuple[str, str]:
 
 def _input(input_manager: list[str]) -> tuple[Input, str]:
     """ES-DE matches a pad by its SDL GUID, with SDL's mapping database. It has no hotkey modifier."""
-    line = _find(input_manager, 'find_child_by_attribute("inputConfig", "deviceGUID"', INPUT_MANAGER, "loadInputConfig")
-    _find(input_manager, '"/settings/es_input.xml"', INPUT_MANAGER, "getConfigPath")
+    line = find(input_manager, 'find_child_by_attribute("inputConfig", "deviceGUID"', INPUT_MANAGER, "loadInputConfig")
+    find(input_manager, '"/settings/es_input.xml"', INPUT_MANAGER, "getConfigPath")
     return Input("by_guid", None), f"{INPUT_MANAGER}:{line}"
