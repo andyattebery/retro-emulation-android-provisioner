@@ -312,8 +312,8 @@ isn't a failure, so the run's exit code doesn't change.
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
   The step itself knows nothing about any particular setting, which is what keeps a new setting free of
   code ([settings.md](settings.md#adding-a-setting)).
-- **A `binding`** is written in the app's own list encoding (PPSSPP: `<device>-<code>` inputs, `:` for a
-  chord, `,` between alternatives, 4000 and up for an axis direction), by the encoder the mapping names.
+- **A `binding`** is written in the app's own list encoding (the `binding` row of
+  [scanning.md](scanning.md#the-two-files-for-each-app)'s types), by the encoder the mapping names.
 
 ## What reap records
 

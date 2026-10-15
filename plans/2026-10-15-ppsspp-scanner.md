@@ -131,6 +131,40 @@ suite 532 passed, 2 skipped on 3.13 and 3.11).
 
 ---
 
+## Run outcome (2026-10-15)
+
+What the run corrected, each with the lines of this plan it amends (this file's line numbers). The code blocks
+below are left as written; where they differ from it, the committed code on the branch is the reference. Each
+ruling's reasoning is in the task files (`tasks/2026-10-15-ppsspp-scanner-task-*.md`).
+
+- **Pre-flight I-1** (line 200): `place_json` joins `tests/test_appdata.py`'s imports, after `place_item`.
+- **Pre-flight I-2** (lines 175, 239, 729): the two "another format" tests turn format 3 into 2 (the appdata
+  test matches `format 2.*accept`); `tests/test_scan_cli.py` joins Task 1's Files and its commit.
+- **Pre-flight I-3** (lines 1471–1499, 1836, 2605–2629): `_gradle_block` takes an `after` index and
+  `_build` reads the flavor inside `productFlavors`; the made-up tree gains a `sourceSets` block; the build
+  fact moves to `build.gradle.kts:16`.
+- **Pre-flight I-4** (lines 2720, 2729–2736): Task 3 Step 2's groups are 24 only in the earlier data
+  (3 + 17 + 4), 86 only in the scan, 95 type differences (the 68 `controls.ini` keys are `binding` vs `string`),
+  21 function defaults, and the earlier data's `CfgFlag::PER_GAME` (36) and `0` (20) defaults explained.
+- **Pre-flight I-5** (lines 724, 2665, 2798): Task 1 defines 11 tests; the suite counts became 543 after
+  Task 1, 586 after Task 2 as planned, 590 after the review fixes.
+- **Pre-flight M-1** (line 2657): architecture.md's Testing seams cell with balanced backticks.
+- **Pre-flight M-2** (line 666): scanning.md's "Where it is now" sentence links writing.md's list.
+- **Pre-flight M-3** (line 856): one helper message changed: an unterminated `#if` reads "a #if never ends".
+- **Task 1 review** (lines 443–450, `Place.__post_init__`; 515–553, `Facts.__post_init__`): the shared-path
+  check skips `none` bases and keys its map `(base, path) -> {keys_from: name}`; a `first_run` mover's `to`
+  refuses its own place and `none`; `keeps_foreign` must be a bool (commit `bb6af9d`).
+- **Task 2 review** (Task 2 Step 4, lines 2137–2139, 2393–2397, 2447; Step 2's tests): an unreadable enum
+  line breaks its enum; a resetting struct's member with no initializer stores no default; a table line that
+  isn't a `ConfigSetting(` line, blank or comment-only is a scanner problem; a negative test for the bounded
+  flavor search (commit `ef8143c`).
+- **Task 3** (line 687): writing.md's "App Private Data" phrase names the `Android/data` folder. Its ruling 3
+  (no plan line): no enum in the four headers has an enumerator on its `enum … {` line.
+- **Final review** (the final fix wave): scanning.md's `per_game` rule for a file with no `per_game` key,
+  PPSSPP's free-keyed sections, PPSSPP's release rule and ES-DE's unread `keeps_foreign`; writing.md's link to
+  the `binding` encoding; token checks for the two default rules and the `CanResetToDefault` form; ppsspp.py's
+  docstring; the task-3 file's touch-`Scale` ruling.
+
 ### Task 1: Schema `format` 3, and RetroArch and ES-DE re-accepted
 
 **Files:**

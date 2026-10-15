@@ -86,7 +86,9 @@ there ([install.md](install.md#storage-access)).
   the value lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app
   saves it.
 - **`per_game`:** `true` for a key the app also writes in its per-game file, so that a `game` place's
-  `keys_from` takes it ([Files per core, folder, game or system](#places)). Left out otherwise.
+  `keys_from` takes it ([Files per core, folder, game or system](#places)). Left out otherwise. Where no key
+  of a file is `per_game`, a `game` place that takes its keys takes every key, as RetroArch's overrides do;
+  where some are, it takes only those.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
   It gives `first`, the first number, and `count`: the key path of the key that says how many, the number
   itself where the app fixes it, or `null` where the app writes as many as there are, numbered from
@@ -149,8 +151,8 @@ root), and `keys_from`, which is `own` unless the file is one per core, folder, 
 file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no
 `keys_from`. A config file may also say whether the app keeps the lines it doesn't write, `keeps_foreign`:
 `true` where a save loads the file and changes only the app's own keys, as PPSSPP's does, `false` where
-the app rewrites the file from its own state, as ES-DE does; left out where the scanner doesn't read the
-writer.
+the app rewrites the file from its own state, as ES-DE does (not yet read by its scanner); left out where
+the scanner doesn't read the writer.
 
 **Three facts describe where a place is and how it moves:**
 
@@ -229,6 +231,9 @@ the app's own launcher passes.
 - PPSSPP's per-game file `PSP/SYSTEM/<game id>_ppsspp.ini` takes the per-game subset of `ppsspp.ini`'s
   keys over the main file (`stack`) and its `[ControlMapping]` in place of `controls.ini`'s (`first`):
   two file places with one path, `game_config` and `game_controls`, each with its own `keys_from`;
+- PPSSPP's free-keyed sections `[PostShaderSetting]`, `[HostAliases]` and `[PlayTime]` hold no fixed keys and
+  aren't in the stored scan, so a raw key there is refused as unknown
+  ([settings.md](settings.md#an-apps-own-keys));
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
 - Vita3K's moves by the key `pref-path`, Flycast's by a preference, ARMSX1–3's by a first-run pick;
@@ -357,7 +362,7 @@ For each app:
 | where the APK comes from | the newest release is |
 |---|---|
 | a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit |
-| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release |
+| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
 | the libretro buildbot: cores | the head of the branch the buildbot builds the core from, because cores come from its nightlies and have no releases |

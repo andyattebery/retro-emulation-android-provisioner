@@ -70,7 +70,6 @@ Task 3 runs the scanner on the real source.
   only by the `condition`/`file` parameters and the M-3 message. No unused imports in the four changed
   Python files. Every Review Focus test (1–5) is present and asserts the scanner problem or value it
   names.
-
 - 2026-10-15 13:52 CDT: fix round 1 RED. Four tests added. `uv run pytest -q
   tests/test_scan_ppsspp.py`: 3 failed, 40 passed. The enum test `DID NOT RAISE` (AchievementsProgressPos
   read `1`), the no-initializer test got `'0.300000'`, and the brace-init test `DID NOT RAISE`. The

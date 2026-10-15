@@ -1,11 +1,11 @@
 # ppsspp-scanner task 3: PPSSPP's stored scan
 
 ## Status: Done
-Started: 2026-10-15 14:04 CDT · Updated: 2026-10-15 14:14 CDT
+Started: 2026-10-15 14:04 CDT · Updated: 2026-10-15 14:51 CDT
 PPSSPP v1.20.4 (`fa50bb1`) accepted with no scanner change: 885 keys in 7 places. Every difference from the
 earlier data is explained; `--reviewed` reproduces, a rescan says No change; docs done; suite 590 passed, 2
-skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file. One concern open: the touch
-`Scale` defaults (Open).
+skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file. The touch `Scale` defaults stay at
+`1.150000` by the controller's ruling; whether to store none is the user's decision (Open).
 
 ## Goal
 
@@ -22,9 +22,9 @@ check that the scan is deterministic, record the facts in `docs/topics/scanning.
   would be fixed before anything landed in `src/reap/data/apps/`. The real accept wrote byte-identical files.
 - **No scanner change.** Step 1 raised no scanner problem, and no Step 2 group shows a real key missing. So
   the commit holds no scanner or test file.
-- **The brief's "23 only in the earlier data" was a sum slip.** Its own list is 3 commented out + 17 compiled
-  out + 4 `controls.ini` names = 24, and the comparison finds exactly those 24. There is no 24th name outside
-  the list; each one's reason was checked in the v1.20.4 source (table below).
+- **The plan's Task 3 says 23 "only in the earlier data", a sum slip.** Its own list is 3 commented out +
+  17 compiled out + 4 `controls.ini` names = 24, and the comparison finds exactly those 24. There is no 24th
+  name outside the list; each one's reason was checked in the v1.20.4 source (table below).
 - **Judgment call: the two server lists are `string`, default `""`.** `Network.proAdhocServerList` and
   `Network.RelayAdhocServerList` are `std::vector<std::string>` members defaulting to `&emptyList`
   (`Core/Config.cpp:1068-1069`). PPSSPP writes a vector as one line, its items joined with `,` and nothing
@@ -35,9 +35,12 @@ check that the scan is deterministic, record the facts in `docs/topics/scanning.
   `What's new in 1.20.4` heading (`README.md:30`) and adds the `v` the APK's versionName keeps (the git tag:
   `android/build.gradle.kts:49`, `:126`). RetroArch's stored `version` is `1.22.2` and ES-DE's `3.5.0`,
   without a `v`, so code comparing `version` across apps can't assume one form.
-- **The touch-position `Scale` defaults stay as the scanner gives them (`1.150000`).** They're the same kind
-  of ignored line literal as `SwipeSmoothing`'s (Open, below), but they aren't missing keys, the plan's tests
-  assert `1.150000`, and changing them is a scanner design change. Left for the controller.
+- **The 60 touch-position `Scale` defaults stay at `1.150000` this run (the controller's ruling).** That is
+  what PPSSPP loads on a fresh file: a touch position takes its line's default whenever its section is
+  missing, whatever `applyDefaultIfMissing` says (`Core/ConfigSettings.cpp:117-125`), so unlike
+  `SwipeSmoothing`'s literal it isn't ignored. The effective value then depends on the screen
+  (`InitPadLayout`, Open), so no fixed default exists. Whether to store none instead is the user's decision.
+  The final fix wave pins the `!section ||` rule with a token check.
 
 ## Progress
 
@@ -96,6 +99,11 @@ check that the scan is deterministic, record the facts in `docs/topics/scanning.
   were re-checked by script against the stored scan and the v1.20.4 files (three line ranges corrected).
   Step 7: the two data files, the four docs and this file, added by name and committed. No scanner or test
   file changed.
+- 2026-10-15 14:51 CDT: final fix wave (whole-branch review). Decisions record the controller's ruling on
+  the touch `Scale` defaults and its reason (`Core/ConfigSettings.cpp:117-125`); Open is now the user's
+  decision, its claim that `1.150000` "is neither the reset value nor what lands in the file" corrected, and
+  the keys named as the 30 touch-position scales per orientation (the four stick-head scales are
+  `1.000000`); the "23" decision cites the plan's Task 3 instead of the brief.
 
 ## Comparison with the earlier data (Step 2)
 
@@ -199,13 +207,15 @@ which the scanner reads.
 
 ## Open / blocked
 
-- **The touch-position `Scale` defaults (60 keys, all `1.150000`) are an ignored line literal, confirmed
-  on the real source.** Task 2 left this to be confirmed here. The scanner takes `x`, `y` and `scale` from
-  the line's `defaultTouchPosShow`/`defaultTouchPosHide` (`{ -1.0f, -1.0f, defaultControlScale, … }`,
-  `defaultControlScale = 1.15f`, `Core/Config.cpp:867-869`). But `TouchControlConfig` resets to its
-  declaration on load (`Core/Config.cpp:900-901`; `applyDefaultPerSetting = false`, `:1297`), where
-  `ConfigTouchPos`'s `scale = 1.0f` (`Core/ConfigValues.h:64`). And while `x` or `y` is still `-1`,
-  `InitPadLayout` sets `x`, `y` and `scale` from the screen (`UI/GamepadEmu.cpp:831-834`). So `1.150000` is
-  neither the reset value nor what lands in the file. The `X`/`Y` defaults (`-1.000000`) agree with the
-  struct, and mean "not laid out yet". Not changed here (Decisions); for the controller: store the struct's
-  `1.000000`, or no default, for the 60 `…Scale`/`comboKeyScale{n}` keys.
+- **The user's decision: the touch-position `Scale` defaults (60 keys, all `1.150000`).** The scanner takes
+  `x`, `y` and `scale` from the line's `defaultTouchPosShow`/`defaultTouchPosHide` (`{ -1.0f, -1.0f,
+  defaultControlScale, … }`, `defaultControlScale = 1.15f`, `Core/Config.cpp:867-869`). `TouchControlConfig`
+  resets to its declaration on load (`Core/Config.cpp:900-901`; `applyDefaultPerSetting = false`, `:1297`),
+  where `ConfigTouchPos`'s `scale = 1.0f` (`Core/ConfigValues.h:64`). But a touch position then takes the
+  line's default whenever its section is missing (`Core/ConfigSettings.cpp:117-125`), so `1.150000` is what
+  PPSSPP loads on a fresh file; the struct's `1.0` holds only when the section exists without the key. And
+  while `x` or `y` is still `-1`, `InitPadLayout` sets `x`, `y` and `scale` from the screen
+  (`UI/GamepadEmu.cpp:831-834`), so the effective value depends on the screen and no fixed default exists.
+  The `X`/`Y` defaults (`-1.000000`) agree with the struct, and mean "not laid out yet". Stored as
+  `1.150000` this run by the controller's ruling (Decisions); for the user: keep that, or store no default,
+  for the 30 touch-position `…Scale` keys per orientation (`DPadScale` … `comboKeyScale{n}`).

@@ -4,14 +4,18 @@ At the release's commit it reads:
 - Core/Config.cpp: every ppsspp.ini key, from the ConfigSetting tables under the #ifs an Android `normal` arm64
   build takes, with g_sectionMeta for each table's section(s); the never-saved and per-game flags; the file
   names; that a save loads the file first (foreign lines stay); the numbered [Recent], [PinnedPaths] and
-  [PostShaderList] keys; the GraphicsBackend translator;
-- Core/ConfigSettings.h and .cpp: the flag values and the never-saved check;
+  [PostShaderList] keys; the GraphicsBackend translator; that a block which resets itself reads its keys with
+  no per-setting default;
+- Core/ConfigSettings.h and .cpp: the flag values, the never-saved check, and that a touch position takes its
+  line's default whenever its section is missing;
 - Core/Config.h: each member's C++ type, which is the key's type, and the initializers the three block structs
   reset to, which are their keys' defaults;
 - Core/ConfigValues.h, Core/HLE/sceUtility.h and Common/Log.h: the named constants defaults use;
 - Common/Log/LogManager.cpp: the [Log] keys;
 - Core/KeyMap.cpp and Common/Input/InputState.{h,cpp}: controls.ini's names under their #ifs, and the
   binding encoding;
+- InputDeviceState.java and Core/KeyMap.cpp: the input: every pad is device 10, and the default map is picked
+  by the device's name;
 - UI/NativeApp.cpp, android/jni/app-android.cpp, PpssppActivity.java, DocumentResultProxyActivity.java,
   Core/Util/MemStick.cpp and UI/MemStickScreen.cpp: the memstick's default per storage mode, the SDK
   threshold, the picker with its persisted grant, the private memstick_dir.txt, and the "Skip for now" choice;
@@ -86,6 +90,9 @@ _FLAGS = frozenset({"DEFAULT", "DONT_SAVE", "PER_GAME", "REPORT"})
 _STRUCT = re.compile(r"^struct (\w+) : public ConfigBlock \{")
 _MEMBER = re.compile(r"^\s*((?:std::)?[\w:]+(?:<[\w:<>\s]*>)?)\s+(\w+)(?:\[[^\]]*\])?(?:\s*=\s*([^;]+?))?\s*;")
 _RESETS = "bool CanResetToDefault() const override { return true; }"
+_RESET_TOKEN = "if (configBlock->ResetToDefault(meta.section)) {"
+_NO_LINE_DEFAULTS = "applyDefaultPerSetting = false;"
+_TOUCH_READS = tuple(f"!section || (!section->Get({ini}, &touchPos->{member}) && applyDefaultIfMissing)" for ini, member in (("iniKey_", "x"), ("ini2_", "y"), ("ini3_", "scale")))
 _CONSTEXPR = re.compile(r"^constexpr int (\w+) = (-?\d+);")
 _DEFINE = re.compile(r"^#define\s+(\w+)\s+(-?\d+)\b")
 _ENUM = re.compile(r"^enum(?: class)?(?: (\w+))?(?:\s*:\s*\w+)?\s*\{")
@@ -144,7 +151,9 @@ def scan(read: Callable[[str], str]) -> Scan:
     where: dict[str, str] = {}
     constants = _constants((VALUES_H, read(VALUES_H).splitlines()), (UTILITY_H, read(UTILITY_H).splitlines()), (LOG_H, read(LOG_H).splitlines()))
     structs, resets = _structs(read(CONFIG_H).splitlines())
-    _flags_and_writer(read(SETTINGS_H).splitlines(), read(SETTINGS_CPP).splitlines())
+    settings_cpp = read(SETTINGS_CPP).splitlines()
+    _flags_and_writer(read(SETTINGS_H).splitlines(), settings_cpp)
+    _default_rules(config, settings_cpp)
     keys: list[Key] = []
     _table_keys(config, constants, structs, resets, keys, where)
     _log_keys(read(LOG_MANAGER).splitlines(), config, constants, keys, where)
@@ -263,12 +272,15 @@ def _constants(*files: tuple[str, list[str]]) -> dict[str, int]:
 
 def _structs(config_h: list[str]) -> tuple[dict[str, dict[str, _Member]], set[str]]:
     """Each ConfigBlock struct's members (C++ type and initializer), and which structs reset to their
-    initializers (CanResetToDefault)."""
+    initializers (CanResetToDefault). A CanResetToDefault line in any other form is a scanner problem, so a
+    reformat can't silently switch a struct to its line literals."""
     structs: dict[str, dict[str, _Member]] = {}
     resets: set[str] = set()
     current: str | None = None
-    for raw in config_h:
+    for number, raw in enumerate(config_h, 1):
         line = strip_comment(raw)
+        if "CanResetToDefault" in line and line.strip() != _RESETS:
+            raise ScanError(f"{CONFIG_H}:{number}: can't read this CanResetToDefault line")
         if current is None:
             match = _STRUCT.match(line)
             if match:
@@ -297,6 +309,17 @@ def _flags_and_writer(settings_h: list[str], settings_cpp: list[str]) -> None:
     for token in ("enum class CfgFlag", "DONT_SAVE = 1,", "PER_GAME = 2,"):
         find(settings_h, token, SETTINGS_H, "the setting flags")
     find(settings_cpp, "if (!SaveSetting()) {", SETTINGS_CPP, "WriteToIniSection")
+
+
+def _default_rules(config: list[str], settings_cpp: list[str]) -> None:
+    """The two facts the stored defaults rest on: a block that resets itself reads its keys with no per-setting
+    default, so a resetting struct's keys default to its initializers; and a touch position takes its line's X,
+    Y and Scale whenever its section is missing, whatever applyDefaultIfMissing says, so a fresh file gets the
+    line's."""
+    reset = find(config, _RESET_TOKEN, CONFIG, "ReadAllSettings")
+    find(config[reset : reset + 1], _NO_LINE_DEFAULTS, CONFIG, "ReadAllSettings")
+    for token in _TOUCH_READS:
+        find(settings_cpp, token, SETTINGS_CPP, "ReadFromIniSection")
 
 
 # --- the tables ---------------------------------------------------------------------------------------

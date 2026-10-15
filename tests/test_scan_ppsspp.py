@@ -152,6 +152,15 @@ void Config::Load() {
 	recent->Get("MaxRecent", &iMaxRecent);
 }
 
+void Config::ReadAllSettings(const IniFile &iniFile) {
+	for (const ConfigSectionMeta &meta : g_sectionMeta) {
+		bool applyDefaultPerSetting = true;
+		if (configBlock->ResetToDefault(meta.section)) {
+			applyDefaultPerSetting = false;
+		}
+	}
+}
+
 bool Config::Save(const char *saveReason) {
 	IniFile iniFile;
 	if (!iniFile.Load(iniFilename_)) {
@@ -292,6 +301,22 @@ enum class CfgFlag : u8 {
 """
 
 SETTINGS_CPP = """\
+bool ConfigSetting::ReadFromIniSection(ConfigBlock *configBlock, const Section *section, bool applyDefaultIfMissing) const {
+	case Type::TYPE_TOUCH_POS:
+	{
+		if (!section || (!section->Get(iniKey_, &touchPos->x) && applyDefaultIfMissing)) {
+			touchPos->x = defaultTouchPos.x;
+		}
+		if (!section || (!section->Get(ini2_, &touchPos->y) && applyDefaultIfMissing)) {
+			touchPos->y = defaultTouchPos.y;
+		}
+		if (!section || (!section->Get(ini3_, &touchPos->scale) && applyDefaultIfMissing)) {
+			touchPos->scale = defaultTouchPos.scale;
+		}
+		return true;
+	}
+}
+
 void ConfigSetting::WriteToIniSection(const ConfigBlock *configBlock, Section *section) const {
 	if (!SaveSetting()) {
 		return;
@@ -789,6 +814,35 @@ def test_a_block_struct_member_without_an_initializer_has_no_default():
     keys = keys_of(ppsspp.scan(read))
     assert keys[("GestureControls.Left", "SwipeSmoothing")].default is None
     assert keys[("GestureControls.Right", "SwipeSmoothing")].default is None
+
+
+def test_a_reset_that_keeps_per_setting_defaults_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, "\t\tif (configBlock->ResetToDefault(meta.section)) {\n\t\t\tapplyDefaultPerSetting = false;\n\t\t}\n", "\t\tconfigBlock->ResetToDefault(meta.section);\n")
+    with pytest.raises(ScanError, match=r"Config\.cpp: ReadAllSettings no longer has 'if \(configBlock->ResetToDefault\(meta\.section\)\) \{'"):
+        ppsspp.scan(read)
+    read = edit(ppsspp.CONFIG, "\t\t\tapplyDefaultPerSetting = false;\n", "\t\t\tapplyDefaultPerSetting = true;\n")
+    with pytest.raises(ScanError, match=r"Config\.cpp: ReadAllSettings no longer has 'applyDefaultPerSetting = false;'"):
+        ppsspp.scan(read)
+
+
+def test_a_touch_position_defaulted_only_like_the_rest_is_a_scanner_problem():
+    read = edit(
+        ppsspp.SETTINGS_CPP,
+        "if (!section || (!section->Get(ini3_, &touchPos->scale) && applyDefaultIfMissing)) {",
+        "if ((!section || !section->Get(ini3_, &touchPos->scale)) && applyDefaultIfMissing) {",
+    )
+    with pytest.raises(ScanError, match=r"ConfigSettings\.cpp: ReadFromIniSection no longer has '!section \|\| \(!section->Get\(ini3_, &touchPos->scale\) && applyDefaultIfMissing\)'"):
+        ppsspp.scan(read)
+
+
+def test_a_reformatted_reset_declaration_is_a_scanner_problem():
+    read = edit(
+        ppsspp.CONFIG_H,
+        "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override { return true; }\n",
+        "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override {\n\t\treturn true;\n\t}\n",
+    )
+    with pytest.raises(ScanError, match=r"Config\.h:33: can't read this CanResetToDefault line"):
+        ppsspp.scan(read)
 
 
 def test_a_block_form_line_reads_the_struct_initializer():
