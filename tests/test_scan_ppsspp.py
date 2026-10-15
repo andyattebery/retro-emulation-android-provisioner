@@ -750,6 +750,12 @@ def test_an_unresolved_constant_is_a_scanner_problem():
         ppsspp.scan(read)
 
 
+def test_an_enum_line_the_reader_cant_read_stops_that_enum():
+    read = edit(ppsspp.VALUES_H, "\tBOTTOM_LEFT = 0,\n\tBOTTOM_CENTER = 1,\n\tBOTTOM_RIGHT = 2,\n\tTOP_LEFT = 3,\n", "\tBOTTOM_LEFT, BOTTOM_CENTER,\n\tBOTTOM_RIGHT,\n\tTOP_LEFT,\n")
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't resolve the default 'ScreenEdgePosition::TOP_LEFT'"):
+        ppsspp.scan(read)
+
+
 def test_never_saved_keys_and_the_files_that_keep_them():
     scan = ppsspp.scan(tree())
     keys = keys_of(scan)
@@ -776,6 +782,13 @@ def test_a_block_struct_initializer_wins_over_the_line_literal():
     keys = keys_of(ppsspp.scan(tree()))
     assert keys[("GestureControls.Left", "SwipeSmoothing")].default == "0.500000"
     assert keys[("GestureControls.Right", "SwipeSmoothing")].default == "0.500000"
+
+
+def test_a_block_struct_member_without_an_initializer_has_no_default():
+    read = edit(ppsspp.CONFIG_H, "\tfloat fSwipeSmoothing = 0.5f;", "\tfloat fSwipeSmoothing;")
+    keys = keys_of(ppsspp.scan(read))
+    assert keys[("GestureControls.Left", "SwipeSmoothing")].default is None
+    assert keys[("GestureControls.Right", "SwipeSmoothing")].default is None
 
 
 def test_a_block_form_line_reads_the_struct_initializer():
@@ -862,6 +875,16 @@ def test_an_unreadable_setting_line_is_a_scanner_problem():
         '\tConfigSetting("RunCount", SETTING(g_Config, iRunCount), 0,\n\t\tCfgFlag::DEFAULT),',
     )
     with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't read this setting line"):
+        ppsspp.scan(read)
+
+
+def test_a_table_line_of_another_form_is_a_scanner_problem():
+    read = edit(
+        ppsspp.CONFIG,
+        '\tConfigSetting("AutoRun", SETTING(g_Config, bAutoRun), true, CfgFlag::DEFAULT),',
+        '\tConfigSetting{"AutoRun", SETTING(g_Config, bAutoRun), true, CfgFlag::DEFAULT},',
+    )
+    with pytest.raises(ScanError, match=r"Config\.cpp:33: can't read this setting line"):
         ppsspp.scan(read)
 
 
@@ -980,6 +1003,13 @@ def test_the_normal_flavor_may_override_the_target_sdk():
     read = edit(ppsspp.GRADLE, '\t\t\tdimension = "variant"\n\t\t\tndk {', '\t\t\tdimension = "variant"\n\t\t\ttargetSdk = 33\n\t\t\tndk {')
     assert ppsspp.scan(read).facts.build.target_sdk == 33
     read = edit(ppsspp.GRADLE, 'create("normal")', 'create("regular")')
+    with pytest.raises(ScanError, match=r"build\.gradle\.kts: the Android build no longer has 'create\(\"normal\"\) \{'"):
+        ppsspp.scan(read)
+
+
+def test_a_normal_flavor_only_in_source_sets_is_a_scanner_problem():
+    read = edit(ppsspp.GRADLE, '\t\tcreate("normal") {\n\t\t\tapplicationId', '\t\tcreate("regular") {\n\t\t\tapplicationId')
+    assert read(ppsspp.GRADLE).count('create("normal") {') == 1
     with pytest.raises(ScanError, match=r"build\.gradle\.kts: the Android build no longer has 'create\(\"normal\"\) \{'"):
         ppsspp.scan(read)
 

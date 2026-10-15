@@ -218,7 +218,8 @@ def _integer(expression: str, constants: dict[str, int]) -> int | None:
 def _constants(*files: tuple[str, list[str]]) -> dict[str, int]:
     """Every `constexpr int`, integer `#define` and enumerator in the headers, by name and, for an enum, by
     `Enum::NAME` too. An enumerator the reader can't value (a macro inside the enum, an expression it doesn't
-    read) stops that enum there, so a default naming it is a scanner problem rather than a guess."""
+    read, a line it can't read, such as two enumerators on one line) stops that enum there, so a default
+    naming a later one is a scanner problem rather than a guess."""
     values: dict[str, int] = {}
     for _file, lines in files:
         enum: str | None = None
@@ -240,8 +241,11 @@ def _constants(*files: tuple[str, list[str]]) -> dict[str, int]:
             if line.lstrip().startswith("#"):
                 broken = True
                 continue
+            if not line.strip() or broken:
+                continue
             match = _ENUMERATOR.match(line)
-            if not line.strip() or match is None or broken:
+            if match is None:
+                broken = True
                 continue
             name, expression = match.group(1), match.group(2)
             if expression is not None:
@@ -497,10 +501,8 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
             if not line.strip():
                 continue
             match = _SETTING.match(line)
-            if match is None:
-                if "ConfigSetting(" in line:
-                    raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
-                continue
+            if match is None:  # the parser joins no lines, so any other line is a form it can't read
+                raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
             args = _args(match.group(1), number)
             index = next((i for i, arg in enumerate(args) if arg.startswith("SETTING")), None)
             if index is None or index == 0 or index == len(args) - 1:
@@ -550,7 +552,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                         if not values:
                             raise ScanError(f"{CONFIG}:{number}: {names[0]}'s enum {translators[translator]} has no values in {VALUES_H}")
                         written_as = _WRITTEN_AS
-                    if not middle or (struct in resets and member.init is not None):
+                    if not middle or struct in resets:  # a resetting struct ignores the line's literal
                         default = _resolve(member.init, form, constants, structs, number) if member.init is not None else None
                     else:
                         default = _resolve(middle[0], form, constants, structs, number)

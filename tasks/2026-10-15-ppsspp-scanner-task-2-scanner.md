@@ -1,10 +1,10 @@
 # ppsspp-scanner task 2: PPSSPP's scanner, the C++ helpers shared
 
 ## Status: Done
-Started: 2026-10-15 13:36 CDT · Updated: 2026-10-15 13:41 CDT
-Helpers moved to `cpp.py`, PPSSPP's scanner built test-first on a made-up tree (39 tests), the normal
-flavor read inside `productFlavors`; whole suite 586 passed, 2 skipped on 3.13 and 3.11; committed on
-`ppsspp-scanner` with this file.
+Started: 2026-10-15 13:36 CDT · Updated: 2026-10-15 13:53 CDT
+Helpers moved to `cpp.py`, PPSSPP's scanner built test-first on a made-up tree, the normal flavor read
+inside `productFlavors`; review fix round 1 done (43 tests); whole suite 590 passed, 2 skipped on 3.13
+and 3.11; committed on `ppsspp-scanner` with this file.
 
 ## Goal
 
@@ -34,6 +34,19 @@ Task 3 runs the scanner on the real source.
 - The `_gradle_block` docstring is wrapped after "to" rather than "to its", to keep it within the file's
   ~112-column docstring width; the text is the ruling's.
 - architecture.md's Testing seams cell is written with balanced backticks (ruling M-1).
+- Fix round 1 (the controller's four items):
+  - an enum line the reader can't read (two enumerators on one line) stops that enum, as a `#` line
+    does. Before, it was skipped and counting went on, so with the test's two-enumerator line
+    `ScreenEdgePosition::TOP_LEFT` read 1, not 3;
+  - a resetting block struct's member with no initializer gives its key no default; the line literal,
+    which PPSSPP ignores there, is no longer stored;
+  - any compiled table line that isn't one whole `ConfigSetting(...)` entry is a scanner problem. The
+    parser joins no lines (a split entry is already refused on its first line), and directives, comment
+    lines, not-taken branches and the table's own `};` never reach it, so nothing it should skip is
+    refused;
+  - the bounded flavor search gets its own test. With `create("normal")` only in `sourceSets`, the
+    message is "the Android build no longer has 'create("normal") {'"; the unbounded lookup said
+    "the normal flavor has no applicationId".
 
 ## Progress
 
@@ -58,6 +71,25 @@ Task 3 runs the scanner on the real source.
   Python files. Every Review Focus test (1–5) is present and asserts the scanner problem or value it
   names.
 
+- 2026-10-15 13:52 CDT: fix round 1 RED. Four tests added. `uv run pytest -q
+  tests/test_scan_ppsspp.py`: 3 failed, 40 passed. The enum test `DID NOT RAISE` (AchievementsProgressPos
+  read `1`), the no-initializer test got `'0.300000'`, and the brace-init test `DID NOT RAISE`. The
+  `sourceSets`-only flavor test passes on the committed fix; run against the unbounded lookup, it gets
+  "the normal flavor has no applicationId".
+- 2026-10-15 13:53 CDT: fix round 1 GREEN. `ppsspp.py`: `_constants` breaks the enum on an unmatched
+  line; `_table_keys` raises on any line `_SETTING` doesn't match, and a resetting struct ignores the line
+  literal. `uv run pytest -q tests/test_scan_ppsspp.py tests/test_scan_esde.py`: 76 passed. Whole suite:
+  `uv run pytest -q` 590 passed, 2 skipped; `uv run --isolated --python 3.11 pytest -q` 590 passed, 2
+  skipped. No warnings.
+
 ## Open / blocked
 
 - Nothing open for Task 2. Task 3 runs the scanner on PPSSPP's real v1.20.4 source.
+- For Task 3 to confirm on the real scan:
+  - The table-line check (fix round 1) refuses any compiled table line that isn't one whole entry. A `/*
+    */` comment line, a `#define` or a `#pragma` in a real table would now be a scanner problem; before,
+    such a line was skipped. Unverified here, because this task reads no PPSSPP source.
+  - Touch-position and custom-button keys in a resetting struct still take the line's default, such as
+    `DPadScale` `1.150000` from `defaultTouchPosShow`. If PPSSPP's reset ignores those literals too, as it
+    does `SwipeSmoothing`'s, these defaults are the same kind of guess. Not changed: it is outside fix
+    round 1, and the plan's tests assert `1.150000`.
