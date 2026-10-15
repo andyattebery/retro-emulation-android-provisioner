@@ -1,8 +1,8 @@
 # PPSSPP's scanner (phase 3, second of three)
 
-## Status: Blocked
-Started: 2026-10-15 09:29 CDT · Updated: 2026-10-15 12:36 CDT
-Plan written and self-reviewed; a fresh session runs it from the Handoff.
+## Status: Done
+Started: 2026-10-15 09:29 CDT · Updated: 2026-10-15 15:04 CDT
+The plan ran (`tasks/2026-10-15-ppsspp-scanner-run.md`): branch `ppsspp-scanner` complete at `e821ca0` (stored scans at `format` 4, the user's decision after the run), awaiting the user's word to merge.
 
 ## Goal
 
@@ -27,6 +27,9 @@ superpowers:writing-plans, run by subagents on a branch (`tasks/2026-10-14-esde-
 ## Progress
 
 - 2026-10-15 09:29 CDT: task file created; research subagent dispatched (report to `tasks/2026-10-15-ppsspp-research.md`).
+- 2026-10-15 15:04 CDT: a fresh session ran the Handoff. The record is `tasks/2026-10-15-ppsspp-scanner-run.md`: pre-flight,
+  three tasks each reviewed, one final fix wave; PPSSPP v1.20.4 stored (885 keys, 7 places) at `format` 3 with
+  RetroArch and ES-DE re-accepted; then, on the user's decisions, `format` 4 (`takes` on a place that takes keys from elsewhere), the touch-scale and portrait defaults dropped, and a test over every shipped scan; 606 passed, 2 skipped on both Pythons.
 
 ## Handoff
 

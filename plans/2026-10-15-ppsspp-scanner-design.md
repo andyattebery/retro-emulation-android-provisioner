@@ -63,6 +63,10 @@ Where a fact comes from, and what happens when the source changes:
 
 **`src/reap/data/apps/ppsspp.scan.json`**, abridged:
 
+*Written before the scan ran. The stored scan (`src/reap/data/apps/ppsspp.scan.json`) is the fact; this sample
+illustrates the shapes and differs from it, for example `AutoRun` is not `per_game` and `GraphicsBackend` has no
+default `3`.*
+
 ```json
 {
   "format": 3,
