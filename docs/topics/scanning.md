@@ -67,7 +67,7 @@ there ([install.md](install.md#storage-access)).
   | `string` | any text |
   | `path` | a path on the device |
   | `picker_uri` | a folder you pick, kept as the picker's URI. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
-  | `enum` | one of `values` |
+  | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
 - **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
@@ -172,7 +172,7 @@ file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` 
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
 
-**Files per core, folder or game.** Some files exist once per core, once per content folder, once per
+**Files per core, folder, game or system.** Some files exist once per core, once per content folder, once per
 game, or once per system: RetroArch's overrides, remaps and core options, and other emulators' per-game
 files. Such a place has:
 - a `scope`: `core`, `content_folder`, `game` or `system`;
@@ -230,7 +230,7 @@ the app's own launcher passes.
 
 ### Systems
 
-A frontend's stored scan also holds `systems`: every system it launches, keyed by the frontend's own system
+A frontend's stored scan also holds `systems`: every system it lists, keyed by the frontend's own system
 name. Each has its `folder` under the ROM folder and its `commands`, in the frontend's order, the first
 being its default. A command has the `label` the frontend shows, the `emulator` rule it names, that rule's
 Android `packages` in the frontend's order of preference, and, where the emulator is RetroArch, the `core`
@@ -392,7 +392,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | app | config | adb reach | notes |
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
-| ES-DE | `es_settings.xml` in `/sdcard/ES-DE` | file | all-files access |
+| ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in the system's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
 | Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
 | PPSSPP | `ppsspp.ini`, `controls.ini` under the memstick folder | file, once you've picked the folder | Android 12+ has no default memstick |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
