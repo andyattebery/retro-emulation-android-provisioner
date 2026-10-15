@@ -1,9 +1,9 @@
 # ppsspp-scanner task 1: stored scan format 3, RetroArch and ES-DE re-accepted
 
 ## Status: Done
-Started: 2026-10-15 13:16 CDT · Updated: 2026-10-15 13:22 CDT
-Format 3 built test-first, RetroArch and ES-DE re-accepted (each a 1-line diff), whole suite 543 passed, 2
-skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file.
+Started: 2026-10-15 13:16 CDT · Updated: 2026-10-15 13:33 CDT
+Format 3 built test-first, RetroArch and ES-DE re-accepted (each a 1-line diff), review fix round 1 done;
+whole suite 547 passed, 2 skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file.
 
 ## Goal
 
@@ -26,6 +26,11 @@ controller's six rulings in the dispatch.
 - The brief's pre-wrapped writing.md paragraph had a 111-column line; rewrapped to the file's ~105.
 - scanning.md's Starting facts row for PPSSPP still says "Android 12+ has no default memstick". Left: the
   plan's Task 3 replaces that row.
+- Fix round 1 (controller's ruling): the shared-path check skips `base: none` rather than checking only
+  config files, because two config files at `none` would still collide under the latter; and it keys
+  `(base, path) -> {keys_from: place}`, so a third place on a path is compared with every earlier one, not
+  only the first. A `to` naming its own place or `none` gets its own message, so the unknown-name message
+  (and its test) stay as they were. No doc sentence became false, so no doc changed.
 
 ## Progress
 
@@ -54,13 +59,16 @@ controller's six rulings in the dispatch.
 - 2026-10-15 13:22 CDT: self-review of the diff. The new `Facts` checks hold on the stored case set:
   RetroArch's 11 file places and ES-DE's 2 share no (base, path) (both accepts passed). Two edge cases
   found by probing, left as the brief's code (Open).
+- 2026-10-15 13:33 CDT: review fix round 1, committed after `2e506b7`. Three findings fixed in
+  `src/reap/appdata.py`: the shared-path check skips `none` and compares each place with every earlier one
+  on its path; a `first_run` mover's `to` may not name its own place or `none`; `keeps_foreign` must be a
+  bool. Four tests added to `tests/test_appdata.py`. RED: with HEAD's `appdata.py` in place,
+  `uv run pytest -q tests/test_appdata.py` gave 4 failed, 38 passed (the four new tests). GREEN:
+  `uv run pytest -q tests/test_appdata.py tests/test_scan_cli.py tests/test_scan_retroarch.py
+  tests/test_scan_esde.py` 133 passed. Both `--reviewed` scans still reproduce. Whole suite: `uv run
+  pytest -q` 547 passed, 2 skipped; `uv run --isolated --python 3.11 pytest -q` 547 passed, 2 skipped.
 
 ## Open / blocked
 
-- `Facts`' shared-path check also covers picked files: two picked file places (no format, `keys_from`
-  None) at `Alternative("none")` share `none/None` with the same `keys_from` (None) and are refused
-  (`place hdd_image: shares none/None with bios_image ...`, probed). No stored app has one; Xemu's three
-  picked files would. Restricting the check to config files (`place.format is not None`) would keep
-  PPSSPP's case. Brief's code, left for the controller.
-- A `first_run` mover's `to` may name its own place (`to: m` on place `m` is accepted, probed); the Global
-  Constraints say "a base or another place". Brief's code, left for the controller.
+- Both edge cases found in self-review (picked files at `none` refused; `to` naming its own place) are
+  closed by fix round 1. Nothing open.

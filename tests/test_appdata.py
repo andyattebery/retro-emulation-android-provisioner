@@ -341,6 +341,35 @@ def test_two_file_places_sharing_a_path_take_keys_from_different_sources():
     Facts(FACTS.build, "1", places, None, ())
 
 
+def test_two_picked_files_may_both_wait_for_a_choice():
+    picked = Place("file", at=(Alternative("none"),), moved_by=(Mover("picker", kept="private"),))
+    Facts(FACTS.build, "1", {"bios_image": picked, "hdd_image": picked}, None, ())
+
+
+def test_each_file_place_on_a_path_is_checked_against_every_earlier_one():
+    same = (Alternative("app_external", "a.ini"),)
+    places = {
+        CFG: PLACES[CFG],
+        "x": Place("file", format="ini", keys_from="own", at=same),
+        "y": Place("file", format="ini", keys_from=CFG, at=same),
+        "z": Place("file", format="ini", keys_from=CFG, at=same),
+    }
+    with pytest.raises(ValueError, match="place z: shares app_external/a.ini with y and takes its keys from the same source"):
+        Facts(FACTS.build, "1", places, None, ())
+
+
+def test_a_first_run_movers_to_is_another_place_or_a_base_with_a_folder():
+    for to in ("memstick", "none"):
+        memstick = Place("folder", at=(Alternative("none"),), moved_by=(Mover("first_run", to=to),))
+        with pytest.raises(ValueError, match=f"place memstick: the first_run mover's to {to} isn't another place or a base with a folder"):
+            Facts(FACTS.build, "1", {"memstick": memstick}, None, ())
+
+
+def test_keeps_foreign_is_true_or_false():
+    with pytest.raises(ValueError, match="keeps_foreign must be true or false, not 'yes'"):
+        Place("file", format="ini", keys_from="own", keeps_foreign="yes", at=(Alternative("data", "a.ini"),))
+
+
 def test_keeps_foreign_is_written_only_when_stated():
     file = Place("file", format="ini", keys_from="own", at=(Alternative("data", "a.ini"),))
     assert "keeps_foreign" not in place_json(file)

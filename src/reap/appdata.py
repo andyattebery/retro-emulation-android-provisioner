@@ -144,6 +144,8 @@ class Place:
         ):
             if value is not None:
                 _check(name, value, allowed)
+        if self.keeps_foreign is not None and not isinstance(self.keeps_foreign, bool):
+            raise ValueError(f"keeps_foreign must be true or false, not {self.keeps_foreign!r}")
         if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering or self.keeps_foreign is not None):
             raise ValueError("a folder has no format, keys, keeps_foreign, scope or layering")
         if self.kind == "file" and self.purpose is not None:
@@ -290,7 +292,7 @@ class Facts:
         object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
         files = {name for name, place in self.places.items() if place.kind == "file"}
         game_files = {place.keys_from for place in self.places.values() if place.scope == "game"}
-        shared: dict[tuple[str, str | None], str] = {}
+        shared: dict[tuple[str, str | None], dict[str | None, str]] = {}
         for name, place in self.places.items():
             for alternative in place.at:
                 if alternative.base not in BASES and alternative.base not in self.places:
@@ -298,15 +300,17 @@ class Facts:
                 for condition in alternative.if_:
                     if condition.file not in files:
                         raise ValueError(f"place {name}: {condition.file} isn't a file place")
-                if place.kind == "file":
-                    other = shared.setdefault((alternative.base, alternative.path), name)
-                    if other != name and self.places[other].keys_from == place.keys_from:
+                if place.kind == "file" and alternative.base != "none":
+                    other = shared.setdefault((alternative.base, alternative.path), {}).setdefault(place.keys_from, name)
+                    if other != name:
                         raise ValueError(f"place {name}: shares {alternative.base}/{alternative.path} with {other} and takes its keys from the same source")
             for mover in place.moved_by:
                 if mover.file is not None and mover.file not in files:
                     raise ValueError(f"place {name}: {mover.file} isn't a file place")
                 if mover.to is not None and mover.to not in BASES and mover.to not in self.places:
                     raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't a base or a place")
+                if mover.to in (name, "none"):
+                    raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't another place or a base with a folder")
             if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
                 raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
         seen: set[tuple[str, tuple[str, ...]]] = set()
