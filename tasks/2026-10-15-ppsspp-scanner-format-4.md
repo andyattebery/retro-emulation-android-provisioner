@@ -1,9 +1,9 @@
 # ppsspp-scanner format 4: a scoped place says which of its source's keys it takes
 
 ## Status: Done
-Started: 2026-10-15 15:31 CDT · Updated: 2026-10-15 15:49 CDT
-`format` 4 with `takes`, the two default rules, the shipped-scan test and the three re-accepts, in one commit
-with this file; every reviewed scan reproduces; suite 603 passed, 2 skipped on 3.13 and 3.11.
+Started: 2026-10-15 15:31 CDT · Updated: 2026-10-15 16:07 CDT
+`format` 4 (`a77b49b`) and its fix round 1 are committed on `ppsspp-scanner`; every reviewed scan reproduces;
+suite 606 passed, 2 skipped on 3.13 and 3.11.
 
 ## Goal
 
@@ -38,13 +38,16 @@ re-accepted. The plan is `plans/2026-10-15-ppsspp-scanner.md` ("Run outcome").
   `defaultControlScale` (`_CONTROL_SCALE` removed): no stored value rests on the line's scale any more, and a
   pin for a fact the stored scan doesn't state would fail a scan over an irrelevant change. X and Y keep
   their pins; the existing token test now edits the Y line.
-- **The portrait rule reads the branch, not two names.** `_portrait_reset` finds the
-  `if (endsWith(blockName, ".Portrait")) {` token, takes the struct from the enclosing
-  `bool <Struct>::ResetToDefault(std::string_view blockName) {` line, and every `member = value;` line up to
-  the branch's `}`; keys of that struct's members in a section ending `.Portrait` store no default. Any other
-  line in the branch, or a branch outside a reset, is a scanner problem. It applies only to plain members
-  (the `_FORMS` branch): a touch position's X and Y come from its line whenever the section is missing, so a
-  reset's value wouldn't be the default there anyway.
+- **The portrait rule reads the branch, not two names.** `_portrait_reset` finds every line holding the
+  `if (endsWith(blockName, ".Portrait")) {` token (outside a `//` comment; none is a scanner problem), takes
+  each branch's struct from the enclosing `bool <Struct>::ResetToDefault(std::string_view blockName) {` line,
+  and every `member = value;` line up to the branch's `}`; keys of that struct's members in a section ending
+  `.Portrait` store no default. Any other line in a branch, a branch outside a reset, or a member its struct
+  doesn't declare as a plain member (a `_FORMS` type) is a scanner problem naming the line. Plain members
+  only: a touch position's X and Y come from its line whenever the section is missing, so a reset's value
+  wouldn't be the default there, and a reset of one is refused rather than skipped. (Fix round 1: the first
+  version read only the first branch and didn't check members against the struct, so a second branch or a
+  touch-position member would have been skipped silently.)
 
 ## Progress
 
@@ -59,10 +62,10 @@ re-accepted. The plan is `plans/2026-10-15-ppsspp-scanner.md` ("Run outcome").
   scales at `1.000000` are plain float settings, not touch positions); `DisplayLayout.Portrait`'s
   `DisplayOffsetY` (`0.500000`) and `ImmersiveMode` (`True`).
 - 2026-10-15 15:37 CDT: the tokens, read from the bare cache at `fa50bb1` (extracted to the scratchpad; the
-  cache changed only by `UI/GamepadEmu.cpp`'s blob, below). The per-game file takes all of `controls.ini` because `Config::SaveGameConfig` calls
-  `KeyMap::SaveToIni(iniFile);` (`Core/Config.cpp:1876`) and `Config::LoadGameConfig` calls
-  `KeyMap::LoadFromIni(iniFile);` (`:1936`); `_control_keys` already pins both (as "the control files").
-  The portrait reset: `DisplayLayoutConfig::ResetToDefault` (`:649`) holds
+  cache changed only by `UI/GamepadEmu.cpp`'s blob, below). The per-game file takes all of `controls.ini`
+  because `Config::SaveGameConfig` calls `KeyMap::SaveToIni(iniFile);` (`Core/Config.cpp:1876`) and
+  `Config::LoadGameConfig` calls `KeyMap::LoadFromIni(iniFile);` (`:1936`); `_control_keys` already pins both
+  (as "the control files"). The portrait reset: `DisplayLayoutConfig::ResetToDefault` (`:649`) holds
   `if (endsWith(blockName, ".Portrait")) {` (`:652`), then `fDisplayOffsetY = 0.25f;` and
   `bImmersiveMode = false;` (`:655`–`:656`). The touch scale: of the files the scanner reads, only comments
   in `Core/Config.cpp` (`:872`, `:945`) name `InitPadLayout`/`CreatePadLayout`, so its pin is a new read,
@@ -103,11 +106,27 @@ re-accepted. The plan is `plans/2026-10-15-ppsspp-scanner.md` ("Run outcome").
   (the diffs of the 14 changed files). `docs/architecture.md`'s `appdata.py` row ("the closed schema …,
   reading them, and writing them deterministically") stays true, no import changed, and the architecture
   test is green: nothing to change there. `docs/spec.md` feature 13 names no place field: nothing to change.
+- 2026-10-15 16:01 CDT: fix round 1 from the review: one Important (the task-3 file's claims) and six Minors.
+- ~2026-10-15 16:03 CDT: `ppsspp.py`: `_portrait_reset` reads every `.Portrait` branch and checks each member
+  against its struct (Decisions). The made-up tree's `DisplayLayoutConfig` declares `bImmersiveMode`, which
+  moves `Config.h`'s reset line from 34 to 35. Three tests: every branch read (a second branch in
+  `TouchControlConfig::ResetToDefault` with a `TouchControls.Portrait` row), an undeclared and a non-plain
+  member each a scanner problem naming the line, and the member names from source (the branch without
+  `fDisplayOffsetY` leaves Portrait `DisplayOffsetY` at `0.500000`). On `a77b49b`'s scanner the first two
+  fail and the third passes, as it should; on a variant with the two names hard-coded, the first and the
+  third fail. 55 passed on the new scanner.
+- ~2026-10-15 16:04 CDT: `tests/test_appdata.py`: the fixture's `per_game` case moved to a `game_config` taking
+  `per_game` from a `ppsspp.ini` place (`EnableCheats` marked); `game_controls` takes `all` and `Cross` isn't
+  marked, as in PPSSPP. The dump test asserts both places' lines and both keys' lines; the shared-path test
+  is back to no keys. scanning.md's `per_game` bullet defines the flag once. 44 and 1 passed.
+- 2026-10-15 16:05 CDT: the task-3 file's Status, `Scale` decision, Portrait handoff and Open say what format
+  4 stores, with a stamped Progress entry there.
+- ~2026-10-15 16:07 CDT: `scan ppsspp --reviewed`: `ppsspp v1.20.4: reproduces the stored scan` (exit 0), so
+  the reader's change stores nothing new. Covering tests (`test_scan_ppsspp.py`, `test_appdata.py`,
+  `test_docs_terms.py`): 100 passed. `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`:
+  606 passed, 2 skipped each (603 + 3).
 
 ## Open / blocked
 
-- **The task-3 file's Open item still reads as the user's pending decision** on the touch `Scale` defaults
-  (`tasks/2026-10-15-ppsspp-scanner-task-3-stored-scan.md`, "Open / blocked"). The decision is recorded here
-  and in the plan's "Run outcome"; that committed file wasn't in this change's brief, so it is left as is.
-- `_portrait_reset`'s "never ends" error has no test: the method's own closing `}` always ends the scan, so
-  only a file that ends inside the branch reaches it.
+- `_portrait_reset`'s "never ends" error has no test: the reader stops at the first line after a branch that
+  is a lone `}`, the branch's own closing brace, so only a file that ends inside a branch reaches it.

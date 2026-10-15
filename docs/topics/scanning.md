@@ -85,9 +85,8 @@ there ([install.md](install.md#storage-access)).
   it doesn't write, the value lasts; where it rewrites the file from its own state, or the scan doesn't say,
   the value lasts until the app next saves ([writing.md](writing.md#the-file-route)). Left out when the app
   saves it.
-- **`per_game`:** `true` for a key the app also writes in its per-game file, so that a `game` place with
-  `takes: per_game` takes it ([Files per core, folder, game or system](#places)). A key is marked only where a
-  `game` place takes `per_game` from its file, and left out otherwise.
+- **`per_game`:** `true` for a key of a file that a `game` place takes `per_game` from: one the app also
+  writes in its per-game file ([Files per core, folder, game or system](#places)). Left out otherwise.
 - **`list`:** for a key that repeats with a number in it, such as Dolphin's `["General", "ISOPath{n}"]`.
   It gives `first`, the first number, and `count`: the key path of the key that says how many, the number
   itself where the app fixes it, or `null` where the app writes as many as there are, numbered from

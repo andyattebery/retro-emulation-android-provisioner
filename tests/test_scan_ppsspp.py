@@ -230,6 +230,7 @@ struct DisplayLayoutConfig : public ConfigBlock {
 	bool bDisplayStretch = false;
 	float fDisplayOffsetX = 0.5f;
 	float fDisplayOffsetY = 0.5f;
+	bool bImmersiveMode = true;
 	bool CanResetToDefault() const override { return true; }
 	bool ResetToDefault(std::string_view blockName) override;
 	size_t Size() const override { return sizeof(DisplayLayoutConfig); }
@@ -884,6 +885,41 @@ def test_the_portrait_reset_s_members_have_no_default_in_portrait():
     assert keys[("DisplayLayout.Portrait", "DisplayOffsetX")].default == "0.500000"
 
 
+def test_the_portrait_reset_s_member_names_come_from_source():
+    read = edit(ppsspp.CONFIG, "\t\tfDisplayOffsetY = 0.25f;\n", "")
+    assert keys_of(ppsspp.scan(read))[("DisplayLayout.Portrait", "DisplayOffsetY")].default == "0.500000"
+
+
+def test_every_portrait_branch_is_read():
+    touch_reset = (
+        "bool TouchControlConfig::ResetToDefault(std::string_view blockName) {\n"
+        '\tif (endsWith(blockName, ".Portrait")) {\n'
+        "\t\tfLeftStickHeadScale = 1.5f;\n"
+        "\t}\n"
+        "\treturn true;\n"
+        "}\n\n"
+    )
+    table = "static const ConfigSetting touchControlSettings[] = {\n"
+    landscape = '\t{ &g_Config.touchControlsLandscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls.Landscape", "Control" },\n'
+    portrait = '\t{ &g_Config.touchControlsPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls.Portrait" },\n'
+    assert CONFIG_CPP.count(table) == CONFIG_CPP.count(landscape) == 1
+    text = CONFIG_CPP.replace(table, touch_reset + table).replace(landscape, landscape + portrait)
+    keys = keys_of(ppsspp.scan(tree(**{ppsspp.CONFIG: text})))
+    assert keys[("TouchControls.Portrait", "LeftStickHeadScale")].default is None
+    assert keys[("TouchControls.Landscape", "LeftStickHeadScale")].default == "1.000000"
+    assert keys[("DisplayLayout.Portrait", "DisplayOffsetY")].default is None
+
+
+def test_a_portrait_reset_member_that_isnt_a_declared_plain_member_is_a_scanner_problem():
+    line = CONFIG_CPP.splitlines().index("\t\tbImmersiveMode = false;") + 1
+    read = edit(ppsspp.CONFIG, "\t\tbImmersiveMode = false;\n", "\t\tbFullscreen = false;\n")
+    with pytest.raises(ScanError, match=rf"Config\.cpp:{line}: the \.Portrait reset sets bFullscreen, which DisplayLayoutConfig doesn't declare in Core/Config\.h"):
+        ppsspp.scan(read)
+    read = edit(ppsspp.CONFIG_H, "\tbool bImmersiveMode = true;\n", "\tConfigTouchPos bImmersiveMode;\n")
+    with pytest.raises(ScanError, match=rf"Config\.cpp:{line}: the \.Portrait reset sets DisplayLayoutConfig's bImmersiveMode, a ConfigTouchPos, which isn't a plain member"):
+        ppsspp.scan(read)
+
+
 def test_a_missing_portrait_reset_is_a_scanner_problem():
     read = edit(ppsspp.CONFIG, 'if (endsWith(blockName, ".Portrait")) {', 'if (endsWith(blockName, ".Vertical")) {')
     with pytest.raises(ScanError, match=r"Config\.cpp: the portrait reset no longer has 'if \(endsWith\(blockName, \"\.Portrait\"\)\) \{'"):
@@ -905,7 +941,7 @@ def test_a_reformatted_reset_declaration_is_a_scanner_problem():
         "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override { return true; }\n",
         "\tfloat fSwipeSmoothing = 0.5f;\n\tbool CanResetToDefault() const override {\n\t\treturn true;\n\t}\n",
     )
-    with pytest.raises(ScanError, match=r"Config\.h:34: can't read this CanResetToDefault line"):
+    with pytest.raises(ScanError, match=r"Config\.h:35: can't read this CanResetToDefault line"):
         ppsspp.scan(read)
 
 

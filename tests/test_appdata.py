@@ -84,7 +84,11 @@ PLACES = {
     ),
     "controls.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/controls.ini"),)),
     "game_controls": Place(
-        "file", format="ini", keys_from="controls.ini", takes="per_game", scope="game", layering="first", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
+        "file", format="ini", keys_from="controls.ini", takes="all", scope="game", layering="first", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
+    ),
+    "ppsspp.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "PSP/SYSTEM/ppsspp.ini"),)),
+    "game_config": Place(
+        "file", format="ini", keys_from="ppsspp.ini", takes="per_game", scope="game", layering="stack", at=(Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini"),)
     ),
     "memstick": Place(
         "folder",
@@ -103,7 +107,8 @@ KEYS = (
     Key(CFG, ("global_core_options",), "bool", "false"),
     Key(CFG, ("screen_width",), "int", "0", saved=False),
     Key("gamelist.xml", ("alternativeEmulator", "label"), "enum", values_from="systems"),
-    Key("controls.ini", ("ControlMapping", "Cross"), "binding", per_game=True),
+    Key("controls.ini", ("ControlMapping", "Cross"), "binding"),
+    Key("ppsspp.ini", ("General", "EnableCheats"), "bool", "False", per_game=True),
     Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})"),
     Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
 )
@@ -136,7 +141,8 @@ def test_the_stored_scan_is_laid_out_for_diffs():
     assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
     assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
     assert '    {"file": "gamelist.xml", "key": ["alternativeEmulator", "label"], "type": "enum", "values_from": "systems"},' in lines
-    assert '    {"file": "controls.ini", "key": ["ControlMapping", "Cross"], "type": "binding", "per_game": true},' in lines
+    assert '    {"file": "controls.ini", "key": ["ControlMapping", "Cross"], "type": "binding"},' in lines
+    assert '    {"file": "ppsspp.ini", "key": ["General", "EnableCheats"], "type": "bool", "default": "False", "per_game": true},' in lines
     assert '    {"file": "retroarch.cfg", "key": ["recent{n}"], "type": "string", "list": {"first": 0, "count": null}},' in lines
     assert (
         '    {"file": "retroarch.cfg", "key": ["video_driver"], "type": "enum", "default": "3", '
@@ -144,7 +150,11 @@ def test_the_stored_scan_is_laid_out_for_diffs():
     ) in lines
     assert '    "controls.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "PSP/SYSTEM/controls.ini", "when": "always"}], "moved_by": []},' in lines
     assert (
-        '    "game_controls": {"kind": "file", "format": "ini", "keys_from": "controls.ini", "takes": "per_game", "scope": "game", "layering": "first", '
+        '    "game_controls": {"kind": "file", "format": "ini", "keys_from": "controls.ini", "takes": "all", "scope": "game", "layering": "first", '
+        '"at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},'
+    ) in lines
+    assert (
+        '    "game_config": {"kind": "file", "format": "ini", "keys_from": "ppsspp.ini", "takes": "per_game", "scope": "game", "layering": "stack", '
         '"at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},'
     ) in lines
     assert (
@@ -373,13 +383,12 @@ def test_a_per_game_key_needs_a_game_place_taking_per_game_from_its_file():
 
 def test_two_file_places_sharing_a_path_take_keys_from_different_sources():
     same = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
-    cross = (Key("controls.ini", ("ControlMapping", "Cross"), "binding", per_game=True),)
     places = dict(PLACES)
     places["game_config"] = Place("file", format="ini", keys_from="controls.ini", takes="all", scope="game", layering="stack", at=(same,))
     with pytest.raises(ValueError, match="shares data/PSP/SYSTEM/{game_id}_ppsspp.ini with game_controls"):
-        Facts(FACTS.build, "1", places, None, cross)
+        Facts(FACTS.build, "1", places, None, ())
     places["game_config"] = Place("file", format="ini", keys_from=CFG, takes="all", scope="game", layering="stack", at=(same,))
-    Facts(FACTS.build, "1", places, None, cross)
+    Facts(FACTS.build, "1", places, None, ())
 
 
 def test_every_shipped_stored_scan_and_mapping_loads():

@@ -331,33 +331,46 @@ def _default_rules(config: list[str], settings_cpp: list[str], gamepad_emu: list
     find(gamepad_emu, _PAD_SCALE, GAMEPAD_EMU, "InitPadLayout")
 
 
-def _portrait_reset(config: list[str]) -> tuple[str, set[str]]:
-    """The struct whose ResetToDefault sets members apart for a .Portrait block, and those members: the reset
-    overrides the struct's initializers there, so their keys in a .Portrait section have no default. A branch
-    outside a ResetToDefault, or a line in it other than an assignment, is a scanner problem."""
-    line = find(config, _PORTRAIT, CONFIG, "the portrait reset")
-    struct = None
-    for raw in reversed(config[: line - 1]):
-        if raw.rstrip() == "}":
-            break
-        match = _RESET_METHOD.match(raw.rstrip())
-        if match:
-            struct = match.group(1)
-            break
-    if struct is None:
-        raise ScanError(f"{CONFIG}:{line}: the .Portrait branch isn't in a ResetToDefault")
-    members: set[str] = set()
-    for number, raw in enumerate(config[line:], line + 1):
-        text = strip_comment(raw).strip()
-        if text == "}":
-            return struct, members
-        if not text:
-            continue
-        match = _ASSIGNMENT.match(text)
-        if match is None:
-            raise ScanError(f"{CONFIG}:{number}: can't read this line of the .Portrait reset")
-        members.add(match.group(1))
-    raise ScanError(f"{CONFIG}:{line}: the .Portrait branch never ends")
+def _portrait_reset(config: list[str], structs: dict[str, dict[str, _Member]]) -> dict[str, set[str]]:
+    """The members each ResetToDefault sets apart for a .Portrait block, by struct, read from every .Portrait
+    branch: the reset overrides the struct's initializers there, so their keys in a .Portrait section have no
+    default. A branch outside a ResetToDefault, a line in it other than an assignment, or a member its struct
+    doesn't declare as a plain member, is a scanner problem."""
+    branches = [number for number, raw in enumerate(config, 1) if _PORTRAIT in strip_comment(raw)]
+    if not branches:
+        raise ScanError(f"{CONFIG}: the portrait reset no longer has {_PORTRAIT!r}")
+    resets: dict[str, set[str]] = {}
+    for line in branches:
+        struct = None
+        for raw in reversed(config[: line - 1]):
+            if raw.rstrip() == "}":
+                break
+            match = _RESET_METHOD.match(raw.rstrip())
+            if match:
+                struct = match.group(1)
+                break
+        if struct is None:
+            raise ScanError(f"{CONFIG}:{line}: the .Portrait branch isn't in a ResetToDefault")
+        members = resets.setdefault(struct, set())
+        for number, raw in enumerate(config[line:], line + 1):
+            text = strip_comment(raw).strip()
+            if text == "}":
+                break
+            if not text:
+                continue
+            match = _ASSIGNMENT.match(text)
+            if match is None:
+                raise ScanError(f"{CONFIG}:{number}: can't read this line of the .Portrait reset")
+            name = match.group(1)
+            member = structs.get(struct, {}).get(name)
+            if member is None:
+                raise ScanError(f"{CONFIG}:{number}: the .Portrait reset sets {name}, which {struct} doesn't declare in {CONFIG_H}")
+            if member.ctype not in _FORMS:
+                raise ScanError(f"{CONFIG}:{number}: the .Portrait reset sets {struct}'s {name}, a {member.ctype}, which isn't a plain member")
+            members.add(name)
+        else:
+            raise ScanError(f"{CONFIG}:{line}: the .Portrait branch never ends")
+    return resets
 
 
 # --- the tables ---------------------------------------------------------------------------------------
@@ -528,7 +541,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
         find(config, token, CONFIG, "the tables")
     translators = _translators(config)
     touch_defaults = _touch_defaults(config)
-    portrait_struct, portrait_members = _portrait_reset(config)
+    portrait = _portrait_reset(config, structs)
     tables = _tables(config)
     sections = _sections(config, tables)
     condition = _condition_in(CONFIG)
@@ -610,7 +623,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                         if not values:
                             raise ScanError(f"{CONFIG}:{number}: {names[0]}'s enum {translators[translator]} has no values in {VALUES_H}")
                         written_as = _WRITTEN_AS
-                    if struct == portrait_struct and section.endswith(".Portrait") and member_name in portrait_members:
+                    if section.endswith(".Portrait") and member_name in portrait.get(struct, ()):
                         default = None  # the .Portrait reset overrides the struct's initializer
                     elif not middle or struct in resets:  # a resetting struct ignores the line's literal
                         default = _resolve(member.init, form, constants, structs, number) if member.init is not None else None

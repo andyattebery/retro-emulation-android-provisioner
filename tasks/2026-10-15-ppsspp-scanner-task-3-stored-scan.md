@@ -1,11 +1,13 @@
 # ppsspp-scanner task 3: PPSSPP's stored scan
 
 ## Status: Done
-Started: 2026-10-15 14:04 CDT · Updated: 2026-10-15 14:51 CDT
+Started: 2026-10-15 14:04 CDT · Updated: 2026-10-15 16:05 CDT
 PPSSPP v1.20.4 (`fa50bb1`) accepted with no scanner change: 885 keys in 7 places. Every difference from the
 earlier data is explained; `--reviewed` reproduces, a rescan says No change; docs done; suite 590 passed, 2
-skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file. The touch `Scale` defaults stay at
-`1.150000` by the controller's ruling; whether to store none is the user's decision (Open).
+skipped on 3.13 and 3.11; committed on `ppsspp-scanner` with this file. This run stored the touch `Scale`
+defaults at `1.150000` by the controller's ruling; since then format 4 (`a77b49b`) stores no default for the
+60 touch-position `Scale` keys nor for `DisplayLayout.Portrait`'s `DisplayOffsetY` and `ImmersiveMode`
+(`tasks/2026-10-15-ppsspp-scanner-format-4.md`).
 
 ## Goal
 
@@ -39,8 +41,9 @@ check that the scan is deterministic, record the facts in `docs/topics/scanning.
   what PPSSPP loads on a fresh file: a touch position takes its line's default whenever its section is
   missing, whatever `applyDefaultIfMissing` says (`Core/ConfigSettings.cpp:117-125`), so unlike
   `SwipeSmoothing`'s literal it isn't ignored. The effective value then depends on the screen
-  (`InitPadLayout`, Open), so no fixed default exists. Whether to store none instead is the user's decision.
-  The final fix wave pins the `!section ||` rule with a token check.
+  (`InitPadLayout`, Open), so no fixed default exists. Whether to store none instead was the user's decision.
+  The final fix wave pins the `!section ||` rule with a token check. Superseded: the user chose none, and
+  format 4 (`a77b49b`) stores no default for these keys (`tasks/2026-10-15-ppsspp-scanner-format-4.md`).
 
 ## Progress
 
@@ -104,6 +107,10 @@ check that the scan is deterministic, record the facts in `docs/topics/scanning.
   decision, its claim that `1.150000` "is neither the reset value nor what lands in the file" corrected, and
   the keys named as the 30 touch-position scales per orientation (the four stick-head scales are
   `1.000000`); the "23" decision cites the plan's Task 3 instead of the brief.
+- 2026-10-15 16:05 CDT: format 4's fix round 1. Status, the `Scale` decision, the Portrait handoff and Open
+  now say that format 4 (`a77b49b`) stores no default for the 60 touch-position `Scale` keys and for
+  `DisplayLayout.Portrait`'s `DisplayOffsetY` and `ImmersiveMode`, and point to
+  `tasks/2026-10-15-ppsspp-scanner-format-4.md`. What this run found and stored is kept, in the past tense.
 
 ## Comparison with the earlier data (Step 2)
 
@@ -190,11 +197,12 @@ which the scanner reads.
   folder name with `PSP`, ignoring case: a memstick named `PSP` holds `SYSTEM/` directly, any other holds
   `PSP/SYSTEM/`. The stored places assume the second. `settings.md` says validation refuses a `data_folder`
   named `PSP`; impl-07 builds that check.
-- **Two effective defaults the stored scan doesn't hold.** `DisplayLayoutConfig::ResetToDefault`
+- **Two Portrait keys whose effective default differs from the struct's.** `DisplayLayoutConfig::ResetToDefault`
   (`Core/Config.cpp:649-659`) resets to the struct, then sets `fDisplayOffsetY = 0.25f` and
-  `bImmersiveMode = false` for a block whose name ends `.Portrait`. The scanner reads the struct only, so
-  `DisplayLayout.Portrait`'s `DisplayOffsetY` is stored `0.500000` and `ImmersiveMode` `True`; in effect they're
-  `0.25` and `false`.
+  `bImmersiveMode = false` for a block whose name ends `.Portrait`, so in effect `DisplayLayout.Portrait`'s
+  `DisplayOffsetY` is `0.25` and `ImmersiveMode` `false`. This run's scanner read the struct only and stored
+  `0.500000` and `True`; format 4 (`a77b49b`) reads the `.Portrait` branch and stores no default for either
+  (`tasks/2026-10-15-ppsspp-scanner-format-4.md`).
 - **The touch-position `Show…` keys have no stored default** (58: `ShowTouchDpad`, `ShowComboKey0`, … in
   `TouchControls.Landscape` and `.Portrait`). `TouchControlConfig`'s constructor (`Core/Config.h:103-109`) sets
   `show` per member (the right stick and the 20 custom buttons `false`, the rest `true` from
@@ -207,15 +215,17 @@ which the scanner reads.
 
 ## Open / blocked
 
-- **The user's decision: the touch-position `Scale` defaults (60 keys, all `1.150000`).** The scanner takes
-  `x`, `y` and `scale` from the line's `defaultTouchPosShow`/`defaultTouchPosHide` (`{ -1.0f, -1.0f,
-  defaultControlScale, … }`, `defaultControlScale = 1.15f`, `Core/Config.cpp:867-869`). `TouchControlConfig`
-  resets to its declaration on load (`Core/Config.cpp:900-901`; `applyDefaultPerSetting = false`, `:1297`),
-  where `ConfigTouchPos`'s `scale = 1.0f` (`Core/ConfigValues.h:64`). But a touch position then takes the
-  line's default whenever its section is missing (`Core/ConfigSettings.cpp:117-125`), so `1.150000` is what
-  PPSSPP loads on a fresh file; the struct's `1.0` holds only when the section exists without the key. And
-  while `x` or `y` is still `-1`, `InitPadLayout` sets `x`, `y` and `scale` from the screen
-  (`UI/GamepadEmu.cpp:831-834`), so the effective value depends on the screen and no fixed default exists.
-  The `X`/`Y` defaults (`-1.000000`) agree with the struct, and mean "not laid out yet". Stored as
-  `1.150000` this run by the controller's ruling (Decisions); for the user: keep that, or store no default,
-  for the 30 touch-position `…Scale` keys per orientation (`DPadScale` … `comboKeyScale{n}`).
+- Nothing open. **Decided after the run: the touch-position `Scale` keys store no default.** This was the
+  user's decision; the user chose none, and format 4 (`a77b49b`) stores no default for the 60 touch-position
+  `Scale` keys (`tasks/2026-10-15-ppsspp-scanner-format-4.md`). The facts behind it, as found in this run:
+  this run's scanner took `x`, `y` and `scale` from the line's `defaultTouchPosShow`/`defaultTouchPosHide` (`{
+  -1.0f, -1.0f, defaultControlScale, … }`, `defaultControlScale = 1.15f`, `Core/Config.cpp:867-869`).
+  `TouchControlConfig` resets to its declaration on load (`Core/Config.cpp:900-901`; `applyDefaultPerSetting =
+  false`, `:1297`), where `ConfigTouchPos`'s `scale = 1.0f` (`Core/ConfigValues.h:64`). But a touch position
+  then takes the line's default whenever its section is missing (`Core/ConfigSettings.cpp:117-125`), so
+  `1.150000` is what PPSSPP loads on a fresh file; the struct's `1.0` holds only when the section exists
+  without the key. And while `x` or `y` is still `-1`, `InitPadLayout` sets `x`, `y` and `scale` from the
+  screen (`UI/GamepadEmu.cpp:831-834`), so the effective value depends on the screen and no fixed default
+  exists. The `X`/`Y` defaults (`-1.000000`) agree with the struct, and mean "not laid out yet". This run
+  stored `1.150000` by the controller's ruling (Decisions) for the 30 touch-position `…Scale` keys per
+  orientation (`DPadScale` … `comboKeyScale{n}`).
