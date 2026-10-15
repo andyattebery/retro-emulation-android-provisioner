@@ -1,9 +1,9 @@
 # Run the ES-DE scanner plan
 
-## Status: Blocked
-Started: 2026-10-14 23:02 CDT · Updated: 2026-10-15 08:44 CDT
-The plan is run: branch `esde-scanner` (`70bc363..09dabb0`, 7 commits over `main` `a8ba628`), final review clean after one
-fix wave, 532 passed, 2 skipped on 3.13 and 3.11. Waiting on the user's word to merge; the worktree stays until then.
+## Status: Done
+Started: 2026-10-14 23:02 CDT · Updated: 2026-10-15 09:04 CDT
+Merged into `main` as `f243cb4` (the user: "commit then merge"); suite on `main` 532 passed, 2 skipped on 3.13 and 3.11. The
+worktree `.claude/worktrees/esde-scanner` and branch `esde-scanner` remain; removing them is a separate yes.
 
 ## Goal
 
@@ -90,17 +90,18 @@ then ask.
   `preflight.md`, `final-fix-report.md`) stays in the worktree until the merge; its rulings and deferred minors
   are copied below.
 
+- 2026-10-15 09:04 CDT: the user: "commit then merge". Left the worktree (kept); on `main`, `merge-tree` showed no conflicts;
+  committed the nine notes files (Handoff step 4's seven, this file, the edited esde-scanner task file) as `5febb1b`;
+  merged `esde-scanner` with `--no-ff` as `f243cb4`; suite on `main` 532 passed, 2 skipped on both Pythons. This
+  status update is uncommitted. The SDD workspace (ignored) is still in the worktree; its rulings and deferred
+  minors are below, so it can go with the worktree.
+
 ## Open / blocked
 
-- **Merge needs the user's word**; "merge" means the merge only, and removing the worktree or the branch is a
-  separate yes. Before the merge: `git status` and `git merge-tree --write-tree main esde-scanner` from the main
-  checkout (the branch touches `docs/spec.md`, `docs/topics/*.md`, `docs/architecture.md`, which other sessions
-  edit). Before removing the worktree: it holds only this file uncommitted (already copied) and the ignored
-  SDD workspace.
-- The seven uncommitted files on `main` (Handoff step 4) still wait for the user's commit. The three committed
-  task files cite `plans/2026-10-14-esde-scanner.md`, which is one of them.
-- For the user (parked, plan-mandated): devices.md's two new result rows carry the real SD-card volume IDs
-  (`75D7-DC5F`, `6AA3-1574`); check 1 asks for records "without serials". Whether a volume ID counts is yours.
+- The worktree and the branch remain until the user says to remove them. The worktree holds nothing
+  uncommitted; the ignored SDD workspace is summarised below.
+- Settled 2026-10-15 09:29 CDT, the user: "the volume ids are fine". devices.md's two result rows keep the real SD-card
+  volume IDs (`75D7-DC5F`, `6AA3-1574`); a volume ID is not a serial under check 1.
 - For impl-09 (the ES-DE route): what reap does with a stale grant after a re-pick; whether one folder may serve
   both picks (marker matching assumes two folders); whether both markers exist when reap reads the pick back;
   `LegacyGamelistFileLocation`'s second gamelist location.
