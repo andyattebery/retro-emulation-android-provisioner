@@ -10,7 +10,7 @@ suite 531 passed, 2 skipped on 3.13 and 3.11; committed on `esde-scanner`.
 Task 2 of the esde-scanner plan, run as a subagent on branch `esde-scanner`: write
 `src/reap/scan/apps/esde.py` (ES-DE's scanner against format 2), register it in `SCANNERS`, test it on a
 made-up source tree in `tests/test_scan_esde.py`, and add it to `docs/architecture.md`. Brief:
-`.superpowers/sdd/2026-10-14-esde-scanner/task-2-brief.md`, plus the controller's two corrections in the
+the Task 2 section of `plans/2026-10-14-esde-scanner.md`, plus the controller's two corrections in the
 dispatch (unlabelled non-placeholder commands; the never-saved check in `saveMap` too).
 
 ## Decisions

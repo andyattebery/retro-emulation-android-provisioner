@@ -163,6 +163,8 @@ through the pick, on either volume. The app's own folders always are.
 - **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
 - **Moved by the picker, with the pick in the system's grant table** (`kept: grant`): the picked folder, read
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
+  Where `dumpsys` doesn't show the grant, reap looks for the place's `marker` instead, as for a place moved
+  privately (below).
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
   can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;

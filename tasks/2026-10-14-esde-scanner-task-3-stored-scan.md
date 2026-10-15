@@ -1,11 +1,11 @@
 # esde-scanner task 3: ES-DE's stored scan
 
 ## Status: Done
-Started: 2026-10-14 23:56 CDT · Updated: 2026-10-15 08:03 CDT
+Started: 2026-10-14 23:56 CDT · Updated: 2026-10-15 08:13 CDT
 ES-DE v3.5.0 (`50e4b60`) accepted with no scanner change: 204 keys in 6 places, 195 systems. Every difference
 from the earlier data is the expected one; all 49 copy-library folders are scan systems. `--reviewed`
 reproduces, a rescan says No change. Whole suite 531 passed, 2 skipped on 3.13 and 3.11; committed on
-`esde-scanner` with this file.
+`esde-scanner` (`8f788dd`), then the task review's four doc fixes in a second commit.
 
 ## Goal
 
@@ -14,7 +14,7 @@ real run. Scan ES-DE's source from GitLab, compare the result with the earlier p
 `discovered/apps/esde.json` and copy-library's `layouts/esde.json` (read-only, through scripts), `accept`,
 check that the scan is deterministic, record the facts in `docs/topics/scanning.md` and
 `docs/topics/devices.md`, and commit `src/reap/data/apps/esde.scan.json` and `esde.yaml`. Brief:
-`.superpowers/sdd/2026-10-14-esde-scanner/task-3-brief.md`, plus the controller's four doc additions in
+the Task 3 section of `plans/2026-10-14-esde-scanner.md`, plus the controller's four doc additions in
 the dispatch (the `enum` row, the "Files per core, folder, game or system." label, "every system it lists",
 and check 15's fallback text covering a grant-kept pick).
 
@@ -83,7 +83,19 @@ and check 15's fallback text covering a grant-kept pick).
   --python 3.11 pytest -q` (3.11.17): 531 passed, 2 skipped.
 - 2026-10-15 08:03 CDT: self-review. The brief's five exact doc texts are each in the docs verbatim
   (checked by script); the stored scan holds no source line numbers; no committed file holds a scratch
-  path. Step 7: the two data files, the two docs and this file, added by name.
+  path. Step 7: the two data files, the two docs and this file, added by name. Committed as `8f788dd`.
+- 2026-10-15 08:13 CDT: task review, four doc fixes (the controller's rulings):
+  - `scanning.md`'s `systems` row and `### Systems`: a command names an `emulator` rule only "if it names
+    one". Six stored commands have a `label` alone (`androidapps`, `androidgames`, `emulators`, `epic`,
+    and `n64`'s and `ports`' `Native port`), as `appdata.Command` allows; checked by script on the stored
+    scan, and no command has an `emulator` without `packages`. The row's "the systems it launches" is now
+    "the systems it lists", as `### Systems` says.
+  - `writing.md`'s `kept: grant` bullet: where `dumpsys` doesn't show the grant, reap looks for the marker,
+    as for a place moved privately; it now says what check 15's cell in `devices.md` says.
+  - `spec.md`'s Status: ES-DE's scanner and stored scan are built; Updated 2026-10-15 (`date +%F`).
+  - This file and Task 2's cite the plan's Task 3 and Task 2 sections, not the ignored brief files.
+  `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`: 4 passed. `uv run pytest -q`:
+  531 passed, 2 skipped; `uv run --isolated --python 3.11 pytest -q`: 531 passed, 2 skipped.
 
 ## Comparison with the earlier data (Step 2)
 
@@ -137,12 +149,10 @@ system name in the scan's `systems` (195): none missing. Nothing for the user he
 
 ## Open / blocked
 
-- `writing.md`'s "Where a place is now" says a `kept: grant` place is read from `dumpsys`, but not that it
-  falls back to the marker when `dumpsys` doesn't show the grant, which check 15's cell in `devices.md` now
-  says. Not edited: outside this task's files.
-- `spec.md`'s Status (updated 2026-10-14) says of feature 13 that only `reap-scan apps` and RetroArch's stored
-  scan are built, and "the other apps' scanners" aren't. ES-DE's scanner (Task 2) and stored scan (this task)
-  now are. Not edited: outside this task's files.
+- `plans/2026-10-14-esde-scanner.md`, which this file and Task 2's now cite, isn't in any commit yet
+  (`git log --all` on that path is empty); the citation resolves once the plan is committed.
+- Task 1's file (`tasks/2026-10-14-esde-scanner-task-1-format-2.md:14`) still cites its ignored brief file;
+  the review's ruling named Task 2's and Task 3's only.
 - The brief's doc texts carry 2026-10-14: "Scanned 2026-10-14" (Step 1's scan did run then; the accept ran
   2026-10-15 07:59) and "read from the source on 2026-10-14" for check 10 (the pre-flight's reading; this
   task re-checked it on 2026-10-15). Kept verbatim.

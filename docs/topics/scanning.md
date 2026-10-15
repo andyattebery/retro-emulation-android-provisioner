@@ -43,7 +43,7 @@ maintainer decides about the app goes in the mapping.
 | `version` | the version name the source declares |
 | `places` | every folder and file of the app that reap finds or changes, one per line ([Places](#places)) |
 | `input` | how the app handles input: whether it detects a pad (`autodetect`: `by_name`, `by_keycode`, `by_guid` or `none`), and its hotkey-modifier key if it has one; or `null` |
-| `systems` | for a frontend, the systems it launches: for each system name, its `folder` under the ROM folder and its `commands` in the frontend's order (each a `label`, the `emulator` rule it names, that rule's `packages`, and the `core` file where the emulator is RetroArch), one system per line ([Systems](#systems)); `null` for other apps |
+| `systems` | for a frontend, the systems it lists: for each system name, its `folder` under the ROM folder and its `commands` in the frontend's order (each a `label`; the `emulator` rule it names, if it names one, and that rule's `packages`; and the `core` file where the emulator is RetroArch), one system per line ([Systems](#systems)); `null` for other apps |
 | `keys` | every key (below) |
 
 **Storage access isn't in the stored scan.** What the app asks for (target SDK, storage permissions and
@@ -232,10 +232,10 @@ the app's own launcher passes.
 
 A frontend's stored scan also holds `systems`: every system it lists, keyed by the frontend's own system
 name. Each has its `folder` under the ROM folder and its `commands`, in the frontend's order, the first
-being its default. A command has the `label` the frontend shows, the `emulator` rule it names, that rule's
-Android `packages` in the frontend's order of preference, and, where the emulator is RetroArch, the `core`
-the command loads. A key whose values are a system's labels says so with `values_from: systems`. An app that
-launches nothing has `systems: null`.
+being its default. A command has the `label` the frontend shows; the `emulator` rule it names, if it names
+one, and that rule's Android `packages` in the frontend's order of preference; and, where the emulator is
+RetroArch, the `core` the command loads. A key whose values are a system's labels says so with
+`values_from: systems`. An app that launches nothing has `systems: null`.
 
 ### `<app>.yaml`: the mapping
 
