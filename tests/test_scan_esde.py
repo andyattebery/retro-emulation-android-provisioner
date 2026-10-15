@@ -1,0 +1,549 @@
+import pytest
+
+from reap.appdata import Alternative, Build, Command, Input, Key, Mover, Place, System, key_item, place_item, system_item
+from reap.errors import ScanError
+from reap.scan.apps import SCANNERS, esde
+
+CFG = esde.CFG
+GAMELIST = esde.GAMELIST
+
+SETTINGS_CPP = """\
+#include "Settings.h"
+
+namespace
+{
+    std::vector<std::string> settingsSkipSaving {
+        // clang-format off
+        // These options can be set using command-line arguments:
+        "ScreenWidth",          // Set via --resolution [width] [height]
+        "TransitionsStartupToGamelist"
+        // clang-format on
+    };
+
+    template <typename K, typename V>
+    void saveMap(pugi::xml_document& doc, std::map<K, V>& map, const std::string& type)
+    {
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            if (std::find(settingsSkipSaving.cbegin(), settingsSkipSaving.cend(), it->first) !=
+                settingsSkipSaving.cend()) {
+                continue;
+            }
+            pugi::xml_node node {doc.append_child(type.c_str())};
+            node.append_attribute("name").set_value(it->first.c_str());
+            node.append_attribute("value").set_value(it->second.second);
+        }
+    }
+} // namespace
+
+void Settings::setDefaults()
+{
+    mBoolMap.clear();
+    mIntMap.clear();
+    mStringMap.clear();
+    mStringMap["Scraper"] = {"screenscraper", "screenscraper"};
+    mStringMap["ScraperUsernameScreenScraper"] = {"", ""};
+    mStringMap["ScraperPasswordScreenScraper"] = {"", ""};
+    mBoolMap["ScraperUseAccountScreenScraper"] = {true, true};
+    // mBoolMap["ScrapeControllers"] = {true, true};
+    mIntMap["ScraperRetryOnErrorCount"] = {3, 3};
+    mStringMap["DefaultSortOrder"] = {"name, ascending", "name, ascending"};
+    mIntMap["ScreensaverTimer"] = {5 * 60 * 1000, 5 * 60 * 1000}; // 5 minutes.
+    mIntMap["ScreenWidth"] = {0, 0};
+    mStringMap["MediaDirectory"] = {"", ""};
+    mStringMap["UIMode_passkey"] = {"uuddlrlrba", "uuddlrlrba"};
+#if defined(__ANDROID__)
+    mStringMap["AudioDriver"] = {"openslES", "openslES"};
+#endif
+#if defined(__APPLE__)
+    mStringMap["KeyboardQuitShortcut"] = {"CmdQ", "CmdQ"};
+#else
+    mStringMap["KeyboardQuitShortcut"] = {"AltF4", "AltF4"};
+#endif
+#if !defined(USE_OPENGLES)
+    mIntMap["AntiAliasing"] = {0, 0};
+#endif
+#if !defined(__ANDROID__) && !defined(__IOS__)
+    mStringMap["ROMDirectory"] = {"", ""};
+#endif
+#if defined(__unix__) && !defined(__ANDROID__)
+    mBoolMap["HideTaskbar"] = {false, false};
+#elif defined(_WIN64)
+    mBoolMap["HideTaskbar"] = {true, true};
+#endif
+    mIntMap["TransitionsStartupToGamelist"] = {ViewTransitionAnimation::INSTANT,
+                                               ViewTransitionAnimation::INSTANT};
+}
+
+void Settings::saveFile()
+{
+    const std::string path {Utils::FileSystem::getAppDataDirectory() + "/settings/es_settings.xml"};
+
+    pugi::xml_document doc;
+
+    saveMap<std::string, std::pair<bool, bool>>(doc, mBoolMap, "bool");
+    saveMap<std::string, std::pair<int, int>>(doc, mIntMap, "int");
+    saveMap<std::string, std::pair<float, float>>(doc, mFloatMap, "float");
+
+    for (auto it = mStringMap.cbegin(); it != mStringMap.cend(); ++it) {
+        if (std::find(settingsSkipSaving.cbegin(), settingsSkipSaving.cend(), it->first) !=
+            settingsSkipSaving.cend()) {
+            continue;
+        }
+        pugi::xml_node node = doc.append_child("string");
+        node.append_attribute("name").set_value(it->first.c_str());
+        node.append_attribute("value").set_value(it->second.second.c_str());
+    }
+}
+"""
+
+VERSION_H = """\
+#define PROGRAM_VERSION_MAJOR        3
+#define PROGRAM_VERSION_MINOR        5
+#define PROGRAM_VERSION_MAINTENANCE  0
+#define PROGRAM_VERSION_STRING "3.5.0"
+"""
+
+CMAKE = """\
+if(ANDROID)
+    add_compile_definitions(ANDROID_VERSION_CODE=${ANDROID_VERSION_CODE})
+    add_compile_definitions(ANDROID_APPLICATION_ID="org.es_de.frontend")
+endif()
+"""
+
+MAIN_CPP = """\
+int main(int argc, char* argv[])
+{
+#if defined(__ANDROID__)
+    if (Utils::Platform::Android::checkConfigurationNeeded()) {
+        Utils::Platform::Android::startConfigurator();
+        if (Utils::Platform::Android::checkConfigurationNeeded())
+            exit(0);
+    }
+    Utils::Platform::Android::setDataDirectories();
+    Utils::Platform::Android::setROMDirectory();
+#endif
+    {
+        std::string settingsPath {Utils::FileSystem::getAppDataDirectory() +
+                                  "/settings/es_settings.xml"};
+        if (!Utils::FileSystem::exists(settingsPath))
+            Settings::getInstance()->saveFile();
+    }
+    {
+        const std::string gamelistsDir {Utils::FileSystem::getAppDataDirectory() + "/gamelists"};
+    }
+#if defined(__ANDROID__)
+    if (Utils::Platform::Android::getCreateSystemDirectories())
+        SystemData::createSystemDirectories();
+    if (!Utils::FileSystem::exists(FileData::getROMDirectory() + ".nomedia"))
+        Utils::FileSystem::createEmptyFile(FileData::getROMDirectory() + ".nomedia");
+#endif
+}
+"""
+
+ANDROID_MD = """\
+# ES-DE Frontend - Android documentation
+
+## First startup and onboarding
+
+When you first start ES-DE you will be greeted by a welcome screen, this is part of the _configurator_.
+
+As a first step you need to give ES-DE the required storage access permission or it will not be able to function. Next you will need to define an application data directory where your settings, scraped media, custom collections and so on will be stored. By default this will be placed in the _ES-DE_ directory in the root of your device's internal storage, and this directory will be created for you automatically.
+
+After this step you need to select a ROMs directory where your game files will be stored, by default this will be named _ROMs_ and will be located in the root of you device's internal storage. You can however choose to place this on an SD card if you want to, just change the path using the Android file selector GUI.
+
+If you need to re-run the configurator for some reason then the easiest way is to go into the Android Apps setting screen and revoke the storage access permissions. A third option would be to rename either the ES-DE or ROMs directory as this will also trigger the configurator on next app startup.
+"""
+
+FILEDATA_CPP = """\
+const std::string FileData::getROMDirectory()
+{
+#if defined(__ANDROID__)
+    return AndroidVariables::sROMDirectory;
+#endif
+}
+
+const std::string FileData::getMediaDirectory()
+{
+    std::string mediaDirSetting {Settings::getInstance()->getString("MediaDirectory")};
+    std::string mediaDirPath;
+
+    if (mediaDirSetting == "") {
+        mediaDirPath = Utils::FileSystem::getAppDataDirectory() + "/downloaded_media/";
+    }
+    return mediaDirPath;
+}
+"""
+
+SYSTEMDATA_CPP = """\
+std::vector<std::string> SystemData::getConfigPath()
+{
+    const std::string customSystemsDirectory {Utils::FileSystem::getAppDataDirectory() +
+                                              "/custom_systems"};
+    path = ResourceManager::getInstance().getResourcePath(":/systems/android/es_systems.xml", true);
+}
+
+std::string SystemData::getGamelistPath(bool forWrite) const
+{
+    std::string filePath {mRootFolder->getPath() + "/gamelist.xml"};
+    const std::string gamelistPath {Utils::FileSystem::getAppDataDirectory() + "/gamelists/" +
+                                    mName};
+    return filePath;
+}
+"""
+
+PARSER_CPP = """\
+void parseGamelist(SystemData* system)
+{
+    const pugi::xml_node& alternativeEmulator {doc.child("alternativeEmulator") != nullptr ?
+                                                   doc.child("alternativeEmulator") :
+                                                   root.child("alternativeEmulator")};
+    if (alternativeEmulator) {
+        const std::string& label {alternativeEmulator.child("label").text().get()};
+    }
+}
+
+void updateGamelist(SystemData* system, bool updateAlternativeEmulator)
+{
+    pugi::xml_node alternativeEmulator {doc.prepend_child("alternativeEmulator")};
+}
+"""
+
+INPUT_CPP = """\
+std::string InputManager::getConfigPath()
+{
+    return Utils::FileSystem::getAppDataDirectory() + "/settings/es_input.xml";
+}
+
+bool InputManager::loadInputConfig(InputConfig* config)
+{
+    pugi::xml_node configNode {root.find_child_by_attribute("inputConfig", "deviceGUID",
+                                                            config->getDeviceGUIDString().c_str())};
+}
+"""
+
+SYSTEMS_XML = """\
+<?xml version="1.0"?>
+<!-- This is the ES-DE Frontend game systems configuration file for Android -->
+<systemList>
+    <system>
+        <name>ags</name>
+        <fullname>Adventure Game Studio Game Engine</fullname>
+        <path>%ROMPATH%/ags</path>
+        <extension>.7z .7Z .zip .ZIP</extension>
+        <command>PLACEHOLDER %ROM%</command>
+        <platform>pcwindows</platform>
+        <theme>ags</theme>
+    </system>
+    <system>
+        <name>n64</name>
+        <fullname>Nintendo 64</fullname>
+        <path>%ROMPATH%/n64</path>
+        <extension>.n64 .N64 .z64 .Z64</extension>
+        <command label="Mupen64Plus-Next">%EMULATOR_RETROARCH% %EXTRA_CONFIGFILE%=%EXTERNALDATA%/Android/data/%ANDROIDPACKAGE%/files/retroarch.cfg %EXTRA_LIBRETRO%=%INTERNALDATA%/%ANDROIDPACKAGE%/cores/mupen64plus_next_gles3_libretro_android.so %EXTRA_ROM%=%ROM%</command>
+        <command label="M64Plus FZ (Standalone)">%EMULATOR_M64PLUS-FZ% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%</command>
+        <command label="Native port">%ANDROIDAPP%=%FILEINJECT%</command>
+        <platform>n64</platform>
+        <theme>n64</theme>
+    </system>
+    <system>
+        <name>n3ds</name>
+        <fullname>Nintendo 3DS</fullname>
+        <path>%ROMPATH%/n3ds</path>
+        <extension>.3ds .3DS</extension>
+        <command label="Azahar">%EMULATOR_RETROARCH% %EXTRA_CONFIGFILE%=%EXTERNALDATA%/Android/data/%ANDROIDPACKAGE%/files/retroarch.cfg %EXTRA_LIBRETRO%=%INTERNALDATA%/%ANDROIDPACKAGE%/cores/azahar_libretro.so %EXTRA_ROM%=%ROM%</command>
+        <platform>n3ds</platform>
+        <theme>n3ds</theme>
+    </system>
+</systemList>
+"""
+
+RULES_XML = """\
+<?xml version="1.0"?>
+<!-- This is the ES-DE Frontend find rules configuration file for Android -->
+<ruleList>
+    <emulator name="RETROARCH">
+        <rule type="androidpackage">
+            <!-- 64-bit and 32-bit releases from the retroarch.com website -->
+            <entry>com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture</entry>
+            <entry>com.retroarch.ra32/com.retroarch.browser.retroactivity.RetroActivityFuture</entry>
+            <entry>com.retroarch/com.retroarch.browser.retroactivity.RetroActivityFuture</entry>
+        </rule>
+    </emulator>
+    <emulator name="M64PLUS-FZ">
+        <rule type="androidpackage">
+            <entry>org.mupen64plusae.v3.fzurita/.SplashActivity</entry>
+            <entry>org.mupen64plusae.v3.fzurita.pro/.SplashActivity</entry>
+        </rule>
+    </emulator>
+</ruleList>
+"""
+
+FILES = {
+    esde.SETTINGS: SETTINGS_CPP,
+    esde.VERSION: VERSION_H,
+    esde.CMAKE: CMAKE,
+    esde.MAIN: MAIN_CPP,
+    esde.ANDROID_DOC: ANDROID_MD,
+    esde.FILEDATA: FILEDATA_CPP,
+    esde.SYSTEMDATA: SYSTEMDATA_CPP,
+    esde.GAMELIST_PARSER: PARSER_CPP,
+    esde.INPUT_MANAGER: INPUT_CPP,
+    esde.SYSTEMS: SYSTEMS_XML,
+    esde.FIND_RULES: RULES_XML,
+}
+
+
+def tree(**changes):
+    """`read` over the made-up source, with files replaced by name (`None` removes one)."""
+    files = dict(FILES)
+    for path, text in changes.items():
+        if text is None:
+            files.pop(path, None)
+        else:
+            files[path] = text
+
+    def read(path):
+        if path not in files:
+            raise ScanError(f"{path} isn't in the source at this commit")
+        return files[path]
+
+    return read
+
+
+def edit(path, old, new):
+    """A tree whose `path` has `old` replaced by `new`, which must be there."""
+    text = FILES[path]
+    assert old in text, old
+    return tree(**{path: text.replace(old, new)})
+
+
+def keys_of(scan, file=CFG):
+    return {key.key[0] if len(key.key) == 1 else key.key: key for key in scan.facts.keys if key.file == file}
+
+
+def test_the_scanner_is_registered():
+    assert SCANNERS["esde"] is esde
+    assert esde.SOURCE == "https://gitlab.com/es-de/emulationstation-de.git"
+
+
+def test_newest_is_the_highest_vnnn_tag():
+    class Cache:
+        def tags(self, url):
+            assert url == esde.SOURCE
+            return {"v3.4.1": "a" * 40, "v3.5.0": "b" * 40, "v1.0.0-alpha": "c" * 40, "v3.10.0": "d" * 40}
+
+    release = esde.newest(Cache())
+    assert (release.name, release.ref, release.commit) == ("v3.10.0", "refs/tags/v3.10.0", "d" * 40)
+
+
+def test_keys_come_with_types_and_plain_defaults():
+    keys = keys_of(esde.scan(tree()))
+    assert keys["Scraper"] == Key(CFG, ("Scraper",), "string", "screenscraper")
+    assert keys["ScraperUseAccountScreenScraper"] == Key(CFG, ("ScraperUseAccountScreenScraper",), "bool", "true")
+    assert keys["ScraperRetryOnErrorCount"] == Key(CFG, ("ScraperRetryOnErrorCount",), "int", "3")
+    assert keys["DefaultSortOrder"].default == "name, ascending"
+    assert keys["MediaDirectory"] == Key(CFG, ("MediaDirectory",), "string", "")
+
+
+def test_an_arithmetic_default_is_the_number_the_app_writes():
+    assert keys_of(esde.scan(tree()))["ScreensaverTimer"].default == "300000"
+
+
+def test_an_enum_constant_default_is_none():
+    key = keys_of(esde.scan(tree()))["TransitionsStartupToGamelist"]
+    assert (key.type, key.default) == ("int", None)
+
+
+def test_only_the_android_build_s_keys_are_read():
+    keys = keys_of(esde.scan(tree()))
+    assert set(keys) == {
+        "Scraper",
+        "ScraperUsernameScreenScraper",
+        "ScraperPasswordScreenScraper",
+        "ScraperUseAccountScreenScraper",
+        "ScraperRetryOnErrorCount",
+        "DefaultSortOrder",
+        "ScreensaverTimer",
+        "ScreenWidth",
+        "MediaDirectory",
+        "UIMode_passkey",
+        "AudioDriver",
+        "KeyboardQuitShortcut",
+        "TransitionsStartupToGamelist",
+    }
+    assert "ROMDirectory" not in keys  # compiled out on Android
+    assert "ScrapeControllers" not in keys  # a commented-out line
+    assert keys["KeyboardQuitShortcut"].default == "AltF4"  # the #else branch Android takes
+
+
+def test_an_unknown_macro_is_a_scanner_problem():
+    read = edit(esde.SETTINGS, "#if defined(__APPLE__)", "#if defined(__HAIKU__)")
+    with pytest.raises(ScanError, match=r"Settings\.cpp:\d+: #if names __HAIKU__"):
+        esde.scan(read)
+
+
+def test_an_unreadable_key_definition_is_a_scanner_problem():
+    read = edit(esde.SETTINGS, 'mIntMap["ScraperRetryOnErrorCount"] = {3, 3};', 'mIntMap["ScraperRetryOnErrorCount"] = retries;')
+    with pytest.raises(ScanError, match=r"Settings\.cpp:\d+: can't read this key definition"):
+        esde.scan(read)
+
+
+def test_no_keys_is_a_scanner_problem():
+    before, after = SETTINGS_CPP.split("void Settings::setDefaults()")[0], SETTINGS_CPP.split("void Settings::saveFile()")[1]
+    emptied = before + "void Settings::setDefaults()\n{\n    mBoolMap.clear();\n}\n\nvoid Settings::saveFile()" + after
+    with pytest.raises(ScanError, match="Settings.cpp: no keys found in setDefaults"):
+        esde.scan(tree(**{esde.SETTINGS: emptied}))
+
+
+def test_keys_the_app_never_saves_are_marked():
+    keys = keys_of(esde.scan(tree()))
+    assert keys["ScreenWidth"].saved is False
+    assert keys["TransitionsStartupToGamelist"].saved is False
+    assert keys["Scraper"].saved is True
+
+
+def test_secrets():
+    keys = keys_of(esde.scan(tree()))
+    assert {name for name, key in keys.items() if key.secret} == {"ScraperUsernameScreenScraper", "ScraperPasswordScreenScraper", "UIMode_passkey"}
+    assert esde.is_secret("ScraperPasswordScreenScraper") and not esde.is_secret("ScraperUseAccountScreenScraper")
+
+
+def test_the_settings_file_place():
+    scan = esde.scan(tree())
+    assert scan.facts.places[CFG] == Place("file", format="es_settings_xml", keys_from="own", at=(Alternative("data", "settings/es_settings.xml"),))
+    assert scan.where[place_item(CFG)].startswith(f"{esde.SETTINGS}:")
+
+
+def test_a_changed_settings_writer_is_a_scanner_problem():
+    read = edit(esde.SETTINGS, 'append_attribute("value")', 'append_attribute("val")')
+    with pytest.raises(ScanError, match=r'Settings\.cpp: saveFile no longer has \'append_attribute\("value"\)\''):
+        esde.scan(read)
+
+
+def test_the_data_and_rom_folders_are_picked_and_marked():
+    scan = esde.scan(tree())
+    picker = (Mover("picker", kept="grant"),)
+    assert scan.facts.places["data"] == Place("folder", purpose="data", at=(Alternative("shared", "ES-DE"),), moved_by=picker, marker="settings/es_settings.xml")
+    assert scan.facts.places["roms"] == Place("folder", purpose="roms", at=(Alternative("shared", "ROMs"),), moved_by=picker, marker=".nomedia")
+    assert scan.where[place_item("data")] == f"{esde.ANDROID_DOC}:7"
+    assert scan.where[place_item("roms")] == f"{esde.ANDROID_DOC}:9"
+
+
+def test_a_reworded_doc_is_a_scanner_problem():
+    read = edit(esde.ANDROID_DOC, "placed in the _ES-DE_ directory in the root", "placed in the _ES-DE_ folder in the root")
+    with pytest.raises(ScanError, match="ANDROID.md: the configurator's description no longer has"):
+        esde.scan(read)
+
+
+def test_a_missing_configurator_call_is_a_scanner_problem():
+    read = edit(esde.MAIN, "Android::setROMDirectory()", "Android::setRomsDirectory()")
+    with pytest.raises(ScanError, match=r"main\.cpp: the start-up no longer has 'Android::setROMDirectory\(\)'"):
+        esde.scan(read)
+
+
+def test_the_gamelist_place_and_its_key():
+    scan = esde.scan(tree())
+    assert scan.facts.places[GAMELIST] == Place(
+        "file", format="es_gamelist_xml", keys_from="own", scope="system", layering="first", at=(Alternative("data", "gamelists/{system}/gamelist.xml"),)
+    )
+    key = keys_of(scan, GAMELIST)[("alternativeEmulator", "label")]
+    assert key == Key(GAMELIST, ("alternativeEmulator", "label"), "enum", values_from="systems")
+    assert scan.where[key_item(GAMELIST, ("alternativeEmulator", "label"))].startswith(f"{esde.GAMELIST_PARSER}:")
+
+
+def test_the_media_and_custom_systems_folders():
+    scan = esde.scan(tree())
+    assert scan.facts.places["downloaded_media"] == Place("folder", at=(Alternative("data", "downloaded_media"),), moved_by=(Mover("key", CFG, ("MediaDirectory",)),))
+    assert scan.facts.places["custom_systems"] == Place("folder", at=(Alternative("data", "custom_systems"),))
+    assert set(scan.facts.places) == {"data", "roms", CFG, GAMELIST, "downloaded_media", "custom_systems"}
+
+
+def test_a_media_folder_without_its_key_is_a_scanner_problem():
+    read = edit(esde.SETTINGS, 'mStringMap["MediaDirectory"] = {"", ""};', "")
+    with pytest.raises(ScanError, match="no MediaDirectory key"):
+        esde.scan(read)
+
+
+def test_systems_with_their_folders_commands_packages_and_cores():
+    scan = esde.scan(tree())
+    assert scan.facts.systems == {
+        "ags": System("ags"),
+        "n64": System(
+            "n64",
+            (
+                Command("Mupen64Plus-Next", "RETROARCH", ("com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"), "mupen64plus_next_gles3"),
+                Command("M64Plus FZ (Standalone)", "M64PLUS-FZ", ("org.mupen64plusae.v3.fzurita", "org.mupen64plusae.v3.fzurita.pro")),
+                Command("Native port"),
+            ),
+        ),
+        "n3ds": System("n3ds", (Command("Azahar", "RETROARCH", ("com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"), "azahar"),)),
+    }
+    assert scan.where[system_item("n64")] == f"{esde.SYSTEMS}:14"
+
+
+def test_an_unlabelled_command_that_isnt_a_placeholder_is_a_scanner_problem():
+    read = edit(esde.SYSTEMS, '<command label="Native port">', "<command>")
+    with pytest.raises(ScanError, match=r"es_systems\.xml: n64 has an unlabelled command that isn't a PLACEHOLDER"):
+        esde.scan(read)
+
+
+def test_an_emulator_without_a_find_rule_is_a_scanner_problem():
+    read = edit(esde.FIND_RULES, '<emulator name="M64PLUS-FZ">', '<emulator name="M64PLUS-FZ-NEW">')
+    with pytest.raises(ScanError, match=r"es_systems\.xml: n64's command 'M64Plus FZ \(Standalone\)' uses %EMULATOR_M64PLUS-FZ%, which .*es_find_rules\.xml has no rule for"):
+        esde.scan(read)
+
+
+def test_an_emulator_name_may_hold_punctuation_and_a_core_a_hyphen():
+    systems = SYSTEMS_XML.replace(
+        '<command label="Azahar">%EMULATOR_RETROARCH% %EXTRA_CONFIGFILE%=%EXTERNALDATA%/Android/data/%ANDROIDPACKAGE%/files/retroarch.cfg %EXTRA_LIBRETRO%=%INTERNALDATA%/%ANDROIDPACKAGE%/cores/azahar_libretro.so %EXTRA_ROM%=%ROM%</command>',
+        '<command label="Mesen-S">%EMULATOR_RETROARCH% %EXTRA_LIBRETRO%=%INTERNALDATA%/%ANDROIDPACKAGE%/cores/mesen-s_libretro_android.so %EXTRA_ROM%=%ROM%</command>\n'
+        '        <command label="Play! (Standalone)">%EMULATOR_PLAY!% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%</command>',
+    )
+    rules = RULES_XML.replace("</ruleList>", '    <emulator name="PLAY!">\n        <rule type="androidpackage">\n            <entry>com.virtualapplications.play/.MainActivity</entry>\n        </rule>\n    </emulator>\n</ruleList>')
+    scan = esde.scan(tree(**{esde.SYSTEMS: systems, esde.FIND_RULES: rules}))
+    assert scan.facts.systems["n3ds"].commands == (
+        Command("Mesen-S", "RETROARCH", ("com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"), "mesen-s"),
+        Command("Play! (Standalone)", "PLAY!", ("com.virtualapplications.play",)),
+    )
+
+
+def test_a_retroarch_command_without_a_core_is_a_scanner_problem():
+    read = edit(esde.SYSTEMS, "/cores/azahar_libretro.so", "/libs/azahar.so")
+    with pytest.raises(ScanError, match="n3ds's command 'Azahar' launches RetroArch with no /cores/"):
+        esde.scan(read)
+
+
+def test_a_system_outside_the_rom_folder_is_a_scanner_problem():
+    read = edit(esde.SYSTEMS, "<path>%ROMPATH%/n64</path>", "<path>/sdcard/n64</path>")
+    with pytest.raises(ScanError, match="n64's path '/sdcard/n64' isn't under %ROMPATH%"):
+        esde.scan(read)
+
+
+def test_an_unparsable_systems_file_is_a_scanner_problem():
+    read = edit(esde.SYSTEMS, "</systemList>", "")
+    with pytest.raises(ScanError, match=r"es_systems\.xml: not well-formed XML"):
+        esde.scan(read)
+
+
+def test_build_version_and_input():
+    scan = esde.scan(tree())
+    assert scan.facts.build == Build("org.es_de.frontend", None, None)
+    assert scan.facts.version == "3.5.0"
+    assert scan.facts.input == Input("by_guid", None)
+    assert scan.where["build"] == f"{esde.CMAKE}:3"
+    assert scan.where["version"] == f"{esde.VERSION}:4"
+    assert scan.where["input"].startswith(f"{esde.INPUT_MANAGER}:")
+
+
+def test_a_missing_file_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="es_find_rules.xml isn't in the source"):
+        esde.scan(tree(**{esde.FIND_RULES: None}))
+
+
+def test_where_covers_every_fact():
+    scan = esde.scan(tree())
+    expected = {"build", "version", "input"}
+    expected |= {place_item(name) for name in scan.facts.places}
+    expected |= {key_item(key.file, key.key) for key in scan.facts.keys}
+    expected |= {system_item(name) for name in scan.facts.systems}
+    assert set(scan.where) == expected
