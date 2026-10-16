@@ -1,11 +1,11 @@
 # watermelonds-scanner task 1: the shared Android readers lifted out of melonDS's scanner
 
 ## Status: Done
-Started: 2026-10-16 14:18 CDT · Updated: 2026-10-16 14:24 CDT
+Started: 2026-10-16 14:18 CDT · Updated: 2026-10-16 14:36 CDT
 `reap.scan.apps.android` holds melonDS's readers, driven by a `Spec`; `melonds.py` is its constants, `SPEC`,
 `newest`, `is_secret` and `scan`; melonDS's tree is in `tests/melonds_tree.py`. melonDS reproduces its stored
 scan byte for byte offline and through the CLI; whole suite 664 passed, 1 skipped on 3.13 and 3.11. Committed
-on `watermelonds-scanner` with this file.
+on `watermelonds-scanner` with this file (`e6a4aa0`); review round 1's two findings fixed.
 
 ## Goal
 
@@ -53,6 +53,12 @@ the dispatch (below).
   `android.py`'s) against `android.py` shows only the Spec parameters, the local renames that free the
   function names (`build_`, `stored`, `found`, `names`, `created`, `entries`), the split preferences-file
   reader, `row_classes`, and docstrings. `SPEC` against the old constants: 70 checks, all equal.
+- 2026-10-16 14:36 CDT: review round 1 fixes (controller's rulings). architecture.md's `scan/apps/` row:
+  "`find`, which `esde`, `ppsspp` and `melonds` use" became "… and `android` use", since `melonds.py` no
+  longer imports `cpp` (`android.py` does; a grep of `src` finds `cpp` imported by `esde`, `ppsspp` and
+  `android` only). `tests/test_scan_melonds.py`: `fragment` dropped from the import list; no remaining test
+  calls it (it was only used inside `FILES`). An AST check confirms the other 11 imported names are each used.
+  `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py tests/test_scan_melonds.py` 52 passed.
 
 ## Open / blocked
 
