@@ -68,7 +68,8 @@ _LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}
 _ROW = "Preference"  # opens a screen or runs an action; stores nothing
 _CONTAINERS = frozenset({"PreferenceScreen", "PreferenceCategory"})
 _PERSISTS = (("persistStringSet(", "picker_uri"), ("persistInt(", "int"), ("persistString(", "string"), ("persistBoolean(", "bool"))
-_PARENT = re.compile(r"^(?:open |abstract )?class \w+[^{]*?\)\s*:\s*(\w+)\(", re.MULTILINE | re.DOTALL)  # the class header's parent, over one line or several
+_ANY_PERSIST = re.compile(r"\bpersist[A-Z]\w*\(")  # any persist call, typed or not: a listed row class has none
+_PARENT = re.compile(r"^(?:open |abstract )?class \w+[^{]*?\)\s*:\s*(\w+)\(", re.MULTILINE)  # the class header's parent, over one line or several
 _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
 _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*(.*)$")
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
@@ -79,6 +80,7 @@ _KEY_PARAMETER = re.compile(r"\bkey: String\b")
 _HELPER_CALL = re.compile(r"\bgetEnumPreference\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
+_FUN_START = re.compile(r"\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(")  # where a function starts, its signature on one line or several
 _STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
@@ -102,9 +104,9 @@ class CodeFile:
     """A Kotlin file whose getter and setter calls name keys, and the role of the preferences file they write:
     "default" (the file named after the package) or a role from Spec.named_files. A class that holds two
     preference files names them in `receivers`: (Kotlin variable, role) pairs; a getter's receiver is the name
-    before `.get…`, a setter's the name before the nearest preceding `.edit`. `skip` names functions whose bodies
-    take their keys from data (a restore loop over a backup file), not from the source: they aren't read, and
-    each must exist."""
+    before `.get…`, a setter's the name before the nearest preceding `.edit` in its own function. `skip` names
+    functions whose bodies take their keys from data (a restore loop over a backup file), not from the source:
+    they aren't read, and each must exist."""
 
     path: str
     role: str = "default"
@@ -257,7 +259,7 @@ def kind(tag: str, read: Reader, custom: dict[str, str], file: str, rows: tuple[
         return None
     if tag in rows:  # a custom class the Spec lists as a row: shown, not stored, and checked to persist nothing
         text = read(JAVA + tag.replace(".", "/") + ".kt")
-        if any(token in text for token, _stored in _PERSISTS):
+        if _ANY_PERSIST.search(text):
             raise ScanError(f"{file}: {tag} is listed as a row that stores nothing, but it persists a value")
         return None
     if tag in _BUILT_IN:
@@ -404,15 +406,14 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
             line = lines[index]
             number = index + 1
             function = _FUN.match(line)
-            if function:
-                name, parameters = function.group(1), function.group(2)
-                end = _body_end(lines, index)
-                body = "\n".join(lines[index + 1 : end])
+            if function and (function.group(1) in code.skip or _KEY_PARAMETER.search(function.group(2))):  # only these bodies are used
+                name = function.group(1)
+                end = _body_end(lines, index, code.path, name)
                 if name in code.skip:
                     skipped.add(name)
                     index = end
                     continue
-                if _KEY_PARAMETER.search(parameters) and _CALL.search(body):
+                if _CALL.search("\n".join(lines[index + 1 : end])):
                     if name not in KNOWN_HELPERS:
                         raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
                     index = end
@@ -447,17 +448,19 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
         where[key_item(file, (key,))] = at
 
 
-def _body_end(lines: list[str], start: int) -> int:
-    """The index after a function's body: braces counted from its signature line. A function with no brace on
-    its signature line (an expression body) is that line alone."""
-    depth = 0
-    for index in range(start, len(lines)):
-        depth += lines[index].count("{") - lines[index].count("}")
-        if index == start and depth == 0:
-            return start + 1
-        if depth <= 0:
+def _body_end(lines: list[str], start: int, path: str, name: str) -> int:
+    """The index after a function's body. A body in braces ends at the first later line that is the signature's
+    indent and a }, so a brace inside a string or a comment never moves the end. A signature line that leaves no
+    brace open (an expression body, or braces that close on that line) is that line alone. A body with no such
+    closing line is a scanner problem, never a skip to the end of the file."""
+    signature = lines[start]
+    if signature.count("{") <= signature.count("}"):
+        return start + 1
+    closing = signature[: len(signature) - len(signature.lstrip())] + "}"
+    for index in range(start + 1, len(lines)):
+        if lines[index] == closing:
             return index + 1
-    return len(lines)
+    raise ScanError(f"{path}:{start + 1}: {name}'s body never closes: no }} at its signature's indent")
 
 
 def _whole_call(lines: list[str], start: int, path: str) -> tuple[str, int]:
@@ -484,7 +487,8 @@ def _resolve(names: dict[str, str], quoted: str | None, identifier: str | None, 
 
 def _route(code: CodeFile, files: dict[str, str], lines: list[str], index: int, line: str, start: int, getter: bool) -> str:
     """The preferences file a call writes: the CodeFile's role, or, where it names receivers, the role of the
-    variable the call is on (a getter's receiver precedes it; a setter's is the nearest preceding .edit)."""
+    variable the call is on (a getter's receiver precedes it; a setter's is the nearest preceding .edit in its
+    own function: the look back stops where the function starts)."""
     if code.receivers is None:
         return files[code.role]
     roles = dict(code.receivers)
@@ -501,6 +505,8 @@ def _route(code: CodeFile, files: dict[str, str], lines: list[str], index: int, 
             if receiver not in roles:
                 raise ScanError(f"{code.path}:{index + 1}: a preference write through {receiver}.edit, which this scanner doesn't route to a file")
             return files[roles[receiver]]
+        if _FUN_START.search(text):
+            break
     raise ScanError(f"{code.path}:{index + 1}: a preference write with no .edit before it, which this scanner can't route to a file")
 
 

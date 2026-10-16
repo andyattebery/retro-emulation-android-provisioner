@@ -1,10 +1,10 @@
 # watermelonds-scanner task 2: the shared readers learn a fork's shapes; the pack's pick as a release rule
 
 ## Status: Done
-Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 14:53 CDT
+Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 15:19 CDT
 The readers read the fork's shapes and `pack_release` exists; melonDS reproduces byte for byte offline and
-through the CLI; whole suite 685 passed, 1 skipped on 3.13 and 3.11. One deviation from the brief, `_FUN`
-made linear, awaits the controller's ruling. Committed on `watermelonds-scanner` with this file.
+through the CLI. Feature commit `7d734f4`; review round 1's seven findings fixed in a second commit on
+`watermelonds-scanner`; whole suite 688 passed, 1 skipped on 3.13 and 3.11. The `_FUN` rewrite was accepted.
 
 ## Goal
 
@@ -26,7 +26,7 @@ Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corre
   the old sentence's form; (6) counts 16 + 48 and 685.
 - The brief's code blocks went into `android.py` by `sed` line ranges from the brief (spliced, not retyped);
   the test file likewise (brief lines 39–451), then rulings 1 and 4 edited in.
-- **Deviation from the brief, not covered by a ruling:** `_FUN` is
+- **Deviation from the brief, accepted in review round 1 (the reviewer confirmed it by probe):** `_FUN` is
   `^\s*(?:[\w<>,]+\s+)*fun\s+…` rather than the brief's `^\s*(?:[\w<>, ]+\s)*fun\s+…`. The brief's modifier
   class holds a space and `\s` matches one too, so a line that isn't a function backtracks through every
   way of splitting its leading spaces: exponential in them. On the real 2.0.1 clone that was 4.0 s of a
@@ -73,12 +73,33 @@ Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corre
   stored scan`.
 - 2026-10-16 14:52 CDT: Step 11 on the final tree: `uv run pytest -q` 685 passed, 1 skipped;
   `uv run --isolated --python 3.11 pytest -q` 685 passed, 1 skipped.
+- ~2026-10-16 14:55 CDT: committed `7d734f4`.
+- 2026-10-16 15:12 CDT: review round 1. The controller accepts the `_FUN` change. Seven findings to fix:
+  `_body_end` counts braces inside strings (a skip can run to the end of the file); `_route` looks back past
+  its own function; `pack_release`'s fallback and prerelease behaviour to be pinned by tests; a listed row's
+  guard to catch any `persist…(` call; a test pinning `_FUN`'s speed; the release tests' imports moved to the
+  top; `_PARENT`'s `re.DOTALL` dropped.
+- 2026-10-16 15:18 CDT: round 1 fixed, tests first. Before the code changes, the new assertions failed for the
+  stated reasons: the `persistLong` row (DID NOT RAISE), the `writeEnabled` setter (DID NOT RAISE: it took
+  `skip`'s `statePreferences`), and the `startsWith("{")` skip (`no function createCheatsJson to skip`, since the
+  skip ran to the end of the file). The never-closing variant, run by hand on the old code, returned only the
+  mirror key and no error. The three pins (newer prerelease, fallback to `0.7.0`, `_FUN` on 64 spaces) already
+  passed: they pin behaviour that is right as written.
+  - Changes: `_body_end` ends a brace body at the signature's indent plus `}`, else raises
+    `<name>'s body never closes`; `_route`'s look back stops at `_FUN_START` (`fun <name>(`, so a multi-line
+    signature stops it too); the listed-row guard uses `_ANY_PERSIST`; `re.DOTALL` is gone; the release tests'
+    imports are at the top.
+  - `_body_end` now runs only for a function whose body is used (a skip, or one taking `key: String`). Every
+    other function's body is read line by line anyway, so a body that doesn't close at its indent is no
+    problem there. Case set, melonDS's 5 code files: 115 functions, all brace bodies, 1 with a key parameter
+    (`onSharedPreferenceChanged(…, key: String?)`, whose body makes no getter or setter call); all 115 close
+    at their indent, so the rule would be quiet on melonDS even if it ran for every function.
+  - `uv run pytest -q tests/test_scan_android.py tests/test_scan_melonds.py tests/test_scan_release.py` 74 passed
+    (18 + 48 + 8). The offline script printed `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`.
+    `scan.where` is identical to Task 1's. `--reviewed` printed `melonds 2.0.1: reproduces the stored scan`.
+    `uv run pytest -q` 688 passed, 1 skipped; on 3.11, 688 passed, 1 skipped.
 
 ## Open / blocked
 
-- The `_FUN` rewrite is a deviation the controller hasn't ruled on (Decisions). No test pins its speed;
-  one could (a deeply indented non-function line), at the cost of the 685 count.
-- A setter in a `receivers` CodeFile is routed by the nearest `.edit` before it, searched back through the
-  whole file, not just its own function: a write through an `editor` parameter, with no `.edit` of its own,
-  would take an earlier function's receiver without a ScanError. That is the brief's rule; Task 3's
-  WatermelonDS files are where it would show.
+- None from this task. Task 3 will run the readers on WatermelonDS's real files: a skipped function whose `}`
+  isn't at its signature's indent now stops the scan with a ScanError, which is the intended outcome.

@@ -1,4 +1,12 @@
-from reap.scan.release import highest_tag
+import json
+
+import pytest
+
+from reap.errors import ScanError
+from reap.net import Http
+from reap.pack.fetch import PACK_API
+from reap.scan.release import highest_tag, pack_release
+from tests.fakenet import FakeWeb
 
 PATTERN = r"v(\d+)\.(\d+)(?:\.(\d+))?"
 
@@ -21,16 +29,6 @@ def test_a_missing_third_number_counts_as_zero():
 def test_a_two_part_tag_above_every_three_part_one_wins():
     assert highest_tag(Tags(["v1.20.4", "v1.21"]), "https://example.invalid/app.git", PATTERN).name == "v1.21"
 
-
-import json
-
-import pytest
-
-from reap.errors import ScanError
-from reap.net import Http
-from reap.pack.fetch import PACK_API
-from reap.scan.release import pack_release
-from tests.fakenet import FakeWeb
 
 FORK = "https://github.com/SapphireRhodonite/WatermelonDS.git"
 RELEASES = "https://api.github.com/repos/SapphireRhodonite/WatermelonDS/releases?per_page=100"
@@ -62,9 +60,20 @@ def web(releases, entries=(ENTRY,)):
 
 
 def test_pack_release_takes_the_entrys_github_pick(tmp_path):
-    releases = [release("0.7.0", "2026-06-01T00:00:00Z"), release("0.8.0.rc2", "2026-09-25T09:25:00Z"), release("0.7.0.rc5", "2026-05-01T00:00:00Z", prerelease=True)]
-    found = pack_release(Tags(["0.7.0", "0.7.0.rc5", "0.8.0.rc2"]), FORK, "me.magnum.melondualds", web(releases), tmp_path)
+    releases = [
+        release("0.7.0", "2026-06-01T00:00:00Z"),
+        release("0.8.0.rc2", "2026-09-25T09:25:00Z"),
+        release("0.7.0.rc5", "2026-05-01T00:00:00Z", prerelease=True),
+        release("0.8.0.rc3", "2026-10-01T00:00:00Z", prerelease=True),
+    ]
+    found = pack_release(Tags(["0.7.0", "0.7.0.rc5", "0.8.0.rc2", "0.8.0.rc3"]), FORK, "me.magnum.melondualds", web(releases), tmp_path)
     assert (found.name, found.ref, found.commit) == ("0.8.0.rc2", "refs/tags/0.8.0.rc2", "0.8.0.rc2-commit")
+
+
+def test_a_newest_release_without_an_apk_falls_back_to_the_one_before(tmp_path):
+    releases = [release("0.7.0", "2026-06-01T00:00:00Z"), release("0.8.0.rc2", "2026-09-25T09:25:00Z", asset=False)]
+    found = pack_release(Tags(["0.7.0", "0.8.0.rc2"]), FORK, "me.magnum.melondualds", web(releases), tmp_path)
+    assert (found.name, found.ref) == ("0.7.0", "refs/tags/0.7.0")
 
 
 def test_a_missing_pack_entry_is_a_scanner_problem(tmp_path):

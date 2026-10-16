@@ -121,6 +121,9 @@ def test_a_listed_row_class_stores_nothing_unless_it_persists():
     persisting = LOCKED_ROW_KT.replace("    var isInGameLocked: Boolean = false\n", "    override fun onClick() {\n        persistBoolean(true)\n    }\n")
     with pytest.raises(ScanError, match=r"pref_one\.xml: .*InGameLockedPreference is listed as a row that stores nothing, but it persists a value"):
         screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: persisting}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
+    persisting_long = persisting.replace("persistBoolean(true)", "persistLong(1L)")
+    with pytest.raises(ScanError, match=r"InGameLockedPreference is listed as a row that stores nothing, but it persists a value"):
+        screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: persisting_long}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
     defaulted = LOCKED_ROW_SCREEN.replace('android:key="input_key_mapping"\n', 'android:key="input_key_mapping"\n            android:defaultValue="true"\n')
     with pytest.raises(ScanError, match="input_key_mapping is a plain Preference with a default"):
         screen_keys(defaulted, {LOCKED_ROW: LOCKED_ROW_KT}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
@@ -290,6 +293,9 @@ def test_an_unrouted_receiver_is_a_scanner_problem():
     files = {UPDATES: UPDATES_KT.replace("        statePreferences.edit {\n            putString(KEY_SKIP_VERSION, version)\n        }", "        putString(KEY_SKIP_VERSION, version)")}
     with pytest.raises(ScanError, match=r"Updates\.kt:10: a preference write with no \.edit before it, which this scanner can't route to a file"):
         code_keys(files, (ROUTED,))
+    files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun writeEnabled(editor: SharedPreferences.Editor) { editor.putBoolean("github_check_for_updates", true) }\n\n    fun shouldCheck')}
+    with pytest.raises(ScanError, match=r"Updates\.kt:15: a preference write with no \.edit before it, which this scanner can't route to a file"):
+        code_keys(files, (ROUTED,))
 
 
 BACKUP = PKG + "impl/SettingsBackupManager.kt"
@@ -339,6 +345,21 @@ def test_calls_outside_a_skipped_function_are_still_read():
 def test_a_skipped_function_must_exist():
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt: no function restoreAll to skip"):
         code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreAll", "restoreSettingsJson", "createCheatsJson")),))
+
+
+def test_a_skipped_body_ends_at_its_own_closing_brace():
+    text = BACKUP_KT.replace("        for (key in json.keys()) {\n", '        for (key in json.keys()) {\n            if (key.startsWith("{")) continue\n').replace(
+        "    private fun createCheatsJson", '    fun rememberRestore(at: String) {\n        preferences.edit().putString("settings_last_restore", at).apply()\n    }\n\n    private fun createCheatsJson'
+    )
+    keys, _where = code_keys({BACKUP: text}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+    assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
+    unclosed = text.split("        editor.apply()\n")[0]
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
+        code_keys({BACKUP: unclosed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
+
+
+def test_a_deeply_indented_line_is_read_in_linear_time():
+    assert android._FUN.match(" " * 64 + "val x = foo(a, b)") is None
 
 
 HELPER_KT = """\
