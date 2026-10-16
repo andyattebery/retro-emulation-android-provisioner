@@ -2,9 +2,10 @@
 
 ## Status: Done
 Started: 2026-10-16 00:15 CDT · Updated: 2026-10-16 02:28 CDT
-The run is complete: seven commits on `melonds-scanner` (`dc81358`..`422cdd6`), final review clean after one fix wave,
-663 passed, 1 skipped on 3.13 and 3.11. Merging needs the user's word; `main` is still at `7c250c1`, so the merge
-would fast-forward. The worktree and the branch remain; removing them is a separate yes.
+Merged into `main` as `d6143b9` (the user, 2026-10-16: "commit the task update then merge to main"); this file
+committed first as `cbee811`; suite on `main` 663 passed, 1 skipped on 3.13 and 3.11. The worktree
+`.claude/worktrees/melonds-scanner` and branch `melonds-scanner` remain; removing them is a separate yes. This
+status update is uncommitted.
 
 ## Goal
 
