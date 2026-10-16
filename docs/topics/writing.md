@@ -169,7 +169,7 @@ through the pick, on either volume. The app's own folders always are.
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
   Where the app holds more than one grant, reap tells which grant is which place by the place's `marker`
   inside the granted folder: ES-DE's data folder holds `settings/es_settings.xml`, its ROM folder `.nomedia`.
-  Where the place is a set of folders, each pick adding one (melonDS's and WatermelonDS's ROM folders), every
+  Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), every
   folder grant that is no other place's is a candidate, and `plan` lists them all; the list may include a
   picked folder reap doesn't track (WatermelonDS's DLDI SD card and shader folders), and you say which are
   ROM folders. Where `dumpsys` doesn't show the grant, reap looks for the place's `marker` instead, as for a

@@ -354,6 +354,13 @@ def test_a_skipped_function_must_exist():
         code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreAll", "restoreSettingsJson", "createCheatsJson")),))
 
 
+def test_a_key_named_inside_a_skipped_function_is_a_scanner_problem():
+    for call, key in (('editor.putBoolean("settings_mirror_enabled", true)', "settings_mirror_enabled"), ("editor.putString(SETTINGS_MIRROR_FALLBACK_URI, json.toString())", "settings_mirror_fallback_uri")):
+        named = BACKUP_KT.replace("        val editor = preferences.edit()\n", f"        val editor = preferences.edit()\n        {call}\n")
+        with pytest.raises(ScanError, match=rf"SettingsBackupManager\.kt:14: restoreSettingsJson is skipped, but it names the key '{key}'"):
+            code_keys({BACKUP: named}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+
+
 # BACKUP_KT with a brace inside a string in the skipped restoreSettingsJson, and a keyed function after it.
 RESTORE_KT = BACKUP_KT.replace("        for (key in json.keys()) {\n", '        for (key in json.keys()) {\n            if (key.startsWith("{")) continue\n').replace(
     "    private fun createCheatsJson", '    fun rememberRestore(at: String) {\n        preferences.edit().putString("settings_last_restore", at).apply()\n    }\n\n    private fun createCheatsJson'
@@ -379,7 +386,7 @@ def test_a_skipped_body_ends_at_its_own_closing_brace():
 
 def test_a_brace_that_opens_again_continues_a_skipped_body():
     caught = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "    private fun restoreSettingsJson(json: JSONObject) = try {\n").replace(
-        "        editor.apply()\n    }\n", '        editor.apply()\n    } catch (e: JSONException) {\n        editor.putString("settings_restore_error", e.message)\n    }\n'
+        "        editor.apply()\n    }\n", "        editor.apply()\n    } catch (e: JSONException) {\n        editor.putString(errorKey, e.message)\n    }\n"
     )
     keys, _where = code_keys({BACKUP: caught}, SKIP_BOTH)
     assert keys == RESTORE_KEYS
@@ -440,6 +447,15 @@ def test_an_unreadable_enum_helper_call_is_a_scanner_problem():
 def test_an_unknown_key_helper_is_a_scanner_problem():
     files = {REPO: HELPER_KT.replace("getEnumPreference(key: String, default: T): T where T : Enum<T>", "readEnum(key: String, default: T): T where T : Enum<T>")}
     with pytest.raises(ScanError, match=r"Repository\.kt:8: readEnum takes a key and reads a preference with it, a key helper this scanner can't read"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_a_known_key_helper_is_pinned_by_its_body():
+    files = {REPO: HELPER_KT.replace("preferences.getString(key, default.name.lowercase())", "preferences.getString(key, null)")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:8: getEnumPreference no longer reads getString\(key, default\.name\.lowercase\(\)\), so this scanner can't read its calls"):
+        code_keys(files, (CodeFile(REPO),))
+    files = {REPO: HELPER_KT.replace("        return runCatching { enumValueOfIgnoreCase", "        preferences.getString(KEY_PRESET, null)\n        return runCatching { enumValueOfIgnoreCase")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:10: getEnumPreference is a key helper, but it names the key 'dual_screen_preset'"):
         code_keys(files, (CodeFile(REPO),))
 
 

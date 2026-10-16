@@ -11,8 +11,8 @@ Whole suite: 708 passed, 1 skipped on 3.13 and on 3.11. Committed on `watermelon
 Task 3 of the watermelonds-scanner plan, run as a subagent on branch `watermelonds-scanner`: add
 `src/reap/scan/apps/watermelonds.py` (a `Spec` and the fork's constants; `newest` through `pack_release`),
 register it in `SCANNERS`, and test it on melonDS's made-up tree overlaid with the fork's files. melonDS must
-still reproduce its stored scan byte for byte. Brief:
-`.superpowers/sdd/2026-10-16-watermelonds-scanner/task-3-brief.md`; `task-3-rulings.md` (five notes) amends it.
+still reproduce its stored scan byte for byte. Brief: the plan's Task 3 section
+(`plans/2026-10-16-watermelonds-scanner.md`, "### Task 3"); the controller's five rulings amend it.
 
 ## Decisions
 
@@ -51,7 +51,7 @@ still reproduce its stored scan byte for byte. Brief:
   Step 4: `uv run pytest -q tests/test_scan_watermelonds.py tests/test_scan_melonds.py tests/test_scan_android.py`
   gave 86 passed (18 + 48 + 20). The two `where` line numbers (`DebugCommandStateStore.kt:9`,
   `HardcoreOfflineLossTracker.kt:4`) hold as written.
-- ~2026-10-16 16:01 CDT: Step 5: the offline script (session scratchpad `task3/watermelonds_offline.py`), run on
+- ~2026-10-16 16:01 CDT: Step 5: the plan's offline script (Task 3 Step 5), a scratch script (not kept), run on
   the 0.8.0.rc2 clone, printed the block below. `cmp` against the brief's expected block: identical.
 
   ```text

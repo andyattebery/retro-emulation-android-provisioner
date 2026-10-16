@@ -12,9 +12,9 @@ on `watermelonds-scanner` with this file (`e6a4aa0`); review round 1's two findi
 Task 1 of the watermelonds-scanner plan, run as a subagent on branch `watermelonds-scanner`: move
 melonDS's Kotlin and Android-XML readers into `reap.scan.apps.android`, driven by a `Spec`, so Task 3 can
 add WatermelonDS on the same readers; melonDS's tree moves to `tests/melonds_tree.py`. melonDS must
-reproduce its stored scan byte for byte. Brief:
-`.superpowers/sdd/2026-10-16-watermelonds-scanner/task-1-brief.md`, plus the controller's two rulings in
-the dispatch (below).
+reproduce its stored scan byte for byte. Brief: the plan's Task 1 section
+(`plans/2026-10-16-watermelonds-scanner.md`, "### Task 1"), plus the controller's two rulings in the
+dispatch (below).
 
 ## Decisions
 
@@ -27,7 +27,7 @@ the dispatch (below).
 - Besides the brief's checks, two extra ones on the real `2.0.1` clone, since the stored file doesn't
   cover everything the scan returns: `scan.where` (the report's file:line per item, not stored) dumped
   before and after the lift and compared, and the new `SPEC` compared field by field with the old
-  module's constants and inline tokens. Both scripts are in the session scratchpad, not the repo.
+  module's constants and inline tokens. Each is a scratch script (not kept).
 
 ## Progress
 

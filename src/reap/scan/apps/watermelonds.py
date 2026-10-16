@@ -3,14 +3,15 @@ in reap.scan.apps.android, which melonDS-android and this fork share.
 
 WatermelonDS is melonDS's fork for dual-screen handhelds, with its own releases. Besides melonDS's files it reads
 the RetroAchievements profile store and endpoint storage, the RetroArch shader library, the settings mirror's
-manager (its restore functions take their keys from the mirror file and are skipped by name), the debug command
-state store and the hardcore offline loss tracker, each of the last two a small private preferences file. Its
-save-state rule goes through a getEnumPreference helper, its save file may be .srm, its ROM scan names a file
-state's parent. Its release is the one the pack installs: GitHub's prerelease flag, not the tag's name, tells
-0.8.0.rc2 (a release) from 0.7.0.rcN (prereleases), so the rule is the pack's pick through the GitHub API. The
-release receiver (debug.ReleaseStateCommandReceiver), the mirror file melonDualDS.opts, the per-ROM .opts, the DLDI
-SD folder, the shader root and the free-keyed shader_compile_times.xml are not places: recorded in the task file
-and the design view, not here.
+manager (its restore functions take their keys from the mirror or backup file and its cheats export reads a
+database cursor, and all three are skipped by name), the debug command state store and the hardcore offline loss
+tracker, each of the last two a small private preferences file. Its save-state rule goes through a
+getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. Its release is the
+one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc2 (a release) from 0.7.0.rcN
+(prereleases), so the rule is the pack's pick through the GitHub API. The release receiver
+(debug.ReleaseStateCommandReceiver), the mirror file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the
+shader root and the free-keyed shader_compile_times.xml are not places: recorded in the task file and the design
+view, not here.
 """
 
 from __future__ import annotations

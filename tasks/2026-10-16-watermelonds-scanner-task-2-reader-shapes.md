@@ -12,8 +12,8 @@ rewrite was accepted.
 Task 2 of the watermelonds-scanner plan, run as a subagent on branch `watermelonds-scanner`: extend
 `reap.scan.apps.android`'s readers for the source shapes WatermelonDS has (each extension quiet on melonDS),
 and add `pack_release` to `reap.scan.release`. melonDS must still reproduce its stored scan byte for byte.
-Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corrections in
-`task-2-rulings.md` (six rulings) override it where they differ.
+Brief: the plan's Task 2 section (`plans/2026-10-16-watermelonds-scanner.md`, "### Task 2"); the controller's
+six rulings (under Decisions) override it where they differ.
 
 ## Decisions
 
@@ -38,7 +38,7 @@ Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corre
   on the case set (every line of all 606 `.kt` files in the 2.0.1 clone, 39,952 lines): on the 38,585 lines
   the old pattern can finish (≤ 24 spaces in the `[\w<>,\s]` prefix) both give the same match and groups
   (1,982 functions); the 1,367 others have no `fun` in that prefix, so neither pattern matches them. The
-  offline scan then takes 0.06 s. Script: session scratchpad `task2/fun_equivalence.py`.
+  offline scan then takes 0.06 s. Script: a scratch script (not kept).
 - `Spec.named_files`'s comment now says the name may be a `const val`, since `named_preferences_file`
   reads one.
 - An extra check beyond the brief's: melonDS's `scan.where` (the report's file:line per item, not stored)

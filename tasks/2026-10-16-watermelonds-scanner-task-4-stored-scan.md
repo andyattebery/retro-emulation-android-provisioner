@@ -156,8 +156,9 @@ Printed by `check.py`, each item compared with the brief's text; every item hold
   `android:key`s; the 89 labelled keys are all among them; the other 33 are rows, categories and screen links
   (`backup_settings`, `settings_home_*`, `video_vulkan_category`, …), 32 of them not in the scan, and
   `video_retroarch_shader_source`, a plain `Preference` with `android:persistent="false"` (`pref_video.xml`) whose
-  key the shader library writes, so it is stored as a code-only key with no label. So every screen key has a label
-  and no code-only key has one;
+  key the video preferences fragment writes (`VideoPreferencesFragment.kt:1079`) and the settings repository reads
+  (the scan's `where`, `SharedPreferencesSettingsRepository.kt:840`), so it is stored as a code-only key with no
+  label. So every screen key has a label and no code-only key has one;
 - no key has `per_game`, `saved` or `list`; the fields used are `file`, `key`, `type`, `default`, `values`, `label`,
   `secret`.
 
@@ -185,7 +186,8 @@ others by name; a key is "same" when its type, default, values, label and `secre
 
 **Added, by what they do** (`group_added.py`: the groups cover the 69 exactly, each name once). Every group's keys
 are named in the research's table, `tasks/2026-10-16-watermelonds-research.md`, C, "Against melonDS's 60 stored
-keys", the table H's "added 70 (C, table)" points to; its 70 rows are these 69 and the legacy `input_show_soft`.
+keys", the table H's "added 70 (C, table)" points to; the table's 17 rows name 70 keys: these 69 and the legacy
+`input_show_soft`.
 
 | file | group | n |
 |---|---|---|

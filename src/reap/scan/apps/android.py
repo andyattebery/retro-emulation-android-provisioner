@@ -74,10 +74,12 @@ _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
 _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*(.*)$")
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
 _CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
-KNOWN_HELPERS = ("getEnumPreference",)  # functions taking a key that the readers know how to read at their call sites
+# Functions taking a key that the readers read at their call sites, each with a token its body must hold: the read
+# _HELPER_CALL assumes (a string whose default is Enum.CONST's lower-cased name).
+KNOWN_HELPERS = {"getEnumPreference": "getString(key, default.name.lowercase())"}
 _FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)")  # a function's name and parameters; a modifier holds no space, so a line that isn't a function can't backtrack through every split of its spaces
 _KEY_PARAMETER = re.compile(r"\bkey: String\b")
-_HELPER_CALL = re.compile(r"\bgetEnumPreference\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
+_HELPER_CALL = re.compile(r"\b(?:" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
@@ -106,7 +108,8 @@ class CodeFile:
     preference files names them in `receivers`: (Kotlin variable, role) pairs; a getter's receiver is the name
     before `.get…`, a setter's the name before the nearest preceding `.edit` in its own function. `skip` names
     functions whose bodies take their keys from data (a restore loop over a backup file), not from the source:
-    they aren't read, and each must exist."""
+    they aren't read for keys, each must exist, and one that names a key by a string literal or a constant is a
+    scanner problem."""
 
     path: str
     role: str = "default"
@@ -386,9 +389,12 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call is
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
     or a constant, or one for a Float, is a scanner problem. A function whose parameters take a key and whose body
-    reads a preference is a key helper: known ones are read at their call sites (getEnumPreference's default is its
-    constant's lower-cased name), any other is a scanner problem. A CodeFile's `skip` functions aren't read, and a
-    CodeFile with `receivers` routes each call to a preferences file by the variable it is called on."""
+    reads a preference is a key helper: a known one is read at its call sites once its body holds its token
+    (getEnumPreference's getString(key, default.name.lowercase()): the default is its constant's lower-cased name),
+    a known one without its token or any other is a scanner problem. A CodeFile's `skip` functions aren't read for
+    keys. A skipped or helper body takes its keys from data or from its caller, so a call in it whose key is a
+    string literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a
+    preferences file by the variable it is called on."""
     prefs = files["default"]
     shared: dict[str, str] = {}
     for path, qualifier in spec.constants_from:
@@ -411,11 +417,16 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 end = _body_end(lines, index, code.path, name)
                 if name in code.skip:
                     skipped.add(name)
+                    _no_named_key(lines, index + 1, end, code.path, names, f"{name} is skipped")
                     index = end
                     continue
-                if _CALL.search("\n".join(lines[index + 1 : end])):
+                body = "\n".join(lines[index + 1 : end])
+                if _CALL.search(body):
                     if name not in KNOWN_HELPERS:
                         raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
+                    if KNOWN_HELPERS[name] not in body:
+                        raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name]}, so this scanner can't read its calls")
+                    _no_named_key(lines, index + 1, end, code.path, names, f"{name} is a key helper")
                     index = end
                     continue
             if _CALL.search(line) or _ANY_HELPER_CALL.search(line):
@@ -446,6 +457,28 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     for (file, key), (stored, default, at) in found.items():
         keys.append(Key(file, (key,), stored, default, secret=key in spec.secrets))
         where[key_item(file, (key,))] = at
+
+
+def _no_named_key(lines: list[str], start: int, end: int, path: str, names: dict[str, str], what: str) -> None:
+    """A body code_keys doesn't read for keys (lines[start:end]) names none: a getter or setter in it whose key is
+    a string literal, or a constant `names` resolves, is a scanner problem, since the scan would drop it. Calls are
+    joined over lines as code_keys joins them. A key the body computes or takes from its caller (a restore loop's
+    key, a cursor's column, a helper's parameter) stays allowed, and a Float call, which has no getter or setter
+    shape here, is left alone."""
+    index = start
+    while index < end:
+        if not _CALL.search(lines[index]):
+            index += 1
+            continue
+        text, used = _whole_call(lines, index, path)
+        for call in _CALL.finditer(text):
+            match = _GETTER.match(text, call.start()) or _SETTER.match(text, call.start())
+            if match is None:
+                continue
+            key = match.group(2) or names.get(match.group(3) or "")
+            if key is not None:
+                raise ScanError(f"{path}:{index + 1}: {what}, but it names the key {key!r}")
+        index += used
 
 
 def _body_end(lines: list[str], start: int, path: str, name: str) -> int:
