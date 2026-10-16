@@ -1,10 +1,10 @@
 # melonds-scanner task 2: melonDS's scanner on a made-up tree
 
 ## Status: Done
-Started: 2026-10-16 00:50 CDT · Updated: 2026-10-16 01:08 CDT
+Started: 2026-10-16 00:50 CDT · Updated: 2026-10-16 02:14 CDT
 `reap.scan.apps.melonds` written, registered, tested on a made-up tree (41 passed); review round 1's
 three findings fixed; whole suite 656 passed, 1 skipped on 3.13 and 3.11; committed on `melonds-scanner`
-with this file. Awaiting the controller. Task 3 stores the real-source scan.
+with this file (`0077b3b`, fixes `70be093`). Its open items were closed by later commits (Open).
 
 ## Goal
 
@@ -72,6 +72,8 @@ in the dispatch (pre-flight `.superpowers/sdd/2026-10-15-melonds-scanner/preflig
 
 ## Open / blocked
 
-- scanning.md's Release rules table files a GitHub-release app under "the release the pack resolver
-  picks"; melonDS's rule is the highest `N.N.N` tag (design decision 9). Outside Task 2's files.
-- Task 3 runs the scanner on the real `2.0.1` source and stores the result.
+- Closed in `70be093`: architecture.md's `scan/apps/` row names who uses `cpp`'s helpers (`find` for
+  `esde`, `ppsspp` and `melonds`; the C++ readers for `esde` and `ppsspp`).
+- Closed in `3e58841`: scanning.md's Release rules table names melonDS's rule, the highest `N.N.N` tag
+  (design decision 9).
+- Closed in `3e58841`: Task 3 ran the scanner on the real `2.0.1` source and stored the result.

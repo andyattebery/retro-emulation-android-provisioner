@@ -1,10 +1,10 @@
 # melonds-scanner task 1: stored scan format 5, RetroArch, ES-DE and PPSSPP re-accepted
 
 ## Status: Done
-Started: 2026-10-16 00:35 CDT · Updated: 2026-10-16 00:43 CDT
+Started: 2026-10-16 00:35 CDT · Updated: 2026-10-16 02:14 CDT
 Format 5 built test-first, RetroArch, ES-DE and PPSSPP re-accepted (each a 1-line diff); whole suite 615
-passed, 1 skipped on 3.13 and 3.11; committed on `melonds-scanner` with this file. Awaiting the controller's
-review.
+passed, 1 skipped on 3.13 and 3.11; committed on `melonds-scanner` with this file (`dc81358`). Reviewed with
+no fix round; the three points left open were closed by later commits (Open).
 
 ## Goal
 
@@ -60,7 +60,6 @@ dispatch.
 
 ## Open / blocked
 
-- Left as written, for the reviewer: the `holds` duplicate message names a doubled file twice
-  (`(bios7.bin, bios7.bin)`); scanning.md item 4 is styled `**`holds`**,` where items 1–3 are `**`at`:**`;
-  the `first_run` bullet's "`to` names that folder's base, and may carry `needs` the same way" reads as if
-  `to` carries `needs`.
+- Closed in `3e58841`: scanning.md item 4 is styled `**`holds`:**` as items 1–3 are, and the `first_run`
+  bullet reads "`to` names that folder's base: … A `first_run` mover may carry `needs` as a `picker` may".
+- Closed in `2cc90d9` (the final fix wave): the `holds` duplicate message names each doubled file once.

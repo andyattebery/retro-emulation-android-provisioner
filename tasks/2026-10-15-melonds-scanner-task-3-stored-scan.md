@@ -188,7 +188,7 @@ Checked in the `2.0.1` source, read from reap's cache (`git grep` at `5ec3648`):
   Build.VERSION_CODES.Q) "system" else "light"`). `enable_jit` declares `true` (`pref_system.xml:23`), but the code
   default is "a 64-bit ABI is available" (`SharedPreferencesSettingsRepository.kt:277-278`,
   `Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()`). The stored defaults are the declared ones, by the Global
-  Constraints (a computed default is not a default); the mapping notes the effective ones.
+  Constraints (a computed default is not a default); recorded here for the mapping's routes.
 - **`audio_latency` is hidden and read by nothing.** `app:isPreferenceVisible="@bool/settings_audio_latency_enabled"`
   (`pref_audio.xml:48`), `false` in `res/values/feature_switches.xml`; the emulator gets `AudioLatency.LOW`
   hard-coded (`SharedPreferencesSettingsRepository.kt:166`), and `getAudioLatency()` (`:349-350`) has no caller

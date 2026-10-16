@@ -1,8 +1,9 @@
 # melonDS's scanner (phase 3, third of three)
 
-## Status: Blocked
-Started: 2026-10-15 19:18 CDT · Updated: 2026-10-15 19:18 CDT
-Plan approved by the user (2026-10-16 00:08 CDT: "the plan is fine"); a fresh session runs it from the Handoff.
+## Status: Done
+Started: 2026-10-15 19:18 CDT · Updated: 2026-10-16 02:16 CDT
+Run complete on branch `melonds-scanner` (five commits plus this wave's two); merge pending the user; record in
+`tasks/2026-10-16-melonds-scanner-run.md`.
 
 ## Goal
 
@@ -87,6 +88,11 @@ view for the user, a plan with superpowers:writing-plans, run by subagents on a 
 
 - 2026-10-16 00:08 CDT: the user: "you're about out of context. the plan is fine." Handoff written below; this session stops here.
 
+- 2026-10-16 02:16 CDT: the plan ran in a fresh session on branch `melonds-scanner`, subagent-driven as the Handoff says:
+  a pre-flight, Tasks 1–3 with their reviews (`dc81358`, `0077b3b`, `70be093`, `3e58841`, `e129a97`), a final
+  whole-branch review and its fix wave (two commits). melonDS `2.0.1` is stored, 60 keys in 7 places. The run record
+  is `tasks/2026-10-16-melonds-scanner-run.md`; the plan's Run outcome lists every correction with its commit.
+
 ## Handoff
 
 For a fresh session, to **run `plans/2026-10-15-melonds-scanner.md`** (approved 2026-10-16 00:08 CDT).
@@ -130,4 +136,4 @@ For a fresh session, to **run `plans/2026-10-15-melonds-scanner.md`** (approved 
 
 ## Open / blocked
 
-- A fresh session runs the plan (Handoff).
+- Merging `melonds-scanner` into `main` waits on the user's word.

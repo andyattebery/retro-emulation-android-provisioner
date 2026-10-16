@@ -218,7 +218,7 @@ checked, and on which device.
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
-      the launcher;
+      the launcher; and the files each BIOS folder must hold;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
       commands that launch it.
 

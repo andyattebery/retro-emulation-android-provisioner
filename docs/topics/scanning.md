@@ -142,17 +142,17 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 - `firmware`: firmware the app installs itself, which BIOS placement can't copy in.
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
-`ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences or DataStore, each key in the
-element Android uses: `boolean`, `int`, `long`, `string` or `set`; reap's `int` covers a `long`, and the
-encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key named after its type,
-with `name` and `value` attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element
-beside the `gameList` root), and `keys_from`, which is `own` unless the file takes keys listed elsewhere, as
-most files per core, folder, game or system do (below); such a file also says which of those keys it
-`takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format
-and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't write,
-`keeps_foreign`: `true` where a save loads the file and changes only the app's own keys, as PPSSPP's does,
-`false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its scanner);
-left out where the scanner doesn't read the writer.
+`ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
+Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
+DataStore file; the encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key
+named after its type, with `name` and `value` attributes and no root element) or `es_gamelist_xml` (ES-DE's
+gamelist: an element beside the `gameList` root), and `keys_from`, which is `own` unless the file takes keys
+listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
+those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
+with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
+write, `keeps_foreign`: `true` where a save loads the file and changes only the app's own keys, as PPSSPP's
+does, `false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its
+scanner); left out where the scanner doesn't read the writer.
 
 **Four facts describe where a place is, how it moves, and what it must hold:**
 
@@ -195,7 +195,8 @@ left out where the scanner doesn't read the writer.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
    bytes the app accepts, or no `sizes` where any file of that name will do. BIOS placement copies these in.
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
-   512 KiB); its DSi folder holds the same three names at other sizes, plus `nand.bin`.
+   512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
+   `nand.bin`.
 
 **Files per core, folder, game or system.** Some files exist once per core, once per content folder, once per
 game, or once per system: RetroArch's overrides, remaps and core options, and other emulators' per-game
