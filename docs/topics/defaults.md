@@ -63,7 +63,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | snk_neo_geo_cd | retroarch | neocd |
 | snk_neo_geo_pocket | retroarch | mednafen_ngp |
 | snk_neo_geo_pocket_color | retroarch | mednafen_ngp |
-| sony_playstation_2 | nethersx2 | |
+| sony_playstation_2 | armsx2 | |
 | sony_playstation_3 | aps3e | |
 | sony_playstation_portable | ppsspp | |
 | sony_playstation_vita | vita3k | |
@@ -90,6 +90,9 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   be supported"). WatermelonDS is reported, from use on these devices, to support two screens. Neither its
   pack entry ("Nintendo DS emulator") nor its repository description says so. Whether it uses both of
   the Thor's screens without changing any setting is open check 8 ([devices.md](devices.md#open-checks)).
+- **PS2:** ARMSX2 is the default, and NetherSX2 stays in the catalog as the other choice. ARMSX1 and
+  ARMSX3 are in the catalog too, as options for PS1 and PS3. The user decided this on 2026-10-15
+  ("i want to keep them all. armsx2 should be the default for ps2").
 - **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. In `v8.0.1` that
   is Cemu (DS), the dual-screen fork, and the standard Cemu is outside the pack. What that means for a
   device that already has the standard Cemu is in [pack.md](pack.md#releases).
@@ -100,7 +103,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 |---|---|---|---|---|
 | retroarch | RetroArch (AArch64) | `487343354` | `com.retroarch.aarch64` | the 33 RetroArch systems |
 | duckstation | DuckStation | `com.github.stenzek.duckstation` | = pack_id | sony_playstation |
-| nethersx2 | NetherSX2 | `xyz.aethersx2.android` | = pack_id | sony_playstation_2 |
+| nethersx2 | NetherSX2 | `xyz.aethersx2.android` | = pack_id | none by default; an option for sony_playstation_2 |
 | aps3e | aPS3e | `aenu.aps3e` | = pack_id | sony_playstation_3 |
 | ppsspp | PPSSPP | `org.ppsspp.ppsspp` | = pack_id | sony_playstation_portable |
 | vita3k | Vita3K | `org.vita3k.emulator` | = pack_id | sony_playstation_vita |
@@ -115,7 +118,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | xendroid | Xendroid | `xendroid.compose` | = pack_id | microsoft_xbox_360 |
 | pico8 | Pico8 Android | `io.wip.pico8` | = pack_id | pico_8 |
 | armsx1 | ARMSX1 | `com.nanodata.armsx` | = pack_id | none by default; an option for sony_playstation |
-| armsx2 | ARMSX2 | `com.armsx2` | = pack_id | none by default; an option for sony_playstation_2 |
+| armsx2 | ARMSX2 | `com.armsx2` | = pack_id | sony_playstation_2 |
 | armsx3 | ARMSX3 | `com.armsx3` | = pack_id | none by default; an option for sony_playstation_3 |
 | obtainium | not in the pack | (none) | `dev.imranr.obtainium` | none (see below) |
 
