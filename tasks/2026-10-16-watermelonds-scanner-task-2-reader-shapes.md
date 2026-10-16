@@ -1,10 +1,10 @@
 # watermelonds-scanner task 2: the shared readers learn a fork's shapes; the pack's pick as a release rule
 
 ## Status: Done
-Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 15:19 CDT
+Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 15:35 CDT
 The readers read the fork's shapes and `pack_release` exists; melonDS reproduces byte for byte offline and
-through the CLI. Feature commit `7d734f4`; review round 1's seven findings fixed in a second commit on
-`watermelonds-scanner`; whole suite 688 passed, 1 skipped on 3.13 and 3.11. The `_FUN` rewrite was accepted.
+through the CLI. Feature commit `7d734f4`, round 1's fixes `8858c73`, round 2's fixes in a third commit on
+`watermelonds-scanner`. Whole suite 688 passed, 1 skipped on 3.13 and 3.11. The `_FUN` rewrite was accepted.
 
 ## Goal
 
@@ -98,8 +98,33 @@ Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corre
     (18 + 48 + 8). The offline script printed `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`.
     `scan.where` is identical to Task 1's. `--reviewed` printed `melonds 2.0.1: reproduces the stored scan`.
     `uv run pytest -q` 688 passed, 1 skipped; on 3.11, 688 passed, 1 skipped.
+- ~2026-10-16 15:18 CDT: committed `8858c73` (time from the commit date).
+- 2026-10-16 15:32 CDT: review round 2, three items.
+  - Round 1's exact `<indent>}` match passed over a close carrying a comment or trailing whitespace
+    (`    } // end restore`), so the skip ran into the next function's `}` and dropped its key silently.
+  - The task file's Open line overstated the rule.
+  - `_FUN_START` missed `fun <T> List<T>.ext(` and `fun <T : Enum<T>> f(`, and didn't stop at `init {` or
+    constructors.
+- 2026-10-16 15:34 CDT: round 2 fixed, tests first. Before the code change, the trailing-comment close
+  dropped `settings_last_restore`, and the generic-extension setter didn't raise (it took `skip`'s
+  `statePreferences`). The unbraced variant (restoreSettingsJson's `}` removed), run by hand on round 1's code,
+  returned only the mirror key and no error.
+  - Changes: `_body_end` ends a brace body at the first later non-blank line indented no deeper than its
+    signature. That line must begin with `}` (anything may follow); a line that doesn't, or no such line,
+    raises `<name>'s body never closes`.
+  - `_FUN_START` is now its modifiers (annotations too) followed by `fun\b`, or `init\s*\{`, or `constructor\(`.
+  - Checks: `uv run pytest -q tests/test_scan_android.py tests/test_scan_melonds.py` 66 passed. The offline
+    script printed `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`; `scan.where` is identical;
+    `--reviewed` reproduces. The case set again shows 115 functions, 0 whose body never closes. `uv run
+    pytest -q` 688 passed, 1 skipped; 3.11 the same.
 
 ## Open / blocked
 
-- None from this task. Task 3 will run the readers on WatermelonDS's real files: a skipped function whose `}`
-  isn't at its signature's indent now stops the scan with a ScanError, which is the intended outcome.
+- Nothing from this task is blocked. For Task 3, on WatermelonDS's real files:
+  - A skipped or helper function's body ends at the first later non-blank line indented no deeper than its
+    signature, and that line must begin with `}`. If it doesn't, or the body never dedents, the scan stops
+    with a ScanError instead of skipping on into the next function.
+  - `_route`'s look back still doesn't stop at property accessors (`get()`/`set(value)`). The round-2 ruling
+    listed `fun`, `init {` and `constructor(` only, and a bare `get(`/`set(` can't be told from a call
+    without more context. A setter in an accessor with no `.edit` of its own could still take an earlier
+    `.edit`'s file.

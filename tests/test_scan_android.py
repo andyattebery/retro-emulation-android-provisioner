@@ -296,6 +296,9 @@ def test_an_unrouted_receiver_is_a_scanner_problem():
     files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun writeEnabled(editor: SharedPreferences.Editor) { editor.putBoolean("github_check_for_updates", true) }\n\n    fun shouldCheck')}
     with pytest.raises(ScanError, match=r"Updates\.kt:15: a preference write with no \.edit before it, which this scanner can't route to a file"):
         code_keys(files, (ROUTED,))
+    files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun <T> List<T>.ext(items: List<T>) {\n        editor.putBoolean("github_check_for_updates", true)\n    }\n\n    fun shouldCheck')}
+    with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference write with no \.edit before it, which this scanner can't route to a file"):
+        code_keys(files, (ROUTED,))
 
 
 BACKUP = PKG + "impl/SettingsBackupManager.kt"
@@ -353,9 +356,16 @@ def test_a_skipped_body_ends_at_its_own_closing_brace():
     )
     keys, _where = code_keys({BACKUP: text}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
     assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
+    for close in ("    } // end restore\n", "    }  \n"):
+        closed = text.replace("        editor.apply()\n    }\n", "        editor.apply()\n" + close)
+        keys, _where = code_keys({BACKUP: closed}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+        assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
     unclosed = text.split("        editor.apply()\n")[0]
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
         code_keys({BACKUP: unclosed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
+    unbraced = text.replace("        editor.apply()\n    }\n", "        editor.apply()\n")  # dedents to the next function's signature, not a }
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
+        code_keys({BACKUP: unbraced}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
 
 
 def test_a_deeply_indented_line_is_read_in_linear_time():

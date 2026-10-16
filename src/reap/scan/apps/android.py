@@ -80,7 +80,7 @@ _KEY_PARAMETER = re.compile(r"\bkey: String\b")
 _HELPER_CALL = re.compile(r"\bgetEnumPreference\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
-_FUN_START = re.compile(r"\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(")  # where a function starts, its signature on one line or several
+_FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required
 _STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
@@ -449,17 +449,23 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
 
 
 def _body_end(lines: list[str], start: int, path: str, name: str) -> int:
-    """The index after a function's body. A body in braces ends at the first later line that is the signature's
-    indent and a }, so a brace inside a string or a comment never moves the end. A signature line that leaves no
-    brace open (an expression body, or braces that close on that line) is that line alone. A body with no such
-    closing line is a scanner problem, never a skip to the end of the file."""
+    """The index after a function's body. A body in braces ends at the first later non-blank line indented no
+    deeper than its signature, which must begin with } (a comment may follow it); braces inside strings and
+    comments are never counted. A signature line that leaves no brace open (an expression body, or braces that
+    close on that line) is that line alone. A body that dedents to something other than a }, or never dedents,
+    is a scanner problem, never a skip into the next function or to the end of the file."""
     signature = lines[start]
     if signature.count("{") <= signature.count("}"):
         return start + 1
-    closing = signature[: len(signature) - len(signature.lstrip())] + "}"
+    indent = len(signature) - len(signature.lstrip())
     for index in range(start + 1, len(lines)):
-        if lines[index] == closing:
-            return index + 1
+        text = lines[index]
+        if not text.strip():
+            continue
+        if len(text) - len(text.lstrip()) <= indent:
+            if text.lstrip().startswith("}"):
+                return index + 1
+            break
     raise ScanError(f"{path}:{start + 1}: {name}'s body never closes: no }} at its signature's indent")
 
 
@@ -488,7 +494,7 @@ def _resolve(names: dict[str, str], quoted: str | None, identifier: str | None, 
 def _route(code: CodeFile, files: dict[str, str], lines: list[str], index: int, line: str, start: int, getter: bool) -> str:
     """The preferences file a call writes: the CodeFile's role, or, where it names receivers, the role of the
     variable the call is on (a getter's receiver precedes it; a setter's is the nearest preceding .edit in its
-    own function: the look back stops where the function starts)."""
+    own function: the look back stops where its function, init block or constructor starts)."""
     if code.receivers is None:
         return files[code.role]
     roles = dict(code.receivers)
