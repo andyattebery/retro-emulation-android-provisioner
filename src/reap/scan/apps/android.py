@@ -80,7 +80,7 @@ _KEY_PARAMETER = re.compile(r"\bkey: String\b")
 _HELPER_CALL = re.compile(r"\bgetEnumPreference\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
-_FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required
+_FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
 _STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
@@ -451,21 +451,28 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
 def _body_end(lines: list[str], start: int, path: str, name: str) -> int:
     """The index after a function's body. A body in braces ends at the first later non-blank line indented no
     deeper than its signature, which must begin with } (a comment may follow it); braces inside strings and
-    comments are never counted. A signature line that leaves no brace open (an expression body, or braces that
-    close on that line) is that line alone. A body that dedents to something other than a }, or never dedents,
-    is a scanner problem, never a skip into the next function or to the end of the file."""
+    comments are never counted. A } line that opens a brace again (} else {, } catch (…) {, }.also {) continues
+    the body. A signature line that leaves no brace open (an expression body, or braces that close on that line)
+    is that line alone. A body that dedents to something other than a }, or never dedents, is a scanner problem,
+    never a skip into the next function or to the end of the file; so is indentation that mixes tabs and spaces,
+    whose depths can't be compared."""
     signature = lines[start]
     if signature.count("{") <= signature.count("}"):
         return start + 1
-    indent = len(signature) - len(signature.lstrip())
+    indent = signature[: len(signature) - len(signature.lstrip())]
     for index in range(start + 1, len(lines)):
         text = lines[index]
         if not text.strip():
             continue
-        if len(text) - len(text.lstrip()) <= indent:
-            if text.lstrip().startswith("}"):
+        lead = text[: len(text) - len(text.lstrip())]
+        if not (lead.startswith(indent) or indent.startswith(lead)):
+            raise ScanError(f"{path}:{start + 1}: the indentation around {name} mixes tabs and spaces, which this scanner can't follow")
+        if len(lead) <= len(indent):
+            rest = text.lstrip()
+            if rest.startswith("}") and "{" not in rest:
                 return index + 1
-            break
+            if not rest.startswith("}"):
+                break
     raise ScanError(f"{path}:{start + 1}: {name}'s body never closes: no }} at its signature's indent")
 
 

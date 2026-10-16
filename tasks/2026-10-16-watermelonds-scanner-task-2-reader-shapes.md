@@ -1,10 +1,11 @@
 # watermelonds-scanner task 2: the shared readers learn a fork's shapes; the pack's pick as a release rule
 
 ## Status: Done
-Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 15:35 CDT
+Started: 2026-10-16 14:39 CDT · Updated: 2026-10-16 15:50 CDT
 The readers read the fork's shapes and `pack_release` exists; melonDS reproduces byte for byte offline and
-through the CLI. Feature commit `7d734f4`, round 1's fixes `8858c73`, round 2's fixes in a third commit on
-`watermelonds-scanner`. Whole suite 688 passed, 1 skipped on 3.13 and 3.11. The `_FUN` rewrite was accepted.
+through the CLI. Feature commit `7d734f4`; review fixes `8858c73` (round 1), `77fcca5` (round 2), and round 3's
+in a fourth commit on `watermelonds-scanner`. Whole suite 690 passed, 1 skipped on 3.13 and 3.11. The `_FUN`
+rewrite was accepted.
 
 ## Goal
 
@@ -117,13 +118,35 @@ Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-2-brief.md`; corre
     script printed `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`; `scan.where` is identical;
     `--reviewed` reproduces. The case set again shows 115 functions, 0 whose body never closes. `uv run
     pytest -q` 688 passed, 1 skipped; 3.11 the same.
+- ~2026-10-16 15:35 CDT: committed `77fcca5` (time from the commit date).
+- 2026-10-16 15:47 CDT: review round 3, three items.
+  - `_body_end` measured indentation in characters, so a tab-indented signature over a space-indented body
+    skipped to the class's `}` and dropped later keys silently.
+  - A `} catch (…) {` at the signature's indent closed the body, so a literal key in a skipped function's
+    catch block was read.
+  - Anchoring `_FUN_START` lost `@Deprecated("Use foo()") fun …`.
+- 2026-10-16 15:48 CDT: round 3 fixed, tests first. Before the code change: the tab case didn't raise; the
+  try/catch case read `settings_restore_error`; the `@Deprecated("Use foo()")` setter didn't raise
+  (`@Deprecated("x")` already stopped).
+  - Changes: `_body_end` raises `the indentation around <name> mixes tabs and spaces` unless a line's
+    leading whitespace and the signature's are one a prefix of the other. A dedented `}` line that opens a
+    brace again continues the body. `_FUN_START` has the old `fun <name>(` form back as a further
+    alternative.
+  - `RESTORE_KT`, `RESTORE_KEYS` and `SKIP_BOTH` were lifted out of the skip test so that the two new tests
+    share them.
+  - Checks: `uv run pytest -q tests/test_scan_android.py tests/test_scan_melonds.py` 68 passed. Offline
+    `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`; `scan.where` identical; `--reviewed`
+    reproduces. Case set: 115 functions, 0 failing. `uv run pytest -q` 690 passed, 1 skipped; 3.11 the same.
 
 ## Open / blocked
 
 - Nothing from this task is blocked. For Task 3, on WatermelonDS's real files:
   - A skipped or helper function's body ends at the first later non-blank line indented no deeper than its
-    signature, and that line must begin with `}`. If it doesn't, or the body never dedents, the scan stops
-    with a ScanError instead of skipping on into the next function.
+    signature that begins with `}` and opens no brace again. A `} else {`, `} catch (…) {` or `}.also {` line
+    continues the body. The scan stops with a ScanError instead of skipping on into the next function in
+    three cases: the dedented line isn't a `}`; the body never dedents; or a line's indentation and the
+    signature's mix tabs and spaces (neither leading whitespace a prefix of the other), so their depths can't
+    be compared.
   - `_route`'s look back still doesn't stop at property accessors (`get()`/`set(value)`). The round-2 ruling
     listed `fun`, `init {` and `constructor(` only, and a bare `get(`/`set(` can't be told from a call
     without more context. A setter in an accessor with no `.edit` of its own could still take an earlier

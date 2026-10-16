@@ -299,6 +299,10 @@ def test_an_unrouted_receiver_is_a_scanner_problem():
     files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun <T> List<T>.ext(items: List<T>) {\n        editor.putBoolean("github_check_for_updates", true)\n    }\n\n    fun shouldCheck')}
     with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference write with no \.edit before it, which this scanner can't route to a file"):
         code_keys(files, (ROUTED,))
+    for annotation in ('@Deprecated("x")', '@Deprecated("Use foo()")'):
+        files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", f'    }}\n\n    {annotation} fun old(editor: SharedPreferences.Editor) {{\n        editor.putBoolean("github_check_for_updates", true)\n    }}\n\n    fun shouldCheck')}
+        with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference write with no \.edit before it, which this scanner can't route to a file"):
+            code_keys(files, (ROUTED,))
 
 
 BACKUP = PKG + "impl/SettingsBackupManager.kt"
@@ -350,22 +354,41 @@ def test_a_skipped_function_must_exist():
         code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreAll", "restoreSettingsJson", "createCheatsJson")),))
 
 
+# BACKUP_KT with a brace inside a string in the skipped restoreSettingsJson, and a keyed function after it.
+RESTORE_KT = BACKUP_KT.replace("        for (key in json.keys()) {\n", '        for (key in json.keys()) {\n            if (key.startsWith("{")) continue\n').replace(
+    "    private fun createCheatsJson", '    fun rememberRestore(at: String) {\n        preferences.edit().putString("settings_last_restore", at).apply()\n    }\n\n    private fun createCheatsJson'
+)
+RESTORE_KEYS = [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
+SKIP_BOTH = (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),)
+
+
 def test_a_skipped_body_ends_at_its_own_closing_brace():
-    text = BACKUP_KT.replace("        for (key in json.keys()) {\n", '        for (key in json.keys()) {\n            if (key.startsWith("{")) continue\n').replace(
-        "    private fun createCheatsJson", '    fun rememberRestore(at: String) {\n        preferences.edit().putString("settings_last_restore", at).apply()\n    }\n\n    private fun createCheatsJson'
-    )
-    keys, _where = code_keys({BACKUP: text}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
-    assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
+    keys, _where = code_keys({BACKUP: RESTORE_KT}, SKIP_BOTH)
+    assert keys == RESTORE_KEYS
     for close in ("    } // end restore\n", "    }  \n"):
-        closed = text.replace("        editor.apply()\n    }\n", "        editor.apply()\n" + close)
-        keys, _where = code_keys({BACKUP: closed}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
-        assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
-    unclosed = text.split("        editor.apply()\n")[0]
+        closed = RESTORE_KT.replace("        editor.apply()\n    }\n", "        editor.apply()\n" + close)
+        keys, _where = code_keys({BACKUP: closed}, SKIP_BOTH)
+        assert keys == RESTORE_KEYS
+    unclosed = RESTORE_KT.split("        editor.apply()\n")[0]
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
         code_keys({BACKUP: unclosed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
-    unbraced = text.replace("        editor.apply()\n    }\n", "        editor.apply()\n")  # dedents to the next function's signature, not a }
+    unbraced = RESTORE_KT.replace("        editor.apply()\n    }\n", "        editor.apply()\n")  # dedents to the next function's signature, not a }
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
-        code_keys({BACKUP: unbraced}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+        code_keys({BACKUP: unbraced}, SKIP_BOTH)
+
+
+def test_a_brace_that_opens_again_continues_a_skipped_body():
+    caught = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "    private fun restoreSettingsJson(json: JSONObject) = try {\n").replace(
+        "        editor.apply()\n    }\n", '        editor.apply()\n    } catch (e: JSONException) {\n        editor.putString("settings_restore_error", e.message)\n    }\n'
+    )
+    keys, _where = code_keys({BACKUP: caught}, SKIP_BOTH)
+    assert keys == RESTORE_KEYS
+
+
+def test_tabs_and_spaces_mixed_around_a_skipped_function_are_a_scanner_problem():
+    tabbed = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "\tprivate fun restoreSettingsJson(json: JSONObject) {\n")
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: the indentation around restoreSettingsJson mixes tabs and spaces"):
+        code_keys({BACKUP: tabbed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
 
 
 def test_a_deeply_indented_line_is_read_in_linear_time():
