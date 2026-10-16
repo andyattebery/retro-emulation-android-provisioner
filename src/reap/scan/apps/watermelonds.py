@@ -1,0 +1,130 @@
+"""WatermelonDS's scanner: its keys and places, read from SapphireRhodonite/WatermelonDS's source with the readers
+in reap.scan.apps.android, which melonDS-android and this fork share.
+
+WatermelonDS is melonDS's fork for dual-screen handhelds, with its own releases. Besides melonDS's files it reads
+the RetroAchievements profile store and endpoint storage, the RetroArch shader library, the settings mirror's
+manager (its restore functions take their keys from the mirror file and are skipped by name), the debug command
+state store and the hardcore offline loss tracker, each of the last two a small private preferences file. Its
+save-state rule goes through a getEnumPreference helper, its save file may be .srm, its ROM scan names a file
+state's parent. Its release is the one the pack installs: GitHub's prerelease flag, not the tag's name, tells
+0.8.0.rc2 (a release) from 0.7.0.rcN (prereleases), so the rule is the pack's pick through the GitHub API. The
+release receiver (debug.ReleaseStateCommandReceiver), the mirror file melonDualDS.opts, the per-ROM .opts, the DLDI
+SD folder, the shader root and the free-keyed shader_compile_times.xml are not places: recorded in the task file
+and the design view, not here.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+from reap.appdata import Scan
+from reap.net import Http
+from reap.scan.apps import android
+from reap.scan.apps.android import (
+    BIOS_PICKER,
+    GITHUB_CONSTANTS,
+    GITHUB_MODULE,
+    MIGRATOR,
+    PERMISSIONS,
+    PICKER_CONTRACT,
+    PKG,
+    PREFERENCE_HELPER,
+    RA_AUTH,
+    RA_REPOSITORY,
+    REPOSITORY,
+    ROM_LIST,
+    UPDATES,
+    CodeFile,
+    Spec,
+)
+from reap.scan.gitcache import GitCache
+from reap.scan.release import Release, pack_release
+
+SOURCE = "https://github.com/SapphireRhodonite/WatermelonDS.git"
+PACK_ID = "me.magnum.melondualds"
+FLAVOR = "gitHubProd"
+RA_PROFILE = PKG + "common/retroachievements/AndroidRAUserProfileStore.kt"
+RA_ENDPOINT = PKG + "common/retroachievements/RetroAchievementsEndpointProvider.kt"
+SHADER_LIBRARY = PKG + "impl/RetroArchShaderLibraryManager.kt"
+BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
+DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
+TRACKER = PKG + "impl/retroachievements/offline/HardcoreOfflineLossTracker.kt"
+SECRETS = frozenset({"ra_token", "ra_username", "ra_profile_username", "firmware_settings_nickname", "user_id"})
+
+SPEC = Spec(
+    source=SOURCE,
+    flavor=FLAVOR,
+    named_files=((GITHUB_MODULE, "github"), (DEBUG_STATE, "debug"), (TRACKER, "tracker")),
+    code_files=(
+        CodeFile(REPOSITORY),
+        CodeFile(RA_AUTH),
+        CodeFile(RA_PROFILE),
+        CodeFile(RA_REPOSITORY),
+        CodeFile(RA_ENDPOINT),
+        CodeFile(MIGRATOR),
+        CodeFile(SHADER_LIBRARY),
+        # restore and restoreSettingsJson write whatever keys the mirror or backup file holds; createCheatsJson reads a database cursor.
+        CodeFile(BACKUP_MANAGER, skip=("restore", "restoreSettingsJson", "createCheatsJson")),
+        CodeFile(DEBUG_STATE, "debug"),
+        CodeFile(TRACKER, "tracker"),
+        CodeFile(UPDATES, receivers=(("settingsPreferences", "default"), ("statePreferences", "github"))),
+    ),
+    constants_from=((GITHUB_CONSTANTS, None), (SHADER_LIBRARY, "RetroArchShaderLibraryManager")),
+    # The tokens the saves and states places rest on (docs/topics/scanning.md, melonDS's cases, kept by the fork).
+    saves_tokens=(
+        'preferences.getBoolean("use_rom_dir", true)',
+        'preferences.getStringSet("sram_dir", null)',
+        "if (!saveNextToRomFile() && getSaveFileDirectory() != null) {",
+        "if (rom.parentTreeUri != null) {",
+        'File(externalFilesDir, "saves")',
+        "uriHandler.getUriTreeDocument(rom.parentTreeUri)",  # getRomParentDirectory: the ROM's own folder
+    ),
+    rom_branch="if (rom.parentTreeUri != null) {",  # the next line must be the ROM branch's getRomParentDirectory(rom)
+    states_tokens=(
+        'getEnumPreference("save_state_location", SaveStateLocation.SAVE_DIR)',  # the fork reads it through its enum helper
+        "SaveStateLocation.SAVE_DIR -> getSaveFileDirectory(rom)",
+        'File(context.getExternalFilesDir(null), "savestates")',
+    ),
+    rom_tokens=(
+        ("getRomFromUri(uri, null)", "a ROM opened by URI"),
+        ("fileRomProcessor.getRomFromUri(fileState.uri, fileState.parentUri)", "a scanned ROM"),
+        ("parentUri = currentDirectoryUri", "a scanned ROM's folder"),
+    ),
+    sram_tokens=(
+        ('val saveExtension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"', "the save file's extension"),
+        ("replaceAfterLast('.', saveExtension, \"$romFileName.$saveExtension\")", "the save file's name"),
+    ),
+    # Every pick goes through the picker and persists its grant: the readable copy of the pick (kept: grant).
+    grant_tokens=(
+        (PICKER_CONTRACT, "Intent.ACTION_OPEN_DOCUMENT_TREE", "the folder picker"),
+        (PICKER_CONTRACT, "Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION", "the folder picker"),
+        (PERMISSIONS, "takePersistableUriPermission(", "the grant"),
+        (PREFERENCE_HELPER, "persistDirectoryPermissions(", "a screen's pick"),
+        (ROM_LIST, "persistDirectoryPermissions(", "the ROM list's pick"),
+        (ROM_LIST, "addRomSearchDirectory(", "the ROM list's pick"),
+        (BIOS_PICKER, "persistPermissions = true", "the BIOS picker"),
+    ),
+    bios_places=(("DS", "bios_ds", "bios_dir"), ("DSi", "bios_dsi", "dsi_bios_dir")),
+    secrets=SECRETS,
+    # Rows the fork draws with its own classes: a locked settings row and the RetroAchievements profile card.
+    row_classes=(
+        "me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",
+        "me.magnum.melonds.ui.settings.preferences.RetroAchievementsProfilePreference",
+    ),
+)
+
+
+def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
+    """The release the pack installs for me.magnum.melondualds, as Obtainium picks it, at its tag's commit. The
+    pack is cached under var/cache/packs beside the source caches, where `reap pack` keeps it."""
+    return pack_release(cache, SOURCE, PACK_ID, http or Http(), pack_dir or cache.root.parent / "cache" / "packs")
+
+
+def is_secret(name: str) -> bool:
+    """The RetroAchievements token, user name, profile name and account id, and the DS nickname other players see."""
+    return name in SECRETS
+
+
+def scan(read: Callable[[str], str]) -> Scan:
+    return android.scan(SPEC, read)
