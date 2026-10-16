@@ -85,10 +85,6 @@ So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core`
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
 nothing takes the value `none` ([settings.md](settings.md#the-settings)).
 
-**A consequence worth knowing:** `pack.variant: standard` at your top level also applies to the Thor,
-because tier 4 beats the Thor's built-in model profile (tier 3). To set it everywhere except the Thor,
-put it in a profile instead.
-
 **`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a tweak in one
 profile would have to repeat the entire list.
 
@@ -98,7 +94,8 @@ reap validates each tier and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
   ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
-  suggests the new key.
+  suggests the new key. For `pack.variant`, it says that the pack has shipped one file since `v8.0.0`
+  and that the key should be removed ([pack.md](pack.md#two-files-then-one)).
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
@@ -111,8 +108,7 @@ reap validates each tier and each device's merged result before doing anything:
     the built-in `core` when you change only `emulator`, and there is no "unset", so treating it as an
     error would make every switch away from RetroArch fail.
 - **System IDs:** a system ID must be one of the 49 in [defaults.md](defaults.md#systems).
-- **Allowed values:** `pack.variant` is `standard` or `dual-screen`. `pack.version` is `latest` or a
-  release tag.
+- **Allowed values:** `pack.version` is `latest` or a release tag.
 - **`profiles:`**
   - each needs a unique `name` and a `match:` with at least one key;
   - none may contain `chipsets` or `profiles`.
@@ -140,9 +136,9 @@ This prints a device's merged config. Each value is labelled with the tier and p
 shape is shown below; the exact format is up to the implementation.
 
 ```
-pack.variant                       dual-screen    built-in model profile "thor"
+pack.version                       latest         built-in defaults
 systems.nintendo_ds.enabled        true           config.yaml top level
-systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
+systems.nintendo_ds.emulator       watermelonds   built-in defaults
 ```
 
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
@@ -153,7 +149,6 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | key | type | default | meaning |
 |---|---|---|---|
 | `pack.version` | `latest` or a tag | `latest` | Which pack release to use ([pack.md](pack.md)). |
-| `pack.variant` | `standard` \| `dual-screen` | `standard` (`dual-screen` from the Thor profile) | Which file in that release to use. |
 | `chipsets.<family>.description` | string | built-in | Shown in `reap devices`. |
 | `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family. |
 | `systems.<system>.enabled` | bool | `false` | Install what this system needs. |
@@ -195,16 +190,13 @@ sets `package` explicitly.
 
 ```yaml
 # tier 1, built-in defaults (excerpt)
-pack: {version: latest, variant: standard}
+pack: {version: latest}
 systems:
-  nintendo_ds:     {enabled: false, emulator: melonds}
+  nintendo_ds:     {enabled: false, emulator: watermelonds}
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2: no built-in chipset profiles in revision 1
-# tier 3, built-in model profile "thor"
-pack: {variant: dual-screen}
-systems:
-  nintendo_ds: {emulator: watermelonds}
+# tier 3, built-in model profile "thor": no overrides; it marks the Thor as a target model
 ```
 
 **Your `config.yaml`** (tiers 4–7):
@@ -230,9 +222,8 @@ profiles:
 **What `reap config show -d my-thor` reports:**
 
 ```
-pack.variant                       dual-screen    built-in model profile "thor"
 systems.nintendo_ds.enabled        true           config.yaml top level
-systems.nintendo_ds.emulator       watermelonds   built-in model profile "thor"
+systems.nintendo_ds.emulator       watermelonds   built-in defaults
 systems.nintendo_switch.enabled    true           config.yaml profile "sd8g2" (chipset)
 systems.nintendo_switch.emulator   eden           built-in defaults
 systems.nintendo_3ds.enabled       true           config.yaml profile "thor" (model)

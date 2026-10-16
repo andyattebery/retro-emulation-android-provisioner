@@ -11,7 +11,7 @@ from reap.pack.model import Pack, parse_pack
 def pack_with(*ids):
     apps = [{"id": i, "url": f"https://github.com/o/{i}", "name": i, "overrideSource": "GitHub",
              "preferredApkIndex": 0, "additionalSettings": json.dumps({"sortMethodChoice": "date"})} for i in ids]
-    return parse_pack({"apps": apps}, "v7.19.0", "standard")
+    return parse_pack({"apps": apps}, "v7.19.0")
 
 
 def values():
@@ -85,12 +85,12 @@ def test_obtainium_is_left_out_when_its_install_is_off(tmp_path):
 def test_the_built_in_defaults_want_obtainium_and_nothing_else(tmp_path):
     defaults = load_builtin().defaults
     assert defaults["apps"]["obtainium"]["install"] is True
-    wants, problems = wanted_apps(defaults, Pack("v7.19.0", "standard", ()), tmp_path / "none")
+    wants, problems = wanted_apps(defaults, Pack("v7.19.0", ()), tmp_path / "none")
     assert problems == []
     assert [(w.key, w.kind) for w in wants] == [("obtainium", "source")]
 
 
 def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):
     wants, problems = wanted_apps(values(), pack_with("487343354", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert problems == [Problem("ppsspp: pack v7.19.0 (standard) has no entry org.ppsspp.ppsspp", "ppsspp")]
+    assert problems == [Problem("ppsspp: pack v7.19.0 has no entry org.ppsspp.ppsspp", "ppsspp")]
     assert "ppsspp" not in [w.key for w in wants]

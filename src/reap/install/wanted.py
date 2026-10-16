@@ -51,7 +51,7 @@ def wanted_apps(values: dict[str, Any], pack: Pack, extra_dir: Path) -> tuple[li
             continue
         entry = pack.by_id(str(spec["pack_id"]))
         if entry is None:
-            problems.append(Problem(f"{key}: pack {pack.tag} ({pack.variant}) has no entry {spec['pack_id']}", key))
+            problems.append(Problem(f"{key}: pack {pack.tag} has no entry {spec['pack_id']}", key))
             continue
         pack_wants.append(Want(key, "pack", entry, _expected(spec), bool(spec.get("hold")), None))
 

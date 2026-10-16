@@ -8,17 +8,16 @@ from reap.pack.resolve import Resolver
 
 
 @pytest.mark.live
-@pytest.mark.parametrize("variant", ["standard", "dual-screen"])
-def test_every_catalog_app_resolves_to_an_https_apk(tmp_path, variant):
+def test_every_catalog_app_resolves_to_an_https_apk(tmp_path):
     apps = load_builtin().defaults["apps"]
     http = Http()
-    pack = fetch_pack(http, tmp_path, "latest", variant)
+    pack = fetch_pack(http, tmp_path, "latest")
     resolver = Resolver(http)
     failures = []
     for key, spec in apps.items():
         entry = entry_from_source(key, spec["source"]) if "source" in spec else pack.by_id(str(spec["pack_id"]))
         if entry is None:
-            failures.append(f"{key}: not in pack {pack.tag} ({variant})")
+            failures.append(f"{key}: not in pack {pack.tag}")
             continue
         try:
             resolution = resolver.resolve(entry, ("arm64-v8a", "armeabi-v7a"))

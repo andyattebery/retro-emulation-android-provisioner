@@ -16,7 +16,7 @@
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, and the Obtainium import ([install.md](install.md#outcomes)). |
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
-| `reap pack [-d DEVICE] [--resolve]` | Shows the pack release and variant for the device. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
+| `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
 | `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, and the workspace (`config.yaml` parses, `extra-apks/` exists). |
 
 `apply` options:

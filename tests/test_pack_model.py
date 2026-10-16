@@ -29,7 +29,7 @@ def test_missing_preferred_index_is_minus_one_like_obtainium():
 
 
 def test_pack_lookup_by_id():
-    pack = parse_pack({"apps": [raw_entry()], "settings": {}}, "v7.19.0", "standard")
+    pack = parse_pack({"apps": [raw_entry()], "settings": {}}, "v7.19.0")
     assert isinstance(pack, Pack)
     assert pack.by_id("org.example.app").name == "App"
     assert pack.by_id("nope") is None
@@ -90,7 +90,7 @@ def test_unknown_intermediate_step_keys_are_refused():
 def test_a_malformed_entry_is_kept_and_refused_with_the_reason():
     broken = raw_entry()
     broken["additionalSettings"] = "{not json"
-    pack = parse_pack({"apps": [broken, raw_entry() | {"id": "org.example.other"}]}, "v7.19.0", "standard")
+    pack = parse_pack({"apps": [broken, raw_entry() | {"id": "org.example.other"}]}, "v7.19.0")
     (reason,) = refusal_reasons(pack.by_id("org.example.app"))
     assert reason.startswith("the pack's entry is malformed (JSONDecodeError: ")
     assert refusal_reasons(pack.by_id("org.example.other")) == []

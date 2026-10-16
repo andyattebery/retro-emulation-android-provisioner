@@ -71,7 +71,17 @@ def test_one_profile_per_target_model():
     assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
 
 
-def test_thor_profile_settings():
+def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
     thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
-    assert thor["pack"] == {"variant": "dual-screen"}
-    assert thor["systems"] == {"nintendo_ds": {"emulator": "watermelonds"}}
+    assert thor["match"] == {"model": "AYN Thor"}
+    assert "pack" not in thor and "systems" not in thor  # controller facts may join it (reap-scan models accept)
+
+
+def test_the_pack_takes_only_a_version():
+    assert load_builtin().defaults["pack"] == {"version": "latest"}
+
+
+def test_ds_runs_on_watermelonds_and_melonds_stays_in_the_catalog():
+    defaults = load_builtin().defaults
+    assert defaults["systems"]["nintendo_ds"]["emulator"] == "watermelonds"
+    assert {"melonds", "watermelonds"} <= set(defaults["apps"])

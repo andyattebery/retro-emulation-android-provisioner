@@ -23,9 +23,6 @@ APPS = [  # one app reap installs, one it doesn't, one track-only
     {"id": "904332840", "url": "https://github.com/RJNY/Obtainium-Emulation-Pack", "name": "Obtainium Emulation Pack",
      "overrideSource": "GitHub", "additionalSettings": json.dumps({"trackOnly": True})},
 ]
-DUAL_APPS = APPS + [  # the dual-screen pack has entries the standard pack lacks
-    {"id": "com.example.dualonly", "url": "https://github.com/x/dualonly", "name": "Dual-screen only", "overrideSource": "GitHub"},
-]
 CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\n"
 NO_OBTAINIUM = CONFIG + "apps:\n  obtainium: {install: false}\n"
 
@@ -35,10 +32,8 @@ def web(tag="v7.19.0"):
                  "draft": False, "assets": [{"name": "app-arm64-v8a-release.apk", "browser_download_url": OBT}]}]
     return FakeWeb({
         f"{PACK_API}/releases/latest": json.dumps({"tag_name": tag, "assets": [
-            {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": "https://dl.example/pack.json"},
-            {"name": f"obtainium-emulation-pack-dual-screen-{tag}.json", "browser_download_url": "https://dl.example/dual.json"}]}),
+            {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": "https://dl.example/pack.json"}]}),
         "https://dl.example/pack.json": json.dumps({"apps": APPS, "settings": {}}),
-        "https://dl.example/dual.json": json.dumps({"apps": DUAL_APPS, "settings": {}}),
         PSP_PAGE: '<a href="/files/1_19_3/ppsspp.apk">dl</a>',
         "https://www.ppsspp.example/files/1_19_3/ppsspp.apk": Page(make_apk("org.ppsspp.ppsspp", 7)),
         "https://api.github.com/repos/ImranR98/Obtainium/releases?per_page=100": json.dumps(releases),
@@ -71,8 +66,12 @@ def sent(dev):
     return json.loads(unquote(link[len("obtainium://apps/"):]))
 
 
+def state_file(tmp_path):
+    return tmp_path / "var" / "devices" / "THOR0001" / "state.json"
+
+
 def recorded(tmp_path):
-    return DeviceState.load(tmp_path / "var" / "devices" / "THOR0001" / "state.json").data["obtainium_import"]
+    return DeviceState.load(state_file(tmp_path)).data["obtainium_import"]
 
 
 def reason(text):
@@ -97,7 +96,7 @@ def test_apply_sends_the_whole_pack_as_published_and_exits_2(tmp_path, monkeypat
     assert dev.commands[-3:] == [f"sh {SCRIPT}", f"rm -f {SCRIPT}", f"dumpsys package {OBTAINIUM}"]
     assert "sent pack v7.19.0 to Obtainium. Tap Continue in its Import apps dialog; reap can't check that you did." in text
     assert recorded(tmp_path) == {  # the fake device's second new install, after PPSSPP's
-        "tag": "v7.19.0", "variant": "standard", "obtainium_first_install_time": "2026-10-12 11:00:02",
+        "tag": "v7.19.0", "obtainium_first_install_time": "2026-10-12 11:00:02",
         "sent_at": "2026-10-13T17:00:00+00:00",
     }
 
@@ -160,14 +159,19 @@ def test_without_a_first_install_time_in_dumpsys_the_record_still_settles(tmp_pa
     assert (code, sent(dev)) == (0, None), text
 
 
-def test_the_other_variant_with_the_same_tag_is_sent(tmp_path):
+def test_a_record_that_still_names_a_variant_is_no_reason_to_send_and_loses_it_on_the_next_write(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
+    old = json.loads(state_file(tmp_path).read_text(encoding="utf-8"))  # as reap recorded it while the pack had two files
+    old["pack"]["variant"] = old["obtainium_import"]["variant"] = "dual-screen"
+    state_file(tmp_path).write_text(json.dumps(old), encoding="utf-8")
     dev.pushed.clear()
-    code, text = run(tmp_path, ["apply", "--yes"], dev, web(), config=CONFIG + "pack: {variant: dual-screen}\n")
-    assert (code, sent(dev)) == (2, DUAL_APPS), text
-    assert reason(text) == because("the variant changed from standard")
-    assert recorded(tmp_path)["variant"] == "dual-screen"
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (0, None), text
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(tag="v8.0.1"))
+    assert (code, sent(dev)) == (2, APPS), text
+    assert reason(text) == because("the pack tag changed from v7.19.0")
+    assert "variant" not in state_file(tmp_path).read_text(encoding="utf-8")
 
 
 def test_without_obtainium_the_import_is_skipped_with_a_note(tmp_path):

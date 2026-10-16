@@ -4,9 +4,6 @@
 profiles:
   - name: thor
     match: {model: "AYN Thor"}
-    pack: {variant: dual-screen}
-    systems:
-      nintendo_ds: {emulator: watermelonds}
   - name: rp5
     match: {model: "Retroid Pocket 5"}
   - name: rp-nova

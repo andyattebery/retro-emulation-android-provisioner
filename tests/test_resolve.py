@@ -12,10 +12,10 @@ def app(key):
 
 BUILTIN = Builtin(
     defaults={
-        "pack": {"version": "latest", "variant": "standard"},
+        "pack": {"version": "latest"},
         "chipsets": {"snapdragon_8_gen_2": {"description": "8 Gen 2", "soc_models": ["SM8550", "QCS8550"]}},
         "systems": {
-            "nintendo_ds": {"enabled": False, "emulator": "melonds"},
+            "nintendo_ds": {"enabled": False, "emulator": "watermelonds"},
             "nintendo_switch": {"enabled": False, "emulator": "eden"},
             "nintendo_3ds": {"enabled": False, "emulator": "azahar"},
             "nintendo_snes": {"enabled": False, "emulator": "retroarch", "core": "snes9x"},
@@ -27,8 +27,7 @@ BUILTIN = Builtin(
         "cores": {"snes9x": {"builds": [{"id": "snes9x"}]}},
     },
     profiles=[
-        {"name": "thor", "match": {"model": "TestThor"}, "pack": {"variant": "dual-screen"},
-         "systems": {"nintendo_ds": {"emulator": "watermelonds"}}},
+        {"name": "thor", "match": {"model": "TestThor"}},
     ],
 )
 
@@ -52,10 +51,10 @@ def test_the_worked_thor_example():
     resolved = resolve(BUILTIN, user, thor())
     v, s = resolved.values, resolved.sources
     assert resolved.family == "snapdragon_8_gen_2"
-    assert v["pack"]["variant"] == "dual-screen"
-    assert s[("pack", "variant")] == 'built-in model profile "thor"'
+    assert v["pack"] == {"version": "latest"}
     assert v["systems"]["nintendo_ds"] == {"enabled": True, "emulator": "watermelonds"}
     assert s[("systems", "nintendo_ds", "enabled")] == "config.yaml top level"
+    assert s[("systems", "nintendo_ds", "emulator")] == "built-in defaults"
     assert s[("systems", "nintendo_switch", "enabled")] == 'config.yaml profile "sd8g2" (chipset)'
     assert s[("systems", "nintendo_3ds", "enabled")] == 'config.yaml profile "thor" (model)'
     assert v["apps"]["eden"]["hold"] is True
@@ -63,9 +62,13 @@ def test_the_worked_thor_example():
 
 
 def test_user_top_level_beats_the_builtin_model_profile():
-    resolved = resolve(BUILTIN, {"pack": {"variant": "standard"}}, thor())
-    assert resolved.values["pack"]["variant"] == "standard"
-    assert resolved.sources[("pack", "variant")] == "config.yaml top level"
+    model_sets = Builtin(BUILTIN.defaults, [
+        {"name": "thor", "match": {"model": "TestThor"}, "systems": {"nintendo_ds": {"emulator": "melonds"}}},
+    ])
+    assert resolve(model_sets, {}, thor()).values["systems"]["nintendo_ds"]["emulator"] == "melonds"
+    resolved = resolve(model_sets, {"systems": {"nintendo_ds": {"emulator": "watermelonds"}}}, thor())
+    assert resolved.values["systems"]["nintendo_ds"]["emulator"] == "watermelonds"
+    assert resolved.sources[("systems", "nintendo_ds", "emulator")] == "config.yaml top level"
 
 
 def test_serial_beats_model_beats_chipset_regardless_of_file_order():

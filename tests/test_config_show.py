@@ -8,14 +8,14 @@ from tests.fakes import FakeAdb, FakeDevice
 
 def test_render_lines_name_the_source():
     resolved = Resolved(
-        values={"pack": {"variant": "dual-screen"}, "chipsets": {"f": {"soc_models": ["A", "B"]}}},
-        sources={("pack", "variant"): 'built-in model profile "thor"', ("chipsets", "f", "soc_models"): "built-in defaults"},
+        values={"pack": {"version": "v8.0.1"}, "chipsets": {"f": {"soc_models": ["A", "B"]}}},
+        sources={("pack", "version"): 'built-in model profile "thor"', ("chipsets", "f", "soc_models"): "built-in defaults"},
         family="f",
         layers=(),
     )
     lines = render(resolved).splitlines()
     assert lines[0].split() == ["chipsets.f.soc_models", "[A,", "B]", "built-in", "defaults"]
-    assert lines[1].split() == ["pack.variant", "dual-screen", "built-in", "model", "profile", '"thor"']
+    assert lines[1].split() == ["pack.version", "v8.0.1", "built-in", "model", "profile", '"thor"']
 
 
 def test_unused_core_is_marked():
@@ -48,5 +48,7 @@ def test_config_show_command_resolves_the_selected_device(tmp_path):
     out = io.StringIO()
     code = cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out)
     assert code == 0
-    line = [l for l in out.getvalue().splitlines() if l.startswith("systems.nintendo_ds.enabled")][0]
+    lines = out.getvalue().splitlines()
+    line = [l for l in lines if l.startswith("systems.nintendo_ds.enabled")][0]
     assert line.split() == ["systems.nintendo_ds.enabled", "true", "config.yaml", "top", "level"]
+    assert [l.split()[0] for l in lines if l.startswith("pack.")] == ["pack.version"]

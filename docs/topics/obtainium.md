@@ -40,16 +40,16 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
 
 ### What reap sends
 
-- **The whole pack:** every entry in the `apps` list of the pack file reap fetched for the device's
-  variant, exactly as published, ids included. That covers apps reap didn't install and the
-  track-only entries too.
+- **The whole pack:** every entry in the `apps` list of the pack file reap fetched, exactly as
+  published, ids included. That covers apps reap didn't install and the track-only entries too.
 - **Not the pack's settings:** a link carries apps only, so the pack's Obtainium `settings` aren't
   applied. To get them, follow the pack's README: download its JSON on the device, then use
   Obtainium's Import/Export → Obtainium Import.
 - **Not sent:** extra APKs, which aren't in the pack.
 
-URL-encoded, v7.19.0 is one link of 110,773 bytes (standard) or 117,537 bytes (dual-screen)
-([devices.md](devices.md#results), check 6).
+URL-encoded, v7.19.0's two files made links of 110,773 bytes (standard) and 117,537 bytes
+(dual-screen, the one check 6 sent; [devices.md](devices.md#results)). The size of a link from the one
+file of `v8.0.0` and later isn't recorded.
 
 ### How it is sent
 
@@ -87,10 +87,9 @@ first of these holds. `plan` prints the reason under the import line.
 | Obtainium isn't installed yet, so the apps step installs it in this run, as after a factory reset or an uninstall | Obtainium isn't installed yet, and a new install starts with an empty app list |
 | Obtainium's `firstInstallTime` (from `dumpsys package`) differs from the record: it was reinstalled, and its app list went with its data | Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty |
 | the pack tag differs from the record, as on a new pack release | the pack tag changed from `<tag>` |
-| the variant differs from the record | the variant changed from `<variant>` |
 
-After a send, reap records the pack tag, the variant and Obtainium's `firstInstallTime` in the device's
-state ([install.md](install.md#state-and-cache)).
+After a send, reap records the pack tag and Obtainium's `firstInstallTime` in the device's state
+([install.md](install.md#state-and-cache)).
 
 reap can't detect the case where someone clears Obtainium's data in Android's settings, because
 `firstInstallTime` stays the same. Nor can it detect a reinstall on a device whose `dumpsys` shows no

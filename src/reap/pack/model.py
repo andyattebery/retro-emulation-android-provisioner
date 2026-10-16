@@ -31,7 +31,6 @@ class PackEntry:
 @dataclass(frozen=True)
 class Pack:
     tag: str
-    variant: str
     entries: tuple[PackEntry, ...]
     skipped: tuple[str, ...] = ()  # one line for each entry without an id, which no app can name
     # The `apps` list exactly as published, every item, for the Obtainium import (docs/topics/obtainium.md#what-reap-sends).
@@ -58,7 +57,7 @@ def parse_entry(raw: dict[str, Any]) -> PackEntry:
     )
 
 
-def parse_pack(data: dict[str, Any], tag: str, variant: str) -> Pack:
+def parse_pack(data: dict[str, Any], tag: str) -> Pack:
     """Every entry, read leniently: a malformed entry fails only an app that needs it, never the whole pack."""
     entries, skipped = [], []
     for number, raw in enumerate(data.get("apps", []), start=1):
@@ -75,7 +74,7 @@ def parse_pack(data: dict[str, Any], tag: str, variant: str) -> Pack:
         else:
             name = f" ({raw['name']})" if isinstance(raw, dict) and raw.get("name") else ""
             skipped.append(f"the pack's entry {number}{name} has no id, so reap skips it")
-    return Pack(tag, variant, tuple(entries), tuple(skipped), tuple(data.get("apps", [])))
+    return Pack(tag, tuple(entries), tuple(skipped), tuple(data.get("apps", [])))
 
 
 def entry_from_source(key: str, source: dict[str, Any]) -> PackEntry:

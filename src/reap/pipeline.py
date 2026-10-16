@@ -58,7 +58,7 @@ def plan_device(ctx, device, facts: DeviceFacts, builtin, user, steps: list[Step
     try:
         resolved = resolve(builtin, user, facts)
         values = resolved.values
-        pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"], values["pack"]["variant"])
+        pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"])
         state = _load_state(ctx.workspace.device_dir(facts.serial) / "state.json")
         run = DeviceRun(ctx, device, facts, resolved, pack, installed_packages(device), state)
     except ReapError as exc:
@@ -75,7 +75,7 @@ def plan_device(ctx, device, facts: DeviceFacts, builtin, user, steps: list[Step
 def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
     """Each step in order. A ReapError stops this device, and what was already done is still returned."""
     run = plan.run
-    run.state.record_pack(run.pack.tag, run.pack.variant)
+    run.state.record_pack(run.pack.tag)
     run.state.save()
     outcomes: list[Outcome] = []
     for index, step in enumerate(steps):
@@ -97,7 +97,7 @@ def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
 def render_plan(plan: DevicePlan) -> str:
     facts = plan.facts
     header = f"{facts.serial} ({facts.manufacturer} {facts.model})"
-    lines = [header + (f": pack {plan.run.pack.tag} ({plan.run.pack.variant})" if plan.run else "")]
+    lines = [header + (f": pack {plan.run.pack.tag}" if plan.run else "")]
     for step_plan in plan.steps.values():
         lines += step_plan.lines
     for step_plan in plan.steps.values():

@@ -16,7 +16,7 @@ def problems(data, **kwargs):
 def test_a_valid_user_layer_passes():
     validate_layer(
         {
-            "pack": {"version": "latest", "variant": "dual-screen"},
+            "pack": {"version": "latest"},
             "systems": {"nintendo_snes": {"enabled": True}},
             "apps": {"moonlight": {"pack_id": "com.limelight", "install": True}},
             "profiles": [{"name": "thor", "match": {"model": "TestThor"}, "systems": {"nintendo_ds": {"enabled": True}}}],
@@ -41,13 +41,24 @@ def test_obtainium_install_is_an_unknown_key_that_names_apps_obtainium_install()
     assert "profiles[0].obtainium: unknown key `install` (did you mean `apps.obtainium.install`?)" in message
 
 
+def test_pack_variant_is_gone_and_the_error_says_why():
+    message = problems({
+        "pack": {"variant": "dual-screen"},
+        "profiles": [{"name": "a", "match": {"model": "M"}, "pack": {"variant": "standard"}}],
+    })
+    gone = "the pack has shipped one file since v8.0.0; remove this key"
+    assert f"\n  pack.variant: {gone}" in message
+    assert f"\n  profiles[0].pack.variant: {gone}" in message
+    assert "unknown key" not in message
+
+
 def test_unknown_system_suggests_the_closest():
     assert "did you mean `nintendo_snes`?" in problems({"systems": {"nintendo_snez": {"enabled": True}}})
 
 
 def test_every_problem_is_listed_at_once():
-    message = problems({"pack": {"variant": "triple"}, "updates": {"apps": "yes"}})
-    assert "pack.variant" in message and "updates.apps" in message
+    message = problems({"pack": {"version": 7}, "updates": {"apps": "yes"}})
+    assert "pack.version" in message and "updates.apps" in message
 
 
 def test_user_config_may_not_define_a_source():
@@ -152,6 +163,6 @@ def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="can't read"):
         load_user(tmp_path / "config.yaml", IDS)
     utf16 = tmp_path / "utf16.yaml"
-    utf16.write_text("pack: {variant: standard}\n", encoding="utf-16")
+    utf16.write_text("pack: {version: latest}\n", encoding="utf-16")
     with pytest.raises(ConfigError, match="save it as UTF-8"):
         load_user(utf16, IDS)

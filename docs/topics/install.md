@@ -35,7 +35,7 @@ app has no entry in this pack release, that app fails with an error naming the m
 ## Download and inspect
 
 1. **Resolve** each pack app to one APK URL ([pack.md](pack.md#resolving-an-entry-to-one-apk)).
-   Resolution happens once per run and is shared by every device with the same variant and ABI list.
+   Resolution happens once per run and is shared by every device with the same pack entry and ABI list.
 2. **Download** over HTTPS into the cache, keyed by URL.
    - A cached file is revalidated with `ETag` or `Last-Modified` when the server sends them, and
      downloaded again otherwise.
@@ -247,7 +247,7 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 ```
 var/
   cache/
-    packs/<tag>/<variant>.json     pack files
+    packs/<tag>/pack.json          pack files
     apks/<sha256>.apk              downloaded APKs
     apks/index.json                URL → sha256, ETag, Last-Modified
     cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
@@ -259,13 +259,13 @@ var/
 
 `state.json` holds:
 
-- the pack's tag and variant;
+- the pack's tag;
 - for each app (keyed by package): its app key, versionCode, versionName, source URL, SHA-256 and
   install time. An extra APK records the key of the app it replaces, or else its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
-- the Obtainium import: the pack tag and variant it sent, Obtainium's `firstInstallTime` then, and
-  when it was sent;
+- the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
+  sent;
 - for each setting reap can't check (an app import, automation, or a by-hand setting): the app, the
   setting, the value, and when reap listed it or sent it ([writing.md](writing.md#what-reap-records)).
 
@@ -274,4 +274,7 @@ atomically (write a temporary file, then rename it). `var/` belongs to one compu
 committed.
 
 A cache file reap can't read (`apks/index.json`, a signer record) counts as missing, and is written
-again. A `state.json` reap can't read stops that device, with an error naming the file.
+again. A `state.json` reap can't read stops that device, with an error naming the file. A `state.json`
+from before reap dropped the pack's variant ([pack.md](pack.md#two-files-then-one)) can still hold a
+`variant` under the pack and the Obtainium import. reap reads it without complaint and leaves it out
+of the next write.

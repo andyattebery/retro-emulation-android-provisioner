@@ -10,7 +10,8 @@ below describe that data; if they disagree, the YAML wins. Fix the table.
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
   (`https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/`) on 2026-10-12.
-- Every pack id comes from Obtainium Emulation Pack v7.19.0.
+- Every pack id comes from Obtainium Emulation Pack v7.19.0. Each id in the apps table, with its entry
+  name, was checked against v8.0.1 on 2026-10-15.
 
 ## Systems
 
@@ -34,7 +35,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | nec_turbografx_cd | retroarch | mednafen_pce_fast |
 | nintendo_3ds | azahar | |
 | nintendo_64 | retroarch | mupen64plus_next |
-| nintendo_ds | melonds (Thor profile: watermelonds) | |
+| nintendo_ds | watermelonds | |
 | nintendo_famicom_disk_system | retroarch | mesen |
 | nintendo_game_boy_advance | retroarch | mgba |
 | nintendo_game_boy_color | retroarch | gambatte |
@@ -84,8 +85,14 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   - `PICO-8` → `io.wip.pico8`
 
   The same file also launches `WATERMELONDS` (`me.magnum.melondualds`).
-- **Wii U:** `cemu` is a single key in both pack variants. The variant decides which fork gets
-  installed ([pack.md](pack.md#variants)).
+- **DS:** WatermelonDS is the default on every model, and melonDS stays in the catalog as the other
+  choice. The user decided this on 2026-10-15 ("WatermelonDS should be the default but both apps should
+  be supported"). WatermelonDS is reported, from use on these devices, to support two screens. Neither its
+  pack entry ("Nintendo DS emulator") nor its repository description says so. Whether it uses both of
+  the Thor's screens without changing any setting is open check 8 ([devices.md](devices.md#open-checks)).
+- **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. Since `v8.0.0`
+  that is the dual-screen fork, and the standard Cemu is outside the pack. What that means for a device
+  that already has the standard Cemu is in [pack.md](pack.md#two-files-then-one).
 
 ## Apps
 
@@ -98,10 +105,10 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | ppsspp | PPSSPP | `org.ppsspp.ppsspp` | = pack_id | sony_playstation_portable |
 | vita3k | Vita3K | `org.vita3k.emulator` | = pack_id | sony_playstation_vita |
 | dolphin | Dolphin Emulator | `org.dolphinemu.dolphinemu` | = pack_id | nintendo_gamecube, nintendo_wii |
-| cemu | Cemu | `info.cemu.cemu` | = pack_id | nintendo_wiiu |
+| cemu | Cemu (DS) | `info.cemu.cemu` | = pack_id | nintendo_wiiu |
 | azahar | Azahar | `org.azahar_emu.azahar` | = pack_id | nintendo_3ds |
-| melonds | MelonDS | `me.magnum.melonds` | = pack_id | nintendo_ds |
-| watermelonds | WatermelonDS | `me.magnum.melondualds` | = pack_id | nintendo_ds (Thor) |
+| melonds | MelonDS | `me.magnum.melonds` | = pack_id | none by default; an option for nintendo_ds |
+| watermelonds | WatermelonDS | `me.magnum.melondualds` | = pack_id | nintendo_ds |
 | eden | Eden | `dev.eden.eden_emulator` | = pack_id | nintendo_switch |
 | flycast | Flycast | `com.flycast.emulator` | = pack_id | sega_dreamcast, sega_naomi |
 | xemu | Xemu Android | `com.izzy2lost.x1box` | = pack_id | microsoft_xbox |
@@ -210,7 +217,7 @@ Open check 1 read every part number in this table from a device of each model on
 
 | profile | tier | match | settings |
 |---|---|---|---|
-| thor | model | the Thor's `ro.product.model` (the value is in `profiles.yaml`) | `pack.variant: dual-screen`; `systems.nintendo_ds.emulator: watermelonds` |
+| thor | model | the Thor's `ro.product.model` (the value is in `profiles.yaml`) | none; marks it as a target model |
 | rp5 | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
@@ -221,7 +228,3 @@ switch, the pad's identity, and the keycode for each position, in each arrangeme
 
 There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 installation yet. Later revisions (resolution caps, shader weight) add them.
-
-- **WatermelonDS on the Thor:** WatermelonDS is reported, from use on these devices, to support two
-  screens. Neither its pack entry ("Nintendo DS emulator") nor its repository description says so.
-  Whether it uses both screens without changing any setting is open check 8.

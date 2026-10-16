@@ -6,32 +6,46 @@ lists Android emulators and related apps, with the rules for finding each one's 
 source. The pack's CI checks every entry daily. Because of that, reap keeps no download URLs of its own.
 
 Facts marked *(v7.19.0)* were read from release v7.19.0 on 2026-10-12. They can change with later
-releases. Re-check them when the pack's format changes.
+releases. Re-check them when the pack's format changes. What changed in `v8.0.0` was read from the
+release notes of `v8.0.0` and `v8.0.1`, and the pack's README, on 2026-10-15.
 
 ## Releases
 
 - reap reads GitHub releases from `RJNY/Obtainium-Emulation-Pack`:
   - `pack.version: latest` uses `GET /repos/RJNY/Obtainium-Emulation-Pack/releases/latest`;
   - a tag uses `/releases/tags/<tag>`.
-- Each release has two assets: `obtainium-emulation-pack-<tag>.json` and
-  `obtainium-emulation-pack-dual-screen-<tag>.json`, e.g. `obtainium-emulation-pack-v7.19.0.json`. If
-  the release lacks the asset for the variant a device needs, that device gets an error. So does a
-  release, or a pack file, that reap can't read.
+- reap takes the release asset `obtainium-emulation-pack-<tag>.json`, e.g.
+  `obtainium-emulation-pack-v8.0.1.json`, for every device. Older releases such as `v7.19.0` also carry
+  a dual-screen file ([Two files, then one](#two-files-then-one)). Their standard file has that same
+  name, so a pinned older tag needs nothing special. If the release lacks the asset, each device on that
+  release gets an error. So does a release, or a pack file, that reap can't read.
 - reap uses release assets, not the files on the `main` branch. Assets are versioned and don't change,
   and the tag in use is recorded in the device's state ([install.md](install.md#state-and-cache)).
-- A fetched pack is cached by tag and variant.
+- A fetched pack is cached by tag.
 
-## Variants
+## Two files, then one
 
-- **Rule:** a package id may appear only once per file. Two apps that share a package (a standard
-  build and its dual-screen fork) therefore can't sit in the same file.
-- **The two files:** `standard`, and `dual-screen` for devices with two screens.
-- **Selection:** `pack.variant` picks the file for each device ([configuration.md](configuration.md)).
-  The Thor's built-in profile picks `dual-screen`.
-- *(v7.19.0)* Standard has 65 entries and dual-screen has 69:
-  - dual-screen adds Emulnk, ES-DE Companion, Jarngreipr and Mjolnir;
-  - dual-screen swaps the Cemu fork. The id stays `info.cemu.cemu`; the URL changes from
+- **Up to `v7.19.0`:** the pack shipped two files, `obtainium-emulation-pack-<tag>.json` (standard) and
+  `obtainium-emulation-pack-dual-screen-<tag>.json`. A package id may appear only once per file, so a
+  standard build and its dual-screen fork couldn't sit in the same one. reap picked a file for each
+  device with `pack.variant`, and the Thor's built-in profile picked `dual-screen`.
+- *(v7.19.0)* Standard had 65 entries and dual-screen had 69:
+  - dual-screen added Emulnk, ES-DE Companion, Jarngreipr and Mjolnir;
+  - dual-screen swapped the Cemu fork. The id stayed `info.cemu.cemu`; the URL changed from
     `github.com/SSimco/Cemu` to `github.com/sapphirerhodonite/cemu`.
+- **From `v8.0.0`** (2026-10-15): one file. Its notes say "The dual-screen file is gone". reap dropped
+  `pack.variant` with it, and a config that still sets it fails validation
+  ([configuration.md](configuration.md#validation)).
+- **Cemu:** the pack's `info.cemu.cemu` is now the dual-screen fork, Cemu (DS), from
+  `github.com/sapphirerhodonite/cemu`. The standard Cemu is one of the apps the pack's README lists
+  outside the pack. To have it, bring its APK through `extra-apks/` ([install.md](install.md#extra-apks)).
+  Whether the two builds share a signer isn't checked. What follows from reap's rules:
+  - on a device that already has the standard Cemu, `cemu` now resolves to the fork. When the fork's
+    build would be an upgrade and the signers differ, the signer check blocks it
+    ([install.md](install.md#signer-check));
+  - a standard Cemu kept through `extra-apks/` with the same package takes the app's place in reap, but
+    the Obtainium import still sends the pack's entry ([obtainium.md](obtainium.md#what-reap-sends)). So
+    Obtainium tracks that package against the fork's source.
 
 ## Entry format
 

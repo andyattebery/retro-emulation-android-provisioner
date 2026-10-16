@@ -11,12 +11,14 @@ from reap.errors import ConfigError
 TOP_KEYS = ("pack", "chipsets", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "profiles")
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
-    "pack": ("version", "variant"),
+    "pack": ("version",),
     "extra_apks": ("dir",),
     "obtainium": ("import",),
     "updates": ("apps", "cores"),
 }
 MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unknown; the error names the new key
+# Keys reap no longer has, each with why (docs/topics/configuration.md#validation).
+GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; remove this key"}
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
     "systems": ("enabled", "emulator", "core"),
@@ -25,7 +27,6 @@ ENTRY_KEYS = {
 }
 BUILD_KEYS = ("id", "min_gles")
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
-VARIANTS = ("standard", "dual-screen")
 BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
 TEXT_KEYS = {"emulator", "core", "package"}
 _PACKAGE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
@@ -85,12 +86,12 @@ def _check_section(section, value, path, problems) -> None:
         problems.add(f"{path}: expected a map")
         return
     for key, val in value.items():
-        if key not in SECTION_KEYS[section]:
+        if (section, key) in GONE_KEYS:
+            problems.add(f"{path}.{key}: {GONE_KEYS[(section, key)]}")
+        elif key not in SECTION_KEYS[section]:
             problems.unknown(path, key, SECTION_KEYS[section], MOVED_KEYS.get((section, key)))
         elif key in BOOL_KEYS and not isinstance(val, bool):
             problems.add(f"{path}.{key}: expected true or false")
-        elif section == "pack" and key == "variant" and val not in VARIANTS:
-            problems.add(f"{path}.variant: expected one of {', '.join(VARIANTS)}")
         elif section in ("pack", "extra_apks") and not isinstance(val, str):
             problems.add(f"{path}.{key}: expected text")
 
