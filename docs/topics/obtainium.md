@@ -47,9 +47,8 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
   Obtainium's Import/Export → Obtainium Import.
 - **Not sent:** extra APKs, which aren't in the pack.
 
-URL-encoded, v7.19.0's two files made links of 110,773 bytes (standard) and 117,537 bytes
-(dual-screen, the one check 6 sent; [devices.md](devices.md#results)). The size of a link from the one
-file of `v8.0.0` and later isn't recorded.
+URL-encoded, `v8.0.1`'s `apps` list makes a link of 118,521 bytes. The largest link a device check has
+sent is 117,537 bytes (check 6, [devices.md](devices.md#results)).
 
 ### How it is sent
 

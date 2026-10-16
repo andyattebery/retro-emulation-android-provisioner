@@ -275,6 +275,6 @@ committed.
 
 A cache file reap can't read (`apks/index.json`, a signer record) counts as missing, and is written
 again. A `state.json` reap can't read stops that device, with an error naming the file. A `state.json`
-from before reap dropped the pack's variant ([pack.md](pack.md#two-files-then-one)) can still hold a
-`variant` under the pack and the Obtainium import. reap reads it without complaint and leaves it out
-of the next write.
+from before reap dropped `pack.variant` ([configuration.md](configuration.md#validation)) can still
+hold a `variant` under the pack and the Obtainium import. reap reads it without complaint and leaves
+it out of the next write.

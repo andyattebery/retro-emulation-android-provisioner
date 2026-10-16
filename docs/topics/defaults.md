@@ -10,8 +10,8 @@ below describe that data; if they disagree, the YAML wins. Fix the table.
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
   (`https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/`) on 2026-10-12.
-- Every pack id comes from Obtainium Emulation Pack v7.19.0. Each id in the apps table, with its entry
-  name, was checked against v8.0.1 on 2026-10-15.
+- Every pack id in the apps table is in Obtainium Emulation Pack `v8.0.1`, under the entry name the
+  table gives. Each was checked against that release on 2026-10-15.
 
 ## Systems
 
@@ -90,9 +90,9 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   be supported"). WatermelonDS is reported, from use on these devices, to support two screens. Neither its
   pack entry ("Nintendo DS emulator") nor its repository description says so. Whether it uses both of
   the Thor's screens without changing any setting is open check 8 ([devices.md](devices.md#open-checks)).
-- **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. Since `v8.0.0`
-  that is the dual-screen fork, and the standard Cemu is outside the pack. What that means for a device
-  that already has the standard Cemu is in [pack.md](pack.md#two-files-then-one).
+- **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. In `v8.0.1` that
+  is Cemu (DS), the dual-screen fork, and the standard Cemu is outside the pack. What that means for a
+  device that already has the standard Cemu is in [pack.md](pack.md#releases).
 
 ## Apps
 
