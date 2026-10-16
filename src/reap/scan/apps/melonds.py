@@ -80,7 +80,7 @@ _PARENT = re.compile(r"^(?:open )?class \w+\(context: Context, attrs: AttributeS
 _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
 _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_]\w*))\s*,\s*(.*)$")
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_]\w*))\s*,")
-_CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet)\(")  # every getter or setter call
+_CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
 _STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)|null|emptySet\(\))\s*\)')
@@ -341,7 +341,9 @@ def _argument(line: str, start: int) -> str:
 
 
 def _literal(rest: str) -> str | None:
-    """A getter's default where it is a literal; None for null, an empty set, or a computed value."""
+    """A getter's default where it is a literal; None for null, an empty set, or a computed value. `rest` runs
+    from the default to the end of the line, but only a literal closed by the call's own ) counts, so a later
+    call on the line never becomes this one's default."""
     match = _LITERAL.match(rest.strip())
     if match is None:
         return None
@@ -357,7 +359,9 @@ def _compatible(screen: str, code: str) -> bool:
 def _code_keys(read: Callable[[str], str], prefs: str, github_prefs: str, screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]) -> None:
     """The keys the code reads or writes by name. Those no screen declares join the keys, with their type from
     the getter or setter and their first literal default; those a screen declares must agree with it in type. A
-    screen key's default comes from the screen, or from the code's literal where the screen gives none."""
+    screen key's default comes from the screen, or from the code's literal where the screen gives none. Every
+    getter or setter call on a line is read on its own; one whose key isn't a string literal or a constant, or
+    one for a Float, is a scanner problem."""
     shared = _constants(read(GITHUB_CONSTANTS))
     found: dict[tuple[str, str], list] = {}  # (file, key) -> [kind, default, where]
     for path, which in _CODE_FILES:
@@ -365,18 +369,18 @@ def _code_keys(read: Callable[[str], str], prefs: str, github_prefs: str, screen
         text = read(path)
         constants = {**shared, **_constants(text)}
         for number, line in enumerate(text.splitlines(), 1):
-            call = _CALL.search(line)
-            if call and not _GETTER.search(line) and not _SETTER.search(line):
-                raise ScanError(f"{path}:{number}: the key is {_argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
-            for pattern in (_GETTER, _SETTER):
-                match = pattern.search(line)
+            for call in _CALL.finditer(line):
+                if call.group(1) == "Float":
+                    name = call.group(0).lstrip(".").rstrip("(")
+                    raise ScanError(f"{path}:{number}: {name} names {_argument(line, call.end())}, a Float key, which this scanner doesn't type")
+                match = _GETTER.match(line, call.start()) or _SETTER.match(line, call.start())
                 if match is None:
-                    continue
+                    raise ScanError(f"{path}:{number}: the key is {_argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
                 kind = _KINDS[match.group(1)]
                 key = match.group(2) or constants.get(match.group(3) or "")
                 if key is None:
                     raise ScanError(f"{path}:{number}: the key is {match.group(3)}, which isn't a string literal or constant this scanner reads")
-                default = _literal(match.group(4)) if pattern is _GETTER else None
+                default = _literal(match.group(4)) if match.re is _GETTER else None
                 if file == prefs and key in screen_kinds:
                     if not _compatible(screen_kinds[key], kind):
                         raise ScanError(f"{path}:{number}: {key} is read as {kind}, but its screen stores {screen_kinds[key]}")

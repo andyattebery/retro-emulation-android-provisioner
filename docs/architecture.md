@@ -77,7 +77,7 @@ pack release ──────fetch──────────────�
 | `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
 | `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
 | `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`; release rules | [scanning.md](topics/scanning.md#the-app-scan) |
-| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`), registered in `SCANNERS`; `cpp` holds the C++-reading helpers the C++ scanners share | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
+| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `melonds` use, and the C++ readers `esde` and `ppsspp` use | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
 | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
 | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |

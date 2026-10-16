@@ -1084,6 +1084,33 @@ def test_a_key_named_by_a_constant_resolves_and_an_unknown_one_is_a_scanner_prob
     files = edit(melonds.RA_AUTH, "putString(USERNAME_KEY, userAuth.username)", "putString(userKey(), userAuth.username)")
     with pytest.raises(ScanError, match=r"AndroidRAUserAuthStore\.kt:12: the key is userKey"):
         melonds.scan(tree(files))
+    files = edit(melonds.RA_AUTH, "putString(USERNAME_KEY, userAuth.username)", "putString(usernameKey, userAuth.username)")
+    with pytest.raises(ScanError, match=r"AndroidRAUserAuthStore\.kt:12: the key is usernameKey, which isn't a string literal or constant"):
+        melonds.scan(tree(files))
+
+
+def test_every_call_on_a_line_is_read():
+    files = edit(
+        melonds.REPOSITORY,
+        'preferences.getString("rom_sorting_mode", "alphabetically")!!',
+        '(preferences.getString("rom_sorting_mode", "alphabetically") ?: preferences.getString("old_sorting_mode", "by_name"))!!',
+    )
+    scan = melonds.scan(tree(files))
+    assert key(scan, "rom_sorting_mode") == Key(PREFS, ("rom_sorting_mode",), "string", "alphabetically")  # its own default, not the line's tail
+    assert key(scan, "old_sorting_mode") == Key(PREFS, ("old_sorting_mode",), "string", "by_name")
+    assert scan.where[key_item(PREFS, ("old_sorting_mode",))] == f"{melonds.REPOSITORY}:66"
+
+
+def test_a_second_call_on_a_line_with_an_unknown_key_is_a_scanner_problem():
+    files = edit(melonds.REPOSITORY, 'preferences.getString("input_layout_id", null)', 'preferences.getString("input_layout_id", null) ?: preferences.getString(otherKey(), null)')
+    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:115: the key is otherKey\(\), which isn't a string literal or constant"):
+        melonds.scan(tree(files))
+
+
+def test_a_float_call_is_a_scanner_problem():
+    files = edit(melonds.REPOSITORY, 'preferences.getString("input_layout_id", null)', 'preferences.getFloat("speed_factor", 1.0f)')
+    with pytest.raises(ScanError, match=r'SharedPreferencesSettingsRepository\.kt:115: getFloat names "speed_factor", a Float key, which this scanner doesn\'t type'):
+        melonds.scan(tree(files))
 
 
 def test_a_code_type_that_disagrees_with_the_screen_is_a_scanner_problem():

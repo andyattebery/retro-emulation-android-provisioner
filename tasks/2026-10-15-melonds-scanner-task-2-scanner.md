@@ -1,10 +1,10 @@
 # melonds-scanner task 2: melonDS's scanner on a made-up tree
 
 ## Status: Done
-Started: 2026-10-16 00:50 CDT · Updated: 2026-10-16 00:54 CDT
-`reap.scan.apps.melonds` written (the brief's code plus rulings I-2, I-3, I-5), registered, tested on a
-made-up tree (38 passed); whole suite 653 passed, 1 skipped on 3.13 and 3.11; committed on
-`melonds-scanner` with this file. Awaiting the controller's review. Not yet run on the real source (Task 3).
+Started: 2026-10-16 00:50 CDT · Updated: 2026-10-16 01:08 CDT
+`reap.scan.apps.melonds` written, registered, tested on a made-up tree (41 passed); review round 1's
+three findings fixed; whole suite 656 passed, 1 skipped on 3.13 and 3.11; committed on `melonds-scanner`
+with this file. Awaiting the controller. Task 3 stores the real-source scan.
 
 ## Goal
 
@@ -33,6 +33,10 @@ in the dispatch (pre-flight `.superpowers/sdd/2026-10-15-melonds-scanner/preflig
     the real `release.yaml` also assembles `playStoreProd` in a second job. The made-up `WORKFLOW` gained
     that job, and the variant test's regex lists both variants.
 - No fixture was reflowed, so every line-number assertion is the brief's.
+- Review round 1 (controller's ruling): code keys are read per call, not per line, and a Float call is a
+  scanner problem with its own message. A getter is seen only with a receiver (`.getString(`), as the
+  brief's patterns had it. A receiver-less one, as inside `with(preferences) { … }`, isn't. A grep of the
+  five code files in the `2.0.1` clone finds none.
 
 ## Progress
 
@@ -51,12 +55,23 @@ in the dispatch (pre-flight `.superpowers/sdd/2026-10-15-melonds-scanner/preflig
 - 2026-10-16 00:54 CDT: self-review. `diff` of the scanner against the brief's block shows exactly the
   four rulings' lines (`_CALL`, `_BIOS_FUNCTION`, `_argument`, the guard, the reworded message, the
   `variants` list); `diff` of the test file shows exactly I-4's line, I-5's nine `WORKFLOW` lines and its
-  regex. Two doc points left for the controller (Open).
+  regex. Two doc points left for the controller (Open). Committed as `0077b3b`.
+- 2026-10-16 01:08 CDT: review round 1 fixes. Important: the I-3 guard checked the line, not each call,
+  so a second getter on a line was dropped (literal key) or let through (expression key), and a Float
+  call was dropped. `_code_keys` now reads each `_CALL.finditer` match on its own, `_GETTER` or
+  `_SETTER` anchored at the call (`pattern.match(line, call.start())`), and raises when neither reads
+  it; `_CALL` takes `Float`, and a Float call raises `<getFloat|putFloat> names <arg>, a Float key, which
+  this scanner doesn't type`. The default read needed no change: `_LITERAL` only accepts a literal closed
+  by the call's own `)`, so a later call never becomes a default (now said in `_literal`'s docstring).
+  Minors: the `usernameKey` assertion for the strict-match unresolved branch; architecture.md's `cpp`
+  cell reworded to name who uses `find` and the C++ readers. Tests added first: 3 failed, 38 passed
+  (StopIteration for `old_sorting_mode`; DID NOT RAISE twice); after the fix `uv run pytest -q
+  tests/test_scan_melonds.py tests/test_architecture.py tests/test_docs_terms.py` 45 passed; whole suite
+  656 passed, 1 skipped on 3.13 and 3.11. The fixed scanner on the local `2.0.1` clone: 60 keys, 7
+  places, stored scan byte-identical to the pre-flight's.
 
 ## Open / blocked
 
-- architecture.md's new `scan/apps/` row (the brief's text) says `cpp` holds helpers "the C++ scanners
-  share", but `melonds`, a Kotlin scanner, imports `find` from it too.
 - scanning.md's Release rules table files a GitHub-release app under "the release the pack resolver
   picks"; melonDS's rule is the highest `N.N.N` tag (design decision 9). Outside Task 2's files.
 - Task 3 runs the scanner on the real `2.0.1` source and stores the result.
