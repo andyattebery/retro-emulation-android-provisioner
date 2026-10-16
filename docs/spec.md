@@ -6,9 +6,10 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
-is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's and PPSSPP's
-scanners and stored scans are built. Features 12 and 14, and the rest of 13 (`reap-scan models`, the
-other apps' scanners, the mappings' routes), are not built yet. Updated 2026-10-15.
+is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's and
+melonDS's scanners and stored scans are built. Features 12 and 14, and the rest of 13
+(`reap-scan models`, the other apps' scanners, the mappings' routes), are not built yet. Updated
+2026-10-16.
 
 ## What reap is
 
@@ -217,7 +218,7 @@ checked, and on which device.
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
-      the launcher;
+      the launcher; and the files each BIOS folder must hold;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
       commands that launch it.
 

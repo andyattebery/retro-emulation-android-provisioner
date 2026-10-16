@@ -1,6 +1,7 @@
-"""Reading C++ source the way the scanners need it: a token's line, a method's body, a line without its
-comment, and the lines a build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif. Each app's
-scanner decides which macros its build defines; the walk is the same."""
+"""Source-reading helpers the scanners share: `find`, a token's line, for every scanner that needs it; and the
+C++ readers esde and ppsspp use: a method's body, a line without its comment, and the lines a build compiles
+under #if, #ifdef, #ifndef, #elif, #else and #endif. Each app's scanner decides which macros its build
+defines; the walk is the same."""
 
 from __future__ import annotations
 

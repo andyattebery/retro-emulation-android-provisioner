@@ -22,13 +22,13 @@ import yaml
 
 from reap.errors import ConfigError
 
-FORMAT = 4
+FORMAT = 5
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
 FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml")
 BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
-WHENS = ("always", "path_access", "key", "fallback")
+WHENS = ("always", "path_access", "key", "in_roms", "fallback")
 VOLUMES = ("primary", "removable")
 MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
 KEPT = ("key", "private", "grant")
@@ -89,6 +89,8 @@ class Alternative:
         _check("volume", self.volume, VOLUMES)
         if (self.when == "key") != bool(self.if_):
             raise ValueError("when: key needs its if conditions, and no other when takes them")
+        if self.when == "in_roms" and self.base != "beside_rom":
+            raise ValueError("when: in_roms is for a beside_rom alternative: the game is under the app's roms place")
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,7 @@ class Mover:
     name: str | None = None
     kept: str | None = None
     to: str | None = None
+    needs: tuple[Condition, ...] = ()
 
     def __post_init__(self) -> None:
         _check("by", self.by, MOVED_BY)
@@ -110,6 +113,8 @@ class Mover:
             raise ValueError("only a picker mover has kept")
         if self.to is not None and self.by != "first_run":
             raise ValueError("only a first_run mover has to: the one base a fixed choice leads to")
+        if self.needs and self.by not in ("picker", "first_run"):
+            raise ValueError("only a picker or first_run mover needs a key's value first")
         needs_key = self.by == "key" or self.kept == "key"
         if (self.file is not None, self.key is not None) != (needs_key, needs_key):
             raise ValueError(f"a {self.by} mover {'needs' if needs_key else 'takes no'} file and key")
@@ -118,6 +123,24 @@ class Mover:
             raise ValueError(f"a {self.by} mover {'needs' if needs_name else 'takes no'} name")
         if self.key is not None:
             object.__setattr__(self, "key", _path(self.key))
+        object.__setattr__(self, "needs", tuple(self.needs))
+
+
+@dataclass(frozen=True)
+class BiosFile:
+    """A file a bios folder must hold: its name, and the sizes in bytes the app accepts (None: any size)."""
+
+    name: str
+    sizes: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name:
+            raise ValueError("a bios file has a name")
+        if self.sizes is not None:
+            sizes = tuple(self.sizes)
+            if not sizes or any(not isinstance(size, int) or isinstance(size, bool) or size <= 0 for size in sizes):
+                raise ValueError(f"{self.name}: sizes are positive byte counts, not {self.sizes!r}")
+            object.__setattr__(self, "sizes", sizes)
 
 
 @dataclass(frozen=True)
@@ -135,6 +158,7 @@ class Place:
     at: tuple[Alternative, ...] = ()
     moved_by: tuple[Mover, ...] = ()
     marker: str | None = None
+    holds: tuple[BiosFile, ...] | None = None
 
     def __post_init__(self) -> None:
         _check("kind", self.kind, KINDS)
@@ -167,6 +191,16 @@ class Place:
             for alternative in self.at:
                 if not any(mark in (alternative.path or "") for mark in _PLACEHOLDERS[self.scope]):
                     raise ValueError(f"a {self.scope} place's path holds {' or '.join(_PLACEHOLDERS[self.scope])}")
+        if self.holds is not None:
+            if self.kind != "folder" or self.purpose != "bios":
+                raise ValueError("only a bios folder says what it holds")
+            holds = tuple(self.holds)
+            if not holds:
+                raise ValueError("holds lists at least one file")
+            names = [entry.name for entry in holds]
+            if len(set(names)) != len(names):
+                raise ValueError(f"holds: a file is listed twice ({', '.join(sorted({name for name in names if names.count(name) > 1}))})")
+            object.__setattr__(self, "holds", holds)
 
 
 @dataclass(frozen=True)
@@ -307,6 +341,8 @@ class Facts:
                 for condition in alternative.if_:
                     if condition.file not in files:
                         raise ValueError(f"place {name}: {condition.file} isn't a file place")
+                if alternative.when == "in_roms" and not any(other.purpose == "roms" for other in self.places.values()):
+                    raise ValueError(f"place {name}: when in_roms, but the app has no roms place")
                 if place.kind == "file" and alternative.base != "none":
                     other = shared.setdefault((alternative.base, alternative.path), {}).setdefault(place.keys_from, name)
                     if other != name:
@@ -314,6 +350,9 @@ class Facts:
             for mover in place.moved_by:
                 if mover.file is not None and mover.file not in files:
                     raise ValueError(f"place {name}: {mover.file} isn't a file place")
+                for condition in mover.needs:
+                    if condition.file not in files:
+                        raise ValueError(f"place {name}: the mover's needs name {condition.file}, which isn't a file place")
                 if mover.to is not None and mover.to not in BASES and mover.to not in self.places:
                     raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't a base or a place")
                 if mover.to in (name, "none"):
@@ -403,7 +442,21 @@ def _alternative_json(a: Alternative) -> dict[str, Any]:
 
 
 def _mover_json(c: Mover) -> dict[str, Any]:
-    return _drop_none([("by", c.by), ("file", c.file), ("key", list(c.key) if c.key else None), ("name", c.name), ("kept", c.kept), ("to", c.to)])
+    return _drop_none(
+        [
+            ("by", c.by),
+            ("file", c.file),
+            ("key", list(c.key) if c.key else None),
+            ("name", c.name),
+            ("kept", c.kept),
+            ("to", c.to),
+            ("needs", [_condition_json(n) for n in c.needs] if c.needs else None),
+        ]
+    )
+
+
+def _bios_file_json(h: BiosFile) -> dict[str, Any]:
+    return _drop_none([("name", h.name), ("sizes", list(h.sizes) if h.sizes is not None else None)])
 
 
 def place_json(p: Place) -> dict[str, Any]:
@@ -420,6 +473,7 @@ def place_json(p: Place) -> dict[str, Any]:
             ("at", [_alternative_json(a) for a in p.at]),
             ("moved_by", [_mover_json(c) for c in p.moved_by]),
             ("marker", p.marker),
+            ("holds", [_bios_file_json(h) for h in p.holds] if p.holds is not None else None),
         ]
     )
 
@@ -524,14 +578,20 @@ def _alternative_from(data: dict[str, Any]) -> Alternative:
 def _mover_from(data: dict[str, Any]) -> Mover:
     data = dict(data)
     key = data.pop("key", None)
-    return Mover(**data, key=tuple(key) if key else None)
+    needs = tuple(_condition_from(c) for c in data.pop("needs", []))
+    return Mover(**data, key=tuple(key) if key else None, needs=needs)
+
+
+def _bios_file_from(data: dict[str, Any]) -> BiosFile:
+    return BiosFile(data["name"], tuple(data["sizes"]) if "sizes" in data else None)
 
 
 def _place_from(data: dict[str, Any]) -> Place:
     data = dict(data)
     at = tuple(_alternative_from(a) for a in data.pop("at", []))
     moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
-    return Place(**data, at=at, moved_by=moved_by)
+    holds = data.pop("holds", None)
+    return Place(**data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None)
 
 
 def _key_from(data: dict[str, Any]) -> Key:

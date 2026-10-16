@@ -130,6 +130,46 @@ schema to the shapes melonDS needs (`format` 5) and re-accepting RetroArch, ES-D
    scanner problem. Test in Task 2, `test_a_bios_file_function_with_no_size_rule_is_a_scanner_problem`; and the
    schema side, `test_a_bios_folder_may_say_what_it_holds` in Task 1.
 
+## Run outcome
+
+Run on 2026-10-16 on branch `melonds-scanner`; the run record is `tasks/2026-10-16-melonds-scanner-run.md`, and
+each task file holds its detail. The code below didn't apply verbatim: the pre-flight's findings became the
+controller's rulings in the task briefs, and the three task reviews and the final whole-branch review found the
+rest. Every correction is listed with the commit that carries it. Not corrected: the design view's defaults
+count (pre-flight M-4, 61 for 60), recorded for the user in Task 3's task file.
+
+- Pre-flight I-1: the `sram` line of the layout test has no trailing comma, since it sorts last: `dc81358`.
+- Pre-flight I-2: `_BIOS_FUNCTION` matches any `fun`, so `getDSiNandStatus`'s body ends at the next function:
+  `0077b3b`.
+- Pre-flight I-3: `_CALL` and `_argument`; a getter or setter call neither strict pattern reads is a scanner
+  problem: `0077b3b`.
+- Pre-flight I-4: the unreached-screen test asserts `label is None`, since the repository's getter keeps the key:
+  `0077b3b`.
+- Pre-flight I-5: the release workflow also assembles `playStoreProd`, so `_build` requires `gitHubProd` among the
+  variants: `0077b3b`.
+- Pre-flight M-1: the `first_run` bullet's anchor spans a line wrap, so the insertion is rewrapped: `dc81358`.
+- Pre-flight M-2: the formats sentence's `preferences` code span gets its opening backtick back: `dc81358`.
+- Pre-flight M-3: Task 3's comparison groups corrected by measurement (16 `string` → `enum`, 7 untyped;
+  `rom_sorting_mode`'s default the same on both sides): `3e58841`.
+- Task 1's review, no fix round: its minors, the `first_run` wording and item 4's styling, in `3e58841`; the
+  `holds` duplicate message in `2cc90d9`.
+- Task 2's fix round: code keys read per call, not per line; a Float call is a scanner problem; architecture.md's
+  `cpp` cell names who uses it: `70be093`. Its minor, the Release rules row naming melonDS's rule: `3e58841`.
+- Task 3's fix round: the WatermelonDS Starting-facts row marked as from melonDS's research; the hotkeys note
+  keeps melonDS; the Release rules reason settled: `e129a97`.
+- Final review I-1: `app:fragment` is followed, and a fragment that names no screen, opened from an element that
+  stores its own key and making a getter or setter call, is that key's editor, read as a code file: `2cc90d9`.
+- Final review I-2: the saves rule's ROM branch must return `getRomParentDirectory(rom)`, whose body is pinned:
+  `2cc90d9`.
+- Final review M-2: `sram_dir`'s directory pick with a persisted grant, and the three getters behind `at: none`,
+  are pinned: `2cc90d9`.
+- Final review M-3: an `applicationIdSuffix` on the released flavors or build type is a scanner problem:
+  `2cc90d9`.
+- Final review M-4, with the ledger's ride-alongs: `_LIBRARY`'s comment; a custom class's error names its screen;
+  `cpp`'s docstring: `2cc90d9`.
+- Final review M-5 to M-10: the `preferences` format sentence, the DSi sizes, "hotkey actions", Task 3's mapping
+  note, Tasks 1's and 2's end states, and spec feature 13 naming what a BIOS folder holds: this section's commit.
+
 ---
 
 ### Task 1: Schema `format` 5, and RetroArch, ES-DE and PPSSPP re-accepted

@@ -161,6 +161,8 @@ through the pick, on either volume. The app's own folders always are.
 - **Fixed, or moved only by a launcher:** its `at`, taking the first alternative whose `when` holds
   on this device. reap keeps every launcher it sets up passing what the app's own launcher passes. For
   example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
+- **Beside the ROM for games under the ROM place** (`beside_rom`, `when: in_roms`): each game's own folder
+  for a game under the app's `roms` place, and the next alternative for any other game. `plan` says both.
 - **Moved by a key reap can read:** that key's value, or its default when it's unset.
 - **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
 - **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
@@ -183,6 +185,9 @@ through the pick, on either volume. The app's own folders always are.
   - **in two folders:** reap reports both and changes neither;
   - **nowhere, or no marker to look for:** reap can't tell. It lists what to do, once for each value, and
     records it.
+- **With a condition reap can't read,** a `when: key` or a mover's `needs` on a key in a private file: reap
+  can't tell whether it holds. It looks for the place's `marker` as for a place moved privately, and where
+  there is none it lists what to do, once for each value, and records it.
 - **Inside another place:** wherever that place is now.
 
 A copy found in a folder where the place isn't now is reported, never changed. It's likely left over from
@@ -195,7 +200,7 @@ reap takes the first of the place's `moved_by` that works on this device:
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. On a `list` key, it adds your folder to the list | the app can reach your folder by path: read for `roms`, `bios` and `firmware`, read and write for the rest |
-| `picker` | an instruction: pick your folder in the app. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back afterwards | always. The folder must be a subfolder, not the root of a volume, `Download` or `Android/data` |
+| `picker` | an instruction: pick your folder in the app. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back afterwards | always. The folder must be a subfolder, not the root of a volume, `Download` or `Android/data` |
 | `preference` | an instruction that names your folder | always |
 | `first_run` | an instruction for the app's first run: choose your folder | only before the app has first run. After that, `plan` says the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |
@@ -224,7 +229,8 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 
 - An action the app doesn't have gets a note. Cemu, for example, has only menu and exit.
 - An app with no hotkey keys at all gets one note. In the earlier project those were Dolphin, Eden,
-  Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8.
+  Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS still gets that one note: its eight hotkey
+  actions live in a private binds file reap doesn't store, and it has no modifier.
 
 ## Controller binds
 

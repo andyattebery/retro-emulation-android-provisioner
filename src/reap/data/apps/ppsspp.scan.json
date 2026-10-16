@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "app": "ppsspp",
   "build": {"package": "org.ppsspp.ppsspp", "flavor": "normal", "target_sdk": 36},
   "source": {"repository": "https://github.com/hrydgard/ppsspp.git", "release": "v1.20.4", "commit": "fa50bb1976065c4f8b1b47af227d367fe9771555"},
