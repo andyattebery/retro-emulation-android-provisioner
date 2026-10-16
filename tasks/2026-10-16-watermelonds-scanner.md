@@ -107,17 +107,14 @@ For a fresh session, to **run `plans/2026-10-16-watermelonds-scanner.md`** (appr
    header names, and measures Task 4's expected counts and comparison groups. Tasks 1 and 4 need the network. Each
    implementer commits on the branch under the user's standing words quoted in the plan's Global Constraints.
    Merging needs the user's word; "merge" means the merge only.
-3. **The plan's baseline count B** is 663 passed, 1 skipped on `main` at `d6143b9` (both Pythons), or 664 if
-   `armsx-catalog` (below) has merged first.
+3. **The plan's baseline count B** is 664 passed, 1 skipped on `main` at `3f10a07` (both Pythons; `armsx-catalog`
+   merged 2026-10-16 as `3f10a07` after a rebase, on the user's word).
 4. **Before the worktree is removed,** copy its uncommitted `tasks/` and `plans/` files to the main checkout, then
    ask.
-5. **Pending on the user, from before:**
-   - **`armsx-catalog`** (worktree `.claude/worktrees/armsx-catalog`, one commit `6dcf47f`, reviewed and approved,
-     612 passed, 1 skipped at the time): ARMSX1–3 in the catalog, ARMSX2 the PS2 default. Merge needs the user's
-     word; `main` has moved since (the docs refresh, melonDS), so run `git merge-tree --write-tree main armsx-catalog`
-     first and expect `docs/topics/defaults.md` to need a look.
-   - **The melonDS worktree and branch are gone** (removed on the user's word, 2026-10-16); the melonDS run's
-     deferred minors and parked items are in `tasks/2026-10-16-melonds-scanner-run.md`.
+5. **From before:** no worktree or branch is pending. `armsx-catalog` merged as `3f10a07` and its worktree and
+   branch were removed on the user's word (2026-10-16 13:36 CDT); the melonDS worktree and branch were removed the
+   same day. The melonDS run's deferred minors and parked items are in `tasks/2026-10-16-melonds-scanner-run.md`;
+   the ARMSX change's record is `tasks/2026-10-15-armsx-catalog.md`.
 6. **Then,** per the user: coverage of the other pack apps over time (the `android` module this plan builds is the
    base for the other `preferences` apps: Azahar, Flycast, Xemu, ARMSX1); impl-06 and impl-07; phase 3's gate,
    where WatermelonDS's receiver and settings mirror are weighed as routes. Device checks waiting for the Thor:
