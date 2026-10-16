@@ -68,21 +68,27 @@ _LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}
 _ROW = "Preference"  # opens a screen or runs an action; stores nothing
 _CONTAINERS = frozenset({"PreferenceScreen", "PreferenceCategory"})
 _PERSISTS = (("persistStringSet(", "picker_uri"), ("persistInt(", "int"), ("persistString(", "string"), ("persistBoolean(", "bool"))
-_PARENT = re.compile(r"^(?:open )?class \w+\(context: Context, attrs: AttributeSet\?\) : (\w+)\(context, attrs\)", re.MULTILINE)
+_PARENT = re.compile(r"^(?:open |abstract )?class \w+[^{]*?\)\s*:\s*(\w+)\(", re.MULTILINE | re.DOTALL)  # the class header's parent, over one line or several
 _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
-_GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_]\w*))\s*,\s*(.*)$")
-_SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_]\w*))\s*,")
+_GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*(.*)$")
+_SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
 _CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
+KNOWN_HELPERS = ("getEnumPreference",)  # functions taking a key that the readers know how to read at their call sites
+_FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)")  # a function's name and parameters; a modifier holds no space, so a line that isn't a function can't backtrack through every split of its spaces
+_KEY_PARAMETER = re.compile(r"\bkey: String\b")
+_HELPER_CALL = re.compile(r"\bgetEnumPreference\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
+_ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
+_EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
-_LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)|null|emptySet\(\))\s*\)')
+_LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
 _KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "picker_uri"}
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (?:AppConfig\.(\w+)|(\d+))\s*$")
 _VERSION = re.compile(r'\bconst val versionName = "([^"]+)"')
 _ASSEMBLE = re.compile(r":app:assemble(\w+)Release\b")
 _RELEASED_BLOCK = re.compile(r'^\s*(?:create\("(?:gitHub|prod)"\)|getByName\("release"\)|release)\s*\{')  # gitHubProd's flavors and release type
-_PREFS_NAME = re.compile(r'getSharedPreferences\("([^"]+)", Context\.MODE_PRIVATE\)')
+_PREFS_NAME = re.compile(r'getSharedPreferences\((?:"([^"]+)"|([A-Z_][A-Z0-9_]*)), Context\.MODE_PRIVATE\)')
 _BIOS_BLOCK = re.compile(r"^\s*ConsoleType\.(\w+) -> mapOf\(\s*$")
 _BIOS_ENTRY = re.compile(r'^\s*"([^"]+)" to this::(\w+),?\s*$')
 _BIOS_FUNCTION = re.compile(r"^\s*(?:\w+ )*fun (\w+)\(")  # any function: a table function's body ends at the next one
@@ -94,10 +100,16 @@ _INT = re.compile(r"^-?\d+$")
 @dataclass(frozen=True)
 class CodeFile:
     """A Kotlin file whose getter and setter calls name keys, and the role of the preferences file they write:
-    "default" (the file named after the package) or a role from Spec.named_files."""
+    "default" (the file named after the package) or a role from Spec.named_files. A class that holds two
+    preference files names them in `receivers`: (Kotlin variable, role) pairs; a getter's receiver is the name
+    before `.get…`, a setter's the name before the nearest preceding `.edit`. `skip` names functions whose bodies
+    take their keys from data (a restore loop over a backup file), not from the source: they aren't read, and
+    each must exist."""
 
     path: str
     role: str = "default"
+    receivers: tuple[tuple[str, str], ...] | None = None
+    skip: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -106,7 +118,7 @@ class Spec:
 
     source: str  # the repository's clone URL
     flavor: str  # the Gradle variant the release workflow assembles
-    named_files: tuple[tuple[str, str], ...]  # (Kotlin file, role): each holds one getSharedPreferences("<name>", Context.MODE_PRIVATE)
+    named_files: tuple[tuple[str, str], ...]  # (Kotlin file, role): each holds one getSharedPreferences("<name>" or a const val of it, Context.MODE_PRIVATE)
     code_files: tuple[CodeFile, ...]  # the files whose calls name keys; each key's editor fragment is read too
     constants_from: tuple[tuple[str, str | None], ...]  # (file, qualifier): const vals every code file may name a key by; a qualifier prefixes them "Qualifier."
     saves_tokens: tuple[str, ...]  # every token getSaveFileDirectory(rom) and its helpers rest on, in REPOSITORY
@@ -241,7 +253,12 @@ def screens(read: Reader, rows: tuple[str, ...] = ()) -> tuple[dict[str, tuple[s
 def kind(tag: str, read: Reader, custom: dict[str, str], file: str, rows: tuple[str, ...] = ()) -> str | None:
     """What a preference element stores: None for a plain row, a container, or a custom class the Spec lists as a
     row. Any other custom class is read for its persist call, or for the class it extends."""
-    if tag in _CONTAINERS or tag == _ROW or tag in rows:
+    if tag in _CONTAINERS or tag == _ROW:
+        return None
+    if tag in rows:  # a custom class the Spec lists as a row: shown, not stored, and checked to persist nothing
+        text = read(JAVA + tag.replace(".", "/") + ".kt")
+        if any(token in text for token, _stored in _PERSISTS):
+            raise ScanError(f"{file}: {tag} is listed as a row that stores nothing, but it persists a value")
         return None
     if tag in _BUILT_IN:
         return _BUILT_IN[tag]
@@ -281,9 +298,15 @@ def screen_keys(
         lines = text.splitlines()
         for element in xml(text, path).iter():
             key = element.get(ANDROID + "key")
+            if element.get(ANDROID + "persistent") == "false":  # shown, not stored
+                if element.get(ANDROID + "defaultValue") is not None:
+                    raise ScanError(f"{path}: {key} isn't persistent but has a default, which this scanner can't place")
+                continue
             stored = kind(element.tag, read, custom, path, rows)
+            if stored == "enum" and element.get(ANDROID + "entries") is None and element.get(ANDROID + "entryValues") is None:
+                stored = "string"  # a list whose entries are set in code: a string with no values
             if stored is None:
-                if element.tag == _ROW and element.get(ANDROID + "defaultValue") is not None:
+                if (element.tag == _ROW or element.tag in rows) and element.get(ANDROID + "defaultValue") is not None:
                     raise ScanError(f"{path}: {key} is a plain Preference with a default, which this scanner can't type")
                 continue
             if not key:
@@ -358,47 +381,142 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     """The keys the code reads or writes by name, in the Spec's code files and each key's editor fragment (which
     writes the default file). Those no screen declares join the keys, with their type from the getter or setter
     and their first literal default; those a screen declares must agree with it in type. A screen key's default
-    comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call on
-    a line is read on its own; one whose key isn't a string literal or a constant, or one for a Float, is a
-    scanner problem."""
+    comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call is
+    read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
+    or a constant, or one for a Float, is a scanner problem. A function whose parameters take a key and whose body
+    reads a preference is a key helper: known ones are read at their call sites (getEnumPreference's default is its
+    constant's lower-cased name), any other is a scanner problem. A CodeFile's `skip` functions aren't read, and a
+    CodeFile with `receivers` routes each call to a preferences file by the variable it is called on."""
     prefs = files["default"]
     shared: dict[str, str] = {}
     for path, qualifier in spec.constants_from:
         for name, value in constants(read(path)).items():
             shared[f"{qualifier}.{name}" if qualifier else name] = value
     found: dict[tuple[str, str], list] = {}  # (file, key) -> [kind, default, where]
-    sources = tuple((code.path, code.role) for code in spec.code_files) + tuple((editor, "default") for editor in editors)
-    for path, role in sources:
-        file = files[role]
-        text = read(path)
+    sources = tuple(spec.code_files) + tuple(CodeFile(editor) for editor in editors)
+    for code in sources:
+        text = read(code.path)
         names = {**shared, **constants(text)}
-        for number, line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        skipped: set[str] = set()
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            number = index + 1
+            function = _FUN.match(line)
+            if function:
+                name, parameters = function.group(1), function.group(2)
+                end = _body_end(lines, index)
+                body = "\n".join(lines[index + 1 : end])
+                if name in code.skip:
+                    skipped.add(name)
+                    index = end
+                    continue
+                if _KEY_PARAMETER.search(parameters) and _CALL.search(body):
+                    if name not in KNOWN_HELPERS:
+                        raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
+                    index = end
+                    continue
+            if _CALL.search(line) or _ANY_HELPER_CALL.search(line):
+                line, consumed = _whole_call(lines, index, code.path)
+            else:
+                consumed = 1
             for call in _CALL.finditer(line):
                 if call.group(1) == "Float":
                     name = call.group(0).lstrip(".").rstrip("(")
-                    raise ScanError(f"{path}:{number}: {name} names {argument(line, call.end())}, a Float key, which this scanner doesn't type")
+                    raise ScanError(f"{code.path}:{number}: {name} names {argument(line, call.end())}, a Float key, which this scanner doesn't type")
                 match = _GETTER.match(line, call.start()) or _SETTER.match(line, call.start())
                 if match is None:
-                    raise ScanError(f"{path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
-                stored = _KINDS[match.group(1)]
-                key = match.group(2) or names.get(match.group(3) or "")
-                if key is None:
-                    raise ScanError(f"{path}:{number}: the key is {match.group(3)}, which isn't a string literal or constant this scanner reads")
-                default = literal(match.group(4)) if match.re is _GETTER else None
-                if file == prefs and key in screen_kinds:
-                    if not compatible(screen_kinds[key], stored):
-                        raise ScanError(f"{path}:{number}: {key} is read as {stored}, but its screen stores {screen_kinds[key]}")
-                    if default is not None:
-                        fill_default(keys, prefs, key, default)
-                    continue
-                entry = found.setdefault((file, key), [stored, None, f"{path}:{number}"])
-                if entry[0] != stored:
-                    raise ScanError(f"{path}:{number}: {key} is read as {stored} and elsewhere as {entry[0]}")
-                if entry[1] is None and default is not None:
-                    entry[1] = default
+                    raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
+                file = _route(code, files, lines, index, line, call.start(), call.group(0).startswith("."))
+                key = _resolve(names, match.group(2), match.group(3), code.path, number)
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, _KINDS[match.group(1)], key, literal(match.group(4)) if match.re is _GETTER else None)
+            for call in _ANY_HELPER_CALL.finditer(line):
+                match = _HELPER_CALL.match(line, call.start())
+                if match is None:
+                    raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
+                file = _route(code, files, lines, index, line, call.start(), True)
+                key = _resolve(names, match.group(1), match.group(2), code.path, number)
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, "string", key, match.group(3).lower())
+            index += consumed
+        for name in code.skip:
+            if name not in skipped:
+                raise ScanError(f"{code.path}: no function {name} to skip")
     for (file, key), (stored, default, at) in found.items():
         keys.append(Key(file, (key,), stored, default, secret=key in spec.secrets))
         where[key_item(file, (key,))] = at
+
+
+def _body_end(lines: list[str], start: int) -> int:
+    """The index after a function's body: braces counted from its signature line. A function with no brace on
+    its signature line (an expression body) is that line alone."""
+    depth = 0
+    for index in range(start, len(lines)):
+        depth += lines[index].count("{") - lines[index].count("}")
+        if index == start and depth == 0:
+            return start + 1
+        if depth <= 0:
+            return index + 1
+    return len(lines)
+
+
+def _whole_call(lines: list[str], start: int, path: str) -> tuple[str, int]:
+    """The line at `start` with the following lines joined on, while a call's parentheses are still open: a
+    getter whose arguments continue on the next lines reads as one call. Returns the text and the lines used."""
+    text = lines[start]
+    used = 1
+    while text.count("(") > text.count(")"):
+        if start + used >= len(lines) or used > 12:
+            raise ScanError(f"{path}:{start + 1}: a call that never closes")
+        text = text + " " + lines[start + used].strip()
+        used += 1
+    return text, used
+
+
+def _resolve(names: dict[str, str], quoted: str | None, identifier: str | None, path: str, number: int) -> str:
+    """A call's key: the quoted literal, or the constant the identifier names (a bare name, or Class.NAME through
+    a qualifier in Spec.constants_from)."""
+    key = quoted or names.get(identifier or "")
+    if key is None:
+        raise ScanError(f"{path}:{number}: the key is {identifier}, which isn't a string literal or constant this scanner reads")
+    return key
+
+
+def _route(code: CodeFile, files: dict[str, str], lines: list[str], index: int, line: str, start: int, getter: bool) -> str:
+    """The preferences file a call writes: the CodeFile's role, or, where it names receivers, the role of the
+    variable the call is on (a getter's receiver precedes it; a setter's is the nearest preceding .edit)."""
+    if code.receivers is None:
+        return files[code.role]
+    roles = dict(code.receivers)
+    if getter:
+        before = re.search(r"(\w+)\s*$", line[:start])
+        receiver = before.group(1) if before else None
+        if receiver not in roles:
+            raise ScanError(f"{code.path}:{index + 1}: a preference read on {receiver}, which this scanner doesn't route to a file")
+        return files[roles[receiver]]
+    for text in [line[:start], *reversed(lines[:index])]:
+        edits = _EDIT_RECEIVER.findall(text)
+        if edits:
+            receiver = edits[-1]
+            if receiver not in roles:
+                raise ScanError(f"{code.path}:{index + 1}: a preference write through {receiver}.edit, which this scanner doesn't route to a file")
+            return files[roles[receiver]]
+    raise ScanError(f"{code.path}:{index + 1}: a preference write with no .edit before it, which this scanner can't route to a file")
+
+
+def _record(found: dict, keys: list[Key], prefs: str, screen_kinds: dict[str, str], path: str, number: int, file: str, stored: str, key: str, default: str | None) -> None:
+    """One call's key: a screen key's type is checked and its default filled; any other key joins `found`."""
+    if file == prefs and key in screen_kinds:
+        if not compatible(screen_kinds[key], stored):
+            raise ScanError(f"{path}:{number}: {key} is read as {stored}, but its screen stores {screen_kinds[key]}")
+        if default is not None:
+            fill_default(keys, prefs, key, default)
+        return
+    entry = found.setdefault((file, key), [stored, None, f"{path}:{number}"])
+    if entry[0] != stored:
+        raise ScanError(f"{path}:{number}: {key} is read as {stored} and elsewhere as {entry[0]}")
+    if entry[1] is None and default is not None:
+        entry[1] = default
 
 
 def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
@@ -421,11 +539,17 @@ def default_preferences_file(read: Reader, prefs: str, places: dict[str, Place],
 
 
 def named_preferences_file(read: Reader, module_path: str, places: dict[str, Place], where: dict[str, str]) -> str:
-    """A second SharedPreferences file, named where a module opens it with getSharedPreferences. Returns its name."""
-    for number, text in enumerate(read(module_path).splitlines(), 1):
-        match = _PREFS_NAME.search(text)
+    """A second SharedPreferences file, named where a module opens it with getSharedPreferences, by a string or
+    by a constant of that file. Returns its name."""
+    text = read(module_path)
+    names = constants(text)
+    for number, line in enumerate(text.splitlines(), 1):
+        match = _PREFS_NAME.search(line)
         if match:
-            name = f"{match.group(1)}.xml"
+            name = match.group(1) or names.get(match.group(2) or "")
+            if name is None:
+                raise ScanError(f"{module_path}:{number}: the preferences file is named by {match.group(2)}, which isn't a string constant this scanner reads")
+            name = f"{name}.xml"
             places[name] = Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{name}"),))
             where[place_item(name)] = f"{module_path}:{number}"
             return name
