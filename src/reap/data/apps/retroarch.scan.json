@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},

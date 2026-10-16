@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from reap.appdata import Alternative, Build, Command, Facts, Input, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
+from reap.appdata import Alternative, BiosFile, Build, Command, Facts, Input, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
 from reap.scan.compare import compare, reproduce
 
 FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
@@ -179,4 +179,16 @@ def test_a_changed_takes_is_reported():
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
         "key a.cfg speed: per_game null -> true (Config.cpp:15)",
         'place game: takes "all" -> "per_game" (Paths.java:4)',
+    ]
+
+
+def test_a_changed_holds_is_reported():
+    ds = Place("folder", purpose="bios", at=(Alternative("none"),), holds=(BiosFile("bios7.bin", (16384,)),))
+    where = {key_item("a.cfg", ("speed",)): "Config.cpp:15", place_item("a.cfg"): "Paths.java:3", place_item("bios_ds"): "Verifier.kt:9", "build": "b:1", "version": "v:1"}
+    before = Scan(Facts(BUILD, "1.0", {"a.cfg": FILE, "bios_ds": ds}, None, (Key("a.cfg", ("speed",), "int", "1"),)), where)
+    stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
+    grown = replace(ds, holds=(BiosFile("bios7.bin", (16384,)), BiosFile("bios9.bin", (4096,))))
+    after = Scan(Facts(BUILD, "1.0", {"a.cfg": FILE, "bios_ds": grown}, None, (Key("a.cfg", ("speed",), "int", "1"),)), where)
+    assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
+        'place bios_ds: holds [{"name": "bios7.bin", "sizes": [16384]}] -> [{"name": "bios7.bin", "sizes": [16384]}, {"name": "bios9.bin", "sizes": [4096]}] (Verifier.kt:9)',
     ]

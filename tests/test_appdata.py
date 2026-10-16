@@ -5,6 +5,7 @@ import pytest
 from reap.appdata import (
     FORMAT,
     Alternative,
+    BiosFile,
     Build,
     Command,
     Mover,
@@ -96,6 +97,20 @@ PLACES = {
         moved_by=(Mover("picker", kept="grant"), Mover("first_run", to="app_external")),
         marker="PSP/SYSTEM/ppsspp.ini",
     ),
+    "bios_dsi": Place(
+        "folder",
+        purpose="bios",
+        at=(Alternative("none"),),
+        moved_by=(Mover("picker", kept="grant"),),
+        marker="nand.bin",
+        holds=(BiosFile("bios7.bin", (65536,)), BiosFile("firmware.bin", (131072,)), BiosFile("nand.bin")),
+    ),
+    "sram": Place(
+        "folder",
+        purpose="saves",
+        at=(Alternative("beside_rom", when="in_roms"), Alternative("app_external", "saves")),
+        moved_by=(Mover("picker", kept="grant", needs=(Condition(CFG, ("use_rom_dir",), "false"),)),),
+    ),
 }
 KEYS = (
     Key(CFG, ("video_smooth",), "bool", "false"),
@@ -111,6 +126,7 @@ KEYS = (
     Key("ppsspp.ini", ("General", "EnableCheats"), "bool", "False", per_game=True),
     Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})"),
     Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
+    Key(CFG, ("bios_dir",), "picker_uri", label="DS BIOS directory"),
 )
 SYSTEMS = {
     "n64": System(
@@ -136,7 +152,7 @@ def test_a_stored_scan_round_trips(tmp_path):
 def test_the_stored_scan_is_laid_out_for_diffs():
     text = dump_stored(STORED)
     lines = text.splitlines()
-    assert lines[:3] == ["{", '  "format": 4,', '  "app": "retroarch",']
+    assert lines[:3] == ["{", '  "format": 5,', '  "app": "retroarch",']
     assert '    {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},' in lines
     assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
     assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
@@ -161,6 +177,15 @@ def test_the_stored_scan_is_laid_out_for_diffs():
         '    "memstick": {"kind": "folder", "at": [{"base": "shared", "when": "path_access"}, {"base": "none", "when": "always", "sdk": [30, null]}], '
         '"moved_by": [{"by": "picker", "kept": "grant"}, {"by": "first_run", "to": "app_external"}], "marker": "PSP/SYSTEM/ppsspp.ini"},'
     ) in lines
+    assert (
+        '    "bios_dsi": {"kind": "folder", "purpose": "bios", "at": [{"base": "none", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], '
+        '"marker": "nand.bin", "holds": [{"name": "bios7.bin", "sizes": [65536]}, {"name": "firmware.bin", "sizes": [131072]}, {"name": "nand.bin"}]},'
+    ) in lines
+    assert (
+        '    "sram": {"kind": "folder", "purpose": "saves", "at": [{"base": "beside_rom", "when": "in_roms"}, {"base": "app_external", "path": "saves", "when": "always"}], '
+        '"moved_by": [{"by": "picker", "kept": "grant", "needs": [{"file": "retroarch.cfg", "key": ["use_rom_dir"], "is": "false"}]}]}'
+    ) in lines
+    assert '    {"file": "retroarch.cfg", "key": ["bios_dir"], "type": "picker_uri", "label": "DS BIOS directory"},' in lines
     assert (
         '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "takes": "all", "scope": "core", "layering": "first", '
         '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
@@ -205,8 +230,8 @@ def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
 
 def test_another_format_version_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
-    path.write_text(dump_stored(STORED).replace('"format": 4', '"format": 3'), encoding="utf-8")
-    with pytest.raises(ConfigError, match="format 3.*accept"):
+    path.write_text(dump_stored(STORED).replace('"format": 5', '"format": 4'), encoding="utf-8")
+    with pytest.raises(ConfigError, match="format 4.*accept"):
         load_stored(tmp_path, "retroarch")
 
 
@@ -438,6 +463,56 @@ def test_keeps_foreign_is_written_only_when_stated():
         Place("folder", keeps_foreign=True)
     with pytest.raises(ValueError, match="keeps_foreign"):
         Place("file", keeps_foreign=True, at=(Alternative("data", "bios.bin"),))
+
+
+def test_in_roms_is_for_a_beside_rom_alternative_of_an_app_with_a_roms_place():
+    assert Alternative("beside_rom", when="in_roms").when == "in_roms"
+    with pytest.raises(ValueError, match="in_roms"):
+        Alternative("shared", "saves", when="in_roms")
+    saves = Place("folder", purpose="saves", at=(Alternative("beside_rom", when="in_roms"),))
+    with pytest.raises(ValueError, match="no roms place"):
+        Facts(FACTS.build, "1", {"saves": saves}, None, ())
+    Facts(FACTS.build, "1", {"saves": saves, "roms": PLACES["roms"]}, None, ())
+
+
+def test_a_picker_or_first_run_mover_may_need_a_key_first():
+    needs = (Condition(CFG, ("use_rom_dir",), "false"),)
+    mover = Mover("picker", kept="grant", needs=needs)
+    assert place_json(Place("folder", at=(Alternative("none"),), moved_by=(mover,)))["moved_by"] == [
+        {"by": "picker", "kept": "grant", "needs": [{"file": CFG, "key": ["use_rom_dir"], "is": "false"}]}
+    ]
+    assert "needs" not in place_json(Place("folder", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),)))["moved_by"][0]
+    Mover("first_run", to="app_external", needs=needs)
+    with pytest.raises(ValueError, match="only a picker or first_run mover needs"):
+        Mover("preference", name="x", needs=needs)
+    with pytest.raises(ValueError, match="isn't a file place"):
+        Facts(FACTS.build, "1", {"d": Place("folder", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant", needs=(Condition("gone.cfg", ("k",), "1"),)),))}, None, ())
+
+
+def test_a_bios_folder_may_say_what_it_holds():
+    holds = (BiosFile("bios7.bin", (16384,)), BiosFile("firmware.bin", (131072, 262144, 524288)), BiosFile("nand.bin"))
+    place = Place("folder", purpose="bios", at=(Alternative("none"),), holds=holds)
+    assert place_json(place)["holds"] == [
+        {"name": "bios7.bin", "sizes": [16384]},
+        {"name": "firmware.bin", "sizes": [131072, 262144, 524288]},
+        {"name": "nand.bin"},
+    ]
+    assert list(place_json(place)) == ["kind", "purpose", "at", "moved_by", "holds"]
+    assert "holds" not in place_json(PLACES["roms"])
+    with pytest.raises(ValueError, match="only a bios folder says what it holds"):
+        Place("folder", purpose="saves", at=(Alternative("none"),), holds=holds)
+    with pytest.raises(ValueError, match="only a bios folder says what it holds"):
+        Place("file", at=(Alternative("none"),), holds=holds)
+    with pytest.raises(ValueError, match="at least one file"):
+        Place("folder", purpose="bios", at=(Alternative("none"),), holds=())
+    with pytest.raises(ValueError, match="listed twice"):
+        Place("folder", purpose="bios", at=(Alternative("none"),), holds=(BiosFile("bios7.bin"), BiosFile("bios7.bin", (1,))))
+    with pytest.raises(ValueError, match="sizes"):
+        BiosFile("bios7.bin", (0,))
+    with pytest.raises(ValueError, match="name"):
+        BiosFile("")
+    text = dump_stored(StoredScan("retroarch", SOURCE, Facts(FACTS.build, "1", {"bios_ds": place}, None, ())))
+    assert '"holds": [{"name": "bios7.bin", "sizes": [16384]}, {"name": "firmware.bin", "sizes": [131072, 262144, 524288]}, {"name": "nand.bin"}]' in text
 
 
 def test_binding_is_a_type_and_the_rest_stay_closed():

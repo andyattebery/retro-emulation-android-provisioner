@@ -36,7 +36,7 @@ maintainer decides about the app goes in the mapping.
 
 | field | holds |
 |---|---|
-| `format` | the schema version, `4`. A stored scan in another version is refused, with a message to accept it again |
+| `format` | the schema version, `5`. A stored scan in another version is refused, with a message to accept it again |
 | `app` | reap's key for the app |
 | `build` | the build the facts describe: its `package` (the catalog's `pack_id`), its `flavor` (the source's build variant) or `null`, and its `target_sdk` where the source's build file gives it. At run time a different build is written to anyway, with a note ([writing.md](writing.md#the-file-route)) |
 | `source` | the `repository`, `release` and `commit` the facts were read from. For an app read on a device, the device instead ([Apps with no public source](#apps-with-no-public-source)) |
@@ -66,7 +66,7 @@ there ([install.md](install.md#storage-access)).
   | `hex` | hexadecimal digits, written in the app's own form (PPSSPP writes a `0x` prefix and a fixed width); the encoder owns the form |
   | `string` | any text |
   | `path` | a path on the device |
-  | `picker_uri` | a folder you pick, kept as the picker's URI. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
+  | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences, which the `preferences` encoder owns. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
@@ -96,7 +96,7 @@ RetroArch's, abridged:
 
 ```json
 {
-  "format": 4,
+  "format": 5,
   "app": "retroarch",
   "build": {"package": "com.retroarch.aarch64", "flavor": "aarch64", "target_sdk": 28},
   "source": {"repository": "https://github.com/libretro/RetroArch.git", "release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"},
@@ -142,18 +142,19 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 - `firmware`: firmware the app installs itself, which BIOS placement can't copy in.
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
-`ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences or DataStore),
-`es_settings_xml` (ES-DE's settings: one element per key named after its type, with `name` and `value`
-attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element beside the `gameList`
-root), and `keys_from`, which is `own` unless the file takes keys listed elsewhere, as most files per core,
-folder, game or system do (below); such a file also says which of those keys it `takes`. A file the app has
-you pick one at a time, such as Xemu's BIOS image, is a `file` with no format and no `keys_from`. A config
-file may also say whether the app keeps the lines it doesn't write, `keeps_foreign`: `true` where a save
-loads the file and changes only the app's own keys, as PPSSPP's does, `false` where the app rewrites the
-file from its own state, as ES-DE does (not yet read by its scanner); left out where the scanner doesn't read
-the writer.
+`ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences or DataStore, each key in the
+element Android uses: `boolean`, `int`, `long`, `string` or `set`; reap's `int` covers a `long`, and the
+encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key named after its type,
+with `name` and `value` attributes and no root element) or `es_gamelist_xml` (ES-DE's gamelist: an element
+beside the `gameList` root), and `keys_from`, which is `own` unless the file takes keys listed elsewhere, as
+most files per core, folder, game or system do (below); such a file also says which of those keys it
+`takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file` with no format
+and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't write,
+`keeps_foreign`: `true` where a save loads the file and changes only the app's own keys, as PPSSPP's does,
+`false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its scanner);
+left out where the scanner doesn't read the writer.
 
-**Three facts describe where a place is and how it moves:**
+**Four facts describe where a place is, how it moves, and what it must hold:**
 
 1. **`at`:** where the place is unless something moves it. It's a list of alternatives, in order,
    each with:
@@ -170,6 +171,8 @@ the writer.
      - `path_access`: on this device, the app can read and write its base by path;
      - `key`: the app's keys have given values, listed under `if`, each a `file`, a `key` and an `is`,
        which must all hold. RetroArch reads a per-controller remap only while two switches are on;
+     - `in_roms`: the game is under the app's `roms` place. melonDS saves beside a ROM it found by scanning
+       its ROM folder, and in its `Android/data` folder otherwise;
      - `fallback`: the source has it, but a working device never gets there;
    - `volume`: `primary`, unless it's `removable` (an SD card);
    - `sdk`: the SDK levels it applies to, as `[lowest, highest]` with either end `null`, when not all.
@@ -178,14 +181,20 @@ the writer.
    - `picker` (`kept`): Android's folder picker, which the app may offer at first run and again whenever
      the picked folder is missing. `kept` says where the picked folder can be read: a key reap can read
      (`file`, `key`), `grant` (Android's persisted URI grant, which `dumpsys activity permissions` lists
-     for the app's uid), or `private` (nowhere reap can read);
+     for the app's uid), or `private` (nowhere reap can read). A picker mover may carry `needs`, conditions
+     (`file`, `key`, `is`, as under `if`) that must hold before the pick takes effect: melonDS's saves
+     folder can be picked once `use_rom_dir` is `false`;
    - `preference` (`name`): a private preference;
    - `first_run` (`to`, optional): a pick the app offers on its own screens when it first runs, kept
-     privately. Where one of its choices leads to a fixed folder, `to` names that folder's base:
-     PPSSPP's "Skip for now" puts the memstick in `app_external`;
+     privately. Where one of its choices leads to a fixed folder, `to` names that folder's base, and may
+     carry `needs` the same way: PPSSPP's "Skip for now" puts the memstick in `app_external`;
    - `launcher` (`name`): an intent extra the app's launcher passes.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
+4. **`holds`**, for a `bios` folder: the files the app looks for in it, each by `name` with the `sizes` in
+   bytes the app accepts, or no `sizes` where any file of that name will do. BIOS placement copies these in.
+   melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
+   512 KiB); its DSi folder holds the same three names at other sizes, plus `nand.bin`.
 
 **Files per core, folder, game or system.** Some files exist once per core, once per content folder, once per
 game, or once per system: RetroArch's overrides, remaps and core options, and other emulators' per-game
@@ -240,8 +249,15 @@ the app's own launcher passes.
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
 - Vita3K's moves by the key `pref-path`, Flycast's by a preference, ARMSX1–3's by a first-run pick;
-- melonDS keeps saves beside the ROM (`beside_rom`) unless you pick a folder. It has two BIOS folders, for
-  DS and DSi, each picked, so one purpose can take more than one place;
+- melonDS has no data folder. Its ROM folder and its two BIOS folders (DS and DSi: one purpose, two places,
+  each with its `holds`) are each picked in Android's folder picker and kept in the grant table; `nand.bin`
+  marks the DSi folder, and nothing but file sizes tells the DS folder from it;
+- melonDS saves beside a ROM it found under its ROM folder (`beside_rom`, `when: in_roms`) and in
+  `Android/data/<pkg>/files/saves` for a ROM launched from elsewhere; a picked saves folder takes effect
+  once "Save next to ROM file" is off (a `picker` mover with `needs`); save states follow the saves folder
+  unless a private preference moves them;
+- melonDS keeps every key in private SharedPreferences, so its settings reach it by hand; its picks live in
+  those keys as `picker_uri` and in the grant table;
 - Xemu has you pick its BIOS image, hard disk image and boot ROM, each a file place;
 - RetroArch keeps core options in one file per core, unless its key `global_core_options` is on
   (`when: key`);
@@ -340,8 +356,8 @@ For each app:
      - a key or a place is New or Gone;
      - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
        or `list` Changed;
-     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, scope, `keys_from`,
-       `takes` or layering Changed;
+     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
+       `keys_from`, `takes` or layering Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - the build, version or input Changed.
 
