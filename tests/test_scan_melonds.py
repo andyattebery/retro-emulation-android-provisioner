@@ -38,6 +38,14 @@ android {
         versionCode = AppConfig.versionCode
         versionName = AppConfig.versionName
     }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+        }
+        getByName("debug") {
+            applicationIdSuffix = ".dev"
+        }
+    }
     flavorDimensions.add("version")
     flavorDimensions.add("build")
     productFlavors {
@@ -201,7 +209,7 @@ PREF_SYSTEM = HEAD + """\
 
     <Preference
             android:title="@string/custom_firmware"
-            android:fragment="me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment" />
+            app:fragment="me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment" />
 
     <Preference
             android:title="@string/internal_firmware_settings"
@@ -562,6 +570,12 @@ class SharedPreferencesSettingsRepository(
         preferences.edit {
             putString("input_layout_id", layoutId.toString())
         }
+    }
+
+    private fun getRomParentDirectory(rom: Rom): Uri {
+        return rom.parentTreeUri?.let {
+            uriHandler.getUriTreeDocument(rom.parentTreeUri)?.uri
+        } ?: throw Exception("Could not determine ROMs parent document")
     }
 }
 """
@@ -988,7 +1002,7 @@ def test_a_screen_key_without_an_xml_default_takes_the_codes_literal():
 def test_screens_are_found_from_the_main_screen_through_fragments_and_includes():
     scan = melonds.scan(tree())
     assert key(scan, "rewind_period").default == "10"  # pref_rewind, through ms_includedPrefScreen
-    assert key(scan, "use_custom_bios").default == "false"  # pref_custom_firmware, through pref_system's fragment row
+    assert key(scan, "use_custom_bios").default == "false"  # pref_custom_firmware, through pref_system's app:fragment row
     assert key(scan, "github_check_for_updates").default == "true"  # pref_general_updates, through addPreferencesFromResource
     files = edit(XML + "pref_system.xml", 'android:fragment="me.magnum.melonds.ui.settings.fragments.FirmwarePreferencesFragment"', 'android:fragment="me.magnum.melonds.ui.settings.fragments.SystemPreferencesFragment"')
     assert key(melonds.scan(tree(files)), "firmware_settings_nickname").label is None  # unreached screen: only the repository's getter names it
@@ -1003,6 +1017,7 @@ def test_a_github_screen_replaces_mains_of_the_same_name():
 def test_a_master_switch_fragment_may_name_no_screen_when_the_switch_includes_one():
     scan = melonds.scan(tree())
     assert key(scan, "rewind_period").default == "10"  # RewindPreferencesFragment names no R.xml; the switch includes pref_rewind
+    # A keyed element whose fragment names no screen and makes no getter or setter call isn't that key's editor.
     files = edit(XML + "pref_general.xml", '            app:ms_includedPrefScreen="xml/pref_rewind" />', " />")
     with pytest.raises(ScanError, match=r"RewindPreferencesFragment\.kt: .*names no R\.xml screen"):
         melonds.scan(tree(files))
@@ -1017,6 +1032,54 @@ def test_a_fragment_naming_no_screen_is_a_scanner_problem():
         melonds.scan(tree(files))
 
 
+def test_an_app_fragment_is_followed():
+    assert 'app:fragment="me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment"' in PREF_SYSTEM
+    scan = melonds.scan(tree())
+    assert key(scan, "use_custom_bios") == Key(PREFS, ("use_custom_bios",), "bool", "false", label="Use custom BIOS/firmware")
+    assert scan.where[key_item(PREFS, ("bios_dir",))] == f"{XML}pref_custom_firmware.xml:12"
+
+
+NO_SCREEN_FRAGMENT_KT = """\
+package me.magnum.melonds.ui.settings.fragments
+
+class {name} : Fragment() {{
+    private fun current(sharedPreferences: SharedPreferences): String {{
+        return {call}
+    }}
+}}
+"""
+
+
+def test_an_app_fragment_naming_no_screen_on_an_element_that_stores_nothing_is_a_scanner_problem():
+    files = edit(FRAGMENTS + "CustomFirmwarePreferencesFragment.kt", "setPreferencesFromResource(R.xml.pref_custom_firmware, rootKey)", "setPreferencesFromResource(screenFor(this), rootKey)")
+    with pytest.raises(ScanError, match=r"CustomFirmwarePreferencesFragment\.kt: .*names no R\.xml screen"):
+        melonds.scan(tree(files))
+    files = edit(XML + "pref_general.xml", 'android:key="backup_settings"', 'android:key="backup_settings"\n            app:fragment="me.magnum.melonds.ui.settings.fragments.BackupFragment"')
+    files[FRAGMENTS + "BackupFragment.kt"] = NO_SCREEN_FRAGMENT_KT.format(name="BackupFragment", call='sharedPreferences.getString("backup_location", null)!!')
+    with pytest.raises(ScanError, match=r"BackupFragment\.kt: .*names no R\.xml screen"):  # it makes a call, but a keyed plain row stores nothing
+        melonds.scan(tree(files))
+
+
+def mac_editor(call):
+    """internal_mac_address opened in its own editor, a fragment that names no screen and makes `call` (line 5)."""
+    files = edit(
+        XML + "pref_internal_firmware_settings.xml",
+        'android:key="internal_mac_address"',
+        'android:key="internal_mac_address"\n            app:fragment="me.magnum.melonds.ui.settings.fragments.MacAddressFragment"',
+    )
+    files[FRAGMENTS + "MacAddressFragment.kt"] = NO_SCREEN_FRAGMENT_KT.format(name="MacAddressFragment", call=call)
+    return files
+
+
+def test_a_keys_editor_fragment_is_read_as_a_code_file():
+    scan = melonds.scan(tree(mac_editor('sharedPreferences.getString("internal_mac_address", "00:09:BF:00:00:00")!!')))
+    assert key(scan, "internal_mac_address") == Key(PREFS, ("internal_mac_address",), "string", "00:09:BF:00:00:00", label="MAC address")
+    with pytest.raises(ScanError, match=r"MacAddressFragment\.kt:5: internal_mac_address is read as int, but its screen stores string"):
+        melonds.scan(tree(mac_editor('sharedPreferences.getInt("internal_mac_address", 0).toString()')))
+    with pytest.raises(ScanError, match=r"MacAddressFragment\.kt:5: the key is macKey\(\), which isn't a string literal or constant"):
+        melonds.scan(tree(mac_editor("sharedPreferences.getString(macKey(), null)!!")))
+
+
 def test_an_unknown_preference_element_is_a_scanner_problem():
     files = edit(XML + "pref_system.xml", "<SwitchPreference\n            android:key=\"enable_jit\"", "<CheckBoxPreference\n            android:key=\"enable_jit\"")
     with pytest.raises(ScanError, match=r"pref_system\.xml: a CheckBoxPreference element"):
@@ -1028,7 +1091,7 @@ def test_a_custom_preference_class_is_read_for_what_it_persists():
     assert key(scan, "dsi_bios_dir").type == "picker_uri"  # BiosDirectoryPickerPreference extends StoragePickerPreference
     assert key(scan, "firmware_settings_colour").type == "int"
     files = edit(PREFERENCES + "MacAddressPreference.kt", "persistString(address)", "store(address)")
-    with pytest.raises(ScanError, match=r"MacAddressPreference\.kt: .*persists nothing this scanner knows"):
+    with pytest.raises(ScanError, match=r"pref_internal_firmware_settings\.xml: .*MacAddressPreference \(.*MacAddressPreference\.kt\) persists nothing this scanner knows"):
         melonds.scan(tree(files))
 
 
@@ -1187,6 +1250,21 @@ def test_a_changed_saves_rule_is_a_scanner_problem():
         melonds.scan(tree(files))
 
 
+def test_a_saves_rom_branch_that_no_longer_returns_the_roms_folder_is_a_scanner_problem():
+    files = edit(melonds.REPOSITORY, "                getRomParentDirectory(rom)\n", "                getRomSearchRoot(rom)\n")
+    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:89: the saves rule's ROM branch no longer returns getRomParentDirectory\(rom\)"):
+        melonds.scan(tree(files))
+    files = edit(melonds.REPOSITORY, "uriHandler.getUriTreeDocument(rom.parentTreeUri)?.uri", "uriHandler.getUriTreeDocument(romSearchRoot(rom))?.uri")
+    with pytest.raises(ScanError, match="the saves rule no longer has 'uriHandler.getUriTreeDocument"):
+        melonds.scan(tree(files))
+
+
+def test_a_saves_pick_that_no_longer_persists_its_grant_is_a_scanner_problem():
+    files = edit(XML + "pref_save_files.xml", 'app:persistPermissions="true"', 'app:persistPermissions="false"')
+    with pytest.raises(ScanError, match=r"pref_save_files\.xml: sram_dir isn't a directory pick with persistPermissions"):
+        melonds.scan(tree(files))
+
+
 def test_states_follow_saves_and_move_by_a_preference():
     scan = melonds.scan(tree())
     assert scan.facts.places["states"] == Place("folder", purpose="states", at=(Alternative("saves"),), moved_by=(Mover("preference", name="save_state_location"),))
@@ -1232,6 +1310,12 @@ def test_a_bios_picker_without_a_console_is_a_scanner_problem():
         melonds.scan(tree(files))
 
 
+def test_a_picked_folder_with_a_default_is_a_scanner_problem():
+    files = edit(melonds.REPOSITORY, 'preferences.getStringSet("bios_dir", null)', 'preferences.getStringSet("bios_dir", setOf(defaultBiosDirectory()))')
+    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt: the DS BIOS folder's getter no longer has"):
+        melonds.scan(tree(files))
+
+
 def test_build_version_and_input():
     scan = melonds.scan(tree())
     assert (scan.facts.build.package, scan.facts.build.flavor, scan.facts.build.target_sdk) == ("me.magnum.melonds", "gitHubProd", 36)
@@ -1248,6 +1332,16 @@ def test_a_release_built_from_another_variant_is_a_scanner_problem():
         melonds.scan(tree(files))
     files = edit(melonds.GRADLE, 'create("prod")', 'create("production")')
     with pytest.raises(ScanError, match=r"the product flavors no longer has 'create\(\"prod\"\)'"):
+        melonds.scan(tree(files))
+
+
+def test_an_application_id_suffix_on_the_released_variant_is_a_scanner_problem():
+    assert melonds.scan(tree()).facts.build.package == "me.magnum.melonds"  # nightly's and debug's suffixes aren't the release's
+    files = edit(melonds.GRADLE, '            dimension = "build"\n            isDefault = true\n', '            dimension = "build"\n            isDefault = true\n            applicationIdSuffix = ".prod"\n')
+    with pytest.raises(ScanError, match=r"build\.gradle\.kts:36: the released variant has an applicationIdSuffix, so the package isn't applicationId"):
+        melonds.scan(tree(files))
+    files = edit(melonds.GRADLE, "            isMinifyEnabled = true\n", '            isMinifyEnabled = true\n            applicationIdSuffix = ".release"\n')
+    with pytest.raises(ScanError, match=r"build\.gradle\.kts:18: the released variant has an applicationIdSuffix"):
         melonds.scan(tree(files))
 
 

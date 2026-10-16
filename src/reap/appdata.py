@@ -199,7 +199,7 @@ class Place:
                 raise ValueError("holds lists at least one file")
             names = [entry.name for entry in holds]
             if len(set(names)) != len(names):
-                raise ValueError(f"holds: a file is listed twice ({', '.join(name for name in names if names.count(name) > 1)})")
+                raise ValueError(f"holds: a file is listed twice ({', '.join(sorted({name for name in names if names.count(name) > 1}))})")
             object.__setattr__(self, "holds", holds)
 
 

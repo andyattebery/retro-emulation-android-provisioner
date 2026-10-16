@@ -2,13 +2,17 @@
 
 At the release's commit it reads:
 - the preference screens under app/src/main/res/xml (a gitHub-flavor file of the same name replaces main's),
-  found from pref_main.xml through each settings fragment's R.xml reference and each ms_includedPrefScreen:
-  every key a screen declares, its stored type from the element's class (a custom class is read for its
-  persist call), its default, its enum values (arrays.xml), their labels and its title (strings.xml, with
-  values-v29's theme labels winning, since reap's devices are SDK 29 or later);
-- impl/SharedPreferencesSettingsRepository.kt and the four other classes that read or write a preference by
-  name: the keys no screen declares, their types from the getter and their literal defaults; the default
-  file's name (di/AppModule.kt) and the gitHubProd build's second file (GitHubProdModule.kt);
+  found from pref_main.xml through the R.xml reference of each fragment an element opens (android:fragment or
+  app:fragment) and each ms_includedPrefScreen: every key a screen declares, its stored type from the
+  element's class (a custom class is read for its persist call), its default, its enum values (arrays.xml),
+  their labels and its title (strings.xml, with values-v29's theme labels winning, since reap's devices are
+  SDK 29 or later);
+- impl/SharedPreferencesSettingsRepository.kt, the four other classes that read or write a preference by
+  name, and each key's editor: the keys no screen declares, their types from the getter and their literal
+  defaults; the default file's name (di/AppModule.kt) and the gitHubProd build's second file
+  (GitHubProdModule.kt). A fragment that names no screen, opened from an element that stores its own key, is
+  that key's editor if it makes a getter or setter call, and otherwise a scanner problem unless the element
+  includes a screen;
 - the saves and save-state rules in the repository, SramProvider.kt and FileSystemRomsRepository.kt;
 - FileSystemConfigurationDirectoryVerifier.kt: the files each BIOS folder must hold and the sizes it accepts;
 - DirectoryPickerContract.kt, UriPermissionManager.kt, PreferenceFragmentHelper.kt, RomListViewModel.kt and
@@ -72,7 +76,8 @@ APP = "{http://schemas.android.com/apk/res-auto}"
 
 # Android's own preference elements and what each stores; a custom class (a dotted tag) is read for its persist call.
 _BUILT_IN = {"SwitchPreference": "bool", "ListPreference": "enum", "SeekBarPreference": "int", "EditTextPreference": "string"}
-_LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}  # a library switch, not in the tree
+# A library switch, vendored under masterswitch/ (outside app/src/main/java, where custom classes are read).
+_LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}
 _ROW = "Preference"  # opens a screen or runs an action; stores nothing
 _CONTAINERS = frozenset({"PreferenceScreen", "PreferenceCategory"})
 _PERSISTS = (("persistStringSet(", "picker_uri"), ("persistInt(", "int"), ("persistString(", "string"), ("persistBoolean(", "bool"))
@@ -89,6 +94,7 @@ _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (?:AppConfig\.(\w+)|(\d+))\s*$")
 _VERSION = re.compile(r'\bconst val versionName = "([^"]+)"')
 _ASSEMBLE = re.compile(r":app:assemble(\w+)Release\b")
+_RELEASED_BLOCK = re.compile(r'^\s*(?:create\("(?:gitHub|prod)"\)|getByName\("release"\)|release)\s*\{')  # gitHubProd's flavors and release type
 _PREFS_NAME = re.compile(r'getSharedPreferences\("([^"]+)", Context\.MODE_PRIVATE\)')
 _BIOS_BLOCK = re.compile(r"^\s*ConsoleType\.(\w+) -> mapOf\(\s*$")
 _BIOS_ENTRY = re.compile(r'^\s*"([^"]+)" to this::(\w+),?\s*$')
@@ -97,15 +103,17 @@ _HEX_SIZE = re.compile(r"\b0x([0-9A-Fa-f]+)\.toLong\(\)")
 _BIN_NAME = re.compile(r'"([\w.-]+\.bin)"')
 _INT = re.compile(r"^-?\d+$")
 
-# The files the code keys are read from, and which preferences file each writes.
+# The files the code keys are read from, and which preferences file each writes; each key's editor fragment
+# (_screens) is read too, for the default file.
 _CODE_FILES = ((REPOSITORY, "default"), (RA_AUTH, "default"), (RA_REPOSITORY, "default"), (MIGRATOR, "default"), (UPDATES, "github"))
 # The tokens the saves and states places rest on (docs/topics/scanning.md, melonDS's cases).
 _SAVES_TOKENS = (
     'preferences.getBoolean("use_rom_dir", true)',
     'preferences.getStringSet("sram_dir", null)',
     "if (!saveNextToRomFile() && getSaveFileDirectory() != null) {",
-    "if (rom.parentTreeUri != null) {",
+    "if (rom.parentTreeUri != null) {",  # the next line must be the ROM branch's getRomParentDirectory(rom)
     'File(externalFilesDir, "saves")',
+    "uriHandler.getUriTreeDocument(rom.parentTreeUri)",  # getRomParentDirectory: the ROM's own folder
 )
 _STATES_TOKENS = (
     'preferences.getString("save_state_location", "save_dir")!!',
@@ -144,8 +152,9 @@ def scan(read: Callable[[str], str]) -> Scan:
     github_prefs = _preference_files(read, prefs, places, where)
     resources = _Resources(read)
     keys: list[Key] = []
-    elements = _screen_keys(read, _screens(read), resources, prefs, keys, where)
-    _code_keys(read, prefs, github_prefs, {key.key[0]: key.type for key in keys}, keys, where)
+    screens, editors = _screens(read)
+    elements = _screen_keys(read, screens, resources, prefs, keys, where)
+    _code_keys(read, prefs, github_prefs, editors, {key.key[0]: key.type for key in keys}, keys, where)
     _roms(read, elements, prefs, places, where)
     _saves_and_states(read, elements, prefs, keys, places, where)
     _bios(read, elements, places, where)
@@ -212,11 +221,15 @@ def _read_screen(read: Callable[[str], str], name: str) -> tuple[str, str]:
     raise ScanError(f"{SCREEN_DIRS[-1]}{name}.xml: no such screen")
 
 
-def _screens(read: Callable[[str], str]) -> dict[str, tuple[str, str]]:
-    """Every preference screen, from pref_main.xml through each fragment's R.xml reference and each included
-    screen: name -> (path, text). A fragment that names no screen is a scanner problem, unless the element that
-    names it also includes a screen (a master switch's fragment shows the included screen)."""
+def _screens(read: Callable[[str], str]) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """Every preference screen, from pref_main.xml through each fragment an element opens (android:fragment or
+    app:fragment) and its R.xml reference, and each included screen: name -> (path, text). And the editors: a
+    fragment that names no screen, opened from an element that stores its own key, is that key's editor, read as
+    a code file, if it makes at least one getter or setter call. Any other fragment that names no screen is a
+    scanner problem, unless the element that names it also includes a screen (a master switch's fragment shows
+    the included screen)."""
     found: dict[str, tuple[str, str]] = {}
+    editors: list[str] = []
     pending = [MAIN_SCREEN]
     while pending:
         name = pending.pop(0)
@@ -230,14 +243,18 @@ def _screens(read: Callable[[str], str]) -> dict[str, tuple[str, str]]:
                 if not included.startswith("xml/"):
                     raise ScanError(f"{path}: ms_includedPrefScreen {included!r} isn't xml/<screen>")
                 pending.append(included[len("xml/") :])
-            fragment = element.get(ANDROID + "fragment")
+            fragment = element.get(ANDROID + "fragment") or element.get(APP + "fragment")
             if fragment:
                 fragment_path = JAVA + fragment.replace(".", "/") + ".kt"
-                refs = _SCREEN_REF.findall(read(fragment_path))
+                fragment_text = read(fragment_path)
+                refs = _SCREEN_REF.findall(fragment_text)
                 if not refs and included is None:
-                    raise ScanError(f"{fragment_path}: {fragment} names no R.xml screen")
+                    if not element.get(ANDROID + "key") or _kind(element.tag, read, {}, path) is None or not _CALL.search(fragment_text):
+                        raise ScanError(f"{fragment_path}: {fragment} names no R.xml screen")
+                    if fragment_path not in editors:
+                        editors.append(fragment_path)
                 pending.extend(refs)
-    return found
+    return found, editors
 
 
 def _kind(tag: str, read: Callable[[str], str], custom: dict[str, str], file: str) -> str | None:
@@ -252,11 +269,11 @@ def _kind(tag: str, read: Callable[[str], str], custom: dict[str, str], file: st
     if "." not in tag:
         raise ScanError(f"{file}: a {tag} element, which this scanner doesn't know")
     if tag not in custom:
-        custom[tag] = _custom_kind(tag, read, set())
+        custom[tag] = _custom_kind(tag, read, set(), file)
     return custom[tag]
 
 
-def _custom_kind(class_name: str, read: Callable[[str], str], seen: set[str]) -> str:
+def _custom_kind(class_name: str, read: Callable[[str], str], seen: set[str], screen: str) -> str:
     path = JAVA + class_name.replace(".", "/") + ".kt"
     text = read(path)
     for token, kind in _PERSISTS:
@@ -267,9 +284,9 @@ def _custom_kind(class_name: str, read: Callable[[str], str], seen: set[str]) ->
     if parent in _BUILT_IN:
         return _BUILT_IN[parent]
     if parent is None or parent == _ROW or parent in seen:
-        raise ScanError(f"{path}: {class_name} persists nothing this scanner knows")
+        raise ScanError(f"{screen}: {class_name} ({path}) persists nothing this scanner knows")
     seen.add(parent)
-    return _custom_kind(class_name.rsplit(".", 1)[0] + "." + parent, read, seen)
+    return _custom_kind(class_name.rsplit(".", 1)[0] + "." + parent, read, seen, screen)
 
 
 def _screen_keys(
@@ -356,15 +373,18 @@ def _compatible(screen: str, code: str) -> bool:
     return screen == code or (screen == "enum" and code == "string")
 
 
-def _code_keys(read: Callable[[str], str], prefs: str, github_prefs: str, screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]) -> None:
-    """The keys the code reads or writes by name. Those no screen declares join the keys, with their type from
-    the getter or setter and their first literal default; those a screen declares must agree with it in type. A
-    screen key's default comes from the screen, or from the code's literal where the screen gives none. Every
-    getter or setter call on a line is read on its own; one whose key isn't a string literal or a constant, or
-    one for a Float, is a scanner problem."""
+def _code_keys(
+    read: Callable[[str], str], prefs: str, github_prefs: str, editors: list[str], screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]
+) -> None:
+    """The keys the code reads or writes by name, in the code files and each key's editor fragment (which writes
+    the default file). Those no screen declares join the keys, with their type from the getter or setter and
+    their first literal default; those a screen declares must agree with it in type. A screen key's default comes
+    from the screen, or from the code's literal where the screen gives none. Every getter or setter call on a
+    line is read on its own; one whose key isn't a string literal or a constant, or one for a Float, is a scanner
+    problem."""
     shared = _constants(read(GITHUB_CONSTANTS))
     found: dict[tuple[str, str], list] = {}  # (file, key) -> [kind, default, where]
-    for path, which in _CODE_FILES:
+    for path, which in _CODE_FILES + tuple((editor, "default") for editor in editors):
         file = prefs if which == "default" else github_prefs
         text = read(path)
         constants = {**shared, **_constants(text)}
@@ -439,6 +459,7 @@ def _roms(read: Callable[[str], str], elements: dict[str, tuple[str, ET.Element]
         raise ScanError(f"{path}: rom_search_dirs isn't a directory pick with persistPermissions")
     for token_path, token, context in _GRANT_TOKENS:
         find(read(token_path).splitlines(), token, token_path, context)
+    find(read(REPOSITORY).splitlines(), 'preferences.getStringSet("rom_search_dirs", emptySet())', REPOSITORY, "the ROM folder's getter")  # at: none
     places["roms"] = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
     where[place_item("roms")] = where[key_item(prefs, ("rom_search_dirs",))]
 
@@ -452,6 +473,9 @@ def _saves_and_states(
     repository = read(REPOSITORY).splitlines()
     for token in _SAVES_TOKENS:
         find(repository, token, REPOSITORY, "the saves rule")
+    branch = find(repository, _SAVES_TOKENS[3], REPOSITORY, "the saves rule")
+    if branch == len(repository) or repository[branch].strip() != "getRomParentDirectory(rom)":
+        raise ScanError(f"{REPOSITORY}:{branch + 1}: the saves rule's ROM branch no longer returns getRomParentDirectory(rom)")
     for token in _STATES_TOKENS:
         find(repository, token, REPOSITORY, "the states rule")
     roms_repository = read(ROMS_REPOSITORY).splitlines()
@@ -459,6 +483,8 @@ def _saves_and_states(
     find(roms_repository, "getRomFromUri(file.uri, directory.uri)", ROMS_REPOSITORY, "a scanned ROM")
     find(read(SRAM).splitlines(), "replaceAfterLast('.', \"sav\"", SRAM, "the save file's name")
     path, element = _declared(elements, "sram_dir")
+    if element.get(APP + "persistPermissions") != "true" or element.get(APP + "type") != "directory":
+        raise ScanError(f"{path}: sram_dir isn't a directory pick with persistPermissions")
     if element.get(ANDROID + "dependency") != "use_rom_dir":
         raise ScanError(f"{path}: sram_dir no longer depends on use_rom_dir")
     switch_path, switch = _declared(elements, "use_rom_dir")
@@ -474,7 +500,7 @@ def _saves_and_states(
         at=(Alternative("beside_rom", when="in_roms"), Alternative("app_external", "saves")),
         moved_by=(Mover("picker", kept="grant", needs=needs),),
     )
-    where[place_item("saves")] = f"{REPOSITORY}:{find(repository, _SAVES_TOKENS[3], REPOSITORY, 'the saves rule')}"
+    where[place_item("saves")] = f"{REPOSITORY}:{branch}"
     places["states"] = Place("folder", purpose="states", at=(Alternative("saves"),), moved_by=(Mover("preference", name="save_state_location"),))
     where[place_item("states")] = f"{REPOSITORY}:{find(repository, _STATES_TOKENS[0], REPOSITORY, 'the states rule')}"
 
@@ -506,6 +532,9 @@ def _bios(read: Callable[[str], str], elements: dict[str, tuple[str, ET.Element]
         raise ScanError(f"{VERIFIER}: BIOS tables for {sorted(tables) or 'no console'}, not DS and DSi")
     holds = {console: tuple(BiosFile(name, _sizes(verifier, function, name)) for name, function in table.items()) for console, table in tables.items()}
     pickers = {element.get(APP + "consoleType"): path for path, element in elements.values() if element.get(APP + "consoleType")}
+    repository = read(REPOSITORY).splitlines()
+    for console, key in (("DS", "bios_dir"), ("DSi", "dsi_bios_dir")):  # at: none
+        find(repository, f'preferences.getStringSet("{key}", null)', REPOSITORY, f"the {console} BIOS folder's getter")
     for console, place in BIOS_PLACES.items():
         if console.lower() not in pickers:
             raise ScanError(f"{SCREEN_DIRS[-1]}: no screen picks the {console} BIOS folder (app:consoleType)")
@@ -548,7 +577,8 @@ def _int_constant(app_config: list[str], name: str) -> int:
 
 
 def _build(gradle: list[str], app_config: list[str], workflow: list[str]) -> tuple[Build, str]:
-    """The package and target SDK from defaultConfig, and the variant the release workflow assembles."""
+    """The package and target SDK from defaultConfig, and the variant the release workflow assembles, which
+    adds no applicationIdSuffix."""
     start = find(gradle, "defaultConfig {", GRADLE, "the Android build")
     package = target = number = None
     for index in range(start, len(gradle)):
@@ -569,7 +599,22 @@ def _build(gradle: list[str], app_config: list[str], workflow: list[str]) -> tup
     find(workflow, f"apk/{FLAVOR}/release/", WORKFLOW, "the release asset")
     for flavor in ("gitHub", "prod"):
         find(gradle, f'create("{flavor}")', GRADLE, "the product flavors")
+    for index, line in enumerate(gradle):
+        if _RELEASED_BLOCK.match(line):
+            _no_suffix(gradle, index)
     return Build(package, FLAVOR, target), f"{GRADLE}:{number}"
+
+
+def _no_suffix(gradle: list[str], start: int) -> None:
+    """A block of the released variant, from its opening line to the brace that closes it, adds no
+    applicationIdSuffix: the package, and the preferences file named after it, are applicationId's."""
+    depth = 0
+    for index in range(start, len(gradle)):
+        if "applicationIdSuffix" in gradle[index]:
+            raise ScanError(f"{GRADLE}:{index + 1}: the released variant has an applicationIdSuffix, so the package isn't applicationId")
+        depth += gradle[index].count("{") - gradle[index].count("}")
+        if depth <= 0:
+            return
 
 
 def _version(app_config: list[str]) -> tuple[str, str]:
