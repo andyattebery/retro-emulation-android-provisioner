@@ -1,11 +1,12 @@
 # watermelonds-scanner task 4: WatermelonDS's stored scan
 
 ## Status: Done
-Started: 2026-10-16 16:18 CDT · Updated: 2026-10-16 16:34 CDT
+Started: 2026-10-16 16:18 CDT · Updated: 2026-10-16 16:49 CDT
 WatermelonDS `0.8.0.rc2` (`6f716d7`) accepted with no scanner change: 128 keys in 9 places. Every Step 2 group
 matches the rulings' measured groups; `--reviewed` reproduces, a rescan says No change, the other four stored scans
 still reproduce; docs done; suite 708 passed, 1 skipped on 3.13 and 3.11; committed on `watermelonds-scanner` with
-this file.
+this file, then review fix round 1 (the receiver's missing read-back, `writing.md`'s grant rule narrowed to folder
+grants, three task-file fixes).
 
 ## Goal
 
@@ -14,8 +15,8 @@ branch `watermelonds-scanner`: the WatermelonDS scanner's first real run. Resolv
 API, scan the fork's source from GitHub, compare the result with melonDS's stored scan (`melonds.scan.json`, through
 a script), `accept`, check that the scan is deterministic, record the facts in `docs/topics/scanning.md`,
 `writing.md`, `devices.md`, `defaults.md` and `docs/spec.md`, and commit `src/reap/data/apps/watermelonds.scan.json`
-and `watermelonds.yaml`. Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanner/task-4-brief.md`, amended by
-`task-4-rulings.md` (six notes).
+and `watermelonds.yaml`. Requirements: the plan's "### Task 4" section ("the brief" below is that section's text, as
+handed to this subagent), amended by the controller's six rulings, each recorded under Decisions as it was applied.
 
 ## Decisions
 
@@ -25,13 +26,14 @@ and `watermelonds.yaml`. Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanne
   matches the rulings' measured numbers. So the commit holds no reader, `Spec` or test file.
 - **Ruling 1, the added keys' split:** measured 63 in the default file, 5 in the tracker file, 1 in the debug file
   (69). The brief's 64 still counted `input_show_soft`; 63 is written below.
-- **Ruling 2, the receiver's reads:** the record below says the receiver reads two keys, in place of the brief's
-  "reads nothing back". Both reads checked in the `0.8.0.rc2` source (`ReleaseStateCommandReceiver.kt:51`,
-  `:107-108`; the constants at `:1323`, `:1325`). The ruling's "nothing in `app/src` writes
-  `video_vulkan_fastpath_enabled`, no screen declares it" is its own measurement: the screens part re-checked here
-  (no `android:key` of the 14 screens names it), the "nothing writes it" part not re-run, since a whole-tree
-  `git grep` would fetch every blob. The receiver is not one of the `Spec`'s code files (`watermelonds.py`), and the
-  stored scan has no `fastpath` key. The user's line is under For the user.
+- **Ruling 2, the receiver's reads:** the record below says the receiver reads two keys internally; the plan's
+  "reads nothing back", which meant no read-back for reap, is kept beside them (review fix round 1). Both reads
+  checked in the `0.8.0.rc2` source (`ReleaseStateCommandReceiver.kt:51`, `:107-108`; the constants at `:1323`,
+  `:1325`). The ruling's "nothing in `app/src` writes `video_vulkan_fastpath_enabled`, no screen declares it" is its
+  own measurement: the screens part re-checked here (no `android:key` of the 14 screens names it), the "nothing
+  writes it" part not re-run, since a whole-tree `git grep` would fetch every blob. The receiver is not one of
+  the `Spec`'s code files (`watermelonds.py`), and the stored scan has no `fastpath` key. The user's line is under
+  For the user.
 - **Ruling 3, `devices.md`'s second check-8 row: left as it is.** That row is in `### Results` ("Results says what
   each showed", `devices.md:110`), and reads `| 8 | deferred to the settings revision | the Thor |`. It records that
   check 8 hasn't been run and waits for the settings revision. The first table's edit narrows what check 8 checks
@@ -46,9 +48,24 @@ and `watermelonds.yaml`. Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanne
   checked; the API calls succeeded.
 - **`writing.md`'s new sentence goes after the sentence that tells grants apart by `marker`** ("Where the app holds
   more than one grant, …"), before "Where `dumpsys` doesn't show the grant, …". The bullet has two sentences
-  naming `marker`; the brief's "its sentence on `marker`" is read as the first, because the new sentence's
-  "every grant that is no other place's" builds on telling grants apart, and the `dumpsys` fallback then stays
-  last, covering both. The brief's text verbatim; the bullet re-wrapped within the file's 110 columns.
+  naming `marker`; the plan's "its sentence on `marker`" is read as the first, because the new sentence's
+  "every folder grant that is no other place's" builds on telling grants apart, and the `dumpsys` fallback then
+  stays last, covering both. The bullet re-wrapped within the file's 110 columns. Its wording is the review's
+  (below), not the plan's.
+- **Review fix round 1 (the controller's five findings).**
+  - The receiver record keeps ruling 2's two reads and says again what the plan's "reads nothing back" meant: the
+    receiver gives reap no read-back, its results going to logcat only (the research, F). That is the fact phase 3's
+    gate needs: the mirror is a read-back candidate, the receiver isn't. Checked: no `setResult…` call in
+    `ReleaseStateCommandReceiver.kt`.
+  - `writing.md`'s sentence named every grant as a candidate, which, as the review found, also caught a file pick
+    (the DSi camera's static image, a persisted read grant on a file, in both apps; not re-checked here) and folder
+    picks that are deliberately not places (WatermelonDS's DLDI SD card folder and RetroArch shader root). The
+    controller's ruling: it names folder (tree) grants only, and says the list may include a picked folder reap
+    doesn't track, and you say which are ROM folders. Replaced, not annotated.
+  - The Goal cites the plan's Task 4 section, not the run's ignored brief and rulings files.
+  - The added groups point at the research's table of every group's keys. The review named it H's; the table is in
+    the research's C ("Against melonDS's 60 stored keys"), and H points to it, so the pointer names C.
+  - The receiver record gains the research F's `SET_FRAME_LIMIT_SPEED` note, checked in the source.
 - **Re-wraps.** `spec.md`'s Status paragraph, `writing.md`'s two bullets and `defaults.md`'s DS paragraph were
   re-wrapped around the brief's texts; every new prose line is at most 110 columns. The two table rows are single
   lines, as the tables' other rows.
@@ -92,6 +109,13 @@ and `watermelonds.yaml`. Brief: `.superpowers/sdd/2026-10-16-watermelonds-scanne
   (`tests/test_appdata.py:419`) globs `src/reap/data/apps/*.scan.json`, now five apps; it passes.
 - 2026-10-16 16:34 CDT: self-review (in the report), then Step 7: the two data files, the five docs and this file,
   added by name and committed on `watermelonds-scanner`. No reader, `Spec` or test file changed.
+- 2026-10-16 16:49 CDT: review fix round 1 (two Important, three minor; Decisions). `writing.md`: the grant-table
+  bullet's set-of-folders sentence replaced by the ruling's wording (folder grants only; the list may include a
+  picked folder reap doesn't track; you say which are ROM folders), re-wrapped; read back, the bullet has that one
+  rule sentence and the `dumpsys` fallback still last. This file: the receiver record (no read-back, the
+  `SET_FRAME_LIMIT_SPEED` formatting, checked at `ReleaseStateCommandReceiver.kt:198-204`), the Goal's citation, the
+  added groups' pointer, the ROM-set record. `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`:
+  4 passed. Committed with the doc.
 
 ## Step 3's checks by eye
 
@@ -159,7 +183,9 @@ others by name; a key is "same" when its type, default, values, label and `secre
 
 60 = 55 + 4 + 1; 128 = 55 + 4 + 69.
 
-**Added, by what they do** (`group_added.py`: the groups cover the 69 exactly, each name once):
+**Added, by what they do** (`group_added.py`: the groups cover the 69 exactly, each name once). Every group's keys
+are named in the research's table, `tasks/2026-10-16-watermelonds-research.md`, C, "Against melonDS's 60 stored
+keys", the table H's "added 70 (C, table)" points to; its 70 rows are these 69 and the legacy `input_show_soft`.
 
 | file | group | n |
 |---|---|---|
@@ -220,7 +246,9 @@ Checked in the `0.8.0.rc2` source, read from reap's cache (`git show` of named f
   a code-only key is `string`), `external_display_mode` as `enum` with default `melon_dual_ds` (its screen). The
   stored defaults are the declared ones.
 - **The ROM folder is a set:** each pick adds a folder (the research, D); the stored shape says one picked folder,
-  and `writing.md`'s rule (Step 5) has `plan` take every grant that is no other place's as a candidate.
+  and `writing.md`'s rule (Step 5) has `plan` take every folder grant that is no other place's as a candidate, a
+  list that may include a picked folder reap doesn't track (the DLDI SD card and shader folders), with you saying
+  which are ROM folders.
 - **The release receiver** (`me.magnum.melonds.debug.ReleaseStateCommandReceiver`, declared in
   `app/src/release/AndroidManifest.xml` with `android:exported="true"` and no permission): it does nothing unless
   `adb shell setprop debug.melonds.release_state_commands 1` has been run since boot
@@ -231,14 +259,18 @@ Checked in the `0.8.0.rc2` source, read from reap's cache (`git show` of named f
   `frame_limit_speed_multiplier`, `ra_enabled`, `ra_hardcore_enabled`, `audio_mute_on_fast_forward`,
   `video_renderer_debug_tools_enabled`, `video_renderer_debug_bgobj_enabled`,
   `video_renderer_debug_latch_trace_enabled`) with `commit = true` (13 put calls,
-  `video_renderer_debug_tools_enabled` twice, each inside an `edit(commit = true)` on the injected preferences); it
-  reads two keys:
-  `video_vulkan_fastpath_enabled` (a bool, default `false`, read as `legacyFastPathPreference` at `:107-108`; nothing
-  in `app/src` writes it and no screen declares it, so it is not among the 128, the receiver not being one of the
-  `Spec`'s code files) and `video_renderer_debug_tools_enabled` (`:51`, gating its non-configuration actions; among
-  the 128). It can't set folders, binds, hotkeys or the dual-screen keys. A candidate automation route for those 12
-  keys only, a debug facility a release may drop, not checked on a device (the research's F has the actions and
-  extras).
+  `video_renderer_debug_tools_enabled` twice, each inside an `edit(commit = true)` on the injected preferences).
+  `SET_FRAME_LIMIT_SPEED` writes `frame_limit_speed_multiplier` as `multiplier.toString()` of a `Float` extra
+  (`:198-204`), so `1.0` where the stored enum value is `1` (Inferred from Kotlin's formatting, as the research's F
+  says; `0.75`, `0.5` and `0.25` come out as stored, Inferred likewise): a fact for impl-07's raw-key validation
+  and for this route. It reads two keys internally: `video_vulkan_fastpath_enabled` (a bool, default `false`, read
+  as `legacyFastPathPreference` at `:107-108`; nothing in `app/src` writes it and no screen declares it, so it is not
+  among the 128, the receiver not being one of the `Spec`'s code files) and `video_renderer_debug_tools_enabled`
+  (`:51`, gating its non-configuration actions; among the 128). It gives reap no read-back: it sets no broadcast
+  result (no `setResult…` call in the file), and its results go to logcat only (the research, F), so, unlike the
+  mirror, it can't show reap what a key holds. It can't set folders, binds, hotkeys or the dual-screen keys. A
+  candidate automation route for those 12 keys only, a debug facility a release may drop, not checked on a device
+  (the research's F has the actions and extras).
 - **The settings mirror** (`save_internal_config_as_file`, default off): while on, every default-file key but
   `ra_token`, `rom_search_dirs`, `bios_dir`, `dsi_bios_dir` and `settings_mirror_fallback_uri`
   (`SettingsBackupManager.kt:45-51`, skipped at `:208`) is written as JSON under `settings` in `melonDualDS.opts`

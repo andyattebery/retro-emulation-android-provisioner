@@ -170,8 +170,10 @@ through the pick, on either volume. The app's own folders always are.
   Where the app holds more than one grant, reap tells which grant is which place by the place's `marker`
   inside the granted folder: ES-DE's data folder holds `settings/es_settings.xml`, its ROM folder `.nomedia`.
   Where the place is a set of folders, each pick adding one (melonDS's and WatermelonDS's ROM folders), every
-  grant that is no other place's is a candidate, and `plan` lists them all. Where `dumpsys` doesn't show the
-  grant, reap looks for the place's `marker` instead, as for a place moved privately (below).
+  folder grant that is no other place's is a candidate, and `plan` lists them all; the list may include a
+  picked folder reap doesn't track (WatermelonDS's DLDI SD card and shader folders), and you say which are
+  ROM folders. Where `dumpsys` doesn't show the grant, reap looks for the place's `marker` instead, as for a
+  place moved privately (below).
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
   can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;
