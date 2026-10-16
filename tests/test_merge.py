@@ -6,22 +6,22 @@ def test_maps_merge_and_scalars_replace():
         [
             Layer(1, "built-in defaults", {
                 "systems": {"nintendo_ds": {"enabled": False, "emulator": "melonds"}},
-                "pack": {"variant": "standard"},
+                "pack": {"version": "latest"},
             }),
             Layer(3, 'built-in model profile "thor"', {
                 "systems": {"nintendo_ds": {"emulator": "watermelonds"}},
-                "pack": {"variant": "dual-screen"},
+                "pack": {"version": "v8.0.1"},
             }),
             Layer(4, "config.yaml top level", {"systems": {"nintendo_ds": {"enabled": True}}}),
         ]
     )
     assert merged.values == {
         "systems": {"nintendo_ds": {"enabled": True, "emulator": "watermelonds"}},
-        "pack": {"variant": "dual-screen"},
+        "pack": {"version": "v8.0.1"},
     }
     assert merged.sources[("systems", "nintendo_ds", "enabled")] == "config.yaml top level"
     assert merged.sources[("systems", "nintendo_ds", "emulator")] == 'built-in model profile "thor"'
-    assert merged.sources[("pack", "variant")] == 'built-in model profile "thor"'
+    assert merged.sources[("pack", "version")] == 'built-in model profile "thor"'
 
 
 def test_lists_are_replaced_whole():
@@ -42,6 +42,6 @@ def test_a_map_replacing_a_scalar_drops_the_old_source():
 
 
 def test_inputs_are_not_mutated():
-    base = {"pack": {"variant": "standard"}, "chipsets": {"f": {"soc_models": ["A"]}}}
-    merge_layers([Layer(1, "a", base), Layer(4, "b", {"pack": {"variant": "dual-screen"}})])
-    assert base == {"pack": {"variant": "standard"}, "chipsets": {"f": {"soc_models": ["A"]}}}
+    base = {"pack": {"version": "latest"}, "chipsets": {"f": {"soc_models": ["A"]}}}
+    merge_layers([Layer(1, "a", base), Layer(4, "b", {"pack": {"version": "v8.0.1"}})])
+    assert base == {"pack": {"version": "latest"}, "chipsets": {"f": {"soc_models": ["A"]}}}

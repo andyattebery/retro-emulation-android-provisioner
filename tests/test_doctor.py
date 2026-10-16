@@ -40,10 +40,10 @@ def test_unauthorized_device_fails_with_hint(tmp_path):
 
 
 def test_invalid_config_fails(tmp_path):
-    (tmp_path / "config.yaml").write_text("pack: {variant: triple}\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text("updates: {apps: often}\n", encoding="utf-8")
     code, text = run_doctor(tmp_path, FakeAdb([FakeDevice()]))
     assert code == 1
-    assert "FAIL  config:" in text and "pack.variant" in text
+    assert "FAIL  config:" in text and "updates.apps" in text
 
 
 def test_missing_extra_apks_is_only_a_note(tmp_path):

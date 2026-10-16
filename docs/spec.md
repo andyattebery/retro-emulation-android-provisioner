@@ -103,8 +103,8 @@ checked, and on which device.
 
 - **How:**
   1. reap fetches the latest release of the
-     [Obtainium Emulation Pack](https://github.com/RJNY/Obtainium-Emulation-Pack), or a pinned tag. It
-     uses the variant each device needs: `standard`, or `dual-screen` for the Thor.
+     [Obtainium Emulation Pack](https://github.com/RJNY/Obtainium-Emulation-Pack), or a pinned tag, and
+     takes its pack file, the one file that serves every device.
   2. It resolves each app it needs to a single APK on the computer, using the pack's own rules.
   3. It downloads the APK over HTTPS and reads the package, version and signer from the APK.
   4. It installs the APK with `adb install`.
@@ -139,12 +139,11 @@ checked, and on which device.
 ### 8. Obtainium hand-off
 
 - **How:** reap installs Obtainium and grants it permission to install apps. It then sends the whole
-  pack for the device's variant, every entry exactly as published, as one `obtainium://apps/…` link.
-  You tap Continue in Obtainium's Import apps dialog on the device. reap can't see the tap, and says
-  so. It records the pack tag and variant it sent, and when Obtainium was installed. It sends the pack
-  again when any of them changes: a new pack release, the other variant, or a reset device or
-  reinstalled Obtainium, whose app list starts empty. Each means confirming the import on the device
-  again.
+  pack, every entry exactly as published, as one `obtainium://apps/…` link. You tap Continue in
+  Obtainium's Import apps dialog on the device. reap can't see the tap, and says so. It records the
+  pack tag it sent, and when Obtainium was installed. It sends the pack again when either changes: a
+  new pack release, or a reset device or reinstalled Obtainium, whose app list starts empty. Each means
+  confirming the import on the device again.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
   release can only be taken up by importing the whole pack again, so reap sends it as published rather
   than building a list of its own.

@@ -1,4 +1,4 @@
-"""Fetches a pack release asset and caches it by tag (docs/topics/pack.md#releases)."""
+"""Fetches a release's pack file and caches it by tag (docs/topics/pack.md#releases)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ from reap.net import Http
 from reap.pack.model import BAD_DATA, Pack, parse_pack
 
 PACK_API = "https://api.github.com/repos/RJNY/Obtainium-Emulation-Pack"
+CACHED_NAME = "pack.json"  # <cache>/<tag>/pack.json
 
 
-def asset_name(tag: str, variant: str) -> str:
-    middle = "" if variant == "standard" else "dual-screen-"
-    return f"obtainium-emulation-pack-{middle}{tag}.json"
+def asset_name(tag: str) -> str:
+    """The one pack file since v8.0.0; a release before it names its standard file the same."""
+    return f"obtainium-emulation-pack-{tag}.json"
 
 
 def _check_tag(tag) -> str:
@@ -29,14 +30,14 @@ def _unreadable(url: str, exc: Exception) -> ResolveError:
     return ResolveError(f"{url}: not a release reap can read ({type(exc).__name__}: {exc})")
 
 
-def _decode(body: bytes, tag: str, variant: str, source: str) -> Pack:
+def _decode(body: bytes, tag: str, source: str) -> Pack:
     try:
         data = json.loads(body)
     except ValueError as exc:
         raise ResolveError(f"pack file {source} for {tag} is not JSON") from exc
     if not isinstance(data, dict) or not isinstance(data.get("apps"), list):
         raise ResolveError(f"pack file {source} for {tag} has no list of apps")
-    return parse_pack(data, tag, variant)
+    return parse_pack(data, tag)
 
 
 def _cache_error(exc: OSError) -> CacheError:
@@ -63,13 +64,13 @@ def _write_atomic(path: Path, body: bytes) -> None:
         raise
 
 
-def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
+def fetch_pack(http: Http, cache_dir: Path, version: str) -> Pack:
     if version != "latest":
         _check_tag(version)
-        cached = cache_dir / version / f"{variant}.json"
+        cached = cache_dir / version / CACHED_NAME
         body = _read_cached(cached)
         if body is not None:
-            return _decode(body, version, variant, str(cached))
+            return _decode(body, version, str(cached))
     url = f"{PACK_API}/releases/latest" if version == "latest" else f"{PACK_API}/releases/tags/{version}"
     release = http.get_json(url)
     try:
@@ -77,11 +78,11 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
     except BAD_DATA as exc:
         raise _unreadable(url, exc) from exc
     tag = _check_tag(tag)
-    cached = cache_dir / tag / f"{variant}.json"
+    cached = cache_dir / tag / CACHED_NAME
     body = _read_cached(cached)
     if body is not None:
-        return _decode(body, tag, variant, str(cached))
-    name = asset_name(tag, variant)
+        return _decode(body, tag, str(cached))
+    name = asset_name(tag)
     try:
         asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
         download = None if asset is None else asset["browser_download_url"]
@@ -90,7 +91,7 @@ def fetch_pack(http: Http, cache_dir: Path, version: str, variant: str) -> Pack:
     if download is None:
         raise ResolveError(f"pack release {tag} has no {name}")
     body = http.get(download).body
-    pack = _decode(body, tag, variant, name)  # validate before anything reaches the cache
+    pack = _decode(body, tag, name)  # validate before anything reaches the cache
     try:
         _write_atomic(cached, body)
     except OSError as exc:

@@ -1,4 +1,5 @@
 import io
+import json
 
 from reap import pipeline
 from reap.config.builtin import load_builtin
@@ -7,7 +8,6 @@ from reap.device.facts import read_facts
 from reap.errors import DeviceError, NetError
 from reap.pack.model import Pack
 from reap.run import Outcome, StepPlan
-from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.fakes import FakeDevice
 
@@ -46,7 +46,7 @@ class Installer(Recorder):
 
 
 def planned(tmp_path, monkeypatch, steps):
-    monkeypatch.setattr(pipeline, "fetch_pack", lambda http, cache, version, variant: Pack("v7.19.0", variant, ()))
+    monkeypatch.setattr(pipeline, "fetch_pack", lambda http, cache, version: Pack("v7.19.0", ()))
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     device = FakeDevice()
     return pipeline.plan_device(ctx, device, read_facts(device), load_builtin(), {}, steps)
@@ -60,9 +60,11 @@ def test_steps_plan_in_order_and_see_only_earlier_steps(tmp_path, monkeypatch):
     assert plan.changes and not plan.failed
 
 
-def test_render_prints_each_steps_lines_then_problems(tmp_path, monkeypatch):
+def test_render_prints_the_pack_then_each_steps_lines_then_problems(tmp_path, monkeypatch):
     plan = planned(tmp_path, monkeypatch, [Recorder("first", problem="it broke"), Recorder("second")])
-    assert pipeline.render_plan(plan).splitlines()[1:] == ["  first", "  second", f"  {'problem':<16} it broke"]
+    assert pipeline.render_plan(plan).splitlines() == [
+        "THOR0001 (AYN TestThor): pack v7.19.0", "  first", "  second", f"  {'problem':<16} it broke",
+    ]
     assert plan.failed
 
 
@@ -70,8 +72,8 @@ def test_apply_records_the_pack_and_passes_outcomes_through(tmp_path, monkeypatc
     steps = [Recorder("first"), Recorder("second", pending=True)]
     plan = planned(tmp_path, monkeypatch, steps)
     assert pipeline.apply_device(plan, steps) == [Outcome(True, "first done"), Outcome(True, "second done", pending=True)]
-    saved = DeviceState.load(tmp_path / "var" / "devices" / "THOR0001" / "state.json").data
-    assert saved["pack"] == {"tag": "v7.19.0", "variant": "standard"}
+    saved = json.loads((tmp_path / "var" / "devices" / "THOR0001" / "state.json").read_text(encoding="utf-8"))
+    assert saved["pack"] == {"tag": "v7.19.0"}
 
 
 def test_each_apply_sees_what_earlier_steps_installed(tmp_path, monkeypatch):
@@ -103,7 +105,7 @@ def test_a_plan_error_leaves_the_device_alone(tmp_path, monkeypatch):
 
 
 def test_an_error_before_the_steps_leaves_the_device_alone(tmp_path, monkeypatch):
-    def offline(http, cache, version, variant):
+    def offline(http, cache, version):
         raise NetError("https://api.github.com/repos/RJNY/Obtainium-Emulation-Pack/releases/latest: timed out")
 
     monkeypatch.setattr(pipeline, "fetch_pack", offline)

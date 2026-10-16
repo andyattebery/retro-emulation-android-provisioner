@@ -109,13 +109,13 @@ PSP_ONLY = "systems: {sony_playstation_portable: {enabled: true}}\napps: {obtain
 def ppsspp_pack():
     entry = {"id": "org.ppsspp.ppsspp", "url": PPSSPP_PAGE, "name": "PPSSPP", "overrideSource": "HTML", "preferredApkIndex": 0,
              "additionalSettings": json.dumps({"sortMethodChoice": "date", "customLinkFilterRegex": r"ppsspp\.apk$"})}
-    return parse_pack({"apps": [entry]}, "v7.19.0", "standard")
+    return parse_pack({"apps": [entry]}, "v7.19.0")
 
 
 def test_a_wanted_app_missing_from_the_pack_is_a_failure_not_unwanted(tmp_path):
-    run = device_run(tmp_path, Pack("v7.19.0", "standard", ()), "systems: {nintendo_snes: {enabled: true}}\napps: {obtainium: {install: false}}\n")
+    run = device_run(tmp_path, Pack("v7.19.0", ()), "systems: {nintendo_snes: {enabled: true}}\napps: {obtainium: {install: false}}\n")
     plan = AppsStep(run.ctx.http).plan(run, {})
-    missing = "retroarch: pack v7.19.0 (standard) has no entry 487343354"
+    missing = "retroarch: pack v7.19.0 has no entry 487343354"
     assert plan.data.get("retroarch") is None
     assert plan.data.failure("retroarch") == missing
     assert plan.data.failure("ppsspp") is None

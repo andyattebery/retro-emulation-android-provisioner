@@ -67,7 +67,7 @@ def run(tmp_path, args, devices, web_, answers=()):
 def test_plan_lists_changes_and_exits_2(tmp_path):
     code, text = run(workspace(tmp_path), ["plan"], device(), web())
     assert code == 2
-    assert "pack v7.19.0 (standard)" in text
+    assert text.splitlines()[0] == "THOR0001 (AYN TestThor): pack v7.19.0"
     assert "install" in text and "ppsspp" in text and "org.ppsspp.ppsspp" in text
     assert PPSSPP_APK in text
     assert "grant" in text and "REQUEST_INSTALL_PACKAGES" in text
@@ -366,7 +366,7 @@ def test_an_error_before_the_steps_stops_only_that_device(tmp_path):
     broken.on("pm list packages", lose)
     code, text = run(workspace(tmp_path), ["plan", "--all"], [broken, fine], web())
     assert code == 1
-    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0\n")
     assert first.splitlines() == [
         "THOR0001 (AYN TestThor)",
         f"  {'problem':<16} FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found; "
@@ -396,9 +396,9 @@ def test_adb_losing_the_device_while_planning_an_app_stops_only_that_device(tmp_
     command = lost(broken)
     code, text = run(workspace(tmp_path), ["plan", "--all"], [broken, fine], web())
     assert code == 1
-    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0\n")
     assert first.splitlines() == [
-        "THOR0001 (AYN TestThor): pack v7.19.0 (standard)",
+        "THOR0001 (AYN TestThor): pack v7.19.0",
         f"  {'problem':<16} apps: FAKE1: {command} failed: adb: device 'FAKE1' not found; "
         "planning stopped, so nothing is applied to this device",
     ]
@@ -413,7 +413,7 @@ def test_a_corrupt_state_file_stops_only_that_device_and_names_it(tmp_path, cont
     state.write_text(content, encoding="utf-8")
     code, text = run(ws, ["plan", "--all"], [device("FAKE1", "THOR0001"), device("FAKE2", "THOR0002")], web())
     assert code == 1
-    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0 (standard)\n")
+    first, second = text.split("THOR0002 (AYN TestThor): pack v7.19.0\n")
     (problem,) = first.splitlines()[1:]
     assert problem.startswith(f"  {'problem':<16} {state}: reap's record of this device can't be read (")
     assert problem.endswith("; planning stopped, so nothing is applied to this device")
@@ -424,5 +424,6 @@ def test_pack_resolve_shows_urls_without_installing(tmp_path):
     dev = device()
     code, text = run(workspace(tmp_path), ["pack", "--resolve"], dev, web())
     assert code == 0
+    assert text.splitlines()[0] == "THOR0001: pack v7.19.0, 2 entries"
     assert "ppsspp" in text and PPSSPP_APK in text
     assert dev.installed == []

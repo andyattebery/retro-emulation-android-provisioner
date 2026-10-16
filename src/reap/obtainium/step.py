@@ -38,8 +38,6 @@ class ObtainiumImportStep:
             return REINSTALLED
         if sent.get("tag") != run.pack.tag:
             return f"the pack tag changed from {sent.get('tag')}"
-        if sent.get("variant") != run.pack.variant:
-            return f"the variant changed from {sent.get('variant')}"
         return None
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
@@ -53,7 +51,7 @@ class ObtainiumImportStep:
         if reason is None:
             return StepPlan(self.name)
         lines = [
-            f"  {'import':<16} pack {run.pack.tag} ({run.pack.variant}) into Obtainium; you tap Continue in its Import apps dialog",
+            f"  {'import':<16} pack {run.pack.tag} into Obtainium; you tap Continue in its Import apps dialog",
             f"  {'':<16} {reason}",
         ]
         return StepPlan(self.name, data=pack_link(run.pack.published), lines=lines, changes=True)
@@ -68,6 +66,6 @@ class ObtainiumImportStep:
         if error:
             return [Outcome(False, f"obtainium import: {error}")]
         info = package_info(run.device, package)
-        run.state.record_obtainium_import(run.pack.tag, run.pack.variant, info.first_install_time if info else None)
+        run.state.record_obtainium_import(run.pack.tag, info.first_install_time if info else None)
         message = f"sent pack {run.pack.tag} to Obtainium. Tap Continue in its Import apps dialog; reap can't check that you did."
         return [Outcome(True, message, pending=True)]

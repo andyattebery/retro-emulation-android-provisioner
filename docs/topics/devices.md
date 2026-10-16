@@ -17,7 +17,7 @@ device that behaves differently fails there, with the reason. See [Results](#res
 | Retroid Pocket 5 | snapdragon_865 | SM8250 | |
 | Retroid Pocket Nova | snapdragon_8_gen_2 | QCS8550 | the IoT part of the 8 Gen 2 |
 | AYANEO Pocket DMG | snapdragon_8_gen_2 | SG8275 | sold as Snapdragon G3x Gen 2 |
-| AYN Thor | snapdragon_8_gen_2 | QCS8550 | two screens: uses the `dual-screen` pack variant, and runs DS on WatermelonDS ([defaults.md](defaults.md#model-profiles)) |
+| AYN Thor | snapdragon_8_gen_2 | QCS8550 | two screens: whether WatermelonDS, the default DS emulator ([defaults.md](defaults.md#systems)), uses both is [open check 8](#open-checks) |
 
 Check 1 read each part number from a device of that model on 2026-10-12
 ([Recorded properties](#recorded-properties)).

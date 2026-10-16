@@ -11,7 +11,7 @@ from reap.pack.resolve import Resolver
 
 
 def add_parser(sub) -> None:
-    parser = sub.add_parser("pack", help="show the pack release and variant; --resolve shows each app's APK")
+    parser = sub.add_parser("pack", help="show the pack release; --resolve shows each app's APK")
     add_device_options(parser, allow_all=False)
     parser.add_argument("--resolve", action="store_true", help="resolve every app the device needs, without installing")
 
@@ -20,8 +20,8 @@ def run(ctx, args) -> int:
     builtin, user = load_configs(ctx)
     (chosen,) = select(ctx, builtin, user, args.device, False)
     values = resolve(builtin, user, chosen.facts).values
-    pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"], values["pack"]["variant"])
-    print(f"{chosen.facts.serial}: pack {pack.tag} ({pack.variant}), {len(pack.entries)} entries", file=ctx.out)
+    pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"])
+    print(f"{chosen.facts.serial}: pack {pack.tag}, {len(pack.entries)} entries", file=ctx.out)
     if not args.resolve:
         return 0
     wants, problems = wanted_apps(values, pack, ctx.workspace.extra_apks_dir(values["extra_apks"]["dir"]))

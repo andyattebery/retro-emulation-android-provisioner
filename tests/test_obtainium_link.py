@@ -18,7 +18,7 @@ LINK = "obtainium://apps/%5B%5D"
 
 
 def test_the_link_holds_every_entry_exactly_as_published():
-    pack = parse_pack({"apps": APPS, "settings": {"buryNonInstalled": True}}, "v7.19.0", "standard")
+    pack = parse_pack({"apps": APPS, "settings": {"buryNonInstalled": True}}, "v7.19.0")
     link = pack_link(pack.published)
     assert link.startswith("obtainium://apps/")
     assert json.loads(unquote(link[len("obtainium://apps/"):])) == APPS

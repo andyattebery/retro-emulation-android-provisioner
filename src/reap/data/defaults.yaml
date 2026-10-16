@@ -3,7 +3,6 @@
 
 pack:
   version: latest
-  variant: standard
 
 extra_apks:
   dir: extra-apks
@@ -40,7 +39,7 @@ systems:
   nec_turbografx_cd: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
   nintendo_3ds: {enabled: false, emulator: azahar}
   nintendo_64: {enabled: false, emulator: retroarch, core: mupen64plus_next}
-  nintendo_ds: {enabled: false, emulator: melonds}
+  nintendo_ds: {enabled: false, emulator: watermelonds}
   nintendo_famicom_disk_system: {enabled: false, emulator: retroarch, core: mesen}
   nintendo_game_boy_advance: {enabled: false, emulator: retroarch, core: mgba}
   nintendo_game_boy_color: {enabled: false, emulator: retroarch, core: gambatte}

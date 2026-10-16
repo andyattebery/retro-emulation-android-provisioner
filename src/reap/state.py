@@ -36,10 +36,14 @@ class DeviceState:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")
+        for section in ("pack", "obtainium_import"):
+            # A file from while the pack had two files also names the variant. It's ignored and goes with the next write.
+            if isinstance(data.get(section), dict):
+                data[section].pop("variant", None)
         return cls(path, {**json.loads(json.dumps(EMPTY)), **data})
 
-    def record_pack(self, tag: str, variant: str) -> None:
-        self.data["pack"] = {"tag": tag, "variant": variant}
+    def record_pack(self, tag: str) -> None:
+        self.data["pack"] = {"tag": tag}
 
     def record_app(
         self, package: str, key: str, version_code: int, version_name: str, sha256: str, source_url: str | None
@@ -56,11 +60,10 @@ class DeviceState:
     def record_core(self, core: str, build: str, crc: str) -> None:
         self.data["cores"][core] = {"build": build, "crc": crc, "installed_at": now()}
 
-    def record_obtainium_import(self, tag: str, variant: str, first_install_time: str | None) -> None:
+    def record_obtainium_import(self, tag: str, first_install_time: str | None) -> None:
         """`first_install_time` is Obtainium's, from dumpsys; None when dumpsys didn't find Obtainium."""
         self.data["obtainium_import"] = {
             "tag": tag,
-            "variant": variant,
             "obtainium_first_install_time": first_install_time,
             "sent_at": now(),
         }
