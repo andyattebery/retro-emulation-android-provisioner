@@ -87,9 +87,10 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   The same file also launches `WATERMELONDS` (`me.magnum.melondualds`).
 - **DS:** WatermelonDS is the default on every model, and melonDS stays in the catalog as the other
   choice. The user decided this on 2026-10-15 ("WatermelonDS should be the default but both apps should
-  be supported"). WatermelonDS is reported, from use on these devices, to support two screens. Neither its
-  pack entry ("Nintendo DS emulator") nor its repository description says so. Whether it uses both of
-  the Thor's screens without changing any setting is open check 8 ([devices.md](devices.md#open-checks)).
+  be supported"). WatermelonDS's source at `0.8.0.rc2` drives a secondary display by default (its
+  `external_display_mode` setting, `melon_dual_ds`), which its pack entry ("Nintendo DS emulator") doesn't
+  say. Whether it uses both of the Thor's screens without changing any setting is open check 8
+  ([devices.md](devices.md#open-checks)).
 - **PS2:** ARMSX2 is the default, and NetherSX2 stays in the catalog as the other choice. ARMSX1 and
   ARMSX3 are in the catalog too, as options for PS1 and PS3. The user decided this on 2026-10-15
   ("i want to keep them all. armsx2 should be the default for ps2").
