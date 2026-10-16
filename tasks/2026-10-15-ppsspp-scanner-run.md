@@ -1,8 +1,8 @@
 # Run the PPSSPP scanner plan
 
-## Status: Blocked
-Started: 2026-10-15 12:47 CDT · Updated: 2026-10-15 16:16 CDT
-Branch `ppsspp-scanner` complete at `e821ca0` (8 commits over `824d1c3`), stored scans at `format` 4; every review clean; 606 passed, 2 skipped on 3.13 and 3.11. Merging and worktree removal need the user's word.
+## Status: Done
+Started: 2026-10-15 12:47 CDT · Updated: 2026-10-15 17:03 CDT
+Merged into `main` as `dd6840b` (the user: "commit the docs, then merge"); suite on `main` 606 passed, 2 skipped on 3.13 and 3.11. The worktree `.claude/worktrees/ppsspp-scanner` and branch `ppsspp-scanner` remain; removing them is a separate yes.
 
 ## Goal
 
@@ -148,9 +148,16 @@ and 3 need the network). Merging needs the user's word. Before the worktree is r
   re-review clean. Format 4 complete. Suite re-run by me at `e821ca0`: 606 passed, 2 skipped on 3.13 and 3.11. This
   file copied to the main checkout's `tasks/`; the rulings and deferred minors below refreshed from the ledger.
 
+- 2026-10-15 17:03 CDT: the user: "commit the docs, then merge". Left the worktree (kept); on `main`, `merge-tree` showed no conflicts;
+  committed the three docs files (this file, the Handoff task file, the design view's note) as `e1c49fc`; merged
+  `ppsspp-scanner` with `--no-ff` as `dd6840b`; suite on `main` 606 passed, 2 skipped on both Pythons. This status
+  update is uncommitted. The SDD workspace (ignored) is still in the worktree; its rulings and deferred minors are
+  below, so it can go with the worktree.
+
 ## Open / blocked
 
-- **Needs the user's word:** merging `ppsspp-scanner` into `main` (`merge-tree` not yet run; `main` is at `824d1c3` and nothing else has moved it in this session); removing the worktree and branch afterwards.
+- The worktree and the branch remain until the user says to remove them. The worktree holds nothing uncommitted;
+  the ignored SDD workspace is summarised below.
 - **For the user, from this run (what's left):** `version` is stored as `v1.20.4` (kept, their decision); the two
   server-list keys are `string` with default `""`; scanning.md's `per_game` bullet is now one sentence under
   `format` 4's `takes` model.
