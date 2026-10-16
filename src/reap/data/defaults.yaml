@@ -67,7 +67,7 @@ systems:
   snk_neo_geo_cd: {enabled: false, emulator: retroarch, core: neocd}
   snk_neo_geo_pocket: {enabled: false, emulator: retroarch, core: mednafen_ngp}
   snk_neo_geo_pocket_color: {enabled: false, emulator: retroarch, core: mednafen_ngp}
-  sony_playstation_2: {enabled: false, emulator: nethersx2}
+  sony_playstation_2: {enabled: false, emulator: armsx2}
   sony_playstation_3: {enabled: false, emulator: aps3e}
   sony_playstation_portable: {enabled: false, emulator: ppsspp}
   sony_playstation_vita: {enabled: false, emulator: vita3k}
@@ -90,6 +90,9 @@ apps:
   xemu: {pack_id: com.izzy2lost.x1box, install: false, hold: false}
   xendroid: {pack_id: xendroid.compose, install: false, hold: false}
   pico8: {pack_id: io.wip.pico8, install: false, hold: false}
+  armsx1: {pack_id: com.nanodata.armsx, install: false, hold: false}
+  armsx2: {pack_id: com.armsx2, install: false, hold: false}
+  armsx3: {pack_id: com.armsx3, install: false, hold: false}
   obtainium:
     package: dev.imranr.obtainium
     install: true

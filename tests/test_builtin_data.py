@@ -33,9 +33,9 @@ def test_33_systems_use_retroarch_and_16_standalone():
     assert (len(retroarch), len(systems) - len(retroarch)) == (33, 16)
 
 
-def test_every_emulator_is_in_the_app_catalog_of_17():
+def test_every_emulator_is_in_the_app_catalog_of_20():
     defaults = load_builtin().defaults
-    assert len(defaults["apps"]) == 17
+    assert len(defaults["apps"]) == 20
     missing = {spec["emulator"] for spec in defaults["systems"].values()} - set(defaults["apps"])
     assert missing == set()
 
@@ -85,3 +85,9 @@ def test_ds_runs_on_watermelonds_and_melonds_stays_in_the_catalog():
     defaults = load_builtin().defaults
     assert defaults["systems"]["nintendo_ds"]["emulator"] == "watermelonds"
     assert {"melonds", "watermelonds"} <= set(defaults["apps"])
+
+
+def test_ps2_runs_on_armsx2_and_nethersx2_stays_in_the_catalog():
+    defaults = load_builtin().defaults
+    assert defaults["systems"]["sony_playstation_2"]["emulator"] == "armsx2"
+    assert {"nethersx2", "armsx1", "armsx2", "armsx3"} <= set(defaults["apps"])
