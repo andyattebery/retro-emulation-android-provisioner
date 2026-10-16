@@ -1,12 +1,12 @@
 # melonds-scanner task 3: melonDS's stored scan
 
 ## Status: Done
-Started: 2026-10-16 01:15 CDT · Updated: 2026-10-16 01:24 CDT
+Started: 2026-10-16 01:15 CDT · Updated: 2026-10-16 01:35 CDT
 melonDS `2.0.1` (`5ec3648`) accepted with no scanner change: 60 keys in 7 places. Every difference from the
 earlier data is explained and matches the rulings' measured groups; `--reviewed` reproduces, a rescan says No
 change, the other three stored scans still reproduce; docs done; suite 656 passed, 1 skipped on 3.13 and 3.11;
-committed on `melonds-scanner` with this file. One wording differs from the rulings (Decisions: the Release
-rules clause).
+committed on `melonds-scanner` with this file (`3e58841`), then the review fix round (the WatermelonDS row's
+source mark, the Hotkeys note, the settled Release rules reason).
 
 ## Goal
 
@@ -36,7 +36,15 @@ and `docs/topics/writing.md`, and commit `src/reap/data/apps/melonds.scan.json` 
   actual reason: a git-only rule, as RetroArch's and PPSSPP's, which agrees with the pack's release today. The
   clause written: "melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub
   API; its `beta-`, `alpha-` and `nightly-release` tags don't fit" (the tag shapes from `newest`'s docstring).
-  Flagged for the controller.
+  Settled in review: the controller corrected its ruling to this reason (melonDS's pack entry is its own
+  repository; the clause gives design decision 9's reason), and the clause stands.
+- **Review fix round (controller's rulings).** The WatermelonDS Starting-facts row ends with "From melonDS's
+  research, 2026-10-15": the table's rows are the earlier project's "unless marked otherwise", and this row's
+  facts come from `tasks/2026-10-15-melonds-research.md`, against the earlier data, which listed it as a build
+  from melonDS's repository. The Hotkeys note in `writing.md` names melonDS again among the earlier project's apps with no
+  hotkey keys, which the earlier data did list, and states the outcome: melonDS still gets that one note (no
+  hotkey key in the stored scan, `"modifier": null`), its eight actions being in a private binds file reap
+  doesn't store.
 
 ## Progress
 
@@ -76,7 +84,15 @@ and `docs/topics/writing.md`, and commit `src/reap/data/apps/melonds.scan.json` 
   re-wrapped prose line passes the files' width; no committed file holds a home or scratch path. The counts this
   file states were re-checked against the script outputs and the `2.0.1` screens (63 `android:key`s, 43
   `android:defaultValue`s). Step 7: the two data files, the three docs and this file, added by name and
-  committed. No scanner or test file changed.
+  committed. No scanner or test file changed. Committed as `3e58841`.
+- 2026-10-16 01:35 CDT: review fix round (one Important, two minors). `scanning.md`: the WatermelonDS row's
+  notes end "From melonDS's research, 2026-10-15". `writing.md`: the Hotkeys note reads "In the earlier project
+  those were Dolphin, Eden, Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS still gets that one note:
+  its eight bindable actions live in a private binds file reap doesn't store, and it has no modifier." This
+  file: the Release rules decision records the controller's corrected ruling; its open item and the WatermelonDS
+  one closed. `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`: 4 passed; `uv run pytest
+  -q`: 656 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q`: 656 passed, 1 skipped. Committed
+  with the two docs.
 
 ## Step 3's checks by eye
 
@@ -203,9 +219,4 @@ Checked in the `2.0.1` source, read from reap's cache (`git grep` at `5ec3648`):
 
 ## Open / blocked
 
-- For the controller: the Release rules clause's reason differs from the rulings' (Decisions).
-- For the controller, not edited (the brief gives the row's exact text): scanning.md's Starting facts says its
-  rows are from the earlier project "unless marked otherwise". The new WatermelonDS row's facts (the fork,
-  `0.8.0.rc2`, about 71 keys beyond melonDS's) come from this plan's research, not the earlier project, and the
-  row carries no mark.
 - melonDS's routes (every one by hand) are later work, with the user; the mapping holds `settings: {}`.

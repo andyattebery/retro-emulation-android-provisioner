@@ -229,8 +229,8 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 
 - An action the app doesn't have gets a note. Cemu, for example, has only menu and exit.
 - An app with no hotkey keys at all gets one note. In the earlier project those were Dolphin, Eden,
-  Vita3K, aPS3e, Xendroid, Xemu and Pico8. melonDS has eight bindable actions in a private binds file
-  reap doesn't store, and no modifier.
+  Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS still gets that one note: its eight bindable
+  actions live in a private binds file reap doesn't store, and it has no modifier.
 
 ## Controller binds
 
