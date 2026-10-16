@@ -75,11 +75,11 @@ def test_a_release_without_the_file_is_an_error(tmp_path):
 
 def test_a_non_json_asset_is_an_error_and_is_not_cached(tmp_path):
     web = FakeWeb({
-        f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"),
-        "https://dl.example/std-v7.19.0.json": "<html>rate limited</html>",
+        f"{PACK_API}/releases/tags/v8.0.1": release("v8.0.1"),
+        "https://dl.example/std-v8.0.1.json": "<html>rate limited</html>",
     })
-    with pytest.raises(ResolveError, match="obtainium-emulation-pack-v7.19.0.json"):
-        fetch_pack(Http(transport=web), tmp_path, "v7.19.0")
+    with pytest.raises(ResolveError, match="obtainium-emulation-pack-v8.0.1.json"):
+        fetch_pack(Http(transport=web), tmp_path, "v8.0.1")
     assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
 
 
@@ -112,12 +112,12 @@ def test_a_release_reap_cant_read_is_an_error_naming_the_url(tmp_path, answer):
 
 @pytest.mark.parametrize("body", [[], {"settings": {}}, {"apps": {}}], ids=["a-list", "no-apps", "apps-not-a-list"])
 def test_a_pack_file_without_a_list_of_apps_is_an_error_naming_the_file(tmp_path, body):
-    web = FakeWeb({f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"), "https://dl.example/std-v7.19.0.json": json.dumps(body)})
-    with pytest.raises(ResolveError, match="pack file obtainium-emulation-pack-v7.19.0.json for v7.19.0 has no list of apps"):
-        fetch_pack(Http(transport=web), tmp_path, "v7.19.0")
+    web = FakeWeb({f"{PACK_API}/releases/tags/v8.0.1": release("v8.0.1"), "https://dl.example/std-v8.0.1.json": json.dumps(body)})
+    with pytest.raises(ResolveError, match="pack file obtainium-emulation-pack-v8.0.1.json for v8.0.1 has no list of apps"):
+        fetch_pack(Http(transport=web), tmp_path, "v8.0.1")
 
 
-@pytest.mark.parametrize("version", ["latest", "v7.19.0"])  # a pinned version is looked up in the cache before any request
+@pytest.mark.parametrize("version", ["latest", "v8.0.1"])  # a pinned version is looked up in the cache before any request
 @pytest.mark.parametrize(
     "broken",
     [
@@ -137,11 +137,11 @@ def test_a_broken_cache_folder_stops_the_device_not_the_run(tmp_path, broken, ve
         cache.mkdir()
         cache.chmod(0o000)
     else:  # the cache-hit check finds it, and reading it fails
-        (cache / "v7.19.0" / "pack.json").mkdir(parents=True)
+        (cache / "v8.0.1" / "pack.json").mkdir(parents=True)
     web = FakeWeb({
-        f"{PACK_API}/releases/latest": release("v7.19.0"),
-        f"{PACK_API}/releases/tags/v7.19.0": release("v7.19.0"),
-        "https://dl.example/std-v7.19.0.json": json.dumps(PACK),
+        f"{PACK_API}/releases/latest": release("v8.0.1"),
+        f"{PACK_API}/releases/tags/v8.0.1": release("v8.0.1"),
+        "https://dl.example/std-v8.0.1.json": json.dumps(PACK),
     })
     try:
         with pytest.raises(CacheError, match=re.escape("the pack cache can't be read or written (")):

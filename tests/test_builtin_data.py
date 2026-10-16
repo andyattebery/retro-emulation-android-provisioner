@@ -71,9 +71,10 @@ def test_one_profile_per_target_model():
     assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
 
 
-def test_the_thor_profile_only_matches():
+def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
     thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
-    assert thor == {"name": "thor", "match": {"model": "AYN Thor"}}
+    assert thor["match"] == {"model": "AYN Thor"}
+    assert "pack" not in thor and "systems" not in thor  # controller facts may join it (reap-scan models accept)
 
 
 def test_the_pack_takes_only_a_version():

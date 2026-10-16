@@ -85,10 +85,6 @@ So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core`
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
 nothing takes the value `none` ([settings.md](settings.md#the-settings)).
 
-**A consequence worth knowing:** a value at your top level also replaces the one a built-in model
-profile sets, because tier 4 beats tier 3. To keep the built-in value on that model, set yours in
-profiles that don't match it instead.
-
 **`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a tweak in one
 profile would have to repeat the entire list.
 

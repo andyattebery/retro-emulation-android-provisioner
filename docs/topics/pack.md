@@ -39,6 +39,13 @@ release notes of `v8.0.0` and `v8.0.1`, and the pack's README, on 2026-10-15.
 - **Cemu:** the pack's `info.cemu.cemu` is now the dual-screen fork, Cemu (DS), from
   `github.com/sapphirerhodonite/cemu`. The standard Cemu is one of the apps the pack's README lists
   outside the pack. To have it, bring its APK through `extra-apks/` ([install.md](install.md#extra-apks)).
+  Whether the two builds share a signer isn't checked. What follows from reap's rules:
+  - on a device that already has the standard Cemu, `cemu` now resolves to the fork. When the fork's
+    build would be an upgrade and the signers differ, the signer check blocks it
+    ([install.md](install.md#signer-check));
+  - a standard Cemu kept through `extra-apks/` with the same package takes the app's place in reap, but
+    the Obtainium import still sends the pack's entry ([obtainium.md](obtainium.md#what-reap-sends)). So
+    Obtainium tracks that package against the fork's source.
 
 ## Entry format
 

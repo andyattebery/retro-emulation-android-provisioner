@@ -1,8 +1,9 @@
 # pack-single-file: the variant goes; WatermelonDS is the default DS emulator
 
 ## Status: Done
-Started: 2026-10-15 21:27 CDT · Updated: 2026-10-15 21:38 CDT
-One commit on `pack-single-file` (from `main` at `8d27b49`); 611 passed, 1 skipped on 3.13 and 3.11. Not merged.
+Started: 2026-10-15 21:27 CDT · Updated: 2026-10-15 21:48 CDT
+Two commits on `pack-single-file` (from `main` at `8d27b49`): the change and fix round 1; 611 passed, 1 skipped on
+3.13 and 3.11. Not merged.
 
 ## Goal
 
@@ -60,11 +61,31 @@ Thor profile keeping only its `match`. Docs first. The brief is the coordinating
   loader that drops it, the history section and the tests that cover them; `dual` only in the history,
   the Cemu notes and the historical check results in devices.md (left as run).
 
+- 2026-10-15 21:48 CDT: fix round 1 (the review approved, with one Important and five minors):
+  - defaults.md's `cemu` row is now named "Cemu (DS)". The provenance line says each id and entry name in the
+    apps table was checked against v8.0.1. I checked that myself, with a script reading the v8.0.1 pack file
+    the melonDS research had already downloaded (no new fetch): 69 entries, no duplicate ids. All 19 ids in
+    the table are present: the 16 with a `pack_id` in `defaults.yaml`, plus ARMSX1–3, which are in the table
+    but not in the YAML. Only Cemu's name differs. The coordinator's note said 15.
+  - pack.md's Cemu note gains what follows from reap's own rules, phrased as conditionals since the signers
+    aren't checked: a device that already has the standard Cemu resolves `cemu` to the fork, and the signer
+    check blocks an upgrade whose signers differ; a standard Cemu kept through `extra-apks/` still has the
+    pack's entry sent in the Obtainium import. defaults.md's Wii U note links there instead of repeating it,
+    so the fact lives in one place. That also means it's two bullets, not the one sentence asked for.
+  - `test_builtin_data`: the Thor test now asserts no `pack` and no `systems`, not the profile's exact shape,
+    so controller facts can join it later.
+  - configuration.md: the "consequence worth knowing" paragraph is cut. "Yours beat built-in" is already a
+    rule under The waterfall.
+  - defaults.md's DS note gives the reason: the user's decision of 2026-10-15, quoted.
+  - `test_pack_fetch`: the one-file `release()` fixture now uses `v8.0.1`, in the non-JSON, no-apps and
+    broken-cache tests.
+  - Covering tests: 39 passed. Whole suite: 611 passed, 1 skipped on 3.13 and on 3.11 (`--isolated`).
+
 ## Open / blocked
 
-- **Not checked against the live pack (no network in this task):** defaults.md's apps table names `cemu`'s
-  pack entry "Cemu" and says every pack id comes from v7.19.0; v8's entry may be named "Cemu (DS)", and only
-  MelonDS and WatermelonDS are known (from the melonDS research) to keep their ids in `v8.0.1`.
-  `REAP_LIVE=1 uv run pytest tests/test_live.py` checks every catalog id against the latest release.
+- `REAP_LIVE=1 uv run pytest tests/test_live.py` resolving every catalog app against the live release wasn't
+  run (no network in this task). Only the ids and names were checked, against the downloaded v8.0.1 file.
+- defaults.md's apps table lists ARMSX1–3, which `defaults.yaml` doesn't have. This is older than this
+  change and left as it is.
 - The melonDS research's finding that WatermelonDS is a separate repository (scanning.md's WatermelonDS row)
   is outside this change; that row is unchanged.

@@ -10,7 +10,8 @@ below describe that data; if they disagree, the YAML wins. Fix the table.
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
   (`https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/`) on 2026-10-12.
-- Every pack id comes from Obtainium Emulation Pack v7.19.0.
+- Every pack id comes from Obtainium Emulation Pack v7.19.0. Each id in the apps table, with its entry
+  name, was checked against v8.0.1 on 2026-10-15.
 
 ## Systems
 
@@ -85,12 +86,13 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 
   The same file also launches `WATERMELONDS` (`me.magnum.melondualds`).
 - **DS:** WatermelonDS is the default on every model, and melonDS stays in the catalog as the other
-  choice. WatermelonDS is reported, from use on these devices, to support two screens. Neither its
+  choice. The user decided this on 2026-10-15 ("WatermelonDS should be the default but both apps should
+  be supported"). WatermelonDS is reported, from use on these devices, to support two screens. Neither its
   pack entry ("Nintendo DS emulator") nor its repository description says so. Whether it uses both of
   the Thor's screens without changing any setting is open check 8 ([devices.md](devices.md#open-checks)).
 - **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. Since `v8.0.0`
-  that is the dual-screen fork, and the standard Cemu is outside the pack
-  ([pack.md](pack.md#two-files-then-one)).
+  that is the dual-screen fork, and the standard Cemu is outside the pack. What that means for a device
+  that already has the standard Cemu is in [pack.md](pack.md#two-files-then-one).
 
 ## Apps
 
@@ -103,7 +105,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | ppsspp | PPSSPP | `org.ppsspp.ppsspp` | = pack_id | sony_playstation_portable |
 | vita3k | Vita3K | `org.vita3k.emulator` | = pack_id | sony_playstation_vita |
 | dolphin | Dolphin Emulator | `org.dolphinemu.dolphinemu` | = pack_id | nintendo_gamecube, nintendo_wii |
-| cemu | Cemu | `info.cemu.cemu` | = pack_id | nintendo_wiiu |
+| cemu | Cemu (DS) | `info.cemu.cemu` | = pack_id | nintendo_wiiu |
 | azahar | Azahar | `org.azahar_emu.azahar` | = pack_id | nintendo_3ds |
 | melonds | MelonDS | `me.magnum.melonds` | = pack_id | none by default; an option for nintendo_ds |
 | watermelonds | WatermelonDS | `me.magnum.melondualds` | = pack_id | nintendo_ds |
