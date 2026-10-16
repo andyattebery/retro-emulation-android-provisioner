@@ -186,12 +186,13 @@ left out where the scanner doesn't read the writer.
      folder can be picked once `use_rom_dir` is `false`;
    - `preference` (`name`): a private preference;
    - `first_run` (`to`, optional): a pick the app offers on its own screens when it first runs, kept
-     privately. Where one of its choices leads to a fixed folder, `to` names that folder's base, and may
-     carry `needs` the same way: PPSSPP's "Skip for now" puts the memstick in `app_external`;
+     privately. Where one of its choices leads to a fixed folder, `to` names that folder's base: PPSSPP's
+     "Skip for now" puts the memstick in `app_external`. A `first_run` mover may carry `needs` as a
+     `picker` may;
    - `launcher` (`name`): an intent extra the app's launcher passes.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
-4. **`holds`**, for a `bios` folder: the files the app looks for in it, each by `name` with the `sizes` in
+4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
    bytes the app accepts, or no `sizes` where any file of that name will do. BIOS placement copies these in.
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds the same three names at other sizes, plus `nand.bin`.
@@ -380,7 +381,7 @@ For each app:
 
 | where the APK comes from | the newest release is |
 |---|---|
-| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit |
+| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -451,8 +452,8 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | Xendroid | TOML files in `Android/data`, plus private DataStore preferences | split | no hotkey keys |
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
-| melonDS | SharedPreferences | private | in-app settings backup and restore, a candidate for the app-import route |
-| WatermelonDS | assumed the same as melonDS | private | reap's `watermelonds` is `me.magnum.melondualds`, which the earlier data lists as a build from melonDS's repository, so melonDS's scanner may cover it with another flavor (to confirm) |
+| melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
+| WatermelonDS | its own fork of melonDS (`SapphireRhodonite/WatermelonDS`, `0.8.0.rc2`), not a build of it | private | reap's `watermelonds` is `me.magnum.melondualds`; about 71 keys beyond melonDS's; its own scanner is later work |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
