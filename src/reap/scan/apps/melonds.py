@@ -49,7 +49,7 @@ __all__ = [
     "APP_CONFIG", "APP_MODULE", "ARRAYS", "BIOS_PICKER", "GITHUB_CONSTANTS", "GITHUB_MODULE", "GRADLE", "INPUT_PROCESSOR",
     "MIGRATOR", "PERMISSIONS", "PICKER_CONTRACT", "PREFERENCE_HELPER", "RA_AUTH", "RA_REPOSITORY", "REPOSITORY", "ROM_LIST",
     "ROMS_REPOSITORY", "SRAM", "STRINGS", "THEME_STRINGS", "THEME_STRINGS_V29", "UPDATES", "VERIFIER", "WORKFLOW",
-    "SOURCE", "FLAVOR", "SECRETS", "SPEC", "newest", "is_secret", "scan",
+    "SOURCE", "FLAVOR", "SECRETS", "SPEC", "BEYOND", "newest", "is_secret", "scan",
 ]
 
 SOURCE = "https://github.com/rafaelvcaetano/melonDS-android.git"
@@ -91,7 +91,9 @@ SPEC = Spec(
     ),
     bios_places=(("DS", "bios_ds", "bios_dir"), ("DSi", "bios_dsi", "dsi_bios_dir")),
     secrets=SECRETS,
+    beyond=("controller_config.json, the binds", "rom_data.json, the per-ROM settings"),
 )
+BEYOND = SPEC.beyond
 
 
 def newest(cache: GitCache) -> Release:

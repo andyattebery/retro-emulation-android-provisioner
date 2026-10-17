@@ -44,6 +44,7 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/hrydgard/ppsspp.git"
+BEYOND = ("the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys",)
 CONFIG = "Core/Config.cpp"
 CONFIG_H = "Core/Config.h"
 SETTINGS_H = "Core/ConfigSettings.h"

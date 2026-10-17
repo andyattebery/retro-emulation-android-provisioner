@@ -113,7 +113,9 @@ SPEC = Spec(
         "me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",
         "me.magnum.melonds.ui.settings.preferences.RetroAchievementsProfilePreference",
     ),
+    beyond=("the per-ROM .opts files", "shader_compile_times.xml, free-keyed", "melonDualDS.opts, the settings mirror"),
 )
+BEYOND = SPEC.beyond
 
 
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:

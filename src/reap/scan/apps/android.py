@@ -35,6 +35,9 @@ PKG = JAVA + "me/magnum/melonds/"
 APP_CONFIG = "buildSrc/src/main/kotlin/AppConfig.kt"
 GRADLE = "app/build.gradle.kts"
 WORKFLOW = ".github/workflows/release.yaml"
+SETTINGS = "settings.gradle.kts"
+_INCLUDE = re.compile(r'include\(\s*"?:([\w-]+)"?\s*\)')
+_SOURCE = (".kt", ".java")
 MAIN_SCREEN = "pref_main"
 SCREEN_DIRS = ("app/src/gitHub/res/xml/", "app/src/main/res/xml/")  # a gitHub file replaces main's of the same name
 ARRAYS = "app/src/main/res/values/arrays.xml"
@@ -84,7 +87,7 @@ _HELPER_CALL = re.compile(r"\b(?:" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
-_STRING_CONST = re.compile(r'\bconst val (\w+) = "([^"]*)"')
+_STRING_CONST = re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
 _KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "picker_uri"}
@@ -119,6 +122,15 @@ class CodeFile:
 
 
 @dataclass(frozen=True)
+class Unread:
+    """A file the sweep finds that the scanner doesn't parse, and why that is right: one path, never a pattern,
+    so a file a release adds is a scanner problem and never slides under a glob."""
+
+    path: str
+    why: str
+
+
+@dataclass(frozen=True)
 class Spec:
     """What one app's scanner tells the shared readers."""
 
@@ -136,6 +148,15 @@ class Spec:
     bios_places: tuple[tuple[str, str, str], ...]  # (console as the verifier names it, place name, the picked folder's key)
     secrets: frozenset[str]
     row_classes: tuple[str, ...] = ()  # custom classes (fully qualified) that show a row and store nothing; each is checked for a persist call
+    built: tuple[str, ...] = ()  # source-set names the flavor and build type include (main, gitHub, gitHubProd, release, …)
+    unbuilt: tuple[str, ...] = ()  # the rest, named (debug, nightly, playStore, test, androidTest, …); a set in neither list is a scanner problem
+    markers: tuple[str, ...] = ()  # lower-case texts that mark a file as touching the storage mechanism; empty: no sweep
+    unread: tuple[Unread, ...] = ()  # marked files the scanner doesn't parse, each with its reason
+    beyond: tuple[str, ...] = ()  # storage the scanner knows exists and leaves alone, as prose
+
+    def __post_init__(self) -> None:
+        if self.markers and not self.built:
+            raise ValueError("a Spec with markers without built source sets can't sweep")
 
 
 def scan(spec: Spec, tree: Tree) -> Scan:
@@ -158,6 +179,9 @@ def scan(spec: Spec, tree: Tree) -> Scan:
     roms(read, spec, elements, prefs, places, where)
     saves_and_states(read, spec, elements, prefs, keys, places, where)
     bios(read, spec, elements, places, where)
+    if spec.markers:
+        parsed = {code.path for code in spec.code_files} | set(editors) | {module for module, _role in spec.named_files} | {APP_MODULE}
+        sweep(tree, spec, parsed)
     input_, where["input"] = input_mode(read(INPUT_PROCESSOR).splitlines())
     return Scan(Facts(build_, version_, places, input_, tuple(keys)), where)
 
@@ -579,6 +603,31 @@ def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
         if key.file == prefs and key.key == (name,) and key.default is None and key.type != "picker_uri":
             keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
             return
+
+
+def sweep(tree: Tree, spec: Spec, parsed: set[str]) -> None:
+    """Every Kotlin and Java file in a built source set of every module the build includes, whose text holds a
+    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A source set the
+    Spec names neither way is one too. An unread path the commit lacks is ignored, so a Spec written for a newer
+    release still scans the reviewed one."""
+    modules = _INCLUDE.findall(tree.read(SETTINGS))
+    if not modules:
+        raise ScanError(f"{SETTINGS}: no include(\":module\") line")
+    paths = tree.paths()
+    listed = {entry.path for entry in spec.unread}
+    for module in modules:
+        root = f"{module}/src/"
+        sets = sorted({path[len(root) :].split("/", 1)[0] for path in paths if path.startswith(root) and "/" in path[len(root) :]})
+        for name in sets:
+            if name in spec.unbuilt:
+                continue
+            if name not in spec.built:
+                raise ScanError(f"{root}{name} is a source set this scanner names neither as built nor as unbuilt")
+            for path in paths:
+                if path.startswith(f"{root}{name}/") and path.endswith(_SOURCE) and path not in parsed and path not in listed:
+                    text = tree.read(path).lower()
+                    if any(marker in text for marker in spec.markers):
+                        raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
 
 
 # --- places ------------------------------------------------------------------------------------------

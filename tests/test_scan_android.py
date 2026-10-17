@@ -3,7 +3,7 @@ import pytest
 from reap.appdata import Key, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import android
-from reap.scan.apps.android import CodeFile, Spec
+from reap.scan.apps.android import CodeFile, Spec, Unread
 from reap.scan.tree import DictTree
 
 PREFS = "me.magnum.example_preferences.xml"
@@ -28,8 +28,8 @@ def tree(files):
     return DictTree(files)
 
 
-def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):
-    """A Spec with only what code_keys reads; the place tokens are empty because these tests never reach them."""
+def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=(), built=(), unbuilt=(), markers=(), unread=(), beyond=()):
+    """A Spec with only what code_keys and the sweep read; the place tokens are empty because these tests never reach them."""
     return Spec(
         source="https://example.invalid/app.git",
         flavor="gitHubProd",
@@ -45,6 +45,11 @@ def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):
         bios_places=(),
         secrets=secrets,
         row_classes=tuple(row_classes),
+        built=tuple(built),
+        unbuilt=tuple(unbuilt),
+        markers=tuple(markers),
+        unread=tuple(unread),
+        beyond=tuple(beyond),
     )
 
 
@@ -480,3 +485,80 @@ def test_a_preferences_file_named_by_a_constant():
     files = {DEBUG_STATE: DEBUG_STATE_KT.replace('private const val PREFERENCES_NAME = "debug_command_state"\n', "")}
     with pytest.raises(ScanError, match=r"DebugCommandStateStore\.kt:7: the preferences file is named by PREFERENCES_NAME, which isn't a string constant"):
         android.named_preferences_file(tree(files), DEBUG_STATE, {}, {})
+
+
+SETTINGS_KTS = 'rootProject.name = "Example"\ninclude(":app")\ninclude(":common")\n'
+REPO_KT = """\
+package me.magnum.melonds.impl
+
+class Repository(private val preferences: SharedPreferences) {
+    fun enabled(): Boolean = preferences.getBoolean("flag", false)
+}
+"""
+OTHER_KT = """\
+package me.magnum.melonds.other
+
+class Other(private val entryPoint: EntryPoint) {
+    fun check() = entryPoint.sharedPreferences().getBoolean("other_flag", false)
+}
+"""
+PLAIN_KT = "package me.magnum.melonds.other\n\nclass Plain {\n    fun nothing() = 1\n}\n"
+OTHER = PKG + "other/Other.kt"
+PLAIN = PKG + "other/Plain.kt"
+COMMON = "common/src/main/java/me/magnum/common/Util.kt"
+DEBUG = "app/src/debug/java/me/magnum/melonds/debug/Tool.kt"
+SETS = dict(built=("main",), unbuilt=("debug", "test"), markers=("sharedpreferences",))
+
+
+def swept(files, unread=(), **sets):
+    code = (CodeFile(REPO),)
+    android.sweep(tree({android.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, **files}), spec(code, unread=unread, **{**SETS, **sets}), {REPO})
+
+
+def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
+    swept({PLAIN: PLAIN_KT, COMMON: "object Util\n"})
+
+
+def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"other/Other\.kt touches SharedPreferences, and the scanner neither parses it nor lists it as unread"):
+        swept({OTHER: OTHER_KT})
+    swept({OTHER: OTHER_KT}, unread=(Unread(OTHER, "a test double"),))
+
+
+def test_the_marker_matches_an_accessor_in_any_case():
+    files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
+    with pytest.raises(ScanError, match="touches SharedPreferences"):
+        swept(files)
+
+
+def test_an_unbuilt_set_is_not_swept():
+    swept({DEBUG: OTHER_KT})
+
+
+def test_a_source_set_the_spec_doesnt_name_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"app/src/nightly is a source set this scanner names neither as built nor as unbuilt"):
+        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT})
+
+
+def test_every_included_module_is_swept():
+    with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt touches SharedPreferences"):
+        swept({COMMON: OTHER_KT})
+    with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
+        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO})
+
+
+def test_an_unread_path_the_commit_lacks_is_ignored():
+    swept({}, unread=(Unread(PKG + "gone/Later.kt", "added in a later release"),))
+
+
+def test_a_spec_with_markers_needs_built_sets():
+    with pytest.raises(ValueError, match="markers without built source sets"):
+        spec((), markers=("sharedpreferences",))
+
+
+def test_a_constant_whose_value_is_on_the_next_line_resolves():
+    files = {
+        REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    companion object {\n        private const val KEY_LATCH =\n            "video_renderer_debug_latch_trace_enabled"\n    }\n\n    fun latch() = preferences.getBoolean(KEY_LATCH, false)\n}\n',
+    }
+    keys, _where = code_keys(files, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("video_renderer_debug_latch_trace_enabled",), "bool", "false")]

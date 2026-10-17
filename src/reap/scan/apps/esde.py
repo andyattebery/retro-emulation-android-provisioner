@@ -31,6 +31,7 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://gitlab.com/es-de/emulationstation-de.git"
+BEYOND = ("collections and theme files under the data folder",)
 SETTINGS = "es-core/src/Settings.cpp"
 VERSION = "es-core/src/ApplicationVersion.h"
 CMAKE = "CMakeLists.txt"
