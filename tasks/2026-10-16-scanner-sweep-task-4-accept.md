@@ -1,10 +1,10 @@
 # scanner-sweep task 4: re-accept WatermelonDS; the other four reproduce; the docs say the sweep is built
 
-## Status: Blocked
-Started: 2026-10-17 00:25 CDT · Updated: 2026-10-17 00:34 CDT
-WatermelonDS's re-accept is blocked. The pack's pick moved to 0.8.0.rc3 (`9bd6a0d`), and the reader stops there on
-`MultiSelectListPreference`. The other four reproduce, and the docs say the sweep is built. Committed on
-`scanner-sweep` without WatermelonDS's data files, which are unchanged and still one key behind the scanner.
+## Status: Done
+Started: 2026-10-17 00:25 CDT · Updated: 2026-10-17 10:18 CDT
+WatermelonDS's stored scan was regenerated at the reviewed rc2 commit (`6f716d7`) and gains the receiver's key; its
+`--reviewed` scan reproduces. The pack's pick is 0.8.0.rc3 (`9bd6a0d`), where the reader stops on
+`MultiSelectListPreference`; that triage is open. The other four reproduce, and the docs say the sweep is built.
 
 ## Goal
 
@@ -41,6 +41,10 @@ report (below).
 - **The architecture row** follows ruling 5: "sweeps every built source file for one that touches
   SharedPreferences and isn't parsed or listed, and fails on a build it can't follow". It doesn't list the five
   loud cases one by one.
+- **The user chose (c): regenerate the stored scan at the reviewed commit** through the functions `accept` calls,
+  because `accept` takes only the newest release and the pick had moved to rc3. Only the stored scan is written
+  (`appdata.save_stored`); `save_reviewed` isn't called, since the mapping's `reviewed` line already names rc2 at
+  `6f716d7`, and `watermelonds.yaml` is unchanged.
 
 ## Progress
 
@@ -122,17 +126,33 @@ report (below).
 - 2026-10-17 00:34 CDT: whole suite: `uv run pytest -q` `735 passed, 1 skipped in 4.17s`;
   `uv run --isolated --python 3.11 pytest -q` `735 passed, 1 skipped in 4.34s` (Task 3's count; no test added).
   Committed on `scanner-sweep`: the three docs and this file, not the WatermelonDS data files.
+- 2026-10-17 10:18 CDT: Step 1, by the user's choice (c): the stored scan regenerated at the reviewed commit. A
+  one-off script (scratchpad `reaccept/reaccept_rc2.py`) does what `accept` does, at `refs/tags/0.8.0.rc2`
+  (`6f716d7`, the tag checked with `tag_release`): `cache.fetch`, `cli._run_scanner` over
+  `GitTree(cache, watermelonds.SOURCE, "refs/tags/0.8.0.rc2", commit)`, `compare` against the stored scan, then
+  `appdata.save_stored` with `Source(watermelonds.SOURCE, "0.8.0.rc2", commit)`. Its output:
+  ```
+  watermelonds 0.8.0.rc2 (6f716d7) against the stored scan (0.8.0.rc2)
+    New (1):
+      key me.magnum.melondualds_preferences.xml video_vulkan_fastpath_enabled (app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt:108)
+  watermelonds: stored 0.8.0.rc2 (6f716d7): 129 keys in 9 places
+  ```
+  `git diff --stat`: `src/reap/data/apps/watermelonds.scan.json | 1 +`, the one line
+  `{"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_fastpath_enabled"], "type": "bool", "default": "false"},`;
+  the file still ends with a newline. `watermelonds.yaml` is unchanged.
+  - `uv run python -m reap.scan apps scan watermelonds --reviewed` (exit 0): `watermelonds 0.8.0.rc2: reproduces the stored scan`
+  - `uv run python -m reap.scan apps scan watermelonds` (exit 1, at rc3, expected):
+    ```
+    watermelonds 0.8.0.rc3 (9bd6a0d) against the stored scan (0.8.0.rc2)
+      Scanner problem (1):
+        app/src/main/res/xml/pref_input.xml: a MultiSelectListPreference element, which this scanner doesn't know
+    ```
+  - `uv run python -m reap.scan apps scan melonds --reviewed` (exit 0): `melonds 2.0.1: reproduces the stored scan`
+  - `uv run pytest -q`: `738 passed, 1 skipped in 4.53s`; `uv run --isolated --python 3.11 pytest -q`:
+    `738 passed, 1 skipped in 4.55s` (the final wave's count).
 
 ## Open / blocked
 
-- **Waiting: WatermelonDS's re-accept.** The pack's pick is `0.8.0.rc3` at `9bd6a0d`, and the reader stops there
-  on `MultiSelectListPreference` in `pref_input.xml`. `--reviewed` at `6f716d7` (rc2) differs from the stored scan
-  by `video_vulkan_fastpath_enabled` alone, so `scan watermelonds --reviewed` exits 1 on this branch until a
-  re-accept.
-- **Waiting: the user's choice** between:
-  1. taking on rc3: a reader case and a schema decision for `MultiSelectListPreference`, the sweep's findings on
-     the four newly marked files (unverified, Progress 00:28), and New/Gone/Changed from seven changed screens and
-     the changed repository;
-  2. re-accepting rc2 outside the CLI (`accept` takes only the newest scan);
-  3. neither.
-- The plan copy's corrections (rulings, "The plan copy") belong to the final fix wave, not this task.
+- **rc3's triage.** The pack's pick is `0.8.0.rc3` at `9bd6a0d`, and `scan watermelonds` stops there on
+  `MultiSelectListPreference` in `pref_input.xml` (Progress 10:18). Its size is measured in
+  `tasks/2026-10-17-watermelonds-rc3-measurement.md` (untracked).

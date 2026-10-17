@@ -996,7 +996,7 @@ git commit -m "feat: melonDS's and WatermelonDS's scanners sweep their built sou
   built; the other places Step 3 names), `docs/architecture.md` (the `scan/apps/` row)
 - Create: `tasks/2026-10-16-scanner-sweep-task-4-accept.md`
 
-- [ ] **Step 1: Scan and accept WatermelonDS (network)**
+- [x] **Step 1: Scan and accept WatermelonDS (network)**
 
 Run: `uv run python -m reap.scan apps scan watermelonds`
 Expected: `watermelonds 0.8.0.rc2 (6f716d7) against the stored scan (0.8.0.rc2)` with `New (1):` naming
@@ -1006,7 +1006,9 @@ and nothing Gone or Changed. Then `uv run python -m reap.scan apps accept waterm
 change. If the pack's pick has moved to a newer release, record what you got in the task file and follow the
 WatermelonDS plan's Task 4 Step 1 rule (one round of fixing, then stop and report).
 
-The pack's pick moved to `0.8.0.rc3` during the run, so this step stays open: the re-accept waits on the user.
+The pack's pick moved to `0.8.0.rc3` during the run, so `accept` (newest release only) couldn't store rc2: by the
+user's choice, the stored scan was regenerated at the reviewed `6f716d7` through `appdata.save_stored`, 129 keys in
+9 places, and `scan watermelonds --reviewed` reproduces; `watermelonds.yaml` is unchanged.
 
 - [x] **Step 2: melonDS and the other three**
 

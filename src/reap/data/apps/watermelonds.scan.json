@@ -142,6 +142,7 @@
     {"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_custom_drivers"], "type": "string"},
     {"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_driver_mode"], "type": "enum", "default": "system", "values": [{"value": "system", "label": "System"}, {"value": "custom", "label": "Custom"}], "label": "Adreno Vulkan driver"},
     {"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_drs"], "type": "bool", "default": "false", "label": "Dynamic internal resolution"},
+    {"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_fastpath_enabled"], "type": "bool", "default": "false"},
     {"file": "me.magnum.melondualds_preferences.xml", "key": ["video_vulkan_selected_driver_id"], "type": "string"},
     {"file": "me.magnum.melondualds_preferences.xml", "key": ["volume"], "type": "int", "default": "256", "label": "Volume"},
     {"file": "preferences-github.xml", "key": ["github_updates_last_check"], "type": "int", "default": "-1"},
