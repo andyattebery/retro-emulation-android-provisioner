@@ -1,7 +1,7 @@
 """The made-up melonDS-android tree the scanner tests read: every file melonDS's scanner names, in the shape of
 the real source at 2.0.1. WatermelonDS's tests overlay it with the fork's files."""
 
-from reap.scan.apps import melonds
+from reap.scan.apps import android, melonds
 
 PREFS = "me.magnum.melonds_preferences.xml"
 GITHUB = "preferences-github.xml"
@@ -85,6 +85,8 @@ WORKFLOW = """\
         with:
           releaseFiles: app/build/outputs/apk/playStoreProd/release/app-playStore-prod-release.apk
 """
+
+SETTINGS_KTS = 'enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")\n\ninclude(":app")\ninclude(":common")\ninclude(":masterswitch")\ninclude(":rcheevos-api")\n'
 
 HEAD = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -281,6 +283,11 @@ PREF_UPDATES_GITHUB = HEAD + """\
         android:defaultValue="true" />
 </PreferenceScreen>
 """
+
+# A file the scanners list as unread holds the sweep's marker: a stub where the tree has no fixture for it, and
+# in a fragment the line a real one marks with.
+MARKED = "package me.magnum.melonds\n\nclass Stub(private val preferences: SharedPreferences)\n"
+LISTENER = "        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)\n"
 
 
 def fragment(name, screen, extra=""):
@@ -741,6 +748,8 @@ HELPER_KT = """\
 package me.magnum.melonds.ui.settings
 
 class PreferenceFragmentHelper(private val fragment: PreferenceFragmentCompat, private val uriPermissionManager: UriPermissionManager) {
+    private val preferences: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(fragment.requireContext())
+
     private fun setupStoragePickerPreference(storagePreference: StoragePickerPreference) {
         if (storagePreference.persistPermissions) {
             storagePreference.addOnPreferenceChangeListener { _, newValue ->
@@ -877,6 +886,7 @@ FILES = {
     melonds.APP_CONFIG: APP_CONFIG_KT,
     melonds.GRADLE: GRADLE_KTS,
     melonds.WORKFLOW: WORKFLOW,
+    android.SETTINGS: SETTINGS_KTS,
     XML + "pref_main.xml": PREF_MAIN,
     XML + "pref_general.xml": PREF_GENERAL,
     XML + "pref_rewind.xml": PREF_REWIND,
@@ -887,7 +897,7 @@ FILES = {
     XML + "pref_internal_firmware_settings.xml": PREF_FIRMWARE,
     XML + "pref_general_updates.xml": PREF_UPDATES_MAIN,
     GITHUB_XML + "pref_general_updates.xml": PREF_UPDATES_GITHUB,
-    FRAGMENTS + "GeneralPreferencesFragment.kt": fragment("GeneralPreferencesFragment", "pref_general", "        addPreferencesFromResource(R.xml.pref_general_updates)\n"),
+    FRAGMENTS + "GeneralPreferencesFragment.kt": fragment("GeneralPreferencesFragment", "pref_general", "        addPreferencesFromResource(R.xml.pref_general_updates)\n" + LISTENER),
     FRAGMENTS + "RomsPreferencesFragment.kt": fragment("RomsPreferencesFragment", "pref_roms"),
     FRAGMENTS + "SaveFilesPreferencesFragment.kt": fragment("SaveFilesPreferencesFragment", "pref_save_files"),
     FRAGMENTS + "SystemPreferencesFragment.kt": fragment("SystemPreferencesFragment", "pref_system"),
@@ -918,7 +928,13 @@ FILES = {
     melonds.SRAM: SRAM_KT,
     melonds.VERIFIER: VERIFIER_KT,
     melonds.INPUT_PROCESSOR: INPUT_PROCESSOR_KT,
+    # A file in each other module settings.gradle.kts includes: the sweep needs a source set in every one.
+    "common/src/main/java/me/magnum/common/Stub.kt": "class Stub\n",
+    "masterswitch/src/main/java/me/magnum/masterswitch/Stub.kt": "class Stub\n",
+    "rcheevos-api/src/main/java/me/magnum/rcheevos-api/Stub.kt": "class Stub\n",
 }
+# Every file melonDS's scanner lists as unread holds the marker; one the tree doesn't already hold is a stub.
+FILES.update({entry.path: MARKED for entry in melonds.SPEC.unread if entry.path not in FILES})
 
 SCREEN_KEYS = {
     "theme", "enable_rewind", "rewind_period", "rom_search_dirs", "rom_cache_max_size", "use_rom_dir", "sram_dir",

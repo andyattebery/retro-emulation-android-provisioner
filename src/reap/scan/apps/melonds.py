@@ -25,6 +25,7 @@ from reap.scan.apps.android import (  # the tree melonDS shares with its forks; 
     MIGRATOR,
     PERMISSIONS,
     PICKER_CONTRACT,
+    PKG,
     PREFERENCE_HELPER,
     RA_AUTH,
     RA_REPOSITORY,
@@ -40,6 +41,7 @@ from reap.scan.apps.android import (  # the tree melonDS shares with its forks; 
     WORKFLOW,
     CodeFile,
     Spec,
+    Unread,
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
@@ -49,11 +51,12 @@ __all__ = [
     "APP_CONFIG", "APP_MODULE", "ARRAYS", "BIOS_PICKER", "GITHUB_CONSTANTS", "GITHUB_MODULE", "GRADLE", "INPUT_PROCESSOR",
     "MIGRATOR", "PERMISSIONS", "PICKER_CONTRACT", "PREFERENCE_HELPER", "RA_AUTH", "RA_REPOSITORY", "REPOSITORY", "ROM_LIST",
     "ROMS_REPOSITORY", "SRAM", "STRINGS", "THEME_STRINGS", "THEME_STRINGS_V29", "UPDATES", "VERIFIER", "WORKFLOW",
-    "SOURCE", "FLAVOR", "SECRETS", "SPEC", "BEYOND", "newest", "is_secret", "scan",
+    "SOURCE", "FLAVOR", "BACKUP_MANAGER", "SECRETS", "SPEC", "BEYOND", "newest", "is_secret", "scan",
 ]
 
 SOURCE = "https://github.com/rafaelvcaetano/melonDS-android.git"
 FLAVOR = "gitHubProd"
+BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
 SECRETS = frozenset({"ra_token", "ra_username", "firmware_settings_nickname"})
 
 SPEC = Spec(
@@ -91,6 +94,20 @@ SPEC = Spec(
     ),
     bios_places=(("DS", "bios_ds", "bios_dir"), ("DSi", "bios_dsi", "dsi_bios_dir")),
     secrets=SECRETS,
+    built=("main", "gitHub", "prod", "gitHubProd", "release"),
+    unbuilt=("androidTest", "debug", "gitHubNightly", "nightly", "playStore", "playStoreProd", "test"),
+    markers=("sharedpreferences",),
+    unread=(
+        Unread(PKG + "di/MelonModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "di/MigrationModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "di/RAModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "migrations/Migration34to35.kt", "legacy renames at upgrade"),
+        Unread(PKG + "migrations/Migration6to7.kt", "legacy renames at upgrade"),
+        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants; writes no key"),
+        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
+        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
+        Unread(BACKUP_MANAGER, "the in-app backup, switched off at 2.0.1; its writes take their keys from the backup file"),
+    ),
     beyond=("controller_config.json, the binds", "rom_data.json, the per-ROM settings"),
 )
 BEYOND = SPEC.beyond

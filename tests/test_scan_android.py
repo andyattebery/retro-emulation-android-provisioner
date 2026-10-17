@@ -557,6 +557,8 @@ def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
         swept({}, settings='include(":app", ":common")\n')
     with pytest.raises(ScanError, match=unreadable):
         swept({}, settings='include(":app")\ninclude(":common")\ninclude(":libs:extra")\n')
+    with pytest.raises(ScanError, match=unreadable):  # a word ending in include is no call, so it can't stand in for one
+        swept({"x/src/main/java/me/magnum/x/X.kt": OTHER_KT}, settings='include(":common", ":x")\nmyinclude(":app")\n')
     with pytest.raises(ScanError, match=r'settings\.gradle\.kts: no include\(":module"\) line'):
         swept({}, settings='rootProject.name = "Example"\n')
 

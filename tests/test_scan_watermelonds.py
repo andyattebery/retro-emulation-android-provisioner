@@ -6,10 +6,11 @@ from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Pl
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
-from reap.scan.apps import SCANNERS, melonds, watermelonds
+from reap.scan.apps import SCANNERS, android, melonds, watermelonds
 from reap.scan.tree import DictTree
 from tests import melonds_tree as base
 from tests.fakenet import FakeWeb
+from tests.melonds_tree import LISTENER, MARKED
 
 PREFS = "me.magnum.melondualds_preferences.xml"
 GITHUB = "preferences-github.xml"
@@ -765,11 +766,54 @@ class HardcoreOfflineLossTracker @Inject constructor(@ApplicationContext context
 }
 """
 
+RECEIVER_KT = """\
+package me.magnum.melonds.debug
+
+class ReleaseStateCommandReceiver : BroadcastReceiver() {
+    private suspend fun handleIntent(context: Context, intent: Intent) {
+        val entryPoint = DebugCommandEntryPoint.resolve(context)
+        val toolsEnabled = entryPoint.sharedPreferences().getBoolean(KEY_RENDERER_DEBUG_TOOLS_ENABLED, false)
+    }
+
+    private fun handleSetRenderer(
+        entryPoint: DebugCommandEntryPoint,
+        intent: Intent,
+    ) {
+        val preferences = entryPoint.sharedPreferences()
+        val legacyFastPathPreference =
+            preferences.getBoolean(KEY_VULKAN_FASTPATH_ENABLED, false)
+        preferences.edit(commit = true) {
+            putString(KEY_VIDEO_RENDERER, renderer.name.lowercase(Locale.US))
+        }
+    }
+
+    private fun handleSetFrameskip(entryPoint: DebugCommandEntryPoint, intent: Intent) {
+        val manualValue = intent.getIntExtra(EXTRA_MANUAL_VALUE, -1)
+        entryPoint.sharedPreferences().edit(commit = true) {
+            putString(KEY_FRAMESKIP_MODE, mode)
+            putBoolean(KEY_RENDERER_DEBUG_LATCH_TRACE_ENABLED, it)
+        }
+    }
+
+    companion object {
+        private const val KEY_RENDERER_DEBUG_TOOLS_ENABLED = "video_renderer_debug_tools_enabled"
+        private const val KEY_VIDEO_RENDERER = "video_renderer"
+        private const val KEY_VULKAN_FASTPATH_ENABLED = "video_vulkan_fastpath_enabled"
+        private const val KEY_FRAMESKIP_MODE = "frameskip_mode"
+        private const val EXTRA_MANUAL_VALUE = "manual_value"
+        private const val KEY_RENDERER_DEBUG_LATCH_TRACE_ENABLED =
+            "video_renderer_debug_latch_trace_enabled"
+    }
+}
+"""
+SETTINGS_KTS = 'rootProject.name = "WatermelonDS"\ninclude(":app")\ninclude(":common")\ninclude(":masterswitch")\ninclude(":rcheevos-api")\n'
+
 FILES = {
     **base.FILES,
     melonds.APP_CONFIG: APP_CONFIG_KT,
     melonds.GRADLE: GRADLE_KTS,
     melonds.WORKFLOW: WORKFLOW,
+    android.SETTINGS: SETTINGS_KTS,
     XML + "pref_main.xml": PREF_MAIN,
     XML + "pref_video.xml": PREF_VIDEO,
     XML + "pref_input.xml": PREF_INPUT,
@@ -777,8 +821,8 @@ FILES = {
     XML + "pref_system.xml": PREF_SYSTEM,
     XML + "pref_save_files.xml": PREF_SAVE_FILES,
     GITHUB_XML + "pref_general_updates.xml": PREF_UPDATES_GITHUB,
-    FRAGMENTS + "VideoPreferencesFragment.kt": base.fragment("VideoPreferencesFragment", "pref_video"),
-    FRAGMENTS + "InputPreferencesFragment.kt": base.fragment("InputPreferencesFragment", "pref_input"),
+    FRAGMENTS + "VideoPreferencesFragment.kt": base.fragment("VideoPreferencesFragment", "pref_video", LISTENER),
+    FRAGMENTS + "InputPreferencesFragment.kt": base.fragment("InputPreferencesFragment", "pref_input", LISTENER),
     FRAGMENTS + "RetroAchievementsPreferencesFragment.kt": base.fragment("RetroAchievementsPreferencesFragment", "pref_retroachievements"),
     melonds.ARRAYS: ARRAYS_XML,
     melonds.STRINGS: STRINGS_XML,
@@ -797,7 +841,10 @@ FILES = {
     watermelonds.BACKUP_MANAGER: BACKUP_MANAGER_KT,
     watermelonds.DEBUG_STATE: DEBUG_STATE_KT,
     watermelonds.TRACKER: TRACKER_KT,
+    watermelonds.RECEIVER: RECEIVER_KT,
 }
+# Every file the fork's scanner lists as unread holds the marker; one the tree doesn't already hold is a stub.
+FILES.update({entry.path: MARKED for entry in watermelonds.SPEC.unread if entry.path not in FILES})
 
 SCREEN_KEYS = base.SCREEN_KEYS | {
     "video_renderer", "enable_threaded_rendering", "video_retroarch_shader_preset", "video_retroarch_shader_root",
@@ -808,6 +855,7 @@ CODE_KEYS = base.CODE_KEYS | {
     "dual_screen_preset", "video_retroarch_shader_library_version", "ra_profile_username", "ra_profile_score",
     "ra_profile_softcore_score", "ra_offline_backend", "ra_offline_proxy_external_active", "ra_offline_proxy_client_host",
     "ra_endpoint_generation", "ra_offline_softcore_enabled", "ra_proxy_hardcore_restore_pending", "settings_mirror_fallback_uri",
+    "video_vulkan_fastpath_enabled", "video_renderer_debug_tools_enabled", "frameskip_mode", "video_renderer_debug_latch_trace_enabled",
 }
 GITHUB_KEYS = {"github_updates_last_check", "github_updates_skip_version"}
 DEBUG_KEYS = {"last_rom_uri"}
@@ -905,7 +953,7 @@ def test_screen_and_code_keys_land_in_their_files():
     assert names(scan, GITHUB) == GITHUB_KEYS
     assert names(scan, DEBUG) == DEBUG_KEYS
     assert names(scan, TRACKER) == TRACKER_KEYS
-    assert len(scan.facts.keys) == 55 and len(scan.facts.places) == 9
+    assert len(scan.facts.keys) == 59 and len(scan.facts.places) == 9
 
 
 def test_the_github_state_file_holds_two_keys():
@@ -1026,3 +1074,33 @@ def test_where_covers_every_fact():
     scan = watermelonds.scan(tree())
     expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(k.file, k.key) for k in scan.facts.keys}
     assert set(scan.where) == expected
+
+
+def test_the_release_receiver_is_read():
+    scan = watermelonds.scan(tree())
+    assert key(scan, "video_vulkan_fastpath_enabled") == Key(PREFS, ("video_vulkan_fastpath_enabled",), "bool", "false")
+    assert scan.where[key_item(PREFS, ("video_vulkan_fastpath_enabled",))].startswith(f"{watermelonds.RECEIVER}:")
+    assert key(scan, "video_renderer_debug_latch_trace_enabled").type == "bool"  # the two-line constant resolves
+
+
+def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked():
+    watermelonds.scan(tree())
+    for entry in watermelonds.SPEC.unread:
+        assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
+
+
+def test_a_new_class_touching_preferences_is_a_scanner_problem():
+    files = dict(FILES)
+    files[android.PKG + "impl/NewStore.kt"] = MARKED
+    with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):
+        watermelonds.scan(tree(files))
+    files = dict(FILES)
+    files["app/src/debug/java/me/magnum/melonds/debug/Tool.kt"] = MARKED
+    watermelonds.scan(tree(files))
+
+
+def test_a_new_source_set_is_a_scanner_problem():
+    files = dict(FILES)
+    files["app/src/playStoreNightly/java/me/magnum/melonds/N.kt"] = "class N\n"
+    with pytest.raises(ScanError, match="app/src/playStoreNightly is a source set this scanner names neither"):
+        watermelonds.scan(tree(files))
