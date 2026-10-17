@@ -476,10 +476,15 @@ class Route:
         elif self.route == "import":
             if self.file is None:
                 raise ValueError("an import route needs file")
+            if given - {"file", "start", "intent"}:
+                raise ValueError("an import route takes only file, start, intent and values")
             if self.start not in (None, "tap") or (self.start is None) == (self.intent is None):
                 raise ValueError("an import route starts with tap or with one intent")
-        elif not self.actions:
-            raise ValueError("an automation route needs actions")
+        else:
+            if not self.actions:
+                raise ValueError("an automation route needs actions")
+            if given - {"actions", "check"}:
+                raise ValueError("an automation route takes only actions, check and values")
         if self.encoder is not None:
             _check("encoder", self.encoder, ENCODERS)
         if self.key is not None:

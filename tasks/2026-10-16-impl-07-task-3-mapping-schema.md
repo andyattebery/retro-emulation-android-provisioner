@@ -1,9 +1,10 @@
 # impl-07 Task 3: the mapping's schema and `check_mapping`
 
 ## Status: Done
-Started: 2026-10-17 00:40 CDT · Updated: 2026-10-17 00:51 CDT
+Started: 2026-10-17 00:40 CDT · Updated: 2026-10-17 01:04 CDT
 The mapping's schema, `check_mapping` and `Apps` are in `reap.appdata`; scanning.md's mapping section is the field
-table. 739 passed, 1 skipped on 3.13 and 3.11 (B 723 + 16). Committed on `impl-07-settings`.
+table; review fix round 1 closed the import and automation routes. 741 passed, 1 skipped on 3.13 and 3.11
+(B 723 + 18). Committed on `impl-07-settings`.
 
 ## Goal
 The mapping's schema in `reap.appdata`: `Route` (four routes), `FirstRun`, `Chords`, `Binds` with `DeviceKey`,
@@ -40,6 +41,10 @@ The mapping's schema in `reap.appdata`: `Route` (four routes), `FirstRun`, `Chor
 - **`data_folder_moves` reads `purpose == "data"`,** not the place's name: purpose is what the schema defines.
 - **`find_key` prefers the exact key path,** then the first list key whose `{n}` parts match `[0-9]+` (ASCII, not
   `\d`) and whose other parts are equal; a non-text part matches nothing.
+- **Every route is closed (review fix round 1):** `import` takes only `file`, `start`, `intent` and `values`;
+  `automation` only `actions`, `check` and `values`. Why: before, a `key` written on either escaped both
+  `check_mapping` (which looks only at file routes) and the scan's Broken check (`uses()` skips them), and the
+  docs and docstring already claimed every block closed.
 - **`_hint` is duplicated** from `validate.py` (three lines): `reap.appdata` can't import `reap.config`.
 - **`Reviewed` is unchanged** although the brief lists it under Modify: nothing in the task needs it changed, and
   its signature must stay.
@@ -63,7 +68,12 @@ The mapping's schema in `reap.appdata`: `Route` (four routes), `FirstRun`, `Chor
 - ~2026-10-17 00:49 CDT: scanning.md's mapping section rewritten; self-review of the diff, three doc wordings and
   one code restructure (`values` branch without `continue`).
 - 2026-10-17 00:51 CDT: `uv run pytest -q`: 739 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q`:
-  739 passed, 1 skipped. `git diff --stat -- src/reap/scan src/reap/data`: empty.
+  739 passed, 1 skipped. `git diff --stat -- src/reap/scan src/reap/data`: empty. Committed `7c5722e`.
+- ~2026-10-17 01:02 CDT: review fix round 1 (Important: import/automation took any field). RED: two
+  parametrised cases added; `uv run pytest tests/test_appdata.py -q`: 2 failed, 68 passed. GREEN after the two
+  "takes only" rules: 70 passed; the reviewer's two probes now refuse, and allowed shapes still load.
+- 2026-10-17 01:04 CDT: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`: 741 passed, 1
+  skipped on both.
 
 ## Open / blocked
 - None for this task. For Task 4: `check_mapping` runs through `Apps.mapping`, so the shipped PPSSPP refusal
