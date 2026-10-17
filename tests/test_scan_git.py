@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 
@@ -74,6 +75,8 @@ def test_reading_a_directory_gives_none(tmp_path, upstream):
 def test_reading_a_source_that_was_never_fetched_is_a_scan_error(tmp_path, upstream):
     with pytest.raises(ScanError, match="hasn't been fetched"):
         GitCache(tmp_path / "cache").read(upstream.as_uri(), _git(upstream, "rev-parse", "v1.10.0"), "a.txt")
+    with pytest.raises(ScanError, match="hasn't been fetched"):
+        GitCache(tmp_path / "cache").fetch_files(upstream.as_uri(), "refs/tags/v1.10.0", _git(upstream, "rev-parse", "v1.10.0"))
 
 
 def test_a_commit_in_the_cache_is_not_fetched_again_and_a_moved_tag_is(tmp_path, upstream):
@@ -143,6 +146,7 @@ def test_paths_lists_the_files_under_a_prefix_at_a_commit(tmp_path, upstream):
     assert cache.paths(url, commit) == ["a.txt", "dir/b.txt"]
     assert cache.paths(url, commit, "dir/") == ["dir/b.txt"]
     assert cache.paths(url, commit, "nothing/") == []
+    assert cache.paths(url, commit, "di") == ["dir/b.txt"]
 
 
 def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
@@ -164,3 +168,17 @@ def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
     assert len(fetches) == 2 and "--refetch" in fetches[1]
     cache.fetch_files(url, "refs/tags/v1.10.0", commit)
     assert len(fetches) == 2  # nothing missing: no fetch
+
+
+def test_fetch_files_that_bring_nothing_is_a_scan_error(tmp_path, upstream):
+    def run(args, **kwargs):
+        if args[1:3] == ["fetch", "--quiet"] and "--refetch" in args:
+            return subprocess.CompletedProcess(args, 0, "", "")
+        return subprocess.run(args, **kwargs)
+
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache", run=run)
+    commit = _git(upstream, "rev-parse", "v1.10.0")
+    cache.fetch(url, "refs/tags/v1.10.0", commit)
+    with pytest.raises(ScanError, match=re.escape(f"{url}: the files of {commit[:7]} didn't arrive")):
+        cache.fetch_files(url, "refs/tags/v1.10.0", commit)

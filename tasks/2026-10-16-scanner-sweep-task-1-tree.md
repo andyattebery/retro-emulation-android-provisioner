@@ -1,11 +1,12 @@
 # scanner-sweep task 1: `Tree`, what a scanner reads from; the cache lists and fetches a commit's files
 
 ## Status: Done
-Started: 2026-10-16 23:00 CDT · Updated: 2026-10-16 23:06 CDT
-Every scanner's `scan` takes a `Tree`; `GitCache` has `paths` and `fetch_files` (with `--no-filter`, P-1);
+Started: 2026-10-16 23:00 CDT · Updated: 2026-10-16 23:17 CDT
+Every scanner's `scan` takes a `Tree`; `GitCache` has `paths` (a text prefix, as `DictTree`) and `fetch_files`
+(with `--no-filter`, P-1; a guard for a never-fetched source; an error when files are still missing after it);
 `reap-scan` builds a `GitTree` per scan. The scanner and CLI tests pass at the same count as before (238), so no
-scanner's behaviour changed; whole suite 715 passed, 1 skipped on 3.13 and 3.11. Committed on `scanner-sweep`
-with this file.
+scanner's behaviour changed; whole suite 716 passed, 1 skipped on 3.13 and 3.11 after the review's fix round.
+Committed on `scanner-sweep` with this file (`f4e1ea9`, then the fix round).
 
 ## Goal
 
@@ -32,12 +33,21 @@ module docstring says `scan(spec, tree)`), the melonDS test's old message, the c
     tree (`read = edit(...)`) keep their name: renaming them is beyond the brief, and a `Tree` is callable.
   - `tests/test_scan_cli.py`'s `no_keys` fake scanner still calls its argument as `read("VERSION")`; the brief
     names only `scan_settings_txt` to change, and a `Tree` is callable, so it works unchanged.
-- **`GitCache.paths` and `DictTree.paths` agree only on a prefix that ends in `/` (or is empty).** A scratch
-  check (not kept) on a local repository: `"dir/"` gives the same on both; `"dir"` gives `dir/…` from git but
-  `dir/…` and `dir2/…` from `DictTree`; `"di"` gives nothing from git (ls-tree takes a path, not a string
-  prefix) and three files from `DictTree`. Every caller in this branch passes `""` or a folder with its slash
-  (`tests/test_scan_tree.py`, `tests/test_scan_git.py`, Task 2's sweep calls `tree.paths()`), so nothing is
-  changed; noted for whoever passes a prefix next.
+- **A `paths` prefix is text, not a git pathspec, in both trees (review fix round).** As first built (the
+  brief's `ls-tree ... -- <prefix>`), `GitCache.paths` and `DictTree.paths` agreed only on a prefix ending in
+  `/`: a scratch check (not kept) on a local repository gave, for `"dir"`, `dir/…` from git but `dir/…` and
+  `dir2/…` from `DictTree`, and for `"di"` nothing from git and three files from `DictTree`; the brief's
+  rationale for the `startswith` filter ("keeps `dir/` from matching `dir2/`") was wrong, since the pathspec
+  already did and the filter removed nothing. The controller ruled the pathspec dropped: `ls-tree` lists the
+  whole tree and `startswith` is the one meaning. The same check afterwards: all seven prefixes (`""`, `dir/`,
+  `dir`, `di`, `dir/sub/`, `a.txt`, `nothing/`) give the same list from both.
+- **`fetch_files` fails loudly (review fix round):** after its fetch it lists the commit's missing objects
+  again, and any left is `ScanError("<url>: the files of <commit7> didn't arrive")`, so a fetch that brings no
+  blobs (P-1's shape) or a moved ref can't leave a sweep on one download per read without saying so. A
+  never-fetched source is `"... hasn't been fetched, so there's nothing to list"` (the controller's wording),
+  not "git isn't installed" from the missing `cwd`. The two `rev-list` calls share `_missing`. Through the CLI,
+  this error comes from inside `scanner.scan` (the first `paths()`), so `reap-scan apps scan` reports it as a
+  scanner problem, as it already does for a lazy read whose `git show` fails.
 - **End to end over a real cache** (scratch, not kept): a `GitTree` over a `GitCache` on a local repository read
   `a.txt` with 2 blobs still missing, then `paths("dir/")` gave `["dir/b.txt"]` (not `dir2/c.txt`), and after
   it 0 blobs were missing; `reads` held `a.txt` only.
@@ -70,7 +80,22 @@ module docstring says `scan(spec, tree)`), the melonDS test's old message, the c
   tests/test_architecture.py` 4 passed.
 - ~2026-10-16 23:05 CDT: Step 12: `uv run pytest -q` 715 passed, 1 skipped; `uv run --isolated --python 3.11
   pytest -q` 715 passed, 1 skipped.
+- 2026-10-16 23:07 CDT: committed `f4e1ea9`; report written; handed back.
+- 2026-10-16 23:16 CDT: review fix round (four Minor findings the controller pulled in). Tests first: one
+  assertion each in `test_reading_a_source_that_was_never_fetched_is_a_scan_error` (`fetch_files` raises
+  "hasn't been fetched") and `test_paths_lists_the_files_under_a_prefix_at_a_commit` (`"di"` gives
+  `["dir/b.txt"]`), and a new `test_fetch_files_that_bring_nothing_is_a_scan_error` (a runner that swallows the
+  `--refetch` fetch). `uv run pytest -q tests/test_scan_git.py`: 3 failed, 9 passed (actual message "git isn't
+  installed, and reap-scan needs it"; `assert [] == ['dir/b.txt']`; `DID NOT RAISE ScanError`). Then
+  `gitcache.py`: the pathspec dropped and `paths`' docstring says the prefix is text; `fetch_files`' guard, its
+  check after the fetch, `_missing`. scanning.md step 2: a commit in the cache isn't fetched again, except that a
+  sweeping scanner fetches its files once, and a fetch that leaves one missing stops the scan with an error.
+  `uv run pytest -q tests/test_scan_git.py tests/test_scan_tree.py tests/test_docs_terms.py` 16 passed;
+  `uv run pytest -q` 716 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q` 716 passed, 1 skipped.
+- 2026-10-16 23:17 CDT: the new test's `match` wraps the message in `re.escape` (the `file://` URL is a temp
+  path, and its `.` would be a regex wildcard). Covering tests 16 passed; whole suite again 716 passed, 1 skipped
+  on 3.13 and on 3.11.
 
 ## Open / blocked
 
-- Nothing blocking. The `paths` prefix note in Decisions is the one thing a later caller has to know.
+- Nothing.

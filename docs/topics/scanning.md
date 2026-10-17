@@ -349,7 +349,9 @@ For each app:
    - Only the files a scanner reads are downloaded, each when it's first read; a scanner that sweeps the tree
      ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files in one go instead (a few
      megabytes).
-   - Nothing is checked out, and a commit already in the cache isn't fetched again.
+   - Nothing is checked out, and a commit already in the cache isn't fetched again, except that a scanner that
+     sweeps fetches its files once. If that fetch leaves a file missing, the scan stops with an error rather than
+     download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
      fails rather than scan a different commit.
    - GitHub, GitLab and Forgejo are all handled the same way.
