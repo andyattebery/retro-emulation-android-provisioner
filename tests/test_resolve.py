@@ -1,7 +1,9 @@
 import pytest
 
+from reap.appdata import load_settings
 from reap.config.builtin import Builtin
 from reap.config.resolve import resolve
+from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
 
@@ -140,3 +142,17 @@ def test_the_scheme_resolves_with_its_sources():
     assert resolved.sources[("settings", "hotkeys", "menu")] == "built-in defaults"
     assert resolved.sources[("settings", "controls", "layout")] == "config.yaml top level"
     assert resolved.values["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
+
+
+def test_effective_settings_go_system_core_app_then_shared():
+    values = {"settings": {"controls": {"layout": "xbox"}, "hotkeys": {"menu": "west", "exit": "start"}},
+              "apps": {"retroarch": {"settings": {"controls": {"layout": "nintendo"}, "hotkeys": {"exit": "none"}}}},
+              "cores": {"snes9x": {"settings": {"hotkeys": {"menu": "north"}}}},
+              "systems": {"nintendo_snes": {"settings": {"controls": {"layout": "xbox"}}}}}
+    got = effective(values, load_settings(), app="retroarch", core="snes9x", system="nintendo_snes")
+    assert got["controls.layout"] == ("xbox", "systems.nintendo_snes.settings")
+    assert got["hotkeys.menu"] == ("north", "cores.snes9x.settings")
+    assert got["hotkeys.exit"] == ("none", "apps.retroarch.settings")
+    assert "folders.roms" not in got  # no value anywhere: left out
+    assert "device.storage" not in got
+    assert effective(values, load_settings(), app="ppsspp")["controls.layout"] == ("xbox", "settings")

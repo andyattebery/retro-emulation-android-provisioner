@@ -256,5 +256,6 @@ features:
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
-app. It then checks that the setting is validated, shown by `reap config show`, planned and written.
-If adding a setting ever needs code outside an encoder, that test fails.
+app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`.
+The settings step (feature 14) adds "planned and written" to the same test when it is built. If adding
+a setting ever needs code outside an encoder, that test fails.

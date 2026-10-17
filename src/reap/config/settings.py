@@ -1,10 +1,47 @@
-"""reap's settings and an app's own keys in a resolved config (docs/topics/settings.md): which raw keys are secret."""
+"""reap's settings and an app's own keys in a resolved config (docs/topics/settings.md): the value each setting
+takes for one app, core or system, and which raw keys are secret."""
 
 from __future__ import annotations
 
-from typing import Iterator
+from typing import Any, Iterator
 
-from reap.appdata import Apps, find_key
+from reap.appdata import Apps, Setting, find_key
+
+
+def effective(
+    values: dict,
+    settings: dict[str, Setting],
+    *,
+    app: str | None = None,
+    core: str | None = None,
+    system: str | None = None,
+) -> dict[str, tuple[Any, str]]:
+    """Every setting that isn't device-wide, by name, as `(value, where)`: `where` is the most specific of
+    systems.<system>.settings, cores.<core>.settings, apps.<app>.settings and settings that holds a value for it
+    (docs/topics/settings.md#overrides-for-one-app-core-or-system). A source whose name is None is skipped; a
+    setting with no value anywhere is left out."""
+    sources: list[tuple[str, dict]] = []
+    for section, name in (("systems", system), ("cores", core), ("apps", app)):
+        if name is None:
+            continue
+        entries = values.get(section)
+        entry = entries.get(name) if isinstance(entries, dict) else None
+        source = entry.get("settings") if isinstance(entry, dict) else None
+        if isinstance(source, dict):
+            sources.append((f"{section}.{name}.settings", source))
+    if isinstance(values.get("settings"), dict):
+        sources.append(("settings", values["settings"]))
+    got: dict[str, tuple[Any, str]] = {}
+    for setting in settings.values():
+        if setting.device_wide:
+            continue
+        for where, source in sources:
+            group = source.get(setting.group, {})
+            value = group.get(setting.leaf) if isinstance(group, dict) else None
+            if value is not None:
+                got[setting.name] = (value, where)
+                break
+    return got
 
 
 def _leaf_paths(values: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
