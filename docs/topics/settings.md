@@ -227,7 +227,8 @@ Validation, `reap config show` and the settings step all read that list, and non
 setting in code.
 
 The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
-one per line, so adding one is a one-line diff:
+one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
+since JSON has no trailing comma:
 
 ```json
   "hotkeys.menu": {"type": "button"},
@@ -251,7 +252,7 @@ features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`, or in a chipset profile for a value that depends on the chipset | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
 | knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 

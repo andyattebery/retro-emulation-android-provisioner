@@ -210,6 +210,12 @@ def test_overrides_take_the_settings_but_never_device():
     assert "cores.snes9x.settings: expected a map" in message
 
 
+def test_device_inside_settings_says_where_it_goes():
+    assert problems({"settings": {"device": {"storage": "/sdcard"}}}) == (
+        "config.yaml:\n  settings: `device` goes at the top level, beside `settings`, not inside it"
+    )
+
+
 def test_settings_are_checked_inside_profiles_too():
     message = problems({"profiles": [{"name": "a", "match": {"model": "M"}, "settings": {"hotkeys": {"exit": "esc"}}}]})
     assert "profiles[0].settings.hotkeys.exit: expected a button" in message

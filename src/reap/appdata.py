@@ -609,6 +609,11 @@ def text(value: Any) -> str:
     return str(value)
 
 
+# Added to a refusal of a value YAML retyped (config/user.py keeps YAML 1.1's bools and ints), which would
+# otherwise contradict what the user typed: `frameskip_mode: off` arrives as False.
+_QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
+
+
 @dataclass(frozen=True)
 class Setting:
     """One of reap's settings: its name, group.name; its value type; and, for an enum, its values as text."""
@@ -651,7 +656,8 @@ class Setting:
         if self.type == "enum":
             if isinstance(value, (str, int, float)) and text(value) in self.values:
                 return None
-            return f"expected one of {', '.join(self.values)}, not {value!r}"
+            quote = _QUOTE_IT if isinstance(value, (bool, int, float)) else ""
+            return f"expected one of {', '.join(self.values)}, not {value!r}{quote}"
         if self.type == "absolute_path":
             if isinstance(value, str) and value.startswith("/"):
                 return None
@@ -990,8 +996,8 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
     reviewed = None
     if data.get("reviewed") is not None:
         r = data["reviewed"]
-        if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in ("release", "commit", "version")):
-            raise ConfigError(f"{path}: reviewed needs release, commit and version, as text")
+        if not isinstance(r, dict) or set(r) != {"release", "commit", "version"} or not all(isinstance(v, str) for v in r.values()):
+            raise ConfigError(f"{path}: reviewed needs release, commit and version, as text, and nothing else")
         reviewed = Reviewed(r["release"], r["commit"], r["version"])
     settings = data.get("settings") or {}
     if not isinstance(settings, dict) or not all(isinstance(route, dict) for route in settings.values()):
@@ -1118,9 +1124,11 @@ def check_raw_value(key: Key, value: Any) -> str | None:
         allowed = [v for v, _label in key.values]
         if isinstance(value, (str, int, float)) and text(value) in allowed:
             return None
-        return f"expected one of {', '.join(allowed)}, not {value!r}"
+        return f"expected one of {', '.join(allowed)}, not {value!r}" + (_QUOTE_IT if isinstance(value, bool) else "")
     if key.type == "hex":
-        return None if isinstance(value, str) and _HEX.fullmatch(value) else "expected hexadecimal digits"
+        if isinstance(value, str) and _HEX.fullmatch(value):
+            return None
+        return "expected hexadecimal digits" + (_QUOTE_IT if isinstance(value, int) and not isinstance(value, bool) else "")
     return None if isinstance(value, (str, int, float)) else "expected text"
 
 
@@ -1140,9 +1148,12 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
         facts = stored.facts
         own = own_files(facts)
 
-        def missing(file: str, key: tuple[str, ...]) -> str | None:
-            if find_key(facts, file, key) is not None:
+        def key_problem(file: str, key: tuple[str, ...]) -> str | None:
+            found = find_key(facts, file, key)
+            if found is not None and found.key == tuple(key):
                 return None
+            if found is not None:  # an entry of a list key: uses() would give the scan's Broken check a path it never matches
+                return f"name a list key as stored, {'/'.join(found.key)}"
             named = "/".join(key)
             return f"{file} has no key {named}{_hint(named, ['/'.join(k.key) for k in facts.keys if k.file == file])}"
 
@@ -1154,7 +1165,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 keys = [(f"binds.{slot}", key) for slot, key in binds.slots.items()]
                 if binds.device is not None:
                     keys.append(("binds.device", binds.device.key))
-                problems.extend(f"{here}: {problem}" for here, key in keys if (problem := missing(binds.file, key)))
+                problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
         for name, route in mapping.settings.items():
@@ -1169,7 +1180,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if route.route == "file":
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
-                elif problem := missing(route.file, route.key):
+                elif problem := key_problem(route.file, route.key):
                     problems.append(f"{here}: {problem}")
                 if setting.type == "enum" and route.values is None:
                     problems.append(f"{here}: an enum setting's file route needs values")

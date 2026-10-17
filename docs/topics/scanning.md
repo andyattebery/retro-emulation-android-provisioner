@@ -335,7 +335,8 @@ Each route:
 - **Checked when:** `load_mapping` refuses a mapping whose shape is wrong: a block, or a field of one, it
   doesn't take, a value outside a vocabulary, a route missing what it needs. `check_mapping` checks what the mapping names
   against the app's stored scan and `settings.json`, and lists every problem at once. The test suite runs
-  both on every shipped mapping.
+  both on every shipped mapping. Loading a config also checks the mapping of an app whose `data_folder` it
+  sets, where that folder can move, because it reads the mapping's refusals.
 
 A setting the app can't express has no line, and is skipped with a note
 ([writing.md](writing.md#a-setting-an-app-cant-express)). Folders need no line: how

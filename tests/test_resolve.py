@@ -156,3 +156,12 @@ def test_effective_settings_go_system_core_app_then_shared():
     assert "folders.roms" not in got  # no value anywhere: left out
     assert "device.storage" not in got
     assert effective(values, load_settings(), app="ppsspp")["controls.layout"] == ("xbox", "settings")
+    # one setting at all four levels, each with its own value: only system > core > app > settings passes
+    values["settings"]["hotkeys"]["save_state"] = "r1"
+    values["apps"]["retroarch"]["settings"]["hotkeys"]["save_state"] = "l1"
+    values["cores"]["snes9x"]["settings"]["hotkeys"]["save_state"] = "r2"
+    values["systems"]["nintendo_snes"]["settings"]["hotkeys"] = {"save_state": "l2"}
+    lookup = lambda **names: effective(values, load_settings(), **names)["hotkeys.save_state"]
+    assert lookup(app="retroarch", core="snes9x", system="nintendo_snes") == ("l2", "systems.nintendo_snes.settings")
+    assert lookup(app="retroarch", core="snes9x", system=None) == ("r2", "cores.snes9x.settings")
+    assert lookup(app="retroarch", core=None, system=None) == ("l1", "apps.retroarch.settings")

@@ -158,6 +158,7 @@ COMMIT = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 SOURCE = Source("https://github.com/libretro/RetroArch.git", "v1.22.2", COMMIT)
 STORED = StoredScan("retroarch", SOURCE, FACTS)
 SETTINGS = load_settings()
+QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
 
 
 def test_a_stored_scan_round_trips(tmp_path):
@@ -592,6 +593,12 @@ def test_a_file_route_without_a_key_is_refused(tmp_path):
         load_mapping(tmp_path, "retroarch")
 
 
+def test_reviewed_holds_release_commit_and_version_and_nothing_else(tmp_path):
+    (tmp_path / "retroarch.yaml").write_text("reviewed: {release: v1, commit: c, version: '1', by: me}\nsettings: {}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape("retroarch.yaml: reviewed needs release, commit and version, as text, and nothing else")):
+        load_mapping(tmp_path, "retroarch")
+
+
 def test_save_reviewed_creates_a_mapping(tmp_path):
     save_reviewed(tmp_path, "retroarch", Reviewed("v1.22.2", "abc", "1.22.2"))
     mapping = load_mapping(tmp_path, "retroarch")
@@ -694,6 +701,7 @@ def test_a_setting_checks_its_value():
     assert Setting("controls.layout", "enum", ("xbox", "nintendo")).check("nintendo") is None
     assert Setting("controls.layout", "enum", ("xbox", "nintendo")).check("snes") == "expected one of xbox, nintendo, not 'snes'"
     assert Setting("display.scale", "enum", ("1", "2")).check(2) is None   # an enum compares text(value)
+    assert Setting("controls.layout", "enum", ("xbox", "nintendo")).check(True) == "expected one of xbox, nintendo, not True" + QUOTE_IT
     assert Setting("folders.roms", "path").check("ROMs") is None
     assert Setting("folders.roms", "path").check("") == "expected a path on the device, as text"
     assert Setting("folders.roms", "path").check(["a"]) == "expected a path on the device, as text"
@@ -820,6 +828,27 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
         check_mapping(good, None, SETTINGS)
 
 
+def test_a_mapping_names_a_list_key_as_stored(tmp_path):
+    # find_key also finds Recent/FileName{n} by Recent/FileName3, as a raw key names it; a mapping line naming
+    # FileName3 would give uses() a key path the scan's Broken check never matches
+    facts = Facts(FACTS.build, "1", {CFG: Place("file", format="ini", keys_from="own", at=(Alternative("app_external", CFG),))}, None,
+                  (Key(CFG, ("Recent", "FileName{n}"), "string", list_=ListRule(0, None)),))
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), facts)
+    check_mapping(write(tmp_path, "settings:\n  folders.roms: {route: file, file: retroarch.cfg, key: [Recent, 'FileName{n}'], encoder: text}\n"),
+                  stored, SETTINGS)
+    bad = write(tmp_path,
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [Recent, FileName2]}, device: {key: [Recent, FileName0], encoder: device_name}}\n"
+        "settings:\n  folders.roms: {route: file, file: retroarch.cfg, key: [Recent, FileName3], encoder: text}\n")
+    with pytest.raises(ConfigError) as info:
+        check_mapping(bad, stored, SETTINGS)
+    assert str(info.value) == (
+        "retroarch.yaml:\n"
+        "  binds.south: name a list key as stored, Recent/FileName{n}\n"
+        "  binds.device: name a list key as stored, Recent/FileName{n}\n"
+        "  settings.folders.roms: name a list key as stored, Recent/FileName{n}"
+    )
+
+
 def test_find_key_matches_a_list_key_by_number():
     facts = Facts(FACTS.build, "1", {"config.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "config.ini"),))}, None,
                   (Key("config.ini", ("General", "ISOPath{n}"), "path", list_=ListRule(0, ("General", "ISOPaths"))),))
@@ -837,6 +866,10 @@ def test_check_raw_value_by_type():
     assert check_raw_value(k("enum", values=(("0", "A"), ("3", "B"))), 3) is None
     assert check_raw_value(k("enum", values=(("0", "A"), ("3", "B"))), 2) == "expected one of 0, 3, not 2"
     assert check_raw_value(k("hex"), "0x1F") is None and check_raw_value(k("hex"), "zz") == "expected hexadecimal digits"
+    # an unquoted off arrives as False, and 0x00000000 as the int 0: the message says to quote it
+    frameskip = k("enum", values=(("off", None), ("manual", None), ("auto", None)))
+    assert check_raw_value(frameskip, False) == "expected one of off, manual, auto, not False" + QUOTE_IT
+    assert check_raw_value(k("hex"), 0) == "expected hexadecimal digits" + QUOTE_IT
     assert check_raw_value(k("string"), 7) is None and check_raw_value(k("path"), ["a"]) == "expected text"
     assert check_raw_value(k("binding"), "10-96") is None
 

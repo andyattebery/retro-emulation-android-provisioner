@@ -186,6 +186,8 @@ def _check_settings(value, path, problems, settings, *, device, override) -> Non
                 problems.add(
                     f"{path}: device applies to the whole handheld, so it has no per-app, per-core or per-system value"
                 )
+            elif group == "device":
+                problems.add(f"{path}: `device` goes at the top level, beside `settings`, not inside it")
             elif group not in groups:
                 problems.unknown(path, group, groups)
             elif not isinstance(leaves, dict):
