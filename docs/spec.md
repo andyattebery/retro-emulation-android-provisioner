@@ -282,8 +282,9 @@ where the check points.
 - **Why:**
   - the apps release more often than reap changes, and a full read of each source on each release
     costs more than reap is worth;
-  - the keys reap writes are the mapping's, and the scan checks those on every release, so reap never
-    writes a key a release took away;
+  - what reap writes is the mapping's keys and the raw keys you name yourself (feature 12). The scan
+    checks the mapping's on every release, and a raw key is checked against the stored scan on every
+    `reap plan`, so a key a release took away is Broken or fails validation before it is written;
   - a new key a release adds is a candidate for a route, and it has to reach a person without that
     person looking for it.
 - **Details:** [scanning.md](topics/scanning.md#keeping-up-with-releases)

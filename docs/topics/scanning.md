@@ -524,7 +524,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a file the sweep found | reads that one file: it becomes a code file of the `Spec`, or an unread entry with its reason |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
-| Gone, not Broken | accepts the release |
+| Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and every class that touches them
 names the type, an accessor of it or the opener call, so the text `sharedpreferences` (any case) marks
@@ -537,7 +537,8 @@ problem and never slides under a glob. The files of the release are fetched in o
 the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
-read at triage; a release that changes nothing costs nothing; a release that moves a key reap writes is
-Broken before it's written. A change inside an `unread` file, and a key kept by a mechanism with no
+read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
+is Broken before it's written, and one that takes away a key a raw setting names fails validation once
+the release is accepted. A change inside an `unread` file, and a key kept by a mechanism with no
 mark, are not seen: those are the residual, and they are why `unread` carries a reason and `beyond`
 exists.
