@@ -25,6 +25,13 @@ BUILTIN = Builtin(
             "retroarch": {"pack_id": "487343354", "package": "com.retroarch.aarch64", "install": False, "hold": False},
         },
         "cores": {"snes9x": {"builds": [{"id": "snes9x"}]}},
+        "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
+        "settings": {
+            "hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
+                        "fast_forward": "r2", "exit": "start", "show_fps": "north"},
+            "controls": {"layout": "xbox"},
+            "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"},
+        },
     },
     profiles=[
         {"name": "thor", "match": {"model": "TestThor"}},
@@ -125,3 +132,11 @@ def test_a_core_without_builds_gets_the_default_build():
     resolved = resolve(BUILTIN, {"cores": {"swanstation": {}}}, thor())
     assert resolved.values["cores"]["swanstation"] == {"builds": [{"id": "swanstation"}]}
     assert resolved.sources[("cores", "swanstation", "builds")] == "built-in defaults"
+
+
+def test_the_scheme_resolves_with_its_sources():
+    resolved = resolve(BUILTIN, {"settings": {"controls": {"layout": "nintendo"}}}, thor())
+    assert resolved.values["settings"]["hotkeys"]["menu"] == "west"
+    assert resolved.sources[("settings", "hotkeys", "menu")] == "built-in defaults"
+    assert resolved.sources[("settings", "controls", "layout")] == "config.yaml top level"
+    assert resolved.values["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}

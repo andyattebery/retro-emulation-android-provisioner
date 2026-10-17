@@ -6,9 +6,12 @@ import difflib
 import re
 from typing import Any, Iterable
 
+from reap.appdata import Setting, load_settings
 from reap.errors import ConfigError
 
-TOP_KEYS = ("pack", "chipsets", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "profiles")
+TOP_KEYS = (
+    "pack", "chipsets", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings", "profiles",
+)
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
     "pack": ("version",),
@@ -21,9 +24,9 @@ MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unkno
 GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; remove this key"}
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
-    "systems": ("enabled", "emulator", "core"),
-    "apps": ("pack_id", "package", "source", "install", "hold"),
-    "cores": ("builds",),
+    "systems": ("enabled", "emulator", "core", "settings"),
+    "apps": ("pack_id", "package", "source", "install", "hold", "settings"),
+    "cores": ("builds", "settings"),
 }
 BUILD_KEYS = ("id", "min_gles")
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
@@ -58,13 +61,17 @@ class _Problems:
             raise ConfigError(f"{self.where}:\n  " + "\n  ".join(self.items))
 
 
-def validate_layer(data: Any, where: str, *, user: bool, system_ids: set[str] | None) -> None:
+def validate_layer(
+    data: Any, where: str, *, user: bool, system_ids: set[str] | None, settings: dict[str, Setting] | None = None
+) -> None:
+    """Check one tier's data. `settings` is the settings list to check against; None means the shipped one."""
+    settings = load_settings() if settings is None else settings
     problems = _Problems(where)
-    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True)
+    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True, settings=settings)
     problems.raise_if_any()
 
 
-def _check_layer(data, prefix, problems, *, user, system_ids, top) -> None:
+def _check_layer(data, prefix, problems, *, user, system_ids, top, settings) -> None:
     if not isinstance(data, dict):
         problems.add(f"{prefix or 'top level'}: expected a map")
         return
@@ -76,9 +83,11 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top) -> None:
         elif key in SECTION_KEYS:
             _check_section(key, value, path, problems)
         elif key in ENTRY_KEYS:
-            _check_entries(key, value, path, problems, user=user, system_ids=system_ids)
+            _check_entries(key, value, path, problems, user=user, system_ids=system_ids, settings=settings)
+        elif key in ("device", "settings"):
+            _check_settings(value, path, problems, settings, device=key == "device", override=False)
         else:
-            _check_profiles(value, path, problems, user=user, system_ids=system_ids)
+            _check_profiles(value, path, problems, user=user, system_ids=system_ids, settings=settings)
 
 
 def _check_section(section, value, path, problems) -> None:
@@ -96,7 +105,7 @@ def _check_section(section, value, path, problems) -> None:
             problems.add(f"{path}.{key}: expected text")
 
 
-def _check_entries(kind, value, path, problems, *, user, system_ids) -> None:
+def _check_entries(kind, value, path, problems, *, user, system_ids, settings) -> None:
     if not isinstance(value, dict):
         problems.add(f"{path}: expected a map")
         return
@@ -126,6 +135,8 @@ def _check_entries(kind, value, path, problems, *, user, system_ids) -> None:
                 problems.add(f"{here}.soc_models: expected a list of part numbers")
             elif kind == "cores" and key == "builds":
                 _check_builds(val, f"{here}.builds", problems)
+            elif key == "settings":
+                _check_settings(val, f"{here}.settings", problems, settings, device=False, override=True)
 
 
 def _check_builds(value, path, problems) -> None:
@@ -144,7 +155,39 @@ def _check_builds(value, path, problems) -> None:
             problems.add(f"{here}.min_gles: expected a whole number")
 
 
-def _check_profiles(value, path, problems, *, user, system_ids) -> None:
+def _check_settings(value, path, problems, settings, *, device, override) -> None:
+    """`device:` (device=True: leaf -> value) or a `settings:` map (group -> leaf -> value), against the settings
+    list. Under an app's, a core's or a system's `settings` (override=True), a `device` group is refused."""
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    if device:
+        maps = [(path, "device", value)]
+    else:
+        maps = []
+        groups = sorted({s.group for s in settings.values() if not s.device_wide})
+        for group, leaves in value.items():
+            here = f"{path}.{group}"
+            if override and group == "device":
+                problems.add(
+                    f"{path}: device applies to the whole handheld, so it has no per-app, per-core or per-system value"
+                )
+            elif group not in groups:
+                problems.unknown(path, group, groups)
+            elif not isinstance(leaves, dict):
+                problems.add(f"{here}: expected a map")
+            else:
+                maps.append((here, group, leaves))
+    for here, group, leaves in maps:
+        known = {s.leaf: s for s in settings.values() if s.group == group}
+        for leaf, val in leaves.items():
+            if leaf not in known:
+                problems.unknown(here, leaf, known)
+            elif (message := known[leaf].check(val)) is not None:
+                problems.add(f"{here}.{leaf}: {message}")
+
+
+def _check_profiles(value, path, problems, *, user, system_ids, settings) -> None:
     if not isinstance(value, list):
         problems.add(f"{path}: expected a list of profiles")
         return
@@ -165,7 +208,7 @@ def _check_profiles(value, path, problems, *, user, system_ids) -> None:
             names.add(name)
         _check_match(profile.get("match"), f"{here}.match", problems)
         overrides = {k: v for k, v in profile.items() if k not in ("name", "match")}
-        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False)
+        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings)
 
 
 def _check_match(match, path, problems) -> None:
@@ -193,7 +236,18 @@ def check_chipsets(chipsets: dict) -> None:
     problems.raise_if_any()
 
 
-def validate_resolved(values: dict, where: str) -> None:
+def _has(values: Any, path: tuple[str, ...]) -> bool:
+    """Whether `values` holds something at `path`; a missing key or a non-map anywhere on it means no."""
+    for key in path:
+        if not isinstance(values, dict) or key not in values:
+            return False
+        values = values[key]
+    return True
+
+
+def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | None = None) -> None:
+    """Check one device's merged config. `settings` is the settings list; None means the shipped one."""
+    settings = load_settings() if settings is None else settings
     problems = _Problems(where)
     apps = values.get("apps", {})
     cores = values.get("cores", {})
@@ -212,4 +266,11 @@ def validate_resolved(values: dict, where: str) -> None:
             problems.add(f"apps.{key}: needs a `pack_id`")
         elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
             problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
+    for setting in settings.values():
+        path = ("device", setting.leaf) if setting.device_wide else ("settings", setting.group, setting.leaf)
+        if not _has(values, path):
+            problems.add(
+                f"the built-in data gives no value for {'.'.join(path)}; every setting needs a default"
+                " (docs/topics/settings.md#adding-a-setting)"
+            )
     problems.raise_if_any()

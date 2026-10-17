@@ -73,5 +73,5 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             spec["builds"] = [{"id": key}]
             merged.sources.pop(("cores", key), None)
             merged.sources[("cores", key, "builds")] = "built-in defaults"
-    validate_resolved(merged.values, f"config for {facts.serial}")
+    validate_resolved(merged.values, f"config for {facts.serial}", settings=builtin.settings)
     return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers))

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from reap.appdata import Setting
 from reap.config.validate import validate_layer
 from reap.errors import ConfigError
 
@@ -44,7 +45,8 @@ def _int_or_text(loader: _Loader, node: yaml.ScalarNode) -> int | str:
 _Loader.add_constructor("tag:yaml.org,2002:int", _int_or_text)
 
 
-def load_user(path: Path, system_ids: set[str]) -> dict:
+def load_user(path: Path, system_ids: set[str], *, settings: dict[str, Setting] | None = None) -> dict:
+    """Your config.yaml, checked against `settings` (None means the shipped list); {} when there is none."""
     if not path.exists():
         return {}
     try:
@@ -61,5 +63,5 @@ def load_user(path: Path, system_ids: set[str]) -> dict:
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: the top level must be a map of settings")
-    validate_layer(data, str(path), user=True, system_ids=system_ids)
+    validate_layer(data, str(path), user=True, system_ids=system_ids, settings=settings)
     return data

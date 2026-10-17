@@ -114,10 +114,13 @@ reap validates each tier and each device's merged result before doing anything:
   - none may contain `chipsets` or `profiles`.
 - **`apps.<app>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
-- **Settings:** each key and value under `settings:`, `apps.<app>.settings`, `cores.<core>.settings`
-  and `systems.<system>.settings` is checked against reap's settings
+- **Settings:** each key and value under `device:`, `settings:`, `apps.<app>.settings`,
+  `cores.<core>.settings` and `systems.<system>.settings` is checked against reap's settings
   ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
-  a core's or a system's `settings`, because it applies to the whole handheld.
+  a core's or a system's `settings`, because it applies to the whole handheld. The error says "device
+  applies to the whole handheld, so it has no per-app, per-core or per-system value".
+- **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
+  naming it.
 - **An app's own keys:** `apps.<app>.raw` and `cores.<core>.options` are checked against that app's or
   core's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
   suggested. An app with no stored scan takes no raw keys.

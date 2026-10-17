@@ -166,3 +166,62 @@ def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
     utf16.write_text("pack: {version: latest}\n", encoding="utf-16")
     with pytest.raises(ConfigError, match="save it as UTF-8"):
         load_user(utf16, IDS)
+
+
+def test_settings_and_device_are_checked_against_the_list():
+    validate_layer({"device": {"controller_mode": "retro", "storage": "/storage/1234-ABCD"},
+                    "settings": {"hotkeys": {"menu": "none"}, "folders": {"saves": "/sdcard/Saves"}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"settings": {"hotkeys": {"menux": "west"}, "folder": {"roms": "ROMs"}},
+                        "device": {"controller_modes": "xbox"}})
+    assert "settings.hotkeys: unknown key `menux` (did you mean `menu`?)" in message
+    assert "settings: unknown key `folder` (did you mean `folders`?)" in message
+    assert "device: unknown key `controller_modes` (did you mean `controller_mode`?)" in message
+
+
+def test_setting_values_of_the_wrong_kind_are_listed_not_crashed():
+    message = problems({"settings": {"hotkeys": {"menu": 1}, "controls": {"layout": "snes"}, "folders": {"roms": ""}},
+                        "device": {"storage": True, "controller_mode": "nintendo"}})
+    assert "settings.hotkeys.menu: expected a button (north, south, " in message and "or none, not 1" in message
+    assert "settings.controls.layout: expected one of xbox, nintendo, not 'snes'" in message
+    assert "settings.folders.roms: expected a path on the device, as text" in message
+    assert "device.storage: expected an absolute path, starting with /" in message
+    assert "device.controller_mode: expected one of xbox, retro, not 'nintendo'" in message
+
+
+def test_a_group_that_is_not_a_map_is_reported_and_the_rest_still_checked():
+    message = problems({"settings": {"hotkeys": None, "controls": {"layout": "snes"}}})
+    assert "settings.hotkeys: expected a map" in message
+    assert "settings.controls.layout: expected one of" in message
+    assert "settings: expected a map" in problems({"settings": []})
+
+
+def test_overrides_take_the_settings_but_never_device():
+    validate_layer({"apps": {"ppsspp": {"settings": {"controls": {"layout": "nintendo"}}}},
+                    "cores": {"snes9x": {"settings": {"hotkeys": {"modifier": "none"}}}},
+                    "systems": {"nintendo_snes": {"settings": {"controls": {"layout": "nintendo"}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"apps": {"ppsspp": {"settings": {"device": {"controller_mode": "retro"}, "controls": {"layout": "x"}}}},
+                        "cores": {"snes9x": {"settings": "west"}}})
+    assert "apps.ppsspp.settings: device applies to the whole handheld, so it has no per-app, per-core or per-system value" in message
+    assert "apps.ppsspp.settings.controls.layout: expected one of xbox, nintendo, not 'x'" in message
+    assert "cores.snes9x.settings: expected a map" in message
+
+
+def test_settings_are_checked_inside_profiles_too():
+    message = problems({"profiles": [{"name": "a", "match": {"model": "M"}, "settings": {"hotkeys": {"exit": "esc"}}}]})
+    assert "profiles[0].settings.hotkeys.exit: expected a button" in message
+
+
+def test_the_resolved_config_needs_a_value_for_every_setting():
+    values = {"systems": {}, "apps": {}, "cores": {},
+              "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
+              "settings": {"hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
+                                       "fast_forward": "r2", "exit": "start"},
+                           "controls": {"layout": "xbox"},
+                           "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"}}}
+    with pytest.raises(ConfigError) as info:
+        validate_resolved(values, "config for S1")
+    assert "the built-in data gives no value for settings.hotkeys.show_fps; every setting needs a default" in str(info.value)
+    values["settings"]["hotkeys"]["show_fps"] = "north"
+    validate_resolved(values, "config for S1")

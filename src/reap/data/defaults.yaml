@@ -14,6 +14,15 @@ updates:
   apps: true
   cores: true
 
+device:
+  controller_mode: xbox
+  storage: /storage/emulated/0
+
+settings:
+  hotkeys: {modifier: select, menu: west, save_state: r1, load_state: l1, fast_forward: r2, exit: start, show_fps: north}
+  controls: {layout: xbox}
+  folders: {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
+
 chipsets:
   snapdragon_865:
     description: Snapdragon 865, Adreno 650
