@@ -5,14 +5,15 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any, Callable, NoReturn, TextIO
+from typing import Any, NoReturn, TextIO
 
 from reap import appdata
 from reap.errors import ConfigError, ReapError, ScanError
 from reap.scan.apps import SCANNERS
 from reap.scan.compare import Report, compare, reproduce
 from reap.scan.gitcache import GitCache
-from reap.scan.release import tag_release
+from reap.scan.release import Release, tag_release
+from reap.scan.tree import GitTree
 from reap.workspace import Workspace
 
 _SHOWN = 40  # diff lines shown when a reviewed scan doesn't reproduce its stored scan
@@ -86,25 +87,11 @@ def _scanner(scanners: dict[str, Any], name: str) -> Any:
     return scanners[name]
 
 
-def _reader(cache: Any, url: str, commit: str) -> Callable[[str], str]:
-    read_already: dict[str, str] = {}
-
-    def read(path: str) -> str:
-        if path not in read_already:
-            text = cache.read(url, commit, path)
-            if text is None:
-                raise ScanError(f"{path} isn't in {url} at {commit[:7]}")
-            read_already[path] = text
-        return read_already[path]
-
-    return read
-
-
-def _run_scanner(name: str, scanner: Any, cache: Any, commit: str) -> appdata.Scan:
+def _run_scanner(name: str, scanner: Any, cache: Any, release: Release, commit: str) -> appdata.Scan:
     """The scanner's result. A value outside the schema is the scanner's bug, and a scan with no keys means the
     scanner no longer finds them, so both are reported as scanner problems, never as every key gone."""
     try:
-        scan = scanner.scan(_reader(cache, scanner.SOURCE, commit))
+        scan = scanner.scan(GitTree(cache, scanner.SOURCE, release.ref, commit))
     except ValueError as exc:
         raise ScanError(f"{name}'s scanner built a value outside the schema: {exc}") from exc
     if not scan.facts.keys:
@@ -129,7 +116,7 @@ def _scan(names: list[str], reviewed: bool, scanners: dict[str, Any], cache: Any
             failed = True
             continue
         try:
-            scan = _run_scanner(name, scanner, cache, commit)
+            scan = _run_scanner(name, scanner, cache, release, commit)
         except ScanError as exc:
             report = Report(name, release.name, commit, stored.source.release if stored else None)
             report.problems.append(str(exc))
@@ -153,7 +140,7 @@ def _scan_reviewed(name: str, scanner: Any, cache: Any, stored: Any, mapping: An
         print(f"{name}: tag {release.name} now points at {release.commit[:7]}, not the reviewed {mapping.reviewed.commit[:7]}", file=out)
         return True
     commit = cache.fetch(scanner.SOURCE, release.ref, release.commit)
-    diff = reproduce(stored, _run_scanner(name, scanner, cache, commit))
+    diff = reproduce(stored, _run_scanner(name, scanner, cache, release, commit))
     if not diff:
         print(f"{name} {release.name}: reproduces the stored scan", file=out)
         return False
@@ -176,7 +163,7 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
     mapping = appdata.load_mapping(apps_dir, name)
     release = scanner.newest(cache)
     commit = cache.fetch(scanner.SOURCE, release.ref, release.commit)
-    scan = _run_scanner(name, scanner, cache, commit)
+    scan = _run_scanner(name, scanner, cache, release, commit)
     report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set())
     if report.failed:
         print(report.render(), file=out)

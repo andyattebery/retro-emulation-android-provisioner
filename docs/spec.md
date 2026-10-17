@@ -8,8 +8,8 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
 melonDS's and WatermelonDS's scanners and stored scans are built. Features 12 and 14, the rest of 13
-(`reap-scan models`, the other apps' scanners, the mappings' routes), and the nightly run and the sweep
-in [Maintenance](#maintenance), are not built yet. Updated 2026-10-16.
+(`reap-scan models`, the other apps' scanners, the mappings' routes), and the nightly run in
+[Maintenance](#maintenance), are not built yet. Updated 2026-10-17.
 
 ## What reap is
 
@@ -274,9 +274,9 @@ where the check points.
   what it decided. It reads the whole source only when a scanner problem says the release reshaped
   something the scanner relied on.
 - **What a scanner promises:** every key in the files it parses, and, where the app's storage mechanism
-  leaves a mark in source (Android's SharedPreferences), that no other file the release builds touches
-  that mechanism: a file that does, and that the scanner neither parses nor lists as unread with a
-  reason, is a scanner problem naming it. Each scanner states what it knows it doesn't read. A
+  leaves a mark in source (Android's SharedPreferences), that no other file the release builds bears
+  that mark: a file that does, and that the scanner neither parses nor lists as unread with a reason, is
+  a scanner problem naming it. Each scanner states what it knows it doesn't read. A
   mechanism with no mark (an app's own files written through plain file APIs) is the residual: a key
   kept that way is found only by a person reading the source.
 - **Why:**

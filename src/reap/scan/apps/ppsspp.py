@@ -41,8 +41,10 @@ from reap.errors import ScanError
 from reap.scan.apps.cpp import compiled_lines, find, strip_comment
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
+from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/hrydgard/ppsspp.git"
+BEYOND = ("the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys",)
 CONFIG = "Core/Config.cpp"
 CONFIG_H = "Core/Config.h"
 SETTINGS_H = "Core/ConfigSettings.h"
@@ -153,7 +155,8 @@ def is_secret(name: str) -> bool:
     return name in SECRETS
 
 
-def scan(read: Callable[[str], str]) -> Scan:
+def scan(tree: Tree) -> Scan:
+    read = tree.read
     config = read(CONFIG).splitlines()
     where: dict[str, str] = {}
     constants = _constants((VALUES_H, read(VALUES_H).splitlines()), (UTILITY_H, read(UTILITY_H).splitlines()), (LOG_H, read(LOG_H).splitlines()))

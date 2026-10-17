@@ -9,23 +9,26 @@ tracker, each of the last two a small private preferences file. Its save-state r
 getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. Its release is the
 one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc2 (a release) from 0.7.0.rcN
 (prereleases), so the rule is the pack's pick through the GitHub API. The release receiver
-(debug.ReleaseStateCommandReceiver), the mirror file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the
-shader root and the free-keyed shader_compile_times.xml are not places: recorded in the task file and the design
-view, not here.
+(debug.ReleaseStateCommandReceiver) is a code file: its writes and reads name keys by its own constants. The mirror
+file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root and the free-keyed
+shader_compile_times.xml are not places, recorded in `beyond` where they are storage. Nor are the private binds file
+controller_config.json and the per-ROM rom_data.json, which the fork keeps from melonDS: the scanner leaves both
+alone.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
 
 from reap.appdata import Scan
 from reap.net import Http
 from reap.scan.apps import android
 from reap.scan.apps.android import (
+    BACKUP_MANAGER,
     BIOS_PICKER,
     GITHUB_CONSTANTS,
     GITHUB_MODULE,
+    JAVA,
     MIGRATOR,
     PERMISSIONS,
     PICKER_CONTRACT,
@@ -38,9 +41,11 @@ from reap.scan.apps.android import (
     UPDATES,
     CodeFile,
     Spec,
+    Unread,
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
+from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/SapphireRhodonite/WatermelonDS.git"
 PACK_ID = "me.magnum.melondualds"
@@ -48,9 +53,9 @@ FLAVOR = "gitHubProd"
 RA_PROFILE = PKG + "common/retroachievements/AndroidRAUserProfileStore.kt"
 RA_ENDPOINT = PKG + "common/retroachievements/RetroAchievementsEndpointProvider.kt"
 SHADER_LIBRARY = PKG + "impl/RetroArchShaderLibraryManager.kt"
-BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
 DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
 TRACKER = PKG + "impl/retroachievements/offline/HardcoreOfflineLossTracker.kt"
+RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"
 SECRETS = frozenset({"ra_token", "ra_username", "ra_profile_username", "firmware_settings_nickname", "user_id"})
 
 SPEC = Spec(
@@ -70,6 +75,8 @@ SPEC = Spec(
         CodeFile(DEBUG_STATE, "debug"),
         CodeFile(TRACKER, "tracker"),
         CodeFile(UPDATES, receivers=(("settingsPreferences", "default"), ("statePreferences", "github"))),
+        # the release receiver: its 13 writes on 12 keys and its 2 reads name keys by its own constants
+        CodeFile(RECEIVER),
     ),
     constants_from=((GITHUB_CONSTANTS, None), (SHADER_LIBRARY, "RetroArchShaderLibraryManager")),
     # The tokens the saves and states places rest on (docs/topics/scanning.md, melonDS's cases, kept by the fork).
@@ -113,7 +120,32 @@ SPEC = Spec(
         "me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",
         "me.magnum.melonds.ui.settings.preferences.RetroAchievementsProfilePreference",
     ),
+    built=("main", "gitHub", "prod", "gitHubProd", "release"),
+    unbuilt=("androidTest", "debug", "gitHubNightly", "nightly", "playStore", "playStoreProd", "test"),
+    markers=("sharedpreferences",),
+    unread=(
+        Unread(PKG + "debug/DebugCommandEntryPoint.kt", "hands the default file to the release receiver"),
+        Unread(PKG + "di/MelonModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "di/MigrationModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "di/RAModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "impl/ShaderCompileTimeStore.kt", "a free-keyed file, not a place"),
+        Unread(PKG + "migrations/Migration34to35.kt", "a one-time upgrade step: renames input_show_soft to soft_input_behaviour"),
+        Unread(PKG + "migrations/Migration40to41.kt", "a one-time upgrade step: trims ra_username"),
+        Unread(PKG + "migrations/Migration6to7.kt", "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets"),
+        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "reads any bound element and writes picks through the element's key; names no key"),
+        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare, and ra_hardcore_enabled, a key another screen declares, and writes none"),
+        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare"),
+        Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),
+    ),
+    beyond=(
+        "controller_config.json, the binds",
+        "rom_data.json and the per-ROM .opts files",
+        "shader_compile_times.xml, free-keyed",
+        "melonDualDS.opts, the settings mirror, written from the default file while save_internal_config_as_file is on",
+    ),
 )
+BEYOND = SPEC.beyond
 
 
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
@@ -127,5 +159,5 @@ def is_secret(name: str) -> bool:
     return name in SECRETS
 
 
-def scan(read: Callable[[str], str]) -> Scan:
-    return android.scan(SPEC, read)
+def scan(tree: Tree) -> Scan:
+    return android.scan(SPEC, tree)

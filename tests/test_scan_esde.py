@@ -3,6 +3,7 @@ import pytest
 from reap.appdata import Alternative, Build, Command, Input, Key, Mover, Place, System, key_item, place_item, system_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, esde
+from reap.scan.tree import DictTree
 
 CFG = esde.CFG
 GAMELIST = esde.GAMELIST
@@ -294,20 +295,14 @@ FILES = {
 
 
 def tree(**changes):
-    """`read` over the made-up source, with files replaced by name (`None` removes one)."""
+    """A `DictTree` over the made-up source, with files replaced by name (`None` removes one)."""
     files = dict(FILES)
     for path, text in changes.items():
         if text is None:
             files.pop(path, None)
         else:
             files[path] = text
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path} isn't in the source at this commit")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def edit(path, old, new):

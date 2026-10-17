@@ -10,9 +10,9 @@ from reap.scan.release import highest_tag
 URL = "https://example.invalid/app.git"
 
 
-def scan_settings_txt(read):
+def scan_settings_txt(tree):
     keys, where = [], {}
-    for number, line in enumerate(read("settings.txt").splitlines(), 1):
+    for number, line in enumerate(tree.read("settings.txt").splitlines(), 1):
         key, kind = line.split("=")
         keys.append(Key("app.cfg", (key,), kind))
         where[key_item("app.cfg", (key,))] = f"settings.txt:{number}"
@@ -21,7 +21,7 @@ def scan_settings_txt(read):
     places = {"app.cfg": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "app.cfg"),))}
     where[place_item("app.cfg")] = "Paths.java:1"
     where.update({"build": "build.gradle:1", "version": "VERSION:1"})
-    return Scan(Facts(Build("com.example.app", None, 30), read("VERSION").strip(), places, None, tuple(keys)), where)
+    return Scan(Facts(Build("com.example.app", None, 30), tree.read("VERSION").strip(), places, None, tuple(keys)), where)
 
 
 FAKE = types.SimpleNamespace(SOURCE=URL, newest=lambda cache: highest_tag(cache, URL, r"v(\d+)"), scan=scan_settings_txt)
@@ -46,6 +46,12 @@ class FakeCache:
 
     def read(self, url, commit, path):
         return self.releases[commit.removesuffix("-commit")].get(path)
+
+    def paths(self, url, commit, prefix=""):
+        return sorted(path for path in self.releases[commit.removesuffix("-commit")] if path.startswith(prefix))
+
+    def fetch_files(self, url, ref, commit):
+        pass
 
 
 def run(tmp_path, cache, *argv, scanner=FAKE):

@@ -346,8 +346,12 @@ For each app:
 2. **Fetch:** each repository has a bare git cache under `var/sources/<host>/<owner>/<repo>`.
    - A commit is fetched shallow (`--depth 1`) and without file contents (`--filter=blob:none`),
      which brings the directory trees and nothing else.
-   - Only the files a scanner reads are downloaded, each when it's first read.
-   - Nothing is checked out, and a commit already in the cache isn't fetched again.
+   - Only the files a scanner reads are downloaded, each when it's first read; a scanner that sweeps the tree
+     ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files in one go instead (a few
+     megabytes).
+   - Nothing is checked out, and a commit already in the cache isn't fetched again, except that a scanner that
+     sweeps fetches its files once. If that fetch leaves a file missing, the scan stops with an error rather than
+     download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
      fails rather than scan a different commit.
    - GitHub, GitLab and Forgejo are all handled the same way.
@@ -371,8 +375,10 @@ For each app:
      exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
      `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
-     parse, or the scan finds no keys. The report shows the problem instead of a comparison, so an app
-     that moved its files doesn't look like one that removed every key.
+     parse, the scan finds no keys, the sweep finds a file or a build it can't account for
+     ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's one-go fetch fails or leaves a file
+     missing. The report shows the problem instead of a comparison, so an app that moved its files doesn't look
+     like one that removed every key.
 5. **Accept:** writes the newest scan into `<app>.scan.json`, and the release, commit and version name
    into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
    open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
@@ -460,7 +466,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
-| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places; 9 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
+| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 9 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
@@ -498,14 +504,16 @@ doesn't reproduce its stored scan. Otherwise it exits 0.
 
 An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit.
 
-`reap-scan` needs `git` (`reap` itself doesn't) and, for `models`, `adb`. It reads tags and files with
-`git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API, through
-the same client and token as `reap pack`.
+`reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags and
+files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API,
+through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
+already in the cache, fails, so the commit is fetched again on every run. Below 2.36, `git fetch --refetch`,
+which fetches a sweep's files in one go, fails too, and a scan that sweeps stops with `git`'s error.
 
 ## Keeping up with releases
 
-The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run and the sweep below
-are specified and not yet built.
+The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
+yet built; the sweep is built, in the Android readers.
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -521,24 +529,33 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | the report says | the agent does |
 |---|---|
 | Scanner problem naming a file the scanner needs | reads that file at the release, fixes the scanner's token or shape, reruns, accepts |
-| Scanner problem naming a file the sweep found | reads that one file: it becomes a code file of the `Spec`, or an unread entry with its reason |
+| Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
+| Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
+| Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
-**The sweep.** An Android app keeps its settings in SharedPreferences, and every class that touches them
-names the type, an accessor of it or the opener call, so the text `sharedpreferences` (any case) marks
-such a file. A scanner for such an app lists the source sets its flavor and build type include and the
-rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A
-marked file the scanner neither parses nor lists as `unread` with a reason is a scanner problem naming
-the file. An `unread` entry names one file, never a pattern, so a release's new file is always a
-problem and never slides under a glob. The files of the release are fetched in one go for the sweep
-(a few megabytes) instead of one lazy download each. A mechanism with no mark in source can't be swept;
-the scanner's `beyond` says so.
+**The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
+accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
+scanner for such an app lists the source sets its flavor and build type include and the rest, and reads every
+Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
+parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
+or setter in a file the scanner reads only for the call that opens its preferences file, listed or not. The
+sweep reports every such file in one go, each with the line of its first mark or its first getter or setter.
+So that no module goes unswept, the build is a scanner problem too where the sweep can't follow it, reported
+on its own before any file is checked: an `include` call in `settings.gradle.kts` the sweep can't read (it
+reads one module per `include(":module")` call), no `include` call, an `includeBuild` (a composite build), an
+included module with no source set, or a source set the scanner names neither as built nor as unbuilt. An
+`unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
+under a glob. The files of the release are fetched in one go for the sweep (a few megabytes) instead of one
+lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
 is Broken before it's written, and one that takes away a key a raw setting names fails validation once
 the release is accepted. A change inside an `unread` file, and a key kept by a mechanism with no
 mark, are not seen: those are the residual, and they are why `unread` carries a reason and `beyond`
-exists.
+exists. Nor is a file that reaches preferences without the mark: Kotlin's type inference lets a class reach
+preferences through an accessor without naming the type, so a file is marked only when the type, an accessor
+named for it, or the opener appears in its text.

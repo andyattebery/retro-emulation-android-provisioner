@@ -3,6 +3,7 @@ import pytest
 from reap.appdata import Alternative, Build, Input, Key, ListRule, Mover, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, ppsspp
+from reap.scan.tree import DictTree
 
 INI = ppsspp.INI
 CONTROLS = ppsspp.CONTROLS
@@ -730,16 +731,10 @@ FILES = {
 
 
 def tree(**changes):
-    """read() over the made-up tree, with named files replaced (`tree(**{path: text})`); a file set to None
+    """A `DictTree` over the made-up tree, with named files replaced (`tree(**{path: text})`); a file set to None
     is missing."""
     files = {path: text for path, text in {**FILES, **changes}.items() if text is not None}
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path} isn't in the source")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def edit(path, old, new):

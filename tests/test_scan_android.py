@@ -3,7 +3,8 @@ import pytest
 from reap.appdata import Key, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import android
-from reap.scan.apps.android import CodeFile, Spec
+from reap.scan.apps.android import CodeFile, Spec, Unread
+from reap.scan.tree import DictTree
 
 PREFS = "me.magnum.example_preferences.xml"
 STATE = "preferences-github.xml"
@@ -24,16 +25,11 @@ RESOURCES = {
 
 
 def tree(files):
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path}: no such file")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
-def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):
-    """A Spec with only what code_keys reads; the place tokens are empty because these tests never reach them."""
+def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=(), built=(), unbuilt=(), markers=(), unread=(), beyond=()):
+    """A Spec with only what code_keys and the sweep read; the place tokens are empty because these tests never reach them."""
     return Spec(
         source="https://example.invalid/app.git",
         flavor="gitHubProd",
@@ -49,6 +45,11 @@ def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):
         bios_places=(),
         secrets=secrets,
         row_classes=tuple(row_classes),
+        built=tuple(built),
+        unbuilt=tuple(unbuilt),
+        markers=tuple(markers),
+        unread=tuple(unread),
+        beyond=tuple(beyond),
     )
 
 
@@ -484,3 +485,153 @@ def test_a_preferences_file_named_by_a_constant():
     files = {DEBUG_STATE: DEBUG_STATE_KT.replace('private const val PREFERENCES_NAME = "debug_command_state"\n', "")}
     with pytest.raises(ScanError, match=r"DebugCommandStateStore\.kt:7: the preferences file is named by PREFERENCES_NAME, which isn't a string constant"):
         android.named_preferences_file(tree(files), DEBUG_STATE, {}, {})
+
+
+SETTINGS_KTS = 'rootProject.name = "Example"\ninclude(":app")\ninclude(":common")\n'
+REPO_KT = """\
+package me.magnum.melonds.impl
+
+class Repository(private val preferences: SharedPreferences) {
+    fun enabled(): Boolean = preferences.getBoolean("flag", false)
+}
+"""
+OTHER_KT = """\
+package me.magnum.melonds.other
+
+class Other(private val entryPoint: EntryPoint) {
+    fun check() = entryPoint.sharedPreferences().getBoolean("other_flag", false)
+}
+"""
+PLAIN_KT = "package me.magnum.melonds.other\n\nclass Plain {\n    fun nothing() = 1\n}\n"
+OTHER = PKG + "other/Other.kt"
+PLAIN = PKG + "other/Plain.kt"
+COMMON = "common/src/main/java/me/magnum/common/Util.kt"
+DEBUG = "app/src/debug/java/me/magnum/melonds/debug/Tool.kt"
+SETS = dict(built=("main",), unbuilt=("debug", "test"), markers=("sharedpreferences",))
+
+
+def swept(files, unread=(), opened=(), settings=SETTINGS_KTS, **sets):
+    code = (CodeFile(REPO),)
+    files = {android.SETTINGS: settings, REPO: REPO_KT, COMMON: "object Util\n", **files}
+    android.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
+
+
+def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
+    swept({PLAIN: PLAIN_KT, COMMON: "object Util\n"})
+
+
+def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"^app/src/main/java/me/magnum/melonds/other/Other\.kt:4 touches sharedpreferences, and the scanner neither parses it nor lists it as unread$"):
+        swept({OTHER: OTHER_KT})
+    swept({OTHER: OTHER_KT}, unread=(Unread(OTHER, "a test double"),))
+
+
+def test_the_marker_matches_an_accessor_in_any_case():
+    files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
+    with pytest.raises(ScanError, match=r"other/Other\.kt:4 touches sharedpreferences"):
+        swept(files)
+    legacy = PKG + "other/Legacy.java"
+    with pytest.raises(ScanError, match=r"other/Legacy\.java:4 touches sharedpreferences"):
+        swept({legacy: "package me.magnum.melonds.other;\n\nclass Legacy {\n    private SharedPreferences preferences;\n}\n"})
+
+
+def test_an_unbuilt_set_is_not_swept():
+    swept({DEBUG: OTHER_KT})
+
+
+def test_a_source_set_the_spec_doesnt_name_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"app/src/nightly is a source set this scanner names neither as built nor as unbuilt"):
+        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT})
+    with pytest.raises(ScanError, match=r"^app/src/nightly is a source set"):  # the build's problem comes before any file's
+        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT, OTHER: OTHER_KT})
+
+
+def test_every_included_module_is_swept():
+    with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt:4 touches sharedpreferences"):
+        swept({COMMON: OTHER_KT})
+    with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
+        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
+
+
+def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
+    unreadable = r"settings\.gradle\.kts: an include the scanner can't read \(one module per include\(\":module\"\) call\)"
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app", ":common")\n')
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app")\ninclude(":common")\ninclude(":libs:extra")\n')
+    with pytest.raises(ScanError, match=unreadable):  # a word ending in include is no call, so it can't stand in for one
+        swept({"x/src/main/java/me/magnum/x/X.kt": OTHER_KT}, settings='include(":common", ":x")\nmyinclude(":app")\n')
+    with pytest.raises(ScanError, match=r'settings\.gradle\.kts: no include\(":module"\) line'):
+        swept({}, settings='rootProject.name = "Example"\n')
+
+
+def test_an_include_build_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"^settings\.gradle\.kts: includeBuild is a composite build this scanner can't sweep$"):
+        swept({}, settings=SETTINGS_KTS + 'includeBuild("../library")\n')
+
+
+def test_an_included_module_with_no_source_set_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept({}, settings=SETTINGS_KTS + 'include(":extra")\n')
+    moved = {"extra/build.gradle.kts": "plugins {}\n", "libs/extra/src/main/java/me/magnum/extra/Extra.kt": OTHER_KT}
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept(moved, settings=SETTINGS_KTS + 'include(":extra")\n')
+
+
+APP_MODULE_KT = """\
+package me.magnum.melonds.di
+
+object AppModule {
+    fun preferences(context: Context): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+}
+"""
+
+
+def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
+    swept({android.APP_MODULE: APP_MODULE_KT}, opened=(android.APP_MODULE,))
+    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
+    message = r"^app/src/main/java/me/magnum/melonds/di/AppModule\.kt:6 holds a preferences getter or setter the scanner doesn't read$"
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,), unread=(Unread(android.APP_MODULE, "listed by mistake"),))
+
+
+def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
+    util = "package me.magnum.common\n\nclass Util(private val preferences: SharedPreferences)\n"
+    with pytest.raises(ScanError) as found:
+        swept({OTHER: OTHER_KT, COMMON: util})
+    both = f"2 files touch sharedpreferences, and the scanner neither parses them nor lists them as unread:\n  {OTHER}:4\n  {COMMON}:3"
+    assert str(found.value) == both
+    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
+    with pytest.raises(ScanError) as found:  # a getter in an opened file joins the same error, at its call's line
+        swept({OTHER: OTHER_KT, COMMON: util, android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+    assert str(found.value) == f"{both}\n{android.APP_MODULE}:6 holds a preferences getter or setter the scanner doesn't read"
+    second = PKG + "di/OtherModule.kt"
+    with pytest.raises(ScanError) as found:
+        swept({android.APP_MODULE: reading, second: reading}, opened=(android.APP_MODULE, second))
+    assert str(found.value) == f"2 files hold a preferences getter or setter the scanner doesn't read:\n  {android.APP_MODULE}:6\n  {second}:6"
+
+
+def test_an_unread_path_the_commit_lacks_is_ignored():
+    swept({}, unread=(Unread(PKG + "gone/Later.kt", "added in a later release"),))
+
+
+def test_a_spec_with_markers_needs_built_sets():
+    with pytest.raises(ValueError, match="markers without built source sets"):
+        spec((), markers=("sharedpreferences",))
+
+
+def test_a_marker_not_in_lower_case_or_a_set_both_built_and_unbuilt_is_a_spec_problem():
+    with pytest.raises(ValueError, match="a marker must be lower case: SharedPreferences"):
+        spec((), built=("main",), markers=("SharedPreferences",))
+    with pytest.raises(ValueError, match="a source set is both built and unbuilt: main"):
+        spec((), built=("main",), unbuilt=("debug", "main"), markers=("sharedpreferences",))
+
+
+def test_a_constant_whose_value_is_on_the_next_line_resolves():
+    files = {
+        REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    companion object {\n        private const val KEY_LATCH =\n            "video_renderer_debug_latch_trace_enabled"\n    }\n\n    fun latch() = preferences.getBoolean(KEY_LATCH, false)\n}\n',
+    }
+    keys, _where = code_keys(files, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("video_renderer_debug_latch_trace_enabled",), "bool", "false")]

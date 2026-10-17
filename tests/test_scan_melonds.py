@@ -2,7 +2,8 @@ import pytest
 
 from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Place, key_item, place_item
 from reap.errors import ScanError
-from reap.scan.apps import SCANNERS, melonds
+from reap.scan.apps import SCANNERS, android, melonds
+from reap.scan.tree import DictTree
 from tests.melonds_tree import (
     CODE_KEYS,
     FILES,
@@ -20,13 +21,7 @@ from tests.melonds_tree import (
 
 def tree(files=None):
     files = FILES if files is None else files
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path}: no such file")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def edit(path, old, new):
@@ -220,6 +215,14 @@ def test_code_only_keys_with_types_and_code_defaults():
     assert key(scan, "ra_hash_library_last_updated") == Key(PREFS, ("ra_hash_library_last_updated",), "int", "0")
     assert key(scan, "ra_token") == Key(PREFS, ("ra_token",), "string", secret=True)
     assert scan.where[key_item(PREFS, ("last_version",))] == f"{melonds.MIGRATOR}:6"
+
+
+def test_the_backup_manager_is_read_with_its_restore_loop_skipped():
+    files = edit(melonds.BACKUP_MANAGER, "    fun restore(", '    fun lastBackup(): String? = preferences.getString("last_backup_uri", null)\n\n    fun restore(')
+    assert key(melonds.scan(tree(files)), "last_backup_uri") == Key(PREFS, ("last_backup_uri",), "string")
+    files = edit(melonds.BACKUP_MANAGER, "editor.putString(key, value)", 'editor.putString("theme", value)')
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restore is skipped, but it names the key 'theme'"):
+        melonds.scan(tree(files))
 
 
 def test_the_github_preferences_file_and_its_keys():
@@ -449,7 +452,7 @@ def test_an_unhandled_input_processor_is_a_scanner_problem():
 
 
 def test_a_missing_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="SramProvider.kt: no such file"):
+    with pytest.raises(ScanError, match="SramProvider.kt isn't in the source"):
         melonds.scan(tree(without(melonds.SRAM)))
     with pytest.raises(ScanError, match=r"pref_save_files\.xml: no such screen"):
         melonds.scan(tree(without(XML + "pref_save_files.xml")))
@@ -466,3 +469,13 @@ def test_where_covers_every_fact():
     expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(k.file, k.key) for k in scan.facts.keys}
     assert set(scan.where) == expected
     assert len(scan.facts.keys) == 27 and len(scan.facts.places) == 7
+
+
+def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_problem():
+    melonds.scan(tree())
+    for entry in melonds.SPEC.unread:
+        assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
+    files = dict(FILES)
+    files[android.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
+    with pytest.raises(ScanError, match=r"impl/NewStore\.kt:1 touches sharedpreferences"):
+        melonds.scan(tree(files))

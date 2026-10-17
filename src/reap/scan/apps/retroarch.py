@@ -20,14 +20,19 @@ another count is a ScanError, not a set of keys gone.
 from __future__ import annotations
 
 import re
-from typing import Callable
 
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Facts, Place, Scan, Key, place_item, key_item
 from reap.errors import ScanError
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
+from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/libretro/RetroArch.git"
+BEYOND = (
+    "the keys inside core option files: each core's, from the cores' stored scans",
+    "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, shader presets, cheats",
+    "the Android frontend's private SharedPreferences: the scanner names only global_config_enable there, as what moves retroarch.cfg",
+)
 CONFIG = "configuration.c"
 DEFAULTS = "config.def.h"
 PREFERENCES = "pkg/android/phoenix-common/src/com/retroarch/browser/preferences/util/UserPreferences.java"
@@ -94,7 +99,8 @@ def is_secret(key: str) -> bool:
     return _SECRET.search(key) is not None
 
 
-def scan(read: Callable[[str], str]) -> Scan:
+def scan(tree: Tree) -> Scan:
+    read = tree.read
     config = read(CONFIG).splitlines()
     cfg: Found = {}
     _key_lines(config, _defaults(read(DEFAULTS).splitlines()), cfg)

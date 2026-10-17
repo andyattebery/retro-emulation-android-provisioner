@@ -6,9 +6,10 @@
 > before Task 1, as the last three scanner plans were run (`tasks/2026-10-16-watermelonds-scanner-run.md` has the
 > worktree mechanics: the SDD workspace and briefs made by hand, one plain command per call, review packages as
 > three `git log/diff` redirects, task files added by name). Steps use checkbox (`- [ ]`) syntax for tracking.
+> The run's record is `tasks/2026-10-16-scanner-sweep-run.md`.
 >
-> - **Task 4 needs the network** (it re-accepts WatermelonDS, and melonDS if Task 3 changed its scan). Tasks 1–3
->   run on made-up trees and local git repositories only.
+> - **Task 4 needs the network** (it re-accepts WatermelonDS). Tasks 1–3 run on made-up trees and local git
+>   repositories only.
 > - **The pre-flight's offline runs** use the two clones the research left, both read-only: melonDS `2.0.1` at
 >   `/private/tmp/claude-501/-Users-andy-Projects-retro-emulation-android-provisioner/f8ade4b3-5759-4f57-8289-30cce31a0062/scratchpad/melonds/src/melonDS-android/`
 >   and WatermelonDS `0.8.0.rc2` at
@@ -16,8 +17,8 @@
 >   (if either is gone, clone shallow at the tag: `https://github.com/rafaelvcaetano/melonDS-android.git` at
 >   `2.0.1`, `https://github.com/SapphireRhodonite/WatermelonDS.git` at `0.8.0.rc2`). The pre-flight's first
 >   measurement is melonDS's `app/src/main/java/me/magnum/melonds/impl/SettingsBackupManager.kt` at `2.0.1`:
->   whether it names any key by a literal or a constant outside a loop over data (Task 3 Step 1 says what each
->   answer changes).
+>   whether it names any key by a literal or a constant outside a loop over data (Task 3 Step 1 has the
+>   answer).
 > - **Before the worktree is removed,** copy every file in its `tasks/` and `plans/` that isn't committed on the
 >   branch to the main checkout, then ask the user before removing it.
 > - **Each implementer adds its own task file** (`tasks/2026-10-16-scanner-sweep-task-<N>-<slug>.md`) to its commit
@@ -36,8 +37,8 @@ every marked file required to be parsed or listed as `Unread(path, why)`. Every 
 the storage it knows it leaves alone, and a registry test requires it. No schema change: nothing in the stored
 scan moves except the keys the receiver adds.
 
-**Tech Stack:** Python ≥3.11, the `git` executable (maintainers only; `git fetch --refetch` needs git ≥ 2.36),
-pytest.
+**Tech Stack:** Python ≥3.11, the `git` executable (maintainers only; 2.45 or later: the cache's
+`git --no-lazy-fetch` needs 2.45, and `git fetch --refetch` 2.36), pytest.
 
 **Spec:** `docs/spec.md` "Maintenance" (what a scanner promises) and feature 13; `docs/topics/scanning.md`
 "Keeping up with releases" (the sweep) and "Building or fixing a scanner" (state what the scanner doesn't read).
@@ -57,13 +58,11 @@ parsing screen fragments (unread, with their reason).
 - **Docs first** (project CLAUDE.md): `docs/architecture.md` stays true for the code each task adds; `docs/`
   states current facts only. The spec's Status paragraph says the sweep is built once it is (Task 4).
 - **Layers** (`docs/architecture.md#layers`, enforced by `tests/test_architecture.py`): `reap.scan.tree` is a
-  module inside the `reap.scan` unit (layer 3) and imports `reap.errors` and `reap.scan.gitcache` only.
+  module inside the `reap.scan` unit (layer 3) and imports `reap.errors` only.
 - **Stored scans don't change by accident:** RetroArch's, ES-DE's and PPSSPP's reproduce byte for byte after
   every task (`uv run python -m reap.scan apps scan <app> --reviewed` is network; the offline check is their
-  test suites plus Task 1's unchanged `scan` bodies). melonDS's reproduces byte for byte unless Task 3's Step 1
-  branch adds `SettingsBackupManager.kt` as a code file, in which case the pre-flight's measured count is the
-  expectation and Task 4 re-accepts it. WatermelonDS's changes by exactly the receiver's keys (Task 3) and is
-  re-accepted in Task 4.
+  test suites plus Task 1's unchanged `scan` bodies). melonDS's reproduces byte for byte. WatermelonDS's changes
+  by exactly the receiver's keys (Task 3) and is re-accepted in Task 4.
 - **Closed schema, `format` 5:** nothing in `reap.appdata` changes.
 - **Never a key missed silently:** a marked file the `Spec` neither parses nor lists is a scanner problem naming
   the file; a source set or module the `Spec` names neither as built nor as unbuilt is a scanner problem; an
@@ -115,7 +114,7 @@ parsing screen fragments (unread, with their reason).
 **Interfaces:**
 - Produces, in `reap.scan.tree`:
   - `class Tree`: `read(path: str) -> str` (ScanError `f"{path} isn't in the source"` when missing),
-    `paths(prefix: str = "") -> list[str]` (sorted, every file path under `prefix` at the commit), `reads: set[str]`
+    `paths(prefix: str = "") -> list[str]` (sorted, every file path that starts with `prefix` at the commit), `reads: set[str]`
     (every path `read` was called with), and `__call__(path) -> str` delegating to `read`, so the readers that
     take a `read` function accept a `Tree`;
   - `class DictTree(Tree)`: `DictTree(files: Mapping[str, str])`;
@@ -125,7 +124,7 @@ parsing screen fragments (unread, with their reason).
 - Changes every scanner's `scan` to `scan(tree: Tree) -> Scan`; `android.scan(spec, tree)`.
 - Consumed by Task 2 (the sweep calls `tree.paths` and `tree.read`) and Task 3.
 
-- [ ] **Step 1: Write the failing tests for `Tree`**
+- [x] **Step 1: Write the failing tests for `Tree`**
 
 Create `tests/test_scan_tree.py`:
 
@@ -182,12 +181,12 @@ def test_a_git_tree_reads_each_file_once_and_names_a_missing_one():
         tree.read("nope.kt")
 ```
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_tree.py`
 Expected: an ImportError at collection (`reap.scan.tree` doesn't exist).
 
-- [ ] **Step 3: Write `src/reap/scan/tree.py`**
+- [x] **Step 3: Write `src/reap/scan/tree.py`**
 
 ```python
 """What a scanner reads from: a file by path, the paths under a prefix, and the record of what it read
@@ -261,14 +260,15 @@ class GitTree(Tree):
         return self._cache.paths(self._url, self._commit, prefix)
 ```
 
-- [ ] **Step 4: Run the tree tests**
+- [x] **Step 4: Run the tree tests**
 
 Run: `uv run pytest -q tests/test_scan_tree.py`
 Expected: 3 passed.
 
-- [ ] **Step 5: Write the failing git-cache tests**
+- [x] **Step 5: Write the failing git-cache tests**
 
-Append to `tests/test_scan_git.py` (the `upstream` fixture and `_git` helper are there):
+Append to `tests/test_scan_git.py` (the `upstream` fixture and `_git` helper are there; `import re` joins its
+imports):
 
 ```python
 def test_paths_lists_the_files_under_a_prefix_at_a_commit(tmp_path, upstream):
@@ -279,6 +279,7 @@ def test_paths_lists_the_files_under_a_prefix_at_a_commit(tmp_path, upstream):
     assert cache.paths(url, commit) == ["a.txt", "dir/b.txt"]
     assert cache.paths(url, commit, "dir/") == ["dir/b.txt"]
     assert cache.paths(url, commit, "nothing/") == []
+    assert cache.paths(url, commit, "di") == ["dir/b.txt"]
 
 
 def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
@@ -300,46 +301,84 @@ def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
     assert len(fetches) == 2 and "--refetch" in fetches[1]
     cache.fetch_files(url, "refs/tags/v1.10.0", commit)
     assert len(fetches) == 2  # nothing missing: no fetch
+
+
+def test_fetch_files_that_bring_nothing_is_a_scan_error(tmp_path, upstream):
+    def run(args, **kwargs):
+        if args[1:3] == ["fetch", "--quiet"] and "--refetch" in args:
+            return subprocess.CompletedProcess(args, 0, "", "")
+        return subprocess.run(args, **kwargs)
+
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache", run=run)
+    commit = _git(upstream, "rev-parse", "v1.10.0")
+    cache.fetch(url, "refs/tags/v1.10.0", commit)
+    with pytest.raises(ScanError, match=re.escape(f"{url}: the files of {commit[:7]} didn't arrive")):
+        cache.fetch_files(url, "refs/tags/v1.10.0", commit)
 ```
 
-- [ ] **Step 6: Run them to verify they fail**
+and add to `test_reading_a_source_that_was_never_fetched_is_a_scan_error`:
+
+```python
+    with pytest.raises(ScanError, match="hasn't been fetched"):
+        GitCache(tmp_path / "cache").fetch_files(upstream.as_uri(), "refs/tags/v1.10.0", _git(upstream, "rev-parse", "v1.10.0"))
+```
+
+- [x] **Step 6: Run them to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_git.py`
-Expected: the two new tests fail with `AttributeError: 'GitCache' object has no attribute 'paths'` / `fetch_files`.
+Expected: the three new tests and the never-fetched test fail with
+`AttributeError: 'GitCache' object has no attribute 'paths'` / `fetch_files`.
 
-- [ ] **Step 7: Add `paths` and `fetch_files` to `GitCache`**
+- [x] **Step 7: Add `paths` and `fetch_files` to `GitCache`**
 
 In `src/reap/scan/gitcache.py`, after `read`:
 
 ```python
     def paths(self, url: str, commit: str, prefix: str = "") -> list[str]:
-        """Every file path under `prefix` at `commit`, sorted. The trees are in the cache without the files."""
+        """Every file path that starts with `prefix` at `commit`, sorted. The trees are in the cache without the
+        files. `prefix` is text, not a git pathspec, as in every Tree: `dir` takes in `dir2/` too, and a folder
+        is named with its `/`."""
         repo = self.repo_dir(url)
         if not (repo / "HEAD").exists():
             raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
-        args = ["ls-tree", "-r", "-z", "--name-only", commit] + (["--", prefix] if prefix else [])
-        return sorted(name for name in self._git(*args, cwd=repo).split("\0") if name and name.startswith(prefix))
+        listed = self._git("ls-tree", "-r", "-z", "--name-only", commit, cwd=repo)
+        return sorted(name for name in listed.split("\0") if name and name.startswith(prefix))
 
     def fetch_files(self, url: str, ref: str, commit: str) -> None:
         """The files of `commit`, fetched in one go for a scanner that reads hundreds of them. Nothing is
-        fetched when no file is missing. Git 2.36 or later (`--refetch`)."""
+        fetched when no file is missing. Git 2.36 or later (`--refetch`). `--no-filter` because the first,
+        blob-less fetch stored `blob:none` as the remote's filter, and `--refetch` would inherit it and fetch
+        no files. A file still missing afterwards (a fetch that brought none, or `ref` moved to another commit)
+        is a ScanError, not a silent fall back to one download per read."""
         repo = self.repo_dir(url)
-        missing = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
-        if not any(line.startswith("?") for line in missing.splitlines()):
+        if not (repo / "HEAD").exists():
+            raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
+        if not self._missing(repo, commit):
             return
-        self._git("fetch", "--quiet", "--refetch", "--depth", "1", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)
+        self._git("fetch", "--quiet", "--refetch", "--no-filter", "--depth", "1", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)
+        if self._missing(repo, commit):
+            raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
+
+    def _missing(self, repo: Path, commit: str) -> bool:
+        """Whether any object of `commit` is missing from the cache, as a blob-less fetch leaves its files."""
+        listed = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
+        return any(line.startswith("?") for line in listed.splitlines())
 ```
 
-(`ls-tree -r --name-only` lists blobs only; the `startswith` filter keeps a prefix such as `dir/` from matching a
-sibling named `dir2/`.) Update the module docstring's last sentence: a scanner that sweeps fetches the commit's
-files in one go instead.
+(`ls-tree -r --name-only` lists blobs only. `paths` lists the whole tree and filters by `startswith`, so a prefix
+is text, as in `DictTree`: `di` takes in `dir/`, where a git pathspec would match whole path components only.
+`fetch_files` refuses a source that was never fetched; passes `--no-filter`, because the first, blob-less fetch
+stored `blob:none` as the remote's filter and `--refetch` would inherit it and fetch no files; and checks again
+after the fetch, so files that didn't arrive are a ScanError, not a silent fall back to one download per read.)
+Update the module docstring's last sentence: a scanner that sweeps fetches the commit's files in one go instead.
 
-- [ ] **Step 8: Run the git tests**
+- [x] **Step 8: Run the git tests**
 
 Run: `uv run pytest -q tests/test_scan_git.py`
 Expected: all pass (the fixture's `upstream` repository allows filters, so `--refetch` works against it).
 
-- [ ] **Step 9: Every scanner reads from a `Tree`**
+- [x] **Step 9: Every scanner reads from a `Tree`**
 
 - `src/reap/scan/apps/retroarch.py`, `esde.py`, `ppsspp.py`: `def scan(tree: Tree) -> Scan:` with `read = tree.read`
   as the first line of the body; the rest of each body is unchanged (it calls `read(...)`). Import
@@ -361,12 +400,12 @@ Expected: all pass (the fixture's `upstream` repository allows filters, so `--re
   under the prefix, sorted) and `fetch_files(self, url, ref, commit)` (a no-op); `scan_settings_txt(tree)` reads
   with `tree.read`.
 
-- [ ] **Step 10: Run the scanner and CLI tests**
+- [x] **Step 10: Run the scanner and CLI tests**
 
 Run: `uv run pytest -q tests/test_scan_retroarch.py tests/test_scan_esde.py tests/test_scan_ppsspp.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py tests/test_scan_android.py tests/test_scan_cli.py tests/test_architecture.py`
 Expected: all pass, the same counts as before this task (no scanner behaviour changed).
 
-- [ ] **Step 11: Docs**
+- [x] **Step 11: Docs**
 
 `docs/architecture.md`, Modules table, after the `scan/gitcache.py, scan/release.py` row:
 
@@ -375,16 +414,22 @@ Expected: all pass, the same counts as before this task (no scanner behaviour ch
 `docs/topics/scanning.md`, "The app scan" step 2, the bullet "Only the files a scanner reads are downloaded, each
 when it's first read." becomes "Only the files a scanner reads are downloaded, each when it's first read; a
 scanner that sweeps the tree ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files
-in one go instead (a few megabytes)."
+in one go instead (a few megabytes)." The bullet after it, "Nothing is checked out, and a commit already in the
+cache isn't fetched again.", gains ", except that a scanner that sweeps fetches its files once. If that fetch leaves
+a file missing, the scan stops with an error rather than download each file on its own."
+
+`docs/architecture.md`, Testing seams, the "app source" row: in code "each scanner's `scan(tree)`", in tests "a
+`DictTree` over a made-up source tree" (the rest of the row unchanged). `src/reap/scan/cli.py` drops `Callable`
+from its typing import, unused once `_reader` is gone.
 
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`
 Expected: pass.
 
-- [ ] **Step 12: Task file, whole suite, commit**
+- [x] **Step 12: Task file, whole suite, commit**
 
 Write `tasks/2026-10-16-scanner-sweep-task-1-tree.md` (the repo's task-file shape; stamps from
-`date "+%Y-%m-%d %H:%M %Z"`). Run `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`: B + 5
-passed, 1 skipped.
+`date "+%Y-%m-%d %H:%M %Z"`). Run `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`: 716
+passed, 1 skipped (B + 6).
 
 ```bash
 git add src/reap/scan/tree.py src/reap/scan/gitcache.py src/reap/scan/cli.py src/reap/scan/apps/__init__.py src/reap/scan/apps/retroarch.py src/reap/scan/apps/esde.py src/reap/scan/apps/ppsspp.py src/reap/scan/apps/melonds.py src/reap/scan/apps/watermelonds.py src/reap/scan/apps/android.py tests/test_scan_tree.py tests/test_scan_git.py tests/test_scan_cli.py tests/test_scan_retroarch.py tests/test_scan_esde.py tests/test_scan_ppsspp.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py tests/test_scan_android.py docs/architecture.md docs/topics/scanning.md tasks/2026-10-16-scanner-sweep-task-1-tree.md
@@ -408,24 +453,26 @@ git commit -m "refactor: scanners read from a Tree; the cache lists a commit's p
   - `Unread(path: str, why: str)` (frozen dataclass);
   - `Spec` gains `built: tuple[str, ...]`, `unbuilt: tuple[str, ...]`, `markers: tuple[str, ...]`,
     `unread: tuple[Unread, ...]`, `beyond: tuple[str, ...]` (all with default `()`, so Task 2's tests build a
-    `Spec` without them and Task 3 fills them; a `Spec` with `markers` and no `built` is a ValueError);
-  - `SETTINGS = "settings.gradle.kts"`, `_INCLUDE = re.compile(r'include\(\s*"?:([\w-]+)"?\s*\)')`;
-  - `sweep(tree, spec, parsed: set[str]) -> None`: raises ScanError on a marked file the `Spec` neither parses
-    nor lists, on a set it names neither way, on a missing `settings.gradle.kts`; returns nothing otherwise;
-  - `scan` calls `sweep` when `spec.markers` is non-empty, with `parsed` = the code files' paths, the editors,
-    the named-file modules and `APP_MODULE`;
+    `Spec` without them and Task 3 fills them; a `Spec` with `markers` and no `built`, a marker not in lower
+    case, and a set both built and unbuilt are each a ValueError);
+  - `SETTINGS = "settings.gradle.kts"`, `_INCLUDE = re.compile(r'\binclude\(\s*"?:([\w-]+)"?\s*\)')`,
+    `_INCLUDE_CALL = re.compile(r"\binclude\s*\(")`;
+  - `sweep(tree, spec, parsed: set[str], opened: set[str]) -> None`: raises ScanError on a marked file the `Spec`
+    neither parses nor lists, on a getter or setter in a marked file of `opened` (listed or not), on a set it
+    names neither way, on an `include` call it can't read, on no `include`, on an included module with no source
+    set, and on a missing `settings.gradle.kts`; returns nothing otherwise;
+  - `scan` calls `sweep` when `spec.markers` is non-empty, with `parsed` = the code files' paths and the
+    editors, and `opened` = the named-file modules and `APP_MODULE` less `parsed` (read for their opener only);
   - `_STRING_CONST` matches a value on the line after `=`.
 - Produces, on every scanner module: `BEYOND: tuple[str, ...]`, non-empty.
 - Consumed by Task 3 (the two `Spec`s) and the registry test.
 
-- [ ] **Step 1: Write the failing reader tests**
+- [x] **Step 1: Write the failing reader tests**
 
 Append to `tests/test_scan_android.py` (its `tree(files)` returns a `DictTree` after Task 1; `spec(...)` builds a
 `Spec`; extend `spec()` to pass through `built=()`, `unbuilt=()`, `markers=()`, `unread=()`, `beyond=()`):
 
 ```python
-from reap.scan.apps.android import Unread
-
 SETTINGS_KTS = 'rootProject.name = "Example"\ninclude(":app")\ninclude(":common")\n'
 REPO_KT = """\
 package me.magnum.melonds.impl
@@ -449,9 +496,10 @@ DEBUG = "app/src/debug/java/me/magnum/melonds/debug/Tool.kt"
 SETS = dict(built=("main",), unbuilt=("debug", "test"), markers=("sharedpreferences",))
 
 
-def swept(files, unread=(), **sets):
+def swept(files, unread=(), opened=(), settings=SETTINGS_KTS, **sets):
     code = (CodeFile(REPO),)
-    android.sweep(tree({android.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, **files}), spec(code, unread=unread, **{**SETS, **sets}), {REPO})
+    files = {android.SETTINGS: settings, REPO: REPO_KT, COMMON: "object Util\n", **files}
+    android.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
 
 
 def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
@@ -468,6 +516,9 @@ def test_the_marker_matches_an_accessor_in_any_case():
     files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
     with pytest.raises(ScanError, match="touches SharedPreferences"):
         swept(files)
+    legacy = PKG + "other/Legacy.java"
+    with pytest.raises(ScanError, match=r"other/Legacy\.java touches SharedPreferences"):
+        swept({legacy: "package me.magnum.melonds.other;\n\nclass Legacy {\n    private SharedPreferences preferences;\n}\n"})
 
 
 def test_an_unbuilt_set_is_not_swept():
@@ -483,7 +534,46 @@ def test_every_included_module_is_swept():
     with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt touches SharedPreferences"):
         swept({COMMON: OTHER_KT})
     with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
-        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO})
+        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
+
+
+def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
+    unreadable = r"settings\.gradle\.kts: an include the scanner can't read \(one module per include\(\":module\"\) call\)"
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app", ":common")\n')
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app")\ninclude(":common")\ninclude(":libs:extra")\n')
+    with pytest.raises(ScanError, match=unreadable):  # a word ending in include is no call, so it can't stand in for one
+        swept({"x/src/main/java/me/magnum/x/X.kt": OTHER_KT}, settings='include(":common", ":x")\nmyinclude(":app")\n')
+    with pytest.raises(ScanError, match=r'settings\.gradle\.kts: no include\(":module"\) line'):
+        swept({}, settings='rootProject.name = "Example"\n')
+
+
+def test_an_included_module_with_no_source_set_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept({}, settings=SETTINGS_KTS + 'include(":extra")\n')
+    moved = {"extra/build.gradle.kts": "plugins {}\n", "libs/extra/src/main/java/me/magnum/extra/Extra.kt": OTHER_KT}
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept(moved, settings=SETTINGS_KTS + 'include(":extra")\n')
+
+
+APP_MODULE_KT = """\
+package me.magnum.melonds.di
+
+object AppModule {
+    fun preferences(context: Context): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+}
+"""
+
+
+def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
+    swept({android.APP_MODULE: APP_MODULE_KT}, opened=(android.APP_MODULE,))
+    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
+    message = r"di/AppModule\.kt holds a preferences getter or setter the scanner doesn't read"
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,), unread=(Unread(android.APP_MODULE, "listed by mistake"),))
 
 
 def test_an_unread_path_the_commit_lacks_is_ignored():
@@ -495,6 +585,13 @@ def test_a_spec_with_markers_needs_built_sets():
         spec((), markers=("sharedpreferences",))
 
 
+def test_a_marker_not_in_lower_case_or_a_set_both_built_and_unbuilt_is_a_spec_problem():
+    with pytest.raises(ValueError, match="a marker must be lower case: SharedPreferences"):
+        spec((), built=("main",), markers=("SharedPreferences",))
+    with pytest.raises(ValueError, match="a source set is both built and unbuilt: main"):
+        spec((), built=("main",), unbuilt=("debug", "main"), markers=("sharedpreferences",))
+
+
 def test_a_constant_whose_value_is_on_the_next_line_resolves():
     files = {
         REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    companion object {\n        private const val KEY_LATCH =\n            "video_renderer_debug_latch_trace_enabled"\n    }\n\n    fun latch() = preferences.getBoolean(KEY_LATCH, false)\n}\n',
@@ -503,16 +600,16 @@ def test_a_constant_whose_value_is_on_the_next_line_resolves():
     assert keys == [Key(PREFS, ("video_renderer_debug_latch_trace_enabled",), "bool", "false")]
 ```
 
-(`PKG`, `REPO`, `PREFS`, `tree`, `spec`, `code_keys`, `CodeFile`, `Key`, `ScanError`, `android` are already in the
-file.)
+(`Unread` joins the file's `from reap.scan.apps.android import CodeFile, Spec` line; `PKG`, `REPO`, `PREFS`,
+`tree`, `spec`, `code_keys`, `CodeFile`, `Key`, `ScanError`, `android` are already in the file.)
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_android.py`
 Expected: the new tests fail (`Unread` doesn't exist, so collection fails until it does; then each on its own
 shape); the existing 22 pass.
 
-- [ ] **Step 3: Extend `android.py`**
+- [x] **Step 3: Extend `android.py`**
 
 Add after `CodeFile`:
 
@@ -538,21 +635,34 @@ Add to `Spec`, after `row_classes`:
     def __post_init__(self) -> None:
         if self.markers and not self.built:
             raise ValueError("a Spec with markers without built source sets can't sweep")
+        upper = [marker for marker in self.markers if marker != marker.lower()]
+        if upper:  # the sweep lower-cases the text, so such a marker would never match
+            raise ValueError(f"a marker must be lower case: {', '.join(upper)}")
+        both = sorted(set(self.built) & set(self.unbuilt))
+        if both:  # the sweep would skip it as unbuilt
+            raise ValueError(f"a source set is both built and unbuilt: {', '.join(both)}")
 ```
 
-Add the constants `SETTINGS = "settings.gradle.kts"` and `_INCLUDE = re.compile(r'include\(\s*"?:([\w-]+)"?\s*\)')`
-beside the other path constants, and `_SOURCE = (".kt", ".java")`. Replace `_STRING_CONST` with
-`re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')` (the `\s*` crosses a line break).
+Add the constants `SETTINGS = "settings.gradle.kts"`, `_INCLUDE = re.compile(r'\binclude\(\s*"?:([\w-]+)"?\s*\)')`
+(`\b`, so a word ending in `include` is no call), `_INCLUDE_CALL = re.compile(r"\binclude\s*\(")` (every include
+call, which `_INCLUDE` must read) and `_SOURCE = (".kt", ".java")` beside the other path constants. Replace
+`_STRING_CONST` with `re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')` (the `\s*` crosses a line break).
 
 Add the sweep after `code_keys`'s helpers:
 
 ```python
-def sweep(tree: Tree, spec: Spec, parsed: set[str]) -> None:
+def sweep(tree: Tree, spec: Spec, parsed: set[str], opened: set[str]) -> None:
     """Every Kotlin and Java file in a built source set of every module the build includes, whose text holds a
-    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A source set the
-    Spec names neither way is one too. An unread path the commit lacks is ignored, so a Spec written for a newer
-    release still scans the reviewed one."""
-    modules = _INCLUDE.findall(tree.read(SETTINGS))
+    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A file in `opened` is
+    read only for the call that opens its preferences file, so a getter or setter in it is a scanner problem, listed
+    as unread or not. A source set the Spec names neither way is one too, and so are an include the sweep can't read
+    (it reads one module per include(":module") call) and an included module with no source set: no module goes
+    unswept. An unread path the commit lacks is ignored, so a Spec written for a newer release still scans the
+    reviewed one."""
+    settings = tree.read(SETTINGS)
+    modules = _INCLUDE.findall(settings)
+    if len(_INCLUDE_CALL.findall(settings)) != len(modules):
+        raise ScanError(f"{SETTINGS}: an include the scanner can't read (one module per include(\":module\") call)")
     if not modules:
         raise ScanError(f"{SETTINGS}: no include(\":module\") line")
     paths = tree.paths()
@@ -560,35 +670,45 @@ def sweep(tree: Tree, spec: Spec, parsed: set[str]) -> None:
     for module in modules:
         root = f"{module}/src/"
         sets = sorted({path[len(root) :].split("/", 1)[0] for path in paths if path.startswith(root) and "/" in path[len(root) :]})
+        if not sets:
+            raise ScanError(f"{module}/src/ has no source set at this commit")
         for name in sets:
             if name in spec.unbuilt:
                 continue
             if name not in spec.built:
                 raise ScanError(f"{root}{name} is a source set this scanner names neither as built nor as unbuilt")
             for path in paths:
-                if path.startswith(f"{root}{name}/") and path.endswith(_SOURCE) and path not in parsed and path not in listed:
-                    text = tree.read(path).lower()
-                    if any(marker in text for marker in spec.markers):
-                        raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
+                if not (path.startswith(f"{root}{name}/") and path.endswith(_SOURCE)) or path in parsed:
+                    continue
+                if path in listed and path not in opened:
+                    continue
+                text = tree.read(path)
+                if not any(marker in text.lower() for marker in spec.markers):
+                    continue
+                if path not in opened:
+                    raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
+                if _CALL.search(text):
+                    raise ScanError(f"{path} holds a preferences getter or setter the scanner doesn't read")
 ```
 
 In `scan`, before `input_, where["input"] = …`:
 
 ```python
     if spec.markers:
-        parsed = {code.path for code in spec.code_files} | set(editors) | {module for module, _role in spec.named_files} | {APP_MODULE}
-        sweep(tree, spec, parsed)
+        parsed = {code.path for code in spec.code_files} | set(editors)
+        opened = ({module for module, _role in spec.named_files} | {APP_MODULE}) - parsed  # read for their opener only
+        sweep(tree, spec, parsed, opened)
 ```
 
 (`Tree` is imported from `reap.scan.tree` in Task 1. The message names SharedPreferences because it is the one
 marker today; when a second marker arrives the message names the marker that matched.)
 
-- [ ] **Step 4: Run the reader tests, and melonDS's and WatermelonDS's**
+- [x] **Step 4: Run the reader tests, and melonDS's and WatermelonDS's**
 
 Run: `uv run pytest -q tests/test_scan_android.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py`
-Expected: 31 + 48 + 18 passed (their `Spec`s have no markers yet, so no sweep runs).
+Expected: 35 + 48 + 18 passed (their `Spec`s have no markers yet, so no sweep runs).
 
-- [ ] **Step 5: `BEYOND` on every scanner, and the registry test**
+- [x] **Step 5: `BEYOND` on every scanner, and the registry test**
 
 Create `tests/test_scan_apps.py`:
 
@@ -605,23 +725,26 @@ def test_every_scanner_states_what_it_doesnt_read():
 Run it: it fails (no scanner has `BEYOND`). Then add, as a module constant after `SOURCE` in each:
 
 - `retroarch.py`: `BEYOND = ("the keys inside core option files: each core's, from the cores' stored scans", "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, shader presets, cheats")`
-- `esde.py`: `BEYOND = ("es_input.xml, the controller bindings the first-run configurator writes", "collections and theme files under the data folder")`
-- `ppsspp.py`: `BEYOND = ("the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys", "PSP/SYSTEM/lang.ini and the shader .ini files under PSP/SYSTEM")`
+- `esde.py`: `BEYOND = ("es_input.xml, the per-pad bindings InputManager writes", "collections and theme files under the data folder")`;
+  its docstring's InputManager.cpp bullet says es_input.xml, the per-pad bindings InputManager writes, is checked
+  for its path's token only and not read
+- `ppsspp.py`: `BEYOND = ("the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys",)`
 - `melonds.py` and `watermelonds.py`: `BEYOND = SPEC.beyond` placed after `SPEC`, with `beyond=` filled in
-  Task 3; for this task give each `Spec` a one-line `beyond` so the test passes (melonDS:
+  Task 3; for this task give each `Spec` a placeholder `beyond` so the test passes (melonDS:
   `("controller_config.json, the binds", "rom_data.json, the per-ROM settings")`; WatermelonDS:
-  `("controller_config.json, the binds", "the per-ROM .opts files", "shader_compile_times.xml, free-keyed", "melonDualDS.opts, the settings mirror")`).
+  `("the per-ROM .opts files", "shader_compile_times.xml, free-keyed", "melonDualDS.opts, the settings mirror")`).
 
-Each `BEYOND` line must be true of what the module's own docstring says it reads; the implementer checks every
-line against the docstring and the app's stored scan's places, drops a line it can't confirm from those, and says
-so in the report. Add to `apps/__init__.py`'s docstring: "and `BEYOND`, the storage it knows it leaves alone".
+Each `BEYOND` line must be confirmable: every file it names is named by the module's own docstring or by a place
+in the app's stored scan, every folder it puts storage under is a place, and neither says the scanner reads that
+storage's keys or contradicts the line. The implementer checks every line so, drops a line it can't confirm, and
+says so in the report. Add to `apps/__init__.py`'s docstring: "and `BEYOND`, the storage it knows it leaves alone".
 
 Run: `uv run pytest -q tests/test_scan_apps.py` → 1 passed.
 
-- [ ] **Step 6: Task file, whole suite, commit**
+- [x] **Step 6: Task file, whole suite, commit**
 
 Write `tasks/2026-10-16-scanner-sweep-task-2-sweep.md`. Run `uv run pytest -q` and
-`uv run --isolated --python 3.11 pytest -q`: Task 1's count + 10 passed, 1 skipped (9 reader tests, 1 registry).
+`uv run --isolated --python 3.11 pytest -q`: 730 passed, 1 skipped (Task 1's 716, 13 reader tests, 1 registry).
 
 ```bash
 git add src/reap/scan/apps/android.py src/reap/scan/apps/retroarch.py src/reap/scan/apps/esde.py src/reap/scan/apps/ppsspp.py src/reap/scan/apps/melonds.py src/reap/scan/apps/watermelonds.py src/reap/scan/apps/__init__.py tests/test_scan_android.py tests/test_scan_apps.py tasks/2026-10-16-scanner-sweep-task-2-sweep.md
@@ -634,8 +757,9 @@ git commit -m "feat: the Android readers sweep every built source file for Share
 
 **Files:**
 - Modify: `src/reap/scan/apps/watermelonds.py` (`RECEIVER`, the `Spec`'s five new fields), `melonds.py` (the same
-  fields; `SettingsBackupManager.kt` by Step 1's branch)
-- Modify: `tests/melonds_tree.py` (`settings.gradle.kts`; stub files for melonDS's unread entries),
+  fields; `SettingsBackupManager.kt` as an unread entry, by Step 1)
+- Modify: `tests/melonds_tree.py` (`settings.gradle.kts`; `MARKED` and `LISTENER`; the marker in its fixtures at
+  unread paths and stubs for the rest; a stub in each non-app module),
   `tests/test_scan_melonds.py`, `tests/test_scan_watermelonds.py` (the fork's stubs and the receiver fixture)
 - Create: `tasks/2026-10-16-scanner-sweep-task-3-specs.md`
 
@@ -643,24 +767,21 @@ git commit -m "feat: the Android readers sweep every built source file for Share
 - Consumes Task 2's `Unread`, `Spec` fields, `sweep`.
 - Produces: `watermelonds.RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"`;
   WatermelonDS's scan gains `video_vulkan_fastpath_enabled` (bool, default `false`) in the default file: 129 keys.
-  melonDS's scan is unchanged, or gains `SettingsBackupManager.kt`'s keys by Step 1's branch.
+  melonDS's scan is unchanged.
 
-- [ ] **Step 1: The pre-flight's finding decides melonDS's `SettingsBackupManager.kt`**
+- [x] **Step 1: The pre-flight's finding decides melonDS's `SettingsBackupManager.kt`**
 
-The pre-flight reads melonDS's `app/src/main/java/me/magnum/melonds/impl/SettingsBackupManager.kt` at `2.0.1`
-and reports whether any getter or setter in it names a key by a literal or a constant outside a loop over data.
+The pre-flight read melonDS's `app/src/main/java/me/magnum/melonds/impl/SettingsBackupManager.kt` at `2.0.1`: no
+getter or setter in it names a key by a literal or a constant outside `restore`'s loop over the backup file's
+keys. So melonDS's `Spec` lists it as
+`Unread(BACKUP_MANAGER, "the in-app backup, switched off at 2.0.1; its writes take their keys from the backup file")`
+with `BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"` added to `melonds.py`, and melonDS's scan doesn't
+change.
 
-- **If none:** melonDS's `Spec` lists it as
-  `Unread(BACKUP_MANAGER, "the in-app backup, switched off at 2.0.1; its writes take their keys from the backup file")`
-  with `BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"` added to `melonds.py`.
-- **If some:** melonDS's `Spec` gains `CodeFile(BACKUP_MANAGER, skip=(…the data-driven functions the pre-flight
-  names…))`, melonDS's made-up tree gains a `SettingsBackupManager.kt` fixture in that shape, and the stored scan
-  grows by the keys the pre-flight measured (Task 4 re-accepts melonDS). The controller carries the names and the
-  count into this task's dispatch.
+- [x] **Step 2: Write the failing WatermelonDS tests**
 
-- [ ] **Step 2: Write the failing WatermelonDS tests**
-
-In `tests/test_scan_watermelonds.py`, add the receiver fixture and the sweep stubs to `FILES`, and the tests:
+In `tests/test_scan_watermelonds.py`, import `LISTENER` and `MARKED` from `tests/melonds_tree.py`, add the receiver
+fixture and the settings file to `FILES`, and the tests:
 
 ```python
 RECEIVER_KT = """\
@@ -703,12 +824,13 @@ class ReleaseStateCommandReceiver : BroadcastReceiver() {
     }
 }
 """
-MARKED = "package me.magnum.melonds\n\nclass Stub(private val preferences: SharedPreferences)\n"
 SETTINGS_KTS = 'rootProject.name = "WatermelonDS"\ninclude(":app")\ninclude(":common")\ninclude(":masterswitch")\ninclude(":rcheevos-api")\n'
 ```
 
-`FILES` gains `watermelonds.RECEIVER: RECEIVER_KT`, `android.SETTINGS: SETTINGS_KTS`, and one `MARKED` stub at each
-path in `watermelonds.SPEC.unread` (a comprehension over `watermelonds.SPEC.unread`). The receiver's `video_renderer`
+`FILES` gains `watermelonds.RECEIVER: RECEIVER_KT` and `android.SETTINGS: SETTINGS_KTS`; its Input and Video
+fragments take `LISTENER` as their `extra`, so a fixture the tree holds at an unread path carries the marker in the
+real file's shape; and after the literal, `FILES.update({entry.path: MARKED for entry in watermelonds.SPEC.unread if
+entry.path not in FILES})` gives each unread path the tree lacks a stub. The receiver's `video_renderer`
 write lands on the screen key the tree already declares; its other three keys are declared on no made-up screen,
 so they join as code-only keys: `CODE_KEYS` gains `video_vulkan_fastpath_enabled`,
 `video_renderer_debug_tools_enabled`, `frameskip_mode` and `video_renderer_debug_latch_trace_enabled`, and
@@ -730,7 +852,7 @@ def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked(
 
 def test_a_new_class_touching_preferences_is_a_scanner_problem():
     files = dict(FILES)
-    files[melonds.PKG + "impl/NewStore.kt"] = MARKED
+    files[android.PKG + "impl/NewStore.kt"] = MARKED
     with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):
         watermelonds.scan(tree(files))
     files = dict(FILES)
@@ -745,18 +867,18 @@ def test_a_new_source_set_is_a_scanner_problem():
         watermelonds.scan(tree(files))
 ```
 
-(`melonds.PKG` is `android.PKG` re-exported; if `melonds` doesn't export it, use `android.PKG`.)
+(`melonds` doesn't re-export `PKG`, so the tests write `android.PKG`.)
 
-- [ ] **Step 3: Run them to verify they fail**
+- [x] **Step 3: Run them to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_watermelonds.py`
 Expected: the four new tests fail (`watermelonds.RECEIVER` missing; no sweep yet).
 
-- [ ] **Step 4: WatermelonDS's `Spec`**
+- [x] **Step 4: WatermelonDS's `Spec`**
 
 In `watermelonds.py`: `RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"`;
-`CodeFile(RECEIVER)` appended to `code_files` with the comment "the release receiver: its 12 writes and 2 reads
-name keys by its own constants"; and:
+`CodeFile(RECEIVER)` appended to `code_files` with the comment "the release receiver: its 13 writes on 12 keys and its
+2 reads name keys by its own constants"; and:
 
 ```python
     built=("main", "gitHub", "prod", "gitHubProd", "release"),
@@ -768,14 +890,13 @@ name keys by its own constants"; and:
         Unread(PKG + "di/MigrationModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "di/RAModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "impl/ShaderCompileTimeStore.kt", "a free-keyed file, not a place"),
-        Unread(PKG + "migrations/Migration34to35.kt", "legacy renames at upgrade"),
-        Unread(PKG + "migrations/Migration40to41.kt", "legacy renames at upgrade"),
-        Unread(PKG + "migrations/Migration6to7.kt", "legacy renames at upgrade"),
-        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants; writes no key"),
-        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        Unread(PKG + "ui/settings/fragments/SoftInputBehaviourPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
+        Unread(PKG + "migrations/Migration34to35.kt", "a one-time upgrade step: renames input_show_soft to soft_input_behaviour"),
+        Unread(PKG + "migrations/Migration40to41.kt", "a one-time upgrade step: trims ra_username"),
+        Unread(PKG + "migrations/Migration6to7.kt", "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets"),
+        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants and reads or writes picks through the element's key; names no key"),
+        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare"),
         Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),
     ),
     beyond=(
@@ -786,11 +907,13 @@ name keys by its own constants"; and:
     ),
 ```
 
-(`JAVA` and `PKG` come from `android`; import `Unread` and `JAVA`.) The module docstring's sentence on the
-receiver changes from "are not places: recorded in the task file" to say the receiver is a code file and the
-rest are `beyond`.
+(`JAVA` and `PKG` come from `android`; import `Unread` and `JAVA`.) The module docstring says the receiver is a
+code file; its not-places sentence says `beyond` records the ones that are storage; and a new sentence names the
+private binds file controller_config.json and the per-ROM rom_data.json, which the fork keeps from melonDS and the
+scanner leaves alone, so every `beyond` line is confirmable by Task 2's rule. No entry for
+`SoftInputBehaviourPreferencesFragment.kt`: the readers parse it as an editor.
 
-- [ ] **Step 5: melonDS's `Spec` and tree**
+- [x] **Step 5: melonDS's `Spec` and tree**
 
 In `melonds.py`:
 
@@ -802,27 +925,32 @@ In `melonds.py`:
         Unread(PKG + "di/MelonModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "di/MigrationModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "di/RAModule.kt", "wiring: which preferences file each class receives; a pin for later"),
-        Unread(PKG + "migrations/Migration34to35.kt", "legacy renames at upgrade"),
-        Unread(PKG + "migrations/Migration6to7.kt", "legacy renames at upgrade"),
-        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants; writes no key"),
-        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        Unread(PKG + "ui/settings/fragments/SoftInputBehaviourPreferencesFragment.kt", "a screen fragment; its own writes name keys the repository reads"),
-        # plus SettingsBackupManager.kt as Step 1 decided
+        Unread(PKG + "migrations/Migration34to35.kt", "a one-time upgrade step: renames input_show_soft to soft_input_behaviour"),
+        Unread(PKG + "migrations/Migration6to7.kt", "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets"),
+        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants and reads or writes picks through the element's key; names no key"),
+        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(BACKUP_MANAGER, "the in-app backup, switched off at 2.0.1; its writes take their keys from the backup file"),
     ),
     beyond=("controller_config.json, the binds", "rom_data.json, the per-ROM settings"),
 ```
 
-`tests/melonds_tree.py`'s `FILES` gains `android.SETTINGS` with melonDS's four includes and a `MARKED` stub (the
-same text as WatermelonDS's) at each `melonds.SPEC.unread` path that `FILES` doesn't already hold (the fragments
-`GeneralPreferencesFragment.kt` etc. are already there as `fragment(...)` texts: they hold no marker, and that is
-fine — an unread entry on an unmarked file is simply unused). Add to `tests/test_scan_melonds.py`:
+`tests/melonds_tree.py` defines `MARKED` (`class Stub(private val preferences: SharedPreferences)` in a package)
+and `LISTENER` (a fragment's `preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)`
+line). Its `FILES` gains `android.SETTINGS` (the real file's last six lines: `enableFeaturePreview(...)`, a blank
+line, the four includes) and a `class Stub` file in each non-app module (`common`, `masterswitch`, `rcheevos-api`),
+since the sweep needs a source set in every included module. A fixture the tree already holds at an unread path
+carries the marker in the real file's shape (`LISTENER` on the General fragment, a `SharedPreferences` field in
+`HELPER_KT`); after the literal, `FILES.update({entry.path: MARKED for entry in melonds.SPEC.unread if entry.path
+not in FILES})` gives each other unread path a stub. Add to `tests/test_scan_melonds.py`:
 
 ```python
 def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_problem():
     melonds.scan(tree())
+    for entry in melonds.SPEC.unread:
+        assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
     files = dict(FILES)
-    files[melonds.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
+    files[android.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
     with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):
         melonds.scan(tree(files))
 ```
@@ -830,12 +958,12 @@ def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_pr
 (WatermelonDS's `FILES` is built over `base.FILES`, so it inherits the settings file and melonDS's stubs; its own
 comprehension adds the fork's.)
 
-- [ ] **Step 6: Run the tests**
+- [x] **Step 6: Run the tests**
 
 Run: `uv run pytest -q tests/test_scan_melonds.py tests/test_scan_watermelonds.py tests/test_scan_android.py tests/test_scan_apps.py`
-Expected: 49 + 22 + 31 + 1 passed.
+Expected: 49 + 22 + 35 + 1 passed.
 
-- [ ] **Step 7: Offline runs on both clones**
+- [x] **Step 7: Offline runs on both clones**
 
 Write `offline.py` in your scratch folder: for each app, build a `DictTree`-like tree over the clone (a `Tree`
 subclass whose `read` opens the file and whose `paths` walks the clone with `os.walk`, skipping `.git`), run the
@@ -844,15 +972,14 @@ scanner, and print the key count and places; for melonDS also dump the stored-sc
 and compare with `src/reap/data/apps/melonds.scan.json`.
 
 Expected: WatermelonDS `129 keys in 9 places` with no ScanError (the sweep is quiet: every marked file in the
-built sets of the four modules is parsed or listed); melonDS `60 keys in 7 places; byte-identical` (or Step 1's
-measured count, not identical, if the branch added the backup manager). A ScanError naming a file is a finding:
-report the file, don't add it blindly — the pre-flight listed the expected 28 and 17 marked files, and a file
-outside those lists is new information.
+built sets of the four modules is parsed or listed); melonDS `60 keys in 7 places; byte-identical`. A ScanError
+naming a file is a finding: report the file, don't add it blindly — the pre-flight listed the expected 28 and 17
+marked files, and a file outside those lists is new information.
 
-- [ ] **Step 8: Task file, whole suite, commit**
+- [x] **Step 8: Task file, whole suite, commit**
 
 Write `tasks/2026-10-16-scanner-sweep-task-3-specs.md` with Step 7's lines and Step 1's branch. Run
-`uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`: Task 2's count + 5 passed, 1 skipped.
+`uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`: 735 passed, 1 skipped (730 + 5).
 
 ```bash
 git add src/reap/scan/apps/watermelonds.py src/reap/scan/apps/melonds.py tests/melonds_tree.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py tasks/2026-10-16-scanner-sweep-task-3-specs.md
@@ -864,13 +991,12 @@ git commit -m "feat: melonDS's and WatermelonDS's scanners sweep their built sou
 ### Task 4: Re-accept, and the docs say the sweep is built
 
 **Files:**
-- Modify (generated by `accept`): `src/reap/data/apps/watermelonds.scan.json`, `watermelonds.yaml`; melonDS's pair
-  only if Task 3 changed its scan
+- Modify (generated by `accept`, Step 1): `src/reap/data/apps/watermelonds.scan.json`, `watermelonds.yaml`
 - Modify: `docs/spec.md` (the Status paragraph), `docs/topics/scanning.md` ("Keeping up with releases": the sweep is
-  built; "Starting facts" WatermelonDS row's key count)
+  built; the other places Step 3 names), `docs/architecture.md` (the `scan/apps/` row)
 - Create: `tasks/2026-10-16-scanner-sweep-task-4-accept.md`
 
-- [ ] **Step 1: Scan and accept WatermelonDS (network)**
+- [x] **Step 1: Scan and accept WatermelonDS (network)**
 
 Run: `uv run python -m reap.scan apps scan watermelonds`
 Expected: `watermelonds 0.8.0.rc2 (6f716d7) against the stored scan (0.8.0.rc2)` with `New (1):` naming
@@ -880,36 +1006,74 @@ and nothing Gone or Changed. Then `uv run python -m reap.scan apps accept waterm
 change. If the pack's pick has moved to a newer release, record what you got in the task file and follow the
 WatermelonDS plan's Task 4 Step 1 rule (one round of fixing, then stop and report).
 
-- [ ] **Step 2: melonDS and the other three**
+The pack's pick moved to `0.8.0.rc3` during the run, so `accept` (newest release only) couldn't store rc2: by the
+user's choice, the stored scan was regenerated at the reviewed `6f716d7` through `appdata.save_stored`, 129 keys in
+9 places, and `scan watermelonds --reviewed` reproduces; `watermelonds.yaml` is unchanged.
 
-Run `uv run python -m reap.scan apps scan melonds --reviewed`: reproduces (or, by Task 3 Step 1's branch, `scan
-melonds` shows the new keys and `accept melonds` stores them, then `--reviewed` reproduces). Run `--reviewed` for
-`retroarch`, `esde` and `ppsspp`: each reproduces.
+- [x] **Step 2: melonDS and the other three**
 
-- [ ] **Step 3: Docs**
+Run `uv run python -m reap.scan apps scan melonds --reviewed`: reproduces. Run `--reviewed` for `retroarch`,
+`esde` and `ppsspp`: each reproduces.
+
+- [x] **Step 3: Docs**
 
 `docs/spec.md`, Status paragraph: "and the nightly run and the sweep in [Maintenance](#maintenance), are not built
 yet" becomes "and the nightly run in [Maintenance](#maintenance), are not built yet" (the sweep is).
 
 `docs/topics/scanning.md`, "Keeping up with releases": the sentence "The run and the sweep below are specified
 and not yet built." becomes "The run is specified and not yet built; the sweep is built, in the Android readers."
-The "Starting facts" WatermelonDS row: "its own scanner … Scanned 2026-10-16" stays; nothing in it counts keys.
-`docs/architecture.md`'s `scan/apps/` row gains ", and sweeps every built source file for a file that touches
-SharedPreferences and isn't parsed or listed" after "the build)".
+The "Starting facts" WatermelonDS row says the scanner reads the receiver as a code file (it stays a route
+candidate, not a place). "Running it" states the `git` floor; "The app scan" step 4 names a sweep's one-go fetch
+that leaves a file missing as a scanner problem; the sweep paragraph names its other loud cases (a getter in an
+opened file, an `include` it can't read, a module with no source set). `docs/architecture.md`'s `scan/apps/` row
+gains ", and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed,
+and fails on a build it can't follow" after "the build)".
 
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`.
 
-- [ ] **Step 4: Task file, whole suite, commit**
+- [x] **Step 4: Task file, whole suite, commit**
 
 Write `tasks/2026-10-16-scanner-sweep-task-4-accept.md` with every command's output line. Run `uv run pytest -q`
-and `uv run --isolated --python 3.11 pytest -q`: Task 3's count, 1 skipped.
+and `uv run --isolated --python 3.11 pytest -q`: 735 passed, 1 skipped (Task 3's count).
 
 ```bash
-git add src/reap/data/apps/watermelonds.scan.json src/reap/data/apps/watermelonds.yaml docs/spec.md docs/topics/scanning.md docs/architecture.md tasks/2026-10-16-scanner-sweep-task-4-accept.md
-git commit -m "feat: WatermelonDS's stored scan gains the release receiver's key; the sweep is built"
+git add docs/spec.md docs/topics/scanning.md docs/architecture.md tasks/2026-10-16-scanner-sweep-task-4-accept.md
+git commit -m "docs: the sweep is built; the other scans reproduce; WatermelonDS's re-accept waits on the pack's move to 0.8.0.rc3"
 ```
 
-(add melonDS's two data files to the same `git add` if Step 2 accepted it.)
+(WatermelonDS's two data files go into the commit of Step 1's re-accept, once it runs.)
+
+---
+
+### The final fix wave
+
+The whole-branch review's rulings, applied by one implementer in one commit; each item, with what changed and the
+output lines, is in `tasks/2026-10-16-scanner-sweep-task-5-final-wave.md`.
+
+- [x] **Step 1: Code.**
+  - `android.scan` calls `tree.paths()` before its first read when the `Spec` has markers, so a sweeping
+    scanner's one-go fetch comes before any file is read.
+  - `sweep` checks the build first, each problem on its own, and `includeBuild(` joins its loud cases
+    (`settings.gradle.kts: includeBuild is a composite build this scanner can't sweep`). Then it collects every
+    marked file the `Spec` neither parses nor lists, and every getter or setter in an opened file, into one
+    ScanError, a line each with the line number of its first mark or call; the message names the marker that
+    matched. Tests: the old messages take `path:line`, and two new tests (two unlisted files and an opened
+    getter in one error; `includeBuild`).
+  - melonDS reads `SettingsBackupManager.kt` as `CodeFile(BACKUP_MANAGER, skip=("restore",))` instead of Task 3
+    Step 1's unread entry: its scan stays byte-identical at `2.0.1`, and a key a later release names there is
+    read or loud, never silent. `BACKUP_MANAGER` moves to `android.py` and both apps import it; melonDS's
+    made-up tree gains the file, with a test.
+  - RetroArch's `BEYOND` names the Android frontend's private SharedPreferences. The fork's General fragment's
+    reason names `ra_hardcore_enabled`; both apps' helper reason is "reads any bound element and writes picks
+    through the element's key; names no key".
+- [x] **Step 2: Docs.** scanning.md: the triage table has a row for each loud case; the `git` floor is 2.45
+  (`--no-lazy-fetch`), with `--refetch`'s 2.36; step 4's scanner problems name the sweep's findings and a one-go
+  fetch that fails; the sweep paragraph names every build case and says the sweep reports every file in one go;
+  the residual names a class that reaches preferences without the mark. spec.md's Maintenance promise is about the
+  files that bear the mark. architecture.md's git row names the runner that swallows the refetch.
+- [x] **Step 3: Run.** The scanner, git, docs-terms and architecture tests; both offline runs
+  (`melonds: 60 keys in 7 places; byte-identical`, `watermelonds: 129 keys in 9 places`); the whole suite on both
+  Pythons, 738 passed, 1 skipped.
 
 ## After the run
 
@@ -918,4 +1082,7 @@ git commit -m "feat: WatermelonDS's stored scan gains the release receiver's key
 - Next: plan 3, the nightly run (the workflow, one issue per app and release, the triage prompt), which needs the
   user's decisions on the repository, the token and the issue format.
 - Parked, unchanged: the DI-wiring pin (now visible as three `unread` entries per app); parsing screen fragments; a
-  DataStore marker; the deferred reader minors in `tasks/2026-10-16-watermelonds-scanner-run.md`.
+  DataStore marker; the deferred reader minors in `tasks/2026-10-16-watermelonds-scanner-run.md`; a submodule
+  gitlink inside a built source set, which the sweep passes over silently (`ls-tree -r` lists the gitlink, not
+  its files): both apps' submodules are native code today (WatermelonDS's under `app/src/main/cpp`;
+  `melonDS-android-lib` sits at the root, in no included module).

@@ -1,7 +1,8 @@
 """Bare, blob-less git caches of app sources under var/sources (docs/topics/scanning.md#the-app-scan).
 
 A commit is fetched shallow and without file contents. Git keeps the source as a promisor remote, so the
-first read of a file downloads that one file and nothing else.
+first read of a file downloads that one file and nothing else; a scanner that sweeps fetches the commit's files
+in one go instead.
 """
 
 from __future__ import annotations
@@ -85,3 +86,33 @@ class GitCache:
             if name == path and meta.split()[1] == "blob":
                 return self._git("show", f"{commit}:{path}", cwd=repo)
         return None
+
+    def paths(self, url: str, commit: str, prefix: str = "") -> list[str]:
+        """Every file path that starts with `prefix` at `commit`, sorted. The trees are in the cache without the
+        files. `prefix` is text, not a git pathspec, as in every Tree: `dir` takes in `dir2/` too, and a folder
+        is named with its `/`."""
+        repo = self.repo_dir(url)
+        if not (repo / "HEAD").exists():
+            raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
+        listed = self._git("ls-tree", "-r", "-z", "--name-only", commit, cwd=repo)
+        return sorted(name for name in listed.split("\0") if name and name.startswith(prefix))
+
+    def fetch_files(self, url: str, ref: str, commit: str) -> None:
+        """The files of `commit`, fetched in one go for a scanner that reads hundreds of them. Nothing is
+        fetched when no file is missing. Git 2.36 or later (`--refetch`). `--no-filter` because the first,
+        blob-less fetch stored `blob:none` as the remote's filter, and `--refetch` would inherit it and fetch
+        no files. A file still missing afterwards (a fetch that brought none, or `ref` moved to another commit)
+        is a ScanError, not a silent fall back to one download per read."""
+        repo = self.repo_dir(url)
+        if not (repo / "HEAD").exists():
+            raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
+        if not self._missing(repo, commit):
+            return
+        self._git("fetch", "--quiet", "--refetch", "--no-filter", "--depth", "1", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)
+        if self._missing(repo, commit):
+            raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
+
+    def _missing(self, repo: Path, commit: str) -> bool:
+        """Whether any object of `commit` is missing from the cache, as a blob-less fetch leaves its files."""
+        listed = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
+        return any(line.startswith("?") for line in listed.splitlines())

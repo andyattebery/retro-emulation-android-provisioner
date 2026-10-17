@@ -3,6 +3,7 @@ import pytest
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Place, Key, place_item, key_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, retroarch
+from reap.scan.tree import DictTree
 
 CFG = retroarch.CFG
 REMAP = retroarch.REMAP
@@ -300,13 +301,7 @@ def tree(**changes):
         retroarch.GRADLE: GRADLE,
     }
     files.update({getattr(retroarch, name): text for name, text in changes.items()})
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path} is missing")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def line_of(text, needle):
