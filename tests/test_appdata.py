@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -7,9 +8,13 @@ from reap.appdata import (
     FORMAT,
     SLOTS,
     Alternative,
+    Apps,
     BiosFile,
     Build,
+    Chords,
     Command,
+    DeviceKey,
+    FirstRun,
     Mover,
     Condition,
     Input,
@@ -17,6 +22,7 @@ from reap.appdata import (
     ListRule,
     Mapping,
     Place,
+    Refusal,
     Reviewed,
     Scan,
     Setting,
@@ -24,8 +30,10 @@ from reap.appdata import (
     Source,
     StoredScan,
     System,
+    check_mapping,
     data_dir,
     dump_stored,
+    find_key,
     key_json,
     load_mapping,
     load_settings,
@@ -121,6 +129,7 @@ KEYS = (
     Key(CFG, ("video_smooth",), "bool", "false"),
     Key(CFG, ("aspect_ratio_index",), "enum", "22", values=(("0", "4:3"), ("22", "Core provided"))),
     Key(CFG, ("input_player1_a_btn",), "button"),
+    Key(CFG, ("input_save_state_btn",), "button"),
     Key(CFG, ("cheevos_password",), "string", secret=True),
     Key(CFG, ("savefile_directory",), "path"),
     Key(CFG, ("rgui_config_directory",), "path"),
@@ -147,6 +156,7 @@ FACTS = Facts(Build("com.retroarch.aarch64", "aarch64", 28), "1.22.2", PLACES, I
 COMMIT = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 SOURCE = Source("https://github.com/libretro/RetroArch.git", "v1.22.2", COMMIT)
 STORED = StoredScan("retroarch", SOURCE, FACTS)
+SETTINGS = load_settings()
 
 
 def test_a_stored_scan_round_trips(tmp_path):
@@ -429,6 +439,8 @@ def test_every_shipped_stored_scan_and_mapping_loads():
         assert json.loads((apps_dir / f"{app}.scan.json").read_text(encoding="utf-8"))["format"] == FORMAT, app
         assert load_stored(apps_dir, app).app == app
         assert load_mapping(apps_dir, app) is not None, app
+        check_mapping(load_mapping(apps_dir, app), load_stored(apps_dir, app), load_settings())
+        assert Apps().mapping(app).uses() == set(), app
 
 
 def test_two_picked_files_may_both_wait_for_a_choice():
@@ -552,7 +564,7 @@ def test_uses_lists_file_routes_only(tmp_path):
         "reviewed: {release: v1.22.2, commit: abc, version: '1.22.2'}\n"
         "settings:\n"
         "  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode}\n"
-        "  folders.roms: {route: file, file: config.ini, key: [General, 'ISOPath{n}']}\n"
+        "  folders.roms: {route: file, file: config.ini, key: [General, 'ISOPath{n}'], encoder: text}\n"
         "  controls.layout: {route: by_hand, where: Settings > Controls}\n",
         encoding="utf-8",
     )
@@ -563,7 +575,7 @@ def test_uses_lists_file_routes_only(tmp_path):
 
 def test_a_one_key_path_may_be_a_string(tmp_path):
     (tmp_path / "retroarch.yaml").write_text(
-        "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: input_menu_toggle_btn}\n", encoding="utf-8"
+        "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}\n", encoding="utf-8"
     )
     assert load_mapping(tmp_path, "retroarch").uses() == {("retroarch.cfg", ("input_menu_toggle_btn",))}
 
@@ -590,7 +602,7 @@ def test_save_reviewed_keeps_comments_and_other_lines(tmp_path):
         'reviewed: {"release": "v1.22.1", "commit": "old", "version": "1.22.1"}\n'
         "settings:\n"
         "  # the hotkey-enable button\n"
-        "  hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn]}\n",
+        "  hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}\n",
         encoding="utf-8",
     )
     save_reviewed(tmp_path, "retroarch", Reviewed("v1.22.2", "new", "1.22.2"))
@@ -715,3 +727,104 @@ def test_a_bad_settings_file_is_a_config_error(tmp_path):
 def test_the_vocabularies():
     assert len(BUTTONS) == 16 and len(SLOTS) == 24 and SLOTS[:16] == BUTTONS
     assert text(True) == "true" and text(False) == "false" and text(3) == "3" and text("a") == "a"
+
+
+def write(tmp_path, body):
+    (tmp_path / "retroarch.yaml").write_text("reviewed: {release: v1.22.2, commit: abc, version: '1.22.2'}\n" + body, encoding="utf-8")
+    return load_mapping(tmp_path, "retroarch")
+
+
+def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
+    mapping = write(tmp_path,
+        "first_run: {asks: pick, checked_on: '1.22.2'}\n"
+        "chords: {takes: true, checked_on: '1.22.2'}\n"
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_b_btn], left_stick_up: [input_player1_l_y_minus_axis]},\n"
+        "        device: {key: [input_device_p1], encoder: device_name}}\n"
+        "data_folder: {refuse: [{named: PSP, why: because}]}\n"
+        "settings:\n"
+        "  hotkeys.menu: {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}\n"
+        "  controls.layout: {route: file, file: retroarch.cfg, key: [menu_swap_ok_cancel_buttons], encoder: text, values: {xbox: 'false', nintendo: 'true'}}\n"
+        "  hotkeys.exit: {route: by_hand, where: 'Settings > Input > Hotkeys', values: {none: unbound}}\n"
+        "  hotkeys.show_fps: {route: import, file: backup.json, start: tap}\n"
+        "  hotkeys.save_state: {route: automation, actions: ['input keyevent 82'], check: Saved}\n")
+    assert mapping.first_run == FirstRun("pick", "1.22.2") and mapping.chords == Chords(True, "1.22.2")
+    assert mapping.binds.slots == {"south": ("input_player1_b_btn",), "left_stick_up": ("input_player1_l_y_minus_axis",)}
+    assert mapping.binds.device == DeviceKey(("input_device_p1",), "device_name")
+    assert mapping.refusals == (Refusal("PSP", "because"),)
+    assert mapping.settings["controls.layout"].values == (("xbox", "false"), ("nintendo", "true"))
+    assert mapping.settings["hotkeys.show_fps"].start == "tap" and mapping.settings["hotkeys.save_state"].actions == ("input keyevent 82",)
+    assert mapping.uses() == {("retroarch.cfg", ("input_menu_toggle_btn",)), ("retroarch.cfg", ("menu_swap_ok_cancel_buttons",)),
+                              ("retroarch.cfg", ("input_player1_b_btn",)), ("retroarch.cfg", ("input_player1_l_y_minus_axis",)),
+                              ("retroarch.cfg", ("input_device_p1",))}
+
+
+@pytest.mark.parametrize("body, message", [
+    ("settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a}\n", "settings.hotkeys.menu: a file route needs file, key and encoder"),
+    ("settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a, encoder: magic}\n", "encoder must be one of text, keycode, device_name"),
+    ("settings:\n  hotkeys.menu: {route: by_hand}\n", "settings.hotkeys.menu: a by_hand route needs where"),
+    ("settings:\n  hotkeys.menu: {route: import, file: f, start: tap, intent: x}\n", "an import route starts with tap or with one intent"),
+    ("settings:\n  hotkeys.menu: {route: automation, actions: []}\n", "an automation route needs actions"),
+    ("settings:\n  hotkeys.menu: {route: wire}\n", "route must be one of file, import, automation, by_hand"),
+    ("first_run: {asks: maybe, checked_on: '1'}\n", "first_run: asks must be one of nothing, tap, pick"),
+    ("chords: {takes: yes please, checked_on: '1'}\n", "chords: takes is true or false"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {c_stick_up: [a]}}\n", "binds: slot must be one of north, south, "),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {}}\n", "binds: slots lists at least one slot"),
+    ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
+])
+def test_a_malformed_mapping_block_is_refused_with_its_reason(tmp_path, body, message):
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        write(tmp_path, body)
+
+
+def test_a_mapping_holds_only_its_blocks(tmp_path):
+    # a misspelt block would otherwise read as absent: here, as an app that takes no chords
+    with pytest.raises(ConfigError, match=re.escape("retroarch.yaml: unknown key `chord` (did you mean `chords`?)")):
+        write(tmp_path, "chord: {takes: true, checked_on: '1.22.2'}\n")
+
+
+def test_check_mapping_against_the_stored_scan(tmp_path):
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)   # KEYS gains input_save_state_btn (Files above)
+    good = write(tmp_path, "settings:\n  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode}\n")
+    check_mapping(good, stored, SETTINGS)
+    bad = write(tmp_path,
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_z_btn]}}\n"
+        "data_folder: {refuse: [{named: PSP, why: w}]}\n"
+        "settings:\n"
+        "  hotkeys.menux: {route: by_hand, where: w}\n"
+        "  device.storage: {route: by_hand, where: w}\n"
+        "  hotkeys.menu: {route: file, file: nope.cfg, key: [a], encoder: keycode}\n"
+        "  hotkeys.exit: {route: file, file: retroarch.cfg, key: [video_smoothe], encoder: keycode}\n"
+        "  controls.layout: {route: file, file: retroarch.cfg, key: [video_smooth], encoder: text, values: {xbox: '0', snes: '1'}}\n"
+        "  folders.roms: {route: by_hand, where: w, values: {ROMs: x}}\n")
+    with pytest.raises(ConfigError) as info:
+        check_mapping(bad, stored, SETTINGS)
+    message = str(info.value)
+    assert message.startswith("retroarch.yaml:\n  ")
+    assert "settings.hotkeys.menux: not a setting (did you mean `hotkeys.menu`?)" in message
+    assert "settings.device.storage: a device setting takes no route" in message
+    assert "settings.hotkeys.menu: nope.cfg isn't a file place with its own keys" in message
+    assert "settings.hotkeys.exit: retroarch.cfg has no key video_smoothe (did you mean `video_smooth`?)" in message
+    assert "settings.controls.layout: values: missing nintendo" in message and "values: unknown snes" in message
+    assert "settings.folders.roms: only an enum or button setting takes values" in message
+    assert "binds.south: retroarch.cfg has no key input_player1_z_btn" in message
+    assert "data_folder: this app's data folder can't move" in message
+    with pytest.raises(ConfigError, match="no stored scan to check the mapping against"):
+        check_mapping(good, None, SETTINGS)
+
+
+def test_find_key_matches_a_list_key_by_number():
+    facts = Facts(FACTS.build, "1", {"config.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "config.ini"),))}, None,
+                  (Key("config.ini", ("General", "ISOPath{n}"), "path", list_=ListRule(0, ("General", "ISOPaths"))),))
+    assert find_key(facts, "config.ini", ("General", "ISOPath3")).key == ("General", "ISOPath{n}")
+    assert find_key(facts, "config.ini", ("General", "ISOPathX")) is None
+    assert find_key(facts, "config.ini", ("General",)) is None
+
+
+def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
+    save_stored(tmp_path, StoredScan("retroarch", Source("r", "v1", "abc"), FACTS))
+    write(tmp_path, "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: [nope], encoder: keycode}\n")
+    apps = Apps(tmp_path, SETTINGS)
+    assert apps.stored("retroarch") is apps.stored("retroarch")
+    assert apps.stored("ghost") is None and apps.mapping("ghost") is None and apps.core("snes9x") is None
+    with pytest.raises(ConfigError, match="retroarch.cfg has no key nope"):
+        apps.mapping("retroarch")

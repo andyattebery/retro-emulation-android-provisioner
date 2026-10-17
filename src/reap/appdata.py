@@ -8,14 +8,20 @@ what dump_stored writes for its facts: a hand edit that breaks that form fails a
 it shows as a change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the
 report only.
 
+The mapping is edited by people. load_mapping checks its shape, every block a closed set of fields, and
+check_mapping checks what it names against the stored scan and the settings list. Apps loads each app's
+stored scan and checked mapping once.
+
 It also holds reap's settings list, reap/data/settings.json (docs/topics/settings.md#how-a-setting-is-defined),
 and the closed vocabularies the settings and the mappings use."""
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -413,15 +419,174 @@ class Reviewed:
     version: str
 
 
+def _values(values: Any) -> tuple[tuple[str, str], ...]:
+    """A route's `values`, a map of the setting's values to the app's, as (setting value, app value) text pairs."""
+    pairs = list(values.items()) if isinstance(values, dict) else list(values) if isinstance(values, (list, tuple)) else None
+    if pairs is None or not all(
+        isinstance(pair, tuple) and len(pair) == 2 and all(isinstance(part, (str, int, float)) for part in pair) for pair in pairs
+    ):
+        raise ValueError(f"values maps each of the setting's values to the app's, as text, not {values!r}")
+    return tuple((text(ours), text(theirs)) for ours, theirs in pairs)
+
+
+def _checked_on(value: Any) -> None:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"checked_on is the version name it was checked on, as text, not {value!r}")
+
+
+@dataclass(frozen=True)
+class Route:
+    """How one setting reaches the app (docs/topics/scanning.md#the-two-files-for-each-app): a file reap writes
+    (`file`, `key`, `encoder`), the app's own import (`file`, and `start: tap` or one `intent`), automation over
+    adb (`actions`, and optionally the `check` to look for), or by hand (`where`). `values` maps the setting's
+    values to the app's, as text. The import and automation shapes are provisional until the gate."""
+
+    route: str
+    file: str | None = None
+    key: tuple[str, ...] | None = None
+    encoder: str | None = None
+    values: tuple[tuple[str, str], ...] | None = None
+    where: str | None = None
+    start: str | None = None
+    intent: str | None = None
+    actions: tuple[str, ...] = ()
+    check: str | None = None
+
+    def __post_init__(self) -> None:
+        _check("route", self.route, ROUTES)
+        for name in ("file", "where", "start", "intent", "check"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{name} is text, not {value!r}")
+        if not isinstance(self.actions, (list, tuple)) or not all(isinstance(action, str) for action in self.actions):
+            raise ValueError(f"actions is a list of adb steps, as text, not {self.actions!r}")
+        given = {name for name in ("file", "key", "encoder", "where", "start", "intent", "check") if getattr(self, name) is not None}
+        if self.actions:
+            given.add("actions")
+        if self.route == "file":
+            if not {"file", "key", "encoder"} <= given:
+                raise ValueError("a file route needs file, key and encoder")
+            if given - {"file", "key", "encoder"}:
+                raise ValueError("a file route takes no where, start, intent, actions or check")
+        elif self.route == "by_hand":
+            if "where" not in given:
+                raise ValueError("a by_hand route needs where")
+            if given - {"where"}:
+                raise ValueError("a by_hand route takes only where and values")
+        elif self.route == "import":
+            if self.file is None:
+                raise ValueError("an import route needs file")
+            if self.start not in (None, "tap") or (self.start is None) == (self.intent is None):
+                raise ValueError("an import route starts with tap or with one intent")
+        elif not self.actions:
+            raise ValueError("an automation route needs actions")
+        if self.encoder is not None:
+            _check("encoder", self.encoder, ENCODERS)
+        if self.key is not None:
+            object.__setattr__(self, "key", _path(self.key))
+        object.__setattr__(self, "actions", tuple(self.actions))
+        if self.values is not None:
+            object.__setattr__(self, "values", _values(self.values))
+
+
+@dataclass(frozen=True)
+class FirstRun:
+    """What the app's first run asks for (nothing, a tap, or a folder pick), and the version name it was checked on."""
+
+    asks: str
+    checked_on: str
+
+    def __post_init__(self) -> None:
+        _check("asks", self.asks, FIRST_RUN)
+        _checked_on(self.checked_on)
+
+
+@dataclass(frozen=True)
+class Chords:
+    """Whether the app binds two buttons to one action, and the version name that was checked on."""
+
+    takes: bool
+    checked_on: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.takes, bool):
+            raise ValueError("takes is true or false")
+        _checked_on(self.checked_on)
+
+
+@dataclass(frozen=True)
+class DeviceKey:
+    """The key an app ties its binds to the pad's name with, and its encoder."""
+
+    key: tuple[str, ...]
+    encoder: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", _path(self.key))
+        _check("encoder", self.encoder, ENCODERS)
+
+
+@dataclass(frozen=True)
+class Binds:
+    """Where reap writes the app's controller binds: one file, one encoder, the key path of each slot it binds, and
+    the device key where the app ties its binds to the pad's name."""
+
+    file: str
+    encoder: str
+    slots: dict[str, tuple[str, ...]]
+    device: DeviceKey | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.file, str):
+            raise ValueError(f"file is text, not {self.file!r}")
+        _check("encoder", self.encoder, ENCODERS)
+        if not isinstance(self.slots, dict):
+            raise ValueError(f"slots maps each slot to its key path, not {self.slots!r}")
+        if not self.slots:
+            raise ValueError("slots lists at least one slot")
+        slots: dict[str, tuple[str, ...]] = {}
+        for slot, key in self.slots.items():
+            _check("slot", slot, SLOTS)
+            try:
+                slots[slot] = _path(key)
+            except ValueError as exc:
+                raise ValueError(f"{slot}: {exc}") from None
+        object.__setattr__(self, "slots", slots)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A last path segment the app treats specially, so a `data_folder` ending in it is refused, and why."""
+
+    named: str
+    why: str
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(value, str) and value for value in (self.named, self.why)):
+            raise ValueError("a refusal's named and why are non-empty text")
+
+
 @dataclass(frozen=True)
 class Mapping:
+    """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
+    first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none."""
+
     app: str
     reviewed: Reviewed | None
-    settings: dict[str, dict[str, Any]]
+    settings: dict[str, Route]
+    first_run: FirstRun | None = None
+    chords: Chords | None = None
+    binds: Binds | None = None
+    refusals: tuple[Refusal, ...] = ()
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every setting that reaches the app by the file route."""
-        return {(route["file"], _path(route["key"])) for route in self.settings.values() if route.get("route") == "file"}
+        """(file, key) for every key the mapping writes: each file route's, each bind slot's, and the device key."""
+        used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
+        if self.binds is not None:
+            used |= {(self.binds.file, key) for key in self.binds.slots.values()}
+            if self.binds.device is not None:
+                used.add((self.binds.file, self.binds.device.key))
+        return used
 
 
 def data_dir() -> Path:
@@ -767,11 +932,56 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
+_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "binds", "data_folder", "settings")
+
+
+def _map(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise ValueError(f"expected a map, not {data!r}")
+    return data
+
+
+def _binds_from(data: Any) -> Binds:
+    data = dict(_map(data))
+    device = data.pop("device", None)
+    if device is not None:
+        try:
+            device = DeviceKey(**_map(device))
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"device: {exc}") from None
+    return Binds(**data, device=device)
+
+
+def _refusals_from(data: Any) -> tuple[Refusal, ...]:
+    if not isinstance(data, dict) or set(data) != {"refuse"} or not isinstance(data["refuse"], list):
+        raise ValueError("takes only refuse, a list of refusals")
+    refusals = []
+    for entry in data["refuse"]:
+        # checked here: a missing field would be the dataclass's TypeError, which doesn't say what a refusal holds
+        if not isinstance(entry, dict) or set(entry) != {"named", "why"}:
+            raise ValueError("each refusal has named and why")
+        refusals.append(Refusal(entry["named"], entry["why"]))
+    return tuple(refusals)
+
+
+def _block(path: Path, block: str, build: Callable[[Any], Any], data: Any) -> Any:
+    """One block of the mapping, built; a shape error is a ConfigError naming the file and the block."""
+    try:
+        return build(data)
+    except (ValueError, TypeError) as exc:
+        raise ConfigError(f"{path}: {block}: {exc}") from exc
+
+
 def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
+    """The app's mapping, or None when it has none. Only its shape is checked here; what it names is checked
+    against the stored scan and the settings list by check_mapping."""
     path = Path(apps_dir) / f"{app}.yaml"
     if not path.exists():
         return None
     _text, data = _read_mapping(path)
+    unknown = sorted(str(name) for name in data if name not in _MAPPING_BLOCKS)
+    if unknown:
+        raise ConfigError(f"{path}: unknown key `{unknown[0]}`{_hint(unknown[0], _MAPPING_BLOCKS)}")
     reviewed = None
     if data.get("reviewed") is not None:
         r = data["reviewed"]
@@ -781,6 +991,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
     settings = data.get("settings") or {}
     if not isinstance(settings, dict) or not all(isinstance(route, dict) for route in settings.values()):
         raise ConfigError(f"{path}: settings must map each setting to its route")
+    routes: dict[str, Route] = {}
     for name, route in settings.items():
         if route.get("route") == "file":
             try:
@@ -789,7 +1000,20 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
                 _path(route.get("key"))
             except ValueError:
                 raise ConfigError(f"{path}: settings.{name}: a file route needs file and key") from None
-    return Mapping(app, reviewed, settings)
+        routes[name] = _block(path, f"settings.{name}", lambda fields: Route(**fields), route)
+
+    def block(name: str, build: Callable[[Any], Any]) -> Any:
+        return None if data.get(name) is None else _block(path, name, build, data[name])
+
+    return Mapping(
+        app,
+        reviewed,
+        routes,
+        first_run=block("first_run", lambda d: FirstRun(**_map(d))),
+        chords=block("chords", lambda d: Chords(**_map(d))),
+        binds=block("binds", _binds_from),
+        refusals=block("data_folder", _refusals_from) or (),
+    )
 
 
 # The flow value is group 1. A bare `reviewed:`, or one followed only by a comment, starts block style.
@@ -829,3 +1053,142 @@ def save_reviewed(apps_dir: Path, app: str, reviewed: Reviewed) -> None:
     ):
         raise ConfigError(f"{path}: can't rewrite reviewed in place; write it as one line, reviewed: {{release: ..., commit: ..., version: ...}}")
     _write_atomic(path, text)
+
+
+# --- what a mapping names, against the stored scan ---------------------------------------------------
+
+
+def own_files(facts: Facts) -> dict[str, Place]:
+    """The file places that hold their own keys: the files a mapping line can name."""
+    return {name: place for name, place in facts.places.items() if place.kind == "file" and place.keys_from == "own"}
+
+
+def raw_files(facts: Facts) -> dict[str, Place]:
+    """The own-keys files with no per-core, per-folder, per-game or per-system scope: the files a raw key can name."""
+    return {name: place for name, place in own_files(facts).items() if place.scope is None}
+
+
+def data_folder_moves(facts: Facts) -> bool:
+    """Whether the app's data folder can be moved by something other than a launcher."""
+    return any(place.purpose == "data" and any(mover.by != "launcher" for mover in place.moved_by) for place in facts.places.values())
+
+
+def _numbered(part: str, given: Any) -> bool:
+    """Whether `given` is a list key's part with a number in place of its {n}."""
+    pattern = "[0-9]+".join(re.escape(piece) for piece in part.split("{n}"))
+    return isinstance(given, str) and re.fullmatch(pattern, given) is not None
+
+
+def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
+    """The stored key at `key` in `file`: the one with that key path, or else a list key whose {n} part has a
+    number there (General/ISOPath3 finds General/ISOPath{n})."""
+    key = tuple(key)
+    listed = None
+    for stored in facts.keys:
+        if stored.file != file or len(stored.key) != len(key):
+            continue
+        if stored.key == key:
+            return stored
+        if listed is None and stored.list_ is not None and all(
+            ours == given or ("{n}" in ours and _numbered(ours, given)) for ours, given in zip(stored.key, key)
+        ):
+            listed = stored
+    return listed
+
+
+def _hint(word: str, choices: Iterable[str]) -> str:
+    """The closest choice, as reap.config's validation hints it."""
+    close = difflib.get_close_matches(str(word), list(choices), n=1, cutoff=0.6)
+    return f" (did you mean `{close[0]}`?)" if close else ""
+
+
+def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
+    """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
+    key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
+    problems: list[str] = []
+    if stored is None:
+        problems.append("no stored scan to check the mapping against")
+    else:
+        facts = stored.facts
+        own = own_files(facts)
+
+        def missing(file: str, key: tuple[str, ...]) -> str | None:
+            if find_key(facts, file, key) is not None:
+                return None
+            named = "/".join(key)
+            return f"{file} has no key {named}{_hint(named, ['/'.join(k.key) for k in facts.keys if k.file == file])}"
+
+        if mapping.binds is not None:
+            binds = mapping.binds
+            if binds.file not in own:
+                problems.append(f"binds: {binds.file} isn't a file place with its own keys")
+            else:
+                keys = [(f"binds.{slot}", key) for slot, key in binds.slots.items()]
+                if binds.device is not None:
+                    keys.append(("binds.device", binds.device.key))
+                problems.extend(f"{here}: {problem}" for here, key in keys if (problem := missing(binds.file, key)))
+        if mapping.refusals and not data_folder_moves(facts):
+            problems.append("data_folder: this app's data folder can't move")
+        for name, route in mapping.settings.items():
+            here = f"settings.{name}"
+            setting = settings.get(name)
+            if setting is None:
+                problems.append(f"{here}: not a setting{_hint(name, settings)}")
+                continue
+            if setting.device_wide:
+                problems.append(f"{here}: a device setting takes no route")
+                continue
+            if route.route == "file":
+                if route.file not in own:
+                    problems.append(f"{here}: {route.file} isn't a file place with its own keys")
+                elif problem := missing(route.file, route.key):
+                    problems.append(f"{here}: {problem}")
+                if setting.type == "enum" and route.values is None:
+                    problems.append(f"{here}: an enum setting's file route needs values")
+            if route.values is not None and setting.type in ("path", "absolute_path"):
+                problems.append(f"{here}: only an enum or button setting takes values")
+            elif route.values is not None:
+                allowed = setting.values if setting.type == "enum" else BUTTONS + ("none",)
+                given = {ours for ours, _theirs in route.values}
+                if unknown := sorted(given - set(allowed)):
+                    problems.append(f"{here}: values: unknown {', '.join(unknown)}")
+                if route.route == "file" and setting.type == "enum" and (absent := sorted(set(allowed) - given)):
+                    problems.append(f"{here}: values: missing {', '.join(absent)}")
+    if problems:
+        raise ConfigError(f"{mapping.app}.yaml:\n  " + "\n  ".join(problems))
+
+
+class Apps:
+    """Each app's stored scan and checked mapping, each loaded once, on first use, from `apps_dir` (the shipped
+    data/apps by default). A mapping is checked against the stored scan and `settings` (the shipped settings list
+    by default) when it is loaded; one that fails raises its ConfigError every time it is asked for."""
+
+    def __init__(self, apps_dir: Path | None = None, settings: dict[str, Setting] | None = None):
+        self.apps_dir = Path(apps_dir) if apps_dir is not None else data_dir() / "apps"
+        self._settings = settings
+        self._stored: dict[str, StoredScan | None] = {}
+        self._mappings: dict[str, Mapping | None] = {}
+
+    @property
+    def settings(self) -> dict[str, Setting]:
+        if self._settings is None:
+            self._settings = load_settings()
+        return self._settings
+
+    def stored(self, app: str) -> StoredScan | None:
+        if app not in self._stored:
+            self._stored[app] = load_stored(self.apps_dir, app)
+        return self._stored[app]
+
+    def mapping(self, app: str) -> Mapping | None:
+        if app not in self._mappings:
+            stored = self.stored(app)
+            mapping = load_mapping(self.apps_dir, app)
+            if mapping is not None:
+                check_mapping(mapping, stored, self.settings)
+            self._mappings[app] = mapping
+        return self._mappings[app]
+
+    def core(self, core: str) -> None:
+        """A core's stored scan: no core has one yet (core scans come with phase 3)."""
+        return None
