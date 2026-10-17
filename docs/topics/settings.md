@@ -208,7 +208,8 @@ Rules:
 - **Checked against the stored scan:** reap validates these against every key that app has, or every
   option that core has. An unknown key is an error, with the closest known key suggested, as for every
   other key ([configuration.md](configuration.md#validation)). A value is checked against the key's
-  type, and against its values when it's an enum.
+  type, and against its values when it's an enum. A core with no stored scan takes no options; none has one
+  yet.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
 - **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`

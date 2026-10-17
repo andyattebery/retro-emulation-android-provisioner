@@ -6,7 +6,7 @@ import difflib
 import re
 from typing import Any, Iterable
 
-from reap.appdata import Setting, load_settings
+from reap.appdata import Apps, Setting, check_raw_value, data_folder_moves, find_key, load_settings, raw_files
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -25,8 +25,8 @@ GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; r
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
     "systems": ("enabled", "emulator", "core", "settings"),
-    "apps": ("pack_id", "package", "source", "install", "hold", "settings"),
-    "cores": ("builds", "settings"),
+    "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
+    "cores": ("builds", "settings", "options"),
 }
 BUILD_KEYS = ("id", "min_gles")
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
@@ -62,16 +62,24 @@ class _Problems:
 
 
 def validate_layer(
-    data: Any, where: str, *, user: bool, system_ids: set[str] | None, settings: dict[str, Setting] | None = None
+    data: Any,
+    where: str,
+    *,
+    user: bool,
+    system_ids: set[str] | None,
+    settings: dict[str, Setting] | None = None,
+    apps: Apps | None = None,
 ) -> None:
-    """Check one tier's data. `settings` is the settings list to check against; None means the shipped one."""
+    """Check one tier's data. `settings` is the settings list to check against, and `apps` the stored scans and
+    mappings that raw keys, core options and data_folder are checked against; None means the shipped ones."""
     settings = load_settings() if settings is None else settings
+    apps = Apps(settings=settings) if apps is None else apps
     problems = _Problems(where)
-    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True, settings=settings)
+    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True, settings=settings, apps=apps)
     problems.raise_if_any()
 
 
-def _check_layer(data, prefix, problems, *, user, system_ids, top, settings) -> None:
+def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, apps) -> None:
     if not isinstance(data, dict):
         problems.add(f"{prefix or 'top level'}: expected a map")
         return
@@ -83,11 +91,11 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top, settings) -> 
         elif key in SECTION_KEYS:
             _check_section(key, value, path, problems)
         elif key in ENTRY_KEYS:
-            _check_entries(key, value, path, problems, user=user, system_ids=system_ids, settings=settings)
+            _check_entries(key, value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
         elif key in ("device", "settings"):
             _check_settings(value, path, problems, settings, device=key == "device", override=False)
         else:
-            _check_profiles(value, path, problems, user=user, system_ids=system_ids, settings=settings)
+            _check_profiles(value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
 
 
 def _check_section(section, value, path, problems) -> None:
@@ -105,7 +113,7 @@ def _check_section(section, value, path, problems) -> None:
             problems.add(f"{path}.{key}: expected text")
 
 
-def _check_entries(kind, value, path, problems, *, user, system_ids, settings) -> None:
+def _check_entries(kind, value, path, problems, *, user, system_ids, settings, apps) -> None:
     if not isinstance(value, dict):
         problems.add(f"{path}: expected a map")
         return
@@ -137,6 +145,12 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings) -
                 _check_builds(val, f"{here}.builds", problems)
             elif key == "settings":
                 _check_settings(val, f"{here}.settings", problems, settings, device=False, override=True)
+            elif key == "raw":
+                _check_raw(val, here, name, problems, apps)
+            elif key == "options":
+                _check_options(val, here, name, problems, apps)
+            elif key == "data_folder":
+                _check_data_folder(val, here, name, problems, apps)
 
 
 def _check_builds(value, path, problems) -> None:
@@ -187,7 +201,83 @@ def _check_settings(value, path, problems, settings, *, device, override) -> Non
                 problems.add(f"{here}.{leaf}: {message}")
 
 
-def _check_profiles(value, path, problems, *, user, system_ids, settings) -> None:
+def _check_raw(value, here, app, problems, apps) -> None:
+    """`apps.<app>.raw`: each file a file place of the app's stored scan with its own keys and no scope, and the
+    nesting under it a key path of that file (docs/topics/configuration.md#validation)."""
+    path = f"{here}.raw"
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    stored = apps.stored(app)
+    if stored is None:
+        problems.add(f"{path}: `{app}` has no stored scan, so it takes no raw keys")
+        return
+    files = raw_files(stored.facts)
+    for file, keys in value.items():
+        if file not in files:
+            problems.unknown(path, file, files)
+        elif not isinstance(keys, dict):
+            problems.add(f"{path}.{file}: expected a map")
+        else:
+            paths = [key.key for key in stored.facts.keys if key.file == file]
+            _check_raw_level(keys, f"{path}.{file}", (), stored.facts, file, paths, problems)
+
+
+def _check_raw_level(level, path, prefix, facts, file, paths, problems) -> None:
+    """The names at key path `prefix` of a raw file: each a key, whose value is checked by its type, or a section
+    that some key path goes on into, checked a level down. `paths` are the file's key paths; an unknown name is
+    hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`)."""
+    for part, value in level.items():
+        full = prefix + (part,)
+        key = find_key(facts, file, full)
+        if key is not None and key.list_ is not None and any("{n}" in str(name) for name in full):
+            # find_key also finds a list key by its stored path, as a mapping names it; a raw key names one entry
+            problems.add(f"{path}: `{part}` is a list key; name an entry by its number in place of {{n}}")
+        elif key is not None:
+            if isinstance(value, dict):
+                problems.add(f"{path}: `{part}` is a key, not a section")
+            elif (message := check_raw_value(key, value)) is not None:
+                problems.add(f"{path}.{part}: {message}")
+        elif any(len(other) > len(full) and other[: len(full)] == full for other in paths):
+            if isinstance(value, dict):
+                _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems)
+            else:
+                problems.add(f"{path}: `{part}` is a section, not a key")
+        else:
+            nexts = {other[len(prefix)] for other in paths if len(other) > len(prefix) and other[: len(prefix)] == prefix}
+            problems.unknown(path, part, sorted(nexts))
+
+
+def _check_options(value, here, core, problems, apps) -> None:
+    """`cores.<core>.options`: a map, checked against the core's stored scan, which no core has yet."""
+    if not isinstance(value, dict):
+        problems.add(f"{here}.options: expected a map")
+    elif apps.core(core) is None:
+        problems.add(
+            f"{here}.options: no stored scan for core `{core}` yet; core scans come with phase 3, so cores take no options yet"
+        )
+
+
+def _check_data_folder(value, here, app, problems, apps) -> None:
+    """`apps.<app>.data_folder`: text, for an app whose stored scan says its data folder can move, and not ending in
+    a folder name the app's mapping refuses (docs/topics/settings.md#an-apps-data-folder)."""
+    path = f"{here}.data_folder"
+    if not isinstance(value, str) or not value:
+        problems.add(f"{path}: expected text")
+        return
+    stored = apps.stored(app)
+    if stored is None:
+        problems.add(f"{path}: `{app}` has no stored scan")
+    elif not data_folder_moves(stored.facts):
+        problems.add(f"{path}: `{app}` decides where its data goes, so it can't be set")
+    elif (mapping := apps.mapping(app)) is not None:
+        last = value.rstrip("/").rsplit("/", 1)[-1]
+        for refusal in mapping.refusals:
+            if refusal.named == last:
+                problems.add(f"{path}: {refusal.why}")
+
+
+def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) -> None:
     if not isinstance(value, list):
         problems.add(f"{path}: expected a list of profiles")
         return
@@ -208,7 +298,7 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings) -> Non
             names.add(name)
         _check_match(profile.get("match"), f"{here}.match", problems)
         overrides = {k: v for k, v in profile.items() if k not in ("name", "match")}
-        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings)
+        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings, apps=apps)
 
 
 def _check_match(match, path, problems) -> None:

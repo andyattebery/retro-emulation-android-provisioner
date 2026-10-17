@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from reap.commands.common import add_device_options, load_configs, select
 from reap.config.resolve import resolve
+from reap.config.settings import secret_paths
 from reap.config.show import render
 
 
@@ -24,5 +25,5 @@ def run(ctx, args) -> int:
             "no chipset tier applies",
             file=ctx.err,
         )
-    print(render(resolved), file=ctx.out)
+    print(render(resolved, secret_paths(resolved.values, builtin.apps)), file=ctx.out)
     return 0

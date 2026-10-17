@@ -31,6 +31,7 @@ from reap.appdata import (
     StoredScan,
     System,
     check_mapping,
+    check_raw_value,
     data_dir,
     dump_stored,
     find_key,
@@ -441,6 +442,9 @@ def test_every_shipped_stored_scan_and_mapping_loads():
         assert load_mapping(apps_dir, app) is not None, app
         check_mapping(load_mapping(apps_dir, app), load_stored(apps_dir, app), load_settings())
         assert Apps().mapping(app).uses() == set(), app
+    assert Apps().mapping("ppsspp").refusals == (
+        Refusal("PSP", "PPSSPP treats a folder named PSP as the PSP folder itself and moves every path beneath it up a level"),
+    )
 
 
 def test_two_picked_files_may_both_wait_for_a_choice():
@@ -822,6 +826,19 @@ def test_find_key_matches_a_list_key_by_number():
     assert find_key(facts, "config.ini", ("General", "ISOPath3")).key == ("General", "ISOPath{n}")
     assert find_key(facts, "config.ini", ("General", "ISOPathX")) is None
     assert find_key(facts, "config.ini", ("General",)) is None
+
+
+def test_check_raw_value_by_type():
+    k = lambda t, **kw: Key(CFG, ("x",), t, **kw)
+    assert check_raw_value(k("bool"), True) is None and check_raw_value(k("bool"), "true") == "expected true or false"
+    assert check_raw_value(k("int"), 3) is None and check_raw_value(k("int"), True) == "expected a whole number"
+    assert check_raw_value(k("float"), 1) is None and check_raw_value(k("float"), "1.5") == "expected a number"
+    assert check_raw_value(k("enum", values=(("true", None), ("false", None))), True) is None
+    assert check_raw_value(k("enum", values=(("0", "A"), ("3", "B"))), 3) is None
+    assert check_raw_value(k("enum", values=(("0", "A"), ("3", "B"))), 2) == "expected one of 0, 3, not 2"
+    assert check_raw_value(k("hex"), "0x1F") is None and check_raw_value(k("hex"), "zz") == "expected hexadecimal digits"
+    assert check_raw_value(k("string"), 7) is None and check_raw_value(k("path"), ["a"]) == "expected text"
+    assert check_raw_value(k("binding"), "10-96") is None
 
 
 def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):

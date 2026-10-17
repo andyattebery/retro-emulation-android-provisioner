@@ -1101,6 +1101,29 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
     return listed
 
 
+_HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
+
+
+def check_raw_value(key: Key, value: Any) -> str | None:
+    """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
+    a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
+    for a hex, and a scalar for every other type, which reap writes as text."""
+    if key.type == "bool":
+        return None if isinstance(value, bool) else "expected true or false"
+    if key.type == "int":
+        return None if isinstance(value, int) and not isinstance(value, bool) else "expected a whole number"
+    if key.type == "float":
+        return None if isinstance(value, (int, float)) and not isinstance(value, bool) else "expected a number"
+    if key.type == "enum" and key.values is not None:
+        allowed = [v for v, _label in key.values]
+        if isinstance(value, (str, int, float)) and text(value) in allowed:
+            return None
+        return f"expected one of {', '.join(allowed)}, not {value!r}"
+    if key.type == "hex":
+        return None if isinstance(value, str) and _HEX.fullmatch(value) else "expected hexadecimal digits"
+    return None if isinstance(value, (str, int, float)) else "expected text"
+
+
 def _hint(word: str, choices: Iterable[str]) -> str:
     """The closest choice, as reap.config's validation hints it."""
     close = difflib.get_close_matches(str(word), list(choices), n=1, cutoff=0.6)
