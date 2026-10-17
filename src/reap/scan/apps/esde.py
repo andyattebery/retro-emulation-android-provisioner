@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from typing import Callable
 
 from reap.appdata import Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, key_item, place_item, system_item
 from reap.errors import ScanError
 from reap.scan.apps.cpp import compiled_lines, find, method, strip_comment
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
+from reap.scan.tree import Tree
 
 SOURCE = "https://gitlab.com/es-de/emulationstation-de.git"
 SETTINGS = "es-core/src/Settings.cpp"
@@ -96,7 +96,8 @@ def is_secret(name: str) -> bool:
     return "Password" in name or "Username" in name or name == "UIMode_passkey"
 
 
-def scan(read: Callable[[str], str]) -> Scan:
+def scan(tree: Tree) -> Scan:
+    read = tree.read
     settings = read(SETTINGS).splitlines()
     where: dict[str, str] = {}
     keys: list[Key] = []

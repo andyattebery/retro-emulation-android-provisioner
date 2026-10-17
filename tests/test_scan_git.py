@@ -133,3 +133,34 @@ def test_missing_git_is_a_scan_error(tmp_path):
 
     with pytest.raises(ScanError, match="git isn't installed"):
         GitCache(tmp_path / "cache", run=run).tags("https://example.invalid/app.git")
+
+
+def test_paths_lists_the_files_under_a_prefix_at_a_commit(tmp_path, upstream):
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache")
+    commit = _git(upstream, "rev-parse", "v1.10.0")
+    cache.fetch(url, "refs/tags/v1.10.0", commit)
+    assert cache.paths(url, commit) == ["a.txt", "dir/b.txt"]
+    assert cache.paths(url, commit, "dir/") == ["dir/b.txt"]
+    assert cache.paths(url, commit, "nothing/") == []
+
+
+def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
+    url = upstream.as_uri()
+    fetches = []
+
+    def run(args, **kwargs):
+        if args[1:3] == ["fetch", "--quiet"]:
+            fetches.append(args)
+        return subprocess.run(args, **kwargs)
+
+    cache = GitCache(tmp_path / "cache", run=run)
+    commit = _git(upstream, "rev-parse", "v1.10.0")
+    cache.fetch(url, "refs/tags/v1.10.0", commit)
+    repo = cache.repo_dir(url)
+    assert _git(repo, "rev-list", "--objects", "--missing=print", commit).count("?") == 2  # a.txt and dir/b.txt
+    cache.fetch_files(url, "refs/tags/v1.10.0", commit)
+    assert "?" not in _git(repo, "rev-list", "--objects", "--missing=print", commit)
+    assert len(fetches) == 2 and "--refetch" in fetches[1]
+    cache.fetch_files(url, "refs/tags/v1.10.0", commit)
+    assert len(fetches) == 2  # nothing missing: no fetch

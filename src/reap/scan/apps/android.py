@@ -2,7 +2,7 @@
 melonDS-android and its forks (docs/topics/scanning.md#building-or-fixing-a-scanner).
 
 A scanner describes its app in a Spec (source, flavor, named preference files, code files, the tokens its places
-rest on, its BIOS places, its secrets) and calls scan(spec, read). The readers find the preference screens from
+rest on, its BIOS places, its secrets) and calls scan(spec, tree). The readers find the preference screens from
 pref_main.xml through the R.xml reference of each fragment an element opens (android:fragment or app:fragment) and
 each ms_includedPrefScreen, a gitHub-flavor file replacing main's of the same name; type each element from its class
 (Android's own, the master-switch library's, or a custom class read for its persist call or for the class it
@@ -25,6 +25,7 @@ from typing import Callable
 from reap.appdata import Alternative, BiosFile, Build, Condition, Facts, Input, Key, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find
+from reap.scan.tree import Tree
 
 Reader = Callable[[str], str]
 
@@ -137,7 +138,8 @@ class Spec:
     row_classes: tuple[str, ...] = ()  # custom classes (fully qualified) that show a row and store nothing; each is checked for a persist call
 
 
-def scan(spec: Spec, read: Reader) -> Scan:
+def scan(spec: Spec, tree: Tree) -> Scan:
+    read = tree.read
     where: dict[str, str] = {}
     app_config = read(APP_CONFIG).splitlines()
     build_, where["build"] = build(read(GRADLE).splitlines(), app_config, read(WORKFLOW).splitlines(), spec.flavor)

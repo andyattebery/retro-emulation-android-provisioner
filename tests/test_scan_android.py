@@ -4,6 +4,7 @@ from reap.appdata import Key, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import android
 from reap.scan.apps.android import CodeFile, Spec
+from reap.scan.tree import DictTree
 
 PREFS = "me.magnum.example_preferences.xml"
 STATE = "preferences-github.xml"
@@ -24,12 +25,7 @@ RESOURCES = {
 
 
 def tree(files):
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path}: no such file")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):

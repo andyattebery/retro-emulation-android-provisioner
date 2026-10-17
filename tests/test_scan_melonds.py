@@ -3,6 +3,7 @@ import pytest
 from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, melonds
+from reap.scan.tree import DictTree
 from tests.melonds_tree import (
     CODE_KEYS,
     FILES,
@@ -20,13 +21,7 @@ from tests.melonds_tree import (
 
 def tree(files=None):
     files = FILES if files is None else files
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path}: no such file")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def edit(path, old, new):
@@ -449,7 +444,7 @@ def test_an_unhandled_input_processor_is_a_scanner_problem():
 
 
 def test_a_missing_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="SramProvider.kt: no such file"):
+    with pytest.raises(ScanError, match="SramProvider.kt isn't in the source"):
         melonds.scan(tree(without(melonds.SRAM)))
     with pytest.raises(ScanError, match=r"pref_save_files\.xml: no such screen"):
         melonds.scan(tree(without(XML + "pref_save_files.xml")))

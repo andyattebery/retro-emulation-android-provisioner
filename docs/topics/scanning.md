@@ -346,7 +346,9 @@ For each app:
 2. **Fetch:** each repository has a bare git cache under `var/sources/<host>/<owner>/<repo>`.
    - A commit is fetched shallow (`--depth 1`) and without file contents (`--filter=blob:none`),
      which brings the directory trees and nothing else.
-   - Only the files a scanner reads are downloaded, each when it's first read.
+   - Only the files a scanner reads are downloaded, each when it's first read; a scanner that sweeps the tree
+     ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files in one go instead (a few
+     megabytes).
    - Nothing is checked out, and a commit already in the cache isn't fetched again.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
      fails rather than scan a different commit.

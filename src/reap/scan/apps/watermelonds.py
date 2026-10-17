@@ -17,7 +17,6 @@ view, not here.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
 
 from reap.appdata import Scan
 from reap.net import Http
@@ -41,6 +40,7 @@ from reap.scan.apps.android import (
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
+from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/SapphireRhodonite/WatermelonDS.git"
 PACK_ID = "me.magnum.melondualds"
@@ -127,5 +127,5 @@ def is_secret(name: str) -> bool:
     return name in SECRETS
 
 
-def scan(read: Callable[[str], str]) -> Scan:
-    return android.scan(SPEC, read)
+def scan(tree: Tree) -> Scan:
+    return android.scan(SPEC, tree)

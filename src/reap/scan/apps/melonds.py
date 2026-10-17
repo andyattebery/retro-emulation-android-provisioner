@@ -11,8 +11,6 @@ and the per-ROM rom_data.json are not places: no reap setting reaches them.
 
 from __future__ import annotations
 
-from typing import Callable
-
 from reap.appdata import Scan
 from reap.scan.apps import android
 from reap.scan.apps.android import (  # the tree melonDS shares with its forks; the tests name these through this module
@@ -45,6 +43,7 @@ from reap.scan.apps.android import (  # the tree melonDS shares with its forks; 
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
+from reap.scan.tree import Tree
 
 __all__ = [
     "APP_CONFIG", "APP_MODULE", "ARRAYS", "BIOS_PICKER", "GITHUB_CONSTANTS", "GITHUB_MODULE", "GRADLE", "INPUT_PROCESSOR",
@@ -105,5 +104,5 @@ def is_secret(name: str) -> bool:
     return name in SECRETS
 
 
-def scan(read: Callable[[str], str]) -> Scan:
-    return android.scan(SPEC, read)
+def scan(tree: Tree) -> Scan:
+    return android.scan(SPEC, tree)

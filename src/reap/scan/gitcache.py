@@ -1,7 +1,8 @@
 """Bare, blob-less git caches of app sources under var/sources (docs/topics/scanning.md#the-app-scan).
 
 A commit is fetched shallow and without file contents. Git keeps the source as a promisor remote, so the
-first read of a file downloads that one file and nothing else.
+first read of a file downloads that one file and nothing else; a scanner that sweeps fetches the commit's files
+in one go instead.
 """
 
 from __future__ import annotations
@@ -85,3 +86,22 @@ class GitCache:
             if name == path and meta.split()[1] == "blob":
                 return self._git("show", f"{commit}:{path}", cwd=repo)
         return None
+
+    def paths(self, url: str, commit: str, prefix: str = "") -> list[str]:
+        """Every file path under `prefix` at `commit`, sorted. The trees are in the cache without the files."""
+        repo = self.repo_dir(url)
+        if not (repo / "HEAD").exists():
+            raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
+        args = ["ls-tree", "-r", "-z", "--name-only", commit] + (["--", prefix] if prefix else [])
+        return sorted(name for name in self._git(*args, cwd=repo).split("\0") if name and name.startswith(prefix))
+
+    def fetch_files(self, url: str, ref: str, commit: str) -> None:
+        """The files of `commit`, fetched in one go for a scanner that reads hundreds of them. Nothing is
+        fetched when no file is missing. Git 2.36 or later (`--refetch`). `--no-filter` because the first,
+        blob-less fetch stored `blob:none` as the remote's filter, and `--refetch` would inherit it and fetch
+        no files."""
+        repo = self.repo_dir(url)
+        missing = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
+        if not any(line.startswith("?") for line in missing.splitlines()):
+            return
+        self._git("fetch", "--quiet", "--refetch", "--no-filter", "--depth", "1", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)

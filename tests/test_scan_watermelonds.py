@@ -7,6 +7,7 @@ from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import SCANNERS, melonds, watermelonds
+from reap.scan.tree import DictTree
 from tests import melonds_tree as base
 from tests.fakenet import FakeWeb
 
@@ -815,13 +816,7 @@ TRACKER_KEYS = {"user_id", "content_id", "game_title", "achievement_count", "lea
 
 def tree(files=None):
     files = FILES if files is None else files
-
-    def read(path):
-        if path not in files:
-            raise ScanError(f"{path}: no such file")
-        return files[path]
-
-    return read
+    return DictTree(files)
 
 
 def edit(path, old, new):
