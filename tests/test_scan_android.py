@@ -521,17 +521,17 @@ def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
 
 
 def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"other/Other\.kt touches SharedPreferences, and the scanner neither parses it nor lists it as unread"):
+    with pytest.raises(ScanError, match=r"^app/src/main/java/me/magnum/melonds/other/Other\.kt:4 touches sharedpreferences, and the scanner neither parses it nor lists it as unread$"):
         swept({OTHER: OTHER_KT})
     swept({OTHER: OTHER_KT}, unread=(Unread(OTHER, "a test double"),))
 
 
 def test_the_marker_matches_an_accessor_in_any_case():
     files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
-    with pytest.raises(ScanError, match="touches SharedPreferences"):
+    with pytest.raises(ScanError, match=r"other/Other\.kt:4 touches sharedpreferences"):
         swept(files)
     legacy = PKG + "other/Legacy.java"
-    with pytest.raises(ScanError, match=r"other/Legacy\.java touches SharedPreferences"):
+    with pytest.raises(ScanError, match=r"other/Legacy\.java:4 touches sharedpreferences"):
         swept({legacy: "package me.magnum.melonds.other;\n\nclass Legacy {\n    private SharedPreferences preferences;\n}\n"})
 
 
@@ -542,10 +542,12 @@ def test_an_unbuilt_set_is_not_swept():
 def test_a_source_set_the_spec_doesnt_name_is_a_scanner_problem():
     with pytest.raises(ScanError, match=r"app/src/nightly is a source set this scanner names neither as built nor as unbuilt"):
         swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT})
+    with pytest.raises(ScanError, match=r"^app/src/nightly is a source set"):  # the build's problem comes before any file's
+        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT, OTHER: OTHER_KT})
 
 
 def test_every_included_module_is_swept():
-    with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt touches SharedPreferences"):
+    with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt:4 touches sharedpreferences"):
         swept({COMMON: OTHER_KT})
     with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
         android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
@@ -561,6 +563,11 @@ def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
         swept({"x/src/main/java/me/magnum/x/X.kt": OTHER_KT}, settings='include(":common", ":x")\nmyinclude(":app")\n')
     with pytest.raises(ScanError, match=r'settings\.gradle\.kts: no include\(":module"\) line'):
         swept({}, settings='rootProject.name = "Example"\n')
+
+
+def test_an_include_build_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"^settings\.gradle\.kts: includeBuild is a composite build this scanner can't sweep$"):
+        swept({}, settings=SETTINGS_KTS + 'includeBuild("../library")\n')
 
 
 def test_an_included_module_with_no_source_set_is_a_scanner_problem():
@@ -583,11 +590,27 @@ object AppModule {
 def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
     swept({android.APP_MODULE: APP_MODULE_KT}, opened=(android.APP_MODULE,))
     reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
-    message = r"di/AppModule\.kt holds a preferences getter or setter the scanner doesn't read"
+    message = r"^app/src/main/java/me/magnum/melonds/di/AppModule\.kt:6 holds a preferences getter or setter the scanner doesn't read$"
     with pytest.raises(ScanError, match=message):
         swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
     with pytest.raises(ScanError, match=message):
         swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,), unread=(Unread(android.APP_MODULE, "listed by mistake"),))
+
+
+def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
+    util = "package me.magnum.common\n\nclass Util(private val preferences: SharedPreferences)\n"
+    with pytest.raises(ScanError) as found:
+        swept({OTHER: OTHER_KT, COMMON: util})
+    both = f"2 files touch sharedpreferences, and the scanner neither parses them nor lists them as unread:\n  {OTHER}:4\n  {COMMON}:3"
+    assert str(found.value) == both
+    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
+    with pytest.raises(ScanError) as found:  # a getter in an opened file joins the same error, at its call's line
+        swept({OTHER: OTHER_KT, COMMON: util, android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+    assert str(found.value) == f"{both}\n{android.APP_MODULE}:6 holds a preferences getter or setter the scanner doesn't read"
+    second = PKG + "di/OtherModule.kt"
+    with pytest.raises(ScanError) as found:
+        swept({android.APP_MODULE: reading, second: reading}, opened=(android.APP_MODULE, second))
+    assert str(found.value) == f"2 files hold a preferences getter or setter the scanner doesn't read:\n  {android.APP_MODULE}:6\n  {second}:6"
 
 
 def test_an_unread_path_the_commit_lacks_is_ignored():

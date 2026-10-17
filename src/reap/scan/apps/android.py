@@ -38,6 +38,7 @@ WORKFLOW = ".github/workflows/release.yaml"
 SETTINGS = "settings.gradle.kts"
 _INCLUDE = re.compile(r'\binclude\(\s*"?:([\w-]+)"?\s*\)')
 _INCLUDE_CALL = re.compile(r"\binclude\s*\(")  # every include call, which _INCLUDE must read
+_INCLUDE_BUILD = re.compile(r"\bincludeBuild\s*\(")  # a composite build: another build's modules, which the sweep doesn't list
 _SOURCE = (".kt", ".java")
 MAIN_SCREEN = "pref_main"
 SCREEN_DIRS = ("app/src/gitHub/res/xml/", "app/src/main/res/xml/")  # a gitHub file replaces main's of the same name
@@ -62,6 +63,7 @@ SRAM = PKG + "impl/emulator/SramProvider.kt"
 VERIFIER = PKG + "impl/FileSystemConfigurationDirectoryVerifier.kt"
 BIOS_PICKER = PKG + "ui/settings/preferences/BiosDirectoryPickerPreference.kt"
 INPUT_PROCESSOR = PKG + "ui/emulator/input/InputProcessor.kt"
+BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 APP = "{http://schemas.android.com/apk/res-auto}"
@@ -167,6 +169,8 @@ class Spec:
 
 
 def scan(spec: Spec, tree: Tree) -> Scan:
+    if spec.markers:
+        tree.paths()  # a scanner that sweeps fetches the commit's files in one go, before its first read
     read = tree.read
     where: dict[str, str] = {}
     app_config = read(APP_CONFIG).splitlines()
@@ -615,20 +619,24 @@ def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
 
 def sweep(tree: Tree, spec: Spec, parsed: set[str], opened: set[str]) -> None:
     """Every Kotlin and Java file in a built source set of every module the build includes, whose text holds a
-    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A file in `opened` is
-    read only for the call that opens its preferences file, so a getter or setter in it is a scanner problem, listed
-    as unread or not. A source set the Spec names neither way is one too, and so are an include the sweep can't read
-    (it reads one module per include(":module") call) and an included module with no source set: no module goes
-    unswept. An unread path the commit lacks is ignored, so a Spec written for a newer release still scans the
-    reviewed one."""
+    marker, is parsed or listed as unread; anything else is a scanner problem naming the file and the line of its
+    first marker. A file in `opened` is read only for the call that opens its preferences file, so a getter or setter
+    in it is a scanner problem naming the line of the first one, listed as unread or not. Every such file goes into
+    one ScanError, a line each. The build is checked first, and its first problem is the error alone: an
+    includeBuild (a composite build), an include the sweep can't read (it reads one module per include(":module")
+    call), no include, an included module with no source set, or a source set the Spec names neither way, so no
+    module goes unswept. An unread path the commit lacks is ignored, so a Spec written for a newer release still
+    scans the reviewed one."""
     settings = tree.read(SETTINGS)
+    if _INCLUDE_BUILD.search(settings):
+        raise ScanError(f"{SETTINGS}: includeBuild is a composite build this scanner can't sweep")
     modules = _INCLUDE.findall(settings)
     if len(_INCLUDE_CALL.findall(settings)) != len(modules):
         raise ScanError(f"{SETTINGS}: an include the scanner can't read (one module per include(\":module\") call)")
     if not modules:
         raise ScanError(f"{SETTINGS}: no include(\":module\") line")
     paths = tree.paths()
-    listed = {entry.path for entry in spec.unread}
+    built: list[str] = []  # each built set's folder, <module>/src/<set>/
     for module in modules:
         root = f"{module}/src/"
         sets = sorted({path[len(root) :].split("/", 1)[0] for path in paths if path.startswith(root) and "/" in path[len(root) :]})
@@ -639,18 +647,42 @@ def sweep(tree: Tree, spec: Spec, parsed: set[str], opened: set[str]) -> None:
                 continue
             if name not in spec.built:
                 raise ScanError(f"{root}{name} is a source set this scanner names neither as built nor as unbuilt")
-            for path in paths:
-                if not (path.startswith(f"{root}{name}/") and path.endswith(_SOURCE)) or path in parsed:
-                    continue
-                if path in listed and path not in opened:
-                    continue
-                text = tree.read(path)
-                if not any(marker in text.lower() for marker in spec.markers):
-                    continue
-                if path not in opened:
-                    raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
-                if _CALL.search(text):
-                    raise ScanError(f"{path} holds a preferences getter or setter the scanner doesn't read")
+            built.append(f"{root}{name}/")
+    folders = tuple(built)
+    listed = {entry.path for entry in spec.unread}
+    unlisted: list[tuple[str, int, str]] = []  # (path, its first marked line, the marker there)
+    getters: list[tuple[str, int]] = []  # (path, the line of its first getter or setter)
+    for path in paths:
+        if not (path.startswith(folders) and path.endswith(_SOURCE)) or path in parsed:
+            continue
+        if path in listed and path not in opened:
+            continue
+        lines = tree.read(path).splitlines()
+        marked = next(((number, marker) for number, line in enumerate(lines, 1) for marker in spec.markers if marker in line.lower()), None)
+        if marked is None:
+            continue
+        if path not in opened:
+            unlisted.append((path, *marked))
+            continue
+        call = next((number for number, line in enumerate(lines, 1) if _CALL.search(line)), None)
+        if call is not None:
+            getters.append((path, call))
+    problems: list[str] = []
+    if unlisted:
+        markers = " or ".join(marker for marker in spec.markers if marker in {found for _path, _number, found in unlisted})
+        if len(unlisted) == 1:
+            path, number, _marker = unlisted[0]
+            problems.append(f"{path}:{number} touches {markers}, and the scanner neither parses it nor lists it as unread")
+        else:
+            problems.append(f"{len(unlisted)} files touch {markers}, and the scanner neither parses them nor lists them as unread:")
+            problems += [f"  {path}:{number}" for path, number, _marker in unlisted]
+    if len(getters) == 1:
+        problems.append(f"{getters[0][0]}:{getters[0][1]} holds a preferences getter or setter the scanner doesn't read")
+    elif getters:
+        problems.append(f"{len(getters)} files hold a preferences getter or setter the scanner doesn't read:")
+        problems += [f"  {path}:{number}" for path, number in getters]
+    if problems:
+        raise ScanError("\n".join(problems))
 
 
 # --- places ------------------------------------------------------------------------------------------

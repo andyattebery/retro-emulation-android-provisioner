@@ -217,6 +217,14 @@ def test_code_only_keys_with_types_and_code_defaults():
     assert scan.where[key_item(PREFS, ("last_version",))] == f"{melonds.MIGRATOR}:6"
 
 
+def test_the_backup_manager_is_read_with_its_restore_loop_skipped():
+    files = edit(melonds.BACKUP_MANAGER, "    fun restore(", '    fun lastBackup(): String? = preferences.getString("last_backup_uri", null)\n\n    fun restore(')
+    assert key(melonds.scan(tree(files)), "last_backup_uri") == Key(PREFS, ("last_backup_uri",), "string")
+    files = edit(melonds.BACKUP_MANAGER, "editor.putString(key, value)", 'editor.putString("theme", value)')
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restore is skipped, but it names the key 'theme'"):
+        melonds.scan(tree(files))
+
+
 def test_the_github_preferences_file_and_its_keys():
     scan = melonds.scan(tree())
     assert names(scan, GITHUB) == GITHUB_KEYS
@@ -469,5 +477,5 @@ def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_pr
         assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
     files = dict(FILES)
     files[android.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
-    with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):
+    with pytest.raises(ScanError, match=r"impl/NewStore\.kt:1 touches sharedpreferences"):
         melonds.scan(tree(files))

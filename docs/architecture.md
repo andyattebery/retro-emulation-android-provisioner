@@ -158,7 +158,7 @@ Rules:
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
 | the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner and a temporary `data/` |
-| git | `GitCache(root, run=…)` | `tests/test_scan_git.py`: a made-up local repository, fetched by `file://` URL, and runners that count fetches, move a tag mid-fetch, or fail as a missing `git` does |
+| git | `GitCache(root, run=…)` | `tests/test_scan_git.py`: a made-up local repository, fetched by `file://` URL, and runners that count fetches, move a tag mid-fetch, swallow the one-go refetch so its files never arrive, or fail as a missing `git` does |
 | app source | each scanner's `scan(tree)` | `tests/test_scan_retroarch.py`, `tests/test_scan_esde.py`, `tests/test_scan_ppsspp.py`, `tests/test_scan_melonds.py` and `tests/test_scan_watermelonds.py`: a `DictTree` over a made-up source tree; melonDS's tree lives in `tests/melonds_tree.py`, and WatermelonDS's tests overlay it with the fork's files |
 
 ## Where revision 2 plugs in

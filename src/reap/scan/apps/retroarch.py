@@ -28,7 +28,11 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/libretro/RetroArch.git"
-BEYOND = ("the keys inside core option files: each core's, from the cores' stored scans", "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, shader presets, cheats")
+BEYOND = (
+    "the keys inside core option files: each core's, from the cores' stored scans",
+    "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, shader presets, cheats",
+    "the Android frontend's private SharedPreferences: the scanner names only global_config_enable there, as what moves retroarch.cfg",
+)
 CONFIG = "configuration.c"
 DEFAULTS = "config.def.h"
 PREFERENCES = "pkg/android/phoenix-common/src/com/retroarch/browser/preferences/util/UserPreferences.java"

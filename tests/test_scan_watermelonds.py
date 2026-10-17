@@ -1092,7 +1092,7 @@ def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked(
 def test_a_new_class_touching_preferences_is_a_scanner_problem():
     files = dict(FILES)
     files[android.PKG + "impl/NewStore.kt"] = MARKED
-    with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):
+    with pytest.raises(ScanError, match=r"impl/NewStore\.kt:3 touches sharedpreferences"):
         watermelonds.scan(tree(files))
     files = dict(FILES)
     files["app/src/debug/java/me/magnum/melonds/debug/Tool.kt"] = MARKED

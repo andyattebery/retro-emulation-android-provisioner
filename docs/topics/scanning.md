@@ -375,9 +375,10 @@ For each app:
      exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
      `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
-     parse, the scan finds no keys, or a sweep's one-go fetch leaves a file missing. The report shows the
-     problem instead of a comparison, so an app that moved its files doesn't look like one that removed
-     every key.
+     parse, the scan finds no keys, the sweep finds a file or a build it can't account for
+     ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's one-go fetch fails or leaves a file
+     missing. The report shows the problem instead of a comparison, so an app that moved its files doesn't look
+     like one that removed every key.
 5. **Accept:** writes the newest scan into `<app>.scan.json`, and the release, commit and version name
    into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
    open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
@@ -503,11 +504,11 @@ doesn't reproduce its stored scan. Otherwise it exits 0.
 
 An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit.
 
-`reap-scan` needs `git` 2.36 or later (`reap` itself doesn't) and, for `models`, `adb`. It reads tags and
+`reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags and
 files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API,
-through the same client and token as `reap pack`. A scanner that sweeps fetches its files in one go with
-`git fetch --refetch`, which `git` has from 2.36; an older `git` fails that fetch, and the scan stops with
-`git`'s error.
+through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
+already in the cache, fails, so the commit is fetched again on every run. Below 2.36, `git fetch --refetch`,
+which fetches a sweep's files in one go, fails too, and a scan that sweeps stops with `git`'s error.
 
 ## Keeping up with releases
 
@@ -528,27 +529,33 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | the report says | the agent does |
 |---|---|
 | Scanner problem naming a file the scanner needs | reads that file at the release, fixes the scanner's token or shape, reruns, accepts |
-| Scanner problem naming a file the sweep found | reads that one file: it becomes a code file of the `Spec`, or an unread entry with its reason |
+| Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
+| Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
+| Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
-**The sweep.** An Android app keeps its settings in SharedPreferences, and every class that touches them
-names the type, an accessor of it or the opener call, so the text `sharedpreferences` (any case) marks
-such a file. A scanner for such an app lists the source sets its flavor and build type include and the
-rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A
-marked file the scanner neither parses nor lists as `unread` with a reason is a scanner problem naming
-the file. So are a preferences getter or setter in a file the scanner reads only for the call that opens
-its preferences file, an `include` line in `settings.gradle.kts` the sweep can't read (it reads one module
-per `include(":module")` call), an included module with no source set, and a source set the scanner names
-neither as built nor as unbuilt, so no module goes unswept. An `unread` entry names one file, never a
-pattern, so a release's new file is always a problem and never slides under a glob. The files of the
-release are fetched in one go for the sweep (a few megabytes) instead of one lazy download each. A
-mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+**The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
+accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
+scanner for such an app lists the source sets its flavor and build type include and the rest, and reads every
+Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
+parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
+or setter in a file the scanner reads only for the call that opens its preferences file, listed or not. The
+sweep reports every such file in one go, each with the line of its first mark or its first getter or setter.
+So that no module goes unswept, the build is a scanner problem too where the sweep can't follow it, reported
+on its own before any file is checked: an `include` call in `settings.gradle.kts` the sweep can't read (it
+reads one module per `include(":module")` call), no `include` call, an `includeBuild` (a composite build), an
+included module with no source set, or a source set the scanner names neither as built nor as unbuilt. An
+`unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
+under a glob. The files of the release are fetched in one go for the sweep (a few megabytes) instead of one
+lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
 is Broken before it's written, and one that takes away a key a raw setting names fails validation once
 the release is accepted. A change inside an `unread` file, and a key kept by a mechanism with no
 mark, are not seen: those are the residual, and they are why `unread` carries a reason and `beyond`
-exists.
+exists. Nor is a file that reaches preferences without the mark: Kotlin's type inference lets a class reach
+preferences through an accessor without naming the type, so a file is marked only when the type, an accessor
+named for it, or the opener appears in its text.

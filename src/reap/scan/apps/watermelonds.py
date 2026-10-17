@@ -24,6 +24,7 @@ from reap.appdata import Scan
 from reap.net import Http
 from reap.scan.apps import android
 from reap.scan.apps.android import (
+    BACKUP_MANAGER,
     BIOS_PICKER,
     GITHUB_CONSTANTS,
     GITHUB_MODULE,
@@ -52,7 +53,6 @@ FLAVOR = "gitHubProd"
 RA_PROFILE = PKG + "common/retroachievements/AndroidRAUserProfileStore.kt"
 RA_ENDPOINT = PKG + "common/retroachievements/RetroAchievementsEndpointProvider.kt"
 SHADER_LIBRARY = PKG + "impl/RetroArchShaderLibraryManager.kt"
-BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
 DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
 TRACKER = PKG + "impl/retroachievements/offline/HardcoreOfflineLossTracker.kt"
 RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"
@@ -132,8 +132,8 @@ SPEC = Spec(
         Unread(PKG + "migrations/Migration34to35.kt", "a one-time upgrade step: renames input_show_soft to soft_input_behaviour"),
         Unread(PKG + "migrations/Migration40to41.kt", "a one-time upgrade step: trims ra_username"),
         Unread(PKG + "migrations/Migration6to7.kt", "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets"),
-        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "persists picker grants and reads or writes picks through the element's key; names no key"),
-        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "reads any bound element and writes picks through the element's key; names no key"),
+        Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare, and ra_hardcore_enabled, a key another screen declares, and writes none"),
         Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
         Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare"),
         Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),

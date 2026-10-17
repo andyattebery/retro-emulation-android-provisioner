@@ -718,6 +718,26 @@ class Migrator(private val sharedPreferences: SharedPreferences) {
 }
 """
 
+BACKUP_MANAGER_KT = """\
+package me.magnum.melonds.impl
+
+class SettingsBackupManager(private val context: Context, private val preferences: SharedPreferences) {
+    fun restore(treeUri: Uri) {
+        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return
+        val settingsDoc = root.findFile("settings.json") ?: return
+        val json = JSONObject(settingsDoc.readText())
+        val editor = preferences.edit()
+        for (key in json.keys()) {
+            when (val value = json.get(key)) {
+                is Boolean -> editor.putBoolean(key, value)
+                is String -> editor.putString(key, value)
+            }
+        }
+        editor.apply()
+    }
+}
+"""
+
 PICKER_CONTRACT_KT = """\
 package me.magnum.melonds.common.contracts
 
@@ -921,6 +941,7 @@ FILES = {
     melonds.RA_AUTH: RA_AUTH_KT,
     melonds.RA_REPOSITORY: RA_REPOSITORY_KT,
     melonds.MIGRATOR: MIGRATOR_KT,
+    melonds.BACKUP_MANAGER: BACKUP_MANAGER_KT,
     melonds.PICKER_CONTRACT: PICKER_CONTRACT_KT,
     melonds.PERMISSIONS: PERMISSIONS_KT,
     melonds.PREFERENCE_HELPER: HELPER_KT,
