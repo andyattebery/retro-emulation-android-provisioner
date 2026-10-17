@@ -7,7 +7,8 @@ usually an agent. Users never run `reap-scan`. What the facts are used for is in
 `reap-scan` has two parts:
 
 - **`reap-scan apps`:** reads each app's source at a release, with one scanner per app, and records
-  every key the app has.
+  every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
+  says what else a scanner promises).
 - **`reap-scan models`:** probes a model's controller on a device you hold.
 
 Both follow the same cycle. A new scan is compared with what's stored, and only `accept` changes the
@@ -401,6 +402,11 @@ Each app's exact rule is written with its scanner.
 - **Test on a made-up tree.** Each scanner's test runs it on a made-up tree in the shape of the app's
   source. When a release reshapes a file, the scanner reads both shapes until the new release is
   accepted, because the reviewed release is one side of every comparison.
+- **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
+  leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
+  settings in a mechanism with a mark in source also sweeps for it
+  ([Keeping up with releases](#keeping-up-with-releases)) and lists, with a reason, each marked file it
+  doesn't parse.
 
 ## The model probe
 
@@ -495,3 +501,43 @@ An accepted scan's stored scan and mapping, and any change to its scanner, belon
 `reap-scan` needs `git` (`reap` itself doesn't) and, for `models`, `adb`. It reads tags and files with
 `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API, through
 the same client and token as `reap pack`.
+
+## Keeping up with releases
+
+The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run and the sweep below
+are specified and not yet built.
+
+**The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
+opens one issue per app and release, titled with the app and the release, holding the report, when:
+
+- the exit code is 1 (a scanner problem, a Broken key, a failed fetch), or
+- the report has a New, Gone or Changed item.
+
+A report that says No change opens nothing. An issue already open for that app and release is updated,
+not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+
+**Triage** is the agent's, from the issue:
+
+| the report says | the agent does |
+|---|---|
+| Scanner problem naming a file the scanner needs | reads that file at the release, fixes the scanner's token or shape, reruns, accepts |
+| Scanner problem naming a file the sweep found | reads that one file: it becomes a code file of the `Spec`, or an unread entry with its reason |
+| Broken | gives that setting another route in the mapping, or asks the user |
+| New or Changed | decides whether the key is a route candidate; accepts the release either way |
+| Gone, not Broken | accepts the release |
+
+**The sweep.** An Android app keeps its settings in SharedPreferences, and every class that touches them
+names the type, an accessor of it or the opener call, so the text `sharedpreferences` (any case) marks
+such a file. A scanner for such an app lists the source sets its flavor and build type include and the
+rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A
+marked file the scanner neither parses nor lists as `unread` with a reason is a scanner problem naming
+the file. An `unread` entry names one file, never a pattern, so a release's new file is always a
+problem and never slides under a glob. The files of the release are fetched in one go for the sweep
+(a few megabytes) instead of one lazy download each. A mechanism with no mark in source can't be swept;
+the scanner's `beyond` says so.
+
+**What that buys and what it doesn't.** A release that adds a preference-using class costs one file
+read at triage; a release that changes nothing costs nothing; a release that moves a key reap writes is
+Broken before it's written. A change inside an `unread` file, and a key kept by a mechanism with no
+mark, are not seen: those are the residual, and they are why `unread` carries a reason and `beyond`
+exists.

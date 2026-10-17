@@ -7,9 +7,9 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
-melonDS's and WatermelonDS's scanners and stored scans are built. Features 12 and 14, and the rest of
-13 (`reap-scan models`, the other apps' scanners, the mappings' routes), are not built yet. Updated
-2026-10-16.
+melonDS's and WatermelonDS's scanners and stored scans are built. Features 12 and 14, the rest of 13
+(`reap-scan models`, the other apps' scanners, the mappings' routes), and the nightly run and the sweep
+in [Maintenance](#maintenance), are not built yet. Updated 2026-10-16.
 
 ## What reap is
 
@@ -214,7 +214,8 @@ checked, and on which device.
 - **How:**
   - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
     the app's source at a release, and records:
-    - every key the app has;
+    - every key in the files it parses (what a scanner promises, and what it can't see, is in
+      [Maintenance](#maintenance));
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
@@ -258,6 +259,34 @@ checked, and on which device.
 
 `reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap pack`, `reap doctor`. See
 [cli.md](topics/cli.md). Maintainers also have `reap-scan` ([scanning.md](topics/scanning.md)).
+
+## Maintenance
+
+The cost of reap over time is keeping its facts about each app true as the apps release. The scanners
+exist to make that cost small: code checks each release, and a person or an agent reads source only
+where the check points.
+
+- **A nightly run** scans every app's newest release against its stored scan and opens one issue per app
+  and release when the report needs attention: a scanner problem, a Broken key, or a New, Gone or Changed
+  item. A clean report opens nothing.
+- **An agent triages the issue.** It reads the report, the stored scan and the file and line the report
+  names; it fixes the scanner, gives a setting another route, or accepts the release; and it records
+  what it decided. It reads the whole source only when a scanner problem says the release reshaped
+  something the scanner relied on.
+- **What a scanner promises:** every key in the files it parses, and, where the app's storage mechanism
+  leaves a mark in source (Android's SharedPreferences), that no other file the release builds touches
+  that mechanism: a file that does, and that the scanner neither parses nor lists as unread with a
+  reason, is a scanner problem naming it. Each scanner states what it knows it doesn't read. A
+  mechanism with no mark (an app's own files written through plain file APIs) is the residual: a key
+  kept that way is found only by a person reading the source.
+- **Why:**
+  - the apps release more often than reap changes, and a full read of each source on each release
+    costs more than reap is worth;
+  - the keys reap writes are the mapping's, and the scan checks those on every release, so reap never
+    writes a key a release took away;
+  - a new key a release adds is a candidate for a route, and it has to reach a person without that
+    person looking for it.
+- **Details:** [scanning.md](topics/scanning.md#keeping-up-with-releases)
 
 ## Planned (later revisions)
 
