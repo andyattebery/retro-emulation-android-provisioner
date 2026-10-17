@@ -5,6 +5,6 @@ read(path) returns a file's text at the release's commit or raises ScanError. A 
 path and line behind every item, for the report; the stored scan keeps none of it.
 """
 
-from reap.scan.apps import esde, melonds, ppsspp, retroarch
+from reap.scan.apps import esde, melonds, ppsspp, retroarch, watermelonds
 
-SCANNERS = {"retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds}
+SCANNERS = {"retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds, "watermelonds": watermelonds}

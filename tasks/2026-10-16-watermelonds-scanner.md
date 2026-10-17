@@ -1,8 +1,9 @@
 # WatermelonDS's scanner (phase 3, the pack's apps beyond the three)
 
-## Status: Blocked
-Started: 2026-10-16 09:16 CDT · Updated: 2026-10-16 13:25 CDT
-Plan approved by the user (2026-10-16 13:25 CDT: "ok the plan is fine"); a fresh session runs it from the Handoff.
+## Status: Done
+Started: 2026-10-16 09:16 CDT · Updated: 2026-10-16 17:44 CDT
+Run on branch `watermelonds-scanner` on 2026-10-16 (four tasks, each reviewed; final review With fixes, fixed); merge
+waits on the user. Record: `tasks/2026-10-16-watermelonds-scanner-run.md`.
 
 ## Goal
 
@@ -85,6 +86,9 @@ schema reproduces on ES-DE, PPSSPP and melonDS, so from here a `format` bump is 
   "and commit". Handoff written below; the research, design view, plan and this file committed on `main` with the
   melonDS run notes' post-merge status. This session stops here.
 
+- 2026-10-16 17:44 CDT: run on branch `watermelonds-scanner` on 2026-10-16 (four tasks, each reviewed; final review
+  With fixes, fixed); merge waits on the user. Record: `tasks/2026-10-16-watermelonds-scanner-run.md`.
+
 ## Handoff
 
 For a fresh session, to **run `plans/2026-10-16-watermelonds-scanner.md`** (approved 2026-10-16 13:25 CDT).
@@ -125,4 +129,7 @@ For a fresh session, to **run `plans/2026-10-16-watermelonds-scanner.md`** (appr
 
 ## Open / blocked
 
-- A fresh session runs the plan (Handoff).
+- Merge waits on the user.
+- The user's decisions pending from the run: whether the release receiver becomes a code file, adding
+  `video_vulkan_fastpath_enabled`; the writing.md rule's "you say which are ROM folders" wording; the two parked
+  reader rules (a typed non-persistent element, a list with no arrays).

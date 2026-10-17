@@ -1,0 +1,486 @@
+import pytest
+
+from reap.appdata import Key, key_item, place_item
+from reap.errors import ScanError
+from reap.scan.apps import android
+from reap.scan.apps.android import CodeFile, Spec
+
+PREFS = "me.magnum.example_preferences.xml"
+STATE = "preferences-github.xml"
+PKG = android.PKG
+SCREEN = "app/src/main/res/xml/pref_one.xml"
+HEAD = """\
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
+"""
+RESOURCES = {
+    android.ARRAYS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string-array name="mode_values">\n        <item>off</item>\n        <item>auto</item>\n    </string-array>\n</resources>\n',
+    android.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="preset">Shader preset</string>\n    <string name="flag">Flag</string>\n    <string name="mode">Mode</string>\n    <string-array name="mode_options">\n        <item>Off</item>\n        <item>Auto</item>\n    </string-array>\n</resources>\n',
+    android.THEME_STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
+    android.THEME_STRINGS_V29: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
+}
+
+
+def tree(files):
+    def read(path):
+        if path not in files:
+            raise ScanError(f"{path}: no such file")
+        return files[path]
+
+    return read
+
+
+def spec(code_files=(), constants_from=(), secrets=frozenset(), row_classes=()):
+    """A Spec with only what code_keys reads; the place tokens are empty because these tests never reach them."""
+    return Spec(
+        source="https://example.invalid/app.git",
+        flavor="gitHubProd",
+        named_files=(),
+        code_files=tuple(code_files),
+        constants_from=tuple(constants_from),
+        saves_tokens=(),
+        rom_branch="",
+        states_tokens=(),
+        rom_tokens=(),
+        sram_tokens=(),
+        grant_tokens=(),
+        bios_places=(),
+        secrets=secrets,
+        row_classes=tuple(row_classes),
+    )
+
+
+def code_keys(files, code_files, constants_from=(), screen_kinds=None, editors=()):
+    keys, where = [], {}
+    android.code_keys(tree(files), spec(code_files, constants_from), {"default": PREFS, "github": STATE}, list(editors), screen_kinds or {}, keys, where)
+    return keys, where
+
+
+def screen_keys(screen_text, extra_files=None, rows=()):
+    files = {SCREEN: HEAD + screen_text, **RESOURCES, **(extra_files or {})}
+    read = tree(files)
+    keys, where = [], {}
+    elements = android.screen_keys(read, {"pref_one": (SCREEN, files[SCREEN])}, android.Resources(read), PREFS, keys, where, frozenset(), tuple(rows))
+    return keys, elements
+
+
+# --- custom classes and screens -------------------------------------------------------------------------
+
+
+def test_a_custom_class_with_a_multiline_constructor_is_read_for_its_parent():
+    locked = PKG + "ui/settings/preferences/InGameLockedListPreference.kt"
+    files = {
+        locked: """\
+package me.magnum.melonds.ui.settings.preferences
+
+class InGameLockedListPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = androidx.preference.R.attr.dialogPreferenceStyle,
+) : ListPreference(context, attrs, defStyleAttr) {
+    var isInGameLocked: Boolean = false
+}
+""",
+    }
+    assert android.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN) == "enum"
+    files[locked] = files[locked].replace(") : ListPreference(context, attrs, defStyleAttr) {", ") : Preference(context, attrs) {")
+    with pytest.raises(ScanError, match=r"pref_one\.xml: .*InGameLockedListPreference .*persists nothing this scanner knows"):
+        android.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN)
+
+
+LOCKED_ROW = PKG + "ui/settings/preferences/InGameLockedPreference.kt"
+LOCKED_ROW_KT = """\
+package me.magnum.melonds.ui.settings.preferences
+
+class InGameLockedPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+) : Preference(context, attrs) {
+    var isInGameLocked: Boolean = false
+}
+"""
+LOCKED_ROW_SCREEN = """\
+    <me.magnum.melonds.ui.settings.preferences.InGameLockedPreference
+            android:key="input_key_mapping"
+            android:title="@string/flag" />
+    <SwitchPreference
+            android:key="kept"
+            android:title="@string/flag"
+            android:defaultValue="true" />
+</PreferenceScreen>
+"""
+
+
+def test_a_listed_row_class_stores_nothing_unless_it_persists():
+    keys, elements = screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: LOCKED_ROW_KT}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
+    assert [key.key for key in keys] == [("kept",)] and "input_key_mapping" not in elements
+    with pytest.raises(ScanError, match=r"pref_one\.xml: .*InGameLockedPreference .*persists nothing this scanner knows"):
+        screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: LOCKED_ROW_KT})
+    persisting = LOCKED_ROW_KT.replace("    var isInGameLocked: Boolean = false\n", "    override fun onClick() {\n        persistBoolean(true)\n    }\n")
+    with pytest.raises(ScanError, match=r"pref_one\.xml: .*InGameLockedPreference is listed as a row that stores nothing, but it persists a value"):
+        screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: persisting}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
+    persisting_long = persisting.replace("persistBoolean(true)", "persistLong(1L)")
+    with pytest.raises(ScanError, match=r"InGameLockedPreference is listed as a row that stores nothing, but it persists a value"):
+        screen_keys(LOCKED_ROW_SCREEN, {LOCKED_ROW: persisting_long}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
+    defaulted = LOCKED_ROW_SCREEN.replace('android:key="input_key_mapping"\n', 'android:key="input_key_mapping"\n            android:defaultValue="true"\n')
+    with pytest.raises(ScanError, match="input_key_mapping is a plain Preference with a default"):
+        screen_keys(defaulted, {LOCKED_ROW: LOCKED_ROW_KT}, rows=("me.magnum.melonds.ui.settings.preferences.InGameLockedPreference",))
+
+
+def test_a_non_persistent_element_stores_nothing():
+    keys, elements = screen_keys("""\
+    <SwitchPreference
+            android:key="flag"
+            android:title="@string/flag"
+            android:persistent="false" />
+    <SwitchPreference
+            android:key="kept"
+            android:title="@string/flag"
+            android:defaultValue="true" />
+</PreferenceScreen>
+""")
+    assert [key.key for key in keys] == [("kept",)] and "flag" not in elements
+    with pytest.raises(ScanError, match=r"pref_one\.xml: flag isn't persistent but has a default"):
+        screen_keys("""\
+    <SwitchPreference
+            android:key="flag"
+            android:title="@string/flag"
+            android:persistent="false"
+            android:defaultValue="true" />
+</PreferenceScreen>
+""")
+
+
+def test_a_list_whose_entries_are_set_in_code_is_a_string():
+    keys, _elements = screen_keys("""\
+    <ListPreference
+            android:key="preset"
+            android:title="@string/preset" />
+    <ListPreference
+            android:key="mode"
+            android:title="@string/mode"
+            android:entries="@array/mode_options"
+            android:entryValues="@array/mode_values"
+            android:defaultValue="auto" />
+</PreferenceScreen>
+""")
+    assert keys[0] == Key(PREFS, ("preset",), "string", label="Shader preset")
+    assert keys[1].type == "enum" and keys[1].values == (("off", "Off"), ("auto", "Auto"))
+    with pytest.raises(ScanError, match="preset has no @array reference for its entries"):
+        screen_keys("""\
+    <ListPreference
+            android:key="preset"
+            android:title="@string/preset"
+            android:entryValues="@array/mode_values" />
+</PreferenceScreen>
+""")
+
+
+# --- code keys -------------------------------------------------------------------------------------------
+
+
+def test_a_long_literal_drops_its_suffix():
+    assert android.literal("0L)") == "0"
+    assert android.literal("-1L),") == "-1"
+    assert android.literal("7)") == "7"
+    assert android.literal('"x")') == "x"
+    assert android.literal("System.currentTimeMillis())") is None
+
+
+LIB = PKG + "impl/ShaderLibrary.kt"
+LIB_KT = """\
+package me.magnum.melonds.impl
+
+class ShaderLibrary(private val preferences: SharedPreferences) {
+    companion object {
+        const val KEY_LIBRARY_VERSION = "video_shader_library_version"
+    }
+
+    private fun record() {
+        preferences.edit().putLong(KEY_LIBRARY_VERSION, System.currentTimeMillis()).apply()
+    }
+}
+"""
+REPO = PKG + "impl/Repository.kt"
+
+
+def test_a_constant_named_through_a_class_resolves():
+    files = {
+        LIB: LIB_KT,
+        REPO: """\
+package me.magnum.melonds.impl
+
+class Repository(private val preferences: SharedPreferences) {
+    private fun libraryVersion(): Long {
+        return preferences.getLong(ShaderLibrary.KEY_LIBRARY_VERSION, 0L)
+    }
+}
+""",
+    }
+    keys, where = code_keys(files, (CodeFile(REPO), CodeFile(LIB)), constants_from=((LIB, "ShaderLibrary"),))
+    assert keys == [Key(PREFS, ("video_shader_library_version",), "int", "0")]
+    assert where[key_item(PREFS, ("video_shader_library_version",))] == f"{REPO}:5"
+    with pytest.raises(ScanError, match=r"Repository\.kt:5: the key is ShaderLibrary\.KEY_LIBRARY_VERSION, which isn't a string literal or constant"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_a_call_split_over_lines_is_read_as_one_call():
+    files = {
+        REPO: """\
+package me.magnum.melonds.impl
+
+class Repository(private val preferences: SharedPreferences) {
+    fun channel(): String {
+        return preferences.getString(
+            KEY_CHANNEL,
+            Channel.STABLE.preferenceValue,
+        )!!
+    }
+
+    companion object {
+        private const val KEY_CHANNEL = "github_update_channel"
+    }
+}
+""",
+    }
+    keys, where = code_keys(files, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("github_update_channel",), "string")]
+    assert where[key_item(PREFS, ("github_update_channel",))] == f"{REPO}:5"
+
+
+UPDATES = "app/src/gitHubProd/java/me/magnum/melonds/github/repositories/Updates.kt"
+UPDATES_KT = """\
+package me.magnum.melonds.github.repositories
+
+class Updates(private val settingsPreferences: SharedPreferences, private val statePreferences: SharedPreferences) {
+    companion object {
+        private const val KEY_SKIP_VERSION = "github_updates_skip_version"
+        private const val KEY_LAST_UPDATE_CHECK = "github_updates_last_check"
+    }
+
+    fun skip(version: String) {
+        statePreferences.edit {
+            putString(KEY_SKIP_VERSION, version)
+        }
+    }
+
+    fun shouldCheck(): Boolean {
+        val enabled = settingsPreferences.getBoolean("github_check_for_updates", true)
+        val last = statePreferences.getLong(KEY_LAST_UPDATE_CHECK, -1L)
+        return enabled && last < 0
+    }
+}
+"""
+ROUTED = CodeFile(UPDATES, receivers=(("settingsPreferences", "default"), ("statePreferences", "github")))
+
+
+def test_a_class_holding_two_preference_files_is_routed_by_receiver():
+    keys, where = code_keys({UPDATES: UPDATES_KT}, (ROUTED,))
+    assert sorted(keys, key=lambda key: (key.file, key.key)) == [
+        Key(PREFS, ("github_check_for_updates",), "bool", "true"),
+        Key(STATE, ("github_updates_last_check",), "int", "-1"),
+        Key(STATE, ("github_updates_skip_version",), "string"),
+    ]
+    assert where[key_item(STATE, ("github_updates_skip_version",))] == f"{UPDATES}:11"
+
+
+def test_an_unrouted_receiver_is_a_scanner_problem():
+    files = {UPDATES: UPDATES_KT.replace('settingsPreferences.getBoolean("github_check_for_updates", true)', 'otherPreferences.getBoolean("github_check_for_updates", true)')}
+    with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference read on otherPreferences, which this scanner doesn't route to a file"):
+        code_keys(files, (ROUTED,))
+    files = {UPDATES: UPDATES_KT.replace("        statePreferences.edit {\n            putString(KEY_SKIP_VERSION, version)\n        }", "        putString(KEY_SKIP_VERSION, version)")}
+    with pytest.raises(ScanError, match=r"Updates\.kt:10: a preference write with no \.edit before it, which this scanner can't route to a file"):
+        code_keys(files, (ROUTED,))
+    files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun writeEnabled(editor: SharedPreferences.Editor) { editor.putBoolean("github_check_for_updates", true) }\n\n    fun shouldCheck')}
+    with pytest.raises(ScanError, match=r"Updates\.kt:15: a preference write with no \.edit before it, which this scanner can't route to a file"):
+        code_keys(files, (ROUTED,))
+    files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", '    }\n\n    private fun <T> List<T>.ext(items: List<T>) {\n        editor.putBoolean("github_check_for_updates", true)\n    }\n\n    fun shouldCheck')}
+    with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference write with no \.edit before it, which this scanner can't route to a file"):
+        code_keys(files, (ROUTED,))
+    for annotation in ('@Deprecated("x")', '@Deprecated("Use foo()")'):
+        files = {UPDATES: UPDATES_KT.replace("    }\n\n    fun shouldCheck", f'    }}\n\n    {annotation} fun old(editor: SharedPreferences.Editor) {{\n        editor.putBoolean("github_check_for_updates", true)\n    }}\n\n    fun shouldCheck')}
+        with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference write with no \.edit before it, which this scanner can't route to a file"):
+            code_keys(files, (ROUTED,))
+
+
+BACKUP = PKG + "impl/SettingsBackupManager.kt"
+BACKUP_KT = """\
+package me.magnum.melonds.impl
+
+class SettingsBackupManager(private val preferences: SharedPreferences) {
+    companion object {
+        private const val SETTINGS_MIRROR_FALLBACK_URI = "settings_mirror_fallback_uri"
+    }
+
+    fun rememberMirrorFallback(treeUri: Uri) {
+        preferences.edit().putString(SETTINGS_MIRROR_FALLBACK_URI, treeUri.toString()).apply()
+    }
+
+    private fun restoreSettingsJson(json: JSONObject) {
+        val editor = preferences.edit()
+        for (key in json.keys()) {
+            when (val value = json.get(key)) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Double -> editor.putFloat(key, value.toFloat())
+                is String -> editor.putString(key, value)
+            }
+        }
+        editor.apply()
+    }
+
+    private fun createCheatsJson(): JSONObject {
+        cursor.use {
+            row.put(column, it.getLong(columnIndex))
+        }
+    }
+}
+"""
+
+
+def test_a_skipped_function_is_not_read():
+    keys, _where = code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+    assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string")]
+
+
+def test_calls_outside_a_skipped_function_are_still_read():
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:16: the key is key, which isn't a string literal or constant"):
+        code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("createCheatsJson",)),))
+
+
+def test_a_skipped_function_must_exist():
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt: no function restoreAll to skip"):
+        code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreAll", "restoreSettingsJson", "createCheatsJson")),))
+
+
+def test_a_key_named_inside_a_skipped_function_is_a_scanner_problem():
+    for call, key in (('editor.putBoolean("settings_mirror_enabled", true)', "settings_mirror_enabled"), ("editor.putString(SETTINGS_MIRROR_FALLBACK_URI, json.toString())", "settings_mirror_fallback_uri")):
+        named = BACKUP_KT.replace("        val editor = preferences.edit()\n", f"        val editor = preferences.edit()\n        {call}\n")
+        with pytest.raises(ScanError, match=rf"SettingsBackupManager\.kt:14: restoreSettingsJson is skipped, but it names the key '{key}'"):
+            code_keys({BACKUP: named}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
+
+
+# BACKUP_KT with a brace inside a string in the skipped restoreSettingsJson, and a keyed function after it.
+RESTORE_KT = BACKUP_KT.replace("        for (key in json.keys()) {\n", '        for (key in json.keys()) {\n            if (key.startsWith("{")) continue\n').replace(
+    "    private fun createCheatsJson", '    fun rememberRestore(at: String) {\n        preferences.edit().putString("settings_last_restore", at).apply()\n    }\n\n    private fun createCheatsJson'
+)
+RESTORE_KEYS = [Key(PREFS, ("settings_mirror_fallback_uri",), "string"), Key(PREFS, ("settings_last_restore",), "string")]
+SKIP_BOTH = (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),)
+
+
+def test_a_skipped_body_ends_at_its_own_closing_brace():
+    keys, _where = code_keys({BACKUP: RESTORE_KT}, SKIP_BOTH)
+    assert keys == RESTORE_KEYS
+    for close in ("    } // end restore\n", "    }  \n"):
+        closed = RESTORE_KT.replace("        editor.apply()\n    }\n", "        editor.apply()\n" + close)
+        keys, _where = code_keys({BACKUP: closed}, SKIP_BOTH)
+        assert keys == RESTORE_KEYS
+    unclosed = RESTORE_KT.split("        editor.apply()\n")[0]
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
+        code_keys({BACKUP: unclosed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
+    unbraced = RESTORE_KT.replace("        editor.apply()\n    }\n", "        editor.apply()\n")  # dedents to the next function's signature, not a }
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
+        code_keys({BACKUP: unbraced}, SKIP_BOTH)
+
+
+def test_a_brace_that_opens_again_continues_a_skipped_body():
+    caught = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "    private fun restoreSettingsJson(json: JSONObject) = try {\n").replace(
+        "        editor.apply()\n    }\n", "        editor.apply()\n    } catch (e: JSONException) {\n        editor.putString(errorKey, e.message)\n    }\n"
+    )
+    keys, _where = code_keys({BACKUP: caught}, SKIP_BOTH)
+    assert keys == RESTORE_KEYS
+
+
+def test_tabs_and_spaces_mixed_around_a_skipped_function_are_a_scanner_problem():
+    tabbed = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "\tprivate fun restoreSettingsJson(json: JSONObject) {\n")
+    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: the indentation around restoreSettingsJson mixes tabs and spaces"):
+        code_keys({BACKUP: tabbed}, (CodeFile(BACKUP, skip=("restoreSettingsJson",)),))
+
+
+def test_a_deeply_indented_line_is_read_in_linear_time():
+    assert android._FUN.match(" " * 64 + "val x = foo(a, b)") is None
+
+
+HELPER_KT = """\
+package me.magnum.melonds.impl
+
+class Repository(private val preferences: SharedPreferences) {
+    companion object {
+        private const val KEY_PRESET = "dual_screen_preset"
+    }
+
+    private inline fun <reified T> getEnumPreference(key: String, default: T): T where T : Enum<T> {
+        val value = preferences.getString(key, default.name.lowercase()) ?: return default
+        return runCatching { enumValueOfIgnoreCase<T>(value) }.getOrDefault(default)
+    }
+
+    private fun getTreeDocument(uri: Uri?, key: String): DocumentFile? {
+        return runCatching { DocumentFile.fromTreeUri(context, uri) }.onFailure { Log.w(TAG, "bad $key") }.getOrNull()
+    }
+
+    fun mode(): FrameskipMode {
+        return getEnumPreference("frameskip_mode", FrameskipMode.AUTO)
+    }
+
+    fun preset(): DualScreenPreset {
+        return getEnumPreference(KEY_PRESET, DualScreenPreset.OFF)
+    }
+}
+"""
+
+
+def test_an_enum_helper_call_is_read_with_its_lowercased_default():
+    keys, where = code_keys({REPO: HELPER_KT}, (CodeFile(REPO),), screen_kinds={"frameskip_mode": "enum"})
+    assert keys == [Key(PREFS, ("dual_screen_preset",), "string", "off")]
+    assert where[key_item(PREFS, ("dual_screen_preset",))] == f"{REPO}:22"
+    keys, _where = code_keys({REPO: HELPER_KT}, (CodeFile(REPO),))
+    assert keys[0] == Key(PREFS, ("frameskip_mode",), "string", "auto")
+
+
+def test_an_unreadable_enum_helper_call_is_a_scanner_problem():
+    files = {REPO: HELPER_KT.replace('getEnumPreference("frameskip_mode", FrameskipMode.AUTO)', "getEnumPreference(modeKey(), FrameskipMode.AUTO)")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:18: the key is modeKey\(\), which isn't a string literal or constant"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_an_unknown_key_helper_is_a_scanner_problem():
+    files = {REPO: HELPER_KT.replace("getEnumPreference(key: String, default: T): T where T : Enum<T>", "readEnum(key: String, default: T): T where T : Enum<T>")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:8: readEnum takes a key and reads a preference with it, a key helper this scanner can't read"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_a_known_key_helper_is_pinned_by_its_body():
+    files = {REPO: HELPER_KT.replace("preferences.getString(key, default.name.lowercase())", "preferences.getString(key, null)")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:8: getEnumPreference no longer reads getString\(key, default\.name\.lowercase\(\)\), so this scanner can't read its calls"):
+        code_keys(files, (CodeFile(REPO),))
+    files = {REPO: HELPER_KT.replace("        return runCatching { enumValueOfIgnoreCase", "        preferences.getString(KEY_PRESET, null)\n        return runCatching { enumValueOfIgnoreCase")}
+    with pytest.raises(ScanError, match=r"Repository\.kt:10: getEnumPreference is a key helper, but it names the key 'dual_screen_preset'"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
+DEBUG_STATE_KT = """\
+package me.magnum.melonds.debug
+
+internal object DebugCommandStateStore {
+    private const val PREFERENCES_NAME = "debug_command_state"
+    private const val KEY_LAST_ROM_URI = "last_rom_uri"
+
+    fun getLastRomUri(context: Context): Uri? {
+        val uri = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_ROM_URI, null)
+            ?: return null
+        return Uri.parse(uri)
+    }
+}
+"""
+
+
+def test_a_preferences_file_named_by_a_constant():
+    places, where = {}, {}
+    assert android.named_preferences_file(tree({DEBUG_STATE: DEBUG_STATE_KT}), DEBUG_STATE, places, where) == "debug_command_state.xml"
+    assert list(places) == ["debug_command_state.xml"] and where[place_item("debug_command_state.xml")] == f"{DEBUG_STATE}:8"
+    files = {DEBUG_STATE: DEBUG_STATE_KT.replace('private const val PREFERENCES_NAME = "debug_command_state"\n', "")}
+    with pytest.raises(ScanError, match=r"DebugCommandStateStore\.kt:7: the preferences file is named by PREFERENCES_NAME, which isn't a string constant"):
+        android.named_preferences_file(tree(files), DEBUG_STATE, {}, {})

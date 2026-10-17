@@ -20,6 +20,10 @@
 >   branch to the main checkout, then ask the user before removing it.
 > - **Each implementer adds its own task file** (`tasks/2026-10-16-watermelonds-scanner-task-<N>-<slug>.md`) to its
 >   commit by name, never `tasks/` as a whole (the controller's untracked run notes live there).
+>
+> Run 2026-10-16 on branch `watermelonds-scanner`; the readers' code differs from the blocks below where the reviews
+> hardened them (the `_FUN` pattern, `_body_end`, `_route`, `_PREFS_NAME`, the row-class guard, the skipped-body and
+> helper checks): the record is `tasks/2026-10-16-watermelonds-scanner-run.md` and the task files.
 
 **Decided:** 2026-10-16, from `plans/2026-10-16-watermelonds-scanner-design.md` (the user: "your recommendations
 for all of them are fine": a shared `reap.scan.apps.android` module lifted from melonDS's scanner; the release rule
@@ -119,10 +123,12 @@ skipped on 3.13 and 3.11). Call that count **B** below. (`armsx-catalog` is stil
    than `getEnumPreference`, means keys are read by names the scanner can't see. Test in Task 2:
    `test_an_unknown_key_helper_is_a_scanner_problem`; the known one's call sites in
    `test_an_enum_helper_call_is_read_with_its_lowercased_default`.
-4. **The pack's pick changes shape.** The entry goes, the newest release has no APK, GitHub marks the pick a
-   prerelease, or the pick isn't a tag in the repository: each must be a scanner problem naming the cause, never a
-   scan of some other commit. Tests in Task 2: `test_pack_release_takes_the_entrys_github_pick`,
-   `test_a_missing_pack_entry_is_a_scanner_problem`, `test_a_pick_that_isnt_a_tag_is_a_scanner_problem`.
+4. **The pack's pick changes shape.** The entry goes, or the pick isn't a tag in the repository: each must be a
+   scanner problem naming the cause, never a scan of some other commit. The newest release having no APK, or GitHub
+   marking it a prerelease, is a scanner problem only when the entry has no fallback: with `fallbackToOlderReleases`
+   on (the real entry), the older release is the pack's pick and is scanned. Tests in Task 2:
+   `test_pack_release_takes_the_entrys_github_pick`, `test_a_missing_pack_entry_is_a_scanner_problem`,
+   `test_a_pick_that_isnt_a_tag_is_a_scanner_problem`.
 5. **A two-file class routed wrong.** A getter or setter on a receiver the routing doesn't name would land a key in
    the wrong file, or a setter inside an `edit` block would take the wrong receiver. Tests in Task 2:
    `test_a_class_holding_two_preference_files_is_routed_by_receiver` and
@@ -162,7 +168,7 @@ skipped on 3.13 and 3.11). Call that count **B** below. (`armsx-catalog` is stil
 - Consumed by Task 2 (extends `android` and `CodeFile`), Task 3 (`watermelonds.py` builds a `Spec`; its tests overlay
   `tests/melonds_tree.FILES`) and Task 4 (unchanged CLI).
 
-- [ ] **Step 1: Move the made-up tree into `tests/melonds_tree.py`**
+- [x] **Step 1: Move the made-up tree into `tests/melonds_tree.py`**
 
 Create `tests/melonds_tree.py` with this head:
 
@@ -202,12 +208,12 @@ helpers `tree`, `edit`, `without`, `key`, `names`, `Tags` and every test stay in
 a fixture text by name (grep `_KT\b|_XML\b|^WORKFLOW|HEAD` in the tests; `NO_SCREEN_FRAGMENT_KT` and `mac_editor`
 are defined among the tests and stay), add that name to the import list.
 
-- [ ] **Step 2: Run the melonDS tests to verify the move alone is clean**
+- [x] **Step 2: Run the melonDS tests to verify the move alone is clean**
 
 Run: `uv run pytest -q tests/test_scan_melonds.py`
 Expected: 48 passed. (This step moves fixtures only; the scanner is untouched so far.)
 
-- [ ] **Step 3: Write `src/reap/scan/apps/android.py`**
+- [x] **Step 3: Write `src/reap/scan/apps/android.py`**
 
 The code is `melonds.py`'s, made generic over a `Spec`. Every message a melonDS test matches is kept word for word.
 
@@ -835,7 +841,7 @@ def input_mode(processor: list[str]) -> tuple[Input, str]:
     return Input("by_keycode", None), f"{INPUT_PROCESSOR}:{line}"
 ```
 
-- [ ] **Step 4: Rewrite `src/reap/scan/apps/melonds.py`**
+- [x] **Step 4: Rewrite `src/reap/scan/apps/melonds.py`**
 
 Replace the whole file with:
 
@@ -954,7 +960,7 @@ def scan(read: Callable[[str], str]) -> Scan:
 `src/reap/scan/apps/__init__.py` doesn't change: `android` is a helper module like `cpp`, not a scanner, and
 `SCANNERS` stays `{"retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds}`.
 
-- [ ] **Step 5: Run the melonDS tests**
+- [x] **Step 5: Run the melonDS tests**
 
 Run: `uv run pytest -q tests/test_scan_melonds.py tests/test_architecture.py`
 Expected: 49 passed (48 + the architecture test: `android` is a module inside the `reap.scan` unit and imports only
@@ -963,11 +969,11 @@ Expected: 49 passed (48 + the architecture test: `android` is a module inside th
 If a melonDS test fails, the lift changed a message or a fact: fix `android.py` to say what `melonds.py` said,
 never the test.
 
-- [ ] **Step 6: Update `docs/architecture.md`**
+- [x] **Step 6: Update `docs/architecture.md`**
 
 The `scan/apps/` Modules row becomes:
 
-``| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `melonds` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), driven by each app's `Spec` | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |``
+``| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `android` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), driven by each app's `Spec` | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |``
 
 In the Testing seams table, the `app source` row's last cell becomes:
 
@@ -976,7 +982,7 @@ In the Testing seams table, the `app source` row's last cell becomes:
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`
 Expected: pass.
 
-- [ ] **Step 7: Check that melonDS reproduces byte for byte, offline**
+- [x] **Step 7: Check that melonDS reproduces byte for byte, offline**
 
 Write a script in your scratch folder (not in the repo), `melonds_offline.py`:
 
@@ -1014,13 +1020,13 @@ which the script passes so the `source` block matches too).
 Expected: `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`, exit 0. Any difference is a lift bug: find
 the reader that drifted and make it say what melonDS's did.
 
-- [ ] **Step 8: Check that melonDS reproduces through the CLI (network)**
+- [x] **Step 8: Check that melonDS reproduces through the CLI (network)**
 
 Run: `uv run python -m reap.scan apps scan melonds --reviewed`
 Expected: `melonds 2.0.1: reproduces the stored scan`, exit 0 (the first run fetches melonDS's commit into the
 worktree's `var/sources/`).
 
-- [ ] **Step 9: Write your task file and run the whole suite on both Pythons**
+- [x] **Step 9: Write your task file and run the whole suite on both Pythons**
 
 Write `tasks/2026-10-16-watermelonds-scanner-task-1-android-lift.md` in the repo's task-file shape (see
 `tasks/2026-10-15-melonds-scanner-task-2-scanner.md`; stamps from `date "+%Y-%m-%d %H:%M %Z"`), with Steps 7 and 8's
@@ -1029,7 +1035,7 @@ output lines.
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass; B passed, 1 skipped (no test added or removed).
 
-- [ ] **Step 10: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 10: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/apps/android.py src/reap/scan/apps/melonds.py tests/melonds_tree.py tests/test_scan_melonds.py docs/architecture.md tasks/2026-10-16-watermelonds-scanner-task-1-android-lift.md
@@ -1068,7 +1074,7 @@ git commit -m "refactor: the Kotlin and Android-XML readers lifted out of melonD
 - Produces, in `reap.scan.release`: `pack_release(cache, url, entry_id, http, pack_dir) -> Release`.
 - Consumed by Task 3 (`watermelonds.py`'s `Spec` and `newest`).
 
-- [ ] **Step 1: Write the failing tests for the readers**
+- [x] **Step 1: Write the failing tests for the readers**
 
 Create `tests/test_scan_android.py`:
 
@@ -1488,13 +1494,13 @@ def test_a_preferences_file_named_by_a_constant():
         android.named_preferences_file(tree(files), DEBUG_STATE, {}, {})
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_android.py`
 Expected: failures: `CodeFile` takes no `receivers`/`skip` (the module-level `ROUTED` fails at import, so the whole
 file errors at collection); once those two fields exist, each test fails on its own shape.
 
-- [ ] **Step 3: Extend `src/reap/scan/apps/android.py`**
+- [x] **Step 3: Extend `src/reap/scan/apps/android.py`**
 
 Replace `CodeFile` with:
 
@@ -1743,13 +1749,13 @@ def named_preferences_file(read: Reader, module_path: str, places: dict[str, Pla
     raise ScanError(f'{module_path}: no getSharedPreferences("…", Context.MODE_PRIVATE)')
 ```
 
-- [ ] **Step 4: Run the reader tests and melonDS's tests**
+- [x] **Step 4: Run the reader tests and melonDS's tests**
 
 Run: `uv run pytest -q tests/test_scan_android.py tests/test_scan_melonds.py`
 Expected: 16 + 48 passed. A melonDS failure means an extension isn't quiet on melonDS: narrow it (the extension
 must fire only on the fork's shape), never change a melonDS test.
 
-- [ ] **Step 5: Write the failing tests for the release rule**
+- [x] **Step 5: Write the failing tests for the release rule**
 
 Append to `tests/test_scan_release.py`:
 
@@ -1821,12 +1827,12 @@ def test_an_entry_pointing_elsewhere_is_a_scanner_problem(tmp_path):
 
 (`pytest` and `Tags` are already in that file.)
 
-- [ ] **Step 6: Run them to verify they fail**
+- [x] **Step 6: Run them to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_release.py`
 Expected: an ImportError at collection (`pack_release` doesn't exist).
 
-- [ ] **Step 7: Write `pack_release` in `src/reap/scan/release.py`**
+- [x] **Step 7: Write `pack_release` in `src/reap/scan/release.py`**
 
 Add to the imports:
 
@@ -1877,12 +1883,12 @@ def _repository(url: str) -> str:
 Check first that `ResolveError`, `CacheError` and `NetError` extend `ReapError` (`grep -n "class .*Error" src/reap/errors.py`);
 if one doesn't, catch it by name too.
 
-- [ ] **Step 8: Run the release tests**
+- [x] **Step 8: Run the release tests**
 
 Run: `uv run pytest -q tests/test_scan_release.py tests/test_architecture.py`
 Expected: all pass (`reap.scan` importing `reap.pack` and `reap.net` is layer 3 importing 2 and 1).
 
-- [ ] **Step 9: Check that melonDS still reproduces byte for byte**
+- [x] **Step 9: Check that melonDS still reproduces byte for byte**
 
 Run Task 1's offline script again (it needs no change): `uv run python <scratch>/melonds_offline.py <melonDS 2.0.1 clone> src/reap/data/apps/melonds.scan.json`
 Expected: `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`.
@@ -1890,7 +1896,7 @@ Expected: `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`.
 Run: `uv run python -m reap.scan apps scan melonds --reviewed`
 Expected: `melonds 2.0.1: reproduces the stored scan`.
 
-- [ ] **Step 10: Update the docs**
+- [x] **Step 10: Update the docs**
 
 In `docs/topics/scanning.md`, the Release rules table's first row becomes:
 
@@ -1906,7 +1912,7 @@ In `docs/architecture.md`, the `scan/gitcache.py`, `scan/release.py` row's secon
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`
 Expected: pass.
 
-- [ ] **Step 11: Write your task file and run the whole suite on both Pythons**
+- [x] **Step 11: Write your task file and run the whole suite on both Pythons**
 
 Write `tasks/2026-10-16-watermelonds-scanner-task-2-reader-shapes.md` (model: Task 1's file on this branch; stamps
 from `date "+%Y-%m-%d %H:%M %Z"`), with Step 9's two lines.
@@ -1914,7 +1920,7 @@ from `date "+%Y-%m-%d %H:%M %Z"`), with Step 9's two lines.
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass; B + 21 passed, 1 skipped (16 reader tests, 5 release tests).
 
-- [ ] **Step 12: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 12: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/apps/android.py src/reap/scan/release.py tests/test_scan_android.py tests/test_scan_release.py docs/topics/scanning.md docs/architecture.md tasks/2026-10-16-watermelonds-scanner-task-2-reader-shapes.md
@@ -1943,7 +1949,7 @@ git commit -m "feat: the shared readers learn a fork's shapes (multi-line constr
   tokens, two row classes, five secrets; its `newest` is the pack's pick.
 - Consumed by Task 4 (the CLI, unchanged, runs it on the real source).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/test_scan_watermelonds.py`:
 
@@ -2983,12 +2989,12 @@ def test_where_covers_every_fact():
     assert set(scan.where) == expected
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest -q tests/test_scan_watermelonds.py`
 Expected: an import error (`reap.scan.apps` has no `watermelonds`), so every test fails.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `src/reap/scan/apps/watermelonds.py`:
 
@@ -3129,14 +3135,14 @@ In `src/reap/scan/apps/__init__.py`, change the import to
 `from reap.scan.apps import esde, melonds, ppsspp, retroarch, watermelonds` and `SCANNERS` to
 `{"retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds, "watermelonds": watermelonds}`.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_scan_watermelonds.py tests/test_scan_melonds.py tests/test_scan_android.py`
 Expected: 18 + 48 + 16 passed. The two `where` line numbers asserted (`DebugCommandStateStore.kt:9`,
 `HardcoreOfflineLossTracker.kt:4`) are the lines holding `getSharedPreferences(PREFERENCES_NAME` in the fixtures as
 written here; if a fixture is reflowed, correct the number to the line the token is on, never the scanner.
 
-- [ ] **Step 5: Run the scanner offline on the fork's clone**
+- [x] **Step 5: Run the scanner offline on the fork's clone**
 
 Write `watermelonds_offline.py` in your scratch folder (not in the repo):
 
@@ -3189,11 +3195,11 @@ keys on each side (the research's table is `tasks/2026-10-16-watermelonds-resear
 Run Task 1's melonDS offline check again: `uv run python <scratch>/melonds_offline.py <melonDS 2.0.1 clone> src/reap/data/apps/melonds.scan.json`
 Expected: `60 keys in 7 places; byte-identical (13664 vs 13664 bytes)`.
 
-- [ ] **Step 6: Update `docs/architecture.md`**
+- [x] **Step 6: Update `docs/architecture.md`**
 
 The `scan/apps/` Modules row becomes:
 
-``| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `melonds` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), driven by each app's `Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |``
+``| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `android` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), driven by each app's `Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |``
 
 In the Testing seams table, the `app source` row's last cell becomes:
 
@@ -3202,7 +3208,7 @@ In the Testing seams table, the `app source` row's last cell becomes:
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`
 Expected: pass.
 
-- [ ] **Step 7: Write your task file and run the whole suite on both Pythons**
+- [x] **Step 7: Write your task file and run the whole suite on both Pythons**
 
 Write `tasks/2026-10-16-watermelonds-scanner-task-3-scanner.md` (model: Task 2's file on this branch; stamps from
 `date "+%Y-%m-%d %H:%M %Z"`), with Step 5's output.
@@ -3210,7 +3216,7 @@ Write `tasks/2026-10-16-watermelonds-scanner-task-3-scanner.md` (model: Task 2's
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass; Task 2's count + 18 passed, 1 skipped.
 
-- [ ] **Step 8: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 8: Commit on the branch (authorized in Global Constraints, Git)**
 
 ```bash
 git add src/reap/scan/apps/watermelonds.py src/reap/scan/apps/__init__.py tests/test_scan_watermelonds.py docs/architecture.md tasks/2026-10-16-watermelonds-scanner-task-3-scanner.md
@@ -3235,7 +3241,7 @@ source from GitHub, so it needs the network.
   (raw-key validation, the mapping's schema) and the phase-3 gate (every WatermelonDS route is by hand unless the
   receiver or the mirror is taken) build on. The mapping holds `reviewed` and `settings: {}` only.
 
-- [ ] **Step 1: Scan WatermelonDS**
+- [x] **Step 1: Scan WatermelonDS**
 
 Run, from the worktree root: `uv run python -m reap.scan apps scan watermelonds`
 Expected, for `0.8.0.rc2`:
@@ -3259,7 +3265,7 @@ A failure here is a scanner problem with the real source (the pre-flight ran Tas
 tree in the new shape, then rerun; melonDS must still reproduce (Task 1 Step 7). If one round of fixing doesn't
 settle it, stop and report what's unknown.
 
-- [ ] **Step 2: Compare with melonDS's stored scan**
+- [x] **Step 2: Compare with melonDS's stored scan**
 
 The earlier project has no WatermelonDS file (it took the app for a build of melonDS), so the starting facts are
 melonDS's: `src/reap/data/apps/melonds.scan.json`, 60 keys in 7 places. Compare with a short script in your scratch
@@ -3276,7 +3282,7 @@ These are the expected groups, to check rather than assume (the research measure
   `video_renderer` gains `vulkan` and `compute`.
 - **gone: 1.** `preferences-github.xml`'s `github_check_for_updates`: the fork reads it from the default file, where
   its screen writes it, so melonDS's dead second copy is gone.
-- **added: 69** (the research's 70 less the legacy `input_show_soft`, which neither scanner's files name): 64 in the
+- **added: 69** (the research's 70 less the legacy `input_show_soft`, which neither scanner's files name): 63 in the
   default file, 5 in the tracker file, 1 in the debug file; by what they do: dual screen and external display 10,
   Vulkan and drivers 8, RetroArch shaders 6, coverage hacks and 3D debug 6, renderer debug tools 3, speed and
   frameskip 3, audio 1, saves and states 3, the settings mirror 2, DLDI 3, other system 3, ROM list 2, updates 1,
@@ -3293,7 +3299,7 @@ Record in the task file, for the WatermelonDS route, impl-07 and phase 3's gate:
   start; `dual_screen_preset` is stored as `string` with default `off` (the helper's constant), `external_display_mode`
   as `enum` with default `melon_dual_ds`. The stored defaults are the declared ones.
 - **The ROM folder is a set:** each pick adds a folder; the stored shape says one picked folder, and writing.md's
-  rule (Step 5) has `plan` take every grant as a candidate.
+  rule (Step 5) has `plan` take every folder grant that is no other place's as a candidate.
 - **The release receiver** (`me.magnum.melonds.debug.ReleaseStateCommandReceiver`, exported, no permission): it does
   nothing unless `adb shell setprop debug.melonds.release_state_commands 1` has been run since boot; it is reached by
   explicit component (`-n me.magnum.melondualds/me.magnum.melonds.debug.ReleaseStateCommandReceiver`), with
@@ -3301,9 +3307,11 @@ Record in the task file, for the WatermelonDS route, impl-07 and phase 3's gate:
   `video_internal_resolution`, `enable_jit`, `frameskip_mode`, `frameskip_manual_value`,
   `frame_limit_speed_multiplier`, `ra_enabled`, `ra_hardcore_enabled`, `audio_mute_on_fast_forward`,
   `video_renderer_debug_tools_enabled`, `video_renderer_debug_bgobj_enabled`,
-  `video_renderer_debug_latch_trace_enabled`) with `commit = true`, and reads nothing back; it can't set folders,
-  binds, hotkeys or the dual-screen keys. A candidate automation route for those 12 keys only, a debug facility a
-  release may drop, not checked on a device (the research's F has the actions and extras).
+  `video_renderer_debug_latch_trace_enabled`) with `commit = true`, reads two keys (`video_vulkan_fastpath_enabled`,
+  which nothing writes, and `video_renderer_debug_tools_enabled`), and gives reap no read-back: its results go to
+  logcat only; it can't set folders, binds, hotkeys or the dual-screen keys. A candidate automation route for those
+  12 keys only, a debug facility a release may drop, not checked on a device (the research's F has the actions and
+  extras).
 - **The settings mirror** (`save_internal_config_as_file`, default off): while on, every default-file key but
   `ra_token`, `rom_search_dirs`, `bios_dir`, `dsi_bios_dir` and `settings_mirror_fallback_uri` is written as JSON
   under `settings` in `melonDualDS.opts`, in the picked saves folder when `use_rom_dir` is off and `sram_dir` is set,
@@ -3317,7 +3325,7 @@ Record in the task file, for the WatermelonDS route, impl-07 and phase 3's gate:
 
 If a group differs in a way that shows the scanner missing real keys, fix the scanner before accepting.
 
-- [ ] **Step 3: Accept**
+- [x] **Step 3: Accept**
 
 Run: `uv run python -m reap.scan apps accept watermelonds`
 Expected: `watermelonds: accepted 0.8.0.rc2 (6f716d7): 128 keys in 9 places`.
@@ -3342,7 +3350,7 @@ in the tracker file) carry `"secret": true`; `theme` has three values labelled `
 `"default": "off"`; `github_check_for_updates` and `github_update_channel` are in the default file only; every
 screen key has a `label` and no code-only key has one; no key has `per_game`, `saved: false` or `list`.
 
-- [ ] **Step 4: Check that the scan is deterministic**
+- [x] **Step 4: Check that the scan is deterministic**
 
 Run: `uv run python -m reap.scan apps scan watermelonds --reviewed`
 Expected: `watermelonds 0.8.0.rc2: reproduces the stored scan`.
@@ -3354,7 +3362,7 @@ Run: `uv run python -m reap.scan apps scan melonds --reviewed`, `… scan retroa
 and `… scan ppsspp --reviewed`
 Expected: each prints `<app> <release>: reproduces the stored scan`.
 
-- [ ] **Step 5: Record the facts in the docs**
+- [x] **Step 5: Record the facts in the docs**
 
 In `docs/topics/scanning.md`, "Starting facts", replace WatermelonDS's row (the one ending ``From melonDS's
 research, 2026-10-15 |``) with:
@@ -3365,11 +3373,12 @@ research, 2026-10-15 |``) with:
 
 In `docs/topics/writing.md`, "Where a place is now", the bullet ``**Moved by the picker, with the pick in Android's
 grant table**`` gains, after its sentence on `marker`: ``Where the place is a set of folders, each pick adding one
-(melonDS's and WatermelonDS's ROM folders), every grant that is no other place's is a candidate, and `plan` lists
-them all.`` In "Hotkeys", the sentence ``melonDS still gets that one note: its eight hotkey actions live in a private
-binds file reap doesn't store, and it has no modifier.`` becomes ``melonDS and WatermelonDS still get that one note:
-their hotkey actions (eight, and nine with WatermelonDS's "Fast Forward (Hold)") live in a private binds file reap
-doesn't store, and neither has a modifier.``
+(WatermelonDS's ROM folders), every folder grant that is no other place's is a candidate, and `plan` lists them all;
+the list may include a picked folder reap doesn't track (WatermelonDS's DLDI SD card and shader folders), and you
+say which are ROM folders.`` In "Hotkeys", the sentence ``melonDS still gets that one note: its eight hotkey actions
+live in a private binds file reap doesn't store, and it has no modifier.`` becomes ``melonDS and WatermelonDS still
+get that one note: their hotkey actions (eight, and nine with WatermelonDS's "Fast Forward (Hold)") live in a
+private binds file reap doesn't store, and neither has a modifier.``
 
 In `docs/spec.md`, the Status paragraph's sentence naming the built scanners gains WatermelonDS: ``RetroArch's,
 ES-DE's, PPSSPP's, melonDS's and WatermelonDS's scanners and stored scans are built``, and its `Updated` date becomes
@@ -3388,13 +3397,13 @@ support two screens. Neither its pack entry ("Nintendo DS emulator") nor its rep
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`
 Expected: pass.
 
-- [ ] **Step 6: Run the whole suite on both Pythons**
+- [x] **Step 6: Run the whole suite on both Pythons**
 
 Run: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`
 Expected: both pass; Task 3's count, 1 skipped. The data files change no test except
 `test_every_shipped_stored_scan_and_mapping_loads`, which now loads five apps.
 
-- [ ] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
+- [x] **Step 7: Commit on the branch (authorized in Global Constraints, Git)**
 
 Write `tasks/2026-10-16-watermelonds-scanner-task-4-stored-scan.md` first (the Step 1 and 3 output lines, the Step 2
 comparison and records, the Step 4 lines; model: `tasks/2026-10-15-melonds-scanner-task-3-stored-scan.md`).
