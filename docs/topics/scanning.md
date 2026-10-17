@@ -375,8 +375,9 @@ For each app:
      exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
      `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
-     parse, or the scan finds no keys. The report shows the problem instead of a comparison, so an app
-     that moved its files doesn't look like one that removed every key.
+     parse, the scan finds no keys, or a sweep's one-go fetch leaves a file missing. The report shows the
+     problem instead of a comparison, so an app that moved its files doesn't look like one that removed
+     every key.
 5. **Accept:** writes the newest scan into `<app>.scan.json`, and the release, commit and version name
    into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
    open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
@@ -464,7 +465,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
-| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places; 9 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
+| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 9 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
@@ -502,14 +503,16 @@ doesn't reproduce its stored scan. Otherwise it exits 0.
 
 An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit.
 
-`reap-scan` needs `git` (`reap` itself doesn't) and, for `models`, `adb`. It reads tags and files with
-`git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API, through
-the same client and token as `reap pack`.
+`reap-scan` needs `git` 2.36 or later (`reap` itself doesn't) and, for `models`, `adb`. It reads tags and
+files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API,
+through the same client and token as `reap pack`. A scanner that sweeps fetches its files in one go with
+`git fetch --refetch`, which `git` has from 2.36; an older `git` fails that fetch, and the scan stops with
+`git`'s error.
 
 ## Keeping up with releases
 
-The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run and the sweep below
-are specified and not yet built.
+The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
+yet built; the sweep is built, in the Android readers.
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -535,10 +538,13 @@ names the type, an accessor of it or the opener call, so the text `sharedprefere
 such a file. A scanner for such an app lists the source sets its flavor and build type include and the
 rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A
 marked file the scanner neither parses nor lists as `unread` with a reason is a scanner problem naming
-the file. An `unread` entry names one file, never a pattern, so a release's new file is always a
-problem and never slides under a glob. The files of the release are fetched in one go for the sweep
-(a few megabytes) instead of one lazy download each. A mechanism with no mark in source can't be swept;
-the scanner's `beyond` says so.
+the file. So are a preferences getter or setter in a file the scanner reads only for the call that opens
+its preferences file, an `include` line in `settings.gradle.kts` the sweep can't read (it reads one module
+per `include(":module")` call), an included module with no source set, and a source set the scanner names
+neither as built nor as unbuilt, so no module goes unswept. An `unread` entry names one file, never a
+pattern, so a release's new file is always a problem and never slides under a glob. The files of the
+release are fetched in one go for the sweep (a few megabytes) instead of one lazy download each. A
+mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
