@@ -465,6 +465,8 @@ def test_where_covers_every_fact():
 
 def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_problem():
     melonds.scan(tree())
+    for entry in melonds.SPEC.unread:
+        assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
     files = dict(FILES)
     files[android.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
     with pytest.raises(ScanError, match=r"impl/NewStore\.kt touches SharedPreferences"):

@@ -1,11 +1,12 @@
 # scanner-sweep task 3: melonDS's and WatermelonDS's `Spec`s sweep; the release receiver is a code file
 
 ## Status: Done
-Started: 2026-10-16 23:56 CDT · Updated: 2026-10-17 00:04 CDT
+Started: 2026-10-16 23:56 CDT · Updated: 2026-10-17 00:17 CDT
 Both `Spec`s sweep their built source sets; WatermelonDS reads its release receiver as a code file. Offline on the
 clones: melonDS `60 keys in 7 places; byte-identical`, WatermelonDS `129 keys in 9 places` with no ScanError and
 exactly `video_vulkan_fastpath_enabled` added. Whole suite 735 passed, 1 skipped on 3.13 and 3.11. Committed on
-`scanner-sweep` with this file.
+`scanner-sweep` (`c691315`, then the review fix round with this file): the unread reasons now say what each file
+does.
 
 ## Goal
 
@@ -74,6 +75,19 @@ the receiver's key (129 in 9). Brief: SDD workspace `task-3-brief.md`; rulings `
   module with no call and cancelled out an include the sweep couldn't read. One assertion beside the include tests
   in `tests/test_scan_android.py` (`include(":common", ":x")\nmyinclude(":app")` with a marked file under `x/src/main/`
   raises "an include the scanner can't read").
+- **Review fix round: the unread reasons say what each file does** (the controller's wording, verbatim). The plan's
+  reasons were false for some files: the General and Input fragments write nothing, and three of the five migration
+  entries rename nothing. A reason is the scanner's only record of what it skips. Each new reason was checked on
+  the clones before it was written in:
+
+  | file (app) | reason | clone evidence |
+  |---|---|---|
+  | `GeneralPreferencesFragment.kt`, `InputPreferencesFragment.kt` (both) | "a screen fragment: it reads by keys its screens declare and writes none" | no setter in any of the four; reads by element key (melonDS General :100, Input :60; fork General :107, Input :66), the fork's General also `getBoolean("ra_hardcore_enabled", false)` :126 |
+  | `VideoPreferencesFragment.kt` (fork) | "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare" | `putString("video_retroarch_shader_source", …)` :1079 (the repository reads it at :840; the stored scan holds it); `remove("video_retroarch_shader_preset")` :1017 |
+  | `Migration6to7.kt` (both) | "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets" | `putStringSet(…, emptySet())` :15–17 in both |
+  | `Migration34to35.kt` (both) | "a one-time upgrade step: renames input_show_soft to soft_input_behaviour" | read :15, `remove` :16, `putString("soft_input_behaviour", …)` :23 in both |
+  | `Migration40to41.kt` (fork) | "a one-time upgrade step: trims ra_username" | `getString("ra_username", null)` :14, `putString("ra_username", raUsername.trim())` :17 |
+  | `PreferenceFragmentHelper.kt` (both) | "persists picker grants and reads or writes picks through the element's key; names no key" | reads by `preference.key` (melonDS :83–85, fork :89–91); the fork writes a picked folder set through the element (`updatePersistedDirectories` :215) |
 
 ## Progress
 
@@ -108,6 +122,15 @@ the receiver's key (129 in 9). Brief: SDD workspace `task-3-brief.md`; rulings `
 - 2026-10-17 00:03 CDT: Step 8: `uv run pytest -q` `735 passed, 1 skipped in 3.95s`;
   `uv run --isolated --python 3.11 pytest -q` `735 passed, 1 skipped in 4.41s` (730 + 4 fork tests + 1 melonDS
   test). No warnings.
+- 2026-10-17 00:17 CDT: review fix round: the new reasons in both `unread` tuples (Decisions);
+  `test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_problem` (melonDS) also asserts
+  that every unread fixture holds the marker. A mutation check: with melonDS's `FILES.update(...)` removed, `uv run pytest -q
+  tests/test_scan_melonds.py tests/test_scan_watermelonds.py` gave `1 failed, 70 passed` (`KeyError` on
+  `di/MelonModule.kt`), and the line was restored. `tests/melonds_tree.py`'s docstring now names the module
+  stubs. `uv run pytest -q tests/test_scan_melonds.py tests/test_scan_watermelonds.py tests/test_scan_android.py`
+  `106 passed in 0.24s`; Step 7's offline output is identical to the first run, line for line (`melonds: 60 keys in
+  7 places; byte-identical`, `watermelonds: 129 keys in 9 places`); `uv run pytest -q` `735 passed, 1 skipped in
+  3.97s`; `uv run --isolated --python 3.11 pytest -q` `735 passed, 1 skipped in 4.15s`.
 
 ## Open / blocked
 

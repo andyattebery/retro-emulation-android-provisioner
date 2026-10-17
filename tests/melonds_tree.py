@@ -1,5 +1,6 @@
 """The made-up melonDS-android tree the scanner tests read: every file melonDS's scanner names, in the shape of
-the real source at 2.0.1. WatermelonDS's tests overlay it with the fork's files."""
+the real source at 2.0.1, and one stub file in each other module the build includes, for the sweep. WatermelonDS's
+tests overlay it with the fork's files."""
 
 from reap.scan.apps import android, melonds
 
