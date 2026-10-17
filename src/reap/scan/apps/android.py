@@ -37,6 +37,7 @@ GRADLE = "app/build.gradle.kts"
 WORKFLOW = ".github/workflows/release.yaml"
 SETTINGS = "settings.gradle.kts"
 _INCLUDE = re.compile(r'include\(\s*"?:([\w-]+)"?\s*\)')
+_INCLUDE_CALL = re.compile(r"\binclude\s*\(")  # every include call, which _INCLUDE must read
 _SOURCE = (".kt", ".java")
 MAIN_SCREEN = "pref_main"
 SCREEN_DIRS = ("app/src/gitHub/res/xml/", "app/src/main/res/xml/")  # a gitHub file replaces main's of the same name
@@ -157,6 +158,12 @@ class Spec:
     def __post_init__(self) -> None:
         if self.markers and not self.built:
             raise ValueError("a Spec with markers without built source sets can't sweep")
+        upper = [marker for marker in self.markers if marker != marker.lower()]
+        if upper:  # the sweep lower-cases the text, so such a marker would never match
+            raise ValueError(f"a marker must be lower case: {', '.join(upper)}")
+        both = sorted(set(self.built) & set(self.unbuilt))
+        if both:  # the sweep would skip it as unbuilt
+            raise ValueError(f"a source set is both built and unbuilt: {', '.join(both)}")
 
 
 def scan(spec: Spec, tree: Tree) -> Scan:
@@ -180,8 +187,9 @@ def scan(spec: Spec, tree: Tree) -> Scan:
     saves_and_states(read, spec, elements, prefs, keys, places, where)
     bios(read, spec, elements, places, where)
     if spec.markers:
-        parsed = {code.path for code in spec.code_files} | set(editors) | {module for module, _role in spec.named_files} | {APP_MODULE}
-        sweep(tree, spec, parsed)
+        parsed = {code.path for code in spec.code_files} | set(editors)
+        opened = ({module for module, _role in spec.named_files} | {APP_MODULE}) - parsed  # read for their opener only
+        sweep(tree, spec, parsed, opened)
     input_, where["input"] = input_mode(read(INPUT_PROCESSOR).splitlines())
     return Scan(Facts(build_, version_, places, input_, tuple(keys)), where)
 
@@ -605,12 +613,18 @@ def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
             return
 
 
-def sweep(tree: Tree, spec: Spec, parsed: set[str]) -> None:
+def sweep(tree: Tree, spec: Spec, parsed: set[str], opened: set[str]) -> None:
     """Every Kotlin and Java file in a built source set of every module the build includes, whose text holds a
-    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A source set the
-    Spec names neither way is one too. An unread path the commit lacks is ignored, so a Spec written for a newer
-    release still scans the reviewed one."""
-    modules = _INCLUDE.findall(tree.read(SETTINGS))
+    marker, is parsed or listed as unread; anything else is a scanner problem naming the file. A file in `opened` is
+    read only for the call that opens its preferences file, so a getter or setter in it is a scanner problem, listed
+    as unread or not. A source set the Spec names neither way is one too, and so are an include the sweep can't read
+    (it reads one module per include(":module") call) and an included module with no source set: no module goes
+    unswept. An unread path the commit lacks is ignored, so a Spec written for a newer release still scans the
+    reviewed one."""
+    settings = tree.read(SETTINGS)
+    modules = _INCLUDE.findall(settings)
+    if len(_INCLUDE_CALL.findall(settings)) != len(modules):
+        raise ScanError(f"{SETTINGS}: an include the scanner can't read (one module per include(\":module\") call)")
     if not modules:
         raise ScanError(f"{SETTINGS}: no include(\":module\") line")
     paths = tree.paths()
@@ -618,16 +632,25 @@ def sweep(tree: Tree, spec: Spec, parsed: set[str]) -> None:
     for module in modules:
         root = f"{module}/src/"
         sets = sorted({path[len(root) :].split("/", 1)[0] for path in paths if path.startswith(root) and "/" in path[len(root) :]})
+        if not sets:
+            raise ScanError(f"{module}/src/ has no source set at this commit")
         for name in sets:
             if name in spec.unbuilt:
                 continue
             if name not in spec.built:
                 raise ScanError(f"{root}{name} is a source set this scanner names neither as built nor as unbuilt")
             for path in paths:
-                if path.startswith(f"{root}{name}/") and path.endswith(_SOURCE) and path not in parsed and path not in listed:
-                    text = tree.read(path).lower()
-                    if any(marker in text for marker in spec.markers):
-                        raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
+                if not (path.startswith(f"{root}{name}/") and path.endswith(_SOURCE)) or path in parsed:
+                    continue
+                if path in listed and path not in opened:
+                    continue
+                text = tree.read(path)
+                if not any(marker in text.lower() for marker in spec.markers):
+                    continue
+                if path not in opened:
+                    raise ScanError(f"{path} touches SharedPreferences, and the scanner neither parses it nor lists it as unread")
+                if _CALL.search(text):
+                    raise ScanError(f"{path} holds a preferences getter or setter the scanner doesn't read")
 
 
 # --- places ------------------------------------------------------------------------------------------

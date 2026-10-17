@@ -10,7 +10,8 @@ At the release's commit it reads:
   word, and a reworded doc is a scanner problem for a maintainer to re-read;
 - es-app/src/FileData.cpp, SystemData.cpp and GamelistFileParser.cpp: the ROM folder's source, the media
   folder's key, the gamelists and custom_systems folders, and the per-system alternativeEmulator key;
-- es-core/src/InputManager.cpp: pads matched by SDL GUID;
+- es-core/src/InputManager.cpp: pads matched by SDL GUID; es_input.xml, the per-pad bindings InputManager
+  writes, is checked for its path's token only and not read;
 - resources/systems/android/es_systems.xml and es_find_rules.xml: every system, its folder, its commands and
   their emulators' packages.
 
@@ -31,7 +32,7 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://gitlab.com/es-de/emulationstation-de.git"
-BEYOND = ("collections and theme files under the data folder",)
+BEYOND = ("es_input.xml, the per-pad bindings InputManager writes", "collections and theme files under the data folder")
 SETTINGS = "es-core/src/Settings.cpp"
 VERSION = "es-core/src/ApplicationVersion.h"
 CMAKE = "CMakeLists.txt"

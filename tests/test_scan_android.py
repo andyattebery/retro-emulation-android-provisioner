@@ -510,9 +510,10 @@ DEBUG = "app/src/debug/java/me/magnum/melonds/debug/Tool.kt"
 SETS = dict(built=("main",), unbuilt=("debug", "test"), markers=("sharedpreferences",))
 
 
-def swept(files, unread=(), **sets):
+def swept(files, unread=(), opened=(), settings=SETTINGS_KTS, **sets):
     code = (CodeFile(REPO),)
-    android.sweep(tree({android.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, **files}), spec(code, unread=unread, **{**SETS, **sets}), {REPO})
+    files = {android.SETTINGS: settings, REPO: REPO_KT, COMMON: "object Util\n", **files}
+    android.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
 
 
 def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
@@ -529,6 +530,9 @@ def test_the_marker_matches_an_accessor_in_any_case():
     files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
     with pytest.raises(ScanError, match="touches SharedPreferences"):
         swept(files)
+    legacy = PKG + "other/Legacy.java"
+    with pytest.raises(ScanError, match=r"other/Legacy\.java touches SharedPreferences"):
+        swept({legacy: "package me.magnum.melonds.other;\n\nclass Legacy {\n    private SharedPreferences preferences;\n}\n"})
 
 
 def test_an_unbuilt_set_is_not_swept():
@@ -544,7 +548,44 @@ def test_every_included_module_is_swept():
     with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt touches SharedPreferences"):
         swept({COMMON: OTHER_KT})
     with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
-        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO})
+        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
+
+
+def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
+    unreadable = r"settings\.gradle\.kts: an include the scanner can't read \(one module per include\(\":module\"\) call\)"
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app", ":common")\n')
+    with pytest.raises(ScanError, match=unreadable):
+        swept({}, settings='include(":app")\ninclude(":common")\ninclude(":libs:extra")\n')
+    with pytest.raises(ScanError, match=r'settings\.gradle\.kts: no include\(":module"\) line'):
+        swept({}, settings='rootProject.name = "Example"\n')
+
+
+def test_an_included_module_with_no_source_set_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept({}, settings=SETTINGS_KTS + 'include(":extra")\n')
+    moved = {"extra/build.gradle.kts": "plugins {}\n", "libs/extra/src/main/java/me/magnum/extra/Extra.kt": OTHER_KT}
+    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
+        swept(moved, settings=SETTINGS_KTS + 'include(":extra")\n')
+
+
+APP_MODULE_KT = """\
+package me.magnum.melonds.di
+
+object AppModule {
+    fun preferences(context: Context): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+}
+"""
+
+
+def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
+    swept({android.APP_MODULE: APP_MODULE_KT}, opened=(android.APP_MODULE,))
+    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
+    message = r"di/AppModule\.kt holds a preferences getter or setter the scanner doesn't read"
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+    with pytest.raises(ScanError, match=message):
+        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,), unread=(Unread(android.APP_MODULE, "listed by mistake"),))
 
 
 def test_an_unread_path_the_commit_lacks_is_ignored():
@@ -554,6 +595,13 @@ def test_an_unread_path_the_commit_lacks_is_ignored():
 def test_a_spec_with_markers_needs_built_sets():
     with pytest.raises(ValueError, match="markers without built source sets"):
         spec((), markers=("sharedpreferences",))
+
+
+def test_a_marker_not_in_lower_case_or_a_set_both_built_and_unbuilt_is_a_spec_problem():
+    with pytest.raises(ValueError, match="a marker must be lower case: SharedPreferences"):
+        spec((), built=("main",), markers=("SharedPreferences",))
+    with pytest.raises(ValueError, match="a source set is both built and unbuilt: main"):
+        spec((), built=("main",), unbuilt=("debug", "main"), markers=("sharedpreferences",))
 
 
 def test_a_constant_whose_value_is_on_the_next_line_resolves():

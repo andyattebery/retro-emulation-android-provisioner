@@ -1,10 +1,12 @@
 # scanner-sweep task 2: the sweep in the Android readers; `BEYOND` on every scanner
 
 ## Status: Done
-Started: 2026-10-16 23:22 CDT · Updated: 2026-10-16 23:33 CDT
-The Android readers sweep when a `Spec` has markers (none does yet: Task 3); every scanner has `BEYOND`, 9 of the
-brief's 12 lines kept by the check below; whole suite 726 passed, 1 skipped on 3.13 and 3.11. Committed on
-`scanner-sweep` with this file.
+Started: 2026-10-16 23:22 CDT · Updated: 2026-10-16 23:49 CDT
+The Android readers sweep when a `Spec` has markers (none does yet: Task 3), and after the review's fix round a
+getter or setter in a file read only for its opener, an include the sweep can't read, and an included module with
+no source set are each loud. Every scanner has `BEYOND` (10 lines: 9 of the brief's, and ES-DE's binds file in new
+words). Whole suite 730 passed, 1 skipped on 3.13 and 3.11. Committed on `scanner-sweep` (`7769a8c`, then the fix
+round with this file).
 
 ## Goal
 
@@ -34,7 +36,7 @@ passed, 1 skipped).
   in either says the scanner reads that storage's keys or contradicts what the line says about it.** Kinds of file
   under a place-folder (playlists, collections) pass on the folder; the two sources are silent on the kinds.
 - **`BEYOND`, line by line** (12 lines in the brief: RetroArch 2, ES-DE 2, PPSSPP 2, melonDS 2, WatermelonDS 4;
-  9 kept, 3 dropped):
+  at `7769a8c` 9 kept, 3 dropped; after the fix round 10, ES-DE's first restored in new words):
   - RetroArch 1, "the keys inside core option files: each core's, from the cores' stored scans": **kept**. Places
     `core_options`, `game_options`, `content_folder_options`, `global_options` have `keys_from: "cores"`, which
     scanning.md:211 defines as the options in the cores' stored scans; the docstring reads runloop.c for "the core
@@ -46,7 +48,12 @@ passed, 1 skipped).
     the four kinds or says what keys they hold (silent, not contradicted). The module's code agrees: `_folders`
     skips every other `DEFAULT_DIR_*` (retroarch.py:398–399), and `_other_keys` leaves autoconfig code out
     (retroarch.py:253–254).
-  - ES-DE 1, "es_input.xml, the controller bindings the first-run configurator writes": **dropped**. Neither the
+  - ES-DE 1, **restored in the review fix round as "es_input.xml, the per-pad bindings InputManager writes"**
+    (the controller's ruling on the review's finding 3): esde.py's docstring now names it in its InputManager.cpp
+    bullet, "es_input.xml, the per-pad bindings InputManager writes, is checked for its path's token only and not
+    read" (esde.py:13–14; the token at esde.py:386), so the line passes the criterion. The brief's wording and why
+    it was dropped at `7769a8c`:
+    "es_input.xml, the controller bindings the first-run configurator writes": **dropped**. Neither the
     docstring nor any place names es_input.xml (only the module's code, as a token in InputManager.cpp,
     esde.py:385). And the writer it names isn't the docstring's: the docstring's configurator is closed and has you
     pick the data and ROM folders (esde.py:7–10); es_input.xml's path is built in InputManager.cpp, ES-DE's own
@@ -77,6 +84,28 @@ passed, 1 skipped).
 - **`"BEYOND"` joins melonds.py's `__all__`**, after `"SPEC"`: the list names the module's whole public surface
   (SOURCE, FLAVOR, SECRETS, SPEC, newest, is_secret, scan), and a new public constant left out would make it stale.
   watermelonds.py has no `__all__`.
+- **Review fix round: the sweep's invariants, and how each holds** (the controller fixed the invariants and the
+  messages; the mechanism is this task's):
+  - *A getter or setter in a file read only for its opener is loud.* `scan` hands `sweep` `parsed` (code files and
+    editors) and `opened` (the named-file modules and `APP_MODULE`, minus `parsed`, so WatermelonDS's debug state
+    store and tracker, which are code files too, stay parsed). A marked file in `opened` raises "<path> holds a
+    preferences getter or setter the scanner doesn't read" when `_CALL` matches its text; `_CALL` runs on the text as
+    written, since it is case-sensitive and the marker check lower-cases. An `opened` file is checked even when an
+    `Unread` entry lists it, so a listing can't hide a getter in it (one test assertion pins that).
+  - *Every `include(` call yields exactly one module the sweep sees.* `_INCLUDE_CALL` (`\binclude\s*\(`) counts the
+    calls; a count unequal to `_INCLUDE`'s matches is "an include the scanner can't read". The mismatch check runs
+    before the "no include" check, so a settings file whose only include is `include(":a", ":b")` gets the precise
+    message; a file with no include at all still gets "no include(\":module\") line". `includeBuild(` doesn't count.
+  - *Every included module yields at least one source set*, else "<module>/src/ has no source set at this commit":
+    a submodule gitlink, a moved `projectDir`, a module with only a manifest under `src/`. A commented-out
+    `// include(":old")` counts as an include too, so it fails loudly here rather than pass silently; that is the
+    safe direction, and neither app's settings file has one (pre-flight M4).
+  - *`Spec` refuses a marker not in lower case and a set both built and unbuilt*, the two silent no-ops.
+  - A scratch probe (not kept) ran 14 shapes through the new code: `include (":app")` with a space, a gitlink path
+    `sub`, a module with only `sub/src/AndroidManifest.xml` and a commented include each raised the expected error;
+    `includeBuild("build-logic")` stayed quiet; an opened file with `putString`, or with `getFloat`, raised; one with
+    the opener alone, and one in the unbuilt `debug` set, stayed quiet; the same opener file not in `opened` raised
+    "touches"; a marked `.java` file raised; and both `ValueError`s fired.
 - **The test helper `spec()`'s docstring says "what code_keys and the sweep read"**: it said "only what code_keys
   reads", and the helper now carries the sweep's fields too.
 - **The sweep sits after `fill_default`**, the last of `code_keys`'s helpers, before `# --- places ---`; no section
@@ -110,16 +139,39 @@ passed, 1 skipped).
   verbatim from the brief.
 - 2026-10-16 23:32 CDT: `spec()`'s docstring; `uv run pytest -q tests/test_scan_android.py tests/test_scan_apps.py`
   32 passed. Committed with the brief's file list and message.
+- 2026-10-16 23:33 CDT: committed `7769a8c`; report written; handed back.
+- 2026-10-16 23:45 CDT: review fix round (Important 1–3, Minor 4–5, all pulled in by the controller). Tests first:
+  the `swept` helper takes `opened` and `settings` and its tree holds a `common` file (every included module now
+  needs a source set); `.java` case in the marker test; four new tests (an include the sweep can't read, with the
+  "no include" message; an included module with no source set, empty and moved; a getter in an opened module, also
+  when listed as unread, and the opener alone quiet; the two `Spec` `ValueError`s). `uv run pytest -q
+  tests/test_scan_android.py`: 11 failed, 24 passed: 10 `TypeError: sweep() takes 3 positional arguments but 4 were
+  given`, 1 `DID NOT RAISE ValueError`.
+- 2026-10-16 23:46 CDT: android.py: `_INCLUDE_CALL`; `Spec.__post_init__`'s two checks; `scan` passes `parsed` and
+  `opened`; `sweep(tree, spec, parsed, opened)` with the include count, the no-source-set error and the opened-file
+  rule. esde.py: the InputManager bullet names es_input.xml; `BEYOND` gains "es_input.xml, the per-pad bindings
+  InputManager writes" first. `uv run pytest -q tests/test_scan_android.py tests/test_scan_esde.py
+  tests/test_scan_apps.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py` 135 passed (35 + 33 + 1 + 48
+  + 18). The scratch probe (Decisions) behaved as expected on all 14 shapes.
+- 2026-10-16 23:48 CDT: `uv run pytest -q` 730 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q` 730
+  passed, 1 skipped (726 + the four new tests). No warnings.
 
 ## Open / blocked
 
 - **For Task 3:** its planned WatermelonDS `beyond` has "controller_config.json, the binds" again, which this task
   dropped (WatermelonDS's own docstring doesn't name it). Its planned melonDS `beyond` is this task's two lines.
-- **Not tested here, by the brief's design:** `sweep`'s "no include line" error, a `.java` file, and `scan`'s call
-  of `sweep` (no `Spec` has markers until Task 3, whose melonDS test runs it).
-- **The brief's `_INCLUDE` reads one module per `include(...)` call:** a multi-argument `include(":a", ":b")` or a
-  nested `":a:b"` doesn't match, so that line's modules aren't swept, and only a settings file with no matching
-  line at all is an error. The pre-flight (its M4) found both apps' `settings.gradle.kts` with four includes, one
-  module per call, which `_INCLUDE` reads in full. A module whose `projectDir` is moved isn't under `<name>/src/`
-  and isn't swept either. Kept verbatim: it matters only when a release reshapes the settings file.
+- **For Task 3: every included module now needs a source set.** melonDS's and WatermelonDS's made-up trees
+  (`tests/melonds_tree.py`, the WatermelonDS overlay) hold no file under `common/`, `masterswitch/` or
+  `rcheevos-api/`, so once Task 3 adds the four-include `settings.gradle.kts` and markers, each scan stops on
+  "common/src/ has no source set at this commit" unless the trees gain one file under each `<module>/src/main/`.
+  The pre-flight's case set says those modules hold no marked file, not that each has a `src/<set>/` directory in
+  the real clones; if one is a submodule gitlink (rcheevos-api is a candidate), the real scan stops there too, and
+  the `Spec` will need a way to name a module it doesn't sweep. Task 3's dispatch should check both.
+- **For Task 3: the opened modules.** The made-up trees' `APP_MODULE` and `GITHUB_MODULE` texts hold no `_CALL`
+  match (checked), so the opened-file rule is quiet on them.
+- **Not tested here, by the brief's design:** `scan`'s call of `sweep` (no `Spec` has markers until Task 3, whose
+  melonDS test runs it).
+- **docs/topics/scanning.md's sweep paragraph** doesn't name the three loud cases this round added (a getter or
+  setter in an opened file, an include the sweep can't read, an included module with no source set). Not false,
+  less detailed; Task 4 edits that section.
 - android.py's module docstring doesn't mention the sweep (the function's own docstring does); left as it is.
