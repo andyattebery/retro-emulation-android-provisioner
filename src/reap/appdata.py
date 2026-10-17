@@ -6,7 +6,10 @@ outside it is refused when the object is built, so a scanner can't invent one. I
 order, one place, one system and one key per line, and loading refuses a file that isn't byte for byte
 what dump_stored writes for its facts: a hand edit that breaks that form fails at once, and one that keeps
 it shows as a change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the
-report only."""
+report only.
+
+It also holds reap's settings list, reap/data/settings.json (docs/topics/settings.md#how-a-setting-is-defined),
+and the closed vocabularies the settings and the mappings use."""
 
 from __future__ import annotations
 
@@ -39,6 +42,15 @@ TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked pe
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
 VALUES_FROM = ("systems",)
+
+# The settings and the mappings (docs/topics/settings.md). A button is a position on the handheld; a slot is
+# what a mapping binds: a button, or a stick direction.
+BUTTONS = ("north", "south", "east", "west", "l1", "r1", "l2", "r2", "l3", "r3", "up", "down", "left", "right", "select", "start")
+SLOTS = BUTTONS + ("left_stick_up", "left_stick_down", "left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right")
+SETTING_TYPES = ("button", "enum", "path", "absolute_path")
+ROUTES = ("file", "import", "automation", "by_hand")
+ENCODERS = ("text", "keycode", "device_name")
+FIRST_RUN = ("nothing", "tap", "pick")
 
 _PLACEHOLDERS = {
     "core": ("{library_name}",),
@@ -415,6 +427,104 @@ class Mapping:
 def data_dir() -> Path:
     """reap/data in the installed package: src/reap/data in a development checkout."""
     return Path(str(resources.files("reap") / "data"))
+
+
+# --- the settings list -------------------------------------------------------------------------------
+
+
+def text(value: Any) -> str:
+    """A YAML scalar as reap writes it: a bool as true or false, anything else as str gives it."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One of reap's settings: its name, group.name; its value type; and, for an enum, its values as text."""
+
+    name: str
+    type: str
+    values: tuple[str, ...] | None = None
+
+    def __post_init__(self) -> None:
+        _check("type", self.type, SETTING_TYPES)
+        if (self.type == "enum") != (self.values is not None):
+            raise ValueError("an enum needs values, and only an enum does")
+        parts = self.name.split(".") if isinstance(self.name, str) else []
+        if len(parts) != 2 or not all(parts):
+            raise ValueError(f"a setting's name is group.name, not {self.name!r}")
+        if self.values is not None:
+            if not isinstance(self.values, (list, tuple)) or not self.values or not all(isinstance(v, (str, int, float)) for v in self.values):
+                raise ValueError(f"an enum's values are a list of one or more values, not {self.values!r}")
+            object.__setattr__(self, "values", tuple(text(v) for v in self.values))
+
+    @property
+    def device_wide(self) -> bool:
+        """A device.* setting applies to the whole handheld: it has no per-app, per-core or per-system override."""
+        return self.name.startswith("device.")
+
+    @property
+    def group(self) -> str:
+        return self.name.split(".")[0]
+
+    @property
+    def leaf(self) -> str:
+        return self.name.split(".")[1]
+
+    def check(self, value: Any) -> str | None:
+        """What is wrong with a value for this setting, or None when it fits."""
+        if self.type == "button":
+            if value == "none" or value in BUTTONS:
+                return None
+            return f"expected a button ({', '.join(BUTTONS)}) or none, not {value!r}"
+        if self.type == "enum":
+            if isinstance(value, (str, int, float)) and text(value) in self.values:
+                return None
+            return f"expected one of {', '.join(self.values)}, not {value!r}"
+        if self.type == "absolute_path":
+            if isinstance(value, str) and value.startswith("/"):
+                return None
+            return "expected an absolute path, starting with /"
+        if isinstance(value, str) and value:
+            return None
+        return "expected a path on the device, as text"
+
+
+def _refuse_repeats(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """json's object_pairs_hook: a JSON object, refused when it names a key twice."""
+    data: dict[str, Any] = {}
+    for name, value in pairs:
+        if name in data:
+            raise ValueError(f"`{name}` is listed twice")
+        data[name] = value
+    return data
+
+
+def load_settings(path: Path | None = None) -> dict[str, Setting]:
+    """The settings list, by name: the shipped data/settings.json, or the file at `path`. Anything but a map of
+    `name: {type, values?}` is a ConfigError naming the file."""
+    path = Path(path) if path is not None else data_dir() / "settings.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_refuse_repeats)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:  # the last two are ValueErrors: caught first
+        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
+    except ValueError as exc:  # _refuse_repeats
+        raise ConfigError(f"{path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: not a map of settings")
+    settings: dict[str, Setting] = {}
+    for name, entry in data.items():
+        try:
+            if not isinstance(entry, dict) or "type" not in entry:
+                raise ValueError("a setting is a map of its type and, for an enum, its values")
+            extra = sorted(set(entry) - {"type", "values"})
+            if extra:
+                raise ValueError(f"a setting holds only type and values, not {', '.join(extra)}")
+            settings[name] = Setting(name, entry["type"], entry.get("values"))
+        except ValueError as exc:
+            raise ConfigError(f"{path}: {name}: {exc}") from exc
+    return settings
 
 
 # --- writing -----------------------------------------------------------------------------------------

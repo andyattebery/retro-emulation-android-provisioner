@@ -218,16 +218,30 @@ Rules:
 
 ## How a setting is defined
 
-The settings are data, not code. `src/reap/data/settings.yaml` lists each setting, with its
-value type and allowed values. Its default sits in `src/reap/data/defaults.yaml`, like every other
-built-in value. Validation, `reap config show` and the settings step all read that list, and none of
-them names a setting in code.
+The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
+`group.name`, with its value type and, for an enum, its values. A setting in the `device` group applies
+to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
+Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
+Validation, `reap config show` and the settings step all read that list, and none of them names a
+setting in code.
 
-| value type | used by |
-|---|---|
-| a button, or `none` | `hotkeys.*` |
-| one of a fixed list | `device.controller_mode`, `controls.layout` |
-| a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
+one per line, so adding one is a one-line diff:
+
+```json
+  "hotkeys.menu": {"type": "button"},
+  "controls.layout": {"type": "enum", "values": ["xbox", "nintendo"]},
+```
+
+| type | a value is | used by |
+|---|---|---|
+| `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
+| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
+| `path` | non-empty text: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+| `absolute_path` | text starting with `/` | `device.storage` |
+
+The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
+closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
 
 ## Adding a setting
 
@@ -236,7 +250,7 @@ features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.yaml`, and its default in `defaults.yaml`, or in a chipset profile for a value that depends on the chipset | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`, or in a chipset profile for a value that depends on the chipset | no |
 | knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 

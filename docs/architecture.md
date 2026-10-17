@@ -180,10 +180,10 @@ FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
                                                        │ features 1 and 3
                                                        ▼
 FEATURE 1 · DECLARING              you: `config.yaml` (reap.config)
-  data/settings.yaml  the settings, types ──┐
+  data/settings.json  the settings, types ──┐
   data/defaults.yaml  the default scheme ───┼──► waterfall ──► validate ──► resolved settings
   config.yaml         device:, settings:, ──┘    7 tiers       settings against      │
-                      apps.<k>.settings|raw,                   settings.yaml; raw    │
+                      apps.<k>.settings|raw,                   settings.json; raw    │
                       cores.<k>.settings|options               keys against the      │
                                                                stored scans          │
                                                                                      ▼
@@ -207,7 +207,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 
 | unit | layer | holds | reads | writes |
 |---|---|---|---|---|
-| `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.yaml`, `data/apps/`, `data/cores/` | for `reap-scan apps accept`, the stored scan (`save_stored`) and the mapping's one `reviewed` line (`save_reviewed`) |
+| `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.json`, `data/apps/`, `data/cores/` | for `reap-scan apps accept`, the stored scan (`save_stored`) and the mapping's one `reviewed` line (`save_reviewed`) |
 | `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
 | `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `controller:` in `data/profiles.yaml` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |

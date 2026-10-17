@@ -34,7 +34,7 @@ checked, and on which device.
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
 - **Setting:** one of reap's own settings, such as `hotkeys.save_state`, written once in reap's terms and
-  defined in `settings.yaml`. reap translates it into each app's keys.
+  defined in `settings.json`. reap translates it into each app's keys.
 - **Key:** an entry in an app's own file, located by its **key path**: the section and name in an INI
   file, the nested names in YAML, TOML or XML, the bare name in RetroArch's cfg. An app's keys are what
   `reap-scan` records.

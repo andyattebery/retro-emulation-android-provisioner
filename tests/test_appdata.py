@@ -3,7 +3,9 @@ import json
 import pytest
 
 from reap.appdata import (
+    BUTTONS,
     FORMAT,
+    SLOTS,
     Alternative,
     BiosFile,
     Build,
@@ -17,6 +19,7 @@ from reap.appdata import (
     Place,
     Reviewed,
     Scan,
+    Setting,
     Key,
     Source,
     StoredScan,
@@ -25,6 +28,7 @@ from reap.appdata import (
     dump_stored,
     key_json,
     load_mapping,
+    load_settings,
     load_stored,
     place_item,
     place_json,
@@ -32,6 +36,7 @@ from reap.appdata import (
     save_stored,
     key_item,
     system_item,
+    text,
 )
 from reap.errors import ConfigError
 
@@ -651,3 +656,62 @@ def test_a_file_that_isnt_utf8_is_a_config_error(tmp_path):
     (tmp_path / "retroarch.scan.json").write_bytes(b'{"format": 1, "app": "\xff"}\n')
     with pytest.raises(ConfigError, match="retroarch.scan.json: not a readable stored scan"):
         load_stored(tmp_path, "retroarch")
+
+
+def test_the_shipped_settings_list_has_the_14_settings():
+    settings = load_settings()
+    assert sorted(settings) == sorted([
+        "device.controller_mode", "device.storage", "hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state",
+        "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps", "controls.layout",
+        "folders.roms", "folders.bios", "folders.saves", "folders.states"])
+    assert settings["device.controller_mode"] == Setting("device.controller_mode", "enum", ("xbox", "retro"))
+    assert settings["device.storage"].type == "absolute_path" and settings["device.storage"].device_wide
+    assert settings["hotkeys.menu"].type == "button" and not settings["hotkeys.menu"].device_wide
+    assert (settings["folders.roms"].group, settings["folders.roms"].leaf) == ("folders", "roms")
+
+
+def test_a_setting_checks_its_value():
+    assert Setting("hotkeys.menu", "button").check("west") is None
+    assert Setting("hotkeys.menu", "button").check("none") is None
+    assert "expected a button (north, south, " in Setting("hotkeys.menu", "button").check("x")
+    assert "or none, not 1" in Setting("hotkeys.menu", "button").check(1)
+    assert Setting("controls.layout", "enum", ("xbox", "nintendo")).check("nintendo") is None
+    assert Setting("controls.layout", "enum", ("xbox", "nintendo")).check("snes") == "expected one of xbox, nintendo, not 'snes'"
+    assert Setting("display.scale", "enum", ("1", "2")).check(2) is None   # an enum compares text(value)
+    assert Setting("folders.roms", "path").check("ROMs") is None
+    assert Setting("folders.roms", "path").check("") == "expected a path on the device, as text"
+    assert Setting("folders.roms", "path").check(["a"]) == "expected a path on the device, as text"
+    assert Setting("device.storage", "absolute_path").check("/storage/1234-ABCD") is None
+    assert Setting("device.storage", "absolute_path").check("sdcard") == "expected an absolute path, starting with /"
+
+
+def test_a_setting_outside_the_vocabulary_is_refused():
+    with pytest.raises(ValueError, match="type must be one of button, enum, path, absolute_path"):
+        Setting("x.y", "text")
+    with pytest.raises(ValueError, match="an enum needs values, and only an enum does"):
+        Setting("x.y", "enum")
+    with pytest.raises(ValueError, match="an enum needs values, and only an enum does"):
+        Setting("x.y", "button", ("a",))
+    with pytest.raises(ValueError, match="a setting's name is group.name"):
+        Setting("menu", "button")
+
+
+def test_a_bad_settings_file_is_a_config_error(tmp_path):
+    bad = tmp_path / "settings.json"
+    bad.write_text('{"hotkeys.menu": {"type": "button"}, "hotkeys.menu": {"type": "button"}}', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"settings.json: `hotkeys.menu` is listed twice"):
+        load_settings(bad)
+    bad.write_text('{"hotkeys.menu": {"type": "colour"}}', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"settings.json: hotkeys.menu: type must be one of"):
+        load_settings(bad)
+    bad.write_text('["hotkeys.menu"]', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"settings.json: not a map of settings"):
+        load_settings(bad)
+    bad.write_text('{"hotkeys.menu": {"type": "button"}', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"settings.json: not readable JSON"):
+        load_settings(bad)
+
+
+def test_the_vocabularies():
+    assert len(BUTTONS) == 16 and len(SLOTS) == 24 and SLOTS[:16] == BUTTONS
+    assert text(True) == "true" and text(False) == "false" and text(3) == "3" and text("a") == "a"
