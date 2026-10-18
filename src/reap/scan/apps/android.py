@@ -448,13 +448,14 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
     or a constant, or one for a Float, is a scanner problem; a getString of a string resource (R.string.x) is not a
     preference read and is passed over. A function whose parameters take a key and whose body reads a preference
-    is a key helper: a known one is read at its call sites once its body holds its token, and its calls record its
-    rule's type and default, fixed or taken from the call's Enum.CONST (readScore's int 0; getEnumPreference's
-    string, the constant's lower-cased name). A call whose arguments don't fit its rule is a scanner problem, as is a
-    known helper without its token or any other helper. A CodeFile's `skip` functions aren't read for
-    keys. A skipped or helper body takes its keys from data or from its caller, so a call in it whose key is a
-    string literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a
-    preferences file by the variable it is called on."""
+    is a key helper: a known one is read at its call sites in the file that defines it, once its body holds its
+    token, and its calls record its rule's type and default, fixed or taken from the call's Enum.CONST (readScore's
+    int 0; getEnumPreference's string, the constant's lower-cased name). A call whose arguments don't fit its rule,
+    or one in a file that doesn't define that helper with its token, is a scanner problem, as is a known helper
+    without its token or any other helper. A CodeFile's `skip` functions aren't read for keys. A skipped or helper
+    body takes its keys from data or from its caller, so a getter, setter or helper call in it whose key is a string
+    literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a preferences file
+    by the variable it is called on."""
     prefs = files["default"]
     shared: dict[str, str] = {}
     for path, qualifier in spec.constants_from:
@@ -467,6 +468,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
         names = {**shared, **constants(text)}
         lines = text.splitlines()
         skipped: set[str] = set()
+        defined: set[str] = set()  # the known helpers this file defines with their token
+        called: dict[str, int] = {}  # each known helper this file calls, at its first call's line
         index = 0
         while index < len(lines):
             line = lines[index]
@@ -486,6 +489,7 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                         raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
                     if KNOWN_HELPERS[name].token not in body:
                         raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name].token}, so this scanner can't read its calls")
+                    defined.add(name)
                     _no_named_key(lines, index + 1, end, code.path, names, f"{name} is a key helper")
                     index = end
                     continue
@@ -510,34 +514,39 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 if match is None:
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
                 helper = KNOWN_HELPERS[match.group(1)]
+                called.setdefault(match.group(1), number)
                 if (helper.default is None) != (match.group(4) is not None):
                     raise ScanError(f"{code.path}:{number}: {match.group(1)} is called with {'two arguments, not the one' if match.group(4) else 'one argument, not the two'} its rule reads")
                 file = _route(code, files, lines, index, line, call.start(), True)
                 key = _resolve(names, match.group(2), match.group(3), code.path, number)
-                _record(found, keys, prefs, screen_kinds, code.path, number, file, helper.kind, key, helper.default or match.group(4).lower())
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, helper.kind, key, helper.default if helper.default is not None else match.group(4).lower())
             index += consumed
         for name in code.skip:
             if name not in skipped:
                 raise ScanError(f"{code.path}: no function {name} to skip")
+        for name, number in called.items():
+            if name not in defined:
+                raise ScanError(f"{code.path}:{number}: {name} is called here, but this file defines no {name} this scanner reads")
     for (file, key), (stored, default, at) in found.items():
         keys.append(Key(file, (key,), stored, default, secret=key in spec.secrets))
         where[key_item(file, (key,))] = at
 
 
 def _no_named_key(lines: list[str], start: int, end: int, path: str, names: dict[str, str], what: str) -> None:
-    """A body code_keys doesn't read for keys (lines[start:end]) names none: a getter or setter in it whose key is
-    a string literal, or a constant `names` resolves, is a scanner problem, since the scan would drop it. Calls are
-    joined over lines as code_keys joins them. A key the body computes or takes from its caller (a restore loop's
-    key, a cursor's column, a helper's parameter) stays allowed, and a Float call, which has no getter or setter
-    shape here, is left alone."""
+    """A body code_keys doesn't read for keys (lines[start:end]) names none: a getter, setter or known helper call
+    in it whose key is a string literal, or a constant `names` resolves, is a scanner problem, since the scan would
+    drop it. Calls are joined over lines as code_keys joins them. A key the body computes or takes from its caller
+    (a restore loop's key, a cursor's column, a helper's parameter) stays allowed, and a Float call, which has no
+    getter or setter shape here, is left alone."""
     index = start
     while index < end:
-        if not _CALL.search(lines[index]):
+        if not (_CALL.search(lines[index]) or _ANY_HELPER_CALL.search(lines[index])):
             index += 1
             continue
         text, used = _whole_call(lines, index, path)
-        for call in _CALL.finditer(text):
-            match = _GETTER.match(text, call.start()) or _SETTER.match(text, call.start())
+        matches = [_GETTER.match(text, call.start()) or _SETTER.match(text, call.start()) for call in _CALL.finditer(text)]
+        matches += [_HELPER_CALL.match(text, call.start()) for call in _ANY_HELPER_CALL.finditer(text)]
+        for match in matches:
             if match is None:
                 continue
             key = match.group(2) or names.get(match.group(3) or "")

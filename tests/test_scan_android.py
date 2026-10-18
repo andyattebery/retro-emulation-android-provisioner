@@ -752,3 +752,22 @@ def test_a_fixed_default_helper_without_its_token_is_a_scanner_problem():
     files = {STORE: SCORE_KT.replace("sharedPreferences.getLong(key, 0L)", "sharedPreferences.getLong(key, -1L)")}
     with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:17: readScore no longer reads getLong\(key, 0L\), so this scanner can't read its calls"):
         code_keys(files, (CodeFile(STORE),))
+
+
+def test_an_empty_fixed_default_is_recorded_as_given(monkeypatch):
+    monkeypatch.setitem(android.KNOWN_HELPERS, "readScore", android.Helper("getLong(key, 0L)", "int", ""))
+    keys, _where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
+    assert keys[0] == Key(PREFS, ("ra_profile_score",), "int", "")
+
+
+def test_a_helper_call_naming_a_key_in_a_skipped_body_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readProfile is skipped, but it names the key 'ra_profile_score'"):
+        code_keys({STORE: SCORE_KT}, (CodeFile(STORE, skip=("readProfile",)),))
+
+
+def test_a_helper_called_in_a_file_that_doesnt_define_it_is_a_scanner_problem():
+    start = SCORE_KT.index("    private fun readScore(")
+    end = SCORE_KT.index("    }\n}\n") + len("    }\n")
+    files = {STORE: SCORE_KT[:start] + SCORE_KT[end:]}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readScore is called here, but this file defines no readScore this scanner reads"):
+        code_keys(files, (CodeFile(STORE),))
