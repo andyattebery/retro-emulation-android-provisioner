@@ -377,6 +377,8 @@ def screen_keys(
                 raise ScanError(f"{path}: {key}'s default {default!r} isn't a whole number")
             elif stored == "picker_uri" and default is not None:
                 raise ScanError(f"{path}: {key} is a pick, which has no default")
+            elif stored == "string_set" and default is not None:
+                raise ScanError(f"{path}: {key} is a MultiSelectListPreference with a default, which this scanner doesn't record")
             label = resources.string(title, path) if title else None
             keys.append(Key(prefs, (key,), stored, default, values=values, label=label, secret=key in secrets))
             where[key_item(prefs, (key,))] = f"{path}:{number}"

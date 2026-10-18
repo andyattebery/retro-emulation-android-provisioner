@@ -1,11 +1,12 @@
 # watermelonds-rc3 task 1: `string_set`, in the schema and the shared Android readers
 
 ## Status: Done
-Started: 2026-10-17 23:07 CDT · Updated: 2026-10-17 23:12 CDT
+Started: 2026-10-17 23:07 CDT · Updated: 2026-10-17 23:18 CDT
 `string_set` is a schema type; the Android readers type a `MultiSelectListPreference` and a code-only
-`getStringSet` read as `string_set`, and a `picker_uri` screen key still agrees with a string-set read. Whole suite
-743 passed, 1 skipped on 3.13 and 3.11; melonDS 2.0.1 and WatermelonDS 0.8.0.rc2 reproduce byte-identically offline.
-Committed on `watermelonds-rc3` with this file.
+`getStringSet` read as `string_set`, and a `picker_uri` screen key still agrees with a string-set read. A
+multi-select with entries, entry values or a default is a scanner problem. Whole suite 744 passed, 1 skipped on 3.13
+and 3.11 after the review's fix round; melonDS 2.0.1 and WatermelonDS 0.8.0.rc2 reproduce byte-identically offline.
+Committed on `watermelonds-rc3` with this file (`4a0bf06`, then the fix round).
 
 ## Goal
 
@@ -46,12 +47,19 @@ agrees with a string-set read. Brief: SDD workspace `task-1-brief.md`. The store
   `melonds: 60 keys in 7 places; byte-identical` and `watermelonds: 129 keys in 9 places; byte-identical` (places
   equal, no key diff). `uv run pytest -q` 743 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q` 743
   passed, 1 skipped.
+- 2026-10-17 23:12 CDT: committed `4a0bf06`; report written; handed back.
+- 2026-10-17 23:18 CDT: review fix round (two findings). Tests first: the entry-values test loops over
+  `android:entryValues` and `android:entries` alone (finding 2); a new
+  `test_a_multi_select_with_a_default_is_a_scanner_problem` (finding 1). `-k "multi_select or string_set"`: 1 failed
+  (`DID NOT RAISE ScanError`, the default test), 4 passed: the `entries` case passed before any code change, since
+  the guard already tested both attributes; only its test was missing. Then `screen_keys`: beside the `picker_uri`
+  check, `elif stored == "string_set" and default is not None` raises "… is a MultiSelectListPreference with a
+  default, which this scanner doesn't record". Same command 5 passed; the three scanner files 114 passed; whole
+  suite 744 passed, 1 skipped on 3.13 and 3.11 (the controller expected 745, counting finding 2 as its own test; it
+  is a second case inside the existing one). Offline rerun: both lines byte-identical as before.
 
 ## Open / blocked
 
-- For the controller: a `MultiSelectListPreference` with an `android:defaultValue` (an `@array/` reference in
-  Android) would be recorded with the reference text as its default; the brief adds no guard and rc3's element has
-  none. A decision, not built here.
-- For the controller: `fill_default`'s `string_set` exclusion has no test that reaches it; no `getStringSet` default
-  is a literal `literal()` returns (only `null`, `emptySet()` or computed), so it is defensive, as the `picker_uri`
-  exclusion already was.
+- `fill_default`'s `string_set` exclusion has no test that reaches it; no `getStringSet` default is a literal
+  `literal()` returns (only `null`, `emptySet()` or computed), so it is defensive, as the `picker_uri` exclusion
+  already was. Reported; no action proposed.

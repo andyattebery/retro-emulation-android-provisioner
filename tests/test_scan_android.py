@@ -656,8 +656,15 @@ def test_a_multi_select_element_is_a_string_set_with_no_values_and_no_default():
 
 
 def test_a_multi_select_with_entry_values_is_a_scanner_problem():
-    screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', 'android:entryValues="@array/layouts"\n        app:iconSpaceReserved="false" />')
-    with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with entry values, which this scanner doesn't record"):
+    for attribute in ('android:entryValues="@array/layouts"', 'android:entries="@array/layouts"'):
+        screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', f'{attribute}\n        app:iconSpaceReserved="false" />')
+        with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with entry values, which this scanner doesn't record"):
+            screen_keys(screen, MULTI_SELECT_STRINGS)
+
+
+def test_a_multi_select_with_a_default_is_a_scanner_problem():
+    screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', 'android:defaultValue="@array/layouts"\n        app:iconSpaceReserved="false" />')
+    with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with a default, which this scanner doesn't record"):
         screen_keys(screen, MULTI_SELECT_STRINGS)
 
 
