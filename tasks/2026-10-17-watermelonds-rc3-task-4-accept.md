@@ -1,9 +1,9 @@
 # WatermelonDS rc3, Task 4: scan and accept 0.8.0.rc3; the docs say so
 
 ## Status: Done
-Started: 2026-10-18 00:00 CDT · Updated: 2026-10-18 00:06 CDT
+Started: 2026-10-18 00:00 CDT · Updated: 2026-10-18 00:16 CDT
 WatermelonDS's stored scan is at `0.8.0.rc3` (`9bd6a0d`), 141 keys in 9 places; the other four reproduce; the docs
-say rc3. Committed on `watermelonds-rc3` with this file.
+say rc3, including its 12 hotkey actions (review fix round). Committed on `watermelonds-rc3` with this file.
 
 ## Goal
 
@@ -30,10 +30,10 @@ the report is the expected 12 New and 2 Changed, check the other four apps still
   (scanning.md:259-261).
 - **The release-rule row** (scanning.md:396) says `0.8.0.rc3` (ruling R-4).
 - **`docs/spec.md` unchanged**: its Status paragraph names no release.
-- **`docs/topics/defaults.md:90` unchanged**: "WatermelonDS's source at `0.8.0.rc2` drives a secondary display by
-  default" says where the fact was checked. The key behind it is the same at rc3 (`external_display_mode`, default
-  `melon_dual_ds`, not in the scan diff), but the rest of the claim wasn't checked again at rc3, so changing it to
-  rc3 would claim more than was checked. Left for the controller.
+- **`docs/topics/defaults.md:90` says `0.8.0.rc3`** (review finding 1). At first I left it unchanged, thinking the
+  claim went beyond its key. The review pointed out that the claim's only source evidence is the key in its
+  parenthesis (`external_display_mode`, default `melon_dual_ds`), and the rc3 stored scan holds that key unchanged
+  (`watermelonds.scan.json:54`).
 
 ## Progress
 
@@ -76,10 +76,18 @@ the report is the expected 12 New and 2 Changed, check the other four apps still
   Decisions); nothing else.
 - 2026-10-18 00:06 CDT: Step 4, `uv run pytest -q`: `756 passed, 1 skipped`; `uv run --isolated --python 3.11
   pytest -q`: `756 passed, 1 skipped`.
+- 2026-10-18 00:16 CDT: review fix round, two Important findings, both about docs holding current facts.
+  (1) defaults.md:90 `0.8.0.rc2` → `0.8.0.rc3` (see Decisions). (2) WatermelonDS has 12 hotkey actions at rc3, not
+  9. I checked the reviewer's references read-only against the rc3 clone at `9bd6a0d`. `ControllerConfiguration.kt`
+  lists 25 configurable inputs: the 13 DS inputs (:9–21, `HINGE` included) and 12 frontend actions (:22–33). rc2 had
+  22, 13 plus 9 (research :397–398, the same counting that gives melonDS 8). The three new actions are `CYCLE_LAYOUT`,
+  `EXIT_GAME` and `SCREENSHOT` (`Input.kt:37–39`). `InputSetupScreen.kt:518–520` maps them to the strings at
+  `values/strings.xml:1148`, `:1149` and `:1167`: "Cycle layout", "Exit game", "Take screenshot". scanning.md:473
+  now says "12 hotkey actions". writing.md:236–237 now says "twelve" and names the three by those labels, with every
+  other clause unchanged. `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`: `4 passed`. A grep
+  of `docs/` for `rc2`, `nine with` and `9 hotkey` finds nothing.
 
 ## Open / blocked
 
-- The WatermelonDS row's "9 hotkey actions" comes from the rc2 research (`HOLD_FAST_FORWARD` plus melonDS's 8). rc3
-  adds `input_cycle_layout_ids`, whose summary names a "Cycle layout shortcut" (facts F8). Whether that is a new
-  hotkey action wasn't measured, and no scanner reads hotkeys. Left for the controller.
-- `defaults.md:90` still says `0.8.0.rc2` (see Decisions).
+- None from this task. The review's deferred items (rc3's two-button chords in the binds file; the hotkey count
+  kept in two docs) go to the backlog through the controller.
