@@ -150,6 +150,25 @@ class Unread:
 
 
 @dataclass(frozen=True)
+class BiosPick:
+    """Where one console's BIOS folder is picked. On a screen: a BiosDirectoryPickerPreference with app:consoleType,
+    kept in `key` as a one-element string set the repository reads. Or in code: a picker `profile` (a fragment)
+    launches and whose grant it persists, kept as a JSON profile's directoryUri in `profile_key`, which the
+    repository reads. A commit is read in whichever shape it has, so a reviewed release still scans while the
+    Spec also names the next release's shape."""
+
+    console: str  # as the verifier names it: DS, DSi
+    place: str  # bios_ds, bios_dsi
+    key: str  # the screen shape's key
+    profile: str | None = None  # the code shape's fragment
+    profile_key: str | None = None  # the code shape's key
+
+    def __post_init__(self) -> None:
+        if (self.profile is None) != (self.profile_key is None):
+            raise ValueError(f"{self.place}: a profile pick names its fragment and its key, or neither")
+
+
+@dataclass(frozen=True)
 class Spec:
     """What one app's scanner tells the shared readers."""
 
@@ -164,7 +183,7 @@ class Spec:
     rom_tokens: tuple[tuple[str, str], ...]  # (token, context) in ROMS_REPOSITORY: a ROM opened by URI, a scanned ROM
     sram_tokens: tuple[tuple[str, str], ...]  # (token, context) in SRAM: the save file's name
     grant_tokens: tuple[tuple[str, str, str], ...]  # (file, token, context): every pick persists its grant
-    bios_places: tuple[tuple[str, str, str], ...]  # (console as the verifier names it, place name, the picked folder's key)
+    bios_places: tuple[BiosPick, ...]  # each console's BIOS folder: its place and where it is picked, on a screen or in code
     secrets: frozenset[str]
     row_classes: tuple[str, ...] = ()  # custom classes (fully qualified) that show a row and store nothing; each is checked for a persist call
     built: tuple[str, ...] = ()  # source-set names the flavor and build type include (main, gitHub, gitHubProd, release, …)
@@ -814,7 +833,11 @@ def saves_and_states(
 
 def bios(read: Reader, spec: Spec, elements: dict[str, tuple[str, ET.Element]], places: dict[str, Place], where: dict[str, str]) -> None:
     """The BIOS folders, each picked, and the files each must hold, from the verifier's table. A file only one
-    folder holds is that folder's marker."""
+    folder holds is that folder's marker. A folder is picked in one of two shapes (BiosPick): on a screen, a
+    picker element with app:consoleType whose key the repository reads as a string set; or in code, a picker the
+    profile fragment launches (DirectoryPickerContract) and whose grant it persists, the folder kept in a JSON
+    profile string the repository reads. Either way the place is the same, picked and kept in the grant table. A
+    pick in neither shape is a scanner problem naming the profile fragment, or the screens where the pick names none."""
     verifier = read(VERIFIER).splitlines()
     tables: dict[str, dict[str, str]] = {}  # console -> file name -> function
     rows: dict[str, int] = {}
@@ -835,23 +858,30 @@ def bios(read: Reader, spec: Spec, elements: dict[str, tuple[str, ET.Element]], 
             console = None
         elif line.strip():
             raise ScanError(f"{VERIFIER}:{number}: can't read this line of the {console} BIOS table")
-    consoles = [console for console, _place, _key in spec.bios_places]
+    consoles = [pick.console for pick in spec.bios_places]
     if set(tables) != set(consoles):
         raise ScanError(f"{VERIFIER}: BIOS tables for {sorted(tables) or 'no console'}, not {' and '.join(consoles)}")
     holds = {console: tuple(BiosFile(name, sizes(verifier, function, name)) for name, function in table.items()) for console, table in tables.items()}
     pickers = {element.get(APP + "consoleType"): path for path, element in elements.values() if element.get(APP + "consoleType")}
     repository = read(REPOSITORY).splitlines()
-    for console, _place, key in spec.bios_places:  # at: none
-        find(repository, f'preferences.getStringSet("{key}", null)', REPOSITORY, f"the {console} BIOS folder's getter")
-    for console, place, _key in spec.bios_places:
-        if console.lower() not in pickers:
-            raise ScanError(f"{SCREEN_DIRS[-1]}: no screen picks the {console} BIOS folder (app:consoleType)")
-        elsewhere = {entry.name for other, entries in holds.items() if other != console for entry in entries}
-        unique = [entry.name for entry in holds[console] if entry.name not in elsewhere]
-        places[place] = Place(
-            "folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker=unique[0] if len(unique) == 1 else None, holds=holds[console]
+    for pick in spec.bios_places:  # at: none
+        if pick.console.lower() in pickers:  # the screen shape
+            find(repository, f'preferences.getStringSet("{pick.key}", null)', REPOSITORY, f"the {pick.console} BIOS folder's getter")
+        elif pick.profile is not None:  # the code shape: a profile's folder
+            find(repository, f'preferences.getString("{pick.profile_key}", null)', REPOSITORY, f"the {pick.console} profiles' getter")
+            fragment = read(pick.profile).splitlines()
+            if not any("DirectoryPickerContract(" in line for line in fragment):
+                raise ScanError(f"{pick.profile}: no screen picks the {pick.console} BIOS folder (app:consoleType), and this fragment doesn't launch its picker (DirectoryPickerContract)")
+            if not any("persistDirectoryPermissions(uri" in line for line in fragment):
+                raise ScanError(f"{pick.profile}: the {pick.console} profile picker doesn't persist its grant")
+        else:
+            raise ScanError(f"{SCREEN_DIRS[-1]}: no screen picks the {pick.console} BIOS folder (app:consoleType)")
+        elsewhere = {entry.name for other, entries in holds.items() if other != pick.console for entry in entries}
+        unique = [entry.name for entry in holds[pick.console] if entry.name not in elsewhere]
+        places[pick.place] = Place(
+            "folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker=unique[0] if len(unique) == 1 else None, holds=holds[pick.console]
         )
-        where[place_item(place)] = f"{VERIFIER}:{rows[console]}"
+        where[place_item(pick.place)] = f"{VERIFIER}:{rows[pick.console]}"
 
 
 def sizes(verifier: list[str], function: str, name: str) -> tuple[int, ...] | None:

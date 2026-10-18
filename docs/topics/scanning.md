@@ -256,6 +256,9 @@ the app's own launcher passes.
 - melonDS has no data folder. Its ROM folder and its two BIOS folders (DS and DSi: one purpose, two places,
   each with its `holds`) are each picked in Android's folder picker and kept in the grant table; `nand.bin`
   marks the DSi folder, and nothing but file sizes tells the DS folder from it;
+- WatermelonDS picks its DSi BIOS folder from a DSi-profiles dialog: the picked folder is kept in the grant table
+  and as a profile's `directoryUri` inside the `dsi_profiles` JSON string, so the place is the same as melonDS's
+  (`kept: grant`, marked by `nand.bin`) and the pick is set in the app;
 - melonDS saves beside a ROM it found under its ROM folder (`beside_rom`, `when: in_roms`) and in
   `Android/data/<pkg>/files/saves` for a ROM launched from elsewhere; a picked saves folder takes effect
   once "Save next to ROM file" is off (a `picker` mover with `needs`); save states follow the saves folder

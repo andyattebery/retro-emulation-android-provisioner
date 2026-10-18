@@ -6,14 +6,16 @@ the RetroAchievements profile store and endpoint storage, the RetroArch shader l
 manager (its restore functions take their keys from the mirror or backup file and its cheats export reads a
 database cursor, and all three are skipped by name), the debug command state store and the hardcore offline loss
 tracker, each of the last two a small private preferences file. Its save-state rule goes through a
-getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. Its release is the
+getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. At 0.8.0.rc3 the DSi
+BIOS folder is picked from the DSi-profiles dialog, not on a screen, and kept in the grant table and as a profile's
+directoryUri in the dsi_profiles JSON string; the scanner reads that shape and rc2's screen picker. Its release is the
 one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc2 (a release) from 0.7.0.rcN
 (prereleases), so the rule is the pack's pick through the GitHub API. The release receiver
 (debug.ReleaseStateCommandReceiver) is a code file: its writes and reads name keys by its own constants. The mirror
-file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root and the free-keyed
-shader_compile_times.xml are not places, recorded in `beyond` where they are storage. Nor are the private binds file
-controller_config.json and the per-ROM rom_data.json, which the fork keeps from melonDS: the scanner leaves both
-alone.
+file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root, the free-keyed
+shader_compile_times.xml and the wfcsettings.bin the app creates in the picked WFC folder are not places, recorded
+in `beyond` where they are storage. Nor are the private binds file controller_config.json and the per-ROM
+rom_data.json, which the fork keeps from melonDS: the scanner leaves both alone.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from reap.scan.apps.android import (
     REPOSITORY,
     ROM_LIST,
     UPDATES,
+    BiosPick,
     CodeFile,
     Spec,
     Unread,
@@ -56,6 +59,7 @@ SHADER_LIBRARY = PKG + "impl/RetroArchShaderLibraryManager.kt"
 DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
 TRACKER = PKG + "impl/retroachievements/offline/HardcoreOfflineLossTracker.kt"
 RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"
+CUSTOM_FIRMWARE_FRAGMENT = PKG + "ui/settings/fragments/CustomFirmwarePreferencesFragment.kt"
 SECRETS = frozenset({"ra_token", "ra_username", "ra_profile_username", "firmware_settings_nickname", "user_id"})
 
 SPEC = Spec(
@@ -113,7 +117,11 @@ SPEC = Spec(
         (ROM_LIST, "addRomSearchDirectory(", "the ROM list's pick"),
         (BIOS_PICKER, "persistPermissions = true", "the BIOS picker"),
     ),
-    bios_places=(("DS", "bios_ds", "bios_dir"), ("DSi", "bios_dsi", "dsi_bios_dir")),
+    # rc2 picks the DSi folder on the screen; rc3 from the DSi-profiles dialog, kept in the dsi_profiles JSON.
+    bios_places=(
+        BiosPick("DS", "bios_ds", "bios_dir"),
+        BiosPick("DSi", "bios_dsi", "dsi_bios_dir", profile=CUSTOM_FIRMWARE_FRAGMENT, profile_key="dsi_profiles"),
+    ),
     secrets=SECRETS,
     # Rows the fork draws with its own classes: a locked settings row and the RetroAchievements profile card.
     row_classes=(
@@ -128,13 +136,17 @@ SPEC = Spec(
         Unread(PKG + "di/MelonModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "di/MigrationModule.kt", "wiring: which preferences file each class receives; a pin for later"),
         Unread(PKG + "di/RAModule.kt", "wiring: which preferences file each class receives; a pin for later"),
+        Unread(PKG + "impl/FreedrenoSettings.kt", "reads the three video_freedreno keys, which pref_video declares, by computed names through preferences.all, at startup"),
         Unread(PKG + "impl/ShaderCompileTimeStore.kt", "a free-keyed file, not a place"),
         Unread(PKG + "migrations/Migration34to35.kt", "a one-time upgrade step: renames input_show_soft to soft_input_behaviour"),
         Unread(PKG + "migrations/Migration40to41.kt", "a one-time upgrade step: trims ra_username"),
         Unread(PKG + "migrations/Migration6to7.kt", "a one-time upgrade step: resets bios_dir, rom_search_dirs and sram_dir to empty sets"),
         Unread(PKG + "ui/settings/PreferenceFragmentHelper.kt", "reads any bound element and writes picks through the element's key; names no key"),
+        Unread(PKG + "ui/settings/fragments/FirmwarePreferencesFragment.kt", "a screen fragment: it writes wfc_settings_file, a key the repository reads, after the WFC folder pick, and removes it on reset"),
+        Unread(PKG + "ui/settings/fragments/FreedrenoRestartDialog.kt", "writes the video_freedreno key its arguments carry, which pref_video declares"),
         Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare, and ra_hardcore_enabled, a key another screen declares, and writes none"),
-        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
+        Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it writes input_cycle_layout_ids, a key its screen declares, through the element, and reads by keys its screens declare"),
+        Unread(PKG + "ui/settings/fragments/SystemPreferencesFragment.kt", "a screen fragment: it reads and writes rtc_offset_minutes, a key the repository reads, through its element's key, and reads ra_hardcore_enabled, a key another screen declares"),
         Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare"),
         Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),
     ),
@@ -143,6 +155,7 @@ SPEC = Spec(
         "rom_data.json and the per-ROM .opts files",
         "shader_compile_times.xml, free-keyed",
         "melonDualDS.opts, the settings mirror, written from the default file while save_internal_config_as_file is on",
+        "wfcsettings.bin in the picked WFC folder, which the app creates and reads itself",
     ),
 )
 BEYOND = SPEC.beyond

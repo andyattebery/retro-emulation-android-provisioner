@@ -23,7 +23,7 @@ PREFERENCES = base.PREFERENCES
 
 # The fork's tree is melonDS's with these files replaced or added.
 
-APP_CONFIG_KT = base.APP_CONFIG_KT.replace('versionName = "2.0.1"', 'versionName = "0.8.0.rc2"')
+APP_CONFIG_KT = base.APP_CONFIG_KT.replace('versionName = "2.0.1"', 'versionName = "0.8.0.rc3"')
 GRADLE_KTS = base.GRADLE_KTS.replace('applicationId = "me.magnum.melonds"', 'applicationId = "me.magnum.melondualds"')
 WORKFLOW = base.WORKFLOW.replace("./gradlew :app:assembleGitHubProdRelease", "./gradlew :app:regenerateVulkanSpirv :app:assembleGitHubProdRelease")
 
@@ -84,6 +84,38 @@ PREF_VIDEO = base.HEAD + """\
             app:type="directory"
             app:permissions="read"
             app:persistPermissions="true" />
+
+    <me.magnum.melonds.ui.settings.preferences.InGameLockedSwitchPreference
+            android:key="video_low_latency"
+            android:title="@string/video_low_latency"
+            android:summary="@string/video_low_latency_summary"
+            app:iconSpaceReserved="false"
+            android:defaultValue="false" />
+
+    <PreferenceScreen
+            android:key="video_freedreno_settings"
+            android:title="@string/freedreno_settings"
+            android:persistent="false"
+            app:iconSpaceReserved="false">
+
+        <EditTextPreference
+                android:key="video_freedreno_fd_dev_features"
+                android:title="@string/freedreno_name_fd_dev_features"
+                android:defaultValue=""
+                app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+                android:key="video_freedreno_tu_debug"
+                android:title="@string/freedreno_name_tu_debug"
+                android:defaultValue=""
+                app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+                android:key="video_freedreno_fd_mesa_debug"
+                android:title="@string/freedreno_name_fd_mesa_debug"
+                android:defaultValue=""
+                app:iconSpaceReserved="false" />
+    </PreferenceScreen>
 </PreferenceScreen>
 """
 
@@ -92,6 +124,12 @@ PREF_INPUT = base.HEAD + """\
             android:key="input_key_mapping"
             android:title="@string/key_mapping"
             app:iconSpaceReserved="false" />
+
+    <MultiSelectListPreference
+        android:key="input_cycle_layout_ids"
+        android:title="@string/cycle_layouts"
+        android:summary="@string/cycle_layouts_summary"
+        app:iconSpaceReserved="false" />
 </PreferenceScreen>
 """
 
@@ -119,6 +157,18 @@ PREF_SYSTEM = base.PREF_SYSTEM.replace(
     """\
 
     <SwitchPreference
+            android:key="sync_rtc_on_resume"
+            android:title="@string/sync_rtc_on_resume"
+            android:summary="@string/sync_rtc_on_resume_summary"
+            app:iconSpaceReserved="false"
+            android:defaultValue="true" />
+
+    <Preference
+            android:key="rtc_offset_minutes"
+            android:title="@string/emulated_clock"
+            app:iconSpaceReserved="false" />
+
+    <SwitchPreference
             android:key="system_dldi_sd_card_enabled"
             android:title="@string/system_dldi_sd_card_enabled"
             app:iconSpaceReserved="false"
@@ -138,6 +188,79 @@ PREF_SYSTEM = base.PREF_SYSTEM.replace(
             android:title="@string/save_internal_config_as_file"
             app:iconSpaceReserved="false"
             android:defaultValue="false" />
+</PreferenceScreen>
+""",
+)
+
+PREF_GENERAL = base.PREF_GENERAL.replace(
+    "</PreferenceScreen>\n",
+    """\
+
+    <me.magnum.melonds.ui.settings.preferences.StoragePickerPreference
+            android:key="screenshot_directory"
+            android:title="@string/screenshot_directory"
+            app:iconSpaceReserved="false"
+            app:type="directory"
+            app:permissions="read_write"
+            app:persistPermissions="true" />
+</PreferenceScreen>
+""",
+)
+
+PREF_ROMS = base.PREF_ROMS.replace(
+    "</PreferenceScreen>\n",
+    """\
+
+    <SwitchPreference
+            android:key="rom_covers_enabled"
+            android:title="@string/rom_covers_enabled"
+            android:summary="@string/rom_covers_enabled_summary"
+            app:iconSpaceReserved="false"
+            android:defaultValue="true" />
+</PreferenceScreen>
+""",
+)
+
+# rc3 picks the DSi folder from a profiles dialog the row's click opens, not on the screen.
+PREF_CUSTOM_FIRMWARE = base.PREF_CUSTOM_FIRMWARE.replace(
+    """\
+    <me.magnum.melonds.ui.settings.preferences.BiosDirectoryPickerPreference
+            android:key="dsi_bios_dir"
+            android:title="@string/dsi_bios_directory"
+            app:iconSpaceReserved="false"
+            app:consoleType="dsi" />
+""",
+    """\
+    <Preference
+            android:key="dsi_profiles"
+            android:title="@string/dsi_profiles"
+            app:iconSpaceReserved="false" />
+""",
+)
+
+PREF_FIRMWARE = base.PREF_FIRMWARE.replace(
+    "</PreferenceScreen>\n",
+    """\
+
+    <Preference
+            android:title="@string/wfc_settings_title"
+            android:summary="@string/wfc_settings_summary"
+            android:selectable="false"
+            app:iconSpaceReserved="false" />
+
+    <me.magnum.melonds.ui.settings.preferences.StoragePickerPreference
+            android:key="wfc_settings_dir"
+            android:title="@string/wfc_settings_directory"
+            app:iconSpaceReserved="false"
+            app:type="directory"
+            app:permissions="read_write"
+            app:persistPermissions="true" />
+
+    <Preference
+            android:key="wfc_settings_reset"
+            android:title="@string/wfc_settings_use_internal"
+            android:summary="@string/wfc_settings_reset_summary"
+            app:iconSpaceReserved="false" />
 </PreferenceScreen>
 """,
 )
@@ -208,6 +331,26 @@ STRINGS_XML = base.STRINGS_XML.replace(
     <string name="save_internal_config_as_file">Save internal config as a file</string>
     <string name="save_file_use_srm_extension">Use .srm extension</string>
     <string name="update_channel_title">Update channel</string>
+    <string name="cycle_layouts">Layouts for cycling</string>
+    <string name="cycle_layouts_summary">Choose the layouts used by the Cycle layout shortcut, in library order. No selection disables cycling.</string>
+    <string name="rom_covers_enabled">Use cover art in ROM library</string>
+    <string name="rom_covers_enabled_summary">Turn off to show native DS/DSi icons. Individual game icon choices take priority.</string>
+    <string name="screenshot_directory">Screenshot folder</string>
+    <string name="sync_rtc_on_resume">Sync clock when returning to the game</string>
+    <string name="sync_rtc_on_resume_summary">Update the emulated clock after returning from sleep or another app, keeping any custom clock offset.</string>
+    <string name="emulated_clock">Emulated clock</string>
+    <string name="video_low_latency">Low latency</string>
+    <string name="video_low_latency_summary">Prioritizes control response. May reduce performance and smoothness. Applies when starting a game.</string>
+    <string name="freedreno_settings">Freedreno settings</string>
+    <string name="freedreno_name_fd_dev_features">FD_DEV_FEATURES</string>
+    <string name="freedreno_name_tu_debug">TU_DEBUG</string>
+    <string name="freedreno_name_fd_mesa_debug">FD_MESA_DEBUG</string>
+    <string name="wfc_settings_title">Nintendo WFC settings</string>
+    <string name="wfc_settings_summary">With built-in firmware, store wfcsettings.bin in a folder you can sync with a PC. An existing file is kept; an empty folder receives your current profile. Set the same MAC address on both emulators and sync only while both are closed. Changes apply the next time you launch a game.</string>
+    <string name="wfc_settings_directory">WFC settings folder</string>
+    <string name="wfc_settings_use_internal">Use app storage for WFC</string>
+    <string name="wfc_settings_reset_summary">Return to the previous internal profile. Files in the selected folder are kept.</string>
+    <string name="dsi_profiles">DSi profiles</string>
     <string-array name="video_renderer_options">
         <item>Software</item>
         <item>OpenGL</item>
@@ -230,6 +373,18 @@ class InGameLockedListPreference @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyleAttr: Int = androidx.preference.R.attr.dialogPreferenceStyle,
 ) : ListPreference(context, attrs, defStyleAttr) {
+    var isInGameLocked: Boolean = false
+}
+"""
+
+LOCKED_SWITCH_KT = """\
+package me.magnum.melonds.ui.settings.preferences
+
+class InGameLockedSwitchPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = androidx.preference.R.attr.switchPreferenceStyle,
+) : SwitchPreference(context, attrs, defStyleAttr) {
     var isInGameLocked: Boolean = false
 }
 """
@@ -314,6 +469,22 @@ class SharedPreferencesSettingsRepository(
         )
     }
 
+    override suspend fun getEmulatorConfiguration(dsiProfile: DSiProfile?): EmulatorConfiguration {
+        return EmulatorConfiguration(
+            lowLatencyEnabled = preferences.getBoolean("video_low_latency", false),
+            rtcOffsetMinutes = preferences.getInt("rtc_offset_minutes", 0).coerceIn(-1440, 1440),
+            wfcSettingsPath = preferences.getString("wfc_settings_file", null),
+        )
+    }
+
+    override fun isRtcSyncOnResumeEnabled(): Boolean {
+        return preferences.getBoolean("sync_rtc_on_resume", true)
+    }
+
+    override fun isRomCoverEnabled(): Boolean {
+        return preferences.getBoolean("rom_covers_enabled", true)
+    }
+
     override fun useCustomBios(): Boolean {
         return preferences.getBoolean("use_custom_bios", false)
     }
@@ -323,9 +494,30 @@ class SharedPreferencesSettingsRepository(
         return dirPreference?.toUri()
     }
 
-    override fun getDsiBiosDirectory(): Uri? {
-        val dirPreference = preferences.getStringSet("dsi_bios_dir", null)?.firstOrNull()
-        return dirPreference?.toUri()
+    override fun getDsiBiosDirectory(): Uri? = getDsiProfile()?.directoryUri?.toUri()
+
+    private fun migrateDsiProfileIfRequired() {
+        if (preferences.contains("dsi_profiles")) return
+        val directory = preferences.getStringSet("dsi_bios_dir", null)?.firstOrNull()
+        val profile = directory?.let { DSiProfile(UUID.randomUUID().toString(), context.getString(me.magnum.melonds.R.string.dsi_profile_initial), it) }
+        writeDsiProfileSettings(DSiProfileSettings(listOfNotNull(profile), profile?.id))
+    }
+
+    override fun getDsiProfileSettings(): DSiProfileSettings {
+        val value = preferences.getString("dsi_profiles", null) ?: return DSiProfileSettings()
+        return runCatching { json.decodeFromString<DSiProfileSettings>(value) }.getOrDefault(DSiProfileSettings())
+    }
+
+    private fun writeDsiProfileSettings(settings: DSiProfileSettings) {
+        preferences.edit { putString("dsi_profiles", json.encodeToString(DSiProfileSettings.serializer(), settings)) }
+    }
+
+    override fun getScreenshotDirectory(): Uri? {
+        return preferences.getStringSet("screenshot_directory", null)?.firstOrNull()?.toUri()
+    }
+
+    override fun getLayoutCycleIds(): Set<UUID>? {
+        return preferences.getStringSet("input_cycle_layout_ids", null)?.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }?.toSet()
     }
 
     override fun isJitEnabled(): Boolean {
@@ -571,9 +763,17 @@ class AndroidRAUserProfileStore(private val sharedPreferences: SharedPreferences
         val username = sharedPreferences.getString(USERNAME_KEY, null) ?: return null
         return RAUserProfile(
             username = username,
-            score = sharedPreferences.getLong(SCORE_KEY, 0),
-            softcoreScore = sharedPreferences.getLong(SOFTCORE_SCORE_KEY, 0),
+            score = readScore(SCORE_KEY),
+            softcoreScore = readScore(SOFTCORE_SCORE_KEY),
         )
+    }
+
+    private fun readScore(key: String): Long = try {
+        sharedPreferences.getLong(key, 0L)
+    } catch (_: ClassCastException) {
+        sharedPreferences.getInt(key, 0).toLong().also { score ->
+            sharedPreferences.edit { putLong(key, score) }
+        }
     }
 }
 """
@@ -808,6 +1008,24 @@ class ReleaseStateCommandReceiver : BroadcastReceiver() {
 """
 SETTINGS_KTS = 'rootProject.name = "WatermelonDS"\ninclude(":app")\ninclude(":common")\ninclude(":masterswitch")\ninclude(":rcheevos-api")\n'
 
+# rc3's DSi pick: the dsi_profiles row opens a dialog whose Add launches the picker the fragment registers, which
+# persists the grant and saves the folder as a profile.
+PROFILE_PICKER = """\
+        findPreference<Preference>("dsi_profiles")!!.setOnPreferenceClickListener {
+            showProfiles()
+            true
+        }
+"""
+PICKER_FIELD = """\
+    private val profilePicker = registerForActivityResult(DirectoryPickerContract(Permission.READ_WRITE)) { uri ->
+        if (uri != null) {
+            uriPermissionManager.persistDirectoryPermissions(uri, Permission.READ_WRITE)
+            editProfileName(DSiProfile(UUID.randomUUID().toString(), "", uri.toString()))
+        }
+    }
+
+"""
+
 FILES = {
     **base.FILES,
     melonds.APP_CONFIG: APP_CONFIG_KT,
@@ -820,13 +1038,28 @@ FILES = {
     XML + "pref_retroachievements.xml": PREF_RETROACHIEVEMENTS,
     XML + "pref_system.xml": PREF_SYSTEM,
     XML + "pref_save_files.xml": PREF_SAVE_FILES,
+    XML + "pref_general.xml": PREF_GENERAL,
+    XML + "pref_roms.xml": PREF_ROMS,
+    XML + "pref_custom_firmware.xml": PREF_CUSTOM_FIRMWARE,
+    XML + "pref_internal_firmware_settings.xml": PREF_FIRMWARE,
     GITHUB_XML + "pref_general_updates.xml": PREF_UPDATES_GITHUB,
     FRAGMENTS + "VideoPreferencesFragment.kt": base.fragment("VideoPreferencesFragment", "pref_video", LISTENER),
     FRAGMENTS + "InputPreferencesFragment.kt": base.fragment("InputPreferencesFragment", "pref_input", LISTENER),
     FRAGMENTS + "RetroAchievementsPreferencesFragment.kt": base.fragment("RetroAchievementsPreferencesFragment", "pref_retroachievements"),
+    FRAGMENTS + "CustomFirmwarePreferencesFragment.kt": base.fragment("CustomFirmwarePreferencesFragment", "pref_custom_firmware", PROFILE_PICKER).replace(
+        "    override fun onCreatePreferences", PICKER_FIELD + "    override fun onCreatePreferences"
+    ),
+    # rc3's four new marked files, each a stub with its real first marked line.
+    melonds.PKG + "impl/FreedrenoSettings.kt": "package me.magnum.melonds.impl\n\nobject FreedrenoSettings {\n    fun applyAtStartup(context: Context) {\n        val preferences = PreferenceManager.getDefaultSharedPreferences(context)\n    }\n}\n",
+    FRAGMENTS + "FreedrenoRestartDialog.kt": "package me.magnum.melonds.ui.settings.fragments\n\nclass FreedrenoRestartDialog : DialogFragment() {\n    fun save() {\n        val preferences = PreferenceManager.getDefaultSharedPreferences(requireContext())\n    }\n}\n",
+    FRAGMENTS + "FirmwarePreferencesFragment.kt": base.fragment(
+        "FirmwarePreferencesFragment", "pref_internal_firmware_settings", '        PreferenceManager.getDefaultSharedPreferences(context).edit {\n            putString("wfc_settings_file", file.toString())\n        }\n'
+    ),
+    FRAGMENTS + "SystemPreferencesFragment.kt": base.fragment("SystemPreferencesFragment", "pref_system", "        clockPreference.sharedPreferences?.registerOnSharedPreferenceChangeListener(sharedPreferenceChangeListener)\n"),
     melonds.ARRAYS: ARRAYS_XML,
     melonds.STRINGS: STRINGS_XML,
     PREFERENCES + "InGameLockedListPreference.kt": LOCKED_LIST_KT,
+    PREFERENCES + "InGameLockedSwitchPreference.kt": LOCKED_SWITCH_KT,
     PREFERENCES + "InGameLockedPreference.kt": LOCKED_ROW_KT,
     PREFERENCES + "RetroAchievementsProfilePreference.kt": RA_PROFILE_PREFERENCE_KT,
     melonds.REPOSITORY: REPOSITORY_KT,
@@ -846,16 +1079,20 @@ FILES = {
 # Every file the fork's scanner lists as unread holds the marker; one the tree doesn't already hold is a stub.
 FILES.update({entry.path: MARKED for entry in watermelonds.SPEC.unread if entry.path not in FILES})
 
-SCREEN_KEYS = base.SCREEN_KEYS | {
+# dsi_bios_dir is no screen's at rc3: only the DSi-profile migration reads it.
+SCREEN_KEYS = (base.SCREEN_KEYS - {"dsi_bios_dir"}) | {
     "video_renderer", "enable_threaded_rendering", "video_retroarch_shader_preset", "video_retroarch_shader_root",
     "ra_enabled", "ra_hardcore_enabled", "system_dldi_sd_card_enabled", "system_dldi_sd_card_dir",
     "save_internal_config_as_file", "save_file_use_srm_extension", "github_update_channel",
+    "input_cycle_layout_ids", "rom_covers_enabled", "screenshot_directory", "sync_rtc_on_resume", "video_low_latency",
+    "video_freedreno_fd_dev_features", "video_freedreno_tu_debug", "video_freedreno_fd_mesa_debug", "wfc_settings_dir",
 }
 CODE_KEYS = base.CODE_KEYS | {
     "dual_screen_preset", "video_retroarch_shader_library_version", "ra_profile_username", "ra_profile_score",
     "ra_profile_softcore_score", "ra_offline_backend", "ra_offline_proxy_external_active", "ra_offline_proxy_client_host",
     "ra_endpoint_generation", "ra_offline_softcore_enabled", "ra_proxy_hardcore_restore_pending", "settings_mirror_fallback_uri",
     "video_vulkan_fastpath_enabled", "video_renderer_debug_tools_enabled", "frameskip_mode", "video_renderer_debug_latch_trace_enabled",
+    "dsi_bios_dir", "dsi_profiles", "rtc_offset_minutes", "wfc_settings_file",
 }
 GITHUB_KEYS = {"github_updates_last_check", "github_updates_skip_version"}
 DEBUG_KEYS = {"last_rom_uri"}
@@ -953,7 +1190,19 @@ def test_screen_and_code_keys_land_in_their_files():
     assert names(scan, GITHUB) == GITHUB_KEYS
     assert names(scan, DEBUG) == DEBUG_KEYS
     assert names(scan, TRACKER) == TRACKER_KEYS
-    assert len(scan.facts.keys) == 59 and len(scan.facts.places) == 9
+    assert len(scan.facts.keys) == 71 and len(scan.facts.places) == 9
+
+
+def test_rc3_keys_land_with_their_types():
+    scan = watermelonds.scan(tree())
+    assert key(scan, "input_cycle_layout_ids") == Key(PREFS, ("input_cycle_layout_ids",), "string_set", label="Layouts for cycling")
+    assert key(scan, "dsi_profiles") == Key(PREFS, ("dsi_profiles",), "string")
+    assert key(scan, "dsi_bios_dir") == Key(PREFS, ("dsi_bios_dir",), "string_set")
+    assert key(scan, "rtc_offset_minutes") == Key(PREFS, ("rtc_offset_minutes",), "int", "0")
+    assert key(scan, "wfc_settings_file") == Key(PREFS, ("wfc_settings_file",), "string")
+    assert key(scan, "screenshot_directory").type == "picker_uri" and key(scan, "wfc_settings_dir").type == "picker_uri"
+    assert key(scan, "video_freedreno_tu_debug") == Key(PREFS, ("video_freedreno_tu_debug",), "string", "", label="TU_DEBUG")
+    assert key(scan, "ra_profile_score") == Key(PREFS, ("ra_profile_score",), "int", "0")
 
 
 def test_the_github_state_file_holds_two_keys():
@@ -1063,10 +1312,37 @@ def test_the_two_bios_folders_are_melonds():
     assert scan.facts.places["bios_dsi"].marker == "nand.bin"
 
 
+def test_the_dsi_folder_is_picked_from_the_profiles_dialog_and_kept_in_the_grant_table():
+    scan = watermelonds.scan(tree())
+    assert scan.facts.places["bios_dsi"] == Place(
+        "folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker="nand.bin",
+        holds=(BiosFile("bios7.bin", (0x10000,)), BiosFile("bios9.bin", (0x10000,)), BiosFile("firmware.bin", (0x20000,)), BiosFile("nand.bin")),
+    )
+    assert scan.where[place_item("bios_dsi")].startswith(f"{melonds.VERIFIER}:")
+
+
+def test_the_dsi_pick_still_reads_in_its_screen_shape():
+    files = dict(FILES)
+    files[XML + "pref_custom_firmware.xml"] = base.PREF_CUSTOM_FIRMWARE
+    files[FRAGMENTS + "CustomFirmwarePreferencesFragment.kt"] = base.fragment("CustomFirmwarePreferencesFragment", "pref_custom_firmware")
+    scan = watermelonds.scan(tree(files))
+    assert scan.facts.places["bios_dsi"].marker == "nand.bin"
+    assert key(scan, "dsi_bios_dir").type == "picker_uri"
+
+
+def test_a_profile_pick_without_its_launch_or_grant_is_a_scanner_problem():
+    files = edit(FRAGMENTS + "CustomFirmwarePreferencesFragment.kt", "DirectoryPickerContract(", "SomeOtherContract(")
+    with pytest.raises(ScanError, match=r"CustomFirmwarePreferencesFragment\.kt: no screen picks the DSi BIOS folder \(app:consoleType\), and this fragment doesn't launch its picker \(DirectoryPickerContract\)"):
+        watermelonds.scan(tree(files))
+    files = edit(FRAGMENTS + "CustomFirmwarePreferencesFragment.kt", "persistDirectoryPermissions(uri", "forget(uri")
+    with pytest.raises(ScanError, match=r"CustomFirmwarePreferencesFragment\.kt: the DSi profile picker doesn't persist its grant"):
+        watermelonds.scan(tree(files))
+
+
 def test_build_version_and_input():
     scan = watermelonds.scan(tree())
     assert (scan.facts.build.package, scan.facts.build.flavor, scan.facts.build.target_sdk) == ("me.magnum.melondualds", "gitHubProd", 36)
-    assert scan.facts.version == "0.8.0.rc2"
+    assert scan.facts.version == "0.8.0.rc3"
     assert scan.facts.input == Input("by_keycode", None)
 
 
@@ -1087,6 +1363,13 @@ def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked(
     watermelonds.scan(tree())
     for entry in watermelonds.SPEC.unread:
         assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
+
+
+def test_the_sweep_is_quiet_on_rc3s_four_new_files():
+    watermelonds.scan(tree())
+    for path in (melonds.PKG + "impl/FreedrenoSettings.kt", FRAGMENTS + "FreedrenoRestartDialog.kt", FRAGMENTS + "FirmwarePreferencesFragment.kt", FRAGMENTS + "SystemPreferencesFragment.kt"):
+        assert any(entry.path == path for entry in watermelonds.SPEC.unread), path
+        assert "sharedpreferences" in FILES[path].lower(), path
 
 
 def test_a_new_class_touching_preferences_is_a_scanner_problem():
