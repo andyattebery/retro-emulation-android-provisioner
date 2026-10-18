@@ -879,6 +879,11 @@ def test_check_raw_value_by_type():
     assert check_raw_value(k("hex"), 0) == "expected hexadecimal digits" + QUOTE_IT
     assert check_raw_value(k("string"), 7) is None and check_raw_value(k("path"), ["a"]) == "expected text"
     assert check_raw_value(k("binding"), "10-96") is None
+    # a string_set is a list of text, empty allowed; a bare string or a non-text item is not a set
+    assert check_raw_value(k("string_set"), ["content://a", "content://b"]) is None
+    assert check_raw_value(k("string_set"), []) is None
+    assert check_raw_value(k("string_set"), "content://a") == "expected a list of text"
+    assert check_raw_value(k("string_set"), ["a", 1]) == "expected a list of text"
 
 
 def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):

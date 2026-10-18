@@ -1113,7 +1113,8 @@ _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
 def check_raw_value(key: Key, value: Any) -> str | None:
     """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
     a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
-    for a hex, and a scalar for every other type, which reap writes as text."""
+    for a hex, a list of text for a string_set (empty allowed), and a scalar for every other type, which reap
+    writes as text."""
     if key.type == "bool":
         return None if isinstance(value, bool) else "expected true or false"
     if key.type == "int":
@@ -1129,6 +1130,8 @@ def check_raw_value(key: Key, value: Any) -> str | None:
         if isinstance(value, str) and _HEX.fullmatch(value):
             return None
         return "expected hexadecimal digits" + (_QUOTE_IT if isinstance(value, int) and not isinstance(value, bool) else "")
+    if key.type == "string_set":
+        return None if isinstance(value, list) and all(isinstance(item, str) for item in value) else "expected a list of text"
     return None if isinstance(value, (str, int, float)) else "expected text"
 
 
