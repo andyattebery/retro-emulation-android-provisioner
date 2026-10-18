@@ -91,3 +91,14 @@ def test_ps2_runs_on_armsx2_and_nethersx2_stays_in_the_catalog():
     defaults = load_builtin().defaults
     assert defaults["systems"]["sony_playstation_2"]["emulator"] == "armsx2"
     assert {"nethersx2", "armsx1", "armsx2", "armsx3"} <= set(defaults["apps"])
+
+
+def test_the_default_scheme_is_the_one_defaults_md_tables():
+    defaults = load_builtin().defaults
+    assert defaults["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
+    assert defaults["settings"] == {
+        "hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
+                    "fast_forward": "r2", "exit": "start", "show_fps": "north"},
+        "controls": {"layout": "xbox"},
+        "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"},
+    }

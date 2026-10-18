@@ -1,0 +1,16 @@
+{
+  "device.controller_mode": {"type": "enum", "values": ["xbox", "retro"]},
+  "device.storage": {"type": "absolute_path"},
+  "hotkeys.modifier": {"type": "button"},
+  "hotkeys.menu": {"type": "button"},
+  "hotkeys.save_state": {"type": "button"},
+  "hotkeys.load_state": {"type": "button"},
+  "hotkeys.fast_forward": {"type": "button"},
+  "hotkeys.exit": {"type": "button"},
+  "hotkeys.show_fps": {"type": "button"},
+  "controls.layout": {"type": "enum", "values": ["xbox", "nintendo"]},
+  "folders.roms": {"type": "path"},
+  "folders.bios": {"type": "path"},
+  "folders.saves": {"type": "path"},
+  "folders.states": {"type": "path"}
+}

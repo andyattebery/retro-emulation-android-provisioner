@@ -208,7 +208,8 @@ Rules:
 - **Checked against the stored scan:** reap validates these against every key that app has, or every
   option that core has. An unknown key is an error, with the closest known key suggested, as for every
   other key ([configuration.md](configuration.md#validation)). A value is checked against the key's
-  type, and against its values when it's an enum.
+  type, and against its values when it's an enum. A core with no stored scan takes no options; none has one
+  yet.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
 - **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`
@@ -218,16 +219,31 @@ Rules:
 
 ## How a setting is defined
 
-The settings are data, not code. `src/reap/data/settings.yaml` lists each setting, with its
-value type and allowed values. Its default sits in `src/reap/data/defaults.yaml`, like every other
-built-in value. Validation, `reap config show` and the settings step all read that list, and none of
-them names a setting in code.
+The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
+`group.name`, with its value type and, for an enum, its values. A setting in the `device` group applies
+to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
+Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
+Validation, `reap config show` and the settings step all read that list, and none of them names a
+setting in code.
 
-| value type | used by |
-|---|---|
-| a button, or `none` | `hotkeys.*` |
-| one of a fixed list | `device.controller_mode`, `controls.layout` |
-| a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
+one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
+since JSON has no trailing comma:
+
+```json
+  "hotkeys.menu": {"type": "button"},
+  "controls.layout": {"type": "enum", "values": ["xbox", "nintendo"]},
+```
+
+| type | a value is | used by |
+|---|---|---|
+| `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
+| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
+| `path` | non-empty text: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+| `absolute_path` | text starting with `/` | `device.storage` |
+
+The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
+closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
 
 ## Adding a setting
 
@@ -236,10 +252,11 @@ features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.yaml`, and its default in `defaults.yaml`, or in a chipset profile for a value that depends on the chipset | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
 | knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
-app. It then checks that the setting is validated, shown by `reap config show`, planned and written.
-If adding a setting ever needs code outside an encoder, that test fails.
+app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`.
+The settings step (feature 14) adds "planned and written" to the same test when it is built. If adding
+a setting ever needs code outside an encoder, that test fails.

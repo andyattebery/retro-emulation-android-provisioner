@@ -1,7 +1,9 @@
 import pytest
 
+from reap.appdata import load_settings
 from reap.config.builtin import Builtin
 from reap.config.resolve import resolve
+from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
 
@@ -25,6 +27,13 @@ BUILTIN = Builtin(
             "retroarch": {"pack_id": "487343354", "package": "com.retroarch.aarch64", "install": False, "hold": False},
         },
         "cores": {"snes9x": {"builds": [{"id": "snes9x"}]}},
+        "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
+        "settings": {
+            "hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
+                        "fast_forward": "r2", "exit": "start", "show_fps": "north"},
+            "controls": {"layout": "xbox"},
+            "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"},
+        },
     },
     profiles=[
         {"name": "thor", "match": {"model": "TestThor"}},
@@ -125,3 +134,34 @@ def test_a_core_without_builds_gets_the_default_build():
     resolved = resolve(BUILTIN, {"cores": {"swanstation": {}}}, thor())
     assert resolved.values["cores"]["swanstation"] == {"builds": [{"id": "swanstation"}]}
     assert resolved.sources[("cores", "swanstation", "builds")] == "built-in defaults"
+
+
+def test_the_scheme_resolves_with_its_sources():
+    resolved = resolve(BUILTIN, {"settings": {"controls": {"layout": "nintendo"}}}, thor())
+    assert resolved.values["settings"]["hotkeys"]["menu"] == "west"
+    assert resolved.sources[("settings", "hotkeys", "menu")] == "built-in defaults"
+    assert resolved.sources[("settings", "controls", "layout")] == "config.yaml top level"
+    assert resolved.values["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
+
+
+def test_effective_settings_go_system_core_app_then_shared():
+    values = {"settings": {"controls": {"layout": "xbox"}, "hotkeys": {"menu": "west", "exit": "start"}},
+              "apps": {"retroarch": {"settings": {"controls": {"layout": "nintendo"}, "hotkeys": {"exit": "none"}}}},
+              "cores": {"snes9x": {"settings": {"hotkeys": {"menu": "north"}}}},
+              "systems": {"nintendo_snes": {"settings": {"controls": {"layout": "xbox"}}}}}
+    got = effective(values, load_settings(), app="retroarch", core="snes9x", system="nintendo_snes")
+    assert got["controls.layout"] == ("xbox", "systems.nintendo_snes.settings")
+    assert got["hotkeys.menu"] == ("north", "cores.snes9x.settings")
+    assert got["hotkeys.exit"] == ("none", "apps.retroarch.settings")
+    assert "folders.roms" not in got  # no value anywhere: left out
+    assert "device.storage" not in got
+    assert effective(values, load_settings(), app="ppsspp")["controls.layout"] == ("xbox", "settings")
+    # one setting at all four levels, each with its own value: only system > core > app > settings passes
+    values["settings"]["hotkeys"]["save_state"] = "r1"
+    values["apps"]["retroarch"]["settings"]["hotkeys"]["save_state"] = "l1"
+    values["cores"]["snes9x"]["settings"]["hotkeys"]["save_state"] = "r2"
+    values["systems"]["nintendo_snes"]["settings"]["hotkeys"] = {"save_state": "l2"}
+    lookup = lambda **names: effective(values, load_settings(), **names)["hotkeys.save_state"]
+    assert lookup(app="retroarch", core="snes9x", system="nintendo_snes") == ("l2", "systems.nintendo_snes.settings")
+    assert lookup(app="retroarch", core="snes9x", system=None) == ("r2", "cores.snes9x.settings")
+    assert lookup(app="retroarch", core=None, system=None) == ("l1", "apps.retroarch.settings")

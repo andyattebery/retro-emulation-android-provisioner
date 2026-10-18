@@ -114,18 +114,31 @@ reap validates each tier and each device's merged result before doing anything:
   - none may contain `chipsets` or `profiles`.
 - **`apps.<app>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
-- **Settings:** each key and value under `settings:`, `apps.<app>.settings`, `cores.<core>.settings`
-  and `systems.<system>.settings` is checked against reap's settings
+- **Settings:** each key and value under `device:`, `settings:`, `apps.<app>.settings`,
+  `cores.<core>.settings` and `systems.<system>.settings` is checked against reap's settings
   ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
-  a core's or a system's `settings`, because it applies to the whole handheld.
+  a core's or a system's `settings`, because it applies to the whole handheld. The error says "device
+  applies to the whole handheld, so it has no per-app, per-core or per-system value".
+- **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
+  naming it.
 - **An app's own keys:** `apps.<app>.raw` and `cores.<core>.options` are checked against that app's or
   core's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
-  suggested. An app with no stored scan takes no raw keys.
+  suggested. An app with no stored scan takes no raw keys. A core with no stored scan takes no options; none
+  has one yet.
+  - A raw key names a file with its own keys and no per-core, per-folder, per-game or per-system scope, and
+    nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
+  - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.
+  - The value is checked by the key's type: `true` or `false` for a bool, a whole number for an int, a number
+    for a float, one of the key's values for an enum, and a single value, written as text, for anything else.
+    Hexadecimal digits must be text, so quote them, because YAML reads `0x1F` as a number. Likewise an
+    unquoted `off`, `on`, `yes` or `no` reads as true or false, and a bare number or `0x…` as a number, so
+    quote such a value when it is meant as text, such as an enum's `off`.
 - **Paths on the device:**
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
-  - `data_folder` is accepted only for an app whose stored scan says its data folder can move
+  - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
+    mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
 - **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
   describes one model's pad, or one unit's back buttons ([devices.md](devices.md#controllers)).

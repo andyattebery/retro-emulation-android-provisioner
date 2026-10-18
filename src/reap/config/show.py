@@ -38,10 +38,15 @@ def _unused(path: tuple[str, ...], values: dict) -> bool:
     return False
 
 
-def render(resolved: Resolved) -> str:
+def render(resolved: Resolved, secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset()) -> str:
+    """One row per leaf: its path, its value, and the tier that set it. A path in `secret` (a raw key the stored
+    scan marks secret: reap.config.settings.secret_paths) shows (secret) in place of its value."""
     rows = []
     for path, value in _leaves(resolved.values):
-        text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
+        if path in secret:
+            text = "(secret)"
+        else:
+            text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
     key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)
     value_width = max((len(r[1]) for r in rows if len(r[1]) <= VALUE_WIDTH_MAX), default=0)

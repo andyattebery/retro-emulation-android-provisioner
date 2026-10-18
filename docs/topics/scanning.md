@@ -291,23 +291,78 @@ RetroArch, the `core` the command loads. A key whose values are a system's label
 
 ### `<app>.yaml`: the mapping
 
-People edit this file. It holds:
+People edit this file. It holds the release that was reviewed, the route each setting takes to reach the
+app, and what a maintainer decides about the app. A scanner can't read those decisions reliably, so the
+stored scan doesn't claim them. `first_run` and `chords` each record the app version they were last checked
+on, so a new version shows what's due to be checked again.
 
-- **`reviewed`:** the release, its source commit, and the version name the source declares. A
-  versionCode can't come from source: RetroArch's buildbot sets it to the build time;
-- **each setting's route,** with what that route needs:
-  - **file:** the key, from the stored scan, and the encoder that writes the value
-    ([writing.md](writing.md#encoders-and-formats));
-  - **app import:** the import file and how the import is started;
-  - **automation:** the actions;
-  - **by hand:** where the setting is in the app.
+Its shape, with RetroArch's key names as illustration:
 
-  A setting the app can't express has no line. Folders need no line: how `settings.folders`
-  and `data_folder` reach the app follows from its [places](#places).
-- **what a maintainer decides about the app:** what its first run asks for (nothing, a tap, or a folder
-  pick), and whether it takes two-button chords. Each records the app version it was last checked on, so
-  a new version shows what's due to be checked again. A scanner can't read these reliably, so the stored
-  scan doesn't claim them.
+```yaml
+# retroarch's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
+reviewed: {"release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576", "version": "1.22.2"}
+first_run: {asks: nothing, checked_on: "1.22.2"}
+chords: {takes: false, checked_on: "1.22.2"}
+binds:
+  file: retroarch.cfg
+  encoder: keycode
+  slots: {south: [input_player1_b_btn], east: [input_player1_a_btn], west: [input_player1_y_btn], north: [input_player1_x_btn]}
+settings:
+  hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}
+  hotkeys.menu: {route: file, file: retroarch.cfg, key: [input_menu_toggle_btn], encoder: keycode}
+```
+
+| field | holds | checked |
+|---|---|---|
+| `reviewed` | the release, its source commit, and the version name the source declares. A versionCode can't come from source: RetroArch's buildbot sets it to the build time. `accept` writes this line ([The app scan](#the-app-scan)) | text |
+| `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
+| `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
+| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
+| `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
+
+Each route:
+
+| route | holds | checked |
+|---|---|---|
+| `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; for an enum setting, `values` names every one of its values |
+| `by_hand` | `where`: where the setting is in the app; optionally `values` | text |
+| `import` | `file`: what reap writes for the app to import; `start: tap`, or `intent: <action>` for an intent the app exports | the shape only; **provisional** until the gate |
+| `automation` | `actions`: a non-empty list of adb steps; optionally `check`: what to look for on the screen afterwards | the shape only; **provisional** until the gate |
+
+- **`values`** maps each of the setting's values to the app's, as text, such as
+  `{xbox: "false", nintendo: "true"}`. Only an enum or a button setting takes it, and on any route every
+  setting value it names is one of the setting's: an enum's values, or for a button the 16 positions and
+  `none`.
+- **The gate** is the decision, once every app's routes are counted, whether reap builds imports and
+  automation. Until then a mapping may record those two routes as candidates, checked for shape only.
+- **Checked when:** `load_mapping` refuses a mapping whose shape is wrong: a block, or a field of one, it
+  doesn't take, a value outside a vocabulary, a route missing what it needs. `check_mapping` checks what the mapping names
+  against the app's stored scan and `settings.json`, and lists every problem at once. The test suite runs
+  both on every shipped mapping. Loading a config also checks the mapping of an app whose `data_folder` it
+  sets, where that folder can move, because it reads the mapping's refusals.
+
+A setting the app can't express has no line, and is skipped with a note
+([writing.md](writing.md#a-setting-an-app-cant-express)). Folders need no line: how
+`settings.folders` and `data_folder` reach the app follows from its [places](#places). A line names a file
+with its own keys. The files that take their keys from another file, such as RetroArch's per-core, per-folder
+and per-game overrides and PPSSPP's per-game files, take no line: a setting's line names the file whose keys
+they take, and the settings step chooses the scoped file for a core's or a system's override.
+
+The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
+file route's key, every bind slot's key, and the device key.
+
+The vocabularies are closed in `reap.appdata`, as the stored scan's are:
+
+- **Slots:** the 16 button positions ([settings.md](settings.md#buttons)), and the eight stick directions
+  `left_stick_up`, `left_stick_down`, `left_stick_left`, `left_stick_right`, `right_stick_up`,
+  `right_stick_down`, `right_stick_left` and `right_stick_right`. The triggers are the positions `l2` and
+  `r2`: whether a model sends a keycode or an axis for them is for its controller facts and the encoder.
+- **Routes:** `file`, `import`, `automation`, `by_hand`.
+- **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
+  model, as a number) and `device_name` (the pad's name on this model). The list is grown by phase 3, one
+  name per form, as an app's mapping needs a form of its own, such as PPSSPP's `<device>-<code>` bindings
+  or Dolphin's bind expressions.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.

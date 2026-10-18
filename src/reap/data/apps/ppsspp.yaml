@@ -1,3 +1,4 @@
 # ppsspp's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "v1.20.4", "commit": "fa50bb1976065c4f8b1b47af227d367fe9771555", "version": "v1.20.4"}
+data_folder: {refuse: [{named: PSP, why: "PPSSPP treats a folder named PSP as the PSP folder itself and moves every path beneath it up a level"}]}
 settings: {}

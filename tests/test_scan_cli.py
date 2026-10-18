@@ -103,7 +103,7 @@ def test_accept_refuses_while_a_used_key_is_gone(tmp_path):
     mapping = apps_dir(tmp_path) / "app.yaml"
     mapping.write_text(
         mapping.read_text(encoding="utf-8").replace(
-            "settings: {}", "settings:\n  hotkeys.menu: {route: file, file: app.cfg, key: [turbo]}"
+            "settings: {}", "settings:\n  hotkeys.menu: {route: file, file: app.cfg, key: [turbo], encoder: keycode}"
         ),
         encoding="utf-8",
     )
@@ -119,7 +119,7 @@ def test_accept_refuses_while_a_used_key_is_gone(tmp_path):
 def test_accept_with_no_stored_scan_refuses_a_used_key_the_scan_lacks(tmp_path):
     apps = apps_dir(tmp_path)
     apps.mkdir(parents=True)
-    (apps / "app.yaml").write_text("settings:\n  hotkeys.menu: {route: file, file: app.cfg, key: [turbo]}\n", encoding="utf-8")
+    (apps / "app.yaml").write_text("settings:\n  hotkeys.menu: {route: file, file: app.cfg, key: [turbo], encoder: keycode}\n", encoding="utf-8")
     code, out, _err = run(tmp_path, FakeCache({"v2": V2}), "apps", "scan")
     assert code == 1
     assert "  Broken (1):\n    key app.cfg turbo (not in v2): a mapping uses it" in out

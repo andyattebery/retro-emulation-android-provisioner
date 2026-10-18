@@ -1,8 +1,10 @@
 import pytest
 
+from reap.appdata import Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
 from reap.errors import ConfigError
+from tests.test_appdata import FACTS
 
 IDS = {"nintendo_snes", "nintendo_ds"}
 
@@ -166,3 +168,146 @@ def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
     utf16.write_text("pack: {version: latest}\n", encoding="utf-16")
     with pytest.raises(ConfigError, match="save it as UTF-8"):
         load_user(utf16, IDS)
+
+
+def test_settings_and_device_are_checked_against_the_list():
+    validate_layer({"device": {"controller_mode": "retro", "storage": "/storage/1234-ABCD"},
+                    "settings": {"hotkeys": {"menu": "none"}, "folders": {"saves": "/sdcard/Saves"}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"settings": {"hotkeys": {"menux": "west"}, "folder": {"roms": "ROMs"}},
+                        "device": {"controller_modes": "xbox"}})
+    assert "settings.hotkeys: unknown key `menux` (did you mean `menu`?)" in message
+    assert "settings: unknown key `folder` (did you mean `folders`?)" in message
+    assert "device: unknown key `controller_modes` (did you mean `controller_mode`?)" in message
+
+
+def test_setting_values_of_the_wrong_kind_are_listed_not_crashed():
+    message = problems({"settings": {"hotkeys": {"menu": 1}, "controls": {"layout": "snes"}, "folders": {"roms": ""}},
+                        "device": {"storage": True, "controller_mode": "nintendo"}})
+    assert "settings.hotkeys.menu: expected a button (north, south, " in message and "or none, not 1" in message
+    assert "settings.controls.layout: expected one of xbox, nintendo, not 'snes'" in message
+    assert "settings.folders.roms: expected a path on the device, as text" in message
+    assert "device.storage: expected an absolute path, starting with /" in message
+    assert "device.controller_mode: expected one of xbox, retro, not 'nintendo'" in message
+
+
+def test_a_group_that_is_not_a_map_is_reported_and_the_rest_still_checked():
+    message = problems({"settings": {"hotkeys": None, "controls": {"layout": "snes"}}})
+    assert "settings.hotkeys: expected a map" in message
+    assert "settings.controls.layout: expected one of" in message
+    assert "settings: expected a map" in problems({"settings": []})
+
+
+def test_overrides_take_the_settings_but_never_device():
+    validate_layer({"apps": {"ppsspp": {"settings": {"controls": {"layout": "nintendo"}}}},
+                    "cores": {"snes9x": {"settings": {"hotkeys": {"modifier": "none"}}}},
+                    "systems": {"nintendo_snes": {"settings": {"controls": {"layout": "nintendo"}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"apps": {"ppsspp": {"settings": {"device": {"controller_mode": "retro"}, "controls": {"layout": "x"}}}},
+                        "cores": {"snes9x": {"settings": "west"}}})
+    assert "apps.ppsspp.settings: device applies to the whole handheld, so it has no per-app, per-core or per-system value" in message
+    assert "apps.ppsspp.settings.controls.layout: expected one of xbox, nintendo, not 'x'" in message
+    assert "cores.snes9x.settings: expected a map" in message
+
+
+def test_device_inside_settings_says_where_it_goes():
+    assert problems({"settings": {"device": {"storage": "/sdcard"}}}) == (
+        "config.yaml:\n  settings: `device` goes at the top level, beside `settings`, not inside it"
+    )
+
+
+def test_settings_are_checked_inside_profiles_too():
+    message = problems({"profiles": [{"name": "a", "match": {"model": "M"}, "settings": {"hotkeys": {"exit": "esc"}}}]})
+    assert "profiles[0].settings.hotkeys.exit: expected a button" in message
+
+
+def test_the_resolved_config_needs_a_value_for_every_setting():
+    values = {"systems": {}, "apps": {}, "cores": {},
+              "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
+              "settings": {"hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
+                                       "fast_forward": "r2", "exit": "start"},
+                           "controls": {"layout": "xbox"},
+                           "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"}}}
+    with pytest.raises(ConfigError) as info:
+        validate_resolved(values, "config for S1")
+    assert "the built-in data gives no value for settings.hotkeys.show_fps; every setting needs a default" in str(info.value)
+    values["settings"]["hotkeys"]["show_fps"] = "north"
+    validate_resolved(values, "config for S1")
+
+
+@pytest.fixture
+def apps(tmp_path):
+    """Two stored scans: RetroArch's FACTS (its data folder moves only by launcher), and a PPSSPP whose data
+    folder moves by picker, with a list key and a mapping that refuses a folder named PSP."""
+    save_stored(tmp_path, StoredScan("retroarch", Source("r", "v1", "abc"), FACTS))
+    ppsspp = Facts(
+        Build("org.ppsspp.ppsspp", None, 34),
+        "1.20.4",
+        {
+            "data": Place("folder", purpose="data", at=(Alternative("shared", "PSP"),), moved_by=(Mover("picker", kept="grant"),)),
+            "ppsspp.ini": Place("file", format="ini", keys_from="own", at=(Alternative("data", "SYSTEM/ppsspp.ini"),)),
+        },
+        None,
+        (Key("ppsspp.ini", ("General", "FirstRun"), "bool"), Key("ppsspp.ini", ("Recent", "FileName{n}"), "string", list_=ListRule(0, None))),
+    )
+    save_stored(tmp_path, StoredScan("ppsspp", Source("p", "v1", "abc"), ppsspp))
+    (tmp_path / "ppsspp.yaml").write_text(
+        'data_folder: {refuse: [{named: PSP, why: "PPSSPP treats a folder named PSP as the PSP folder itself"}]}\n', encoding="utf-8"
+    )
+    return Apps(tmp_path, load_settings())
+
+
+def test_raw_keys_are_checked_against_the_stored_scan(apps):
+    validate_layer({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"video_smooth": False}}},
+                             "ppsspp": {"raw": {"ppsspp.ini": {"General": {"FirstRun": False}, "Recent": {"FileName2": "x"}}}}}},
+                   "config.yaml", user=True, system_ids=IDS, apps=apps)
+    message = problems({"apps": {
+        "retroarch": {"raw": {"retroarch.cfh": {"a": 1}, "retroarch.cfg": {"video_smoothe": True, "video_smooth": {"x": 1}}}},
+        "ppsspp": {"raw": {"ppsspp.ini": {"General": 5, "General ": {"FirstRun": "no"}}}},
+        "moonlight": {"pack_id": "com.limelight", "raw": {"a.ini": {"b": 1}}}}}, apps=apps)
+    assert "apps.retroarch.raw: unknown key `retroarch.cfh` (did you mean `retroarch.cfg`?)" in message
+    assert "apps.retroarch.raw.retroarch.cfg: unknown key `video_smoothe` (did you mean `video_smooth`?)" in message
+    assert "apps.retroarch.raw.retroarch.cfg: `video_smooth` is a key, not a section" in message
+    assert "apps.ppsspp.raw.ppsspp.ini: `General` is a section, not a key" in message
+    assert "apps.ppsspp.raw.ppsspp.ini: unknown key `General ` (did you mean `General`?)" in message
+    assert "apps.moonlight.raw: `moonlight` has no stored scan, so it takes no raw keys" in message
+
+
+def test_a_list_key_is_named_by_its_number_not_by_its_stored_path(apps):
+    # the unknown-key hint shows the stored path (`FileName{n}`), which must not then be accepted as a key
+    message = problems({"apps": {"ppsspp": {"raw": {"ppsspp.ini": {"Recent": {"FileName{n}": "x"}}}}}}, apps=apps)
+    assert "apps.ppsspp.raw.ppsspp.ini.Recent: `FileName{n}` is a list key; name an entry by its number in place of {n}" in message
+
+
+def test_raw_values_are_checked_by_the_keys_type(apps):
+    message = problems({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"video_smooth": "yes"}}}}}, apps=apps)
+    assert "apps.retroarch.raw.retroarch.cfg.video_smooth: expected true or false" in message
+
+
+def test_a_scoped_file_takes_no_raw_keys(apps):
+    # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
+    message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)
+    assert "apps.retroarch.raw: unknown key `gamelist.xml`" in message
+
+
+def test_the_shipped_ppsspp_mapping_refuses_a_psp_folder():
+    message = problems({"apps": {"ppsspp": {"data_folder": "Emulators/PSP"}}})   # the shipped Apps()
+    assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in message
+
+
+def test_core_options_wait_for_core_scans(apps):
+    message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
+    assert "cores.snes9x.options: no stored scan for core `snes9x` yet; core scans come with phase 3, so cores take no options yet" in message
+    assert "cores.snes9x.options: expected a map" in problems({"cores": {"snes9x": {"options": "x"}}}, apps=apps)
+
+
+def test_data_folder_only_where_the_app_lets_it_move(apps):
+    validate_layer({"apps": {"ppsspp": {"data_folder": "Emulators/PSPGames"}}}, "config.yaml", user=True, system_ids=IDS, apps=apps)
+    message = problems({"apps": {"retroarch": {"data_folder": "Emulators/RetroArch"}, "ppsspp": {"data_folder": 3},
+                                 "moonlight": {"pack_id": "com.limelight", "data_folder": "x"}}}, apps=apps)
+    assert "apps.retroarch.data_folder: `retroarch` decides where its data goes, so it can't be set" in message
+    assert "apps.ppsspp.data_folder: expected text" in message
+    assert "apps.moonlight.data_folder: `moonlight` has no stored scan" in message
+    for folder in ("Emulators/PSP", "Emulators/PSP/", "/storage/emulated/0/PSP"):
+        assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in problems(
+            {"apps": {"ppsspp": {"data_folder": folder}}}, apps=apps)

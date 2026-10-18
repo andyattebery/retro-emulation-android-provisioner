@@ -7,9 +7,13 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
-melonDS's and WatermelonDS's scanners and stored scans are built. Features 12 and 14, the rest of 13
+melonDS's and WatermelonDS's scanners and stored scans are built. Of feature 12, declaring settings is
+built: `settings.json`, the default scheme, validation of settings, overrides, raw keys and
+`data_folder`, and `reap config show`; the mapping has its schema and no routes yet. Not built yet: the
+rest of 12 (pointing apps at your folders, which the settings step does; `plan`'s warning about files
+left in an old folder, and `reap apply --move-files`), the settings step (feature 14), the rest of 13
 (`reap-scan models`, the other apps' scanners, the mappings' routes), and the nightly run in
-[Maintenance](#maintenance), are not built yet. Updated 2026-10-17.
+[Maintenance](#maintenance). Updated 2026-10-18.
 
 ## What reap is
 
@@ -34,7 +38,7 @@ checked, and on which device.
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
 - **Setting:** one of reap's own settings, such as `hotkeys.save_state`, written once in reap's terms and
-  defined in `settings.yaml`. reap translates it into each app's keys.
+  defined in `settings.json`. reap translates it into each app's keys.
 - **Key:** an entry in an app's own file, located by its **key path**: the section and name in an INI
   file, the nested names in YAML, TOML or XML, the bare name in RetroArch's cfg. An app's keys are what
   `reap-scan` records.
