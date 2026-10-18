@@ -9,13 +9,14 @@ tracker, each of the last two a small private preferences file. Its save-state r
 getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. At 0.8.0.rc3 the DSi
 BIOS folder is picked from the DSi-profiles dialog, not on a screen, and kept in the grant table and as a profile's
 directoryUri in the dsi_profiles JSON string; the scanner reads that shape and rc2's screen picker. Its release is the
-one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc2 (a release) from 0.7.0.rcN
+one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc3 (a release) from 0.7.0.rcN
 (prereleases), so the rule is the pack's pick through the GitHub API. The release receiver
 (debug.ReleaseStateCommandReceiver) is a code file: its writes and reads name keys by its own constants. The mirror
-file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root, the free-keyed
-shader_compile_times.xml and the wfcsettings.bin the app creates in the picked WFC folder are not places, recorded
-in `beyond` where they are storage. Nor are the private binds file controller_config.json and the per-ROM
-rom_data.json, which the fork keeps from melonDS: the scanner leaves both alone.
+file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root, the screenshot folder, the WFC
+settings folder, the free-keyed shader_compile_times.xml and the wfcsettings.bin the app creates in the picked WFC
+folder are not places, recorded in `beyond` where they are storage. Nor are the private binds file
+controller_config.json and the per-ROM rom_data.json, which the fork keeps from melonDS: the scanner leaves both
+alone.
 """
 
 from __future__ import annotations

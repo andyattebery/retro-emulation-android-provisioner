@@ -674,7 +674,7 @@ def test_a_code_only_string_set_read_is_a_string_set():
     assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set")]
 
 
-def test_a_picker_screen_key_agrees_with_a_string_set_read_and_keeps_no_default():
+def test_a_picker_screen_key_agrees_with_a_string_set_read():
     files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun dir() = preferences.getStringSet("sram_dir", emptySet())\n}\n'}
     keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"sram_dir": "picker_uri"})
     assert keys == []

@@ -47,7 +47,7 @@ agrees with a string-set read. Brief: SDD workspace `task-1-brief.md`. The store
   `melonds: 60 keys in 7 places; byte-identical` and `watermelonds: 129 keys in 9 places; byte-identical` (places
   equal, no key diff). `uv run pytest -q` 743 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q` 743
   passed, 1 skipped.
-- 2026-10-17 23:12 CDT: committed `4a0bf06`; report written; handed back.
+- ~2026-10-17 23:12 CDT: committed `4a0bf06`; report written; handed back.
 - 2026-10-17 23:18 CDT: review fix round (two findings). Tests first: the entry-values test loops over
   `android:entryValues` and `android:entries` alone (finding 2); a new
   `test_a_multi_select_with_a_default_is_a_scanner_problem` (finding 1). `-k "multi_select or string_set"`: 1 failed

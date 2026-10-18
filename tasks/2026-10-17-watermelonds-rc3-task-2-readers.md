@@ -47,7 +47,7 @@ don't change (melonDS 2.0.1 and WatermelonDS 0.8.0.rc2 reproduce byte-identicall
   `melonds: 60 keys in 7 places; byte-identical` and `watermelonds: 129 keys in 9 places; byte-identical` (places
   equal, no key diff). `uv run pytest -q` 748 passed, 1 skipped; `uv run --isolated --python 3.11 pytest -q` 748
   passed, 1 skipped.
-- 2026-10-17 23:25 CDT: committed `62ced9c`; report written; handed back.
+- ~2026-10-17 23:26 CDT: committed `62ced9c`; report written; handed back.
 - 2026-10-17 23:34 CDT: review: approved, three findings pulled into a fix round: (1) an empty-string fixed
   default reaches `None.lower()`; (2) `_no_named_key` misses a known helper call with a named key in a skipped
   body; (3) a helper call is recorded even when its file defines no such helper that passed the token check.
