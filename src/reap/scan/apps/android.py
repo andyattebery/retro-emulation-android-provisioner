@@ -69,7 +69,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 APP = "{http://schemas.android.com/apk/res-auto}"
 
 # Android's own preference elements and what each stores; a custom class (a dotted tag) is read for its persist call.
-_BUILT_IN = {"SwitchPreference": "bool", "ListPreference": "enum", "SeekBarPreference": "int", "EditTextPreference": "string"}
+_BUILT_IN = {"SwitchPreference": "bool", "ListPreference": "enum", "SeekBarPreference": "int", "EditTextPreference": "string", "MultiSelectListPreference": "string_set"}
 # A library switch, vendored under masterswitch/ (outside app/src/main/java, where custom classes are read).
 _LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}
 _ROW = "Preference"  # opens a screen or runs an action; stores nothing
@@ -93,7 +93,8 @@ _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\
 _STRING_CONST = re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
-_KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "picker_uri"}
+# A string set the code reads is a string_set unless a screen declares the key a pick, which compatible allows.
+_KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "string_set"}
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (?:AppConfig\.(\w+)|(\d+))\s*$")
 _VERSION = re.compile(r'\bconst val versionName = "([^"]+)"')
@@ -346,6 +347,8 @@ def screen_keys(
                     raise ScanError(f"{path}: {key} isn't persistent but has a default, which this scanner can't place")
                 continue
             stored = kind(element.tag, read, custom, path, rows)
+            if stored == "string_set" and (element.get(ANDROID + "entries") is not None or element.get(ANDROID + "entryValues") is not None):
+                raise ScanError(f"{path}: {key} is a MultiSelectListPreference with entry values, which this scanner doesn't record")
             if stored == "enum" and element.get(ANDROID + "entries") is None and element.get(ANDROID + "entryValues") is None:
                 stored = "string"  # a list whose entries are set in code: a string with no values
             if stored is None:
@@ -417,7 +420,7 @@ def literal(rest: str) -> str | None:
 
 
 def compatible(screen: str, code: str) -> bool:
-    return screen == code or (screen == "enum" and code == "string")
+    return screen == code or (screen, code) in {("enum", "string"), ("picker_uri", "string_set")}
 
 
 def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str], screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]) -> None:
@@ -612,7 +615,7 @@ def _record(found: dict, keys: list[Key], prefs: str, screen_kinds: dict[str, st
 def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
     """A screen key with no android:defaultValue takes the code's literal (firmware_settings_colour's 0)."""
     for index, key in enumerate(keys):
-        if key.file == prefs and key.key == (name,) and key.default is None and key.type != "picker_uri":
+        if key.file == prefs and key.key == (name,) and key.default is None and key.type not in ("picker_uri", "string_set"):
             keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
             return
 

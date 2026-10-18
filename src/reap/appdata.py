@@ -36,7 +36,7 @@ SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores")  # or the name of a file place
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
-TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
+TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
 VALUES_FROM = ("systems",)
 

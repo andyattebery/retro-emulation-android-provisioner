@@ -521,6 +521,13 @@ def test_binding_is_a_type_and_the_rest_stay_closed():
         Key("controls.ini", ("ControlMapping", "Cross"), "bindings")
 
 
+def test_string_set_is_a_type_and_carries_no_values():
+    key = Key(CFG, ("input_cycle_layout_ids",), "string_set", label="Layouts for cycling")
+    assert key.type == "string_set" and key.values is None
+    with pytest.raises(ValueError, match="only an enum has values"):
+        Key(CFG, ("input_cycle_layout_ids",), "string_set", values=(("a", None),))
+
+
 def test_cross_references_are_checked():
     file = {CFG: PLACES[CFG]}
     with pytest.raises(ValueError, match="key nowhere.cfg video_smooth: nowhere.cfg isn't a file place"):

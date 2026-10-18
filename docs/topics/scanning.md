@@ -68,6 +68,7 @@ there ([install.md](install.md#storage-access)).
   | `string` | any text |
   | `path` | a path on the device |
   | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences, which the `preferences` encoder owns. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
+  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file, which the `preferences` encoder owns. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
