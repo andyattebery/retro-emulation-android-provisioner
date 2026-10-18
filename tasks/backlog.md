@@ -1,0 +1,214 @@
+# Backlog
+
+Every item a run or a review left over, in one place. A run is not done until its leftovers are here, and its
+final message links the lines it added. Each plan's pre-flight lists the lines that touch the plan's files. A line
+leaves when its item is done or dropped (git keeps the history). One line per item: date, the run it came from,
+the item, and where the detail is.
+
+## Waits on the user
+
+- 2026-10-17 impl-07: `esde` is not in `defaults.yaml`'s `apps`, so `apps.esde.raw` or `apps.esde.data_folder`
+  passes every tier and then fails "needs a `pack_id`". A gap for extra APKs with settings; needs a decision on how
+  an extra APK enters the catalog. (tasks/2026-10-16-impl-07-settings.md)
+- 2026-10-17 impl-07: split `reap.appdata` (about 1,220 lines: the stored scan, the settings list, the mapping
+  schema, `Apps`) into a package with `scan.py`, `settings.py`, `mapping.py`; a package is one unit, so the layer
+  table doesn't change. Recommended by the whole-branch review.
+- 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
+  passes. Whether PPSSPP matches case-insensitively is a fact in its source.
+- 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
+  `kona` or `PocketDMG`. (tasks/2026-10-12-impl-01-run.md)
+- 2026-10-12 spec-installation: whether the name `reap` is free on PyPI; it matters only when publishing.
+  (tasks/2026-10-12-spec-installation.md)
+- 2026-10-14 impl-05: `reap-scan apps accept APP --reviewed`, to store the reviewed commit again. The trigger set on
+  2026-10-14 (an app's newest release past its reviewed one) fired with WatermelonDS rc3, and rc2 was re-stored by a
+  one-off script. (tasks/2026-10-14-impl-05-run.md, 2026-10-14-esde-scanner.md,
+  2026-10-16-scanner-sweep-task-4-accept.md)
+- 2026-10-14 impl-05: where type corrections live for the ten `retroarch.cfg` keys RetroArch declares `SETTING_PATH`
+  (URLs, passwords, an IP, a nickname): the mapping, or a list in the scanner. (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-14 impl-05: whether `netplay_nickname` is a secret; whether a successful `accept` prints the report (a tag
+  cut between `scan` and `accept` is stored unseen); one Broken rule for both stored-scan cases
+  (`scan/compare.py:88-102`). (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
+  folder on another volume), or leave ES-DE's systems as bundled? (tasks/2026-10-13-app-configuration.md,
+  2026-10-14-esde-research.md)
+- 2026-10-14 esde-scanner: how reap depends on copy-library for ES-DE's systems and layouts, and whether its system
+  list replaces reap's; nothing in `docs/` says yet. (tasks/2026-10-14-esde-scanner.md, 2026-10-14-esde-scanner-run.md)
+- 2026-10-16 watermelonds-scanner: `writing.md:174-175` ends "you say which are ROM folders" without a mechanism
+  (`settings.folders.roms` takes one path); for phase 3's gate. (tasks/2026-10-16-watermelonds-scanner-run.md)
+- 2026-10-16 watermelonds-scanner: two parked reader rules: a typed `android:persistent="false"` element is dropped
+  without looking for its writer; a list with no arrays is a `string` without the design view's class condition.
+  (tasks/2026-10-16-watermelonds-scanner-run.md)
+- 2026-10-16 scanner-coverage: the nightly run (plan 3) needs your decisions on the repository it runs in, the token
+  and the issue format. (tasks/2026-10-16-scanner-coverage.md)
+- 2026-10-16 scanner-sweep: `spec.md:277-279`'s promise is a shade stronger than the code for files read only for
+  their opener (`AppModule.kt` is quiet unless it holds a getter); `Tree.reads` has no consumer: keep it or drop it.
+  (tasks/2026-10-16-scanner-sweep-run.md)
+- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12, 13 and 14 have no result; check 4's third clause
+  has no Thor fact; check 5's `adb install -r` half waits for Android 14+. (tasks/2026-10-12-device-checks.md,
+  2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
+- 2026-10-16 watermelonds-scanner: on the Thor, beyond `devices.md`: the release receiver behind `setprop
+  debug.melonds.release_state_commands 1`, and a write with the app closed; the settings mirror's restore dialog;
+  `dumpsys activity permissions` with several ROM-folder grants. (tasks/2026-10-16-watermelonds-research.md,
+  2026-10-16-watermelonds-scanner.md)
+- 2026-10-13 impl-03: fbneo's sideload copy time on a slower target model (the RP5) against the 4 s ceiling; 1.74 s
+  on the Nova. (tasks/2026-10-13-impl-03-run.md)
+- 2026-10-15 ppsspp-scanner: on a device: PPSSPP's Retroid default map (`Cross` on `BUTTON_B`) on reap's models;
+  melonDS's first-start writes (`theme`, the MAC address) as they land. (tasks/2026-10-15-ppsspp-research.md,
+  2026-10-15-melonds-research.md)
+
+## Waits on a named plan
+
+- 2026-10-17 impl-07 → impl-08: a string raw value may contain a newline; the writer must refuse or escape it on
+  line-based formats (retroarch.cfg, INI).
+- 2026-10-17 impl-07 → impl-08: `effective()` returns an enum as written, and a YAML number passes validation
+  (compared as text), so a route's `values` table is looked up by `appdata.text(value)`.
+- 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
+  it. Consider making it required when `plan` gains its own secret handling.
+- 2026-10-17 impl-07 → the core-scans plan: `_check_options` in `config/validate.py` checks nothing once
+  `Apps.core` returns a stored scan; that plan replaces the branch.
+- 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
+  mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
+  `scan/compare.py`).
+- 2026-10-14 esde-scanner → impl-09: what reap does with a grant whose folder was re-picked or renamed; whether one
+  folder may serve both picks; whether both markers exist when reap reads the picks back; `LegacyGamelistFileLocation`'s
+  gamelist beside the ROMs. (tasks/2026-10-14-esde-scanner-run.md, 2026-10-14-esde-preflight.md)
+- 2026-10-16 melonds-scanner → impl-08: nothing tells several folder grants apart when none of their places has a
+  marker (melonDS's `roms`, `saves`, `bios_ds`); `in_roms` holds only for a ROM the app has scanned, and what `plan`
+  says then. (tasks/2026-10-16-melonds-scanner-run.md)
+- 2026-10-16 impl-07 design → impl-08: a test that every `ENCODERS` name has a handler; a convention until then.
+  (tasks/2026-10-16-impl-07-design.md)
+- 2026-10-15 melonds-scanner → BIOS placement: melonDS's BIOS folders are used only while `use_custom_bios` is on or
+  the console is DSi; the user put that "in use" condition with the BIOS placement spec.
+  (tasks/2026-10-15-melonds-scanner.md)
+- 2026-10-15 ppsspp-scanner, melonds-scanner → phase 3's routes: stored defaults that aren't what a device shows
+  (melonDS's and WatermelonDS's `theme` and `enable_jit`, the random MAC; PPSSPP's 58 touch `Show…` keys store none);
+  WatermelonDS's receiver writes `frame_limit_speed_multiplier` as `1.0` where the stored value is `1`.
+  (tasks/2026-10-15-melonds-scanner-task-3-stored-scan.md, 2026-10-15-ppsspp-scanner-task-3-stored-scan.md,
+  2026-10-16-watermelonds-scanner-task-4-stored-scan.md)
+- 2026-10-14 impl-05 → the core-scans plan: `--reviewed` re-checks a tag release only; a scanner whose release is a
+  branch needs a hook. (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-16 watermelonds-scanner → the next `preferences` app's scanner (Azahar, Flycast, Xemu, ARMSX1): `android.py`
+  is a melonDS-family module (paths, flavors, helpers at module level), so the generic readers split out first;
+  reading screen fragments and a DataStore marker wait for it too. (tasks/2026-10-16-watermelonds-scanner-run.md,
+  2026-10-16-scanner-coverage.md)
+- 2026-10-16 melonds-scanner → melonDS's and WatermelonDS's next accept: pin which preferences file each code class
+  is wired to (`RAModule.kt`, `MelonModule.kt`, `MigrationModule.kt`, `GitHubProdModule.kt`), and refuse
+  `sharedPreferencesName` or `preferenceDataStore` in the fragments read. (tasks/2026-10-16-melonds-scanner-run.md,
+  2026-10-16-scanner-coverage.md)
+- 2026-10-16 melonds-scanner → the Android readers' next change: 18 deferred gaps, all zero incidence today, among
+  them receiver-less getters (`_CALL` needs `.get`, `android.py:83`), the `.edit` lookback past property accessors, a
+  one-line skipped body, `Spec.source` unread and `pack_release`'s untested branches; the lists are in the sources.
+  (tasks/2026-10-16-melonds-scanner-run.md, 2026-10-16-watermelonds-scanner-run.md)
+- 2026-10-15 ppsspp-scanner → PPSSPP's next accept (hardening, no format bump): 16 deferred minors, among them the
+  hard-coded touch and button member types, `_log_keys`' count, the 20-line threshold window, `_ENUM`'s missing end
+  anchor and a `nullptr` custom-button key (`ppsspp.py:613-614`). (tasks/2026-10-15-ppsspp-scanner-run.md)
+- 2026-10-14 esde-scanner → ES-DE's next accept: 19 deferred scanner minors, among them `_ARITHMETIC` letting `()`
+  through, a skip-list entry on the `};` line dropped, `/* */` comments read as live, `is_secret` without `Token`,
+  and `Command` taking packages with no emulator. (tasks/2026-10-14-esde-scanner-run.md)
+- 2026-10-14 impl-05 → RetroArch's next accept: the scanner's 7 deferred T3 minors (`_on`, `_kind` mapping `path` to
+  `string`, the one-line gradle flavor, 16 of 22 ScanError sites untested, …) and the label readers' check, which
+  doesn't see whether `input_driver.c` still calls them. (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-18 watermelonds-rc3 → the Android readers' next change: `_PERSISTS` still maps `persistStringSet(` to
+  `picker_uri`, so a custom class persisting a string set is assumed to be a pick (rc3's only one is
+  `StoragePickerPreference`); the resource-read skip lives only in `code_keys`, so `sweep()` is loud on a
+  `.getString(R.string.x)` in an opened file and `screens()` quietly makes a fragment whose only call is a resource
+  read an editor, and non-string resource getters (`R.bool.x`) are loud false alarms; a wrong-shaped helper call
+  blames the key, not the shape; a key-parameter function reading only a resource is "a helper this scanner can't
+  read"; a `_record` error can precede "defines no helper"; the multi-select guards run before the missing-key check
+  ("None is a…"); the DSi code shape checks the repository getter before the fragment, its two tokens match on any
+  line, and `where[bios_dsi]` names only the verifier row; no test for `BiosPick.__post_init__`'s ValueError or for
+  the code shape with the profile getter missing; the rc3 sweep test repeats the base one. All zero incidence at rc3.
+  (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-18 watermelonds-rc3 → impl-08 (writing): rc3 keeps several DSi profiles (`DSiProfileSettings.profiles[]`,
+  each folder holding `nand.bin` in the grant table) while the scan has one `bios_dsi` place and writing.md tells
+  grants apart by marker; and how a `string_set` value is written and validated in `apps.<app>.raw` (no validator
+  reads key types yet). (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
+  row and writing.md:236), against "every fact lives in one topic doc"; and writing.md:236–237 doesn't say the fork's
+  binds take two-button chords, which scanning.md:473 now says. (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
+  disagree with their test listings, which lack the fix rounds' four tests; its Task 4 Files line (:714) names neither
+  the release-rule row nor the review-fix edits to defaults.md and writing.md; the final wave's task file
+  (`tasks/2026-10-18-watermelonds-rc3-final-wave.md:22`) miscounts `Input.kt`'s -1 inputs (13, not 12; the 12 are
+  `ControllerConfiguration.kt`'s configurable list) and its commit stamp (:5, :62) was predicted without a `~`.
+  (tasks/2026-10-17-watermelonds-rc3-run.md)
+
+## Anyone, when passing
+
+Parked by impl-07's reviewers (2026-10-17), none load-bearing:
+
+- `_hint` is copied from `config/validate.py` into `appdata.py`; validate.py could import appdata's (layer 2 → 1).
+- Untested in-contract refusals: `load_settings`'s non-map entry, extra key, bad `values` and the OSError path;
+  `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys, `binds.device`,
+  the route "takes no / takes only" rules, "an import route needs file", mapping memoisation; hex `fullmatch`; the
+  below-top-level raw-key hint.
+- `Route` accepts empty `where`, `intent` and `actions` while `checked_on` and `Refusal` refuse empty text; refuse
+  them when phase 3 writes the first by_hand route.
+- `Setting.check` adds the quote-it suffix for any int or float an enum refuses, so `controls.layout: 1` is told to
+  quote it; `check_raw_value` adds it only for a bool.
+- The `settings: {device: …}` pointer message says "goes at the top level" inside a profile too, where `device:`
+  goes in the profile.
+- `configuration.md:133-134` says the `0x…` sentence twice; `scanning.md:316,324` don't say a list key is named in
+  its `{n}` form; `spec.md` feature 12 describes BIOS placement that `Planned` lists as later (pre-existing); the
+  spec's Status "rest of 12" list omits "saves and states an app fixes stay put".
+- `tests/test_adding_a_setting.py`'s "fails_for_every_device" checks one device; `config/settings.py`'s
+  `_leaf_paths` duplicates `show._leaves`; `appdata.py:424` is a one-line chained conditional; `Setting.check`
+  falls through to the path check for an unknown type; repeated enum values are accepted; `text` shadows locals
+  named `text` in four functions that don't call it.
+
+Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-backlog-sweep.md`):
+
+- 2026-10-12 impl-01: ten final-review minors: `match.chipset` unchecked; `--workspace` only before the command, and
+  a mistyped one passes; `doctor`'s `ok config` without resolving; `SDK 0`; `chipsets:` in a profile; shallow list
+  copies in merge; `_overrides(entry)`; no adb timeout; `cli.py:20`'s comment. (tasks/2026-10-12-impl-01-run.md)
+- 2026-10-12 impl-02: final-review minors still true: per-device fetches the docs call shared (`install.md:38`);
+  blocked reasons with no next step; `doctor` ok at 0 API calls left, and "not reachable" for a non-JSON answer; no
+  APK cache pruning; `extra-apks/` hard-coded in messages; an unverifiable signer not noted.
+  (tasks/2026-10-12-impl-02-run.md)
+- 2026-10-12 impl-02: `reap pack --resolve` resolves a pack app an extra replaces; an extra can't stand in for an app
+  the pack lacks (`install/wanted.py:52-55`); `settle_packages`' recount and `pack.run`'s repeated lines.
+  (tasks/2026-10-12-impl-02-run.md)
+- 2026-10-13 impl-03: four doc sentences: `retroarch.md:107` ("on screen only"; a copy error's trace goes to
+  `System.err`), `:124-125` (claims more than the code), `configuration.md:172` and `spec.md:156` (a changed build
+  counts like a changed CRC). (tasks/2026-10-13-impl-03-run.md, 2026-10-13-impl-03-final-fixes.md)
+- 2026-10-13 impl-03: twelve deferred test and message minors (ledger 53's rest, 54, 61–63, 74, 85, 86, 94, 96, 128,
+  129), among them the duplicated Content-Length check and messages naming their subject twice.
+  (tasks/2026-10-13-impl-03-run.md)
+- 2026-10-13 impl-03: a copy cut off at the 4 s ceiling leaves a truncated core in RetroArch's cores folder, which
+  `retroarch.md` doesn't say; `install.md:228`'s signer exception is wrong when `var/cache/signers/` itself can't be
+  searched. (tasks/2026-10-13-impl-03-task-4-sideload.md, 2026-10-13-impl-03-run.md)
+- 2026-10-13 impl-04: deferred minors: `rm -f` in a `finally` masks the error; the push failure untested; `STAGING`
+  twice; `Pack.published`'s equality untested; `obtainium.import: false` untested and silent with `--reimport`; an
+  `rm` failure after delivery; a `None` `package_info` resends every run; the fake's "tap Import".
+  (tasks/2026-10-13-impl-04-run.md)
+- 2026-10-13 impl-04: three doc sentences: `install.md:9-10` (`firstInstallTime` is read in `plan` and `apply`),
+  `install.md:108` (state is saved after every step), `devices.md:139` (leaves out Android's update prompt).
+  (tasks/2026-10-13-impl-04-run.md)
+- 2026-10-14 impl-05: `reap.appdata` minors: a place may be its own base or a cycle; `Key.default` and
+  `Alternative.sdk` unchecked; keys sorted twice; a mapping with a BOM refused; a PyYAML `ValueError` escapes
+  `_read_mapping`; `_REVIEWED` keeps a trailing comment; the CRLF docstring; test gaps.
+  (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-14 impl-05: git cache and release minors: launch errors other than `FileNotFoundError` escape;
+  `highest_tag` on a non-numeric group; `read` lazily fetches an unfetched commit and matches paths exactly;
+  `errors="replace"`; the module skipif; untested `.git` stripping; the `fetch` docstring; RF2's test order.
+  (tasks/2026-10-14-impl-05-run.md, 2026-10-14-impl-05-task-2-gitcache.md)
+- 2026-10-14 impl-05: compare and CLI minors: `_json` twice; untested renders and CLI paths; a multi-app scan stops
+  at the first error; bare `error:` lines from `accept` and `--reviewed`; every `ValueError` is "outside the schema";
+  "1 keys"; `--reviewed` doesn't check the source's repository. (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-14 esde-scanner: doc minors: `devices.md:129`'s check 15 cell opens with the normal path; `scanning.md:286`
+  says an app that launches nothing has `systems: null`, `:47` says every other app; `:47`'s "core file" is a stem;
+  `:150`'s "`own` unless" against `gamelist.xml`. (tasks/2026-10-14-esde-scanner-run.md)
+- 2026-10-14 esde-scanner: ES-DE's themes folder (`Android/data/org.es_de.frontend/files/themes`, seen on the Thor)
+  is recorded only in the task file; record it if reap ever places themes. (tasks/2026-10-14-esde-scanner.md)
+- 2026-10-15 armsx-catalog: `install.md:124` names RetroArch and Pico8 as the legacy-storage apps, and ARMSX1–3's
+  target SDK isn't checked; `defaults.md:78-87`'s PS3 reason ignores that ES-DE also launches ARMSX3.
+  (tasks/2026-10-15-armsx-catalog.md)
+- 2026-10-15 pack-single-file: `obtainium.md:108-109`'s "the same sources and the same signers" isn't true for an
+  extra APK with a pack app's package; `REAP_LIVE=1` hasn't resolved every catalog app at `v8.0.1` (rate limit).
+  (tasks/2026-10-15-pack-single-file.md, 2026-10-15-pack-single-file-impl.md)
+- 2026-10-15 ppsspp-scanner: labels for PPSSPP's keys; `keeps_foreign` for ES-DE's and RetroArch's files (only
+  PPSSPP's stored scan states it). (tasks/2026-10-15-ppsspp-scanner.md, 2026-10-15-melonds-scanner.md)
+- 2026-10-16 scanner-sweep: `compare.py:43-44` indents only a problem's first line; `scanning.md:534` says "a source
+  set" where the error names `<module>/src/`; `android.py`'s docstring omits the sweep and overstates when an editor
+  fragment is read; small test and fixture nits. (tasks/2026-10-16-scanner-sweep-run.md,
+  2026-10-16-melonds-scanner-run.md)
