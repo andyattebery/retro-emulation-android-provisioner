@@ -87,7 +87,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   The same file also launches `WATERMELONDS` (`me.magnum.melondualds`).
 - **DS:** WatermelonDS is the default on every model, and melonDS stays in the catalog as the other
   choice. The user decided this on 2026-10-15 ("WatermelonDS should be the default but both apps should
-  be supported"). WatermelonDS's source at `0.8.0.rc2` drives a secondary display by default (its
+  be supported"). WatermelonDS's source at `0.8.0.rc3` drives a secondary display by default (its
   `external_display_mode` setting, `melon_dual_ds`), which its pack entry ("Nintendo DS emulator") doesn't
   say. Whether it uses both of the Thor's screens without changing any setting is open check 8
   ([devices.md](devices.md#open-checks)).

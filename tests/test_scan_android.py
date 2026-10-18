@@ -635,3 +635,139 @@ def test_a_constant_whose_value_is_on_the_next_line_resolves():
     }
     keys, _where = code_keys(files, (CodeFile(REPO),))
     assert keys == [Key(PREFS, ("video_renderer_debug_latch_trace_enabled",), "bool", "false")]
+
+
+MULTI_SELECT = """\
+    <MultiSelectListPreference
+        android:key="input_cycle_layout_ids"
+        android:title="@string/cycle_layouts"
+        android:summary="@string/cycle_layouts_summary"
+        app:iconSpaceReserved="false" />
+</PreferenceScreen>
+"""
+MULTI_SELECT_STRINGS = {
+    android.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="cycle_layouts">Layouts for cycling</string>\n    <string name="cycle_layouts_summary">Choose the layouts used by the Cycle layout shortcut.</string>\n</resources>\n',
+}
+
+
+def test_a_multi_select_element_is_a_string_set_with_no_values_and_no_default():
+    keys, _elements = screen_keys(MULTI_SELECT, MULTI_SELECT_STRINGS)
+    assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set", label="Layouts for cycling")]
+
+
+def test_a_multi_select_with_entry_values_is_a_scanner_problem():
+    for attribute in ('android:entryValues="@array/layouts"', 'android:entries="@array/layouts"'):
+        screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', f'{attribute}\n        app:iconSpaceReserved="false" />')
+        with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with entry values, which this scanner doesn't record"):
+            screen_keys(screen, MULTI_SELECT_STRINGS)
+
+
+def test_a_multi_select_with_a_default_is_a_scanner_problem():
+    screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', 'android:defaultValue="@array/layouts"\n        app:iconSpaceReserved="false" />')
+    with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with a default, which this scanner doesn't record"):
+        screen_keys(screen, MULTI_SELECT_STRINGS)
+
+
+def test_a_code_only_string_set_read_is_a_string_set():
+    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getStringSet("input_cycle_layout_ids", null)\n}\n'}
+    keys, _where = code_keys(files, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set")]
+
+
+def test_a_picker_screen_key_agrees_with_a_string_set_read():
+    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun dir() = preferences.getStringSet("sram_dir", emptySet())\n}\n'}
+    keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"sram_dir": "picker_uri"})
+    assert keys == []
+    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getStringSet("input_cycle_layout_ids", null)\n}\n'}
+    keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"input_cycle_layout_ids": "string_set"})
+    assert keys == []
+    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getString("input_cycle_layout_ids", null)\n}\n'}
+    with pytest.raises(ScanError, match="input_cycle_layout_ids is read as string, but its screen stores string_set"):
+        code_keys(files, (CodeFile(REPO),), screen_kinds={"input_cycle_layout_ids": "string_set"})
+
+
+RESOURCE_KT = """\
+package me.magnum.melonds.impl
+
+class Repository(private val context: Context, private val preferences: SharedPreferences) {
+    private fun migrate() {
+        val directory = preferences.getStringSet("dsi_bios_dir", null)?.firstOrNull()
+        val profile = directory?.let { DSiProfile(UUID.randomUUID().toString(), context.getString(me.magnum.melonds.R.string.dsi_profile_initial), it) }
+        val name = context.getString(R.string.dsi_profile_initial)
+        val value = preferences.getString("dsi_profiles", null) ?: return
+    }
+}
+"""
+SCORE_KT = """\
+package me.magnum.melonds.common.retroachievements
+
+class AndroidRAUserProfileStore(private val sharedPreferences: SharedPreferences) : RAUserProfileStore {
+
+    private companion object {
+        const val SCORE_KEY = "ra_profile_score"
+        const val SOFTCORE_SCORE_KEY = "ra_profile_softcore_score"
+    }
+
+    private fun readProfile(): RAUserProfile? {
+        return RAUserProfile(
+            score = readScore(SCORE_KEY),
+            softcoreScore = readScore(SOFTCORE_SCORE_KEY),
+        )
+    }
+
+    private fun readScore(key: String): Long = try {
+        sharedPreferences.getLong(key, 0L)
+    } catch (_: ClassCastException) {
+        sharedPreferences.getInt(key, 0).toLong().also { score ->
+            sharedPreferences.edit { putLong(key, score) }
+        }
+    }
+}
+"""
+STORE = PKG + "common/retroachievements/AndroidRAUserProfileStore.kt"
+
+
+def test_a_string_resource_read_is_not_a_preference_read():
+    keys, where = code_keys({REPO: RESOURCE_KT}, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("dsi_bios_dir",), "string_set"), Key(PREFS, ("dsi_profiles",), "string")]
+    assert where[key_item(PREFS, ("dsi_profiles",))] == f"{REPO}:8"
+
+
+def test_a_fixed_default_helper_is_read_at_its_call_sites():
+    keys, where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
+    assert keys == [Key(PREFS, ("ra_profile_score",), "int", "0"), Key(PREFS, ("ra_profile_softcore_score",), "int", "0")]
+    assert where[key_item(PREFS, ("ra_profile_score",))] == f"{STORE}:12"
+
+
+def test_a_helper_call_in_the_wrong_shape_is_a_scanner_problem():
+    files = {STORE: SCORE_KT.replace("readScore(SCORE_KEY)", "readScore(SCORE_KEY, Score.DEFAULT)")}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readScore is called with two arguments, not the one its rule reads"):
+        code_keys(files, (CodeFile(STORE),))
+    files = {REPO: HELPER_KT.replace('getEnumPreference("frameskip_mode", FrameskipMode.AUTO)', 'getEnumPreference("frameskip_mode")')}
+    with pytest.raises(ScanError, match=r"Repository\.kt:18: getEnumPreference is called with one argument, not the two its rule reads"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_a_fixed_default_helper_without_its_token_is_a_scanner_problem():
+    files = {STORE: SCORE_KT.replace("sharedPreferences.getLong(key, 0L)", "sharedPreferences.getLong(key, -1L)")}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:17: readScore no longer reads getLong\(key, 0L\), so this scanner can't read its calls"):
+        code_keys(files, (CodeFile(STORE),))
+
+
+def test_an_empty_fixed_default_is_recorded_as_given(monkeypatch):
+    monkeypatch.setitem(android.KNOWN_HELPERS, "readScore", android.Helper("getLong(key, 0L)", "int", ""))
+    keys, _where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
+    assert keys[0] == Key(PREFS, ("ra_profile_score",), "int", "")
+
+
+def test_a_helper_call_naming_a_key_in_a_skipped_body_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readProfile is skipped, but it names the key 'ra_profile_score'"):
+        code_keys({STORE: SCORE_KT}, (CodeFile(STORE, skip=("readProfile",)),))
+
+
+def test_a_helper_called_in_a_file_that_doesnt_define_it_is_a_scanner_problem():
+    start = SCORE_KT.index("    private fun readScore(")
+    end = SCORE_KT.index("    }\n}\n") + len("    }\n")
+    files = {STORE: SCORE_KT[:start] + SCORE_KT[end:]}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readScore is called here, but this file defines no readScore this scanner reads"):
+        code_keys(files, (CodeFile(STORE),))

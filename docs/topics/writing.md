@@ -171,9 +171,9 @@ through the pick, on either volume. The app's own folders always are.
   inside the granted folder: ES-DE's data folder holds `settings/es_settings.xml`, its ROM folder `.nomedia`.
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), every
   folder grant that is no other place's is a candidate, and `plan` lists them all; the list may include a
-  picked folder reap doesn't track (WatermelonDS's DLDI SD card and shader folders), and you say which are
-  ROM folders. Where `dumpsys` doesn't show the grant, reap looks for the place's `marker` instead, as for a
-  place moved privately (below).
+  picked folder reap doesn't track (WatermelonDS's DLDI SD card, shader, screenshot and WFC settings
+  folders), and you say which are ROM folders. Where `dumpsys` doesn't show the grant, reap looks for the
+  place's `marker` instead, as for a place moved privately (below).
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
   can't read the pick, so it looks for evidence. That's the place's `marker`, in the folders reap knows about:
   - the folder you set;
@@ -233,8 +233,8 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 - An action the app doesn't have gets a note. Cemu, for example, has only menu and exit.
 - An app with no hotkey keys at all gets one note. In the earlier project those were Dolphin, Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS and WatermelonDS still get that one note: their
-  hotkey actions (eight, and nine with WatermelonDS's "Fast Forward (Hold)") live in a private binds file reap
-  doesn't store, and neither has a modifier.
+  hotkey actions (eight, and twelve with WatermelonDS's "Fast Forward (Hold)", "Cycle layout", "Exit game" and
+  "Take screenshot") live in a private binds file reap doesn't store, and neither has a modifier.
 
 ## Controller binds
 

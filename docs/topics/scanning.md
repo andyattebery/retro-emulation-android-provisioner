@@ -68,6 +68,7 @@ there ([install.md](install.md#storage-access)).
   | `string` | any text |
   | `path` | a path on the device |
   | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences, which the `preferences` encoder owns. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
+  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file, which the `preferences` encoder owns. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
@@ -255,6 +256,9 @@ the app's own launcher passes.
 - melonDS has no data folder. Its ROM folder and its two BIOS folders (DS and DSi: one purpose, two places,
   each with its `holds`) are each picked in Android's folder picker and kept in the grant table; `nand.bin`
   marks the DSi folder, and nothing but file sizes tells the DS folder from it;
+- WatermelonDS picks its DSi BIOS folder from a DSi-profiles dialog: the picked folder is kept in the grant table
+  and as a profile's `directoryUri` inside the `dsi_profiles` JSON string, so the place is the same as melonDS's
+  (`kept: grant`, marked by `nand.bin`) and the pick is set in the app;
 - melonDS saves beside a ROM it found under its ROM folder (`beside_rom`, `when: in_roms`) and in
   `Android/data/<pkg>/files/saves` for a ROM launched from elsewhere; a picked saves folder takes effect
   once "Save next to ROM file" is off (a `picker` mover with `needs`); save states follow the saves folder
@@ -389,7 +393,7 @@ For each app:
 
 | where the APK comes from | the newest release is |
 |---|---|
-| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc2` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit |
+| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -466,7 +470,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
-| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 9 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
+| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-10-18 |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |

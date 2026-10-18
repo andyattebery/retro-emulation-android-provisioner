@@ -46,8 +46,7 @@ not places. The facts: `tasks/2026-10-17-watermelonds-rc3-measurement.md` and
 **Prerequisite:** `main` at or after `534f6ad` (the sweep merged; suite 738 passed, 1 skipped on 3.13 and 3.11).
 Call that count **B**.
 
-**Not in this plan:** the nightly run (plan 3); dropping the rc2 shapes from the fork's `Spec` once rc3 is
-accepted (After the run); the `compare.py` report indent (parked in the sweep run).
+**Not in this plan:** the nightly run (plan 3); the `compare.py` report indent (parked in the sweep run).
 
 ## Design, for the user
 
@@ -188,7 +187,7 @@ def test_a_code_only_string_set_read_is_a_string_set():
     assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set")]
 
 
-def test_a_picker_screen_key_agrees_with_a_string_set_read_and_keeps_no_default():
+def test_a_picker_screen_key_agrees_with_a_string_set_read():
     files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun dir() = preferences.getStringSet("sram_dir", emptySet())\n}\n'}
     keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"sram_dir": "picker_uri"})
     assert keys == []
@@ -219,6 +218,9 @@ In `src/reap/scan/apps/android.py`:
   `android:entries` or `android:entryValues` raises
   `ScanError(f"{path}: {key} is a MultiSelectListPreference with entry values, which this scanner doesn't record")`
   (the source gives the fork's none: the fragment fills them at runtime).
+- Beside that guard, where a default is checked against its type, a `MultiSelectListPreference` with
+  `android:defaultValue` raises
+  `ScanError(f"{path}: {key} is a MultiSelectListPreference with a default, which this scanner doesn't record")`.
 
 - [ ] **Step 8: Run the reader tests and the app tests**
 
@@ -238,7 +240,7 @@ Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py` → 
 Run `offline.py` (the sweep run's shape: a `Tree` over a clone; `dump_stored` compared with the stored scan) on
 melonDS `2.0.1` and WatermelonDS `0.8.0.rc2`: both byte-identical. Write
 `tasks/2026-10-17-watermelonds-rc3-task-1-string-set.md`. Run `uv run pytest -q` and
-`uv run --isolated --python 3.11 pytest -q`: B + 5 passed, 1 skipped (expectations, not limits).
+`uv run --isolated --python 3.11 pytest -q`: B + 6 passed (744), 1 skipped (expectations, not limits).
 
 ```bash
 git add src/reap/appdata.py src/reap/scan/apps/android.py tests/test_appdata.py tests/test_scan_android.py docs/topics/scanning.md tasks/2026-10-17-watermelonds-rc3-task-1-string-set.md
@@ -250,7 +252,8 @@ git commit -m "feat: string_set, a set of strings in the app's own element; a mu
 ### Task 2: A resource read is not a preference read; a key helper is a `Helper`
 
 **Files:**
-- Modify: `src/reap/scan/apps/android.py` (`_RESOURCE_READ`, `Helper`, `KNOWN_HELPERS`, `_HELPER_CALL`, `code_keys`)
+- Modify: `src/reap/scan/apps/android.py` (`_RESOURCE_READ`, `Helper`, `KNOWN_HELPERS`, `_HELPER_CALL`, `code_keys`,
+  `_no_named_key`)
 - Modify: `tests/test_scan_android.py`
 - Create: `tasks/2026-10-17-watermelonds-rc3-task-2-readers.md`
 
@@ -378,9 +381,16 @@ _HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\
 - in the `_ANY_HELPER_CALL.finditer(line)` loop: `helper = KNOWN_HELPERS[match.group(1)]`; if
   `(helper.default is None) != (match.group(4) is not None)`, raise
   `ScanError(f"{code.path}:{number}: {match.group(1)} is called with {'two arguments, not the one' if match.group(4) else 'one argument, not the two'} its rule reads")`;
-  the key resolves from groups 2 and 3; `_record(..., helper.kind, key, helper.default or match.group(4).lower())`.
+  the key resolves from groups 2 and 3;
+  `_record(..., helper.kind, key, helper.default if helper.default is not None else match.group(4).lower())` (the
+  fixed default is tested with `is not None`, so an empty fixed default is recorded, not taken for a missing one);
+- a known helper's calls are read only in a file whose own definition of it passed the token check: a call in any
+  other file raises `ScanError(f"{code.path}:{number}: {name} is called here, but this file defines no {name} this scanner reads")`;
+- `_no_named_key` also checks known helper calls (`_HELPER_CALL`) in a skipped or helper body, beside getters and
+  setters.
 
-The module docstring's sentence on key helpers says a known helper's calls record its rule's type and default.
+`code_keys`'s docstring's sentence on key helpers says a known helper's calls record its rule's type and default.
+The old comments on `KNOWN_HELPERS` and `_HELPER_CALL` go, the `Helper` docstring replacing them.
 
 - [ ] **Step 4: Run the reader tests and the app tests**
 
@@ -390,7 +400,7 @@ Expected: all pass; the existing enum-helper tests unchanged.
 - [ ] **Step 5: Offline byte-identity, task file, whole suite, commit**
 
 Both offline runs byte-identical (melonDS `2.0.1`; WatermelonDS `0.8.0.rc2`). Write
-`tasks/2026-10-17-watermelonds-rc3-task-2-readers.md`. Run both suites: Task 1's count + 4 passed, 1 skipped.
+`tasks/2026-10-17-watermelonds-rc3-task-2-readers.md`. Run both suites: Task 1's count + 7 passed (751), 1 skipped.
 
 ```bash
 git add src/reap/scan/apps/android.py tests/test_scan_android.py tasks/2026-10-17-watermelonds-rc3-task-2-readers.md
@@ -422,7 +432,7 @@ In `tests/test_scan_watermelonds.py`:
 
 1. `APP_CONFIG_KT` replaces `"0.8.0.rc2"` with `"0.8.0.rc3"`; `test_build_version_and_input` asserts `"0.8.0.rc3"`.
 2. The fork's screens in rc3's shape (F8 of the facts file holds every element verbatim; mirror them):
-   - `PREF_INPUT` gains, before the `SoftwareInputBehaviourPreference` element:
+   - `PREF_INPUT` gains, before `</PreferenceScreen>`:
      ```xml
          <MultiSelectListPreference
              android:key="input_cycle_layout_ids"
@@ -438,12 +448,15 @@ In `tests/test_scan_watermelonds.py`:
      `app:persistPermissions="true"`) inserted before `</PreferenceScreen>`.
    - `PREF_SYSTEM` gains a `SwitchPreference` `sync_rtc_on_resume` (default `true`, title and summary
      `@string/sync_rtc_on_resume`, `…_summary`) and a plain `Preference` `rtc_offset_minutes` (title
-     `@string/emulated_clock`), and its `system_app_log_file_enabled` strings change in `STRINGS_XML` (below).
+     `@string/emulated_clock`).
    - `PREF_VIDEO` gains an `InGameLockedSwitchPreference` `video_low_latency` (default `false`, title
      `@string/video_low_latency`, summary `…_summary`) and a non-persistent `PreferenceScreen`
      `video_freedreno_settings` (`android:persistent="false"`, title `@string/freedreno_settings`) holding three
      `EditTextPreference`s `video_freedreno_fd_dev_features`, `video_freedreno_tu_debug`,
      `video_freedreno_fd_mesa_debug` (each `android:defaultValue=""`, titles `@string/freedreno_name_<…>`).
+   - `FILES[PREFERENCES + "InGameLockedSwitchPreference.kt"]` = `LOCKED_SWITCH_KT`, a class in `LOCKED_LIST_KT`'s
+     shape extending `SwitchPreference(context, attrs, defStyleAttr)`, because the new `video_low_latency`
+     element's class is read from the tree.
    - `FILES[XML + "pref_internal_firmware_settings.xml"]` = `base.PREF_FIRMWARE` with the header row, the
      `StoragePickerPreference` `wfc_settings_dir` and the plain `Preference` `wfc_settings_reset` of F8 inserted
      before `</PreferenceScreen>`.
@@ -461,8 +474,7 @@ In `tests/test_scan_watermelonds.py`:
      `video_low_latency_summary`, `freedreno_settings`, `freedreno_name_fd_dev_features` = "FD_DEV_FEATURES",
      `freedreno_name_tu_debug` = "TU_DEBUG", `freedreno_name_fd_mesa_debug` = "FD_MESA_DEBUG",
      `wfc_settings_title`, `wfc_settings_summary`, `wfc_settings_directory` = "WFC settings folder",
-     `wfc_settings_use_internal`, `wfc_settings_reset_summary`, `dsi_profiles` = "DSi profiles"), and
-     `system_app_log_file_enabled` becomes "WatermelonDS Log".
+     `wfc_settings_use_internal`, `wfc_settings_reset_summary`, `dsi_profiles` = "DSi profiles").
 3. `REPOSITORY_KT`: the `getDsiBiosDirectory` function (its two-line body) becomes, verbatim from F1:
    ```kotlin
        override fun getDsiBiosDirectory(): Uri? = getDsiProfile()?.directoryUri?.toUri()
@@ -540,7 +552,6 @@ def test_rc3_keys_land_with_their_types():
     assert key(scan, "screenshot_directory").type == "picker_uri" and key(scan, "wfc_settings_dir").type == "picker_uri"
     assert key(scan, "video_freedreno_tu_debug") == Key(PREFS, ("video_freedreno_tu_debug",), "string", "", label="TU_DEBUG")
     assert key(scan, "ra_profile_score") == Key(PREFS, ("ra_profile_score",), "int", "0")
-    assert key(scan, "system_app_log_file_enabled").label == "WatermelonDS Log"
 
 
 def test_the_dsi_folder_is_picked_from_the_profiles_dialog_and_kept_in_the_grant_table():
@@ -585,7 +596,7 @@ stays and must still pass.
 
 Run: `uv run pytest -q tests/test_scan_watermelonds.py`
 Expected: the scan stops on "no screen picks the DSi BIOS folder (app:consoleType)" for most tests; the sweep test
-fails on an unlisted file.
+fails on the DSi-pick ScanError too, since `scan()` calls `bios()` before `sweep()`.
 
 - [ ] **Step 3: `BiosPick` and `bios()`**
 
@@ -635,7 +646,7 @@ says the two shapes.
 - [ ] **Step 4: The two `Spec`s**
 
 `melonds.py`: `bios_places=(BiosPick("DS", "bios_ds", "bios_dir"), BiosPick("DSi", "bios_dsi", "dsi_bios_dir"))`;
-import `BiosPick` from `android` (and re-export it in `__all__` if the module keeps one).
+import `BiosPick` from `android`.
 
 `watermelonds.py`: `CUSTOM_FIRMWARE_FRAGMENT = PKG + "ui/settings/fragments/CustomFirmwarePreferencesFragment.kt"`;
 `bios_places=(BiosPick("DS", "bios_ds", "bios_dir"), BiosPick("DSi", "bios_dsi", "dsi_bios_dir", profile=CUSTOM_FIRMWARE_FRAGMENT, profile_key="dsi_profiles"))`
@@ -685,7 +696,7 @@ finding: report it, don't add it blindly.
 - [ ] **Step 8: Task file, whole suite, commit**
 
 Write `tasks/2026-10-17-watermelonds-rc3-task-3-rc3-spec.md` with Step 7's lines. Run both suites: Task 2's
-count + 5 passed, 1 skipped.
+count + 5 passed (756), 1 skipped.
 
 ```bash
 git add src/reap/scan/apps/android.py src/reap/scan/apps/melonds.py src/reap/scan/apps/watermelonds.py tests/melonds_tree.py tests/test_scan_melonds.py tests/test_scan_watermelonds.py docs/topics/scanning.md tasks/2026-10-17-watermelonds-rc3-task-3-rc3-spec.md
@@ -708,11 +719,12 @@ git commit -m "feat: a BIOS pick in two shapes; WatermelonDS's Spec reads 0.8.0.
 
 Run: `uv run python -m reap.scan apps scan watermelonds`
 Expected: `watermelonds 0.8.0.rc3 (9bd6a0d) against the stored scan (0.8.0.rc2)` with `New (12):` naming the
-twelve keys above with their files and lines, `Changed (2):` `dsi_bios_dir` and `system_app_log_file_enabled`,
-nothing Gone, nothing Broken (the mapping uses no keys). Then `uv run python -m reap.scan apps accept watermelonds`:
-`accepted 0.8.0.rc3 (9bd6a0d): 141 keys in 9 places`. Then `… scan watermelonds --reviewed`: reproduces;
-`… scan watermelonds`: No change. If the pack's pick has moved past rc3, record what you got and stop (one round of
-understanding, then report).
+twelve keys above with their files and lines, `Changed (3):` `dsi_bios_dir`, `system_app_log_file_enabled` and
+`version: "0.8.0.rc2" -> "0.8.0.rc3"`, the line the compare prints for every new release (scanning.md's compare
+list: "the build, version or input Changed"), nothing Gone, nothing Broken (the mapping uses no keys). Then
+`uv run python -m reap.scan apps accept watermelonds`: `accepted 0.8.0.rc3 (9bd6a0d): 141 keys in 9 places`. Then
+`… scan watermelonds --reviewed`: reproduces; `… scan watermelonds`: No change. If the pack's pick has moved past
+rc3, record what you got and stop (one round of understanding, then report).
 
 - [ ] **Step 2: The other four**
 
@@ -720,17 +732,18 @@ understanding, then report).
 
 - [ ] **Step 3: Docs**
 
-`docs/topics/scanning.md`, "Starting facts", the WatermelonDS row: "Scanned 2026-10-16" becomes "Scanned 2026-10-17";
-its notes clause "the DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a
-key" stays true for DS; add "the DSi folder from the DSi-profiles dialog, kept in the grant table and a JSON
-profile string". `docs/spec.md`'s Status paragraph: no change unless it names a release.
+`docs/topics/scanning.md`, "Starting facts", the WatermelonDS row: "Scanned 2026-10-16" takes the accept's date
+(`date +%F`; the accept ran 2026-10-18); its notes clause "the DSi BIOS folders are each picked in Android's
+folder picker, kept in the grant table and in a key" stays true for DS; add "the DSi folder from the DSi-profiles
+dialog, kept in the grant table and a JSON profile string". "Release rules", the GitHub-release row: `0.8.0.rc2`
+becomes `0.8.0.rc3`. `docs/spec.md`'s Status paragraph: no change unless it names a release.
 
 Run: `uv run pytest -q tests/test_docs_terms.py tests/test_architecture.py`.
 
 - [ ] **Step 4: Task file, whole suite, commit**
 
 Write `tasks/2026-10-17-watermelonds-rc3-task-4-accept.md` with every command's output line. Run both suites:
-Task 3's count, 1 skipped.
+Task 3's count (756), 1 skipped.
 
 ```bash
 git add src/reap/data/apps/watermelonds.scan.json src/reap/data/apps/watermelonds.yaml docs/topics/scanning.md tasks/2026-10-17-watermelonds-rc3-task-4-accept.md
@@ -741,8 +754,8 @@ git commit -m "feat: WatermelonDS's stored scan at 0.8.0.rc3: the string set, th
 
 - Copy the uncommitted `tasks/` and `plans/` files to the main checkout; ask the user before removing the worktree.
   Merging needs the user's word.
-- Once rc3 is accepted and merged, the fork's `Spec` may drop the DSi pick's screen shape (`key="dsi_bios_dir"`
-  stays as the migration's key; the fallback itself is the readers' rule, kept for the next reshape).
+- The fork's `Spec` keeps the DSi pick's screen shape after the accept: it is the readers' rule for the next
+  reshape (`BiosPick` always reads the screen shape first, and `key` is required), so nothing is dropped.
 - Next: plan 3, the nightly run.
 - Parked, unchanged: the `compare.py` report indent; the DI-wiring pin; a DataStore marker; the sweep run's deferred
   minors.

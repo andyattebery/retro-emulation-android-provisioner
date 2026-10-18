@@ -69,7 +69,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 APP = "{http://schemas.android.com/apk/res-auto}"
 
 # Android's own preference elements and what each stores; a custom class (a dotted tag) is read for its persist call.
-_BUILT_IN = {"SwitchPreference": "bool", "ListPreference": "enum", "SeekBarPreference": "int", "EditTextPreference": "string"}
+_BUILT_IN = {"SwitchPreference": "bool", "ListPreference": "enum", "SeekBarPreference": "int", "EditTextPreference": "string", "MultiSelectListPreference": "string_set"}
 # A library switch, vendored under masterswitch/ (outside app/src/main/java, where custom classes are read).
 _LIBRARY = {"com.smp.masterswitchpreference.MasterSwitchPreference": "bool"}
 _ROW = "Preference"  # opens a screen or runs an action; stores nothing
@@ -81,19 +81,35 @@ _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
 _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*(.*)$")
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
 _CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
-# Functions taking a key that the readers read at their call sites, each with a token its body must hold: the read
-# _HELPER_CALL assumes (a string whose default is Enum.CONST's lower-cased name).
-KNOWN_HELPERS = {"getEnumPreference": "getString(key, default.name.lowercase())"}
+_RESOURCE_READ = re.compile(r"\.getString\(\s*(?:[\w.]+\.)?R\.string\.\w+")  # a string resource (context.getString(R.string.x)), not a preference
+
+
+@dataclass(frozen=True)
+class Helper:
+    """A key helper the readers know: a function taking `key: String` whose body holds `token`. Its calls record
+    `kind`, with `default` fixed, or, when `default` is None, taken from the call's second argument, an
+    Enum.CONST, lower-cased."""
+
+    token: str
+    kind: str
+    default: str | None = None
+
+
+KNOWN_HELPERS = {
+    "getEnumPreference": Helper("getString(key, default.name.lowercase())", "string"),
+    "readScore": Helper("getLong(key, 0L)", "int", "0"),  # a Long read with an Int fallback the store migrates on read
+}
 _FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)")  # a function's name and parameters; a modifier holds no space, so a line that isn't a function can't backtrack through every split of its spaces
 _KEY_PARAMETER = re.compile(r"\bkey: String\b")
-_HELPER_CALL = re.compile(r"\b(?:" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
+_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*(?:,\s*\w+\.(\w+))?\s*\)")
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
 _STRING_CONST = re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
-_KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "picker_uri"}
+# A string set the code reads is a string_set unless a screen declares the key a pick, which compatible allows.
+_KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "string_set"}
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (?:AppConfig\.(\w+)|(\d+))\s*$")
 _VERSION = re.compile(r'\bconst val versionName = "([^"]+)"')
@@ -134,6 +150,25 @@ class Unread:
 
 
 @dataclass(frozen=True)
+class BiosPick:
+    """Where one console's BIOS folder is picked. On a screen: a BiosDirectoryPickerPreference with app:consoleType,
+    kept in `key` as a one-element string set the repository reads. Or in code: a picker `profile` (a fragment)
+    launches and whose grant it persists, kept as a JSON profile's directoryUri in `profile_key`, which the
+    repository reads. A commit is read in whichever shape it has, so a reviewed release still scans while the
+    Spec also names the next release's shape."""
+
+    console: str  # as the verifier names it: DS, DSi
+    place: str  # bios_ds, bios_dsi
+    key: str  # the screen shape's key
+    profile: str | None = None  # the code shape's fragment
+    profile_key: str | None = None  # the code shape's key
+
+    def __post_init__(self) -> None:
+        if (self.profile is None) != (self.profile_key is None):
+            raise ValueError(f"{self.place}: a profile pick names its fragment and its key, or neither")
+
+
+@dataclass(frozen=True)
 class Spec:
     """What one app's scanner tells the shared readers."""
 
@@ -148,7 +183,7 @@ class Spec:
     rom_tokens: tuple[tuple[str, str], ...]  # (token, context) in ROMS_REPOSITORY: a ROM opened by URI, a scanned ROM
     sram_tokens: tuple[tuple[str, str], ...]  # (token, context) in SRAM: the save file's name
     grant_tokens: tuple[tuple[str, str, str], ...]  # (file, token, context): every pick persists its grant
-    bios_places: tuple[tuple[str, str, str], ...]  # (console as the verifier names it, place name, the picked folder's key)
+    bios_places: tuple[BiosPick, ...]  # each console's BIOS folder: its place and where it is picked, on a screen or in code
     secrets: frozenset[str]
     row_classes: tuple[str, ...] = ()  # custom classes (fully qualified) that show a row and store nothing; each is checked for a persist call
     built: tuple[str, ...] = ()  # source-set names the flavor and build type include (main, gitHub, gitHubProd, release, …)
@@ -346,6 +381,8 @@ def screen_keys(
                     raise ScanError(f"{path}: {key} isn't persistent but has a default, which this scanner can't place")
                 continue
             stored = kind(element.tag, read, custom, path, rows)
+            if stored == "string_set" and (element.get(ANDROID + "entries") is not None or element.get(ANDROID + "entryValues") is not None):
+                raise ScanError(f"{path}: {key} is a MultiSelectListPreference with entry values, which this scanner doesn't record")
             if stored == "enum" and element.get(ANDROID + "entries") is None and element.get(ANDROID + "entryValues") is None:
                 stored = "string"  # a list whose entries are set in code: a string with no values
             if stored is None:
@@ -374,6 +411,8 @@ def screen_keys(
                 raise ScanError(f"{path}: {key}'s default {default!r} isn't a whole number")
             elif stored == "picker_uri" and default is not None:
                 raise ScanError(f"{path}: {key} is a pick, which has no default")
+            elif stored == "string_set" and default is not None:
+                raise ScanError(f"{path}: {key} is a MultiSelectListPreference with a default, which this scanner doesn't record")
             label = resources.string(title, path) if title else None
             keys.append(Key(prefs, (key,), stored, default, values=values, label=label, secret=key in secrets))
             where[key_item(prefs, (key,))] = f"{path}:{number}"
@@ -417,7 +456,7 @@ def literal(rest: str) -> str | None:
 
 
 def compatible(screen: str, code: str) -> bool:
-    return screen == code or (screen == "enum" and code == "string")
+    return screen == code or (screen, code) in {("enum", "string"), ("picker_uri", "string_set")}
 
 
 def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str], screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]) -> None:
@@ -426,13 +465,16 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     and their first literal default; those a screen declares must agree with it in type. A screen key's default
     comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call is
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
-    or a constant, or one for a Float, is a scanner problem. A function whose parameters take a key and whose body
-    reads a preference is a key helper: a known one is read at its call sites once its body holds its token
-    (getEnumPreference's getString(key, default.name.lowercase()): the default is its constant's lower-cased name),
-    a known one without its token or any other is a scanner problem. A CodeFile's `skip` functions aren't read for
-    keys. A skipped or helper body takes its keys from data or from its caller, so a call in it whose key is a
-    string literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a
-    preferences file by the variable it is called on."""
+    or a constant, or one for a Float, is a scanner problem; a getString of a string resource (R.string.x) is not a
+    preference read and is passed over. A function whose parameters take a key and whose body reads a preference
+    is a key helper: a known one is read at its call sites in the file that defines it, once its body holds its
+    token, and its calls record its rule's type and default, fixed or taken from the call's Enum.CONST (readScore's
+    int 0; getEnumPreference's string, the constant's lower-cased name). A call whose arguments don't fit its rule,
+    or one in a file that doesn't define that helper with its token, is a scanner problem, as is a known helper
+    without its token or any other helper. A CodeFile's `skip` functions aren't read for keys. A skipped or helper
+    body takes its keys from data or from its caller, so a getter, setter or helper call in it whose key is a string
+    literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a preferences file
+    by the variable it is called on."""
     prefs = files["default"]
     shared: dict[str, str] = {}
     for path, qualifier in spec.constants_from:
@@ -445,6 +487,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
         names = {**shared, **constants(text)}
         lines = text.splitlines()
         skipped: set[str] = set()
+        defined: set[str] = set()  # the known helpers this file defines with their token
+        called: dict[str, int] = {}  # each known helper this file calls, at its first call's line
         index = 0
         while index < len(lines):
             line = lines[index]
@@ -462,8 +506,9 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 if _CALL.search(body):
                     if name not in KNOWN_HELPERS:
                         raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
-                    if KNOWN_HELPERS[name] not in body:
-                        raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name]}, so this scanner can't read its calls")
+                    if KNOWN_HELPERS[name].token not in body:
+                        raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name].token}, so this scanner can't read its calls")
+                    defined.add(name)
                     _no_named_key(lines, index + 1, end, code.path, names, f"{name} is a key helper")
                     index = end
                     continue
@@ -475,6 +520,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 if call.group(1) == "Float":
                     name = call.group(0).lstrip(".").rstrip("(")
                     raise ScanError(f"{code.path}:{number}: {name} names {argument(line, call.end())}, a Float key, which this scanner doesn't type")
+                if call.group(1) == "String" and _RESOURCE_READ.match(line, call.start()):
+                    continue
                 match = _GETTER.match(line, call.start()) or _SETTER.match(line, call.start())
                 if match is None:
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
@@ -485,32 +532,40 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 match = _HELPER_CALL.match(line, call.start())
                 if match is None:
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
+                helper = KNOWN_HELPERS[match.group(1)]
+                called.setdefault(match.group(1), number)
+                if (helper.default is None) != (match.group(4) is not None):
+                    raise ScanError(f"{code.path}:{number}: {match.group(1)} is called with {'two arguments, not the one' if match.group(4) else 'one argument, not the two'} its rule reads")
                 file = _route(code, files, lines, index, line, call.start(), True)
-                key = _resolve(names, match.group(1), match.group(2), code.path, number)
-                _record(found, keys, prefs, screen_kinds, code.path, number, file, "string", key, match.group(3).lower())
+                key = _resolve(names, match.group(2), match.group(3), code.path, number)
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, helper.kind, key, helper.default if helper.default is not None else match.group(4).lower())
             index += consumed
         for name in code.skip:
             if name not in skipped:
                 raise ScanError(f"{code.path}: no function {name} to skip")
+        for name, number in called.items():
+            if name not in defined:
+                raise ScanError(f"{code.path}:{number}: {name} is called here, but this file defines no {name} this scanner reads")
     for (file, key), (stored, default, at) in found.items():
         keys.append(Key(file, (key,), stored, default, secret=key in spec.secrets))
         where[key_item(file, (key,))] = at
 
 
 def _no_named_key(lines: list[str], start: int, end: int, path: str, names: dict[str, str], what: str) -> None:
-    """A body code_keys doesn't read for keys (lines[start:end]) names none: a getter or setter in it whose key is
-    a string literal, or a constant `names` resolves, is a scanner problem, since the scan would drop it. Calls are
-    joined over lines as code_keys joins them. A key the body computes or takes from its caller (a restore loop's
-    key, a cursor's column, a helper's parameter) stays allowed, and a Float call, which has no getter or setter
-    shape here, is left alone."""
+    """A body code_keys doesn't read for keys (lines[start:end]) names none: a getter, setter or known helper call
+    in it whose key is a string literal, or a constant `names` resolves, is a scanner problem, since the scan would
+    drop it. Calls are joined over lines as code_keys joins them. A key the body computes or takes from its caller
+    (a restore loop's key, a cursor's column, a helper's parameter) stays allowed, and a Float call, which has no
+    getter or setter shape here, is left alone."""
     index = start
     while index < end:
-        if not _CALL.search(lines[index]):
+        if not (_CALL.search(lines[index]) or _ANY_HELPER_CALL.search(lines[index])):
             index += 1
             continue
         text, used = _whole_call(lines, index, path)
-        for call in _CALL.finditer(text):
-            match = _GETTER.match(text, call.start()) or _SETTER.match(text, call.start())
+        matches = [_GETTER.match(text, call.start()) or _SETTER.match(text, call.start()) for call in _CALL.finditer(text)]
+        matches += [_HELPER_CALL.match(text, call.start()) for call in _ANY_HELPER_CALL.finditer(text)]
+        for match in matches:
             if match is None:
                 continue
             key = match.group(2) or names.get(match.group(3) or "")
@@ -612,7 +667,7 @@ def _record(found: dict, keys: list[Key], prefs: str, screen_kinds: dict[str, st
 def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
     """A screen key with no android:defaultValue takes the code's literal (firmware_settings_colour's 0)."""
     for index, key in enumerate(keys):
-        if key.file == prefs and key.key == (name,) and key.default is None and key.type != "picker_uri":
+        if key.file == prefs and key.key == (name,) and key.default is None and key.type not in ("picker_uri", "string_set"):
             keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
             return
 
@@ -778,7 +833,11 @@ def saves_and_states(
 
 def bios(read: Reader, spec: Spec, elements: dict[str, tuple[str, ET.Element]], places: dict[str, Place], where: dict[str, str]) -> None:
     """The BIOS folders, each picked, and the files each must hold, from the verifier's table. A file only one
-    folder holds is that folder's marker."""
+    folder holds is that folder's marker. A folder is picked in one of two shapes (BiosPick): on a screen, a
+    picker element with app:consoleType whose key the repository reads as a string set; or in code, a picker the
+    profile fragment launches (DirectoryPickerContract) and whose grant it persists, the folder kept in a JSON
+    profile string the repository reads. Either way the place is the same, picked and kept in the grant table. A
+    pick in neither shape is a scanner problem naming the profile fragment, or the screens where the pick names none."""
     verifier = read(VERIFIER).splitlines()
     tables: dict[str, dict[str, str]] = {}  # console -> file name -> function
     rows: dict[str, int] = {}
@@ -799,23 +858,30 @@ def bios(read: Reader, spec: Spec, elements: dict[str, tuple[str, ET.Element]], 
             console = None
         elif line.strip():
             raise ScanError(f"{VERIFIER}:{number}: can't read this line of the {console} BIOS table")
-    consoles = [console for console, _place, _key in spec.bios_places]
+    consoles = [pick.console for pick in spec.bios_places]
     if set(tables) != set(consoles):
         raise ScanError(f"{VERIFIER}: BIOS tables for {sorted(tables) or 'no console'}, not {' and '.join(consoles)}")
     holds = {console: tuple(BiosFile(name, sizes(verifier, function, name)) for name, function in table.items()) for console, table in tables.items()}
     pickers = {element.get(APP + "consoleType"): path for path, element in elements.values() if element.get(APP + "consoleType")}
     repository = read(REPOSITORY).splitlines()
-    for console, _place, key in spec.bios_places:  # at: none
-        find(repository, f'preferences.getStringSet("{key}", null)', REPOSITORY, f"the {console} BIOS folder's getter")
-    for console, place, _key in spec.bios_places:
-        if console.lower() not in pickers:
-            raise ScanError(f"{SCREEN_DIRS[-1]}: no screen picks the {console} BIOS folder (app:consoleType)")
-        elsewhere = {entry.name for other, entries in holds.items() if other != console for entry in entries}
-        unique = [entry.name for entry in holds[console] if entry.name not in elsewhere]
-        places[place] = Place(
-            "folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker=unique[0] if len(unique) == 1 else None, holds=holds[console]
+    for pick in spec.bios_places:  # at: none
+        if pick.console.lower() in pickers:  # the screen shape
+            find(repository, f'preferences.getStringSet("{pick.key}", null)', REPOSITORY, f"the {pick.console} BIOS folder's getter")
+        elif pick.profile is not None:  # the code shape: a profile's folder
+            find(repository, f'preferences.getString("{pick.profile_key}", null)', REPOSITORY, f"the {pick.console} profiles' getter")
+            fragment = read(pick.profile).splitlines()
+            if not any("DirectoryPickerContract(" in line for line in fragment):
+                raise ScanError(f"{pick.profile}: no screen picks the {pick.console} BIOS folder (app:consoleType), and this fragment doesn't launch its picker (DirectoryPickerContract)")
+            if not any("persistDirectoryPermissions(uri" in line for line in fragment):
+                raise ScanError(f"{pick.profile}: the {pick.console} profile picker doesn't persist its grant")
+        else:
+            raise ScanError(f"{SCREEN_DIRS[-1]}: no screen picks the {pick.console} BIOS folder (app:consoleType)")
+        elsewhere = {entry.name for other, entries in holds.items() if other != pick.console for entry in entries}
+        unique = [entry.name for entry in holds[pick.console] if entry.name not in elsewhere]
+        places[pick.place] = Place(
+            "folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker=unique[0] if len(unique) == 1 else None, holds=holds[pick.console]
         )
-        where[place_item(place)] = f"{VERIFIER}:{rows[console]}"
+        where[place_item(pick.place)] = f"{VERIFIER}:{rows[pick.console]}"
 
 
 def sizes(verifier: list[str], function: str, name: str) -> tuple[int, ...] | None:
