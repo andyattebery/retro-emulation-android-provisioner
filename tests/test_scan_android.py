@@ -684,3 +684,71 @@ def test_a_picker_screen_key_agrees_with_a_string_set_read_and_keeps_no_default(
     files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getString("input_cycle_layout_ids", null)\n}\n'}
     with pytest.raises(ScanError, match="input_cycle_layout_ids is read as string, but its screen stores string_set"):
         code_keys(files, (CodeFile(REPO),), screen_kinds={"input_cycle_layout_ids": "string_set"})
+
+
+RESOURCE_KT = """\
+package me.magnum.melonds.impl
+
+class Repository(private val context: Context, private val preferences: SharedPreferences) {
+    private fun migrate() {
+        val directory = preferences.getStringSet("dsi_bios_dir", null)?.firstOrNull()
+        val profile = directory?.let { DSiProfile(UUID.randomUUID().toString(), context.getString(me.magnum.melonds.R.string.dsi_profile_initial), it) }
+        val name = context.getString(R.string.dsi_profile_initial)
+        val value = preferences.getString("dsi_profiles", null) ?: return
+    }
+}
+"""
+SCORE_KT = """\
+package me.magnum.melonds.common.retroachievements
+
+class AndroidRAUserProfileStore(private val sharedPreferences: SharedPreferences) : RAUserProfileStore {
+
+    private companion object {
+        const val SCORE_KEY = "ra_profile_score"
+        const val SOFTCORE_SCORE_KEY = "ra_profile_softcore_score"
+    }
+
+    private fun readProfile(): RAUserProfile? {
+        return RAUserProfile(
+            score = readScore(SCORE_KEY),
+            softcoreScore = readScore(SOFTCORE_SCORE_KEY),
+        )
+    }
+
+    private fun readScore(key: String): Long = try {
+        sharedPreferences.getLong(key, 0L)
+    } catch (_: ClassCastException) {
+        sharedPreferences.getInt(key, 0).toLong().also { score ->
+            sharedPreferences.edit { putLong(key, score) }
+        }
+    }
+}
+"""
+STORE = PKG + "common/retroachievements/AndroidRAUserProfileStore.kt"
+
+
+def test_a_string_resource_read_is_not_a_preference_read():
+    keys, where = code_keys({REPO: RESOURCE_KT}, (CodeFile(REPO),))
+    assert keys == [Key(PREFS, ("dsi_bios_dir",), "string_set"), Key(PREFS, ("dsi_profiles",), "string")]
+    assert where[key_item(PREFS, ("dsi_profiles",))] == f"{REPO}:8"
+
+
+def test_a_fixed_default_helper_is_read_at_its_call_sites():
+    keys, where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
+    assert keys == [Key(PREFS, ("ra_profile_score",), "int", "0"), Key(PREFS, ("ra_profile_softcore_score",), "int", "0")]
+    assert where[key_item(PREFS, ("ra_profile_score",))] == f"{STORE}:12"
+
+
+def test_a_helper_call_in_the_wrong_shape_is_a_scanner_problem():
+    files = {STORE: SCORE_KT.replace("readScore(SCORE_KEY)", "readScore(SCORE_KEY, Score.DEFAULT)")}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readScore is called with two arguments, not the one its rule reads"):
+        code_keys(files, (CodeFile(STORE),))
+    files = {REPO: HELPER_KT.replace('getEnumPreference("frameskip_mode", FrameskipMode.AUTO)', 'getEnumPreference("frameskip_mode")')}
+    with pytest.raises(ScanError, match=r"Repository\.kt:18: getEnumPreference is called with one argument, not the two its rule reads"):
+        code_keys(files, (CodeFile(REPO),))
+
+
+def test_a_fixed_default_helper_without_its_token_is_a_scanner_problem():
+    files = {STORE: SCORE_KT.replace("sharedPreferences.getLong(key, 0L)", "sharedPreferences.getLong(key, -1L)")}
+    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:17: readScore no longer reads getLong\(key, 0L\), so this scanner can't read its calls"):
+        code_keys(files, (CodeFile(STORE),))

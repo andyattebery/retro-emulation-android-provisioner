@@ -81,12 +81,27 @@ _SCREEN_REF = re.compile(r"\bR\.xml\.(\w+)")
 _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*(.*)$")
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
 _CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
-# Functions taking a key that the readers read at their call sites, each with a token its body must hold: the read
-# _HELPER_CALL assumes (a string whose default is Enum.CONST's lower-cased name).
-KNOWN_HELPERS = {"getEnumPreference": "getString(key, default.name.lowercase())"}
+_RESOURCE_READ = re.compile(r"\.getString\(\s*(?:[\w.]+\.)?R\.string\.\w+")  # a string resource (context.getString(R.string.x)), not a preference
+
+
+@dataclass(frozen=True)
+class Helper:
+    """A key helper the readers know: a function taking `key: String` whose body holds `token`. Its calls record
+    `kind`, with `default` fixed, or, when `default` is None, taken from the call's second argument, an
+    Enum.CONST, lower-cased."""
+
+    token: str
+    kind: str
+    default: str | None = None
+
+
+KNOWN_HELPERS = {
+    "getEnumPreference": Helper("getString(key, default.name.lowercase())", "string"),
+    "readScore": Helper("getLong(key, 0L)", "int", "0"),  # a Long read with an Int fallback the store migrates on read
+}
 _FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)")  # a function's name and parameters; a modifier holds no space, so a line that isn't a function can't backtrack through every split of its spaces
 _KEY_PARAMETER = re.compile(r"\bkey: String\b")
-_HELPER_CALL = re.compile(r"\b(?:" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,\s*\w+\.(\w+)\s*\)")  # a string read with Enum.CONST's lower-cased name as the default
+_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*(?:,\s*\w+\.(\w+))?\s*\)")
 _ANY_HELPER_CALL = re.compile(r"\b(" + "|".join(KNOWN_HELPERS) + r")\(")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
@@ -431,10 +446,12 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     and their first literal default; those a screen declares must agree with it in type. A screen key's default
     comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call is
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
-    or a constant, or one for a Float, is a scanner problem. A function whose parameters take a key and whose body
-    reads a preference is a key helper: a known one is read at its call sites once its body holds its token
-    (getEnumPreference's getString(key, default.name.lowercase()): the default is its constant's lower-cased name),
-    a known one without its token or any other is a scanner problem. A CodeFile's `skip` functions aren't read for
+    or a constant, or one for a Float, is a scanner problem; a getString of a string resource (R.string.x) is not a
+    preference read and is passed over. A function whose parameters take a key and whose body reads a preference
+    is a key helper: a known one is read at its call sites once its body holds its token, and its calls record its
+    rule's type and default, fixed or taken from the call's Enum.CONST (readScore's int 0; getEnumPreference's
+    string, the constant's lower-cased name). A call whose arguments don't fit its rule is a scanner problem, as is a
+    known helper without its token or any other helper. A CodeFile's `skip` functions aren't read for
     keys. A skipped or helper body takes its keys from data or from its caller, so a call in it whose key is a
     string literal or a constant is a scanner problem. A CodeFile with `receivers` routes each call to a
     preferences file by the variable it is called on."""
@@ -467,8 +484,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 if _CALL.search(body):
                     if name not in KNOWN_HELPERS:
                         raise ScanError(f"{code.path}:{number}: {name} takes a key and reads a preference with it, a key helper this scanner can't read")
-                    if KNOWN_HELPERS[name] not in body:
-                        raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name]}, so this scanner can't read its calls")
+                    if KNOWN_HELPERS[name].token not in body:
+                        raise ScanError(f"{code.path}:{number}: {name} no longer reads {KNOWN_HELPERS[name].token}, so this scanner can't read its calls")
                     _no_named_key(lines, index + 1, end, code.path, names, f"{name} is a key helper")
                     index = end
                     continue
@@ -480,6 +497,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 if call.group(1) == "Float":
                     name = call.group(0).lstrip(".").rstrip("(")
                     raise ScanError(f"{code.path}:{number}: {name} names {argument(line, call.end())}, a Float key, which this scanner doesn't type")
+                if call.group(1) == "String" and _RESOURCE_READ.match(line, call.start()):
+                    continue
                 match = _GETTER.match(line, call.start()) or _SETTER.match(line, call.start())
                 if match is None:
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
@@ -490,9 +509,12 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                 match = _HELPER_CALL.match(line, call.start())
                 if match is None:
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
+                helper = KNOWN_HELPERS[match.group(1)]
+                if (helper.default is None) != (match.group(4) is not None):
+                    raise ScanError(f"{code.path}:{number}: {match.group(1)} is called with {'two arguments, not the one' if match.group(4) else 'one argument, not the two'} its rule reads")
                 file = _route(code, files, lines, index, line, call.start(), True)
-                key = _resolve(names, match.group(1), match.group(2), code.path, number)
-                _record(found, keys, prefs, screen_kinds, code.path, number, file, "string", key, match.group(3).lower())
+                key = _resolve(names, match.group(2), match.group(3), code.path, number)
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, helper.kind, key, helper.default or match.group(4).lower())
             index += consumed
         for name in code.skip:
             if name not in skipped:
