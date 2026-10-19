@@ -65,6 +65,13 @@ the item, and where the detail is.
 - 2026-10-18 phase 3 RetroArch → phase 6 on the devices: three RetroArch facts behind its binds and `none`, from my
   understanding, not the stored scan: a `retroarch.cfg` bind beats the autoconfig profile; the menu's OK and Cancel
   move with the face swap; an unbound bind is written `nul`. (plans/2026-10-18-phase-3-retroarch-design.md)
+- 2026-10-18 phase 3 PPSSPP → impl-08: PPSSPP drops a `controls.ini` name with no mapping when it saves, so the
+  compare must take an absent key as equal to the mapping's `unbound: ""`, or a second `plan` lists it again; the
+  `ppsspp_binding` encoder needs the controller facts to say whether a trigger is a key or an axis (the RetroArch
+  triggers line above). (plans/2026-10-18-phase-3-ppsspp-design.md)
+- 2026-10-18 phase 3 PPSSPP → phase 6 on the devices: `Pause` opens the in-game menu and `Fast-forward` is the
+  hold-or-toggle the user wants (the user took both by name); PPSSPP's Retroid default map is overwritten by reap's
+  four face binds. (plans/2026-10-18-phase-3-ppsspp-design.md)
 - 2026-10-17 impl-07 → impl-08: a string raw value may contain a newline; the writer must refuse or escape it on
   line-based formats (retroarch.cfg, INI).
 - 2026-10-17 impl-07 → impl-08: `effective()` returns an enum as written, and a YAML number passes validation

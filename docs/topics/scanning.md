@@ -362,9 +362,10 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   `r2`: whether a model sends a keycode or an axis for them is for its controller facts and the encoder.
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
 - **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
-  model, as a number) and `device_name` (the pad's name on this model). The list is grown by phase 3, one
-  name per form, as an app's mapping needs a form of its own, such as PPSSPP's `<device>-<code>` bindings
-  or Dolphin's bind expressions.
+  model, as a number), `device_name` (the pad's name on this model) and `ppsspp_binding` (PPSSPP's `binding`
+  form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an axis direction; a
+  hotkey with a modifier is the two joined by `:`). The list is grown by phase 3, one name per form, as an
+  app's mapping needs a form of its own, such as Dolphin's bind expressions.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.

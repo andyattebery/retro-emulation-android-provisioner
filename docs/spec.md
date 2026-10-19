@@ -9,11 +9,11 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
 melonDS's and WatermelonDS's scanners and stored scans are built. Of feature 12, declaring settings is
 built: `settings.json`, the default scheme, validation of settings, overrides, raw keys and
-`data_folder`, and `reap config show`; the mapping has its schema, and RetroArch's has its routes. Not
-built yet: the rest of 12 (pointing apps at your folders, which the settings step does; `plan`'s warning
-about files left in an old folder, and `reap apply --move-files`), the settings step (feature 14), the
-rest of 13 (`reap-scan models`, the other apps' scanners, the other mappings' routes), and the nightly run in
-[Maintenance](#maintenance). Updated 2026-10-18.
+`data_folder`, and `reap config show`; the mapping has its schema, and RetroArch's and PPSSPP's have
+their routes. Not built yet: the rest of 12 (pointing apps at your folders, which the settings step does;
+`plan`'s warning about files left in an old folder, and `reap apply --move-files`), the settings step
+(feature 14), the rest of 13 (`reap-scan models`, the other apps' scanners, the other mappings' routes),
+and the nightly run in [Maintenance](#maintenance). Updated 2026-10-18.
 
 ## What reap is
 

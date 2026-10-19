@@ -55,7 +55,7 @@ BUTTONS = ("north", "south", "east", "west", "l1", "r1", "l2", "r2", "l3", "r3",
 SLOTS = BUTTONS + ("left_stick_up", "left_stick_down", "left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right")
 SETTING_TYPES = ("button", "enum", "path", "absolute_path")
 ROUTES = ("file", "import", "automation", "by_hand")
-ENCODERS = ("text", "keycode", "device_name")
+ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
 
 _PLACEHOLDERS = {

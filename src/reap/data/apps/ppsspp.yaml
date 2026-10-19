@@ -1,4 +1,16 @@
 # ppsspp's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "v1.20.4", "commit": "fa50bb1976065c4f8b1b47af227d367fe9771555", "version": "v1.20.4"}
+first_run: {asks: pick, checked_on: "v1.20.4"}
+chords: {takes: true, checked_on: "v1.20.4"}
+unbound: ""
+binds:
+  file: controls.ini
+  encoder: ppsspp_binding
+  slots: {south: [ControlMapping, Cross], east: [ControlMapping, Circle], west: [ControlMapping, Square], north: [ControlMapping, Triangle]}
 data_folder: {refuse: [{named: PSP, why: "PPSSPP treats a folder named PSP as the PSP folder itself and moves every path beneath it up a level"}]}
-settings: {}
+settings:
+  hotkeys.menu:         {route: file, file: controls.ini, key: [ControlMapping, Pause], encoder: ppsspp_binding}
+  hotkeys.save_state:   {route: file, file: controls.ini, key: [ControlMapping, Save State], encoder: ppsspp_binding}
+  hotkeys.load_state:   {route: file, file: controls.ini, key: [ControlMapping, Load State], encoder: ppsspp_binding}
+  hotkeys.fast_forward: {route: file, file: controls.ini, key: [ControlMapping, Fast-forward], encoder: ppsspp_binding}
+  hotkeys.exit:         {route: file, file: controls.ini, key: [ControlMapping, Exit App], encoder: ppsspp_binding}
