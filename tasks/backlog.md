@@ -10,9 +10,10 @@ the item, and where the detail is.
 - 2026-10-17 impl-07: `esde` is not in `defaults.yaml`'s `apps`, so `apps.esde.raw` or `apps.esde.data_folder`
   passes every tier and then fails "needs a `pack_id`". A gap for extra APKs with settings; needs a decision on how
   an extra APK enters the catalog. (tasks/2026-10-16-impl-07-settings.md)
-- 2026-10-17 impl-07: split `reap.appdata` (about 1,220 lines: the stored scan, the settings list, the mapping
-  schema, `Apps`) into a package with `scan.py`, `settings.py`, `mapping.py`; a package is one unit, so the layer
-  table doesn't change. Recommended by the whole-branch review.
+- 2026-10-17 impl-07, updated 2026-10-19 impl-06: split `reap.appdata` (about 1,540 lines: the stored scan, the
+  settings list, the mapping schema, `Apps`, and since impl-06 the controller facts) into a package with `scan.py`,
+  `settings.py`, `mapping.py`, `controller.py`; a package is one unit, so the layer table doesn't change. Recommended
+  by two whole-branch reviews.
 - 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
   passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
@@ -55,6 +56,20 @@ the item, and where the detail is.
 - 2026-10-15 ppsspp-scanner: on a device: PPSSPP's Retroid default map (`Cross` on `BUTTON_B`) on reap's models;
   melonDS's first-start writes (`theme`, the MAC address) as they land. (tasks/2026-10-15-ppsspp-research.md,
   2026-10-15-melonds-research.md)
+- 2026-10-19 impl-06: the Nova probe (plan step 8, `reap-scan models probe` in your terminal), with three read-only
+  checks first: `adb shell cat /proc/bus/input/devices` before and after a hand flip (which nodes; whether the pad has a
+  `jsN`; whether its `eventN` number changes across the flip, which decides whether the dumpsys wait can pass on a
+  stale block); `adb shell dumpsys input` (the pad's `Classes:` line); `adb shell 'timeout 5 getevent
+  /dev/input/eventN 2>&1 || true' | cat` while pressing a button (does getevent's output survive `timeout`'s kill; if
+  not, the fix is a pty for that one call). During the probe: that the `retro:` line names "Retroid Pocket Controller
+  (2022:3001)". The imported rp-nova.json is the comparison.
+  (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: Task 5 of the plan (the device probe for an app with no public source: `Source`'s device form,
+  format 6, `accept --reviewed`, `reap-scan apps probe`) was not run; the plan says to ask first. Tasks 1–4 stand
+  alone. (plans/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: whether M1/M2 become slots (`SLOTS` has 24: 16 buttons and 8 stick directions); the design
+  defers them, so no controller facts and no serial profile can name the back buttons today.
+  (plans/2026-10-19-impl-06-design.md, tasks/2026-10-19-impl-06-model-probe.md)
 
 ## Waits on a named plan
 
@@ -240,3 +255,36 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   set" where the error names `<module>/src/`; `android.py`'s docstring omits the sweep and overstates when an editor
   fragment is read; small test and fixture nits. (tasks/2026-10-16-scanner-sweep-run.md,
   2026-10-16-melonds-scanner-run.md)
+- 2026-10-19 impl-06: `reap.appdata` controller minors: `format: true` passes as 1 (unreachable through the byte
+  check); a `Switch` with equal values is accepted; YAML-retyped ints and dates in a hand-written `controller:` block
+  are refused without the quote-it hint; messages name the absolute path or `models/<name>`; `config show` prints a
+  user block's arrangements in typed order; `validate.py:314`'s comment overclaims. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: `reap.scan.models` parser minors: a bare `getevent` capture merges devices (the probe always
+  passes a path); an Event Hub block with no `Descriptor:` gives ""; `parse_key_layout` half-records a split line
+  with a non-numeric value; the split `+` rule assumes rest at the split value; untested edge cases (release before
+  press, upper-case `0X`, CRLF, no ABS block) and a KEYBOARD-class gpio fixture with an empty KeyLayoutFile.
+  (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: probe session minors: the poll's `>=` may stop on a transient dual listing; "which input node"
+  re-asked at every pad read; one-sided changed keys say "nothing changed" and an `n` loses their warnings; Ctrl-C
+  during `write_session` leaves a `.tmp` folder; `accept` doesn't refuse a profile carrying `controller:` in
+  profiles.yaml; a model string with no `[a-z0-9]` slugs to "" and crashes after 48 presses; test gaps (the 10 s cap,
+  a refusal after the put, invalid answers re-asked); `scan/models.py` ~630 lines (split with Task 5's
+  `scan/session.py`); scanning.md's wrap width. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: probe session, after the fix wave: a restore that fails after a complete session raises and the
+  48 presses are not written (write facts.json first, then restore, or write the session under `-aborted/`); when
+  dumpsys lags the node and the pad has no `jsN`, the class rule can't see the new pad yet and the probe falls to the
+  vendor-list question (one extra question, never a wrong pick). (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: probe session, after the fix wave's re-review: the dumpsys text read before the "which input
+  node" question isn't kept if the user stops there, so `-aborted/raw/` lacks the text that explains why no candidate
+  was found; the put warning prints twice (live and in the CLI's end list); the dumpsys wait matches the block by
+  `Path:` only, so a pad that re-enumerates to the same `eventN` could pass on a stale block (also require the block's
+  `Identifier:` vendor/product); an unrelated node appearing within ~1.5 s of the put ends the poll's first stage
+  early and silences the copy warning; after a changed list with no candidate found, spend the remaining budget
+  re-reading dumpsys before falling back to the vendor list. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: `device/adb.py` inherits the terminal's stdin, so keys typed during a 5 s capture go to adb
+  (`stdin=DEVNULL` or `adb shell -n`); matters if a pty is added for the getevent buffering fix.
+  (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
+  from its model's; writing.md:261 builds binds from `arrangements[mode]` while a non-matching mode on a
+  one-arrangement model gets a note, and which slots the binds then use is impl-08's to say.
+  (tasks/2026-10-19-impl-06-model-probe.md)
