@@ -857,18 +857,23 @@ def save_controller(models_dir: Path, c: Controller) -> None:
 
 def load_controller(models_dir: Path, profile: str) -> Controller | None:
     """The facts in <models_dir>/<profile>.json, or None when there's no such file. The profile they belong to is the
-    one the file names, so a probe session's facts.json reads as load_controller(folder, "facts")."""
+    one the file names, so a probe session's facts.json reads as load_controller(folder, "facts"). A file that isn't
+    exactly what dump_controller writes for its facts is refused, as load_stored refuses a hand-edited stored scan."""
     path = Path(models_dir) / f"{profile}.json"
     if not path.exists():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
     except (OSError, ValueError) as exc:
         raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
     try:
-        return controller_from(data)
+        controller = controller_from(data)
     except ValueError as exc:
         raise ConfigError(f"{path}: {exc}") from exc
+    if dump_controller(controller) != text:
+        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept it again")
+    return controller
 
 
 def data_dir() -> Path:

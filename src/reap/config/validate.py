@@ -16,6 +16,7 @@ from reap.appdata import (
     load_settings,
     raw_files,
 )
+from reap.config.match import match_tier
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -307,8 +308,13 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) 
             problems.add(f"{here}: duplicate name `{name}`")
         else:
             names.add(name)
-        _check_match(profile.get("match"), f"{here}.match", problems)
-        if "controller" in profile:
+        match = profile.get("match")
+        _check_match(match, f"{here}.match", problems)
+        if "controller" in profile and isinstance(match, dict) and match and match_tier(match) == "chipset":
+            # one model's pad, or one unit's back buttons (docs/topics/configuration.md#validation); an empty or
+            # malformed match is reported above
+            problems.add(f"{here}.controller: only a profile that matches by model or serial carries controller facts")
+        elif "controller" in profile:
             # a name that isn't text is reported above; the block is still checked, under a stand-in name
             named = name if isinstance(name, str) and name else "unnamed"
             _check_controller(profile["controller"], f"{here}.controller", named, problems)

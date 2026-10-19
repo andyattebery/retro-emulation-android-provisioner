@@ -929,7 +929,22 @@ def test_a_controller_round_trips_through_its_json(tmp_path):
     save_controller(tmp_path, c)
     text = (tmp_path / "rp-nova.json").read_text(encoding="utf-8")
     assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n')
+    assert '        "south": {"key": 96},\n' in text and len(text.splitlines()) == 67  # one slot per line, both arrangements
     assert load_controller(tmp_path, "rp-nova") == c and load_controller(tmp_path, "thor") is None
+
+
+@pytest.mark.parametrize("edit", [
+    lambda text: text.replace('\n  "format": 1,', '\n    "format": 1,'),
+    lambda text: text.replace('"labels": "nintendo",\n  "switch"', '"switch"', 1).replace('\n  "arrangements"', '\n  "labels": "nintendo",\n  "arrangements"'),
+], ids=["format-line-re-indented", "labels-moved-after-switch"])
+def test_a_hand_edited_models_file_is_refused(tmp_path, edit):
+    save_controller(tmp_path, controller_from(NOVA))
+    path = tmp_path / "rp-nova.json"
+    edited = edit(path.read_text(encoding="utf-8"))
+    assert json.loads(edited) == NOVA  # the same facts, laid out differently
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"rp-nova.json: not exactly what accept writes, so it was edited by hand; accept it again"):
+        load_controller(tmp_path, "rp-nova")
 
 
 @pytest.mark.parametrize("change, message", [

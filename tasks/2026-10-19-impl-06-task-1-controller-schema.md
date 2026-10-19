@@ -1,8 +1,8 @@
 # impl-06 Task 1: the controller facts' schema, data/models/<profile>.json, attached to the profile
 
 ## Status: Done
-Started: 2026-10-19 10:52 CDT · Updated: 2026-10-19 11:04 CDT
-Implemented and committed on `impl-06-model-probe`; 824 passed, 1 skipped on 3.13 and 3.11. Awaiting the task review.
+Started: 2026-10-19 10:52 CDT · Updated: 2026-10-19 11:15 CDT
+Task commit 7dc461e plus fix round 1's commit; 828 passed, 1 skipped on 3.13 and 3.11. Awaiting re-review.
 
 ## Goal
 Task 1 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-1-brief.md`): the controller
@@ -34,9 +34,15 @@ Made here, within the brief:
   not text: the name problem is already reported, and passing `None` would add a misleading "needs profile".
 - **`SIGNS = ("+", "-")`** joins the vocabularies beside `SLOTS`, as every other closed value set in the module is
   a tuple there.
-- **Not done, not in the brief:** `load_controller` doesn't refuse a file that isn't byte-for-byte
-  `dump_controller`'s output (as `load_stored` does), and `load_builtin` doesn't refuse a hand-written
-  `controller:` in profiles.yaml beside a models file (the file overwrites it).
+- **Fix round 1 (coordinator's rulings on the review):**
+  - a `controller:` block is refused in a chipset-matched profile, on every config tier: configuration.md
+    (Validation, and the key reference) allows it only in a model or serial profile, since it describes one model's
+    pad or one unit's back buttons. The rule fires only on a non-empty `match` map; an empty or malformed one is
+    already reported by `_check_match`, and a second message for it would be noise;
+  - `load_controller` refuses a file that isn't byte for byte `dump_controller`'s, as `load_stored` does, so a diff
+    of an accept is exactly what changed;
+  - `load_builtin` refuses a profiles.yaml `controller:` for a profile that has a models file, rather than letting
+    the file overwrite it silently.
 
 ## Progress
 - 2026-10-19 10:52 CDT: task file created; brief read.
@@ -62,7 +68,23 @@ Made here, within the brief:
   Spot-checked the untested messages in a scratch script (unknown field, unknown slot, sign without axis, bad sign,
   switch with one arrangement, no arrangements, a pad's missing fields, bad table, bad date, bad arrangement name,
   a nameless profile, a non-map block): each names its field. Suite: 824 passed, 1 skipped on 3.13 and 3.11.
-- 2026-10-19 11:04 CDT: committed by name with the brief's subject line.
+- 2026-10-19 11:04 CDT: committed by name with the brief's subject line (7dc461e).
+- 2026-10-19 11:13 CDT: fix round 1 from the task review, with the coordinator's rulings:
+  (1) a chipset-matched profile may not carry `controller` (docs/topics/configuration.md:144-145, :194: model or
+  serial only; "any tier" meant every config tier, not every match kind); (2) `load_controller` refuses a file
+  that isn't byte for byte `dump_controller`'s (my concern 1); (3) `load_builtin` refuses a profiles.yaml
+  `controller:` beside a models file for it (my concern 2); (4) the round-trip test pins a slot line and the line
+  count. Task 3 writes `facts.json` through `dump_controller` and Task 4 through `save_controller`, so (2) holds
+  for both.
+- 2026-10-19 11:14 CDT: tests first: `test_a_hand_edited_models_file_is_refused` (format line re-indented; labels
+  moved after switch: same JSON, different text), `test_only_a_model_or_serial_profile_carries_controller_facts`,
+  `test_a_profiles_yaml_controller_beside_a_models_file_is_refused`, and the round-trip test's slot line and its 67
+  lines. RED: `uv run pytest -q tests/test_appdata.py tests/test_validate.py tests/test_builtin_data.py` → 4 failed
+  (DID NOT RAISE ConfigError, each), 141 passed. The extended round-trip test passed, since it pins existing output.
+- 2026-10-19 11:15 CDT: implemented the three refusals (appdata `load_controller`, builtin `_attach_models`,
+  validate `_check_profiles` through `match_tier`). GREEN: same command → 145 passed. Suite: 828 passed, 1 skipped
+  on 3.13 and 3.11. Read the fix diff end to end. Committed as one fix commit, by name.
 
 ## Open / blocked
-Nothing blocking. The two "not done" points under Decisions are for the reviewer to rule on, not defects found.
+Nothing blocking. Concerns 1 and 2 were ruled on and are done in fix round 1. Concerns 3 (`SIGNS`) and 4 (the show
+row's order) got no ruling; nothing was changed for them.

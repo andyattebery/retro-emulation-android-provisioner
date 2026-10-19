@@ -36,6 +36,8 @@ def _attach_models(profiles: list[dict[str, Any]], models: Path) -> None:
             raise ConfigError(f"models/{path.name}: no built-in profile named {controller.profile}")
         if controller.profile != path.stem:
             raise ConfigError(f"models/{path.name}: it is {controller.profile}'s, not {path.stem}'s")
+        if "controller" in by_name[controller.profile]:
+            raise ConfigError(f"built-in profiles.yaml: {controller.profile}'s controller facts live in models/{path.name}")
         by_name[controller.profile]["controller"] = controller_json(controller)
 
 

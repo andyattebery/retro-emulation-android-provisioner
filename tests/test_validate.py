@@ -325,6 +325,16 @@ def test_a_user_profile_may_carry_controller_facts_in_the_same_form():
         validate_layer(mine({**NOVA_WITHOUT_FORMAT_AND_PROFILE, "labels": "sega"}), "config.yaml", user=True, system_ids=set())
 
 
+def test_only_a_model_or_serial_profile_carries_controller_facts():
+    for match in ({"model": "Retroid Pocket Nova"}, {"serial": "X"}):
+        validate_layer({"profiles": [{"name": "p", "match": match, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
+                       "config.yaml", user=True, system_ids=set())
+    message = "profiles[0].controller: only a profile that matches by model or serial carries controller facts"
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        validate_layer({"profiles": [{"name": "sd8g2", "match": {"chipset": "snapdragon_8_gen_2"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
+                       "config.yaml", user=True, system_ids=set())
+
+
 @pytest.mark.parametrize("field", [{"format": 1}, {"profile": "rp-nova"}])
 def test_a_profiles_controller_block_carries_no_format_or_profile(field):
     message = "profiles[0].controller: format and profile belong to the file, not a profile"
