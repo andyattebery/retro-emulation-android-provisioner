@@ -1,9 +1,9 @@
 # impl-06 Task 4: the four target models' controller facts, imported from the earlier probe; the probe's docs
 
 ## Status: Done
-Started: 2026-10-19 12:37 CDT · Updated: 2026-10-19 13:00 CDT
+Started: 2026-10-19 12:37 CDT · Updated: 2026-10-19 13:42 CDT
 Committed (f3d4c60), reviewed (the four files re-derived independently, every value matched), and fix round 1
-(six docs items) committed; 875 passed, 1 skipped on 3.13 and 3.11. Awaiting re-review.
+(six docs items) committed (947b816) and re-reviewed clean; 875 passed, 1 skipped on 3.13 and 3.11.
 
 ## Goal
 Task 4 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-4-brief.md`): write
@@ -87,6 +87,8 @@ Its four outputs are byte for byte the pre-flight's scratch outputs (`scratchpad
   `probed.android` 13 comes from (check 1, 2026-10-12). (6) "the workspace isn't committed" -> "`var/` is never
   committed". `uv run pytest -q tests/test_docs_terms.py tests/test_builtin_data.py tests/test_validate.py` -> 58
   passed; `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q` -> 875 passed, 1 skipped each.
+- 2026-10-19 13:42 CDT: fix round 1 re-reviewed clean (Opus 5.5; recorded in the SDD ledger,
+  `.superpowers/sdd/impl-06-model-probe/progress.md`); task complete.
 
 ## Open / blocked
 - The imported facts' unrecorded signs are a convention until a reap probe; the Nova probe checks one model.

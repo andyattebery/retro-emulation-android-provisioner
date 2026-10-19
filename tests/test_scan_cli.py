@@ -280,6 +280,7 @@ def test_models_probe_writes_a_session_and_compares(tmp_path, no_waiting):
     folder = probes(tmp_path) / "rp-nova-2026-10-19"
     assert (code, err) == (0, "")
     assert (folder / "facts.json").exists() and (folder / "raw" / "01-getprop.txt").exists()
+    assert (folder / "warnings.txt").read_text(encoding="utf-8") == ""
     assert out.endswith(f"wrote {folder}\nno stored facts for rp-nova; accept would store them\n")
 
 
@@ -345,6 +346,16 @@ def test_models_probe_on_an_unknown_model_writes_a_session_but_names_no_profile(
     assert "no built-in profile named retroid-pocket-9; add one first" in err
 
 
+def test_models_accept_takes_a_profile_name_and_lists_them_for_a_model_string(tmp_path, capsys):
+    code, _out, err = run_models(tmp_path, "accept", "Retroid Pocket Nova")
+    assert code == 1
+    profiles = "thor (AYN Thor), rp5 (Retroid Pocket 5), rp-nova (Retroid Pocket Nova), pocket-dmg (Pocket DMG)"
+    assert f"reap-scan: error: no built-in profile named Retroid Pocket Nova; add one first, or name one of: {profiles}\n" in err
+    with pytest.raises(SystemExit):
+        main(["models", "accept", "--help"])
+    assert "usage: reap-scan models accept [-h] PROFILE" in capsys.readouterr().out
+
+
 def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, no_waiting):
     run_models(tmp_path, "probe")
     good = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
@@ -359,7 +370,7 @@ def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, 
     assert load_controller(tmp_path / "data" / "models", "rp-nova") == good
 
 
-def test_an_abort_mid_probe_restores_the_switch_and_writes_nothing(tmp_path, no_waiting):
+def test_an_abort_mid_probe_restores_the_switch_and_keeps_what_it_read(tmp_path, no_waiting):
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
     presses = []
 
@@ -370,10 +381,26 @@ def test_an_abort_mid_probe_restores_the_switch_and_writes_nothing(tmp_path, no_
         return ""
 
     code, _out, err = run_models(tmp_path, "probe", nova=nova, ask=answers(nova, {"press": press_then_stop}))
+    aborted = probes(tmp_path) / "rp-nova-2026-10-19-aborted"
     assert code == 1
     assert "settings put system flip_button_layout 0" in nova.dev.commands
     assert nova.dev.commands[-1] == "settings put system flip_button_layout 1"
-    assert "reap-scan: the probe was stopped; nothing was written" in err
+    assert f"reap-scan: the probe was stopped; what it read is in {aborted / 'raw'}\n" in err
+    assert sorted(p.name for p in probes(tmp_path).iterdir()) == ["rp-nova-2026-10-19-aborted"]
+    assert sorted(p.name for p in aborted.iterdir()) == ["raw"] and (aborted / "raw" / "36-xbox-right_stick_right.txt").exists()
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1 and f"no probe session for rp-nova under {probes(tmp_path)}" in err
+
+
+def test_a_stop_before_the_model_is_read_writes_nothing(tmp_path):
+    nova = Nova([])
+
+    def interrupted(command):
+        raise KeyboardInterrupt
+
+    nova.dev.on("getprop", interrupted)
+    code, _out, err = run_models(tmp_path, "probe", nova=nova)
+    assert code == 1 and "reap-scan: the probe was stopped; nothing was written\n" in err
     assert not probes(tmp_path).exists()
 
 

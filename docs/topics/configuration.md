@@ -210,7 +210,7 @@ systems:
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2: no built-in chipset profiles in revision 1
-# tier 3, built-in model profile "thor": no overrides; it marks the Thor as a target model
+# tier 3, built-in model profile "thor": no settings, only its controller facts (data/models/thor.json); it marks the Thor as a target model
 ```
 
 **Your `config.yaml`** (tiers 4–7):

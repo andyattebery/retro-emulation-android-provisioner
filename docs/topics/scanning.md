@@ -489,8 +489,11 @@ whose connection id `-d` gives.
    A model with none is named by its model string, lower case with `-` between words (`Retroid Pocket 9` is
    `retroid-pocket-9`), and the probe warns that there's nothing to accept into.
 2. **The pad:**
-   - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler. With more than one,
-     you pick it by name and vendor:product, each time the pad is read; with none, the probe stops;
+   - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler, or whose block in
+     `dumpsys input` has a `Classes:` line naming `GAMEPAD` or `JOYSTICK` (Android 12 and later name the
+     classes; earlier builds print hex flags, which this rule doesn't read). With more than one, you pick it
+     by name and vendor:product, each time the pad is read. With none, every node whose vendor isn't `0000`
+     is listed the same way and you pick; a device with no such node stops the probe;
    - `dumpsys input` gives the node's descriptor and the key layout file Android uses for it, which the
      probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
      probe.
@@ -508,17 +511,23 @@ whose connection id `-d` gives.
    - the arrangement you flipped to comes first, then the other, which the probe sets with
      `settings put`;
    - the pad's name, product, node and key layout can change with the arrangement, so the probe reads the
-     pad again after your flip and after its own `settings put`. It waits up to 10 s for the pad to go
-     and come back, and takes a pad that doesn't as it is then;
+     pad again after your flip and after its own `settings put`. It waits up to 10 s for the node list to
+     change and fill again (the pad gone and back), then, within the same 10 s, for `dumpsys input` to have
+     a block for the pad's node, and takes a pad that doesn't come back as it is then;
+   - when your flip changed the node list or the pad's vendor:product but the probe's `settings put` changes
+     neither, it warns, naming the put, that the second arrangement may be a copy of the first, and goes on;
    - `getevent -p` on the pad's node gives each axis's range and resting value;
    - for each of the 24 slots ([settings.md](settings.md#buttons): the 16 buttons, then the eight stick
      directions), you press Enter and then the control, and `getevent` captures what the pad sends for
-     5 s from the Enter. Through the key layout, the first key press gives the keycode Android delivers, and
-     the first move of an axis by more than a third of its range gives the axis and its sign. A slot
-     records either, or both, as a trigger can send;
+     5 s from the Enter. The prompt names the faces by place (`north (top face button)`), the d-pad's
+     directions as `d-pad up` and the sticks' as `left stick up`. Through the key layout, the first key press
+     gives the keycode Android delivers, and the first move of an axis by more than a third of its range
+     gives the axis and its sign. A slot records either, or both, as a trigger can send, and the probe
+     prints what it recorded (`south: {key: 96}`, `l3: null`), so a wrong press shows;
    - a capture that gives no signal (nothing at all, a key let go with no press, or axis moves of less
-     than a third) says what it saw and asks whether the slot sends nothing: yes records `null` (a stick
-     direction on a pad without that stick, say), no captures it again;
+     than a third) says what it saw (`saw nothing`, or the codes) and shows any line it printed that isn't
+     an event, such as an error from `timeout` or `getevent`. Then it asks whether the slot sends nothing:
+     yes records `null` (a stick direction on a pad without that stick, say), no captures it again;
    - a scancode or axis code the key layout has no line for leaves that part of the slot `null`, with a
      warning that names the layout file, and isn't asked about.
 
@@ -526,7 +535,8 @@ whose connection id `-d` gives.
 5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
    instructions need it.
 6. **Restore:** once the probe has set the switch, it puts back the arrangement you flipped to, even when
-   the probe stops part way.
+   the probe stops part way. When that `settings put` fails (adb gone, say), the probe says the switch
+   wasn't put back; if it had already stopped on an error, that first error is the one reported.
 7. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
 
 Apart from the arrangement switch, the probe only reads.
@@ -536,13 +546,16 @@ Apart from the arrangement switch, the probe only reads.
 | file | holds |
 |---|---|
 | `var/probes/<profile>-<date>/facts.json` | the facts the session recorded, in the form `data/models/` holds them |
+| `var/probes/<profile>-<date>/warnings.txt` | the session's warnings, one per line; empty when there are none |
 | `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`03-dumpsys-input.txt`, `13-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
 | `src/reap/data/models/<profile>.json` | the stored facts, written by `accept` |
 
 A second probe on the same day replaces that day's folder whole. A probe that stops on a refusal writes
 `raw/` only, under `var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's
 session stays as it was, and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a
-question) writes nothing.
+question) does the same under `var/probes/<profile>-<date>-aborted/`, so captures that went wrong can be
+read; it writes no `facts.json`, and the next stop replaces the folder. A Ctrl-C before the probe has read
+the model writes nothing.
 
 **The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
 `probed.model` and `probed.android`: `Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105,
@@ -555,7 +568,9 @@ matches isn't compared, even when the name it's given is a profile's (a model st
 folder's name, into `data/models/<profile>.json`. It writes one slot per line in a fixed order, so the
 diff of an `accept` is exactly what changed. It refuses:
 
-- a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command;
+- a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command.
+  The refusal lists the built-in model profiles with their models, so a model string (`Retroid Pocket Nova`)
+  leads to its profile's name (`rp-nova`);
 - a profile with no session under `var/probes/`;
 - a session whose facts are another profile's, or another model's: a `probed.model` other than the
   profile's `match.model`, as for that `Thor`;
@@ -613,7 +628,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan apps scan APP --reviewed` | scans the reviewed commit, which must reproduce the stored scan exactly |
 | `reap-scan apps accept APP` | stores the newest scan and records it as `reviewed` |
 | `reap-scan models probe [-d DEVICE]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)) |
-| `reap-scan models accept MODEL` | stores the latest probe session's facts in `data/models/<MODEL>.json` |
+| `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
 names, and refuses to run outside one. It writes reap's data there, never into an installed copy of

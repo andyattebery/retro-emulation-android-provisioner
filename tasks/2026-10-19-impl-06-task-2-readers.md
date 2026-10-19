@@ -1,9 +1,9 @@
 # impl-06 Task 2: the probe's readers (reap.scan.models)
 
 ## Status: Done
-Started: 2026-10-19 11:24 CDT · Updated: 2026-10-19 11:41 CDT
-`reap.scan.models`'s readers built and committed, fix round 1 applied; 849 passed, 1 skipped on 3.13 and 3.11.
-Awaiting re-review.
+Started: 2026-10-19 11:24 CDT · Updated: 2026-10-19 13:42 CDT
+`reap.scan.models`'s readers built and committed (7ccfe6f), fix round 1 (ed2d5cb) re-reviewed clean; 849 passed,
+1 skipped on 3.13 and 3.11.
 
 ## Goal
 Task 2 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-2-brief.md`): a new module
@@ -67,7 +67,7 @@ Fix round 1, the controller's rulings on the review (2026-10-19):
   expects `None`. Five failed against the old code (`TypeError` on `splits`, `-` for the inverted and split
   axes, `Signal(axis=17)` for the no-line code, `"null"` for the missing side), then 21 passed. Suites: 849
   passed, 1 skipped on 3.13 and 3.11.
+- 2026-10-19 13:42 CDT: fix round 1 re-reviewed clean (Opus 5.5; recorded in the SDD ledger,
+  `.superpowers/sdd/impl-06-model-probe/progress.md`); task complete.
 ## Open / blocked
-- For Task 3: `InputNode` carries no `jsN` handler, but Task 3's candidate rule ("nodes with a `jsN` among
-  their `H: Handlers=`") needs it. The brief pins `InputNode`'s four fields, so Task 3 will have to extend
-  `InputNode` (and this test's expected values) or read the handlers itself. Raised in the report.
+- None.

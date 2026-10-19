@@ -1,9 +1,9 @@
 # impl-06 Task 3: the probe session, var/probes/, the comparison, `reap-scan models probe` and `accept`
 
 ## Status: Done
-Started: 2026-10-19 11:53 CDT · Updated: 2026-10-19 12:26 CDT
-Built, documented and committed (f6e8ce5), then fix round 1 (five review items) committed; 874 passed, 1 skipped
-on 3.13 and 3.11. Awaiting re-review.
+Started: 2026-10-19 11:53 CDT · Updated: 2026-10-19 13:42 CDT
+Built, documented and committed (f6e8ce5), then fix round 1 (five review items) committed (182d261) and
+re-reviewed clean; 874 passed, 1 skipped on 3.13 and 3.11.
 
 ## Goal
 Task 3 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-3-brief.md`): the interactive probe
@@ -88,8 +88,8 @@ Made here, where the brief is silent (each flagged in the report):
   RED: 5 failed, each on the old behaviour (one `DID NOT RAISE ValueError`). GREEN: 63 passed across the two
   files; scanning.md updated (the question, the `-refused` folder, `accept`'s model check, the comparison's).
   `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q` → 874 passed, 1 skipped each.
+- 2026-10-19 13:42 CDT: fix round 1 re-reviewed clean (Opus 5.5; recorded in the SDD ledger,
+  `.superpowers/sdd/impl-06-model-probe/progress.md`); task complete.
 
 ## Open / blocked
-- architecture.md's `reap.appdata` rows (module table, revision-2 table) don't name `data/models/` or
-  `save_controller`; Task 1's gap, outside this brief's list. Left for Task 4's docs, which own `data/models/`.
 - Not run on a device: the formats are Task 2's fixtures (Android's, not captures). The Nova probe is the check.

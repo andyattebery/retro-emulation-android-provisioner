@@ -1,8 +1,9 @@
 # impl-06 Task 1: the controller facts' schema, data/models/<profile>.json, attached to the profile
 
 ## Status: Done
-Started: 2026-10-19 10:52 CDT · Updated: 2026-10-19 11:15 CDT
-Task commit 7dc461e plus fix round 1's commit; 828 passed, 1 skipped on 3.13 and 3.11. Awaiting re-review.
+Started: 2026-10-19 10:52 CDT · Updated: 2026-10-19 13:42 CDT
+Task commit 7dc461e and fix round 1's 5cb4e29; 828 passed, 1 skipped on 3.13 and 3.11. The fix round was
+re-reviewed clean.
 
 ## Goal
 Task 1 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-1-brief.md`): the controller
@@ -84,6 +85,8 @@ Made here, within the brief:
 - 2026-10-19 11:15 CDT: implemented the three refusals (appdata `load_controller`, builtin `_attach_models`,
   validate `_check_profiles` through `match_tier`). GREEN: same command → 145 passed. Suite: 828 passed, 1 skipped
   on 3.13 and 3.11. Read the fix diff end to end. Committed as one fix commit, by name.
+- 2026-10-19 13:42 CDT: fix round 1 re-reviewed clean (Opus 5.5; recorded in the SDD ledger,
+  `.superpowers/sdd/impl-06-model-probe/progress.md`); task complete.
 
 ## Open / blocked
 Nothing blocking. Concerns 1 and 2 were ruled on and are done in fix round 1. Concerns 3 (`SIGNS`) and 4 (the show

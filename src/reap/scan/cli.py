@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
     probe.add_argument("-d", "--device", help="the ADB connection id, when more than one device is connected")
     accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
-    accept_model.add_argument("model", metavar="MODEL")
+    accept_model.add_argument("profile", metavar="PROFILE", help="the built-in model profile the session is named for: rp-nova, not Retroid Pocket Nova")
     return parser
 
 
@@ -199,7 +199,7 @@ def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: 
         data_dir = Path(data) if data else _checkout_data(args.repo or Path.cwd())
         profiles = yaml.safe_load((data_dir / "profiles.yaml").read_text(encoding="utf-8"))["profiles"]
         if args.action == "accept":
-            return _accept_model(args.model, profiles, probes_dir, data_dir / "models", out)
+            return _accept_model(args.profile, profiles, probes_dir, data_dir / "models", out)
         today = clock() if clock else datetime.date.today().isoformat()
         return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err)
     except ReapError as exc:
@@ -218,7 +218,11 @@ def _probe(device: str | None, profiles: list[dict], probes_dir: Path, models_di
     except models.Refused as exc:
         folder = models.write_refused(probes_dir, exc)
         raise ScanError(f"{exc}; what it read is in {folder / 'raw'}") from None
-    except (EOFError, KeyboardInterrupt):
+    except models.Aborted as exc:
+        folder = models.write_aborted(probes_dir, exc)
+        print(f"reap-scan: the probe was stopped; what it read is in {folder / 'raw'}", file=err)
+        return 1
+    except (EOFError, KeyboardInterrupt):  # stopped while getprop was read, before the session had a name
         print("reap-scan: the probe was stopped; nothing was written", file=err)
         return 1
     folder = models.write_session(probes_dir, session)
@@ -238,14 +242,15 @@ def _matched_model(profiles: list[dict], name: str) -> str | None:
     return next(((entry.get("match") or {}).get("model") for entry in profiles if entry.get("name") == name), None)
 
 
-def _accept_model(model: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
-    """The latest session's facts into data/models/<model>.json. Only for a built-in profile, and a session of the
+def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
+    """The latest session's facts into data/models/<profile>.json. Only for a built-in profile, and a session of the
     model it matches: load_builtin refuses a models file for any other name, on every reap command."""
-    if not any(entry.get("name") == model for entry in profiles):
-        raise ScanError(f"no built-in profile named {model}; add one first")
-    folder = models.latest_session(probes_dir, model)
+    if not any(entry.get("name") == profile for entry in profiles):
+        named = ", ".join(f"{entry['name']} ({entry['match']['model']})" for entry in profiles if (entry.get("match") or {}).get("model"))
+        raise ScanError(f"no built-in profile named {profile}; add one first, or name one of: {named}")
+    folder = models.latest_session(probes_dir, profile)
     if folder is None:
-        raise ScanError(f"no probe session for {model} under {probes_dir}")
+        raise ScanError(f"no probe session for {profile} under {probes_dir}")
     facts = folder / "facts.json"
     try:
         controller = appdata.load_controller(folder, "facts")
@@ -255,10 +260,10 @@ def _accept_model(model: str, profiles: list[dict], probes_dir: Path, models_dir
         raise ScanError(f"{facts} isn't what the probe wrote; probe again ({detail})") from None
     if controller is None:  # write_session always writes it, so only a hand deletion gets here
         raise ScanError(f"{folder} has no facts.json; probe again")
-    if controller.profile != model:
-        raise ScanError(f"{facts} is for {controller.profile}, not {model}")
-    if controller.probed.model != _matched_model(profiles, model):
-        raise ScanError(f"{facts} is for model {controller.probed.model}, not {model}'s {_matched_model(profiles, model)}")
+    if controller.profile != profile:
+        raise ScanError(f"{facts} is for {controller.profile}, not {profile}")
+    if controller.probed.model != _matched_model(profiles, profile):
+        raise ScanError(f"{facts} is for model {controller.probed.model}, not {profile}'s {_matched_model(profiles, profile)}")
     appdata.save_controller(models_dir, controller)
-    print(f"{model}: accepted {folder / 'facts.json'} into {models_dir / f'{model}.json'}", file=out)
+    print(f"{profile}: accepted {folder / 'facts.json'} into {models_dir / f'{profile}.json'}", file=out)
     return 0
