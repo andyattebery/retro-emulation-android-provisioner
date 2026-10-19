@@ -456,10 +456,10 @@ class Route:
         _check("route", self.route, ROUTES)
         for name in ("file", "where", "start", "intent", "check"):
             value = getattr(self, name)
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"{name} is text, not {value!r}")
-        if not isinstance(self.actions, (list, tuple)) or not all(isinstance(action, str) for action in self.actions):
-            raise ValueError(f"actions is a list of adb steps, as text, not {self.actions!r}")
+            if value is not None and (not isinstance(value, str) or not value):
+                raise ValueError(f"{name} is non-empty text, not {value!r}")
+        if not isinstance(self.actions, (list, tuple)) or not all(isinstance(action, str) and action for action in self.actions):
+            raise ValueError(f"actions is a list of adb steps, as non-empty text, not {self.actions!r}")
         given = {name for name in ("file", "key", "encoder", "where", "start", "intent", "check") if getattr(self, name) is not None}
         if self.actions:
             given.add("actions")

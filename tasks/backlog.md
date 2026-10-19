@@ -77,6 +77,9 @@ the item, and where the detail is.
   `alternativeEmulator/label` (`values_from: systems`). impl-09's plan adds the block with the value mapping
   (reap's emulator and core → that system's command label) and the system-name mapping (the two ES-DE lines under
   "Waits on the user"). (plans/2026-10-18-phase-3-esde-design.md)
+- 2026-10-18 phase 3 melonDS → phase 6 on the devices: the five by-hand instructions (four hotkeys and
+  `controls.layout` in Settings > Input > Key mapping) as `plan` lists them, and that the default map is DS A on the
+  east button on reap's models. (plans/2026-10-18-phase-3-melonds-design.md)
 - 2026-10-18 phase 3 ES-DE → phase 6 on the devices: ES-DE has no binds file reap can write, so on the Thor and the
   DMG (printed-letter keycodes) whether SDL's mapping puts A at the position or the letter, and so whether
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
@@ -164,8 +167,6 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
   `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys, `binds.device`,
   the route "takes no / takes only" rules, "an import route needs file", mapping memoisation; hex `fullmatch`; the
   below-top-level raw-key hint.
-- `Route` accepts empty `where`, `intent` and `actions` while `checked_on` and `Refusal` refuse empty text; refuse
-  them when phase 3 writes the first by_hand route.
 - `Setting.check` adds the quote-it suffix for any int or float an enum refuses, so `controls.layout: 1` is told to
   quote it; `check_raw_value` adds it only for a bool.
 - The `settings: {device: …}` pointer message says "goes at the top level" inside a profile too, where `device:`
