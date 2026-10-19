@@ -94,6 +94,16 @@ that delay. Setting `hotkeys.modifier: none` for RetroArch, or for one core, bin
 directly, with no modifier, and each of those buttons then does only its hotkey. This comes from the
 user's earlier work.
 
+**Exit in RetroArch:** `hotkeys.exit` quits RetroArch (`input_exit_emulator_btn`), rather than closing the
+game and staying in RetroArch's menu (`input_close_content_btn`). RetroArch's `quit_press_twice` is on by
+default, so it quits on the second press. To quit on the first, set RetroArch's own key
+([An app's own keys](#an-apps-own-keys)):
+
+```yaml
+apps:
+  retroarch: {raw: {retroarch.cfg: {quit_press_twice: false}}}
+```
+
 ### Controls
 
 - **`device.controller_mode`** picks the handheld's controller arrangement: `xbox` (the default) or

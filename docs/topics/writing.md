@@ -230,6 +230,9 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 | two-button chords | each action as the modifier and its button together |
 | neither | nothing. `plan` notes that the app can't take a held modifier. `hotkeys.modifier: none` for that app binds each action to its button alone |
 
+- A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
+  `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
+  value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
 - An action the app doesn't have gets a note. Cemu, for example, has only menu and exit.
 - An app with no hotkey keys at all gets one note. In the earlier project those were Dolphin, Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS and WatermelonDS still get that one note: their

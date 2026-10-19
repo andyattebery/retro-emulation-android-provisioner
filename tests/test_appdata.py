@@ -442,7 +442,6 @@ def test_every_shipped_stored_scan_and_mapping_loads():
         assert load_stored(apps_dir, app).app == app
         assert load_mapping(apps_dir, app) is not None, app
         check_mapping(load_mapping(apps_dir, app), load_stored(apps_dir, app), load_settings())
-        assert Apps().mapping(app).uses() == set(), app
     assert Apps().mapping("ppsspp").refusals == (
         Refusal("PSP", "PPSSPP treats a folder named PSP as the PSP folder itself and moves every path beneath it up a level"),
     )
@@ -757,6 +756,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     mapping = write(tmp_path,
         "first_run: {asks: pick, checked_on: '1.22.2'}\n"
         "chords: {takes: true, checked_on: '1.22.2'}\n"
+        "unbound: nul\n"
         "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_b_btn], left_stick_up: [input_player1_l_y_minus_axis]},\n"
         "        device: {key: [input_device_p1], encoder: device_name}}\n"
         "data_folder: {refuse: [{named: PSP, why: because}]}\n"
@@ -767,6 +767,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
         "  hotkeys.show_fps: {route: import, file: backup.json, start: tap}\n"
         "  hotkeys.save_state: {route: automation, actions: ['input keyevent 82'], check: Saved}\n")
     assert mapping.first_run == FirstRun("pick", "1.22.2") and mapping.chords == Chords(True, "1.22.2")
+    assert mapping.unbound == "nul"
     assert mapping.binds.slots == {"south": ("input_player1_b_btn",), "left_stick_up": ("input_player1_l_y_minus_axis",)}
     assert mapping.binds.device == DeviceKey(("input_device_p1",), "device_name")
     assert mapping.refusals == (Refusal("PSP", "because"),)
@@ -790,6 +791,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("settings:\n  hotkeys.menu: {route: wire}\n", "route must be one of file, import, automation, by_hand"),
     ("first_run: {asks: maybe, checked_on: '1'}\n", "first_run: asks must be one of nothing, tap, pick"),
     ("chords: {takes: yes please, checked_on: '1'}\n", "chords: takes is true or false"),
+    ("unbound: [nul]\n", "unbound: what the app writes for a button bound to nothing is text, not ['nul']"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {c_stick_up: [a]}}\n", "binds: slot must be one of north, south, "),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {}}\n", "binds: slots lists at least one slot"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
@@ -807,7 +809,7 @@ def test_a_mapping_holds_only_its_blocks(tmp_path):
 
 def test_check_mapping_against_the_stored_scan(tmp_path):
     stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)   # KEYS gains input_save_state_btn (Files above)
-    good = write(tmp_path, "settings:\n  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode}\n")
+    good = write(tmp_path, "unbound: nul\nsettings:\n  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode}\n")
     check_mapping(good, stored, SETTINGS)
     bad = write(tmp_path,
         "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_z_btn]}}\n"
@@ -817,6 +819,7 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
         "  device.storage: {route: by_hand, where: w}\n"
         "  hotkeys.menu: {route: file, file: nope.cfg, key: [a], encoder: keycode}\n"
         "  hotkeys.exit: {route: file, file: retroarch.cfg, key: [video_smoothe], encoder: keycode}\n"
+        "  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode, values: {none: nul}}\n"
         "  controls.layout: {route: file, file: retroarch.cfg, key: [video_smooth], encoder: text, values: {xbox: '0', snes: '1'}}\n"
         "  folders.roms: {route: by_hand, where: w, values: {ROMs: x}}\n")
     with pytest.raises(ConfigError) as info:
@@ -831,8 +834,13 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
     assert "settings.folders.roms: only an enum or button setting takes values" in message
     assert "binds.south: retroarch.cfg has no key input_player1_z_btn" in message
     assert "data_folder: this app's data folder can't move" in message
+    assert "unbound: a file route for a button setting needs what the app writes for a button bound to nothing" in message
+    assert "settings.hotkeys.save_state: values: unbound says how none is written" in message
     with pytest.raises(ConfigError, match="no stored scan to check the mapping against"):
         check_mapping(good, None, SETTINGS)
+    # unbound is the app's word for a file route to write; with no such route it's a claim nothing uses
+    with pytest.raises(ConfigError, match="unbound: no file route writes a button setting"):
+        check_mapping(write(tmp_path, "unbound: nul\nsettings:\n  hotkeys.menu: {route: by_hand, where: w}\n"), stored, SETTINGS)
 
 
 def test_a_mapping_names_a_list_key_as_stored(tmp_path):

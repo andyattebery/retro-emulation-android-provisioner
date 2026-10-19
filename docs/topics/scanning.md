@@ -296,17 +296,18 @@ app, and what a maintainer decides about the app. A scanner can't read those dec
 stored scan doesn't claim them. `first_run` and `chords` each record the app version they were last checked
 on, so a new version shows what's due to be checked again.
 
-Its shape, with RetroArch's key names as illustration:
+RetroArch's, abridged:
 
 ```yaml
 # retroarch's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576", "version": "1.22.2"}
 first_run: {asks: nothing, checked_on: "1.22.2"}
 chords: {takes: false, checked_on: "1.22.2"}
+unbound: nul
 binds:
   file: retroarch.cfg
   encoder: keycode
-  slots: {south: [input_player1_b_btn], east: [input_player1_a_btn], west: [input_player1_y_btn], north: [input_player1_x_btn]}
+  slots: {south: [input_player1_a_btn], east: [input_player1_b_btn], west: [input_player1_x_btn], north: [input_player1_y_btn]}
 settings:
   hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}
   hotkeys.menu: {route: file, file: retroarch.cfg, key: [input_menu_toggle_btn], encoder: keycode}
@@ -317,7 +318,8 @@ settings:
 | `reviewed` | the release, its source commit, and the version name the source declares. A versionCode can't come from source: RetroArch's buildbot sets it to the build time. `accept` writes this line ([The app scan](#the-app-scan)) | text |
 | `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
-| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
+| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
 

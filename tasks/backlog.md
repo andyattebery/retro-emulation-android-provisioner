@@ -58,6 +58,13 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-10-18 phase 3 RetroArch → impl-06 (the model probe): whether the Nova's, RP5's and Thor's triggers send a
+  keycode as well as an axis (the earlier probe recorded axes; its 104/105 are the key layout's answer). If only an
+  axis, `hotkeys.fast_forward: r2` can't reach `input_toggle_fast_forward_btn`, and a file route needs a second key
+  for RetroArch's `input_toggle_fast_forward_axis`. (plans/2026-10-18-phase-3-retroarch-design.md)
+- 2026-10-18 phase 3 RetroArch → phase 6 on the devices: three RetroArch facts behind its binds and `none`, from my
+  understanding, not the stored scan: a `retroarch.cfg` bind beats the autoconfig profile; the menu's OK and Cancel
+  move with the face swap; an unbound bind is written `nul`. (plans/2026-10-18-phase-3-retroarch-design.md)
 - 2026-10-17 impl-07 → impl-08: a string raw value may contain a newline; the writer must refuse or escape it on
   line-based formats (retroarch.cfg, INI).
 - 2026-10-17 impl-07 → impl-08: `effective()` returns an enum as written, and a YAML number passes validation

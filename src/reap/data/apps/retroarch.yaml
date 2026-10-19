@@ -1,3 +1,17 @@
 # retroarch's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "v1.22.2", "commit": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576", "version": "1.22.2"}
-settings: {}
+first_run: {asks: nothing, checked_on: "1.22.2"}
+chords: {takes: false, checked_on: "1.22.2"}
+unbound: nul
+binds:
+  file: retroarch.cfg
+  encoder: keycode
+  slots: {south: [input_player1_a_btn], east: [input_player1_b_btn], west: [input_player1_x_btn], north: [input_player1_y_btn]}
+settings:
+  hotkeys.modifier:     {route: file, file: retroarch.cfg, key: input_enable_hotkey_btn, encoder: keycode}
+  hotkeys.menu:         {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}
+  hotkeys.save_state:   {route: file, file: retroarch.cfg, key: input_save_state_btn, encoder: keycode}
+  hotkeys.load_state:   {route: file, file: retroarch.cfg, key: input_load_state_btn, encoder: keycode}
+  hotkeys.fast_forward: {route: file, file: retroarch.cfg, key: input_toggle_fast_forward_btn, encoder: keycode}
+  hotkeys.exit:         {route: file, file: retroarch.cfg, key: input_exit_emulator_btn, encoder: keycode}
+  hotkeys.show_fps:     {route: file, file: retroarch.cfg, key: input_fps_toggle_btn, encoder: keycode}

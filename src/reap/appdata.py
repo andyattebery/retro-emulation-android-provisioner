@@ -574,13 +574,15 @@ class Refusal:
 @dataclass(frozen=True)
 class Mapping:
     """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
-    first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none."""
+    first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
+    is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`."""
 
     app: str
     reviewed: Reviewed | None
     settings: dict[str, Route]
     first_run: FirstRun | None = None
     chords: Chords | None = None
+    unbound: str | None = None
     binds: Binds | None = None
     refusals: tuple[Refusal, ...] = ()
 
@@ -943,7 +945,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
-_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "binds", "data_folder", "settings")
+_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "settings")
 
 
 def _map(data: Any) -> dict[str, Any]:
@@ -961,6 +963,12 @@ def _binds_from(data: Any) -> Binds:
         except (ValueError, TypeError) as exc:
             raise ValueError(f"device: {exc}") from None
     return Binds(**data, device=device)
+
+
+def _unbound(data: Any) -> str:
+    if not isinstance(data, str):
+        raise ValueError(f"what the app writes for a button bound to nothing is text, not {data!r}")
+    return data
 
 
 def _refusals_from(data: Any) -> tuple[Refusal, ...]:
@@ -1022,6 +1030,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         routes,
         first_run=block("first_run", lambda d: FirstRun(**_map(d))),
         chords=block("chords", lambda d: Chords(**_map(d))),
+        unbound=block("unbound", _unbound),
         binds=block("binds", _binds_from),
         refusals=block("data_folder", _refusals_from) or (),
     )
@@ -1171,6 +1180,15 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
+        # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
+        writes_buttons = any(
+            route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"
+            for name, route in mapping.settings.items()
+        )
+        if writes_buttons and mapping.unbound is None:
+            problems.append("unbound: a file route for a button setting needs what the app writes for a button bound to nothing")
+        if mapping.unbound is not None and not writes_buttons:
+            problems.append("unbound: no file route writes a button setting")
         for name, route in mapping.settings.items():
             here = f"settings.{name}"
             setting = settings.get(name)
@@ -1187,6 +1205,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     problems.append(f"{here}: {problem}")
                 if setting.type == "enum" and route.values is None:
                     problems.append(f"{here}: an enum setting's file route needs values")
+                if setting.type == "button" and route.values is not None and any(ours == "none" for ours, _theirs in route.values):
+                    problems.append(f"{here}: values: unbound says how none is written")
             if route.values is not None and setting.type in ("path", "absolute_path"):
                 problems.append(f"{here}: only an enum or button setting takes values")
             elif route.values is not None:
