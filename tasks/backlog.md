@@ -72,6 +72,14 @@ the item, and where the detail is.
 - 2026-10-18 phase 3 PPSSPP → phase 6 on the devices: `Pause` opens the in-game menu and `Fast-forward` is the
   hold-or-toggle the user wants (the user took both by name); PPSSPP's Retroid default map is overwritten by reap's
   four face binds. (plans/2026-10-18-phase-3-ppsspp-design.md)
+- 2026-10-18 phase 3 ES-DE → impl-09: the mapping has no block for a frontend's per-system emulator:
+  `systems.<system>.emulator` isn't a `settings.json` name, so no line can name `gamelist.xml`'s
+  `alternativeEmulator/label` (`values_from: systems`). impl-09's plan adds the block with the value mapping
+  (reap's emulator and core → that system's command label) and the system-name mapping (the two ES-DE lines under
+  "Waits on the user"). (plans/2026-10-18-phase-3-esde-design.md)
+- 2026-10-18 phase 3 ES-DE → phase 6 on the devices: ES-DE has no binds file reap can write, so on the Thor and the
+  DMG (printed-letter keycodes) whether SDL's mapping puts A at the position or the letter, and so whether
+  `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
 - 2026-10-17 impl-07 → impl-08: a string raw value may contain a newline; the writer must refuse or escape it on
   line-based formats (retroarch.cfg, INI).
 - 2026-10-17 impl-07 → impl-08: `effective()` returns an enum as written, and a YAML number passes validation
