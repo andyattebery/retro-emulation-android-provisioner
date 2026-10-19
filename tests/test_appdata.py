@@ -26,21 +26,25 @@ from reap.appdata import (
     Reviewed,
     Scan,
     Setting,
+    Signal,
     Key,
     Source,
     StoredScan,
     System,
     check_mapping,
     check_raw_value,
+    controller_from,
     data_dir,
     dump_stored,
     find_key,
     key_json,
+    load_controller,
     load_mapping,
     load_settings,
     load_stored,
     place_item,
     place_json,
+    save_controller,
     save_reviewed,
     save_stored,
     key_item,
@@ -905,3 +909,47 @@ def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
     assert apps.stored("ghost") is None and apps.mapping("ghost") is None and apps.core("snes9x") is None
     with pytest.raises(ConfigError, match="retroarch.cfg has no key nope"):
         apps.mapping("retroarch")
+
+
+NOVA = {  # the design view's example, abridged to one arrangement plus the switch
+    "format": 1, "profile": "rp-nova",
+    "probed": {"model": "Retroid Pocket Nova", "fingerprint": "f", "android": 13, "date": "2026-09-19"},
+    "labels": "nintendo",
+    "switch": {"table": "system", "key": "flip_button_layout", "values": {"xbox": "1", "retro": "0"}},
+    "arrangements": {"xbox": {"pad": {"name": "Xbox Wireless Controller", "vendor": "2022", "product": "3002", "descriptor": "d"},
+                              "slots": {**{s: None for s in SLOTS}, "south": {"key": 96}, "r2": {"axis": 22, "sign": "+"}, "l2": {"key": 104, "axis": 23, "sign": "+"}}},
+                     "retro": {"pad": {"name": "Retroid Pocket Controller", "vendor": "2022", "product": "3001", "descriptor": "e"},
+                              "slots": {s: None for s in SLOTS}}}}
+NOVA_WITHOUT_FORMAT_AND_PROFILE = {k: v for k, v in NOVA.items() if k not in ("format", "profile")}  # a profile's block
+
+
+def test_a_controller_round_trips_through_its_json(tmp_path):
+    c = controller_from(NOVA)
+    assert c.arrangements["xbox"].slots["l2"] == Signal(key=104, axis=23, sign="+")
+    save_controller(tmp_path, c)
+    text = (tmp_path / "rp-nova.json").read_text(encoding="utf-8")
+    assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n')
+    assert load_controller(tmp_path, "rp-nova") == c and load_controller(tmp_path, "thor") is None
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"labels": "sega"}, "labels must be one of nintendo, xbox"),
+    ({"switch": None}, "arrangements: one arrangement without a switch, not xbox, retro"),
+    ({"switch": {"table": "system", "key": "k", "values": {"xbox": "1"}}}, "switch: values names both arrangements"),
+    ({"arrangements": {"xbox": {"pad": NOVA["arrangements"]["xbox"]["pad"], "slots": {"south": {"key": 96}}}, "retro": NOVA["arrangements"]["retro"]}}, "arrangements.xbox.slots: missing north, east, west, "),
+    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {"axis": 22}}}}}, "arrangements.xbox.slots.south: an axis needs a sign"),
+    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {}}}}}, "arrangements.xbox.slots.south: a signal has a key, an axis or both"),
+    ({"format": 2}, "format 2 isn't 1; accept it again"),
+])
+def test_a_malformed_controller_is_refused_with_its_reason(change, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        controller_from({**NOVA, **change})
+
+
+def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
+    (tmp_path / "rp-nova.json").write_text('{"format": 1,', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"rp-nova.json: not readable JSON"):
+        load_controller(tmp_path, "rp-nova")
+    (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
+        load_controller(tmp_path, "rp-nova")

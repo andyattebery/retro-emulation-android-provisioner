@@ -1,11 +1,12 @@
 import pytest
 
-from reap.appdata import load_settings
+from reap.appdata import controller_from, load_settings
 from reap.config.builtin import Builtin
 from reap.config.resolve import resolve
 from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
+from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
 
 
 def app(key):
@@ -165,3 +166,14 @@ def test_effective_settings_go_system_core_app_then_shared():
     assert lookup(app="retroarch", core="snes9x", system="nintendo_snes") == ("l2", "systems.nintendo_snes.settings")
     assert lookup(app="retroarch", core="snes9x", system=None) == ("r2", "cores.snes9x.settings")
     assert lookup(app="retroarch", core=None, system=None) == ("l1", "apps.retroarch.settings")
+
+
+def test_a_user_profiles_controller_replaces_the_models_whole():
+    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}])
+    one = {**NOVA_WITHOUT_FORMAT_AND_PROFILE, "switch": None, "arrangements": {"xbox": NOVA_WITHOUT_FORMAT_AND_PROFILE["arrangements"]["xbox"]}}
+    resolved = resolve(nova, {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, "controller": one}]}, thor())
+    assert resolved.values["controller"] == one
+    assert resolved.sources[("controller",)] == 'config.yaml profile "mine" (serial)'
+    assert [path for path in resolved.sources if path[0] == "controller"] == [("controller",)]
+    controller_from(resolved.values["controller"], profile="mine")  # still a whole, valid block
+    assert resolve(nova, {}, thor()).values["controller"] == NOVA_WITHOUT_FORMAT_AND_PROFILE

@@ -1,4 +1,11 @@
+import shutil
+
+import pytest
+
+from reap.appdata import controller_from, data_dir, dump_controller, save_controller
 from reap.config.builtin import load_builtin, system_ids
+from reap.errors import ConfigError
+from tests.test_appdata import NOVA
 
 SYSTEM_IDS = {
     "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
@@ -102,3 +109,34 @@ def test_the_default_scheme_is_the_one_defaults_md_tables():
         "controls": {"layout": "xbox"},
         "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"},
     }
+
+
+def shipped_data(tmp_path):
+    """A copy of the package's data, for a test to add a models file to."""
+    data = tmp_path / "data"
+    shutil.copytree(data_dir(), data)
+    (data / "models").mkdir(exist_ok=True)
+    return data
+
+
+def test_a_models_file_attaches_to_its_profile(tmp_path):
+    data = shipped_data(tmp_path)
+    save_controller(data / "models", controller_from(NOVA))
+    nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
+    assert nova["controller"]["switch"]["key"] == "flip_button_layout"
+    assert "format" not in nova["controller"] and "profile" not in nova["controller"]
+    assert controller_from(nova["controller"], profile="rp-nova") == controller_from(NOVA)
+
+
+def test_a_models_file_for_no_profile_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    save_controller(data / "models", controller_from({**NOVA, "profile": "rp-nine"}))
+    with pytest.raises(ConfigError, match="models/rp-nine.json: no built-in profile named rp-nine"):
+        load_builtin(data)
+
+
+def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    (data / "models" / "thor.json").write_text(dump_controller(controller_from(NOVA)), encoding="utf-8")
+    with pytest.raises(ConfigError, match="models/thor.json: it is rp-nova's, not thor's"):
+        load_builtin(data)

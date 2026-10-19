@@ -9,8 +9,9 @@ from typing import Any
 
 import yaml
 
-from reap.appdata import Apps, Setting, load_settings
+from reap.appdata import Apps, Setting, controller_json, data_dir, load_controller, load_settings
 from reap.config.validate import validate_layer
+from reap.errors import ConfigError
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,26 @@ def _read(name: str, data: Path | None) -> Any:
     return yaml.safe_load(source.read_text(encoding="utf-8"))
 
 
+def _attach_models(profiles: list[dict[str, Any]], models: Path) -> None:
+    """Each models/<profile>.json, as its profile's `controller:` block (docs/topics/devices.md#controllers)."""
+    by_name = {profile.get("name"): profile for profile in profiles if isinstance(profile, dict)}
+    for path in sorted(models.glob("*.json")):
+        controller = load_controller(models, path.stem)
+        if controller.profile not in by_name:
+            raise ConfigError(f"models/{path.name}: no built-in profile named {controller.profile}")
+        if controller.profile != path.stem:
+            raise ConfigError(f"models/{path.name}: it is {controller.profile}'s, not {path.stem}'s")
+        by_name[controller.profile]["controller"] = controller_json(controller)
+
+
 def load_builtin(data: Path | None = None) -> Builtin:
-    """The built-in data from `data` when given (a test's own data/, with its apps/), else from the package."""
+    """The built-in data from `data` when given (a test's own data/, with its apps/ and models/), else from the
+    package."""
     defaults = _read("defaults.yaml", data)
     profiles = _read("profiles.yaml", data)["profiles"]
     settings = load_settings(data / "settings.json" if data is not None else None)
     apps = Apps(data / "apps" if data is not None else None, settings)
+    _attach_models(profiles, (data if data is not None else data_dir()) / "models")
     validate_layer(defaults, "built-in defaults.yaml", user=False, system_ids=None, settings=settings, apps=apps)
     validate_layer(
         {"profiles": profiles},

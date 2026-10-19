@@ -4,6 +4,7 @@ from reap import cli
 from reap.config.resolve import Resolved
 from reap.config.show import render
 from tests.fakes import FakeAdb, FakeDevice
+from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
 
 
 def test_render_lines_name_the_source():
@@ -68,3 +69,14 @@ def test_config_show_masks_the_shipped_secret_keys(tmp_path):
     assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out) == 0
     lines = out.getvalue()
     assert "hunter2" not in lines and "(secret)" in lines and "cheevos_enable" in lines
+
+
+def test_config_show_lists_controller_as_one_row():
+    resolved = Resolved(values={"controller": NOVA_WITHOUT_FORMAT_AND_PROFILE, "pack": {"version": "latest"}},
+                        sources={("controller",): 'built-in model profile "rp-nova"', ("pack", "version"): "built-in defaults"},
+                        family=None, layers=())
+    lines = render(resolved).splitlines()
+    assert [line.split("  ")[0] for line in lines if line.startswith("controller")] == ["controller"]
+    row = [line for line in lines if line.startswith("controller")][0]
+    assert [part.strip() for part in row.split("  ") if part.strip()] == [
+        "controller", "Retroid Pocket Nova: xbox, retro", 'built-in model profile "rp-nova"']
