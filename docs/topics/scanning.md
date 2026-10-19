@@ -479,31 +479,98 @@ Each app's exact rule is written with its scanner.
 ## The model probe
 
 A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for
-one press at a time. It produces the `controller:` facts in a model's built-in profile
-([devices.md](devices.md#controllers)):
+one press at a time. It records the model's controller facts, which `accept` stores in
+`data/models/<profile>.json`; reap attaches them to the model's built-in profile as its `controller:` block
+when it loads ([devices.md](devices.md#controllers)). The probe works on the one device adb lists, or the one
+whose connection id `-d` gives.
 
-1. **Identity:** the model's properties, as `reap devices` reads them, plus `ro.build.fingerprint`,
-   so a firmware update shows. The pad's name, vendor, product and descriptor come from
-   `/proc/bus/input/devices` and `dumpsys input`.
-2. **The arrangement switch:**
+1. **Identity:** `getprop` gives the model (`ro.product.model`), `ro.build.fingerprint`, so a firmware update
+   shows, and the Android version. The profile is the first built-in one whose `match.model` is the model.
+   A model with none is named by its model string, lower case with `-` between words (`Retroid Pocket 9` is
+   `retroid-pocket-9`), and the probe warns that there's nothing to accept into.
+2. **The pad:**
+   - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler. With more than one,
+     you pick it by name and vendor:product, each time the pad is read; with none, the probe stops;
+   - `dumpsys input` gives the node's descriptor and the key layout file Android uses for it, which the
+     probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
+     probe.
+3. **The arrangement switch:**
    - the probe reads `settings list` for Android's system, secure and global tables;
-   - you flip the vendor's controller-style switch once;
-   - the probe reads them again, and the key that changed, with its two values, is the switch.
+   - you flip the vendor's controller-style switch and press Enter, and the probe reads them again;
+   - a key whose value changed is the switch, with its two values. A key set on one side of the flip only
+     can't be one, since it couldn't be put back, and gets a warning. With more than one, you pick; with
+     none, the probe says nothing changed and asks you to flip again;
+   - you say which arrangement the device is in now, `xbox` or `retro`.
 
-   A model with one arrangement has none, and you say so.
-3. **Each control, in each arrangement:**
-   - you press each control when the probe asks: the four face buttons, the shoulders and triggers,
-     both sticks, the d-pad, Start, Select, and the stick clicks;
-   - the probe reads `getevent` for the scancode or axis, and the pad's key layout gives the keycode
-     Android delivers;
-   - between arrangements, the probe sets the switch itself.
-4. **The faceplate:** you say where the letters are printed. reap can't read that, and by-hand
+   On a model with one arrangement you answer `n` instead of flipping, and its one arrangement is named
+   `xbox`.
+4. **Each slot, in each arrangement:**
+   - the arrangement you flipped to comes first, then the other, which the probe sets with
+     `settings put`;
+   - the pad's name, product, node and key layout can change with the arrangement, so the probe reads the
+     pad again after your flip and after its own `settings put`. It waits up to 10 s for the pad to go
+     and come back, and takes a pad that doesn't as it is then;
+   - `getevent -p` on the pad's node gives each axis's range and resting value;
+   - for each of the 24 slots ([settings.md](settings.md#buttons): the 16 buttons, then the eight stick
+     directions), you press Enter and then the control, and `getevent` captures what the pad sends for
+     5 s from the Enter. Through the key layout, the first key press gives the keycode Android delivers, and
+     the first move of an axis by more than a third of its range gives the axis and its sign. A slot
+     records either, or both, as a trigger can send;
+   - a capture with nothing in it asks whether the slot sends nothing: yes records `null` (a stick
+     direction on a pad without that stick, say), no captures it again;
+   - a scancode or axis code the key layout has no line for leaves that part of the slot `null`, with a
+     warning that names the layout file.
+
+   That's 4 minutes of fixed waiting on a model with two arrangements: 5 s × 24 slots × 2.
+5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
    instructions need it.
-5. **Compare and accept,** as for apps. `reap-scan models accept <model>` writes the facts into the
-   built-in model profile, with the model and the date.
+6. **Restore:** once the probe has set the switch, it puts back the arrangement you flipped to, even when
+   the probe stops part way.
+7. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
 
-Apart from flipping the arrangement switch, the probe only reads, and it puts the switch back when
-it's done.
+Apart from the arrangement switch, the probe only reads.
+
+### The files
+
+| file | holds |
+|---|---|
+| `var/probes/<profile>-<date>/facts.json` | the facts the session recorded, in the form `data/models/` holds them |
+| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`03-dumpsys-input.txt`, `13-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
+| `src/reap/data/models/<profile>.json` | the stored facts, written by `accept` |
+
+A second probe on the same day replaces that day's folder whole. A probe that stops on a refusal writes
+`raw/` only, so the text it stopped on can be read. A probe you stop (Ctrl-C, or Ctrl-D at a question)
+writes nothing.
+
+**The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
+`probed.model` and `probed.android`: `Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105,
+axis: 22, sign: +}`. A slot that is `null` on one side, an arrangement on one side, or a switch on one side
+is one New or Gone line. The date and the fingerprint aren't compared, since they change with every probe or
+firmware. With nothing stored yet, it says `accept` would store the facts. A model with no built-in profile
+isn't compared.
+
+**`reap-scan models accept <profile>`** copies the latest session's `facts.json`, by the date in the
+folder's name, into `data/models/<profile>.json`. It writes one slot per line in a fixed order, so the
+diff of an `accept` is exactly what changed. It refuses:
+
+- a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command;
+- a profile with no session under `var/probes/`;
+- a session whose `facts.json` is another profile's, isn't in the form the probe writes, or is missing
+  because the probe stopped on a refusal.
+
+### The facts
+
+`data/models/<profile>.json`, one per model profile. Like the stored scan, it's generated only (reap refuses
+to load one that isn't in the form `accept` writes) and closed: each field takes only the values listed here.
+
+| field | holds | checked |
+|---|---|---|
+| `format` | the schema version, `1` | exact |
+| `profile` | the built-in model profile's name | a built-in profile of that name, and the file's own name |
+| `probed` | what the facts were probed on: the model string, `ro.build.fingerprint`, the Android version and the date | non-empty text; a whole number; `YYYY-MM-DD` |
+| `labels` | where the letters are printed: `nintendo` (A east) or `xbox` (A south) | one of the two |
+| `switch` | the settings table, the key, and its value in each arrangement; `null` on a model with one arrangement | `system`, `secure` or `global`; a value for `xbox` and for `retro` |
+| `arrangements` | one for each of the switch's values, or one with no switch (the probe names it `xbox`), each with its `pad` (`name`, `vendor`, `product`, `descriptor`) and its 24 `slots` | `xbox` or `retro`; every slot, each `{key}` (a keycode), `{axis, sign}` (`+` or `-`), both, or `null` |
 
 ## Starting facts
 
@@ -542,13 +609,13 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan apps scan [APP ...]` | scans the newest release of each app named, or of every app, and reports against its stored scan |
 | `reap-scan apps scan APP --reviewed` | scans the reviewed commit, which must reproduce the stored scan exactly |
 | `reap-scan apps accept APP` | stores the newest scan and records it as `reviewed` |
-| `reap-scan models probe [-d DEVICE]` | probes a device's controller, one press at a time |
-| `reap-scan models accept MODEL` | writes the probed facts into the model's built-in profile |
+| `reap-scan models probe [-d DEVICE]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)) |
+| `reap-scan models accept MODEL` | stores the latest probe session's facts in `data/models/<MODEL>.json` |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
 names, and refuses to run outside one. It writes reap's data there, never into an installed copy of
-reap. Its git caches go under `var/sources/` in the workspace, which `--workspace` sets as it does for
-`reap` ([cli.md](cli.md#workspace)).
+reap. Its git caches go under `var/sources/` in the workspace, and probe sessions under `var/probes/`;
+`--workspace` sets the workspace as it does for `reap` ([cli.md](cli.md#workspace)).
 
 The report has these sections:
 
@@ -562,7 +629,9 @@ An app with no stored scan yet isn't listed key by key: unless something is Brok
 number of keys, places and systems that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
-doesn't reproduce its stored scan. Otherwise it exits 0.
+doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
+a refusal, adb failing, or you stopping it) or the stored facts can't be read; differences from them don't. `reap-scan models accept` exits
+1 when it refuses. Otherwise `reap-scan` exits 0.
 
 An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit.
 

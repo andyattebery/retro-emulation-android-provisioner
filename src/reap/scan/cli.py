@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import sys
 from pathlib import Path
-from typing import Any, NoReturn, TextIO
+from typing import Any, Callable, NoReturn, TextIO
+
+import yaml
 
 from reap import appdata
+from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
+from reap.scan import models
 from reap.scan.apps import SCANNERS
 from reap.scan.compare import Report, compare, reproduce
 from reap.scan.gitcache import GitCache
@@ -28,8 +33,8 @@ class _Parser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps current. For maintainers.")
-    parser.add_argument("--workspace", type=Path, default=None, help="where var/sources/ is kept (default: current directory)")
+    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps and models current. For maintainers.")
+    parser.add_argument("--workspace", type=Path, default=None, help="where var/sources/ and var/probes/ are kept (default: current directory)")
     parser.add_argument("--repo", type=Path, default=None, help="the reap source checkout to write into (default: found from the current folder)")
     parts = parser.add_subparsers(dest="part", metavar="PART")
     apps = parts.add_parser("apps", help="scan apps' source")
@@ -39,6 +44,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--reviewed", action="store_true", help="scan the reviewed commit, which must reproduce the stored scan")
     accept = actions.add_parser("accept", help="store the newest scan and record it as reviewed")
     accept.add_argument("app", metavar="APP")
+    model_part = parts.add_parser("models", help="probe a model's controller on a device you hold")
+    model_actions = model_part.add_subparsers(dest="action", metavar="ACTION")
+    probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
+    probe.add_argument("-d", "--device", help="the ADB connection id, when more than one device is connected")
+    accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
+    accept_model.add_argument("model", metavar="MODEL")
     return parser
 
 
@@ -50,16 +61,21 @@ def main(
     cache: Any = None,
     scanners: dict[str, Any] | None = None,
     data: Path | None = None,
+    adb: Any = None,
+    ask: Callable[[str], str] | None = None,
+    clock: Callable[[], str] | None = None,
 ) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.part != "apps" or args.action is None:
+    if args.part is None or args.action is None:
         parser.print_help(out)
         return 1
-    scanners = SCANNERS if scanners is None else scanners
     workspace = Workspace((args.workspace or Path.cwd()).resolve())
+    if args.part == "models":
+        return _models(args, workspace.var / "probes", data, adb, ask, clock, out, err)
+    scanners = SCANNERS if scanners is None else scanners
     cache = cache or GitCache(workspace.var / "sources")
     try:
         apps_dir = (Path(data) if data else _checkout_data(args.repo or Path.cwd())) / "apps"
@@ -175,4 +191,64 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
     appdata.save_stored(apps_dir, appdata.StoredScan(name, appdata.Source(scanner.SOURCE, release.name, commit), scan.facts))
     places = len(scan.facts.places)
     print(f"{name}: accepted {release.name} ({commit[:7]}): {len(scan.facts.keys)} keys in {places} place{'' if places == 1 else 's'}", file=out)
+    return 0
+
+
+def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: Any, ask: Any, clock: Any, out: TextIO, err: TextIO) -> int:
+    try:
+        data_dir = Path(data) if data else _checkout_data(args.repo or Path.cwd())
+        profiles = yaml.safe_load((data_dir / "profiles.yaml").read_text(encoding="utf-8"))["profiles"]
+        if args.action == "accept":
+            return _accept_model(args.model, profiles, probes_dir, data_dir / "models", out)
+        today = clock() if clock else datetime.date.today().isoformat()
+        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err)
+    except ReapError as exc:
+        print(f"reap-scan: error: {exc}", file=err)
+        return 1
+
+
+def _ask(prompt: str) -> str:
+    return input(f"{prompt} ")
+
+
+def _probe(device: str | None, profiles: list[dict], probes_dir: Path, models_dir: Path, adb: Any, ask: Any, today: str, out: TextIO, err: TextIO) -> int:
+    dev = models.choose_device(adb, device)
+    try:
+        session = models.probe(dev, ask, out, profiles, today)
+    except models.Refused as exc:
+        folder = models.write_refused(probes_dir, exc)
+        raise ScanError(f"{exc}; what it read is in {folder / 'raw'}") from None
+    except (EOFError, KeyboardInterrupt):
+        print("reap-scan: the probe was stopped; nothing was written", file=err)
+        return 1
+    folder = models.write_session(probes_dir, session)
+    print(f"wrote {folder}", file=out)
+    for warning in session.warnings:
+        print(f"warning: {warning}", file=out)
+    profile = session.controller.profile
+    if any(entry.get("name") == profile for entry in profiles):  # an unknown model's warning says there's nothing to accept into
+        for line in models.compare_controller(session.controller, appdata.load_controller(models_dir, profile)):
+            print(line, file=out)
+    return 0
+
+
+def _accept_model(model: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
+    """The latest session's facts into data/models/<model>.json. Only for a built-in profile: load_builtin refuses a
+    models file for any other name, on every reap command."""
+    if not any(entry.get("name") == model for entry in profiles):
+        raise ScanError(f"no built-in profile named {model}; add one first")
+    folder = models.latest_session(probes_dir, model)
+    if folder is None:
+        raise ScanError(f"no probe session for {model} under {probes_dir}")
+    try:
+        controller = appdata.load_controller(folder, "facts")
+    except ConfigError:
+        # load_controller's message says to accept again, which can't help with a session's file.
+        raise ScanError(f"{folder / 'facts.json'} isn't what the probe wrote; probe again") from None
+    if controller is None:
+        raise ScanError(f"{folder} has no facts.json, since its probe was refused; probe again")
+    if controller.profile != model:
+        raise ScanError(f"{folder / 'facts.json'} is for {controller.profile}, not {model}")
+    appdata.save_controller(models_dir, controller)
+    print(f"{model}: accepted {folder / 'facts.json'} into {models_dir / f'{model}.json'}", file=out)
     return 0

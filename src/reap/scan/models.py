@@ -1,12 +1,32 @@
-"""The model probe's readers: what a device prints about its pad, its presses and its settings tables
-(docs/topics/scanning.md#the-model-probe)."""
+"""The model probe: its readers, for what a device prints about its pad, its presses and its settings tables, and
+the session that drives them, one press at a time (docs/topics/scanning.md#the-model-probe)."""
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import shutil
+import time
 from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any, Callable, NoReturn, TextIO
 
-from reap.appdata import SETTINGS_TABLES, Signal
+from reap.appdata import (
+    ARRANGEMENTS,
+    SETTINGS_TABLES,
+    SLOTS,
+    Arrangement,
+    Controller,
+    Pad,
+    Probed,
+    Signal,
+    Switch,
+    dump_controller,
+)
+from reap.device.adb import DeviceLike
+from reap.device.facts import parse_getprop
+from reap.errors import DeviceError, ScanError
 
 # Android's KeyEvent keycodes and MotionEvent axes, by the names key layout files use.
 KEYCODES: dict[str, int] = {
@@ -61,12 +81,14 @@ _EVENT_LINE = re.compile(r"(?:/dev/input/\S+:\s*)?([0-9a-fA-F]{4})\s+([0-9a-fA-F
 
 @dataclass(frozen=True)
 class InputNode:
-    """One device in /proc/bus/input/devices: its name, vendor and product (4 hex digits) and event node."""
+    """One device in /proc/bus/input/devices: its name, vendor and product (4 hex digits), its event node, and
+    whether it has a joystick (`jsN`) handler, as a game pad does."""
 
     name: str
     vendor: str
     product: str
     event: str
+    js: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,9 +136,11 @@ def parse_input_devices(text: str) -> list[InputNode]:
     for block in re.split(r"\n\s*\n", text):
         ids = re.search(r"^I:.*\bVendor=([0-9a-fA-F]+)\s+Product=([0-9a-fA-F]+)", block, re.M)
         name = re.search(r'^N: Name="(.*)"', block, re.M)
-        event = re.search(r"^H: Handlers=.*?\b(event\d+)\b", block, re.M)
+        handlers = re.search(r"^H: Handlers=(.*)$", block, re.M)
+        event = re.search(r"\b(event\d+)\b", handlers.group(1)) if handlers else None
         if ids and name and event:
-            nodes.append(InputNode(name.group(1), ids.group(1), ids.group(2), event.group(1)))
+            js = re.search(r"\bjs\d+\b", handlers.group(1)) is not None
+            nodes.append(InputNode(name.group(1), ids.group(1), ids.group(2), event.group(1), js))
     return nodes
 
 
@@ -269,3 +293,316 @@ def settings_change(before: dict[str, dict[str, str]], after: dict[str, dict[str
             if old.get(key) != new.get(key):
                 changes.append((table, key, old.get(key), new.get(key)))
     return changes
+
+
+# --- the session --------------------------------------------------------------------------------------
+
+POLLS = 40  # every 0.25 s: the 10 s a pad gets to come back after the arrangement changes; one takes about 1.5 s
+sleep = time.sleep
+FLIP = "flip the controller style now, then press Enter; or n if this model has one arrangement"
+_DEVICES = "cat /proc/bus/input/devices"
+_LABELS = {"east": "nintendo", "south": "xbox"}  # where A is printed
+
+
+class Refused(ScanError):
+    """A probe that can't go on. `folder` names the session's folder, and `raw` holds what was read so far, which
+    write_refused keeps so the text can be read."""
+
+    def __init__(self, message: str, folder: str, raw: dict[str, str]):
+        super().__init__(message)
+        self.folder = folder
+        self.raw = raw
+
+
+@dataclass(frozen=True)
+class Session:
+    """One probe: the facts, every command's output by its file name under raw/, and the warnings."""
+
+    controller: Controller
+    raw: dict[str, str]
+    warnings: list[str]
+
+
+@dataclass(frozen=True)
+class _PadRead:
+    """The pad as one read of the device found it: its node, identity and key layout, and every game pad node then
+    listed, which tells when the pad has come back after a change."""
+
+    node: InputNode
+    pad: Pad
+    layout_path: str
+    layout: KeyLayout
+    nodes: list[InputNode]
+
+
+def choose_device(adb: Any, device_arg: str | None) -> DeviceLike:
+    """The device to probe: the one `-d` names by its connection id, else the one adb lists. Never a guess between
+    several."""
+    entries = adb.devices()
+    if device_arg is not None:
+        entries = [entry for entry in entries if entry.connection_id == device_arg]
+        if not entries:
+            raise DeviceError(f"no connected device matches `{device_arg}`")
+    if not entries:
+        raise DeviceError("no device connected")
+    if len(entries) > 1:
+        listed = ", ".join(e.connection_id if e.state == "device" else f"{e.connection_id} ({e.state})" for e in entries)
+        raise DeviceError(f"several devices are connected; pick one with -d: {listed}")
+    if entries[0].state != "device":
+        raise DeviceError(f"{entries[0].connection_id} is {entries[0].state}, so it can't be probed")
+    return adb.device(entries[0].connection_id)
+
+
+def _slug(model: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")
+
+
+def _pads(text: str) -> list[InputNode]:
+    return [node for node in parse_input_devices(text) if node.js]
+
+
+class _Probe:
+    """One session's device, prompts and record: each command's output kept under a numbered name, in the order
+    read, and the warnings."""
+
+    def __init__(self, dev: DeviceLike, ask: Callable[[str], str], out: TextIO):
+        self.dev, self.ask, self.out = dev, ask, out
+        self.raw: dict[str, str] = {}
+        self.kept = 0
+        self.warnings: list[str] = []
+        self.folder = ""
+
+    def keep(self, name: str, text: str) -> str:
+        self.kept += 1
+        self.raw[f"{self.kept:02d}-{name}"] = text
+        return text
+
+    def read(self, command: str, name: str) -> str:
+        return self.keep(name, self.dev.shell(command))
+
+    def refuse(self, message: str) -> NoReturn:
+        raise Refused(message, self.folder, dict(self.raw))
+
+    def choose(self, prompt: str, choices: tuple[str, ...]) -> str:
+        while True:
+            answer = self.ask(prompt).strip().lower()
+            if answer in choices:
+                return answer
+
+    def numbered(self, heading: str, lines: list[str], prompt: str) -> int:
+        """The index of the line chosen by its number, after listing them."""
+        print(heading, file=self.out)
+        for number, line in enumerate(lines, 1):
+            print(f"  {number}. {line}", file=self.out)
+        return int(self.choose(f"{prompt} [1-{len(lines)}]", tuple(str(n) for n in range(1, len(lines) + 1)))) - 1
+
+    def pad(self, prefix: str, since: list[InputNode] | None = None) -> _PadRead:
+        """The pad's node, identity and key layout. After a change (`since`: the game pad nodes listed before it), the
+        node list is read until it has changed and as many game pad nodes are listed again, for up to POLLS reads:
+        the pad has gone and come back. A pad that never re-enumerates is taken as it is then."""
+        text = self.dev.shell(_DEVICES)
+        if since is not None:
+            changed = False
+            for _ in range(POLLS - 1):
+                changed = changed or _pads(text) != since
+                if changed and len(_pads(text)) >= len(since):
+                    break
+                sleep(0.25)
+                text = self.dev.shell(_DEVICES)
+        nodes = _pads(self.keep(f"{prefix}input-devices.txt", text))
+        if not nodes:
+            self.refuse("no game pad node in /proc/bus/input/devices")
+        node = nodes[0]
+        if len(nodes) > 1:
+            listed = [f"{n.name} ({n.vendor}:{n.product})" for n in nodes]
+            node = nodes[self.numbered("more than one game pad node:", listed, "which input node is the pad?")]
+        found = parse_dumpsys_input(self.read("dumpsys input", f"{prefix}dumpsys-input.txt"), node.event)
+        if found is None:
+            self.refuse(f"dumpsys input has no block for /dev/input/{node.event}")
+        if found.key_layout is None:
+            self.refuse(f"dumpsys input names no key layout file for /dev/input/{node.event}")
+        layout = self.dev.shell(f"cat {shlex.quote(found.key_layout)}")
+        self.raw[PurePosixPath(found.key_layout).name] = layout
+        try:
+            pad = Pad(node.name, node.vendor, node.product, found.descriptor)
+        except ValueError as exc:
+            self.refuse(f"/dev/input/{node.event}: {exc}")
+        return _PadRead(node, pad, found.key_layout, parse_key_layout(layout), nodes)
+
+    def tables(self) -> dict[str, dict[str, str]]:
+        return {table: parse_settings_list(self.read(f"settings list {table}", f"settings-{table}.txt")) for table in SETTINGS_TABLES}
+
+    def switch(self) -> tuple[Switch, str] | None:
+        """The key the user's hand flip changed, with its value in each arrangement, and the arrangement the device is
+        in now; None on a model with one arrangement."""
+        before = self.tables()
+        prompt = FLIP
+        while True:
+            if self.ask(prompt).strip().lower() == "n":
+                return None
+            changes = settings_change(before, self.tables())
+            candidates = [change for change in changes if change[2] is not None and change[3] is not None]
+            if candidates:
+                break
+            prompt = f"nothing changed; {FLIP}"
+        for table, key, old, new in changes:
+            if old is None or new is None:
+                when = "after" if old is None else "before"
+                self.warnings.append(f"{table} {key} is set only {when} the flip, so it can't be the switch")
+        table, key, old, new = candidates[0]
+        if len(candidates) > 1:
+            listed = [f"{t} {k}: {o} -> {n}" for t, k, o, n in candidates]
+            table, key, old, new = candidates[self.numbered("the flip changed more than one key:", listed, "which key is the switch?")]
+        now = self.choose("which arrangement is it in now? [xbox/retro]", ARRANGEMENTS)
+        other = next(name for name in ARRANGEMENTS if name != now)
+        return Switch(table, key, {now: new, other: old}), now
+
+    def put(self, switch: Switch, arrangement: str) -> None:
+        self.dev.shell(f"settings put {switch.table} {shlex.quote(switch.key)} {shlex.quote(switch.values[arrangement])}")
+
+    def arrangement(self, name: str, read: _PadRead) -> Arrangement:
+        node = f"/dev/input/{read.node.event}"
+        print(f"{name}: {read.pad.name} ({read.pad.vendor}:{read.pad.product})", file=self.out)
+        ranges = parse_abs_ranges(self.read(f"getevent -p {node}", f"{name}-getevent-p.txt"))
+        return Arrangement(read.pad, {slot: self.capture(name, slot, node, read, ranges) for slot in SLOTS})
+
+    def capture(self, name: str, slot: str, node: str, read: _PadRead, ranges: dict[int, AbsRange]) -> Signal | None:
+        """What one press of `slot` sent. getevent prints only new events, so the capture starts the moment the
+        prompt returns; `timeout` ends it with 124, which `|| true` keeps from reading as a failure."""
+        while True:
+            self.ask(f"press Enter, then press {slot} within 5 s")
+            events = parse_getevent(self.read(f"timeout 5 getevent {node} || true", f"{name}-{slot}.txt"))
+            if events:
+                signal, warnings = signal_from(events, read.layout, ranges)
+                self.warnings += [f"{name} {slot}: {read.layout_path}: {warning}" for warning in warnings]
+                return signal
+            if self.choose("nothing? [y/n]", ("y", "n")) == "y":
+                return None
+
+
+def probe(dev: DeviceLike, ask: Callable[[str], str], out: TextIO, profiles: list[dict], today: str) -> Session:
+    """A probe session (docs/topics/scanning.md#the-model-probe). It only reads, apart from the arrangement switch,
+    which it puts back to the arrangement the user flipped to, once it has put it. An EOFError or KeyboardInterrupt
+    from `ask` passes through, after that restore."""
+    p = _Probe(dev, ask, out)
+    props = parse_getprop(p.read("getprop", "getprop.txt"))
+    model = props.get("ro.product.model", "").strip()
+    release = re.match(r"\d+", props.get("ro.build.version.release", "").strip())
+    try:
+        probed = Probed(model, props.get("ro.build.fingerprint", "").strip(), int(release.group()) if release else 0, today)
+    except ValueError as exc:
+        raise ScanError(f"getprop: {exc}") from None
+    profile = next((str(entry["name"]) for entry in profiles if (entry.get("match") or {}).get("model") == model), None)
+    if profile is None:
+        profile = _slug(model)
+        p.warnings.append(f"no built-in profile matches {model}; nothing to accept into")
+    p.folder = f"{profile}-{today}"
+    first = p.pad("")
+    found = p.switch()
+    if found is None:
+        switch, arrangements = None, {"xbox": p.arrangement("xbox", first)}
+    else:
+        switch, now = found
+        current = p.pad(f"{now}-", since=first.nodes)
+        arrangements = {now: p.arrangement(now, current)}
+        other = next(name for name in ARRANGEMENTS if name != now)
+        try:
+            p.put(switch, other)
+            arrangements[other] = p.arrangement(other, p.pad(f"{other}-", since=current.nodes))
+        finally:
+            p.put(switch, now)
+    labels = _LABELS[p.choose("where is A printed? [east/south]", tuple(_LABELS))]
+    return Session(Controller(profile, probed, labels, switch, arrangements), p.raw, p.warnings)
+
+
+def _write_folder(folder: Path, raw: dict[str, str], facts: str | None) -> Path:
+    """`folder` holding raw/<name> for every raw text, and facts.json when given. It's built beside its place and
+    swapped in, so a same-day folder from an earlier probe is replaced whole and none of its raw files survive."""
+    building = folder.with_name(f".{folder.name}.tmp")
+    shutil.rmtree(building, ignore_errors=True)
+    (building / "raw").mkdir(parents=True)
+    for name, text in raw.items():
+        (building / "raw" / name).write_text(text, encoding="utf-8", newline="\n")
+    if facts is not None:
+        (building / "facts.json").write_text(facts, encoding="utf-8", newline="\n")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(building, folder)
+    return folder
+
+
+def write_session(probes_dir: Path, session: Session) -> Path:
+    """<probes_dir>/<profile>-<date>/: facts.json, as data/models/ holds them, and raw/."""
+    c = session.controller
+    return _write_folder(Path(probes_dir) / f"{c.profile}-{c.probed.date}", session.raw, dump_controller(c))
+
+
+def write_refused(probes_dir: Path, refused: Refused) -> Path:
+    """A refused probe's folder: raw/ only, so the text it stopped on can be read."""
+    return _write_folder(Path(probes_dir) / refused.folder, refused.raw, None)
+
+
+def latest_session(probes_dir: Path, profile: str) -> Path | None:
+    """The newest session folder named exactly <profile>-YYYY-MM-DD, by name."""
+    name = re.compile(re.escape(profile) + r"-\d{4}-\d{2}-\d{2}")
+    probes_dir = Path(probes_dir)
+    folders = sorted(p for p in probes_dir.iterdir() if p.is_dir() and name.fullmatch(p.name)) if probes_dir.is_dir() else []
+    return folders[-1] if folders else None
+
+
+def _flow(value: dict[str, Any]) -> str:
+    """A map as one line: `{axis: 22, sign: +}`."""
+    return "{" + ", ".join(f"{k}: {_flow(v) if isinstance(v, dict) else v}" for k, v in value.items()) + "}"
+
+
+def _signal_text(s: Signal) -> str:
+    return _flow({name: value for name, value in (("key", s.key), ("axis", s.axis), ("sign", s.sign)) if value is not None})
+
+
+def _switch_text(s: Switch) -> str:
+    return _flow({"table": s.table, "key": s.key, "values": s.values})
+
+
+def compare_controller(new: Controller, stored: Controller | None) -> list[str]:
+    """New, Gone and Changed lines, one per slot, pad field, switch field, `labels`, `probed.model` and
+    `probed.android`; the date and fingerprint change with every probe or firmware, so they aren't compared."""
+    if stored is None:
+        return [f"no stored facts for {new.profile}; accept would store them"]
+    lines: list[str] = []
+
+    def differs(path: str, old: Any, now: Any) -> None:
+        if old != now:
+            lines.append(f"Changed {path}: {old} -> {now}")
+
+    differs("probed.model", stored.probed.model, new.probed.model)
+    differs("probed.android", stored.probed.android, new.probed.android)
+    differs("labels", stored.labels, new.labels)
+    if stored.switch is not None and new.switch is not None:
+        differs("switch.table", stored.switch.table, new.switch.table)
+        differs("switch.key", stored.switch.key, new.switch.key)
+        for name in ARRANGEMENTS:
+            differs(f"switch.values.{name}", stored.switch.values[name], new.switch.values[name])
+    elif new.switch is not None:
+        lines.append(f"New switch: {_switch_text(new.switch)}")
+    elif stored.switch is not None:
+        lines.append(f"Gone switch: {_switch_text(stored.switch)}")
+    for name in ARRANGEMENTS:
+        old, now = stored.arrangements.get(name), new.arrangements.get(name)
+        if old is None or now is None:
+            if old is not None or now is not None:
+                lines.append(f"{'New' if old is None else 'Gone'} arrangements.{name}")
+            continue
+        for pad_field in ("name", "vendor", "product", "descriptor"):
+            differs(f"arrangements.{name}.pad.{pad_field}", getattr(old.pad, pad_field), getattr(now.pad, pad_field))
+        for slot in SLOTS:
+            was, is_ = old.slots[slot], now.slots[slot]
+            at = f"arrangements.{name}.slots.{slot}"
+            if was == is_:
+                continue
+            if was is None:
+                lines.append(f"New {at}: {_signal_text(is_)}")
+            elif is_ is None:
+                lines.append(f"Gone {at}: {_signal_text(was)}")
+            else:
+                lines.append(f"Changed {at}: {_signal_text(was)} -> {_signal_text(is_)}")
+    return lines

@@ -82,8 +82,8 @@ pack release ──────fetch──────────────�
 | `scan/tree.py` | what a scanner reads from: `Tree` (`read`, `paths`, the paths read), `DictTree` for tests, `GitTree` over the cache, which fetches a commit's files in one go on the first `paths` | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `android` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed, and fails on a build it can't follow, all driven by each app's `Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
 | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
-| `scan/models.py` | the model probe's readers: the input nodes in `/proc/bus/input/devices`; the pad's descriptor and key layout file in `dumpsys input`; key layout files; `getevent -p`'s ranges and numeric `getevent` events; the signal a press sent, through `KEYCODES` and `AXES`, Android's numbers; the `settings list` tables and the keys that changed between two reads | [scanning.md](topics/scanning.md#the-model-probe) |
-| `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
+| `scan/models.py` | the model probe's readers: the input nodes in `/proc/bus/input/devices`; the pad's descriptor and key layout file in `dumpsys input`; key layout files; `getevent -p`'s ranges and numeric `getevent` events; the signal a press sent, through `KEYCODES` and `AXES`, Android's numbers; the `settings list` tables and the keys that changed between two reads. The session that drives them (`probe`, a `Session` of the facts, the raw texts and the warnings; `choose_device`), its folder under `var/probes/` (`write_session`, `latest_session`), and `compare_controller` | [scanning.md](topics/scanning.md#the-model-probe) |
+| `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, `reap-scan models probe` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
 | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
@@ -160,7 +160,8 @@ Rules:
 | time | `reap.state.now`, `reap.cores.sideload.sleep` | replaced with `monkeypatch` |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
-| the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner and a temporary `data/` |
+| the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…, adb=…, ask=…, clock=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner, a temporary `data/`, and for `models` a `FakeAdb`, scripted answers and a fixed date |
+| the model probe | `probe(dev, ask, …)`; `reap.scan.models.sleep` between reads while the pad comes back | `tests/test_scan_models.py`: a `FakeDevice` scripted as a Nova whose pad re-enumerates after each change, and answers scripted by prompt; `sleep` replaced with `monkeypatch` |
 | git | `GitCache(root, run=…)` | `tests/test_scan_git.py`: a made-up local repository, fetched by `file://` URL, and runners that count fetches, move a tag mid-fetch, swallow the one-go refetch so its files never arrive, or fail as a missing `git` does |
 | app source | each scanner's `scan(tree)` | `tests/test_scan_retroarch.py`, `tests/test_scan_esde.py`, `tests/test_scan_ppsspp.py`, `tests/test_scan_melonds.py` and `tests/test_scan_watermelonds.py`: a `DictTree` over a made-up source tree; melonDS's tree lives in `tests/melonds_tree.py`, and WatermelonDS's tests overlay it with the fork's files |
 
@@ -178,7 +179,7 @@ Units that exist are in the [layer table](#layers). Each of the others joins it 
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
   app source at a release ── reap-scan apps ───► data/apps/<app>.scan.json  every key, place and system, generated
     (bare git cache)            + you map ─────► data/apps/<app>.yaml       a route per setting
-  a device you hold ──────── reap-scan models ─► data/profiles.yaml         controller: facts
+  a device you hold ──────── reap-scan models ─► data/models/<profile>.json a profile's controller: facts, generated
                                                        │
                                                        │ read through reap.appdata, by
                                                        │ features 1 and 3
@@ -213,7 +214,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 |---|---|---|---|---|
 | `reap.appdata` | 1 | loading the settings list, the stored scans and the mappings | `data/settings.json`, `data/apps/`, `data/cores/` | for `reap-scan apps accept`, the stored scan (`save_stored`) and the mapping's one `reviewed` line (`save_reviewed`) |
 | `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
-| `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `controller:` in `data/profiles.yaml` |
+| `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `data/models/<profile>.json` (attached to its profile as `controller:` at load); the caches under `var/sources/` and the probe sessions under `var/probes/` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |
 | `reap.settings` | 5 | `SettingsStep`: routes, format handlers, encoders, the controller mode | the resolved config, `reap.appdata`, the device, `state.json`, the apps step's plan | files and settings on the device, `state.json`, originals under `var/devices/<serial>/` |
 
@@ -252,7 +253,8 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 - **New testing seams:**
   - made-up source trees for the scanners, and a local git repository for the caches (both built, in
     [Testing seams](#testing-seams));
-  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
+  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe (built, in
+    [Testing seams](#testing-seams));
   - `dumpsys package` and `appops get` output on `FakeDevice` for `reap.access`;
   - a made-up setting in test data, for the structural check in
     [settings.md](topics/settings.md#adding-a-setting).

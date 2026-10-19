@@ -1,4 +1,12 @@
-from reap.appdata import Signal
+import io
+import re
+from dataclasses import replace
+
+import pytest
+
+from reap.appdata import SLOTS, Pad, Probed, Signal, Switch, controller_from, load_controller
+from reap.errors import DeviceError
+from reap.scan import models
 from reap.scan.models import (
     AXES,
     KEYCODES,
@@ -7,15 +15,24 @@ from reap.scan.models import (
     Event,
     InputNode,
     KeyLayout,
+    Refused,
+    Session,
+    choose_device,
+    compare_controller,
+    latest_session,
     parse_abs_ranges,
     parse_dumpsys_input,
     parse_getevent,
     parse_input_devices,
     parse_key_layout,
     parse_settings_list,
+    probe,
     settings_change,
     signal_from,
+    write_session,
 )
+from tests.fakes import FakeAdb, FakeDevice, device_props
+from tests.test_appdata import NOVA
 
 NOVA_DEVICES = """\
 I: Bus=0003 Vendor=2022 Product=3002 Version=0111
@@ -196,8 +213,8 @@ def test_the_tables_hold_androids_numbers():
 
 
 def test_input_devices_lists_each_node_with_its_event_handler():
-    assert parse_input_devices(NOVA_DEVICES)[0] == InputNode("Xbox Wireless Controller", "2022", "3002", "event5")
-    assert parse_input_devices(NOVA_DEVICES)[1:] == [InputNode("gpio-keys", "0001", "0001", "event0")]
+    assert parse_input_devices(NOVA_DEVICES)[0] == InputNode("Xbox Wireless Controller", "2022", "3002", "event5", js=True)
+    assert parse_input_devices(NOVA_DEVICES)[1:] == [InputNode("gpio-keys", "0001", "0001", "event0", js=False)]
 
 
 def test_dumpsys_input_gives_the_pads_descriptor_and_layout_file():
@@ -299,3 +316,323 @@ def test_changes_come_in_table_order_and_a_key_on_one_side_is_none_on_the_other(
         ("secure", "b", "1", None),
         ("global", "adb_enabled", "1", "0"),
     ]
+
+
+# --- the session -----------------------------------------------------------------------------------------
+
+FLIP = "flip the controller style now, then press Enter; or n if this model has one arrangement"
+PROFILES = [{"name": "thor", "match": {"model": "AYN Thor"}}, {"name": "rp-nova", "match": {"model": "Retroid Pocket Nova"}}]
+NOVA_PROPS = {"ro.product.model": "Retroid Pocket Nova", "ro.build.fingerprint": "Retroid/nova/nova:13/TKQ1/2026091:user/release-keys", "ro.build.version.release": "13"}
+
+RETRO_DEVICES = NOVA_DEVICES.replace("Xbox Wireless Controller", "Retroid Pocket Controller").replace("Product=3002", "Product=3001").replace("event5", "event6")
+GPIO_ONLY = NOVA_DEVICES[NOVA_DEVICES.index("I: Bus=0019") :]
+HELPER_NODE = """\
+I: Bus=0003 Vendor=1d79 Product=0201 Version=0100
+N: Name="Retroid Gamepad Helper"
+H: Handlers=event7 js1
+B: EV=1b
+
+"""
+RETRO_DUMPSYS = (
+    NOVA_DUMPSYS.replace("Xbox Wireless Controller", "Retroid Pocket Controller")
+    .replace("/dev/input/event5", "/dev/input/event6")
+    .replace("ee6d26f8ce1cc60310155713f3660225d7d89557", "dc75afea6a3b2f2a3a5a8b4c0c2e1f3d4e5f6a7b")
+    .replace("product=0x3002", "product=0x3001")
+    .replace("Product_3002", "Product_3001")
+)
+NOVA_XBOX_KL = """\
+key 304   BUTTON_A
+key 305   BUTTON_B
+key 307   BUTTON_X
+key 308   BUTTON_Y
+key 310   BUTTON_L1
+key 311   BUTTON_R1
+key 314   BUTTON_SELECT
+key 315   BUTTON_START
+key 317   BUTTON_THUMBL
+key 318   BUTTON_THUMBR
+axis 0x00 X
+axis 0x01 Y
+axis 0x02 Z
+axis 0x05 RZ
+axis 0x09 GAS
+axis 0x0a BRAKE
+axis 0x10 HAT_X
+axis 0x11 HAT_Y
+"""
+_FACES = {"BUTTON_A": "BUTTON_B", "BUTTON_B": "BUTTON_A", "BUTTON_X": "BUTTON_Y", "BUTTON_Y": "BUTTON_X"}
+NOVA_RETRO_KL = re.sub(r"BUTTON_[ABXY]\b", lambda m: _FACES[m.group()], NOVA_XBOX_KL)  # the retro pad swaps A/B and X/Y
+LAYOUTS = {"Vendor_2022_Product_3002.kl": NOVA_XBOX_KL, "Vendor_2022_Product_3001.kl": NOVA_RETRO_KL}
+NOVA_RANGES = """\
+add device 1: /dev/input/event5
+  name:     "Xbox Wireless Controller"
+  events:
+    KEY (0001): 0130  0131  0133  0134  0136  0137  013a  013b  013d  013e
+    ABS (0003): 0000  : value 128, min 0, max 255, fuzz 0, flat 15, resolution 0
+                0001  : value 128, min 0, max 255, fuzz 0, flat 15, resolution 0
+                0002  : value 128, min 0, max 255, fuzz 0, flat 15, resolution 0
+                0005  : value 128, min 0, max 255, fuzz 0, flat 15, resolution 0
+                0009  : value 0, min 0, max 255, fuzz 0, flat 0, resolution 0
+                000a  : value 0, min 0, max 255, fuzz 0, flat 0, resolution 0
+                0010  : value 0, min -1, max 1, fuzz 0, flat 0, resolution 0
+                0011  : value 0, min -1, max 1, fuzz 0, flat 0, resolution 0
+"""
+
+
+def press(scancode):
+    """A key pressed and let go, as numeric getevent prints it."""
+    return f"0001 {scancode:04x} 00000001\n0000 0000 00000000\n0001 {scancode:04x} 00000000\n0000 0000 00000000\n"
+
+
+def push(code, value, rest=0):
+    """An axis pushed to `value` and let go back to `rest`."""
+    return f"0003 {code:04x} {value & 0xFFFFFFFF:08x}\n0000 0000 00000000\n0003 {code:04x} {rest:08x}\n0000 0000 00000000\n"
+
+
+NOVA_PRESSES = {  # what each slot sends on the Nova, the same scancodes in either arrangement
+    "north": press(308), "south": press(304), "east": press(305), "west": press(307),
+    "l1": press(310), "r1": press(311), "l2": push(0x0A, 255), "r2": push(0x09, 255), "l3": press(317), "r3": press(318),
+    "up": push(0x11, -1), "down": push(0x11, 1), "left": push(0x10, -1), "right": push(0x10, 1),
+    "select": press(314), "start": press(315),
+    "left_stick_up": push(0x01, 0, 128), "left_stick_down": push(0x01, 255, 128),
+    "left_stick_left": push(0x00, 0, 128), "left_stick_right": push(0x00, 255, 128),
+    "right_stick_up": push(0x05, 0, 128), "right_stick_down": push(0x05, 255, 128),
+    "right_stick_left": push(0x02, 0, 128), "right_stick_right": push(0x02, 255, 128),
+}
+XBOX_CAPTURES = [NOVA_PRESSES[slot] for slot in SLOTS]
+RETRO_CAPTURES = ["" if slot == "l3" else NOVA_PRESSES[slot] for slot in SLOTS]  # l3 sends nothing this time
+
+
+class Nova:
+    """A scripted Retroid Pocket Nova. Its switch is system flip_button_layout, 1 xbox and 0 retro. The pad follows
+    the switch: after each change its old node is listed for two more reads of /proc/bus/input/devices and is gone
+    for one, as a pad that re-enumerates is. `also` holds the other keys the hand flip sets."""
+
+    def __init__(self, captures, *, start="0", also=None, extra_node="", dumpsys=None, model="Retroid Pocket Nova"):
+        self.tables = {
+            "system": {"flip_button_layout": start, "screen_brightness": "102"},
+            "secure": {"android_id": "5f1c"},
+            "global": {"adb_enabled": "1", "boot_count": "7"},
+        }
+        self.also = also or {}
+        self.captures = list(captures)
+        self.extra = extra_node
+        self.stale: list[str] = []
+        self.dev = FakeDevice(props=device_props(**{**NOVA_PROPS, "ro.product.model": model}))
+        self.dev.on("cat /proc/bus/input/devices", lambda c: self.stale.pop(0) if self.stale else self._listed())
+        self.dev.on("dumpsys input", lambda c: dumpsys or (NOVA_DUMPSYS if self._xbox() else RETRO_DUMPSYS))
+        self.dev.on("cat /vendor/usr/keylayout/", lambda c: LAYOUTS[c.rsplit("/", 1)[1]])
+        self.dev.on("settings list", lambda c: "".join(f"{k}={v}\n" for k, v in self.tables[c.split()[-1]].items()))
+        self.dev.on("settings put", self._put)
+        self.dev.on("getevent -p", lambda c: NOVA_RANGES)
+        self.dev.on("timeout 5 getevent", lambda c: self.captures.pop(0))
+
+    def _xbox(self):
+        return self.tables["system"]["flip_button_layout"] == "1"
+
+    def _listed(self):
+        return self.extra + (NOVA_DEVICES if self._xbox() else RETRO_DEVICES)
+
+    def _switch(self, value):
+        old = self._listed()
+        self.tables["system"]["flip_button_layout"] = value
+        if self._listed() != old:
+            self.stale = [old, old, self.extra + GPIO_ONLY]
+
+    def _put(self, command):
+        _settings, _put, table, key, value = command.split()
+        assert (table, key) == ("system", "flip_button_layout"), "the probe puts only the switch"
+        self._switch(value)
+        return ""
+
+    def flip(self, prompt=""):
+        """The user's hand flip, then Enter."""
+        self._switch("0" if self._xbox() else "1")
+        for (table, key), value in self.also.items():
+            self.tables[table][key] = value
+        return ""
+
+
+class Ask:
+    """Answers each prompt by the longest prefix it starts with: an answer, or a function of the prompt."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt):
+        self.prompts.append(prompt)
+        prefix = max((p for p in self.answers if prompt.startswith(p)), key=len, default=None)
+        assert prefix is not None, f"unexpected prompt {prompt!r}"
+        answer = self.answers[prefix]
+        return answer(prompt) if callable(answer) else answer
+
+
+def answers(nova, more=None):
+    return Ask({"flip": nova.flip, "which arrangement": "xbox", "press": "", "nothing?": "y", "where is A": "east", **(more or {})})
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(models, "sleep", lambda seconds: None)
+
+
+def test_a_probe_session_records_both_arrangements_and_restores_the_switch():
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
+    pressed_at = []
+    ask = answers(nova, {"press": lambda prompt: pressed_at.append(len(nova.dev.commands)) or ""})
+    session = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19")
+    c = session.controller
+    assert c.profile == "rp-nova" and c.labels == "nintendo"
+    assert c.probed == Probed("Retroid Pocket Nova", NOVA_PROPS["ro.build.fingerprint"], 13, "2026-10-19")
+    assert c.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+    assert c.arrangements["xbox"].pad == Pad("Xbox Wireless Controller", "2022", "3002", "ee6d26f8ce1cc60310155713f3660225d7d89557")
+    assert c.arrangements["retro"].pad == Pad("Retroid Pocket Controller", "2022", "3001", "dc75afea6a3b2f2a3a5a8b4c0c2e1f3d4e5f6a7b")
+    assert c.arrangements["xbox"].slots["south"] == Signal(key=96) and c.arrangements["retro"].slots["south"] == Signal(key=97)
+    assert c.arrangements["xbox"].slots["left_stick_up"] == Signal(axis=1, sign="-")
+    assert (c.arrangements["xbox"].slots["r2"], c.arrangements["xbox"].slots["up"]) == (Signal(axis=22, sign="+"), Signal(axis=16, sign="-"))
+    assert c.arrangements["retro"].slots["l3"] is None  # the empty capture, answered "nothing? y"
+    assert [cmd for cmd in nova.dev.commands if cmd.startswith("settings put")] == ["settings put system flip_button_layout 0", "settings put system flip_button_layout 1"]
+    assert nova.dev.commands[-1] == "settings put system flip_button_layout 1"
+    # each capture starts the moment its prompt returns, on the node the pad came back as
+    assert len(pressed_at) == 48 and all(nova.dev.commands[i].startswith("timeout 5 getevent") for i in pressed_at)
+    assert nova.dev.commands.count("timeout 5 getevent /dev/input/event5 || true") == 24
+    assert nova.dev.commands.count("timeout 5 getevent /dev/input/event6 || true") == 24
+    assert "02-input-devices.txt" in session.raw and "Vendor_2022_Product_3002.kl" in session.raw
+    assert {"01-getprop.txt", "Vendor_2022_Product_3001.kl", "10-xbox-input-devices.txt", "13-xbox-north.txt"} <= set(session.raw)
+    assert len([name for name in session.raw if re.fullmatch(r"\d\d-(xbox|retro)-(" + "|".join(SLOTS) + r")\.txt", name)]) == 48
+    assert ask.prompts.count("nothing? [y/n]") == 1 and session.warnings == []
+
+
+def test_a_flip_that_changed_nothing_is_asked_again():
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
+    ask = answers(nova, {"flip": "", "nothing changed; flip": nova.flip})
+    session = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19")
+    assert [p for p in ask.prompts if "flip the controller style" in p] == [FLIP, "nothing changed; " + FLIP]
+    assert session.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+
+
+def test_a_model_with_one_arrangement_has_no_switch():
+    nova = Nova(XBOX_CAPTURES, start="1")
+    ask = answers(nova, {"flip": "n"})
+    c = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19").controller
+    assert c.switch is None and list(c.arrangements) == ["xbox"]
+    assert c.arrangements["xbox"].pad.name == "Xbox Wireless Controller" and c.arrangements["xbox"].slots["south"] == Signal(key=96)
+    assert not any(p.startswith("which arrangement") for p in ask.prompts)
+    assert not any(cmd.startswith("settings put") for cmd in nova.dev.commands)
+
+
+def test_a_flip_that_changed_two_keys_asks_which():
+    also = {("global", "boot_count"): "8", ("secure", "flip_hint_shown"): "1"}  # the last is new: not a candidate
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, also=also)
+    out = io.StringIO()
+    ask = answers(nova, {"which key is the switch? [1-2]": "1"})
+    session = probe(nova.dev, ask, out, PROFILES, "2026-10-19")
+    assert "which key is the switch? [1-2]" in ask.prompts
+    assert "  1. system flip_button_layout: 0 -> 1\n  2. global boot_count: 7 -> 8\n" in out.getvalue()
+    assert session.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+    assert session.warnings == ["secure flip_hint_shown is set only after the flip, so it can't be the switch"]
+
+
+def test_several_input_nodes_are_chosen_by_asking():
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, extra_node=HELPER_NODE)
+    out = io.StringIO()
+    ask = answers(nova, {"which input node is the pad? [1-2]": "2"})
+    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").controller
+    assert ask.prompts.count("which input node is the pad? [1-2]") == 3  # the first read, and after each change
+    assert "  1. Retroid Gamepad Helper (1d79:0201)\n  2. Retroid Pocket Controller (2022:3001)\n" in out.getvalue()
+    assert (c.arrangements["xbox"].pad.name, c.arrangements["retro"].pad.name) == ("Xbox Wireless Controller", "Retroid Pocket Controller")
+
+
+def test_an_empty_capture_answered_n_is_captured_again():
+    nova = Nova(["", *XBOX_CAPTURES], start="1")
+    ask = answers(nova, {"flip": "n", "nothing?": "n"})
+    session = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19")
+    assert session.controller.arrangements["xbox"].slots["north"] == Signal(key=100)
+    assert ask.prompts.count("press Enter, then press north within 5 s") == 2 and ask.prompts.count("nothing? [y/n]") == 1
+    assert [name for name in session.raw if name.endswith("-xbox-north.txt")] == ["08-xbox-north.txt", "09-xbox-north.txt"]
+
+
+def test_no_game_pad_node_is_refused():
+    dev = FakeDevice(props=device_props(**NOVA_PROPS))
+    dev.on("cat /proc/bus/input/devices", lambda c: GPIO_ONLY)
+    with pytest.raises(Refused, match=r"^no game pad node in /proc/bus/input/devices$"):
+        probe(dev, Ask({}), io.StringIO(), PROFILES, "2026-10-19")
+
+
+def test_a_pad_dumpsys_input_has_no_block_for_is_refused_with_what_was_read():
+    nova = Nova([], dumpsys=NOVA_DUMPSYS)  # the device is in retro, on event6; this text lists event5 only
+    with pytest.raises(Refused, match=r"^dumpsys input has no block for /dev/input/event6$") as refused:
+        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
+    assert refused.value.folder == "rp-nova-2026-10-19"
+    assert set(refused.value.raw) == {"01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"}
+
+
+def test_an_unknown_model_is_named_by_its_slug_with_a_warning():
+    nova = Nova(XBOX_CAPTURES, start="1", model="Retroid Pocket 9")
+    session = probe(nova.dev, answers(nova, {"flip": "n"}), io.StringIO(), PROFILES, "2026-10-19")
+    assert session.controller.profile == "retroid-pocket-9"
+    assert session.warnings == ["no built-in profile matches Retroid Pocket 9; nothing to accept into"]
+
+
+def test_an_unmapped_scancode_is_warned_with_the_layout_file():
+    nova = Nova([press(999), *XBOX_CAPTURES[1:]], start="1")
+    session = probe(nova.dev, answers(nova, {"flip": "n"}), io.StringIO(), PROFILES, "2026-10-19")
+    assert session.controller.arrangements["xbox"].slots["north"] is None
+    assert session.warnings == ["xbox north: /vendor/usr/keylayout/Vendor_2022_Product_3002.kl: scancode 999 has no line in the key layout"]
+
+
+def test_write_and_latest_session(tmp_path):
+    nova = controller_from(NOVA)
+    on = {date: replace(nova, probed=replace(nova.probed, date=date)) for date in ("2026-10-18", "2026-10-19")}
+    write_session(tmp_path, Session(on["2026-10-18"], {"01-getprop.txt": "a\n"}, []))
+    write_session(tmp_path, Session(on["2026-10-19"], {"01-getprop.txt": "b\n", "02-stale.txt": "x\n"}, []))
+    (tmp_path / "rp-nova-extra-2026-10-20").mkdir()  # another profile whose name starts with this one's
+    folder = write_session(tmp_path, Session(on["2026-10-19"], {"01-getprop.txt": "c\n", "Vendor_2022_Product_3002.kl": "key 304 BUTTON_A\n"}, []))
+    assert folder == tmp_path / "rp-nova-2026-10-19" == latest_session(tmp_path, "rp-nova")
+    assert sorted(p.name for p in (folder / "raw").iterdir()) == ["01-getprop.txt", "Vendor_2022_Product_3002.kl"]  # the re-probe cleared the stale file
+    assert (folder / "raw" / "01-getprop.txt").read_text(encoding="utf-8") == "c\n"
+    assert load_controller(folder, "facts") == on["2026-10-19"]
+    assert (tmp_path / "rp-nova-2026-10-18" / "raw" / "01-getprop.txt").read_text(encoding="utf-8") == "a\n"
+    assert latest_session(tmp_path, "thor") is None and latest_session(tmp_path / "nothing", "rp-nova") is None
+
+
+def test_compare_controller_names_each_changed_slot():
+    stored = controller_from(NOVA)
+    xbox, retro = stored.arrangements["xbox"], stored.arrangements["retro"]
+    new = replace(
+        stored,
+        probed=replace(stored.probed, date="2026-10-19", fingerprint="g"),  # neither is compared
+        arrangements={
+            "xbox": replace(xbox, slots={**xbox.slots, "south": None, "r2": Signal(key=105, axis=22, sign="+")}),
+            "retro": replace(retro, pad=replace(retro.pad, product="3009"), slots={**retro.slots, "l3": Signal(key=106)}),
+        },
+    )
+    assert compare_controller(new, stored) == [
+        "Gone arrangements.xbox.slots.south: {key: 96}",
+        "Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}",
+        "Changed arrangements.retro.pad.product: 3001 -> 3009",
+        "New arrangements.retro.slots.l3: {key: 106}",
+    ]
+    assert compare_controller(replace(stored, probed=replace(stored.probed, date="2026-10-19")), stored) == []
+    one = replace(stored, switch=None, labels="xbox", arrangements={"xbox": xbox})
+    assert compare_controller(one, stored) == [
+        "Changed labels: nintendo -> xbox",
+        "Gone switch: {table: system, key: flip_button_layout, values: {xbox: 1, retro: 0}}",
+        "Gone arrangements.retro",
+    ]
+    assert compare_controller(stored, None) == ["no stored facts for rp-nova; accept would store them"]
+
+
+def test_choose_device_takes_the_one_connected_or_the_one_named():
+    one, two = FakeDevice("A1"), FakeDevice("B2")
+    assert choose_device(FakeAdb([one]), None) is one
+    assert choose_device(FakeAdb([one, two]), "B2") is two
+    with pytest.raises(DeviceError, match=r"^several devices are connected; pick one with -d: A1, B2$"):
+        choose_device(FakeAdb([one, two]), None)
+    with pytest.raises(DeviceError, match=r"^no connected device matches `C3`$"):
+        choose_device(FakeAdb([one]), "C3")
+    with pytest.raises(DeviceError, match=r"^no device connected$"):
+        choose_device(FakeAdb([]), None)
+    with pytest.raises(DeviceError, match=r"^A1 is unauthorized, so it can't be probed$"):
+        choose_device(FakeAdb([one], states={"A1": "unauthorized"}), None)
