@@ -1,8 +1,9 @@
 # impl-06 Task 2: the probe's readers (reap.scan.models)
 
 ## Status: Done
-Started: 2026-10-19 11:24 CDT · Updated: 2026-10-19 11:29 CDT
-`reap.scan.models`'s readers built and committed; 847 passed, 1 skipped on 3.13 and 3.11. Awaiting review.
+Started: 2026-10-19 11:24 CDT · Updated: 2026-10-19 11:41 CDT
+`reap.scan.models`'s readers built and committed, fix round 1 applied; 849 passed, 1 skipped on 3.13 and 3.11.
+Awaiting re-review.
 
 ## Goal
 Task 2 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-2-brief.md`): a new module
@@ -20,12 +21,21 @@ is relative to it; `getevent` values signed 32-bit, device prefix optional; the 
 Made here, where the brief is silent (each flagged in the report for the reviewer):
 - **An axis line whose name `AXES` lacks** (e.g. `GENERIC_1`): the axis stays null with "abs code N is NAME in
   the key layout, which isn't in AXES", mirroring the brief's rule for a key name `KEYCODES` lacks. Without a
-  rule it would be a `KeyError` mid-session; falling back to the raw code (the no-line rule) was the
-  alternative, rejected because the layout did name the axis, just not one reap knows.
-- **A settings key on one side only** counts as changed, its missing side `"null"` (what `settings get`
-  prints for an absent key). Skipping such keys would loop "nothing changed" on a model whose switch key is
-  created by its first flip. Cost: a `settings put <key> null` stores the text `null`, not a delete; whether
-  any of the four models has such a key is unknown.
+  rule it would be a `KeyError` mid-session.
+- **A settings key on one side only** counts as changed, its missing side `None` (fix round 1's ruling; the
+  first cut used the text `"null"`, which can't be told from a stored `"null"`). Skipping such keys would loop
+  "nothing changed" on a model whose switch key is created by its first flip.
+
+Fix round 1, the controller's rulings on the review (2026-10-19):
+- **`invert` and `split` are kept in `KeyLayout`** (`inverted: frozenset[int]`, `splits: dict[int, tuple[int,
+  str]]` of split value and high name, both defaulted; `axes` stays the name map, a split axis's entry its low
+  name). The first cut kept only the name, so an inverted axis got the opposite sign and a split axis the low
+  name for both halves. `signal_from` now reports as Android's JoystickInputMapper does: an inverted axis's
+  sign flipped; a split axis the low name below the split value and the high name above, `+` either way, and
+  nothing at the split value itself (both halves read 0 there).
+- **An abs code with no axis line is a null axis** with "abs code N has no axis line in the key layout". The
+  first cut kept the raw Linux code, which is a different valid Android axis (HAT_Y up recorded as 17,
+  AXIS_LTRIGGER); Android gives such a code AXIS_GENERIC_n, never the raw code.
 - **The no-range and no-axis-line warnings fire only for the abs event chosen**, as the key warnings do for the
   first press (R6: "a warning when it fires"). Abs events before it that stay inside a third of their range
   are skipped silently.
@@ -36,7 +46,7 @@ Made here, where the brief is silent (each flagged in the report for the reviewe
 - **Fixtures:** the brief's `KL` has no line for 313 or 0x11, and its expected `KeyLayout` is verbatim, so the
   both-at-once and hat tests use a second excerpt, `GENERIC_KL` (Generic.kl's real `key 313 BUTTON_R2`,
   `axis 0x09 GAS`, `axis 0x11 HAT_Y`, plus `axis 0x00 X`, `key 113 VOLUME_MUTE`). The hat event on `KL`
-  then exercises the raw-code fallback.
+  then exercises the no-axis-line path.
 
 ## Progress
 - 2026-10-19 11:26 CDT: `tests/test_scan_models.py` written (the brief's eight tests verbatim, plus
@@ -49,8 +59,14 @@ Made here, where the brief is silent (each flagged in the report for the reviewe
   `scan/models.py` row (the `scan/cli.py` row is Task 3's, per the controller). Suites: `uv run pytest -q`
   and `uv run --isolated --python 3.11 pytest -q` → 847 passed, 1 skipped each (828 + 19 new). Self-review
   done (report at `.superpowers/sdd/impl-06-model-probe/task-2-report.md`); committing
-  `src/reap/scan/models.py`, `tests/test_scan_models.py`, `docs/architecture.md` and this file.
-
+  `src/reap/scan/models.py`, `tests/test_scan_models.py`, `docs/architecture.md` and this file. Commit
+  `7ccfe6f`.
+- 2026-10-19 11:41 CDT: fix round 1 (three rulings, see Decisions). Tests first: the pinned `KeyLayout`
+  values gained `splits={16: (128, "GAS")}` and `inverted=frozenset({5})`; new invert and split tests; the
+  no-line test now expects `None` (and a key press beside it keeps its key); the one-sided settings test
+  expects `None`. Five failed against the old code (`TypeError` on `splits`, `-` for the inverted and split
+  axes, `Signal(axis=17)` for the no-line code, `"null"` for the missing side), then 21 passed. Suites: 849
+  passed, 1 skipped on 3.13 and 3.11.
 ## Open / blocked
 - For Task 3: `InputNode` carries no `jsN` handler, but Task 3's candidate rule ("nodes with a `jsN` among
   their `H: Handlers=`") needs it. The brief pins `InputNode`'s four fields, so Task 3 will have to extend

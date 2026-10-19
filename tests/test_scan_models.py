@@ -207,8 +207,8 @@ def test_dumpsys_input_gives_the_pads_descriptor_and_layout_file():
 
 
 def test_a_key_layout_maps_scancodes_and_axes():
-    assert parse_key_layout(KL) == KeyLayout({304: "BUTTON_A", 305: "BUTTON_B"}, {2: "Z", 9: "GAS", 16: "HAT_Y"})
-    assert parse_key_layout("key 158 BACK WAKE\naxis 0x05 invert RZ\n") == KeyLayout({158: "BACK"}, {5: "RZ"})
+    assert parse_key_layout(KL) == KeyLayout({304: "BUTTON_A", 305: "BUTTON_B"}, {2: "Z", 9: "GAS", 16: "HAT_Y"}, splits={16: (128, "GAS")})
+    assert parse_key_layout("key 158 BACK WAKE\naxis 0x05 invert RZ\n") == KeyLayout({158: "BACK"}, {5: "RZ"}, inverted=frozenset({5}))
 
 
 def test_getevent_ranges_take_every_abs_line_with_its_resting_value():
@@ -235,6 +235,21 @@ def test_a_stick_counts_once_it_is_a_third_of_its_range_from_rest():
     assert signal_from(parse_getevent(push_left), parse_key_layout(GENERIC_KL), parse_abs_ranges(RANGES)) == (Signal(axis=0, sign="-"), [])
 
 
+def test_an_inverted_axis_pushed_to_its_minimum_is_plus():
+    layout = parse_key_layout("axis 0x01 invert Y\n")
+    ranges = {1: AbsRange(1, 128, 0, 255)}
+    assert signal_from([Event("abs", 1, 0)], layout, ranges) == (Signal(axis=1, sign="+"), [])
+    assert signal_from([Event("abs", 1, 255)], layout, ranges) == (Signal(axis=1, sign="-"), [])
+
+
+def test_a_split_axis_is_its_low_name_below_the_split_and_its_high_name_above_both_plus():
+    ranges = {16: AbsRange(16, 128, 0, 255)}
+    assert signal_from([Event("abs", 16, 0)], parse_key_layout(KL), ranges) == (Signal(axis=16, sign="+"), [])
+    assert signal_from([Event("abs", 16, 255)], parse_key_layout(KL), ranges) == (Signal(axis=22, sign="+"), [])
+    # at the split value both halves read 0, whatever the rest value
+    assert signal_from([Event("abs", 16, 128)], parse_key_layout(KL), {16: AbsRange(16, 0, 0, 255)}) == (None, [])
+
+
 def test_a_hat_pushed_up_is_its_axis_below_rest():
     assert signal_from(parse_getevent(HAT_UP), parse_key_layout(GENERIC_KL), parse_abs_ranges(RANGES)) == (Signal(axis=16, sign="-"), [])
 
@@ -253,8 +268,9 @@ def test_a_layout_name_outside_the_tables_is_null_with_a_warning():
     assert signal_from([Event("abs", 40, 1)], layout, {40: AbsRange(40, 0, 0, 1)}) == (None, ["abs code 40 is GENERIC_1 in the key layout, which isn't in AXES"])
 
 
-def test_an_abs_code_with_no_axis_line_keeps_the_raw_code_with_a_warning():
-    assert signal_from(parse_getevent(HAT_UP), parse_key_layout(KL), parse_abs_ranges(RANGES)) == (Signal(axis=17, sign="-"), ["abs code 17 has no axis line in the key layout"])
+def test_an_abs_code_with_no_axis_line_is_a_null_axis_with_a_warning():
+    assert signal_from(parse_getevent(HAT_UP), parse_key_layout(KL), parse_abs_ranges(RANGES)) == (None, ["abs code 17 has no axis line in the key layout"])
+    assert signal_from(parse_getevent(PRESS_304) + parse_getevent(HAT_UP), parse_key_layout(KL), parse_abs_ranges(RANGES)) == (Signal(key=96), ["abs code 17 has no axis line in the key layout"])
 
 
 def test_an_abs_code_with_no_range_takes_its_sign_from_zero_with_a_warning():
@@ -274,12 +290,12 @@ def test_the_switch_is_the_one_key_that_changed():
     assert settings_change({"system": {"flip_button_layout": "1", "x": "1"}, "secure": {}, "global": {}}, {"system": {"flip_button_layout": "0", "x": "1"}, "secure": {}, "global": {}}) == [("system", "flip_button_layout", "1", "0")]
 
 
-def test_changes_come_in_table_order_and_a_key_on_one_side_is_null_on_the_other():
+def test_changes_come_in_table_order_and_a_key_on_one_side_is_none_on_the_other():
     before = {"global": {"adb_enabled": "1"}, "secure": {"b": "1", "a": "1"}, "system": {}}
     after = {"global": {"adb_enabled": "0"}, "secure": {"a": "2"}, "system": {"flip_button_layout": "0"}}
     assert settings_change(before, after) == [
-        ("system", "flip_button_layout", "null", "0"),
+        ("system", "flip_button_layout", None, "0"),
         ("secure", "a", "1", "2"),
-        ("secure", "b", "1", "null"),
+        ("secure", "b", "1", None),
         ("global", "adb_enabled", "1", "0"),
     ]

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from reap.appdata import SETTINGS_TABLES, Signal
 
@@ -79,10 +79,14 @@ class DumpsysPad:
 
 @dataclass(frozen=True)
 class KeyLayout:
-    """A key layout file's scancode -> key name and abs code -> axis name lines."""
+    """A key layout file's scancode -> key name and abs code -> axis name lines. An `invert` axis's code is in
+    `inverted`; a `split` axis's name is its low half's, and `splits` holds its split value and its high half's
+    name."""
 
     keys: dict[int, str]
     axes: dict[int, str]
+    inverted: frozenset[int] = frozenset()
+    splits: dict[int, tuple[int, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -142,23 +146,31 @@ def _code(token: str) -> int:
 
 def parse_key_layout(text: str) -> KeyLayout:
     """`key <scancode> <NAME> [flags]` and `axis <code> [invert] <NAME> [flat <n>]` or
-    `axis <code> split <value> <LOW> <HIGH> [flat <n>]` lines (Android's grammar; a split axis records its first
-    name). `key usage`, `led`, `sensor`, comments and anything else are skipped, as is a line whose code isn't a
-    number, so its scancode reads as having no line."""
+    `axis <code> split <value> <LOW> <HIGH> [flat <n>]` lines (Android's grammar). `key usage`, `led`, `sensor`,
+    comments and anything else are skipped, as is a line whose code isn't a number, so its scancode reads as having
+    no line."""
     keys: dict[int, str] = {}
     axes: dict[int, str] = {}
+    inverted: set[int] = set()
+    splits: dict[int, tuple[int, str]] = {}
     for line in text.splitlines():
         tokens = line.split()
         try:
             if len(tokens) >= 3 and tokens[0] == "key" and tokens[1] != "usage":
                 keys[_code(tokens[1])] = tokens[2]
             elif len(tokens) >= 3 and tokens[0] == "axis":
-                at = {"invert": 3, "split": 4}.get(tokens[2], 2)
-                if len(tokens) > at:
-                    axes[_code(tokens[1])] = tokens[at]
+                code, mode = _code(tokens[1]), tokens[2]
+                if mode == "invert" and len(tokens) >= 4:
+                    axes[code] = tokens[3]
+                    inverted.add(code)
+                elif mode == "split" and len(tokens) >= 6:
+                    axes[code] = tokens[4]
+                    splits[code] = (_code(tokens[3]), tokens[5])
+                elif mode not in ("invert", "split"):
+                    axes[code] = mode
         except ValueError:
             continue
-    return KeyLayout(keys, axes)
+    return KeyLayout(keys, axes, frozenset(inverted), splits)
 
 
 def parse_abs_ranges(text: str) -> dict[int, AbsRange]:
@@ -199,9 +211,10 @@ def _moved(event: Event, ranges: dict[int, AbsRange]) -> str | None:
 
 def signal_from(events: list[Event], layout: KeyLayout, ranges: dict[int, AbsRange]) -> tuple[Signal | None, list[str]]:
     """The signal one press sent: its first key press as a keycode, its first abs event far enough from rest as an
-    axis and sign, or both. Each of these comes with a warning: a scancode with no layout line, or a layout name
-    `KEYCODES` or `AXES` lacks, leaves that part null; an abs code with no axis line keeps its raw code; one with no
-    range takes its sign from 0."""
+    axis and sign, or both. The sign is as Android reports the axis: flipped for an `invert` axis; for a `split`
+    axis, the low half's axis below the split value and the high half's above it, `+` either way. Each of these
+    comes with a warning: a scancode or abs code with no layout line, or a layout name `KEYCODES` or `AXES` lacks,
+    leaves that part null; an abs code with no range takes its sign from 0."""
     warnings: list[str] = []
     key = axis = sign = None
     key_seen = axis_seen = False
@@ -217,15 +230,21 @@ def signal_from(events: list[Event], layout: KeyLayout, ranges: dict[int, AbsRan
                 key = KEYCODES[name]
         elif event.kind == "abs" and not axis_seen:
             moved = _moved(event, ranges)
-            if moved is None:
+            split = layout.splits.get(event.code)
+            if moved is None or (split is not None and event.value == split[0]):
                 continue
             axis_seen = True
             if event.code not in ranges:
                 warnings.append(f"abs code {event.code} has no range from getevent -p")
             name = layout.axes.get(event.code)
+            if split is not None:
+                moved = "+"
+                if event.value > split[0]:
+                    name = split[1]
+            elif event.code in layout.inverted:
+                moved = "-" if moved == "+" else "+"
             if name is None:
                 warnings.append(f"abs code {event.code} has no axis line in the key layout")
-                axis, sign = event.code, moved
             elif name not in AXES:
                 warnings.append(f"abs code {event.code} is {name} in the key layout, which isn't in AXES")
             else:
@@ -240,13 +259,13 @@ def parse_settings_list(text: str) -> dict[str, str]:
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
 
-def settings_change(before: dict[str, dict[str, str]], after: dict[str, dict[str, str]]) -> list[tuple[str, str, str, str]]:
+def settings_change(before: dict[str, dict[str, str]], after: dict[str, dict[str, str]]) -> list[tuple[str, str, str | None, str | None]]:
     """`(table, key, old, new)` for every key whose value differs, tables in `SETTINGS_TABLES` order and keys
-    sorted. A key on one side only is `null` on the other, as `settings get` prints a key that isn't there."""
+    sorted. A key on one side only is `None` on the other."""
     changes = []
     for table in SETTINGS_TABLES:
         old, new = before[table], after[table]
         for key in sorted(old.keys() | new.keys()):
             if old.get(key) != new.get(key):
-                changes.append((table, key, old.get(key, "null"), new.get(key, "null")))
+                changes.append((table, key, old.get(key), new.get(key)))
     return changes
