@@ -516,10 +516,11 @@ whose connection id `-d` gives.
      5 s from the Enter. Through the key layout, the first key press gives the keycode Android delivers, and
      the first move of an axis by more than a third of its range gives the axis and its sign. A slot
      records either, or both, as a trigger can send;
-   - a capture with nothing in it asks whether the slot sends nothing: yes records `null` (a stick
+   - a capture that gives no signal (nothing at all, a key let go with no press, or axis moves of less
+     than a third) says what it saw and asks whether the slot sends nothing: yes records `null` (a stick
      direction on a pad without that stick, say), no captures it again;
    - a scancode or axis code the key layout has no line for leaves that part of the slot `null`, with a
-     warning that names the layout file.
+     warning that names the layout file, and isn't asked about.
 
    That's 4 minutes of fixed waiting on a model with two arrangements: 5 s × 24 slots × 2.
 5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
@@ -539,15 +540,16 @@ Apart from the arrangement switch, the probe only reads.
 | `src/reap/data/models/<profile>.json` | the stored facts, written by `accept` |
 
 A second probe on the same day replaces that day's folder whole. A probe that stops on a refusal writes
-`raw/` only, so the text it stopped on can be read. A probe you stop (Ctrl-C, or Ctrl-D at a question)
-writes nothing.
+`raw/` only, under `var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's
+session stays as it was, and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a
+question) writes nothing.
 
 **The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
 `probed.model` and `probed.android`: `Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105,
 axis: 22, sign: +}`. A slot that is `null` on one side, an arrangement on one side, or a switch on one side
 is one New or Gone line. The date and the fingerprint aren't compared, since they change with every probe or
-firmware. With nothing stored yet, it says `accept` would store the facts. A model with no built-in profile
-isn't compared.
+firmware. With nothing stored yet, it says `accept` would store the facts. A model no built-in profile
+matches isn't compared, even when the name it's given is a profile's (a model string `Thor` is named `thor`).
 
 **`reap-scan models accept <profile>`** copies the latest session's `facts.json`, by the date in the
 folder's name, into `data/models/<profile>.json`. It writes one slot per line in a fixed order, so the
@@ -555,8 +557,9 @@ diff of an `accept` is exactly what changed. It refuses:
 
 - a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command;
 - a profile with no session under `var/probes/`;
-- a session whose `facts.json` is another profile's, isn't in the form the probe writes, or is missing
-  because the probe stopped on a refusal.
+- a session whose facts are another profile's, or another model's: a `probed.model` other than the
+  profile's `match.model`, as for that `Thor`;
+- a session whose `facts.json` isn't in the form the probe writes, or is missing.
 
 ### The facts
 

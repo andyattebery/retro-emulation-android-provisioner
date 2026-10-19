@@ -361,16 +361,27 @@ def _pads(text: str) -> list[InputNode]:
     return [node for node in parse_input_devices(text) if node.js]
 
 
-class _Probe:
-    """One session's device, prompts and record: each command's output kept under a numbered name, in the order
-    read, and the warnings."""
+def _seen(events: list[Event]) -> str:
+    """What a capture that gave no signal held: keys with no press (it began before the capture), or axis moves
+    too small to count."""
+    def codes(kind: str, what: str) -> str:
+        found = sorted({event.code for event in events if event.kind == kind})
+        return f"{what}{'s' if len(found) > 1 else ''} {', '.join(map(str, found))}" if found else ""
 
-    def __init__(self, dev: DeviceLike, ask: Callable[[str], str], out: TextIO):
-        self.dev, self.ask, self.out = dev, ask, out
+    keys, axes = codes("key", "scancode"), codes("abs", "abs code")
+    seen = ([f"{keys} without a press"] if keys else []) + ([f"small moves on {axes}"] if axes else [])
+    return f"saw {' and '.join(seen)}"
+
+
+class _Probe:
+    """One session, named `folder` (<profile>-<date>): its device, prompts and record: each command's output kept
+    under a numbered name, in the order read, and the warnings."""
+
+    def __init__(self, dev: DeviceLike, ask: Callable[[str], str], out: TextIO, folder: str):
+        self.dev, self.ask, self.out, self.folder = dev, ask, out, folder
         self.raw: dict[str, str] = {}
         self.kept = 0
         self.warnings: list[str] = []
-        self.folder = ""
 
     def keep(self, name: str, text: str) -> str:
         self.kept += 1
@@ -468,14 +479,18 @@ class _Probe:
 
     def capture(self, name: str, slot: str, node: str, read: _PadRead, ranges: dict[int, AbsRange]) -> Signal | None:
         """What one press of `slot` sent. getevent prints only new events, so the capture starts the moment the
-        prompt returns; `timeout` ends it with 124, which `|| true` keeps from reading as a failure."""
+        prompt returns; `timeout` ends it with 124, which `|| true` keeps from reading as a failure. A capture with
+        no signal and no warning (no events, a key let go with no press, an axis moved less than a third) isn't
+        taken as `null` until the user says the slot sends nothing; an unmapped code is `null` with its warning."""
         while True:
             self.ask(f"press Enter, then press {slot} within 5 s")
             events = parse_getevent(self.read(f"timeout 5 getevent {node} || true", f"{name}-{slot}.txt"))
-            if events:
-                signal, warnings = signal_from(events, read.layout, ranges)
+            signal, warnings = signal_from(events, read.layout, ranges)
+            if signal is not None or warnings:
                 self.warnings += [f"{name} {slot}: {read.layout_path}: {warning}" for warning in warnings]
                 return signal
+            if events:
+                print(_seen(events), file=self.out)
             if self.choose("nothing? [y/n]", ("y", "n")) == "y":
                 return None
 
@@ -484,19 +499,20 @@ def probe(dev: DeviceLike, ask: Callable[[str], str], out: TextIO, profiles: lis
     """A probe session (docs/topics/scanning.md#the-model-probe). It only reads, apart from the arrangement switch,
     which it puts back to the arrangement the user flipped to, once it has put it. An EOFError or KeyboardInterrupt
     from `ask` passes through, after that restore."""
-    p = _Probe(dev, ask, out)
-    props = parse_getprop(p.read("getprop", "getprop.txt"))
+    getprop = dev.shell("getprop")
+    props = parse_getprop(getprop)
     model = props.get("ro.product.model", "").strip()
     release = re.match(r"\d+", props.get("ro.build.version.release", "").strip())
     try:
         probed = Probed(model, props.get("ro.build.fingerprint", "").strip(), int(release.group()) if release else 0, today)
     except ValueError as exc:
         raise ScanError(f"getprop: {exc}") from None
-    profile = next((str(entry["name"]) for entry in profiles if (entry.get("match") or {}).get("model") == model), None)
-    if profile is None:
-        profile = _slug(model)
+    matched = next((str(entry["name"]) for entry in profiles if (entry.get("match") or {}).get("model") == model), None)
+    profile = matched or _slug(model)
+    p = _Probe(dev, ask, out, f"{profile}-{today}")
+    p.keep("getprop.txt", getprop)
+    if matched is None:
         p.warnings.append(f"no built-in profile matches {model}; nothing to accept into")
-    p.folder = f"{profile}-{today}"
     first = p.pad("")
     found = p.switch()
     if found is None:
@@ -538,8 +554,11 @@ def write_session(probes_dir: Path, session: Session) -> Path:
 
 
 def write_refused(probes_dir: Path, refused: Refused) -> Path:
-    """A refused probe's folder: raw/ only, so the text it stopped on can be read."""
-    return _write_folder(Path(probes_dir) / refused.folder, refused.raw, None)
+    """A refused probe's folder, <profile>-<date>-refused: raw/ only, so the text it stopped on can be read. It sits
+    beside that day's session, which it leaves as it was, and the next refusal replaces it."""
+    if not refused.folder:
+        raise ValueError("a refused probe with no session name has no folder to write")
+    return _write_folder(Path(probes_dir) / f"{refused.folder}-refused", refused.raw, None)
 
 
 def latest_session(probes_dir: Path, profile: str) -> Path | None:

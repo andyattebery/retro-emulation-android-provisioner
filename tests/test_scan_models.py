@@ -29,6 +29,7 @@ from reap.scan.models import (
     probe,
     settings_change,
     signal_from,
+    write_refused,
     write_session,
 )
 from tests.fakes import FakeAdb, FakeDevice, device_props
@@ -553,6 +554,18 @@ def test_an_empty_capture_answered_n_is_captured_again():
     assert [name for name in session.raw if name.endswith("-xbox-north.txt")] == ["08-xbox-north.txt", "09-xbox-north.txt"]
 
 
+def test_a_capture_with_events_but_no_signal_asks_and_says_what_it_saw():
+    released = "0001 0134 00000000\n0000 0000 00000000\n"  # 308 let go: the press began before the capture
+    jitter = "0003 0000 000000a0\n0000 0000 00000000\n"  # the left stick 32 from its rest of 128, under a third
+    nova = Nova([released, NOVA_PRESSES["north"], jitter, NOVA_PRESSES["south"], *XBOX_CAPTURES[2:]], start="1")
+    out = io.StringIO()
+    ask = answers(nova, {"flip": "n", "nothing?": "n"})
+    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").controller
+    assert (c.arrangements["xbox"].slots["north"], c.arrangements["xbox"].slots["south"]) == (Signal(key=100), Signal(key=96))
+    assert ask.prompts.count("nothing? [y/n]") == 2
+    assert "saw scancode 308 without a press\n" in out.getvalue() and "saw small moves on abs code 0\n" in out.getvalue()
+
+
 def test_no_game_pad_node_is_refused():
     dev = FakeDevice(props=device_props(**NOVA_PROPS))
     dev.on("cat /proc/bus/input/devices", lambda c: GPIO_ONLY)
@@ -566,6 +579,13 @@ def test_a_pad_dumpsys_input_has_no_block_for_is_refused_with_what_was_read():
         probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
     assert refused.value.folder == "rp-nova-2026-10-19"
     assert set(refused.value.raw) == {"01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"}
+
+
+def test_a_refusal_with_no_session_name_writes_nothing(tmp_path):
+    (tmp_path / "rp-nova-2026-10-19").mkdir()
+    with pytest.raises(ValueError, match="no session name"):
+        write_refused(tmp_path, Refused("no game pad node in /proc/bus/input/devices", "", {"02-input-devices.txt": ""}))
+    assert [p.name for p in tmp_path.iterdir()] == ["rp-nova-2026-10-19"]
 
 
 def test_an_unknown_model_is_named_by_its_slug_with_a_warning():

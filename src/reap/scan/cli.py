@@ -225,30 +225,40 @@ def _probe(device: str | None, profiles: list[dict], probes_dir: Path, models_di
     print(f"wrote {folder}", file=out)
     for warning in session.warnings:
         print(f"warning: {warning}", file=out)
-    profile = session.controller.profile
-    if any(entry.get("name") == profile for entry in profiles):  # an unknown model's warning says there's nothing to accept into
-        for line in models.compare_controller(session.controller, appdata.load_controller(models_dir, profile)):
+    controller = session.controller
+    # Only a model a built-in profile matches is compared: an unknown model's slug can still be a profile's name.
+    if _matched_model(profiles, controller.profile) == controller.probed.model:
+        for line in models.compare_controller(controller, appdata.load_controller(models_dir, controller.profile)):
             print(line, file=out)
     return 0
 
 
+def _matched_model(profiles: list[dict], name: str) -> str | None:
+    """The model string the built-in profile `name` matches, or None."""
+    return next(((entry.get("match") or {}).get("model") for entry in profiles if entry.get("name") == name), None)
+
+
 def _accept_model(model: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
-    """The latest session's facts into data/models/<model>.json. Only for a built-in profile: load_builtin refuses a
-    models file for any other name, on every reap command."""
+    """The latest session's facts into data/models/<model>.json. Only for a built-in profile, and a session of the
+    model it matches: load_builtin refuses a models file for any other name, on every reap command."""
     if not any(entry.get("name") == model for entry in profiles):
         raise ScanError(f"no built-in profile named {model}; add one first")
     folder = models.latest_session(probes_dir, model)
     if folder is None:
         raise ScanError(f"no probe session for {model} under {probes_dir}")
+    facts = folder / "facts.json"
     try:
         controller = appdata.load_controller(folder, "facts")
-    except ConfigError:
-        # load_controller's message says to accept again, which can't help with a session's file.
-        raise ScanError(f"{folder / 'facts.json'} isn't what the probe wrote; probe again") from None
-    if controller is None:
-        raise ScanError(f"{folder} has no facts.json, since its probe was refused; probe again")
+    except ConfigError as exc:
+        # load_controller's advice is to accept again, which can't help with a session's file; its detail can.
+        detail = str(exc).removeprefix(f"{facts}: ").removesuffix("; accept it again")
+        raise ScanError(f"{facts} isn't what the probe wrote; probe again ({detail})") from None
+    if controller is None:  # write_session always writes it, so only a hand deletion gets here
+        raise ScanError(f"{folder} has no facts.json; probe again")
     if controller.profile != model:
-        raise ScanError(f"{folder / 'facts.json'} is for {controller.profile}, not {model}")
+        raise ScanError(f"{facts} is for {controller.profile}, not {model}")
+    if controller.probed.model != _matched_model(profiles, model):
+        raise ScanError(f"{facts} is for model {controller.probed.model}, not {model}'s {_matched_model(profiles, model)}")
     appdata.save_controller(models_dir, controller)
     print(f"{model}: accepted {folder / 'facts.json'} into {models_dir / f'{model}.json'}", file=out)
     return 0

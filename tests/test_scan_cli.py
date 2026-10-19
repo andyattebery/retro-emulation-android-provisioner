@@ -315,7 +315,22 @@ def test_models_accept_refuses_a_session_file_edited_by_hand(tmp_path, no_waitin
     facts.write_text(facts.read_text(encoding="utf-8").replace('"labels": "nintendo"', '"labels":  "nintendo"'), encoding="utf-8")
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
     assert code == 1
-    assert f"{facts} isn't what the probe wrote; probe again" in err and "accept it again" not in err
+    assert f"{facts} isn't what the probe wrote; probe again (not exactly what accept writes, so it was edited by hand)" in err
+    assert "accept it again" not in err
+    facts.unlink()
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1 and f"{facts.parent} has no facts.json; probe again" in err
+
+
+def test_models_accept_refuses_a_session_from_another_model(tmp_path, no_waiting):
+    code, out, _err = run_models(tmp_path, "probe", nova=Nova(XBOX_CAPTURES + RETRO_CAPTURES, model="Thor"))  # slugs to thor
+    assert code == 0
+    assert "warning: no built-in profile matches Thor; nothing to accept into" in out
+    assert "no stored facts for thor" not in out  # not compared with thor's facts
+    code, _out, err = run_models(tmp_path, "accept", "thor")
+    assert code == 1
+    assert f"{probes(tmp_path) / 'thor-2026-10-19'}/facts.json is for model Thor, not thor's AYN Thor" in err
+    assert not (tmp_path / "data" / "models").exists()
 
 
 def test_models_probe_on_an_unknown_model_writes_a_session_but_names_no_profile(tmp_path, no_waiting):
@@ -330,15 +345,18 @@ def test_models_probe_on_an_unknown_model_writes_a_session_but_names_no_profile(
     assert "no built-in profile named retroid-pocket-9; add one first" in err
 
 
-def test_a_refused_probe_writes_what_it_read(tmp_path, no_waiting):
+def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    good = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
     code, _out, err = run_models(tmp_path, "probe", nova=Nova([], dumpsys=NOVA_DUMPSYS))
-    folder = probes(tmp_path) / "rp-nova-2026-10-19"
+    refused = probes(tmp_path) / "rp-nova-2026-10-19-refused"
     assert code == 1
-    assert f"reap-scan: error: dumpsys input has no block for /dev/input/event6; what it read is in {folder / 'raw'}" in err
-    assert sorted(p.name for p in (folder / "raw").iterdir()) == ["01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"]
-    assert not (folder / "facts.json").exists()
+    assert f"reap-scan: error: dumpsys input has no block for /dev/input/event6; what it read is in {refused / 'raw'}" in err
+    assert sorted(p.name for p in refused.iterdir()) == ["raw"]
+    assert sorted(p.name for p in (refused / "raw").iterdir()) == ["01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"]
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
-    assert code == 1 and f"{folder} has no facts.json, since its probe was refused; probe again" in err
+    assert (code, err) == (0, "")
+    assert load_controller(tmp_path / "data" / "models", "rp-nova") == good
 
 
 def test_an_abort_mid_probe_restores_the_switch_and_writes_nothing(tmp_path, no_waiting):
