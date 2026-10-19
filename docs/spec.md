@@ -7,13 +7,15 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
-melonDS's and WatermelonDS's scanners and stored scans are built. Of feature 12, declaring settings is
-built: `settings.json`, the default scheme, validation of settings, overrides, raw keys and
-`data_folder`, and `reap config show`; the mapping has its schema, and the five scanned apps' mappings have
-their routes. Not built yet: the rest of 12 (pointing apps at your folders, which the settings step does;
-`plan`'s warning about files left in an old folder, and `reap apply --move-files`), the settings step
-(feature 14), the rest of 13 (`reap-scan models`, the other apps' scanners and mappings, and how ES-DE's
-per-system emulator is stored), and the nightly run in [Maintenance](#maintenance). Updated 2026-10-19.
+melonDS's and WatermelonDS's scanners and stored scans are built, and so is the model probe,
+`reap-scan models`. The four target models' controller facts are imported from the earlier probe, and
+the Nova's are to be probed by reap. Of feature 12, declaring settings is built: `settings.json`, the
+default scheme, validation of settings, overrides, raw keys and `data_folder`, and `reap config show`;
+the mapping has its schema, and the five scanned apps' mappings have their routes. Not built yet: the
+rest of 12 (pointing apps at your folders, which the settings step does; `plan`'s warning about files
+left in an old folder, and `reap apply --move-files`), the settings step (feature 14), the rest of 13
+(the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored), and the nightly
+run in [Maintenance](#maintenance). Updated 2026-10-19.
 
 ## What reap is
 

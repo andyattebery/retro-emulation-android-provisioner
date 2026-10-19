@@ -191,7 +191,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/` | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
-| `profiles[].controller` | controller facts | built in for the target models | A model's pad: its arrangement switch, its identity, and the keycode for each position ([devices.md](devices.md#controllers)). Only in a profile that matches by model or serial. |
+| `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
 | `profiles[].<any key above except chipsets, profiles>` | — | — | Values for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated

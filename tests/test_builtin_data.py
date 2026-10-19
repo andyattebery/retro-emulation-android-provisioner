@@ -80,10 +80,19 @@ def test_one_profile_per_target_model():
     assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
 
 
+def test_every_target_model_profile_has_controller_facts():
+    profiles = {p["name"]: p for p in load_builtin().profiles}
+    assert {n for n, p in profiles.items() if "controller" in p} == {"thor", "rp5", "rp-nova", "pocket-dmg"}
+    assert profiles["pocket-dmg"]["controller"]["switch"] is None and set(profiles["pocket-dmg"]["controller"]["arrangements"]) == {"xbox"}
+    assert profiles["rp-nova"]["controller"]["arrangements"]["retro"]["slots"]["south"] == {"key": 97}
+    assert profiles["pocket-dmg"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"key": 105, "axis": 22, "sign": "+"}
+    assert profiles["thor"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"axis": 18, "sign": "+"}
+
+
 def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
     thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
     assert thor["match"] == {"model": "AYN Thor"}
-    assert "pack" not in thor and "systems" not in thor  # controller facts may join it (reap-scan models accept)
+    assert "pack" not in thor and "systems" not in thor  # its controller facts join it from models/thor.json
 
 
 def test_the_pack_takes_only_a_version():

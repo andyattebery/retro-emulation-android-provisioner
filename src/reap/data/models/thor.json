@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "profile": "thor",
+  "probed": {"model": "AYN Thor", "fingerprint": "imported", "android": 13, "date": "2026-09-19"},
+  "labels": "nintendo",
+  "switch": {"table": "system", "key": "flip_button_layout", "values": {"xbox": "1", "retro": "0"}},
+  "arrangements": {
+    "xbox": {
+      "pad": {"name": "Xbox Wireless Controller", "vendor": "2020", "product": "0112", "descriptor": "6dc63f813a1022bc62973a1a4c664c4c53b1c2c3"},
+      "slots": {
+        "north": {"key": 99},
+        "south": {"key": 97},
+        "east": {"key": 96},
+        "west": {"key": 100},
+        "l1": {"key": 102},
+        "r1": {"key": 103},
+        "l2": {"axis": 17, "sign": "+"},
+        "r2": {"axis": 18, "sign": "+"},
+        "l3": {"key": 106},
+        "r3": {"key": 107},
+        "up": {"axis": 16, "sign": "-"},
+        "down": {"axis": 16, "sign": "+"},
+        "left": {"axis": 15, "sign": "-"},
+        "right": {"axis": 15, "sign": "+"},
+        "select": {"key": 109},
+        "start": {"key": 108},
+        "left_stick_up": {"axis": 1, "sign": "-"},
+        "left_stick_down": {"axis": 1, "sign": "+"},
+        "left_stick_left": {"axis": 0, "sign": "-"},
+        "left_stick_right": {"axis": 0, "sign": "+"},
+        "right_stick_up": {"axis": 14, "sign": "-"},
+        "right_stick_down": {"axis": 14, "sign": "+"},
+        "right_stick_left": {"axis": 11, "sign": "-"},
+        "right_stick_right": {"axis": 11, "sign": "+"}
+      }
+    },
+    "retro": {
+      "pad": {"name": "Odin Controller", "vendor": "2020", "product": "0111", "descriptor": "8e1073ea5832500672194344d81498833991c43c"},
+      "slots": {
+        "north": {"key": 99},
+        "south": {"key": 97},
+        "east": {"key": 96},
+        "west": {"key": 100},
+        "l1": {"key": 102},
+        "r1": {"key": 103},
+        "l2": {"axis": 23, "sign": "+"},
+        "r2": {"axis": 22, "sign": "+"},
+        "l3": {"key": 106},
+        "r3": {"key": 107},
+        "up": {"axis": 16, "sign": "-"},
+        "down": {"axis": 16, "sign": "+"},
+        "left": {"axis": 15, "sign": "-"},
+        "right": {"axis": 15, "sign": "+"},
+        "select": {"key": 109},
+        "start": {"key": 108},
+        "left_stick_up": {"axis": 1, "sign": "-"},
+        "left_stick_down": {"axis": 1, "sign": "+"},
+        "left_stick_left": {"axis": 0, "sign": "-"},
+        "left_stick_right": {"axis": 0, "sign": "+"},
+        "right_stick_up": {"axis": 14, "sign": "-"},
+        "right_stick_down": {"axis": 14, "sign": "+"},
+        "right_stick_left": {"axis": 11, "sign": "-"},
+        "right_stick_right": {"axis": 11, "sign": "+"}
+      }
+    }
+  }
+}
