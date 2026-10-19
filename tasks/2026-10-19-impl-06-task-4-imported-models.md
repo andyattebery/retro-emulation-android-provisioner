@@ -1,9 +1,9 @@
 # impl-06 Task 4: the four target models' controller facts, imported from the earlier probe; the probe's docs
 
 ## Status: Done
-Started: 2026-10-19 12:37 CDT · Updated: 2026-10-19 12:49 CDT
-The four models files, the test and the docs are done and committed with the brief's subject line; 875 passed,
-1 skipped on 3.13 and 3.11. Awaiting review.
+Started: 2026-10-19 12:37 CDT · Updated: 2026-10-19 13:00 CDT
+Committed (f3d4c60), reviewed (the four files re-derived independently, every value matched), and fix round 1
+(six docs items) committed; 875 passed, 1 skipped on 3.13 and 3.11. Awaiting re-review.
 
 ## Goal
 Task 4 of impl-06 (brief: `.superpowers/sdd/impl-06-model-probe/task-4-brief.md`): write
@@ -75,10 +75,18 @@ Its four outputs are byte for byte the pre-flight's scratch outputs (`scratchpad
   `uv build --wheel` into the scratchpad lists the four `reap/data/models/*.json`.
 - 2026-10-19 12:49 CDT: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q` -> 875 passed, 1 skipped
   each (874 + 1). Committed with the brief's subject line, files by name.
+- 2026-10-19 13:00 CDT: fix round 1, six items from the review, all docs plus one comment. (1) Back buttons: M1/M2
+  aren't slots, so no controller facts name them, in devices.md, configuration.md:145 and the comment at
+  `config/validate.py:314` ("one model's pad, or one unit's"). (2) The slot schema restated in defaults.md's Model
+  profiles and writing.md's Controller binds replaced by the link to scanning.md's "The facts". (3) writing.md's
+  one-arrangement bullet says the probe names it `xbox` and a value that doesn't match the model's one arrangement
+  gets a note (the schema accepts a lone `retro`). (4) devices.md step 4 split: for a built-in profile `accept`
+  writes the file and no `controller:` goes into `profiles.yaml` by hand (step 2's built-in profile is still a hand
+  edit there); for a `config.yaml` profile, copy the session's `facts.json` less `format` and `profile` into its
+  `controller:` (`tests/test_validate.py:322` and `:339` cover that form). (5) The Imported bullet says where
+  `probed.android` 13 comes from (check 1, 2026-10-12). (6) "the workspace isn't committed" -> "`var/` is never
+  committed". `uv run pytest -q tests/test_docs_terms.py tests/test_builtin_data.py tests/test_validate.py` -> 58
+  passed; `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q` -> 875 passed, 1 skipped each.
 
 ## Open / blocked
-- devices.md's Back buttons bullet ("A profile that matches one unit by serial can name them"), configuration.md:145
-  ("or one unit's back buttons") and the comment at `config/validate.py:314` say a `controller` block can name M1/M2,
-  but `SLOTS` has no back buttons (the design: "M1/M2 are not slots today, so that part waits"). Left as is: outside
-  this brief, and either a doc fix or a schema change; for the controller to triage into the backlog.
 - The imported facts' unrecorded signs are a convention until a reap probe; the Nova probe checks one model.

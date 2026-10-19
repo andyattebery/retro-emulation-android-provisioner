@@ -311,7 +311,7 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) 
         match = profile.get("match")
         _check_match(match, f"{here}.match", problems)
         if "controller" in profile and isinstance(match, dict) and match and match_tier(match) == "chipset":
-            # one model's pad, or one unit's back buttons (docs/topics/configuration.md#validation); an empty or
+            # one model's pad, or one unit's (docs/topics/configuration.md#validation); an empty or
             # malformed match is reported above
             problems.add(f"{here}.controller: only a profile that matches by model or serial carries controller facts")
         elif "controller" in profile:

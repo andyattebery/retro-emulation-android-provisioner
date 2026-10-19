@@ -36,11 +36,16 @@ To support another model:
 2. Put its settings in a profile that matches its model
    ([configuration.md](configuration.md#matching-a-device)), or contribute a built-in model profile.
 3. If its SoC part number is missing, add it to a chipset family.
-4. Probe its controller with `reap-scan models probe`, and store the facts with
-   `reap-scan models accept <profile>`, which writes `src/reap/data/models/<profile>.json` for a built-in
-   model profile ([scanning.md](scanning.md#the-model-probe)). Nothing goes into `profiles.yaml` by
-   hand: a built-in profile there that carries `controller:` beside its models file is refused. Without
-   the facts, reap writes no controller binds on that model ([writing.md](writing.md#the-controller-mode)).
+4. Probe its controller with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
+   - For a built-in model profile, `reap-scan models accept <profile>` stores the facts in
+     `src/reap/data/models/<profile>.json`. No `controller:` goes into `profiles.yaml` by hand: one there
+     beside a models file is refused.
+   - For a profile of your own in `config.yaml`, copy the session's `facts.json` (under `var/probes/`),
+     less its `format` and `profile`, into the profile's `controller:`
+     ([configuration.md](configuration.md#validation)).
+
+   Without the facts, reap writes no controller binds on that model
+   ([writing.md](writing.md#the-controller-mode)).
 
 ## How a device is identified
 
@@ -90,13 +95,14 @@ attaches them to the model's built-in profile as its `controller:` block when it
 - **Imported:** all four files were imported from the earlier project's probe of one device of each model
   (`retro-emulation-scripts/discovered/device_specs.yaml`). That file records no build fingerprint, so
   `probed.fingerprint` is `imported`, and `probed.date` is 2026-09-19, the date it gives for the Thor's
-  and the DMG's reads. Where that probe recorded an axis but not its direction, the sign is Android's
-  convention: `-` for up and left, `+` for down, right and a pulled trigger. Every direction it did record
-  agrees.
+  and the DMG's reads. `probed.android` is 13, which check 1 read on 2026-10-12
+  ([Recorded properties](#recorded-properties)), not that file. Where that probe recorded an axis but
+  not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
+  pulled trigger. Every direction it did record agrees.
 - **Probed by reap:** none yet. `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file. The probe's record, every
-  command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace, which
-  isn't committed ([scanning.md](scanning.md#the-files)).
+  command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
+  ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
 
 | model | arrangement switch | pad, Xbox arrangement | pad, retro arrangement | face keycodes | printed labels |
 |---|---|---|---|---|---|
@@ -113,8 +119,8 @@ attaches them to the model's built-in profile as its `controller:` block when it
 - **Trigger keycodes:** the DMG's triggers send a keycode as well as the axis, 104 and 105: each press sent
   both. For the other three the earlier probe recorded only the axis. Their key layouts also map the
   triggers to 104 and 105, but no recorded press sent them, so the facts hold the axis alone.
-- **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so the
-  built-in profiles leave them unset. A profile that matches one unit by serial can name them.
+- **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so they
+  aren't slots, and no controller facts name them.
 - **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so
   it's not bound. Its pad powers off when the screen sleeps, and
   `settings put global stay_on_while_plugged_in 7` keeps the screen awake during a session.

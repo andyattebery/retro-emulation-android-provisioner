@@ -52,7 +52,8 @@ arrangement ([devices.md](devices.md#controllers)):
 - **`apply`** sets it with `settings put`. On the Nova, the RP5 and the Thor, that's
   `settings put system flip_button_layout 1` for `xbox` and `0` for `retro`.
 - **A model with one arrangement,** such as the Pocket DMG, has no switch (`controller.switch` is
-  `null`), and its one arrangement is named `xbox`. `retro` on it gets a note, not a failure.
+  `null`); the probe names that arrangement `xbox`. A value that doesn't match the model's one
+  arrangement gets a note, not a failure.
 - **A model with no controller facts** (no `controller` in its profile) gets a note, and its apps get no
   binds ([Controller binds](#controller-binds)).
 
@@ -257,11 +258,10 @@ on the app and on the model, in the arrangement `device.controller_mode` sets:
 - **`controls.layout: nintendo`** goes through the app's own swap key when its mapping has one.
   Otherwise it swaps the app's four face-button binds.
 
-Binds are built from the model's controller facts, `controller.arrangements[mode].slots` for the
-arrangement `device.controller_mode` sets: what each slot (a button or a stick direction) sends, a
-keycode, an axis and its sign, or both. A wrong full binding can leave an app with no input at all
-(Dolphin, for example, ties its binds to a device name), so `plan` lists every bind before `apply`
-writes it.
+Binds are built from the model's controller facts: `controller.arrangements[mode].slots`, what each
+slot sends in the arrangement `device.controller_mode` sets ([scanning.md](scanning.md#the-facts)). A
+wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
+device name), so `plan` lists every bind before `apply` writes it.
 
 ## ES-DE and RetroArch's cores
 

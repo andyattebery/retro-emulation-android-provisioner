@@ -230,9 +230,8 @@ Open check 1 read every part number in this table from a device of each model on
 Each target model's controller facts live in `src/reap/data/models/<profile>.json`, a generated file:
 `reap-scan models accept` writes it, and the four target models' files were imported from the earlier
 probe ([devices.md](devices.md#controllers), which tables them). reap attaches each file to its profile
-as `controller:` when it loads, so the resolved profile carries them there. They hold the arrangement
-switch, and for each arrangement the pad's identity and what each of the 24 slots sends: a keycode, an
-axis and its sign, both, or nothing ([scanning.md](scanning.md#the-facts) has the fields).
+as `controller:` when it loads, so the resolved profile carries them there. Their fields are in
+[scanning.md](scanning.md#the-facts).
 
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
 - **A `controller:` written into `profiles.yaml`** beside a models file is refused.

@@ -142,7 +142,7 @@ reap validates each tier and each device's merged result before doing anything:
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
 - **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
-  describes one model's pad, or one unit's back buttons ([devices.md](devices.md#controllers)).
+  describes one model's pad, or one unit's ([devices.md](devices.md#controllers)).
 
 ## `reap config show`
 
