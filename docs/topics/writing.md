@@ -235,11 +235,10 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
 - An action the app doesn't have gets a note. Cemu, for example, has only menu and exit.
 - An app with no hotkey keys at all gets one note. In the earlier project those were Dolphin, Eden,
-  Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's eight hotkey actions live in a private binds file
-  reap can't write, so the four that match a setting (Pause, Quick Save, Quick Load, Fast Forward (Toggle)) are by
-  hand, and it has no modifier. WatermelonDS still gets the one note: its twelve actions ("Fast Forward (Hold)",
-  "Cycle layout", "Exit game" and "Take screenshot" among them) live in the same kind of file, and it has no
-  modifier either.
+  Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
+  binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
+  Load and Fast Forward (Toggle), and WatermelonDS's those and Exit game. Neither has a modifier; WatermelonDS's
+  binds take two-button chords, so its instructions name the modifier and the button together.
 
 ## Controller binds
 

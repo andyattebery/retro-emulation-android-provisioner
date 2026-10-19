@@ -77,6 +77,12 @@ the item, and where the detail is.
   `alternativeEmulator/label` (`values_from: systems`). impl-09's plan adds the block with the value mapping
   (reap's emulator and core → that system's command label) and the system-name mapping (the two ES-DE lines under
   "Waits on the user"). (plans/2026-10-18-phase-3-esde-design.md)
+- 2026-10-19 phase 3 WatermelonDS → the gate: the settings mirror (`save_internal_config_as_file`, `melonDualDS.opts`
+  with `controllerConfig`) is WatermelonDS's import candidate for its hotkeys and `controls.layout`, recorded here and
+  not as a line (the user: "by_hand for now"); the restore merges every setting, replaces all cheats, and needs the
+  switch on and a folder pick or re-pick; unchecked on a device. (plans/2026-10-19-phase-3-watermelonds-design.md)
+- 2026-10-19 phase 3 WatermelonDS → phase 6 on the Thor: the six by-hand instructions as `plan` lists them, with the
+  chord form (Select + button). (plans/2026-10-19-phase-3-watermelonds-design.md)
 - 2026-10-18 phase 3 melonDS → phase 6 on the devices: the five by-hand instructions (four hotkeys and
   `controls.layout` in Settings > Input > Key mapping) as `plan` lists them, and that the default map is DS A on the
   east button on reap's models. (plans/2026-10-18-phase-3-melonds-design.md)
@@ -149,8 +155,7 @@ the item, and where the detail is.
   grants apart by marker; and how a `string_set` value is written and validated in `apps.<app>.raw` (no validator
   reads key types yet). (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
-  row and writing.md:236), against "every fact lives in one topic doc"; and writing.md:236–237 doesn't say the fork's
-  binds take two-button chords, which scanning.md:473 now says. (tasks/2026-10-17-watermelonds-rc3-run.md)
+  row and writing.md's hotkeys bullet), against "every fact lives in one topic doc". (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
   disagree with their test listings, which lack the fix rounds' four tests; its Task 4 Files line (:714) names neither
   the release-rule row nor the review-fix edits to defaults.md and writing.md; the final wave's task file
