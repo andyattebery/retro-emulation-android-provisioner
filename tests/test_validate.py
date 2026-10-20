@@ -1,10 +1,12 @@
+import re
+
 import pytest
 
 from reap.appdata import Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
 from reap.errors import ConfigError
-from tests.test_appdata import FACTS
+from tests.test_appdata import FACTS, NOVA_WITHOUT_FORMAT_AND_PROFILE
 
 IDS = {"nintendo_snes", "nintendo_ds"}
 
@@ -311,3 +313,30 @@ def test_data_folder_only_where_the_app_lets_it_move(apps):
     for folder in ("Emulators/PSP", "Emulators/PSP/", "/storage/emulated/0/PSP"):
         assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in problems(
             {"apps": {"ppsspp": {"data_folder": folder}}}, apps=apps)
+
+
+def mine(controller):
+    return {"profiles": [{"name": "mine", "match": {"serial": "X"}, "controller": controller}]}
+
+
+def test_a_user_profile_may_carry_controller_facts_in_the_same_form():
+    validate_layer(mine(NOVA_WITHOUT_FORMAT_AND_PROFILE), "config.yaml", user=True, system_ids=set())
+    with pytest.raises(ConfigError, match=re.escape("profiles[0].controller: labels must be one of nintendo, xbox")):
+        validate_layer(mine({**NOVA_WITHOUT_FORMAT_AND_PROFILE, "labels": "sega"}), "config.yaml", user=True, system_ids=set())
+
+
+def test_only_a_model_or_serial_profile_carries_controller_facts():
+    for match in ({"model": "Retroid Pocket Nova"}, {"serial": "X"}):
+        validate_layer({"profiles": [{"name": "p", "match": match, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
+                       "config.yaml", user=True, system_ids=set())
+    message = "profiles[0].controller: only a profile that matches by model or serial carries controller facts"
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        validate_layer({"profiles": [{"name": "sd8g2", "match": {"chipset": "snapdragon_8_gen_2"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
+                       "config.yaml", user=True, system_ids=set())
+
+
+@pytest.mark.parametrize("field", [{"format": 1}, {"profile": "rp-nova"}])
+def test_a_profiles_controller_block_carries_no_format_or_profile(field):
+    message = "profiles[0].controller: format and profile belong to the file, not a profile"
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        validate_layer(mine({**NOVA_WITHOUT_FORMAT_AND_PROFILE, **field}), "config.yaml", user=True, system_ids=set())

@@ -1,4 +1,13 @@
+import re
+import shutil
+
+import pytest
+import yaml
+
+from reap.appdata import controller_from, data_dir, dump_controller, save_controller
 from reap.config.builtin import load_builtin, system_ids
+from reap.errors import ConfigError
+from tests.test_appdata import NOVA, NOVA_WITHOUT_FORMAT_AND_PROFILE
 
 SYSTEM_IDS = {
     "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
@@ -71,10 +80,19 @@ def test_one_profile_per_target_model():
     assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
 
 
+def test_every_target_model_profile_has_controller_facts():
+    profiles = {p["name"]: p for p in load_builtin().profiles}
+    assert {n for n, p in profiles.items() if "controller" in p} == {"thor", "rp5", "rp-nova", "pocket-dmg"}
+    assert profiles["pocket-dmg"]["controller"]["switch"] is None and set(profiles["pocket-dmg"]["controller"]["arrangements"]) == {"xbox"}
+    assert profiles["rp-nova"]["controller"]["arrangements"]["retro"]["slots"]["south"] == {"key": 97}
+    assert profiles["pocket-dmg"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"key": 105, "axis": 22, "sign": "+"}
+    assert profiles["thor"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"axis": 18, "sign": "+"}
+
+
 def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
     thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
     assert thor["match"] == {"model": "AYN Thor"}
-    assert "pack" not in thor and "systems" not in thor  # controller facts may join it (reap-scan models accept)
+    assert "pack" not in thor and "systems" not in thor  # its controller facts join it from models/thor.json
 
 
 def test_the_pack_takes_only_a_version():
@@ -102,3 +120,44 @@ def test_the_default_scheme_is_the_one_defaults_md_tables():
         "controls": {"layout": "xbox"},
         "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"},
     }
+
+
+def shipped_data(tmp_path):
+    """A copy of the package's data, for a test to add a models file to."""
+    data = tmp_path / "data"
+    shutil.copytree(data_dir(), data)
+    (data / "models").mkdir(exist_ok=True)
+    return data
+
+
+def test_a_models_file_attaches_to_its_profile(tmp_path):
+    data = shipped_data(tmp_path)
+    save_controller(data / "models", controller_from(NOVA))
+    nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
+    assert nova["controller"]["switch"]["key"] == "flip_button_layout"
+    assert "format" not in nova["controller"] and "profile" not in nova["controller"]
+    assert controller_from(nova["controller"], profile="rp-nova") == controller_from(NOVA)
+
+
+def test_a_models_file_for_no_profile_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    save_controller(data / "models", controller_from({**NOVA, "profile": "rp-nine"}))
+    with pytest.raises(ConfigError, match="models/rp-nine.json: no built-in profile named rp-nine"):
+        load_builtin(data)
+
+
+def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    profiles = yaml.safe_load((data / "profiles.yaml").read_text(encoding="utf-8"))
+    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")["controller"] = NOVA_WITHOUT_FORMAT_AND_PROFILE
+    (data / "profiles.yaml").write_text(yaml.safe_dump(profiles), encoding="utf-8")
+    save_controller(data / "models", controller_from(NOVA))
+    with pytest.raises(ConfigError, match=re.escape("built-in profiles.yaml: rp-nova's controller facts live in models/rp-nova.json")):
+        load_builtin(data)
+
+
+def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    (data / "models" / "thor.json").write_text(dump_controller(controller_from(NOVA)), encoding="utf-8")
+    with pytest.raises(ConfigError, match="models/thor.json: it is rp-nova's, not thor's"):
+        load_builtin(data)

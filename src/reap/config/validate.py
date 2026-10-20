@@ -6,7 +6,17 @@ import difflib
 import re
 from typing import Any, Iterable
 
-from reap.appdata import Apps, Setting, check_raw_value, data_folder_moves, find_key, load_settings, raw_files
+from reap.appdata import (
+    Apps,
+    Setting,
+    check_raw_value,
+    controller_from,
+    data_folder_moves,
+    find_key,
+    load_settings,
+    raw_files,
+)
+from reap.config.match import match_tier
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -298,9 +308,30 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) 
             problems.add(f"{here}: duplicate name `{name}`")
         else:
             names.add(name)
-        _check_match(profile.get("match"), f"{here}.match", problems)
-        overrides = {k: v for k, v in profile.items() if k not in ("name", "match")}
+        match = profile.get("match")
+        _check_match(match, f"{here}.match", problems)
+        if "controller" in profile and isinstance(match, dict) and match and match_tier(match) == "chipset":
+            # one model's pad, or one unit's (docs/topics/configuration.md#validation); an empty or
+            # malformed match is reported above
+            problems.add(f"{here}.controller: only a profile that matches by model or serial carries controller facts")
+        elif "controller" in profile:
+            # a name that isn't text is reported above; the block is still checked, under a stand-in name
+            named = name if isinstance(name, str) and name else "unnamed"
+            _check_controller(profile["controller"], f"{here}.controller", named, problems)
+        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", "controller")}
         _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings, apps=apps)
+
+
+def _check_controller(value, path, name, problems) -> None:
+    """A profile's `controller:` facts (docs/topics/devices.md#controllers): a models file's form, less the file's
+    format and profile."""
+    if isinstance(value, dict) and {"format", "profile"} & value.keys():
+        problems.add(f"{path}: format and profile belong to the file, not a profile")
+        return
+    try:
+        controller_from(value, profile=name)
+    except ValueError as exc:
+        problems.add(f"{path}: {exc}")
 
 
 def _check_match(match, path, problems) -> None:

@@ -4,8 +4,9 @@ This is the data reap ships with. It forms tiers 1–3 of the waterfall
 ([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
 
 The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
-families) and `src/reap/data/profiles.yaml` (model profiles, with their controller facts). The tables
-below describe that data; if they disagree, the YAML wins. Fix the table.
+families), `src/reap/data/profiles.yaml` (model profiles) and `src/reap/data/models/<profile>.json` (each
+model profile's controller facts). The tables below describe that data; if they disagree, the data
+files win. Fix the table.
 
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
@@ -226,9 +227,14 @@ Open check 1 read every part number in this table from a device of each model on
 | rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 
-Each target model's profile also carries its controller facts under `controller:`: the arrangement
-switch, the pad's identity, and the keycode for each position, in each arrangement. They're tabled in
-[devices.md](devices.md#controllers).
+Each target model's controller facts live in `src/reap/data/models/<profile>.json`, a generated file:
+`reap-scan models accept` writes it, and the four target models' files were imported from the earlier
+probe ([devices.md](devices.md#controllers), which tables them). reap attaches each file to its profile
+as `controller:` when it loads, so the resolved profile carries them there. Their fields are in
+[scanning.md](scanning.md#the-facts).
+
+- **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
+- **A `controller:` written into `profiles.yaml`** beside a models file is refused.
 
 There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 installation yet. Later revisions (resolution caps, shader weight) add them.

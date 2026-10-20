@@ -1,11 +1,17 @@
 import io
 import re
+import shutil
 import types
 
-from reap.appdata import Alternative, Build, Facts, Place, Reviewed, Scan, Key, load_mapping, load_stored, place_item, key_item
+import pytest
+
+from reap.appdata import Alternative, Build, Facts, Place, Reviewed, Scan, Key, data_dir, load_controller, load_mapping, load_stored, place_item, key_item
 from reap.errors import ScanError
+from reap.scan import models
 from reap.scan.cli import main
 from reap.scan.release import highest_tag
+from tests.fakes import FakeAdb, FakeDevice
+from tests.test_scan_models import NOVA_DUMPSYS, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers
 
 URL = "https://example.invalid/app.git"
 
@@ -238,3 +244,172 @@ def test_an_unknown_app_is_an_error(tmp_path):
     code, _out, err = run(tmp_path, FakeCache({"v1": V1}), "apps", "scan", "nope")
     assert code == 1
     assert "reap-scan: error: unknown app nope; scanners exist for: app" in err
+
+
+# --- reap-scan models ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(models, "sleep", lambda seconds: None)
+
+
+def model_data(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    shutil.copy(data_dir() / "profiles.yaml", data / "profiles.yaml")
+    return data
+
+
+def run_models(tmp_path, *argv, nova=None, ask=None):
+    out, err = io.StringIO(), io.StringIO()
+    nova = nova or Nova(XBOX_CAPTURES + RETRO_CAPTURES)
+    code = main(
+        ["--workspace", str(tmp_path / "ws"), "models", *argv],
+        out=out, err=err, data=model_data(tmp_path), adb=FakeAdb([nova.dev]), ask=ask or answers(nova), clock=lambda: "2026-10-19",
+    )
+    return code, out.getvalue(), err.getvalue()
+
+
+def probes(tmp_path):
+    return tmp_path / "ws" / "var" / "probes"
+
+
+def test_models_probe_writes_a_session_and_compares(tmp_path, no_waiting):
+    code, out, err = run_models(tmp_path, "probe")
+    folder = probes(tmp_path) / "rp-nova-2026-10-19"
+    assert (code, err) == (0, "")
+    assert (folder / "facts.json").exists() and (folder / "raw" / "01-getprop.txt").exists()
+    assert (folder / "warnings.txt").read_text(encoding="utf-8") == ""
+    assert out.endswith(f"wrote {folder}\nno stored facts for rp-nova; accept would store them\n")
+
+
+def test_models_accept_stores_the_latest_session(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    code, out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert (code, err) == (0, "")
+    session = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
+    assert load_controller(tmp_path / "data" / "models", "rp-nova") == session
+    assert f"rp-nova: accepted {probes(tmp_path) / 'rp-nova-2026-10-19'}/facts.json" in out
+    code, out, _err = run_models(tmp_path, "probe")
+    assert code == 0 and out.endswith(f"wrote {probes(tmp_path) / 'rp-nova-2026-10-19'}\n")  # nothing changed
+
+
+def test_models_accept_without_a_session_is_refused(tmp_path):
+    code, _out, err = run_models(tmp_path, "accept", "thor")
+    assert code == 1
+    assert f"reap-scan: error: no probe session for thor under {probes(tmp_path)}" in err
+
+
+def test_models_accept_refuses_a_session_for_another_profile(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    (probes(tmp_path) / "rp-nova-2026-10-19").rename(probes(tmp_path) / "thor-2026-10-19")
+    code, _out, err = run_models(tmp_path, "accept", "thor")
+    assert code == 1
+    assert f"{probes(tmp_path) / 'thor-2026-10-19'}/facts.json is for rp-nova, not thor" in err
+    assert not (tmp_path / "data" / "models").exists()
+
+
+def test_models_accept_refuses_a_session_file_edited_by_hand(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    facts = probes(tmp_path) / "rp-nova-2026-10-19" / "facts.json"
+    facts.write_text(facts.read_text(encoding="utf-8").replace('"labels": "nintendo"', '"labels":  "nintendo"'), encoding="utf-8")
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1
+    assert f"{facts} isn't what the probe wrote; probe again (not exactly what accept writes, so it was edited by hand)" in err
+    assert "accept it again" not in err
+    facts.unlink()
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1 and f"{facts.parent} has no facts.json; probe again" in err
+
+
+def test_models_accept_refuses_a_session_from_another_model(tmp_path, no_waiting):
+    code, out, _err = run_models(tmp_path, "probe", nova=Nova(XBOX_CAPTURES + RETRO_CAPTURES, model="Thor"))  # slugs to thor
+    assert code == 0
+    assert "warning: no built-in profile matches Thor; nothing to accept into" in out
+    assert "no stored facts for thor" not in out  # not compared with thor's facts
+    code, _out, err = run_models(tmp_path, "accept", "thor")
+    assert code == 1
+    assert f"{probes(tmp_path) / 'thor-2026-10-19'}/facts.json is for model Thor, not thor's AYN Thor" in err
+    assert not (tmp_path / "data" / "models").exists()
+
+
+def test_models_probe_on_an_unknown_model_writes_a_session_but_names_no_profile(tmp_path, no_waiting):
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, model="Retroid Pocket 9")
+    code, out, _err = run_models(tmp_path, "probe", nova=nova)
+    assert code == 0
+    assert (probes(tmp_path) / "retroid-pocket-9-2026-10-19" / "facts.json").exists()
+    assert "warning: no built-in profile matches Retroid Pocket 9; nothing to accept into" in out
+    assert "accept would store them" not in out
+    code, _out, err = run_models(tmp_path, "accept", "retroid-pocket-9")
+    assert code == 1
+    assert "no built-in profile named retroid-pocket-9; add one first" in err
+
+
+def test_models_accept_takes_a_profile_name_and_lists_them_for_a_model_string(tmp_path, capsys):
+    code, _out, err = run_models(tmp_path, "accept", "Retroid Pocket Nova")
+    assert code == 1
+    profiles = "thor (AYN Thor), rp5 (Retroid Pocket 5), rp-nova (Retroid Pocket Nova), pocket-dmg (Pocket DMG)"
+    assert f"reap-scan: error: no built-in profile named Retroid Pocket Nova; add one first, or name one of: {profiles}\n" in err
+    with pytest.raises(SystemExit):
+        main(["models", "accept", "--help"])
+    assert "usage: reap-scan models accept [-h] PROFILE" in capsys.readouterr().out
+
+
+def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    good = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
+    code, _out, err = run_models(tmp_path, "probe", nova=Nova([], dumpsys=NOVA_DUMPSYS))
+    refused = probes(tmp_path) / "rp-nova-2026-10-19-refused"
+    assert code == 1
+    assert f"reap-scan: error: dumpsys input has no block for /dev/input/event6; what it read is in {refused / 'raw'}" in err
+    assert sorted(p.name for p in refused.iterdir()) == ["raw"]
+    assert sorted(p.name for p in (refused / "raw").iterdir()) == ["01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"]
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert (code, err) == (0, "")
+    assert load_controller(tmp_path / "data" / "models", "rp-nova") == good
+
+
+def test_an_abort_mid_probe_restores_the_switch_and_keeps_what_it_read(tmp_path, no_waiting):
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
+    presses = []
+
+    def press_then_stop(prompt):
+        presses.append(prompt)
+        if len(presses) == 25:  # the first press after the probe's own put
+            raise EOFError
+        return ""
+
+    code, _out, err = run_models(tmp_path, "probe", nova=nova, ask=answers(nova, {"press": press_then_stop}))
+    aborted = probes(tmp_path) / "rp-nova-2026-10-19-aborted"
+    assert code == 1
+    assert "settings put system flip_button_layout 0" in nova.dev.commands
+    assert nova.dev.commands[-1] == "settings put system flip_button_layout 1"
+    assert f"reap-scan: the probe was stopped; what it read is in {aborted / 'raw'}\n" in err
+    assert sorted(p.name for p in probes(tmp_path).iterdir()) == ["rp-nova-2026-10-19-aborted"]
+    assert sorted(p.name for p in aborted.iterdir()) == ["raw"] and (aborted / "raw" / "36-xbox-right_stick_right.txt").exists()
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1 and f"no probe session for rp-nova under {probes(tmp_path)}" in err
+
+
+def test_a_stop_before_the_model_is_read_writes_nothing(tmp_path):
+    nova = Nova([])
+
+    def interrupted(command):
+        raise KeyboardInterrupt
+
+    nova.dev.on("getprop", interrupted)
+    code, _out, err = run_models(tmp_path, "probe", nova=nova)
+    assert code == 1 and "reap-scan: the probe was stopped; nothing was written\n" in err
+    assert not probes(tmp_path).exists()
+
+
+def test_models_probe_picks_a_device_with_d(tmp_path, no_waiting):
+    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
+    out, err = io.StringIO(), io.StringIO()
+    two = FakeAdb([nova.dev, FakeDevice("OTHER")])
+    argv = ["--workspace", str(tmp_path / "ws"), "models", "probe"]
+    kwargs = dict(out=out, err=err, data=model_data(tmp_path), adb=two, ask=answers(nova), clock=lambda: "2026-10-19")
+    assert main(argv, **kwargs) == 1
+    assert "reap-scan: error: several devices are connected; pick one with -d: FAKE1, OTHER" in err.getvalue()
+    assert main([*argv, "-d", "FAKE1"], **kwargs) == 0

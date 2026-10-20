@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from typing import Any
 
 SourcePath = tuple[str, ...]
+
+# Maps a higher tier replaces whole, never key by key. A profile's controller facts are complete in every tier
+# (validation checks each block), so a key-by-key merge of two of them could be an invalid mix, such as
+# `switch: null` beside two arrangements.
+ATOMIC: frozenset[SourcePath] = frozenset({("controller",)})
 
 
 @dataclass(frozen=True)
@@ -31,7 +37,7 @@ def merge_layers(layers: list[Layer]) -> Merged:
 def _merge(target: dict, sources: dict, data: dict, prefix: SourcePath, label: str) -> None:
     for key, value in data.items():
         path = prefix + (key,)
-        if isinstance(value, dict):
+        if isinstance(value, dict) and path not in ATOMIC:
             if not isinstance(target.get(key), dict):
                 _forget(sources, path)
                 target[key] = {}
@@ -40,7 +46,7 @@ def _merge(target: dict, sources: dict, data: dict, prefix: SourcePath, label: s
             _merge(target[key], sources, value, path, label)
         else:
             _forget(sources, path)
-            target[key] = list(value) if isinstance(value, list) else value
+            target[key] = copy.deepcopy(value) if path in ATOMIC else list(value) if isinstance(value, list) else value
             sources[path] = label
 
 
