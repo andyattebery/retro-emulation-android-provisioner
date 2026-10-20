@@ -1,9 +1,9 @@
 # impl-06: the model probe
 
 ## Status: Blocked
-Started: 2026-10-19 09:08 CDT · Updated: 2026-10-19 13:57 CDT
+Started: 2026-10-19 09:08 CDT · Updated: 2026-10-20 14:02 CDT
 Tasks 1–4 built, reviewed, and fixed after the whole-branch review (12 commits on `impl-06-model-probe`, 885 passed, 1 skipped on both
-Pythons, merge dry-run clean). Waits on the user: merge, Task 5 yes/no, then the Nova probe.
+Pythons). Merged into `main` as `8a59605` on 2026-10-20. Task 5 not run (the user, 2026-10-20; backlog). Waits on the user: the Nova probe; the worktree's removal.
 
 ## Goal
 impl-06 of plans/2026-10-13-app-configuration.md, taken ahead of the other scanners (user, 2026-10-19: "ok, do
@@ -81,6 +81,10 @@ model's built-in profile and their validation, and the device probe for apps wit
   stale status lines fixed. Re-review clean; its residual minors and the plan's three stale lines handled (plan edited,
   both copies; backlog lines). Both suites re-run by this session at 3f18f0d.
 
+- 2026-10-20 13:44 CDT — merged on the user's "merge": the four duplicate copies in the main checkout restored with a checkout
+  (identical to the branch's), `git merge --no-ff` → `8a59605`; 885 passed, 1 skipped on 3.13 and 3.11 on the merged
+  tree; `data/models/` holds the four files. The worktree and branch stay until the user says so.
+
 ## Handoff
 The run is done for Tasks 1–4. Next, in order: the user merges `impl-06-model-probe` into `main` (the main checkout
 holds identical uncommitted copies of the two plan files, this task file and the backlog, made by `cp` as the plan
@@ -91,7 +95,8 @@ user" line, run in the user's terminal; the session that runs it compares with t
 explains any difference here.
 
 ## Open / blocked
-- The merge (the user). Task 5: yes or no (the user; the plan says ask). The Nova probe (the user; pre-checks in the
+- Task 5: not run (the user, 2026-10-20: a probe before "configure manually" is a design flaw; the `by_hand` block
+  in tasks/2026-10-20-by-hand-without-a-scan.md covers that; the probe itself is a backlog line). The Nova probe (the user; pre-checks in the
   backlog). Then impl-08.
 - Device-level risks nothing here could check: getevent's stdout buffering under `timeout` (a pty for that call if
   captures come back empty); the parsers' grammars for `dumpsys input`, `getevent -p` and `.kl` were written from

@@ -320,6 +320,7 @@ settings:
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
 | `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds` or `unbound`; the one block a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
 
@@ -370,8 +371,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
 
-Until its device probe exists, an app with no public source keeps the facts a scan would have found in
-its mapping, taken from device findings ([Apps with no public source](#apps-with-no-public-source)).
+Until its device probe exists, an app with no public source has a mapping of one block, `by_hand`: every
+setting is set in the app ([Apps with no public source](#apps-with-no-public-source)).
 
 ### Cores
 
@@ -397,8 +398,9 @@ reaches their data folders.
 
   Its `source` is the device instead of a commit: the model, its Android version, the app's version name
   and code, and the date. A new version of the app is what makes it due again.
-- **Until the probe exists,** their mappings cite the device findings, and are checked again by hand when
-  their versionCode changes.
+- **Until the probe exists,** each has a mapping of one block, `by_hand: {where: …}`, and no stored scan: `plan`
+  lists every setting's value for the app once, with where to set it, and `apps.<app>.raw` is refused, since
+  there are no keys to check it against. The probe is Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, not run.
 
 ## The app scan
 

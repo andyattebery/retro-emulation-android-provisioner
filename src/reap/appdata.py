@@ -582,10 +582,26 @@ class Refusal:
 
 
 @dataclass(frozen=True)
+class ByHand:
+    """Every setting of the app is set by hand in the app: `where` in it, and the version name that was checked on,
+    where one was. An app with no public source says this instead of routes, and needs no stored scan."""
+
+    where: str
+    checked_on: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.where, str) or not self.where:
+            raise ValueError(f"where is non-empty text, not {self.where!r}")
+        if self.checked_on is not None:
+            _checked_on(self.checked_on)
+
+
+@dataclass(frozen=True)
 class Mapping:
     """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
     first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
-    is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`."""
+    is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
+    `by_hand` says every setting is set in the app, in place of routes."""
 
     app: str
     reviewed: Reviewed | None
@@ -595,6 +611,7 @@ class Mapping:
     unbound: str | None = None
     binds: Binds | None = None
     refusals: tuple[Refusal, ...] = ()
+    by_hand: ByHand | None = None
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes: each file route's, each bind slot's, and the device key."""
@@ -1225,7 +1242,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
-_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "settings")
+_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "settings")
 
 
 def _map(data: Any) -> dict[str, Any]:
@@ -1313,6 +1330,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         unbound=block("unbound", _unbound),
         binds=block("binds", _binds_from),
         refusals=block("data_folder", _refusals_from) or (),
+        by_hand=block("by_hand", lambda d: ByHand(**_map(d))),
     )
 
 
@@ -1434,8 +1452,12 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
     problems: list[str] = []
+    names_more = bool(mapping.settings or mapping.binds is not None or mapping.unbound is not None)
+    if mapping.by_hand is not None and names_more:
+        problems.append("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")
     if stored is None:
-        problems.append("no stored scan to check the mapping against")
+        if mapping.by_hand is None or names_more or mapping.refusals:
+            problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
     else:
         facts = stored.facts
         own = own_files(facts)

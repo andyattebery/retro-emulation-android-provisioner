@@ -445,7 +445,13 @@ def test_every_shipped_stored_scan_and_mapping_loads():
         assert json.loads((apps_dir / f"{app}.scan.json").read_text(encoding="utf-8"))["format"] == FORMAT, app
         assert load_stored(apps_dir, app).app == app
         assert load_mapping(apps_dir, app) is not None, app
+    # every shipped mapping, the ones with no stored scan too (an app with no public source says by_hand)
+    mapped = sorted(path.stem for path in apps_dir.glob("*.yaml"))
+    assert set(stored) <= set(mapped)
+    for app in mapped:
         check_mapping(load_mapping(apps_dir, app), load_stored(apps_dir, app), load_settings())
+    assert {app for app in mapped if app not in stored} == {"duckstation", "nethersx2"}
+    assert Apps().mapping("duckstation").by_hand.where == "in DuckStation's settings"
     assert Apps().mapping("ppsspp").refusals == (
         Refusal("PSP", "PPSSPP treats a folder named PSP as the PSP folder itself and moves every path beneath it up a level"),
     )
@@ -843,6 +849,15 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
     assert "data_folder: this app's data folder can't move" in message
     assert "unbound: a file route for a button setting needs what the app writes for a button bound to nothing" in message
     assert "settings.hotkeys.save_state: values: unbound says how none is written" in message
+    # a by_hand mapping is the one shape that needs no stored scan, and it names nothing else
+    check_mapping(write(tmp_path, "by_hand: {where: in the app, checked_on: '1.0'}\n"), None, SETTINGS)
+    check_mapping(write(tmp_path, "by_hand: {where: in the app}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("without one a mapping says by_hand and nothing that names a file or key")):
+        check_mapping(write(tmp_path, "by_hand: {where: in the app}\nunbound: nul\n"), None, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")):
+        check_mapping(write(tmp_path, "by_hand: {where: in the app}\nsettings:\n  hotkeys.menu: {route: by_hand, where: w}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("by_hand: where is non-empty text, not ''")):
+        write(tmp_path, "by_hand: {where: ''}\n")
     with pytest.raises(ConfigError, match="no stored scan to check the mapping against"):
         check_mapping(good, None, SETTINGS)
     # unbound is the app's word for a file route to write; with no such route it's a claim nothing uses

@@ -1,0 +1,3 @@
+# duckstation's mapping (docs/topics/scanning.md#apps-with-no-public-source).
+# No public Android source and no stored scan yet: every setting is set in the app.
+by_hand: {where: "in DuckStation's settings"}

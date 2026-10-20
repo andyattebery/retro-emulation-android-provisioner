@@ -7,6 +7,15 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-10-20 impl-06: Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, the device probe for an app with no public
+  source (`reap-scan apps probe`, `Source`'s device form, format 6, `accept --reviewed`), was not run: the user wanted
+  "configure these manually" without a probe, which the `by_hand` mapping block now gives DuckStation and NetherSX2.
+  The probe is still what would give them places (where saves live) and keys for `raw`; run it when those matter.
+  (tasks/2026-10-20-by-hand-without-a-scan.md)
+- 2026-10-20 by-hand-without-a-scan → phase 6 on a device: DuckStation's and NetherSX2's `by_hand.where` are coarse
+  ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
+  hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
+  (tasks/2026-10-20-by-hand-without-a-scan.md)
 - 2026-10-17 impl-07: `esde` is not in `defaults.yaml`'s `apps`, so `apps.esde.raw` or `apps.esde.data_folder`
   passes every tier and then fails "needs a `pack_id`". A gap for extra APKs with settings; needs a decision on how
   an extra APK enters the catalog. (tasks/2026-10-16-impl-07-settings.md)

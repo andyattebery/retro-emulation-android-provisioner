@@ -21,7 +21,7 @@ files until its first run ([Files that don't exist yet](#files-that-dont-exist-y
 Within the step:
 
 1. **The controller mode** is set first, because the apps' binds depend on the arrangement.
-2. **Each wanted app** with a stored scan and a mapping follows, in catalog order and then extra APKs by
+2. **Each wanted app** with a mapping follows, in catalog order and then extra APKs by
    file name, as for installs. For each app, in this order:
    1. **Build:** whether the installed build is the one its stored scan describes. Another build gets a
       note, and is written to anyway ([The file route](#the-file-route)).
@@ -115,6 +115,10 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   `uiautomator dump`, where the actions name what to look for. A setting reap can't see afterwards is
   reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, and records that it did.
+- **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
+  stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, with the
+  mapping's `where`, and records it as for a by-hand route. A wanted app with no mapping at all gets one note:
+  reap has no facts about its settings.
 
 reap can't read a setting from private storage, so for these routes it records the value it listed,
 or sent, and lists it again only when the wanted value changes ([What reap records](#what-reap-records)).

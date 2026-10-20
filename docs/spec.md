@@ -11,11 +11,12 @@ melonDS's and WatermelonDS's scanners and stored scans are built, and so is the 
 `reap-scan models`. The four target models' controller facts are imported from the earlier probe, and
 the Nova's are to be probed by reap. Of feature 12, declaring settings is built: `settings.json`, the
 default scheme, validation of settings, overrides, raw keys and `data_folder`, and `reap config show`;
-the mapping has its schema, and the five scanned apps' mappings have their routes. Not built yet: the
-rest of 12 (pointing apps at your folders, which the settings step does; `plan`'s warning about files
-left in an old folder, and `reap apply --move-files`), the settings step (feature 14), the rest of 13
-(the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored), and the nightly
-run in [Maintenance](#maintenance). Updated 2026-10-19.
+the mapping has its schema, the five scanned apps' mappings have their routes, and DuckStation's and
+NetherSX2's say every setting is by hand. Not built yet: the rest of 12 (pointing apps at your folders,
+which the settings step does; `plan`'s warning about files left in an old folder, and
+`reap apply --move-files`), the settings step (feature 14), the rest of 13 (the device probe for apps with
+no public source, the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored),
+and the nightly run in [Maintenance](#maintenance). Updated 2026-10-20.
 
 ## What reap is
 
