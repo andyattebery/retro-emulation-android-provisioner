@@ -19,12 +19,14 @@ _Effective = dict[str, tuple[Any, str]]  # config.settings.effective's shape: {n
 @dataclass(frozen=True)
 class KeyChange:
     """A managed key's wanted value, encoded, in one of the app's files. `label` names what it's for: a setting
-    (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`)."""
+    (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`). `folder` is a folder reap creates before writing the
+    key (a key move: the app may ignore a folder that isn't there)."""
 
     file: str
     key: tuple[str, ...]
     value: str
     label: str
+    folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,22 @@ def _route(
     return Note(f"{app} {name}: the {route.route} route isn't built")
 
 
+def _unwritable_modifier(
+    app: str, mapping: Mapping, effective: _Effective, arrangement: Arrangement | None
+) -> Note | None:
+    """For an app with a modifier key, under a modifier other than none: the one note when the modifier's file route
+    can't be written here. Its actions then aren't written either, since each would fire on its button alone."""
+    route = mapping.settings.get("hotkeys.modifier")
+    if route is None or route.route != "file":
+        return None
+    value = effective["hotkeys.modifier"][0]
+    try:
+        encode(route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement)
+    except Unencodable as exc:
+        return Note(f"{app}: {exc}; its hotkeys aren't written without the modifier")
+    return None
+
+
 def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
     """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`; an app
     without a modifier key has nothing a modifier route could write (a chord holds it, or the app-level note says it
@@ -176,8 +194,14 @@ def app_wanted(
     shape = _shape(mapping, stored)
     mod = text(effective["hotkeys.modifier"][0])
     got: list[KeyChange | Instruction | Note] = []
+    modifier = shape == "modifier" and mod != "none"  # under none, an action on its button alone is what you asked for
+    unwritable = _unwritable_modifier(app, mapping, effective, arrangement) if modifier else None
+    if unwritable is not None:
+        got.append(unwritable)
     cant_hold = False  # noted once for the app
     for name, route in mapping.settings.items():
+        if unwritable is not None and name.startswith("hotkeys."):
+            continue
         if _is_action(name) and shape == "none" and mod != "none":
             if not cant_hold:
                 got.append(Note(

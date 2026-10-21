@@ -35,8 +35,8 @@ SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing the
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute: reap.settings.wanted's
-    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files",
-    "volume_of",
+    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "data_place", "join_and",
+    "locate", "move", "system_files", "volume_of",
 ]
 
 
@@ -46,7 +46,8 @@ class Located:
     default here), `key` (a key's value, or a picked URI kept in a key), `grant` (Android's grant table), `marker` (its
     marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, or `private` (the app's own
     storage, which adb can't reach). `note` is what `plan` says about it. `looked` holds the folders the marker search
-    looked in, for this place or the place it's inside, so a place reap can't find can say where it looked."""
+    looked in, and `found` the folders it found the marker in for `both`, for this place or the place it's inside, so
+    a place reap can't find can say where it looked or what it found."""
 
     place: str
     path: str | None
@@ -54,6 +55,7 @@ class Located:
     how: str
     note: str | None = None
     looked: tuple[str, ...] = ()
+    found: tuple[str, ...] = ()
 
 
 @dataclass
@@ -82,8 +84,14 @@ def volume_of(path: str) -> str:
     return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
 
 
-def _and(items: list[str]) -> str:
+def join_and(items: list[str]) -> str:
+    """`a`, `a and b`, `a, b and c`."""
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def data_place(facts: Facts) -> str | None:
+    """The name of the app's data place, the one whose purpose is `data`; None when it has none."""
+    return next((name for name, place in facts.places.items() if place.purpose == "data"), None)
 
 
 def _wanted(ctx: AppContext, place: Place) -> str | None:
@@ -116,7 +124,7 @@ def _under(base: str, path: str | None) -> str:
 
 def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None:
     """A relative key value: under the data place, when reap can place it."""
-    data = next((name for name, place in ctx.facts.places.items() if place.purpose == "data"), None)
+    data = data_place(ctx.facts)
     folder = locate(ctx, data, seen).path if data is not None else None
     return f"{folder}/{value}" if folder is not None else None
 
@@ -222,7 +230,8 @@ def _search(ctx: AppContext, name: str, place: Place, seen: frozenset[str], inne
         note = f"{ctx.app}'s {place.purpose or name} is in {folder}, not yet in {wanted}" if due else None
         return Located(name, folder, volume_of(folder), "marker", note)
     if found:
-        return Located(name, None, "primary", "both", f"{ctx.app}'s {name} is in {_and(found)}: reap changes neither")
+        note = f"{ctx.app}'s {name} is in {join_and(found)}: reap changes neither"
+        return Located(name, None, "primary", "both", note, found=tuple(found))
     return Located(name, None, "primary", "unknown", carried, tuple(candidates))
 
 
@@ -266,7 +275,7 @@ def _locate(ctx: AppContext, name: str, _seen: frozenset[str]) -> Located:
     if _searches(ctx, place):
         return _search(ctx, name, place, seen, inner)
     if inner is not None:
-        return Located(name, None, "primary", inner.how, inner.note, inner.looked)
+        return Located(name, None, "primary", inner.how, inner.note, inner.looked, inner.found)
     return Located(name, None, "primary", "unknown")
 
 
@@ -291,7 +300,7 @@ def _by(
         stored = find_key(ctx.facts, mover.file, mover.key)
         if stored is not None and stored.list_ is not None:
             return Note(f"{ctx.app}'s {name} is a list key; adding to it isn't built")
-        return KeyChange(mover.file, mover.key, wanted, label)
+        return KeyChange(mover.file, mover.key, wanted, label, folder=wanted)
     if mover.by == "picker":
         if _PICKER_REFUSES.fullmatch(wanted.rstrip("/")):
             return Note(f"{ctx.app}'s {what} folder can't be {wanted}: the picker refuses it")
@@ -310,7 +319,7 @@ def _by(
 def system_files(app: str, located: list[Located]) -> Note:
     """Where the app expects its system files, for one or more of its system-files places, each folder once."""
     wheres = list(dict.fromkeys(place.path or "a folder you pick in the app" for place in located))
-    return Note(f"{app} expects its system files in {_and(wheres)}")
+    return Note(f"{app} expects its system files in {join_and(wheres)}")
 
 
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:

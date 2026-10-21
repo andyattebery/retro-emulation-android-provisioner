@@ -180,6 +180,68 @@ def test_apply_closes_writes_by_tmp_and_mv_keeps_the_original_and_a_second_plan_
     assert not again.changes and again.lines == []
 
 
+def test_a_folder_a_key_moves_to_is_made_before_the_file_is_written(nova):
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    cmds = nova.dev.commands
+    mv = cmds.index(f"mv -f {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save Files'") < mv
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < mv
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < cmds.index("input keyevent KEYCODE_HOME")  # before the close
+
+
+def test_a_folder_a_key_moves_to_that_cannot_be_made_fails_that_file(nova):
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on("mkdir -p '/storage/emulated/0/Save Files'", refused)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes[-1] == Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}") and not nova.dev.pushed
+    assert nova.dev.commands[-1] == "true"  # the probe: the device answers, so only the file failed
+
+
+REFUSED = "NOVA0001: the command failed: Permission denied"
+
+
+def refuse_push(dev, path):
+    """`adb push` to `path`'s temporary copy exits non-zero while the device still answers."""
+    push = dev.push
+
+    def refused(local, remote):
+        if remote == f"{path}.reap-tmp":
+            raise DeviceError(REFUSED)
+        push(local, remote)
+
+    dev.push = refused
+
+
+def test_a_refused_write_fails_that_file_and_the_next_app_is_written(nova, tmp_path):
+    install(nova.dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    nova.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
+    system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
+    nova.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
+    nova.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"
+    ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=36, permissions=())
+    b = bench(tmp_path / "both", nova.dev, [*nova.earlier["apps"].data, ppsspp], config=SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n")
+    plan = b.step.plan(b.run, b.earlier)
+    refuse_push(b.dev, CFG_PATH)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [
+        Outcome(True, "controller mode: system flip_button_layout = 1"),
+        Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}"),
+        Outcome(True, "ppsspp: wrote 9 keys in controls.ini"),
+    ]
+    assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
+
+
+def test_a_refused_settings_put_fails_the_mode_and_the_apps_are_written(nova):
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on("settings put system flip_button_layout 1", refused)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes == [Outcome(False, f"controller mode: {REFUSED}"), Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")]
+
+
 def test_an_original_is_never_overwritten(nova):
     nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
     edited = nova.dev.remote_files[CFG_PATH].replace(b'input_player1_a_btn = "96"', b'input_player1_a_btn = "97"')
@@ -279,6 +341,56 @@ def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
     files = f"{STORAGE}/Android/data/{PPSSPP}/files"  # its first-run default, the one folder the marker search has
     assert plan.problems == [
         f"ppsspp: controls.ini is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is",
+    ] and plan.failed
+
+
+def test_a_version_with_or_without_a_leading_v_is_the_reviewed_one(tmp_path):
+    b = ppsspp_bench(tmp_path)  # its mapping reviewed v1.20.4
+    for version in ("v1.20.4", "1.20.4"):
+        install(b.dev, PPSSPP, 36, version, uid=10123)
+        assert not [n for n in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in n]
+    install(b.dev, PPSSPP, 36, "1.21.0", uid=10123)
+    assert "ppsspp: 1.21.0 is newer than its mapping (v1.20.4); written anyway" in b.step.plan(b.run, b.earlier).notes
+
+
+FIRST_RUN ="ppsspp: its first run asks you to pick a folder; its settings follow on the next run"
+
+
+def fresh_ppsspp(tmp_path, config):
+    """PPSSPP planned for install, not on the device yet; the controller mode already set."""
+    dev = nova_device()
+    dev.switch = "1"
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, outcome="install", target_sdk=36, permissions=())], config=config)
+
+
+def test_a_fresh_ppsspp_waits_for_its_first_run_instead_of_failing(tmp_path):
+    b = fresh_ppsspp(tmp_path, "systems: {sony_playstation_portable: {enabled: true}}\n")  # no data_folder
+    plan = b.step.plan(b.run, b.earlier)
+    assert not plan.failed and plan.problems == [] and FIRST_RUN in plan.notes
+    assert set_lines(plan) == [] and plan.lines == []
+    install(b.dev, PPSSPP, 36, "v1.20.4", uid=10123)  # the apps step installs it
+    b.run.installed = installed_packages(b.dev)
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, FIRST_RUN, pending=True)]
+    assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
+
+
+def test_a_fresh_ppsspp_with_a_data_folder_lists_the_pick(tmp_path):
+    b = fresh_ppsspp(tmp_path, PSP)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+    assert WAITS in plan.notes and FIRST_RUN not in plan.notes and plan.problems == []
+
+
+def test_a_data_folder_in_two_places_says_so(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    b.run.values["apps"]["ppsspp"].pop("data_folder")
+    files = f"{STORAGE}/Android/data/{PPSSPP}/files"
+    b.dev.remote_files[f"{files}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # the marker in its first-run default
+    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # and where reap last found it
+    b.run.state.record_place("ppsspp", "data", EMULATORS_PPSSPP)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.problems == [
+        f"ppsspp: controls.ini: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither",
     ] and plan.failed
 
 
@@ -428,6 +540,14 @@ def test_an_app_with_no_mapping_is_one_note(tmp_path):
     assert dev.commands[before:] == ["settings get system flip_button_layout"]  # nothing asked about the app
 
 
+def test_an_app_that_is_no_systems_emulator_gets_no_note(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "obtainium", "dev.imranr.obtainium", outcome="install")])
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.notes == [] and plan.lines == [] and not plan.changes
+
+
 ESDE = "org.es_de.frontend"
 ES_SETTINGS = f"{STORAGE}/ES-DE/settings/es_settings.xml"
 ESDE_NINTENDO = "apps: {obtainium: {install: false}, esde: {settings: {controls: {layout: nintendo}}}}\n"
@@ -530,10 +650,11 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
     assert [l.split()[1:3] for l in set_lines(plan)][:2] == [["fakeapp", "a.ini"], ["fakeapp", "b.ini"]]
     lost = "NOVA0001: `mv` failed: adb: device 'NOVA0001' not found"
 
-    def mv(command):
+    def gone(command):
         raise DeviceError(lost)
 
-    b.dev.on("mv -f ", mv)
+    b.dev.on("mv -f ", gone)
+    b.dev.on("true", gone)  # the probe: the device doesn't answer either
     outcomes = b.step.apply(b.run, plan, b.earlier)  # returns: the next step's installed_packages stops the device
     assert outcomes == [
         Outcome(False, f"fakeapp: a.ini: {lost}"),
@@ -541,8 +662,35 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
         Outcome(False, f"fakeapp: {PICK_FAKE_SAVES}: {NOT_ATTEMPTED}"),  # its instruction doesn't vanish
         Outcome(False, f"retroarch: {NOT_ATTEMPTED}"),
     ]
-    assert b.dev.commands[-1] == f"mv -f {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini"  # nothing sent after it
+    assert b.dev.commands[-2:] == [f"mv -f {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", "true"]  # nothing sent after
     assert b.run.state.listed("fakeapp") == {}
+
+
+def test_a_refused_command_in_the_recompute_fails_that_app_and_the_next_app_proceeds(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"dumpsys package {FAKEAPP}", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(False, f"fakeapp: {REFUSED}"), Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")]
+    assert b.run.state.listed("fakeapp") == {}
+
+
+def test_a_lost_device_in_the_recompute_marks_the_rest_not_attempted(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    lost = "NOVA0001: `dumpsys` failed: adb: device 'NOVA0001' not found"
+
+    def gone(command):
+        raise DeviceError(lost)
+
+    b.dev.on(f"dumpsys package {FAKEAPP}", gone)
+    b.dev.on("true", gone)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(False, f"fakeapp: {lost}"), Outcome(False, f"retroarch: {NOT_ATTEMPTED}")]
 
 
 PICK_FAKE_SAVES = f"pick {STORAGE}/Save Files as fakeapp's saves folder"

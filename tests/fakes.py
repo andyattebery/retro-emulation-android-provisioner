@@ -28,7 +28,9 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p` and `mv -f`, which act on `remote_dirs` and `remote_files` as the device would."""
+    `mkdir -p` and `mv -f`, which act on `remote_dirs` and `remote_files` as the device would, and `true`, which
+    answers: the probe a step sends after a failed command, to tell a refused command from a lost device (a test
+    that loses the device gives `true` a handler that raises)."""
 
     def __init__(
         self,
@@ -61,6 +63,8 @@ class FakeDevice:
         for prefix, handler in self._handlers:
             if command.startswith(prefix):
                 return handler(command)
+        if command == "true":
+            return ""
         if command == "getprop":
             return "".join(f"[{key}]: [{value}]\n" for key, value in self.props.items())
         if command == "pm list packages --show-versioncode":

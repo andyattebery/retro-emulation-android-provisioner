@@ -53,7 +53,8 @@ def _one_button(encoder: str, chord: str | None) -> None:
 
 
 def _text(value: Any, *, values: _Values, chord: str | None, **_: Any) -> str:
-    _one_button("text", chord)
+    if text(value) != "none":  # a hotkey set to none names no chord
+        _one_button("text", chord)
     entry = _entry(values, value)
     return entry if entry is not None else text(value)
 

@@ -8,6 +8,7 @@ from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, app_wanted,
 
 NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
+RP5 = load_controller(data_dir() / "models", "rp5")
 DMG = load_controller(data_dir() / "models", "pocket-dmg")
 HOTKEYS = ["hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state", "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps"]
 apps = Apps()
@@ -59,6 +60,22 @@ def test_an_axis_only_hotkey_is_a_note_naming_the_probe():
     got = wanted("retroarch", arrangement=THOR.arrangements["xbox"])
     assert notes(got) == ["retroarch hotkeys.fast_forward: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
     assert "hotkeys.fast_forward" not in [c.label for c in got if isinstance(c, KeyChange)]
+
+
+def test_a_modifier_that_cannot_be_written_skips_the_hotkeys_with_one_note():
+    got = wanted("retroarch", eff(**{"hotkeys.modifier": "l2"}), RP5.arrangements["xbox"])  # the RP5's l2 is an axis
+    assert notes(got) == [
+        "retroarch: l2 sends only an axis on this model; probe it with reap-scan models probe --slots l2; its hotkeys"
+        " aren't written without the modifier"
+    ]
+    assert [c.label for c in got if isinstance(c, KeyChange)] == ["bind south", "bind east", "bind west", "bind north"]
+
+
+def test_under_modifier_none_an_unwritable_modifier_keeps_the_hotkeys():  # each on its button alone is what's asked
+    mapping = dataclasses.replace(apps.mapping("retroarch"), unbound=None)  # no word for none
+    got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
+    assert notes(got) == ["retroarch hotkeys.modifier: no word for an unbound button in this mapping"]
+    assert [c.label for c in got if isinstance(c, KeyChange)] == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
 
 
 def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
@@ -162,8 +179,9 @@ def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_gi
 
 def test_binds_without_controller_facts_are_one_note():
     got = wanted("retroarch")
-    assert notes(got) == [f"retroarch {name}: no controller facts for this model" for name in HOTKEYS] + [
-        "retroarch: no controller facts for this model, so no binds"
+    assert notes(got) == [  # the modifier can't be written, so neither are its hotkeys: one note for them
+        "retroarch: no controller facts for this model; its hotkeys aren't written without the modifier",
+        "retroarch: no controller facts for this model, so no binds",
     ]
     assert not [c for c in got if isinstance(c, KeyChange)]
 

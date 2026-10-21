@@ -22,7 +22,16 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.files import FileWork, Reads, rewrite, same
 from reap.settings.formats import FormatError
-from reap.settings.places import DATA_FOLDER, SYSTEM_PURPOSES, AppContext, Located, move, system_files
+from reap.settings.places import (
+    DATA_FOLDER,
+    SYSTEM_PURPOSES,
+    AppContext,
+    Located,
+    data_place,
+    join_and,
+    move,
+    system_files,
+)
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute, app_wanted, arrangement_for
 
 sleep = time.sleep  # the one wait; tests replace it
@@ -36,7 +45,8 @@ _FOUND = ("marker", "grant", "key")  # how a place was found that state.json rec
 class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
     (recorded in apply); `first_run` is `launch` (a missing file the app's first run creates with no taps), `pending`
-    (a missing file whose first run needs you), or None."""
+    (a missing file whose first run needs you), or None. `waits` is what to do in an app installed this run whose
+    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`."""
 
     key: str
     package: str
@@ -49,6 +59,7 @@ class AppWork:
     problems: list[str]
     first_run: str | None
     first_install_time: str | None
+    waits: str | None = None
 
 
 @dataclass
@@ -64,8 +75,14 @@ def _controller(run: DeviceRun) -> tuple[Controller | None, str]:
     return controller, text(run.values["device"]["controller_mode"])
 
 
-def _and(items: list[str]) -> str:
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+def _lost(dev: DeviceLike) -> bool:
+    """After a command failed: whether adb lost the device, which then fails `true` too. When the device still answers,
+    the failure was the command's own (the install step's probe, docs/topics/install.md#order-of-an-apply)."""
+    try:
+        dev.shell("true")
+    except DeviceError:
+        return True
+    return False
 
 
 def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: PackageInfo | None) -> list[str]:
@@ -77,7 +94,7 @@ def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: Pa
     if built is not None and info.target_sdk is not None and built != info.target_sdk:
         notes.append(f"{key}: installed build targets SDK {info.target_sdk}, the facts describe SDK {built}; written anyway")
     reviewed = mapping.reviewed
-    if reviewed is not None and not info.version_name.startswith(reviewed.version):
+    if reviewed is not None and not info.version_name.removeprefix("v").startswith(reviewed.version.removeprefix("v")):
         notes.append(f"{key}: {info.version_name} is newer than its mapping ({reviewed.version}); written anyway")
     return notes
 
@@ -148,6 +165,7 @@ class SettingsStep:
         works: list[AppWork] = []
         apps: AppsPlan = earlier["apps"].data
         after = apps.installed_after(run.installed)
+        emulators = {spec.get("emulator") for spec in run.values["systems"].values()}
         for app_plan in apps:
             if app_plan.outcome == "blocked" or app_plan.package not in after:
                 continue
@@ -157,8 +175,9 @@ class SettingsStep:
             except ConfigError as exc:
                 problems.append(f"{key}: {exc}")
                 continue
-            if mapping is None:
-                notes.append(f"{key}: reap has no facts about its settings")
+            if mapping is None:  # an app that is no system's emulator (Obtainium) has no settings to miss
+                if key in emulators:
+                    notes.append(f"{key}: reap has no facts about its settings")
                 continue
             work = self._work(run, app_plan, earlier["grants"].data, predicted=True)
             works.append(work)
@@ -169,7 +188,8 @@ class SettingsStep:
             lines += _lines(work)
         closes = [work.key for work in works if _closes(work)]
         if closes:
-            lines.append(f"  {'warning':<16} writing settings closes {_and(closes)}: save any game in progress first")
+            closing = join_and(closes)
+            lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
         return StepPlan(
             self.name,
             data=SettingsWork(mode_plan, works),
@@ -199,10 +219,12 @@ class SettingsStep:
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             wanted += self._moves(reads, work)
-            self._files(run, reads, work, wanted)
+            self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None)
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
+        if work.waits:
+            work.notes.append(work.waits)
         work.notes = list(dict.fromkeys(work.notes))
         listed = run.state.listed(key)
         same_install = work.first_install_time == run.state.settings_first_install(key)
@@ -262,12 +284,17 @@ class SettingsStep:
             work.notes.append(system_files(ctx.app, system).text)
         return got
 
-    def _files(self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note]) -> None:
-        """The changes, by file: each key the file doesn't hold yet (every key, in a file that isn't there)."""
+    def _files(
+        self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool
+    ) -> None:
+        """The changes, by file: each key the file doesn't hold yet (every key, in a file that isn't there). `fresh`:
+        the app is installed this run, so a first run that needs you is still to come and makes its data folder."""
         key, facts, mapping = work.key, reads.facts, work.mapping
-        data = next((name for name, place in facts.places.items() if place.purpose == "data"), None)
+        data = data_place(facts)
+        unknown = data is not None and reads.located(data).how == "unknown"
         picking = any(isinstance(item, Instruction) and item.label == DATA_FOLDER for item in wanted)
         picking = picking or DATA_FOLDER in run.state.listed(key)
+        asks = mapping.first_run.asks if mapping.first_run is not None else None  # absent: a first run that needs you
         groups: dict[str, list[KeyChange]] = {}
         for change in [item for item in wanted if isinstance(item, KeyChange)]:
             groups.setdefault(change.file, []).append(change)
@@ -276,9 +303,19 @@ class SettingsStep:
             if located.note:
                 work.notes.append(located.note)
             if located.path is None:
-                if data is not None and reads.located(data).how == "unknown" and picking:  # the pick comes first
+                if unknown and picking:  # the pick comes first
                     work.notes.append(f"{key}: {file} waits for {key}'s data folder to be picked; its settings follow"
                                       " on a later run")
+                elif located.how == "both":  # in two places, found by the place it's inside
+                    found = list(located.found)
+                    data_both = data is not None and reads.located(data).how == "both"
+                    where = "its data folder" if data_both else "its folder"
+                    count = "two" if len(found) == 2 else str(len(found))
+                    work.problems.append(f"{key}: {file}: {where} is in {count} places ({join_and(found)}); reap changes"
+                                         " neither")
+                elif unknown and fresh and asks != "nothing":  # writing.md#files-that-dont-exist-yet
+                    what = "pick a folder" if asks == "pick" else "tap through its setup"
+                    work.waits = f"{key}: its first run asks you to {what}; its settings follow on the next run"
                 else:
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
                     work.problems.append(f"{key}: {file} is nowhere reap can see{looked}; set apps.{key}.data_folder"
@@ -304,14 +341,18 @@ class SettingsStep:
                 continue
             work.files.append(FileWork(file, located.path, place.format, kept, doc is not None, old, frozenset(secret)))
             if doc is None and work.first_run is None:
-                asks = mapping.first_run.asks if mapping.first_run is not None else None
                 work.first_run = "launch" if asks == "nothing" else "pending"
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         work: SettingsWork = plan.data
-        mode = apply_mode(run.device, work.mode)
+        todo = [app for app in work.apps if app.files or app.instructions or app.found or app.waits]
+        try:
+            mode = apply_mode(run.device, work.mode)
+        except DeviceError as exc:  # refused, the mode fails and the apps go on; lost, nothing more is attempted
+            mode = Outcome(False, f"controller mode: {exc}")
+            if _lost(run.device):
+                return [mode, *(Outcome(False, f"{app.key}: {NOT_ATTEMPTED}") for app in todo)]
         outcomes = [mode] if mode is not None else []
-        todo = [app for app in work.apps if app.files or app.instructions or app.found]
         for index, planned in enumerate(todo):
             done, lost = self._apply_app(run, planned, earlier)
             outcomes += done
@@ -323,18 +364,20 @@ class SettingsStep:
     def _apply_app(self, run: DeviceRun, planned: AppWork, earlier: dict[str, StepPlan]) -> tuple[list[Outcome], bool]:
         """One app: its work again from the device as it is now, which decides the values, kept to the files and
         instructions the plan listed (you see every change first); then its folders made, its files written, its
-        instructions listed and recorded. Returns the outcomes, and whether adb failed, as it does when it loses the
-        device."""
+        instructions listed and recorded. Returns the outcomes, and whether adb lost the device. A command the device
+        refuses fails what it was for, and the rest goes on."""
         key = planned.key
         if planned.package not in run.installed:
             return [Outcome(False, f"{key}: not installed, so its settings weren't written")], False
         try:
             now = self._work(run, earlier["apps"].data.get(key), earlier["grants"].data, predicted=False)
         except DeviceError as exc:
-            return [Outcome(False, f"{key}: {exc}")], True
+            return [Outcome(False, f"{key}: {exc}")], _lost(run.device)
         if now.first_install_time != run.state.settings_first_install(key):
             run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
         outcomes = [Outcome(False, problem) for problem in now.problems]
+        if now.waits:
+            outcomes.append(Outcome(True, now.waits, pending=True))
         files = {file.place for file in planned.files}
         labels = {instruction.label for instruction in planned.instructions}
         unplanned = [file.place for file in now.files if file.place not in files]
@@ -367,9 +410,10 @@ class SettingsStep:
         return outcomes, lost
 
     def _write_files(self, run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
-        """Each file with changes, the app closed first. When the app's first run creates a missing file with no taps,
-        it is launched once, before anything is written, and closed. A DeviceError fails that file, and the app's
-        other files aren't attempted."""
+        """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
+        folder that isn't there), then the app closed. When the app's first run creates a missing file with no taps,
+        it is launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost
+        the device, the app's other files aren't attempted."""
         dev, key, package = run.device, work.key, work.package
         launch = work.first_run == "launch" and any(not file.present for file in work.files)
         outcomes: list[Outcome] = []
@@ -377,22 +421,27 @@ class SettingsStep:
         for index, file in enumerate(work.files):
             try:
                 if launch:
+                    launch = False  # once, even when it fails
                     dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
                     sleep(LAUNCH_WAIT)
                     _close(dev, package)
-                    launch, closed = False, True
+                    closed = True
                 if not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
                     message = f"{key}: {file.place} doesn't exist yet; open {key} once and leave it, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
+                for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):
+                    dev.shell(f"mkdir -p {shlex.quote(folder)}")
                 if not closed:
                     _close(dev, package)
                     closed = True
                 outcomes.append(self._write(run, work, file))
             except DeviceError as exc:
                 outcomes.append(Outcome(False, f"{key}: {file.place}: {exc}"))
-                outcomes += [Outcome(False, f"{key}: {rest.place}: {NOT_ATTEMPTED}") for rest in work.files[index + 1 :]]
-                return outcomes, True
+                if _lost(dev):
+                    rest = work.files[index + 1 :]
+                    outcomes += [Outcome(False, f"{key}: {other.place}: {NOT_ATTEMPTED}") for other in rest]
+                    return outcomes, True
         return outcomes, False
 
     def _write(self, run: DeviceRun, work: AppWork, file: FileWork) -> Outcome:

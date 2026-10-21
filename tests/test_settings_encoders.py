@@ -83,6 +83,11 @@ def test_a_hotkey_set_to_none_is_the_unbound_word_even_with_a_chord():  # a hotk
     assert encode("keycode", "none", values=None, unbound="nul", arrangement=NOVA.arrangements["xbox"], chord="select") == "nul"
 
 
+def test_text_writes_none_even_with_a_chord():  # a hotkey set to none names no chord
+    assert encode("text", "none", values=None, unbound=None, arrangement=None, chord="select") == "none"
+    assert encode("text", "none", values=(("none", "0"),), unbound=None, arrangement=None, chord="select") == "0"
+
+
 def test_ppsspp_binding_without_controller_facts_is_unencodable():
     with pytest.raises(Unencodable, match="no controller facts"):
         encode("ppsspp_binding", "west", values=None, unbound="", arrangement=None)

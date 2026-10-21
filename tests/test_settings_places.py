@@ -72,7 +72,8 @@ def test_retroarch_cfg_is_always_in_android_data_and_saves_follow_the_key():
 def test_retroarch_saves_move_by_key_when_it_can_write_the_folder():
     ctx = retroarch_ctx(Access(LEGACY, True, False))
     got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")
-    assert got == KeyChange("retroarch.cfg", ("savefile_directory",), "/storage/emulated/0/Save Files", "folders.saves")
+    saves = "/storage/emulated/0/Save Files"
+    assert got == KeyChange("retroarch.cfg", ("savefile_directory",), saves, "folders.saves", folder=saves)  # made first
     ctx = retroarch_ctx(Access(LEGACY, True, False))  # legacy storage reads an SD card but can't write it
     got = move(ctx, "saves", locate(ctx, "saves"), "/storage/1234-ABCD/Save Files")
     assert got == Note("retroarch keeps its saves in /storage/emulated/0/RetroArch/saves")
