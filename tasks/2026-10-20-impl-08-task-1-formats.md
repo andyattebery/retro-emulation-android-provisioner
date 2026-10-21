@@ -1,0 +1,79 @@
+# impl-08 Task 1: format handlers, and the newline refusal
+
+## Status: Done
+Started: 2026-10-20 23:04 CDT · Updated: 2026-10-20 23:17 CDT
+`reap.settings.formats` parses `retroarch_cfg`, `ini` and `es_settings_xml`; a line break in a raw `str` value is
+refused on `retroarch_cfg` and `ini`. 914 passed, 1 skipped on 3.13 and 3.11 (894 + 19 format tests + 1 validation
+test). Committed on `impl-08-settings-step`.
+
+## Goal
+`reap.settings.formats` (new package `reap.settings`, layer 5): `parse(format, data) -> Document` for
+`retroarch_cfg`, `ini` and `es_settings_xml`, keeping every untouched byte; `FormatError`. `appdata.check_raw_value`
+gains `format` and refuses a line break in a `str` value on `retroarch_cfg` and `ini`; `validate._check_raw` passes the
+file's format down. Layer-table and module-table rows in `docs/architecture.md`. Brief:
+`.superpowers/sdd/impl-08-settings-step/task-1-brief.md`.
+
+## Case set (measured over `Apps()` with a scratch script, 2026-10-20 23:10 CDT)
+- File places by format: RetroArch 11 `retroarch_cfg` (raw: `retroarch.cfg` only, 4,718 keys; the other 10 are
+  scoped); ES-DE `es_settings_xml` 1 (`es_settings.xml`, 203 keys: bool 119, string 55, int 29) and
+  `es_gamelist_xml` 1; PPSSPP 4 `ini` (raw: `ppsspp.ini` 817 keys, `controls.ini` 68); melonDS 2 and WatermelonDS 4
+  `preferences` (private storage, never written).
+- Mapped files (shipped mappings' `file:`): `retroarch.cfg`, `es_settings.xml`, `controls.ini`. Raw keys reach those
+  plus `ppsspp.ini`.
+- Key names against the brief's patterns: `retroarch.cfg` 0 of 4,718 outside `[A-Za-z0-9_]+`; `core_remap` (scoped,
+  no route reaches it) 256 of 823 hold `+`/`-` (`input_player10_key_l_x+`), which the pattern can't read. INI: all
+  depth 2, 35 names with spaces (`Save State`, `Enable Logging`), none the key pattern refuses. ES-DE: no `"`, `&`
+  or `<` in a name.
+- PPSSPP writes a UTF-8 BOM at the top of its INI files and accepts CRLF on read (tasks/2026-10-15-ppsspp-research.md:283,
+  from `IniFile.cpp:525-527`, `:485-490`). Its first line is then `﻿[Section]`, which the brief's header pattern
+  doesn't match (`\s` doesn't match U+FEFF; checked in a scratch script).
+
+## Decisions
+- **A leading UTF-8 BOM is kept apart in `_Lines`** and put back by `render` (beyond the brief). Why: PPSSPP writes
+  one, so without it `controls.ini`'s `[ControlMapping]` header doesn't parse, every key lands in section `""`, `get`
+  finds none of the mapped hotkeys, and `set` appends a second `[ControlMapping]` at the end. Done for every format
+  (an encoding mark is never content); test `test_ini_keeps_a_byte_order_mark_and_still_reads_the_first_section`,
+  RED with the handling disabled.
+- **An INI comment line (`^\s*[;#]`) is classified before key lines** (beyond the brief's regexes). Why: the brief's key
+  pattern alone reads `  ; FirstRun = True` as the key ` ; FirstRun` (its `\s*` backtracks into the name's first
+  character). Test `test_an_indented_ini_comment_is_never_a_key`, RED with the check disabled.
+- **A rewritten line is exactly the brief's shape** (`name = "value"`, `name = value`) plus the line's ending: no indent
+  kept, though `_CFG_KEY` captures it. Neither app writes indented lines.
+- **INI append with no key line in the section** goes after the section's header; for section `""` with no key, at the
+  top. Duplicate sections: after the last key line of any occurrence.
+- **An unfollowable line in an error shows a non-UTF-8 byte as `\xNN`** (`_shown`), so the message prints: a lone
+  surrogate from `surrogateescape` would raise on a strict UTF-8 stream.
+- **The line-break check runs before the type checks** in `check_raw_value`, so any key type gets that message for a
+  `str` with `\n` or `\r` on `retroarch_cfg`/`ini`.
+- **configuration.md's raw-value rule gains the line-break sentence** (beyond the brief's file list): docs hold current
+  facts, and that list says what a raw value is checked for.
+- **No app key, package or file name in `reap.settings`' docstrings** (constraints: the step is data-driven); formats are
+  named by their vocabulary names.
+
+## Progress
+- 2026-10-20 23:04 CDT — read the brief, constraints, the plan's Review Focus, architecture.md, writing.md (the file
+  route, Encoders and formats), `check_raw_value`, `_check_raw`/`_check_raw_level`, the raw-key tests.
+- 2026-10-20 23:10 CDT — case set measured (above); BOM fact found in the PPSSPP research task file.
+- 2026-10-20 23:11 CDT — RED: `tests/test_settings_formats.py` collection error, `No module named 'reap.settings'`.
+- 2026-10-20 23:12 CDT — GREEN: 19 passed (the brief's 9, plus BOM, indented comment, five entities, the escaped
+  error line, and the 6 unhandled `FORMATS` names). Each of the two beyond-brief tests failed with its handling
+  disabled. Architecture rows added; `test_architecture.py` passes.
+- 2026-10-20 23:13 CDT — RED: `test_a_raw_string_with_a_line_break_is_refused_on_a_line_format` DID NOT RAISE.
+  GREEN after the `format` parameter and the two pass-throughs: test_validate, test_appdata, formats, architecture
+  150 passed.
+- 2026-10-20 23:16 CDT — a literal U+FEFF the file tool wrote for `_BOM` replaced by `"﻿"`. Full suite 914 passed,
+  1 skipped on 3.13 and 3.11.
+
+## Open / blocked
+- **es_settings_xml takes a line break unrefused.** The brief limits the refusal to `retroarch_cfg` and `ini`, but this
+  handler is line-based too: a value with `\n` written by `set` splits its element over two lines, and the next
+  `parse` of the file raises `FormatError` (can't follow the line), so every later run fails that file until it's
+  fixed by hand. Options: add `es_settings_xml` to `appdata._LINE_FORMATS`, or escape `\n`/`\r` as `&#10;`/`&#13;`.
+  Waits on the controller.
+- **retroarch_cfg can't hold a `"` in a value**, as the app quotes values without escaping; a raw value with `"` is
+  accepted, written as `key = "a"b"`, and reads back equal through `get` (first and last `"` stripped). Not verified
+  against RetroArch's reader (no ad hoc source reading); waits on the controller.
+- **The remap files' keys hold `+`/`-`** (`core_remap`, 256 of 823), which `_CFG_KEY` can't read; no route reaches a
+  scoped file yet (impl-09's).
+- **INI handling of PPSSPP's own escapes** (`\#`, quoted values keeping `#`) and its case-insensitive section and key
+  match aren't modelled; `get` returns the text after `=` as is.

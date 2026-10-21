@@ -286,6 +286,14 @@ def test_raw_values_are_checked_by_the_keys_type(apps):
     assert "apps.retroarch.raw.retroarch.cfg.video_smooth: expected true or false" in message
 
 
+def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
+    # the shipped Apps(): ai_service_url is a string in retroarch.cfg (retroarch_cfg), AchievementsHost one in ppsspp.ini (ini)
+    with pytest.raises(ConfigError, match=r"apps.retroarch.raw.retroarch.cfg.ai_service_url: a value on a line format can't hold a line break"):
+        validate_layer({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"ai_service_url": "a\nb"}}}}}, "config.yaml", user=True, system_ids=IDS)
+    message = problems({"apps": {"ppsspp": {"raw": {"ppsspp.ini": {"Achievements": {"AchievementsHost": "a\rb"}}}}}})
+    assert "apps.ppsspp.raw.ppsspp.ini.Achievements.AchievementsHost: a value on a line format can't hold a line break" in message
+
+
 def test_a_scoped_file_takes_no_raw_keys(apps):
     # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
     message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)

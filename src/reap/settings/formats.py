@@ -1,0 +1,233 @@
+"""The format handlers (docs/topics/writing.md#encoders-and-formats): each reads a file's bytes into its lines, reads
+and changes named keys, and renders the bytes back. Only the lines of the keys it changes are rewritten, and a key it
+adds is a new line; every other line, every line's ending and any byte that isn't UTF-8 come back as they were
+(docs/topics/writing.md#the-file-route)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from typing import Protocol
+from xml.sax.saxutils import escape, unescape
+
+from reap.errors import ReapError
+
+FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml")
+
+_BOM = "\ufeff"
+_CFG_KEY = re.compile(r"^(\s*)([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$")
+_INI_COMMENT = re.compile(r"^\s*[;#]")
+_INI_HEADER = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_INI_KEY = re.compile(r"^\s*([^=;#\[][^=]*?)\s*=\s*(.*?)\s*$")
+_ES_ELEMENT = re.compile(r'^\s*<(\w+)\s+name="([^"]*)"\s+value="([^"]*)"\s*/>\s*$')
+_ES_OTHER = (re.compile(r"^\s*$"), re.compile(r"^\s*<\?xml.*\?>\s*$"), re.compile(r"^\s*<!--.*-->\s*$"))
+_ES_ELEMENTS = {"bool": "bool", "int": "int", "float": "float"}  # by the stored key's type; any other is a string
+_QUOTES = {'"': "&quot;", "'": "&apos;"}  # escape() and unescape() do &, < and > themselves
+
+
+class FormatError(ReapError):
+    """A file reap can't follow in its format, or a change the format can't make."""
+
+
+class Document(Protocol):
+    """A file, parsed. A key is its key path in the stored scan: one name, or section and name for an INI file."""
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        """The value of the key's last occurrence, unquoted and unescaped; None when the file doesn't have it."""
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        """Rewrite every occurrence of the key with `value`, or add the key when the file doesn't have it. `key_type`
+        is the stored key's type, which names the element es_settings_xml adds."""
+
+    def keys(self) -> list[tuple[str, ...]]:
+        """Every key in the file, in file order, each once."""
+
+    def render(self) -> bytes:
+        """The file's bytes, changes included."""
+
+
+def parse(format: str, data: bytes) -> Document:
+    """`data`, a file in `format`, as a Document. A format other than FORMATS_HANDLED raises FormatError, and so does a
+    line its handler can't follow."""
+    handler = _HANDLERS.get(format)
+    if handler is None:
+        raise FormatError(f"{format}: no handler for this format; reap reads {', '.join(FORMATS_HANDLED)}")
+    return handler(data)
+
+
+class _Lines:
+    """A file's lines, each as (text, ending), so every ending survives; a last line without one stays so until a line
+    is added after it. A new line takes the first line's ending when that is CRLF, else LF. A leading UTF-8 byte order
+    mark (an INI writer may put one there) is kept apart, so the first line reads as the app reads it."""
+
+    def __init__(self, data: bytes):
+        text = data.decode("utf-8", "surrogateescape")
+        self.bom = _BOM if text.startswith(_BOM) else ""
+        self.lines = [_split(line) for line in text[len(self.bom) :].splitlines(keepends=True)]
+        self.newline = "\r\n" if self.lines and self.lines[0][1] == "\r\n" else "\n"
+
+    def replace(self, index: int, text: str) -> None:
+        self.lines[index] = (text, self.lines[index][1])
+
+    def insert(self, index: int, text: str) -> None:
+        """A new line before `index`, with the file's newline; a last line without an ending gets one first."""
+        if index > 0 and not self.lines[index - 1][1]:
+            self.lines[index - 1] = (self.lines[index - 1][0], self.newline)
+        self.lines.insert(index, (text, self.newline))
+
+    def append(self, text: str) -> None:
+        self.insert(len(self.lines), text)
+
+    def render(self) -> bytes:
+        return (self.bom + "".join(text + ending for text, ending in self.lines)).encode("utf-8", "surrogateescape")
+
+
+def _split(line: str) -> tuple[str, str]:
+    """A line from splitlines(keepends=True) as its text and its ending."""
+    text = line.splitlines()[0]
+    return text, line[len(text) :]
+
+
+def _shown(text: str) -> str:
+    """A line as an error message shows it: a byte that isn't UTF-8 as \\xNN, so the message prints."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+
+
+class _Handler:
+    """What the formats share: get, set, keys and render over the file's lines. Each format says which lines hold
+    which key (`_entries`), how a value reads (`_read`), how a key's line is rewritten (`_rewrite`), and where a
+    missing key goes (`_add`)."""
+
+    def __init__(self, data: bytes):
+        self._lines = _Lines(data)
+
+    def _entries(self) -> Iterator[tuple[int, tuple[str, ...], re.Match[str]]]:
+        raise NotImplementedError
+
+    def _read(self, match: re.Match[str]) -> str:
+        raise NotImplementedError
+
+    def _rewrite(self, key: tuple[str, ...], value: str, match: re.Match[str]) -> str:
+        raise NotImplementedError
+
+    def _add(self, key: tuple[str, ...], value: str, key_type: str | None) -> None:
+        raise NotImplementedError
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        values = [self._read(match) for _index, found, match in self._entries() if found == tuple(key)]
+        return values[-1] if values else None
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        key = tuple(key)
+        occurrences = [(index, match) for index, found, match in self._entries() if found == key]
+        for index, match in occurrences:
+            self._lines.replace(index, self._rewrite(key, value, match))
+        if not occurrences:
+            self._add(key, value, key_type)
+
+    def keys(self) -> list[tuple[str, ...]]:
+        return list(dict.fromkeys(found for _index, found, _match in self._entries()))
+
+    def render(self) -> bytes:
+        return self._lines.render()
+
+
+class _RetroArchCfg(_Handler):
+    """retroarch_cfg: `name = "value"` lines, the value quoted or bare. Comments, blank lines and any other line are
+    kept as they are. The app quotes every value it writes, so a line written here is quoted too."""
+
+    def _entries(self):
+        for index, (text, _ending) in enumerate(self._lines.lines):
+            if match := _CFG_KEY.match(text):
+                yield index, (match[2],), match
+
+    def _read(self, match):
+        value = match[3]
+        return value[1:-1] if len(value) >= 2 and value[0] == value[-1] == '"' else value
+
+    def _rewrite(self, key, value, match):
+        return _cfg_line(key, value)
+
+    def _add(self, key, value, key_type):
+        self._lines.append(_cfg_line(key, value))
+
+
+def _cfg_line(key: tuple[str, ...], value: str) -> str:
+    (name,) = key
+    return f'{name} = "{value}"'
+
+
+class _Ini(_Handler):
+    """ini: `[Section]` headers and `name = value` lines, the name possibly holding spaces (`Save State`). A key is
+    (section, name); a key line before any header is in section "". Comments (`;`, `#`, indented or not), blank
+    lines and any other line are kept as they are."""
+
+    def _rows(self) -> Iterator[tuple[int, str, re.Match[str] | None]]:
+        """(index, section, match) for each header (match None) and each key line, in file order."""
+        section = ""
+        for index, (text, _ending) in enumerate(self._lines.lines):
+            if _INI_COMMENT.match(text):
+                continue
+            if header := _INI_HEADER.match(text):
+                section = header[1]
+                yield index, section, None
+            elif match := _INI_KEY.match(text):
+                yield index, section, match
+
+    def _entries(self):
+        for index, section, match in self._rows():
+            if match is not None:
+                yield index, (section, match[1]), match
+
+    def _read(self, match):
+        return match[2]
+
+    def _rewrite(self, key, value, match):
+        return f"{key[1]} = {value}"
+
+    def _add(self, key, value, key_type):
+        """After the section's last key line (so before the blank lines that end it), or its header when it has no
+        key; a missing section goes at the end, after a blank line."""
+        section, name = key
+        rows = [(index, match) for index, found, match in self._rows() if found == section]
+        after = [index for index, match in rows if match is not None] or [index for index, _match in rows]
+        if after or not section:
+            self._lines.insert(max(after, default=-1) + 1, f"{name} = {value}")
+            return
+        if self._lines.lines and self._lines.lines[-1][0].strip():
+            self._lines.append("")
+        self._lines.append(f"[{section}]")
+        self._lines.append(f"{name} = {value}")
+
+
+class _EsSettingsXml(_Handler):
+    """es_settings_xml: no root element, one element per line, named after the key's type
+    (`<bool name="…" value="…" />`). Blank lines, the XML declaration and one-line comments are kept; any other line
+    is one reap can't follow, so parsing fails rather than guess."""
+
+    def __init__(self, data: bytes):
+        super().__init__(data)
+        for number, (text, _ending) in enumerate(self._lines.lines, 1):
+            if not _ES_ELEMENT.match(text) and not any(other.match(text) for other in _ES_OTHER):
+                raise FormatError(f"es_settings_xml: can't follow line {number}: {_shown(text)}")
+
+    def _entries(self):
+        for index, (text, _ending) in enumerate(self._lines.lines):
+            if match := _ES_ELEMENT.match(text):
+                yield index, (match[2],), match
+
+    def _read(self, match):
+        return unescape(match[3], {entity: char for char, entity in _QUOTES.items()})
+
+    def _rewrite(self, key, value, match):
+        return match.string[: match.start(3)] + escape(value, _QUOTES) + match.string[match.end(3) :]
+
+    def _add(self, key, value, key_type):
+        (name,) = key
+        if key_type is None:
+            raise FormatError(f"es_settings_xml needs the key's type to add {name}")
+        element = _ES_ELEMENTS.get(key_type, "string")
+        self._lines.append(f'<{element} name="{name}" value="{escape(value, _QUOTES)}" />')
+
+
+_HANDLERS: dict[str, type[_Handler]] = {"retroarch_cfg": _RetroArchCfg, "ini": _Ini, "es_settings_xml": _EsSettingsXml}

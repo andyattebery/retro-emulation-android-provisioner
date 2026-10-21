@@ -37,7 +37,7 @@ pack release ──────fetch──────────────�
 | 2 | `reap.config`, `reap.pack`, `reap.apk` | the config waterfall; the pack and its resolver; reading APK files |
 | 3 | `reap.run`, `reap.scan` | the step contract; `reap-scan`, the maintainer command |
 | 4 | `reap.install` | the apps and grants steps |
-| 5 | `reap.cores`, `reap.obtainium` | the cores and Obtainium-import steps |
+| 5 | `reap.cores`, `reap.obtainium`, `reap.settings` | the cores and Obtainium-import steps; the settings step: formats, encoders, wanted values, places, the controller mode |
 | 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
 | 7 | `reap.commands` | one module per command |
 | 8 | `reap.cli` | argument parsing and dispatch |
@@ -92,6 +92,7 @@ pack release ──────fetch──────────────�
 | `cores/step.py` | `CoresStep` | [Steps](#steps) |
 | `obtainium/link.py` | the pack as one deep link, and sending it from a staged script | [obtainium.md](topics/obtainium.md#import) |
 | `obtainium/step.py` | `ObtainiumImportStep` | [Steps](#steps) |
+| `settings/formats.py` | the format handlers (`retroarch_cfg`, `ini`, `es_settings_xml`): `parse` a file's bytes into a `Document` that reads, changes and adds keys and renders every other line, ending and byte as it was; `FormatError` | [writing.md](topics/writing.md#encoders-and-formats) |
 | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
 | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
 | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
