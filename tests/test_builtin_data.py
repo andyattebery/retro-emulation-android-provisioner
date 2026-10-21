@@ -42,11 +42,16 @@ def test_33_systems_use_retroarch_and_16_standalone():
     assert (len(retroarch), len(systems) - len(retroarch)) == (33, 16)
 
 
-def test_every_emulator_is_in_the_app_catalog_of_20():
+def test_every_emulator_is_in_the_app_catalog_of_21():
     defaults = load_builtin().defaults
-    assert len(defaults["apps"]) == 20
+    assert len(defaults["apps"]) == 21
     missing = {spec["emulator"] for spec in defaults["systems"].values()} - set(defaults["apps"])
     assert missing == set()
+
+
+def test_esde_is_in_the_catalog_by_its_package_alone_so_it_comes_from_extra_apks():
+    esde = load_builtin().defaults["apps"]["esde"]
+    assert esde == {"package": "org.es_de.frontend", "install": False, "hold": False}
 
 
 def test_cores_are_exactly_the_24_the_systems_use():

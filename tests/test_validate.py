@@ -107,6 +107,15 @@ def test_an_app_whose_pack_id_is_not_a_package_needs_package():
         validate_resolved(values, "config for S1")
 
 
+def test_an_app_with_only_a_package_is_valid_and_comes_from_extra_apks():
+    values = {"systems": {}, "apps": {"esde": {"package": "org.es_de.frontend", "install": True}}, "cores": {}}
+    validate_resolved(values, "config for S1", settings={})
+    values["apps"]["esde"] = {"install": True}
+    with pytest.raises(ConfigError) as info:
+        validate_resolved(values, "config for S1", settings={})
+    assert "apps.esde: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)" in str(info.value)
+
+
 def test_package_names():
     assert is_package_name("com.izzy2lost.x1box")
     assert is_package_name("org.azahar_emu.azahar")

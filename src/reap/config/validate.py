@@ -385,8 +385,8 @@ def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | N
             elif core not in cores:
                 problems.add(f"systems.{system}.core: `{core}` is not a core{_hint(core, cores)}")
     for key, spec in apps.items():
-        if "pack_id" not in spec and "source" not in spec:
-            problems.add(f"apps.{key}: needs a `pack_id`")
+        if not {"pack_id", "source", "package"} & spec.keys():  # a package alone: from extra-apks/ only
+            problems.add(f"apps.{key}: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)")
         elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
             problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
     for setting in settings.values():

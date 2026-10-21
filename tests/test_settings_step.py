@@ -18,7 +18,7 @@ from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.install.grants import Grant
 from reap.install.plan import AppPlan
-from reap.install.step import AppsPlan
+from reap.install.step import AppsPlan, AppsStep, GrantsStep
 from reap.install.wanted import Want
 from reap.pack.model import Pack
 from reap.run import DeviceRun, Outcome, StepPlan
@@ -28,7 +28,7 @@ from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
 from tests.fakes import FakeDevice, device_props
-from tests.test_settings_formats import CFG as TASK_1_CFG
+from tests.test_settings_formats import CFG as TASK_1_CFG, ES
 
 STORAGE = "/storage/emulated/0"
 READ = "android.permission.READ_EXTERNAL_STORAGE"
@@ -418,6 +418,37 @@ def test_an_app_with_no_mapping_is_one_note(tmp_path):
 
 
 ESDE = "org.es_de.frontend"
+ES_SETTINGS = f"{STORAGE}/ES-DE/settings/es_settings.xml"
+ESDE_NINTENDO = "apps: {obtainium: {install: false}, esde: {settings: {controls: {layout: nintendo}}}}\n"
+
+
+def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an extra APK, not in the pack
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files[ES_SETTINGS] = ES  # the data place's marker, in the ES-DE grant
+    dev.remote_files[f"{STORAGE}/ROMs/.nomedia"] = b""
+    (tmp_path / "extra-apks").mkdir(parents=True)
+    (tmp_path / "extra-apks" / "ES-DE.apk").write_bytes(make_apk(ESDE, 1, target_sdk=34, permissions=((MANAGE, None),)))
+    b = bench(tmp_path, dev, [], config=ESDE_NINTENDO)
+    apps = AppsStep(b.run.ctx.http).plan(b.run, {})
+    assert apps.notes == ["extra-apks/ES-DE.apk is esde (org.es_de.frontend)"] and apps.problems == []
+    b.earlier = {"apps": apps, "grants": GrantsStep().plan(b.run, {"apps": apps})}
+    assert b.earlier["grants"].data == []  # its all-files app op is already allowed
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [
+        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<16} {'InputSwapButtons':<30} 'false' -> 'true'",
+        f"  {'warning':<16} writing settings closes esde: save any game in progress first",
+    ]  # its roms folder is the ROMs grant already, so no pick
+    assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
+    assert b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[ES_SETTINGS]
+    assert b.run.state.places_found("esde") == {"roms": f"{STORAGE}/ROMs"}
 
 
 def test_a_file_that_cannot_be_parsed_fails_that_file_only(nova, tmp_path):
