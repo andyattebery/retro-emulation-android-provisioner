@@ -215,22 +215,48 @@ def refuse_push(dev, path):
     dev.push = refused
 
 
-def test_a_refused_write_fails_that_file_and_the_next_app_is_written(nova, tmp_path):
+def with_ppsspp(nova, tmp_path):
+    """The Nova's RetroArch, then PPSSPP with its data folder picked at Emulators/PPSSPP and its two files; the bench,
+    and PPSSPP's SYSTEM folder."""
     install(nova.dev, PPSSPP, 36, "v1.20.4", uid=10123)
     nova.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
     system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
     nova.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
     nova.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"
     ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=36, permissions=())
-    b = bench(tmp_path / "both", nova.dev, [*nova.earlier["apps"].data, ppsspp], config=SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n")
+    config = SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
+    return bench(tmp_path / "both", nova.dev, [*nova.earlier["apps"].data, ppsspp], config=config), system
+
+
+REFUSED_CFG = [
+    Outcome(True, "controller mode: system flip_button_layout = 1"),
+    Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}"),
+    Outcome(True, "ppsspp: wrote 9 keys in controls.ini"),
+]
+
+
+def test_a_refused_write_fails_that_file_and_the_next_app_is_written(nova, tmp_path):
+    b, system = with_ppsspp(nova, tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     refuse_push(b.dev, CFG_PATH)
-    outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes == [
-        Outcome(True, "controller mode: system flip_button_layout = 1"),
-        Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}"),
-        Outcome(True, "ppsspp: wrote 9 keys in controls.ini"),
-    ]
+    assert b.step.apply(b.run, plan, b.earlier) == REFUSED_CFG
+    assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
+
+
+def test_a_refused_copy_fails_that_file_leaves_it_as_it_was_and_the_next_app_is_written(nova, tmp_path):
+    b, system = with_ppsspp(nova, tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):  # as plain cp does for a file it can't open for writing
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"cp {CFG_PATH}.reap-tmp ", refused)
+    assert b.step.apply(b.run, plan, b.earlier) == REFUSED_CFG
+    cmds = b.dev.commands
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds[copy + 1] == "true" and f"rm -f {CFG_PATH}.reap-tmp" not in cmds  # the probe: the device answers
+    assert b.dev.remote_files[CFG_PATH] == CFG  # neither written nor replaced
+    assert f"{CFG_PATH}.reap-tmp" in b.dev.remote_files  # the copy stays behind (tasks/backlog.md)
     assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
 
 

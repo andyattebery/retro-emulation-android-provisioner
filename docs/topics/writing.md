@@ -138,9 +138,11 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    3. keep the original on the computer, if reap hasn't kept one for this file yet
       ([What reap records](#what-reap-records));
    4. push the new file next to the old one as `<file>.reap-tmp`, then copy its contents into the old file
-      and remove the copy. The file keeps the app's owner and mode: a file adb creates belongs to the
-      shell user, and the app can't write it back (open check 13 in [devices.md](devices.md#open-checks)).
-      A file reap can't write into fails, and is never replaced. The app is closed while this happens;
+      and remove the copy. The file keeps the app's owner and mode. In an app's `Android/data` folder a
+      file adb creates belongs to the shell user, and the app couldn't write it back: RetroArch's
+      `retroarch.cfg` on the Nova (open check 13 in [devices.md](devices.md#open-checks)); files in shared
+      storage weren't checked. A file reap can't write into fails, and is never replaced. The app is
+      closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 

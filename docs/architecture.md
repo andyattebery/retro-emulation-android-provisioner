@@ -166,7 +166,7 @@ Rules:
 
 | seam | in code | in tests |
 |---|---|---|
-| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`, whose files are `remote_files` and `remote_dirs`, read, pushed, and changed by `mkdir -p`, `mv -f`, `cp` and `rm -f`, with `deleted` listing each file removed or replaced; `InstallingDevice`, whose installs show up in its package list and in `dumpsys package`, whose `pm grant` and `appops set` take effect, and which answers the settings step's other commands quietly; `FakeAdb`), `tests/fakeretroarch.py` |
+| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`, whose files are `remote_files` and `remote_dirs`, read, pushed, and changed by `mkdir -p`, `cp` and an `rm -f` of a `.reap-tmp` copy, the only removal it allows, with `deleted` listing each copy removed; `InstallingDevice`, whose installs show up in its package list and in `dumpsys package`, whose `pm grant` and `appops set` take effect, and which answers the settings step's other commands quietly; `FakeAdb`), `tests/fakeretroarch.py` |
 | network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
 | time | `reap.state.now`, `reap.cores.sideload.sleep`, `reap.settings.step.sleep` | replaced with `monkeypatch` (the settings step's for every test, in `tests/conftest.py`) |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |

@@ -208,7 +208,7 @@ def test_exists_asks_the_shell():
     ]
 
 
-def test_the_fake_device_reads_pushes_moves_copies_removes_and_makes_folders(tmp_path):
+def test_the_fake_device_reads_pushes_copies_removes_its_copies_and_makes_folders(tmp_path):
     dev = FakeDevice()
     dev.remote_files["/sdcard/a/x.cfg"] = b"old"
     assert dev.read("/sdcard/a/x.cfg") == b"old" and dev.reads == ["/sdcard/a/x.cfg"]
@@ -221,17 +221,18 @@ def test_the_fake_device_reads_pushes_moves_copies_removes_and_makes_folders(tmp
     local.write_bytes(b"new")
     dev.push(local, "/sdcard/a/x.cfg.reap-tmp")
     assert dev.pushed["/sdcard/a/x.cfg.reap-tmp"] == b"new" == dev.remote_files["/sdcard/a/x.cfg.reap-tmp"]
-    dev.shell("mv -f /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"} and dev.deleted == ["/sdcard/a/x.cfg"]  # replaced
-    local.write_bytes(b"newer")
-    dev.push(local, "/sdcard/a/x.cfg.reap-tmp")
     dev.shell("cp /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"newer", "/sdcard/a/x.cfg.reap-tmp": b"newer"}
-    assert dev.deleted == ["/sdcard/a/x.cfg"]  # written into, not replaced
+    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new", "/sdcard/a/x.cfg.reap-tmp": b"new"} and dev.deleted == []
     dev.shell("rm -f /sdcard/a/x.cfg.reap-tmp")
-    dev.shell("rm -f /sdcard/a/gone.cfg")  # not there: nothing to remove, as on a device
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"newer"} and dev.deleted == ["/sdcard/a/x.cfg", "/sdcard/a/x.cfg.reap-tmp"]
-    with pytest.raises(AssertionError, match="unexpected shell command"):
-        dev.shell("rm -rf /sdcard")
-    with pytest.raises(AssertionError, match="unexpected shell command"):  # reap copies without -f
-        dev.shell("cp -f /sdcard/a/x.cfg /sdcard/a/y.cfg")
+    dev.shell("rm -f /sdcard/a/gone.cfg.reap-tmp")  # not there: nothing to remove, as on a device
+    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"} and dev.deleted == ["/sdcard/a/x.cfg.reap-tmp"]
+    refused = [
+        "rm -rf /sdcard",
+        "rm -f /sdcard/a/x.cfg",  # only reap's own copies are removed
+        "cp -f /sdcard/a/x.cfg /sdcard/a/y.cfg",  # reap copies without -f
+        "mv -f /sdcard/a/x.cfg /sdcard/a/y.cfg",  # nor does it move a file over another
+    ]
+    for command in refused:
+        with pytest.raises(AssertionError, match="unexpected shell command"):
+            dev.shell(command)
+    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"}

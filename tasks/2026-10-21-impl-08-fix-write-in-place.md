@@ -1,7 +1,7 @@
 # impl-08 fix: the file route writes into the app's file, keeping its owner
 
 ## Status: Done
-Started: 2026-10-21 17:18 CDT · Updated: 2026-10-21 17:28 CDT
+Started: 2026-10-21 17:18 CDT · Updated: 2026-10-21 17:37 CDT
 `rewrite` copies into the file with plain `cp` (no `-f`, by the coordinator's ruling); docs, check 13's result and
 the backlog updated; committed on `impl-08-settings-step`. The rewrite half of check 13 waits on the Nova.
 
@@ -24,11 +24,14 @@ owner and mode), remove the temporary copy, and record check 13's result.
   shipped first that way (e3a8a4f). But `-f` in toybox and GNU cp removes a destination it can't open for writing and
   makes a new one, which would be the shell user's again: the defect back, with the bytes reading back fine. Plain
   `cp` fails that file instead, visibly. The fake refuses `cp -f`, so it can't creep back.
-- **The fake pins "written in place" with `FakeDevice.deleted`.** The fake can't model ownership, and before this
-  change its `mv -f` and a copy looked the same in `remote_files` (dict assignment keeps the entry). Now `mv -f`
-  drops the destination's entry first and records it in `deleted` (a rename replaces the file: on a device, a new
-  file with the mover's owner), `rm -f` records what it removes, and `cp` writes into the entry. The apply test
-  asserts `deleted == [<cfg>.reap-tmp]`: the cfg was never removed or replaced.
+- **The fake allows no removal but reap's own copies (the review's round, 17:37).** The fake can't model
+  ownership. First the fake modelled `mv -f` as replacing the destination and recorded it in `deleted`; the review
+  dropped `mv -f` from the fake altogether (`src/` never sends it), and restricted `rm -f` to a path ending
+  `.reap-tmp`. So any `mv`, `cp -f` or other `rm` is an unexpected command in every test, and "deletes nothing but
+  its temporary copies" is enforced suite-wide. `deleted` lists the copies removed; the apply test asserts
+  `deleted == [<cfg>.reap-tmp]`. The other `rm -f` senders (the Obtainium script, the staged core) register their
+  own handlers (`tests/fakeretroarch.py:41`, `test_obtainium_link.py:31`, `test_obtainium_commands.py:46`,
+  `test_plan_apply_commands.py:52`); the suite passing confirms it.
 - **spec.md unchanged.** Feature 14 says "`apply` closes the app, writes only those keys, and reads the file
   back", and feature 10 "deletes no file on the device except its own staged copies": both still true. The
   mechanism lives in writing.md.
@@ -57,11 +60,24 @@ owner and mode), remove the temporary copy, and record check 13's result.
   sent), 42 passed. GREEN: `rewrite` sends `cp <tmp> <file>`, with a comment on why no `-f`: 56 passed. Docs:
   architecture.md's fake commands; writing.md 5.4 adds "a file reap can't write into fails, and is never replaced".
   Backlog: the re-check line names `cp` and says `apply` must write the cfg with no failure; the rm line says `cp`.
+  Committed as ce6e9c3.
+- 2026-10-21 17:37 CDT: the review's five minors. (1) devices.md check 13's how and its Results row, and the
+  backlog's re-check line, name the mode (stays 660) and a second `apply` writing with no failure. (2) writing.md
+  5.4 limits the shell-owner fact to a file in an app's `Android/data` folder, RetroArch's cfg on the Nova; shared
+  storage not checked. (3) the fake's `mv -f` handling is gone, with its docstring mention and architecture.md's;
+  `test_adb.py` asserts `mv -f` is refused. (4) the fake's `rm -f` takes only a `.reap-tmp` path; `test_adb.py`
+  asserts `rm -f /sdcard/a/x.cfg` is refused. (5) new
+  `test_a_refused_copy_fails_that_file_leaves_it_as_it_was_and_the_next_app_is_written`: the cfg's `cp` refused,
+  then `true`, no `rm -f`, the cfg's bytes unchanged, its `.reap-tmp` left, PPSSPP's `controls.ini` written. The
+  PPSSPP bench moved into `with_ppsspp`, shared with the refused-push test. It passed on its first run: it pins
+  what the code already did. `pytest tests/test_settings_step.py tests/test_adb.py`: 57 passed. Full suite: 1072
+  passed, 1 skipped on 3.13 and on `--isolated --python 3.11`.
 
 ## Open / blocked
 
 - Check 13's rewrite half on the Nova after this fix: `apply` writes the cfg with no failure (plain `cp` fails a
   file the shell user can't open for writing), RetroArch quits normally, the cfg's time changes, its owner stays
-  RetroArch's. On the backlog (2026-10-21 impl-08 device step line).
+  RetroArch's and its mode 660, and a second `apply` writes with no failure. On the backlog (2026-10-21 impl-08
+  device step line).
 - A refused `rm -f` after a `cp` that landed fails the file with the rm's error, although the content was
   written. Parked on the backlog ("Anyone, when passing", fix-write-in-place line).

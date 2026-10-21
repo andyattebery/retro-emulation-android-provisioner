@@ -28,11 +28,11 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p`, `mv -f`, `cp` and `rm -f`, which act on `remote_dirs` and `remote_files` as the device would, and
-    `true`, which answers: the probe a step sends after a failed command, to tell a refused command from a lost device
-    (a test that loses the device gives `true` a handler that raises). `deleted` lists each path whose file went:
-    removed by `rm -f`, or replaced by `mv -f` (on a device, a new file with the mover's owner), where `cp` writes
-    into the file that is there."""
+    `mkdir -p`, `cp` (no flags: it writes into the file that is there) and an `rm -f` of a `.reap-tmp` copy, which
+    act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
+    after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
+    handler that raises). So a step that removes or replaces any other file fails every test unless the test lets
+    it. `deleted` lists each copy `rm -f` removed."""
 
     def __init__(
         self,
@@ -75,21 +75,15 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "mv -f ", "cp ", "rm -f ")):
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ")):
             words = shlex.split(command)
             if words[0] == "mkdir" and len(words) == 3:
                 self.remote_dirs.add(words[2])
                 return ""
-            if words[0] == "mv" and len(words) == 4:
-                data = self.remote_files.pop(words[2])
-                if self.remote_files.pop(words[3], None) is not None:
-                    self.deleted.append(words[3])
-                self.remote_files[words[3]] = data
-                return ""
             if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
                 self.remote_files[words[2]] = self.remote_files[words[1]]
                 return ""
-            if words[0] == "rm" and len(words) == 3:
+            if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
                 if self.remote_files.pop(words[2], None) is not None:
                     self.deleted.append(words[2])
                 return ""
