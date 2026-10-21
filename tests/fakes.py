@@ -28,9 +28,11 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p` and `mv -f`, which act on `remote_dirs` and `remote_files` as the device would, and `true`, which
-    answers: the probe a step sends after a failed command, to tell a refused command from a lost device (a test
-    that loses the device gives `true` a handler that raises)."""
+    `mkdir -p`, `mv -f`, `cp -f` and `rm -f`, which act on `remote_dirs` and `remote_files` as the device would, and
+    `true`, which answers: the probe a step sends after a failed command, to tell a refused command from a lost device
+    (a test that loses the device gives `true` a handler that raises). `deleted` lists each path whose file went:
+    removed by `rm -f`, or replaced by `mv -f` (on a device, a new file with the mover's owner), where `cp -f` writes
+    into the file that is there."""
 
     def __init__(
         self,
@@ -50,6 +52,7 @@ class FakeDevice:
         self.install_outputs: dict[str, InstallResult] = {}
         self.remote_files: dict[str, bytes] = {}
         self.remote_dirs: set[str] = set()
+        self.deleted: list[str] = []
         self.reads: list[str] = []
         self.streams: list[list] = []
         self._handlers: list[tuple[str, Callable[[str], str]]] = []
@@ -72,13 +75,23 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "mv -f ")):
+        if command.startswith(("mkdir -p ", "mv -f ", "cp -f ", "rm -f ")):
             words = shlex.split(command)
             if words[0] == "mkdir" and len(words) == 3:
                 self.remote_dirs.add(words[2])
                 return ""
             if words[0] == "mv" and len(words) == 4:
-                self.remote_files[words[3]] = self.remote_files.pop(words[2])
+                data = self.remote_files.pop(words[2])
+                if self.remote_files.pop(words[3], None) is not None:
+                    self.deleted.append(words[3])
+                self.remote_files[words[3]] = data
+                return ""
+            if words[0] == "cp" and len(words) == 4:
+                self.remote_files[words[3]] = self.remote_files[words[2]]
+                return ""
+            if words[0] == "rm" and len(words) == 3:
+                if self.remote_files.pop(words[2], None) is not None:
+                    self.deleted.append(words[2])
                 return ""
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 

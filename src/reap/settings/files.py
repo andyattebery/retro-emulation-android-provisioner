@@ -90,9 +90,9 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
 
 def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
     """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
-    changed, pushed beside the old one as `<path>.reap-tmp` and moved over it, so the app never reads half a file, then
-    read back. Returns None when the file reads back as the bytes pushed; else what differs: the first managed key
-    that didn't read back, or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other
+    changed, pushed beside the old one as `<path>.reap-tmp`, copied into the old one and the copy removed, then read
+    back. Returns None when the file reads back as the bytes pushed; else what differs: the first managed key that
+    didn't read back, or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other
     DeviceError is adb failing."""
     data = dev.read(file.path)
     doc = parse(file.format, data)
@@ -108,11 +108,16 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
     with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as handle:
         handle.write(pushed)
     local = Path(handle.name)
+    staged = f"{file.path}.reap-tmp"
     try:
-        dev.push(local, f"{file.path}.reap-tmp")
+        dev.push(local, staged)
     finally:
         local.unlink(missing_ok=True)
-    dev.shell(f"mv -f {shlex.quote(file.path + '.reap-tmp')} {shlex.quote(file.path)}")
+    # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
+    # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
+    # check 13). The file was read above, so it's there; the app is closed, so it never reads half a file.
+    dev.shell(f"cp -f {shlex.quote(staged)} {shlex.quote(file.path)}")
+    dev.shell(f"rm -f {shlex.quote(staged)}")
     data = dev.read(file.path)
     if data == pushed:
         return None

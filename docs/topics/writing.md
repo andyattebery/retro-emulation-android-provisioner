@@ -137,8 +137,10 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
       rewrite it;
    3. keep the original on the computer, if reap hasn't kept one for this file yet
       ([What reap records](#what-reap-records));
-   4. push the new file next to the old one as `<file>.reap-tmp`, then move it over the old one, so the
-      app never reads a half-written file;
+   4. push the new file next to the old one as `<file>.reap-tmp`, then copy its contents into the old file
+      and remove the copy. The file keeps the app's owner and mode: a file adb creates belongs to the
+      shell user, and the app can't write it back (open check 13 in [devices.md](devices.md#open-checks)).
+      The app is closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 
@@ -485,8 +487,9 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps every file's original;
-- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, moved over the
-  file), and the files it moves with `--move-files` once that is built;
+- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
+  into the file), and the files it moves with `--move-files` once that is built. It writes into an app's
+  file rather than replacing it, so the file keeps the app's owner and mode;
 - it never writes a `bios` or `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;

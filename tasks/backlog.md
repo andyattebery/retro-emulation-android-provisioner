@@ -57,9 +57,9 @@ the item, and where the detail is.
 - 2026-10-16 scanner-sweep: `spec.md:277-279`'s promise is a shade stronger than the code for files read only for
   their opener (`AppModule.kt` is quiet unless it holds a getter); `Tree.reads` has no consumer: keep it or drop it.
   (tasks/2026-10-16-scanner-sweep-run.md)
-- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12, 13 and 14 have no result; check 4's third clause
-  has no Thor fact; check 5's `adb install -r` half waits for Android 14+. (tasks/2026-10-12-device-checks.md,
-  2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
+- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12 and 14 have no result (13's rewrite half is the
+  2026-10-21 line below); check 4's third clause has no Thor fact; check 5's `adb install -r` half waits for
+  Android 14+. (tasks/2026-10-12-device-checks.md, 2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
 - 2026-10-16 watermelonds-scanner: on the Thor, beyond `devices.md`: the release receiver behind `setprop
   debug.melonds.release_state_commands 1`, and a write with the app closed; the settings mirror's restore dialog;
   `dumpsys activity permissions` with several ROM-folder grants. (tasks/2026-10-16-watermelonds-research.md,
@@ -98,6 +98,12 @@ the item, and where the detail is.
   --move-files` and `plan`'s files-left warning) was not run: it waits on the user's word (the plan's Running this
   plan, step 6). Without it the first `apply` moves RetroArch's saves and states folders with no warning about the
   files left in the old ones. (tasks/2026-10-20-impl-08-settings-step.md)
+- 2026-10-21 impl-08 device step → the Nova: re-check 13's rewrite half after the fix (`rewrite` now sends `cp -f
+  <tmp> <file>`, then `rm -f <tmp>`, where push-then-`mv` left the cfg shell-owned 644): RetroArch quits normally,
+  `retroarch.cfg`'s time changes, and its owner stays RetroArch's (`ls -ln`). A shell owner after the write would
+  mean `cp -f` fell back to removing a file it couldn't open for writing and making a new one (what `-f` does in
+  toybox and GNU cp; not seen on a device). (docs/topics/devices.md check 13, src/reap/settings/files.py `rewrite`,
+  tasks/2026-10-21-impl-08-fix-write-in-place.md)
 
 ## Waits on a named plan
 
@@ -230,6 +236,9 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
   (src/reap/settings/places.py, `_search`)
 - 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
   listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
+- 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp -f` that landed fails the file
+  with the rm's error, unread back, although its content was written; a failed `cp` leaves the `.reap-tmp` on the
+  device, as the `mv` did. Untested. (src/reap/settings/files.py, `rewrite`)
 - 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"
   says reap sends `true` after a failed command, but a refused picker-folder `mkdir` and a refused read send no probe
   (the next command or the pipeline's package read still catches a lost device); spec.md feature 14 says reap creates
