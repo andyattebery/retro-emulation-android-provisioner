@@ -3,6 +3,12 @@ import os
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def no_settings_wait(monkeypatch):
+    """The settings step's waits (closing and first-launching an app) take no time in tests."""
+    monkeypatch.setattr("reap.settings.step.sleep", lambda seconds: None)
+
+
 def pytest_collection_modifyitems(config, items):
     if os.environ.get("REAP_LIVE") == "1":
         return

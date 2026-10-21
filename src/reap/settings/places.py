@@ -22,7 +22,11 @@ _PICKER_REFUSES = re.compile(
     r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})(?:/Download|/Android/(?:data|obb)(?:/.*)?)?"
 )
 
-__all__ = ["AppContext", "Located", "absolute", "locate", "move", "volume_of"]  # absolute: reap.settings.wanted's
+SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
+
+__all__ = [  # absolute: reap.settings.wanted's
+    "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files", "volume_of",
+]
 
 
 @dataclass(frozen=True)
@@ -274,15 +278,22 @@ def _by(
     return None  # launcher: reap keeps what the app's own launcher passes
 
 
+def system_files(app: str, located: list[Located]) -> Note:
+    """Where the app expects its system files, for one or more of its system-files places, each folder once."""
+    wheres = list(dict.fromkeys(place.path or "a folder you pick in the app" for place in located))
+    return Note(f"{app} expects its system files in {_and(wheres)}")
+
+
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
     first of its movers that works here. A system-files place (`bios`, `firmware`) is never moved: a note says where
-    the app expects them. A place nothing moves stays put, with a note; the data place stays put without one."""
+    the app expects them, which the step joins into one per app. A place nothing moves stays put, with a note; the
+    data place stays put without one."""
     if located.path == wanted:
         return None
     place = ctx.facts.places[name]
-    if place.purpose in ("bios", "firmware"):
-        return Note(f"{ctx.app} expects its system files in {located.path or 'a folder you pick in the app'}")
+    if place.purpose in SYSTEM_PURPOSES:
+        return system_files(ctx.app, [located])
     label = _label(ctx, name, place)
     for mover in place.moved_by:
         got = _by(ctx, name, place, mover, located, wanted, label)

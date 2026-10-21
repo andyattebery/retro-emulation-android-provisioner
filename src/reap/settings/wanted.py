@@ -56,9 +56,9 @@ def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangeme
 
 def absolute(storage: str, folder: str) -> str:
     """A `folders.*` value on the device: relative to `device.storage` unless it starts with `/`, without trailing
-    slashes, so it compares equal to the same folder found on the device."""
+    slashes (the folder's or the storage's), so it compares equal to the same folder found on the device."""
     folder = folder.rstrip("/") or folder
-    return folder if folder.startswith("/") else f"{storage}/{folder}"
+    return folder if folder.startswith("/") else f"{storage.rstrip('/')}/{folder}"
 
 
 def _by_hand(by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str) -> list[Instruction]:

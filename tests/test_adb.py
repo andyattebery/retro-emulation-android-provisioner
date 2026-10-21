@@ -171,7 +171,7 @@ def test_read_checks_the_file_exists_then_uses_exec_out():
 
     def runner(args):
         texts.append(list(args))
-        assert args[-2:] == ["shell", "[ -f '/a b' ] && echo yes || echo no"]
+        assert args[-2:] == ["shell", "[ -f '/a b' ] && [ -r '/a b' ] && echo yes || echo no"]  # a file reap can read
         return completed(stdout=answer[0])
 
     def binary_runner(args):

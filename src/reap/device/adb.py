@@ -38,7 +38,7 @@ def _subprocess_spawner(args: Sequence[str]) -> subprocess.Popen:
 
 
 class MissingFile(DeviceError):
-    """A file reap went to read isn't on the device."""
+    """A file reap went to read isn't on the device, or the shell can't read it (`exists` tells the two apart)."""
 
 
 @dataclass(frozen=True)
@@ -200,15 +200,18 @@ class AdbDevice:
     def pull(self, remote: str, local: Path) -> None:
         self._check(self._run("pull", remote, str(local)), f"pull {remote}")
 
-    def _test(self, flag: str, remote: str) -> bool:
-        return self.shell(f"[ {flag} {shlex.quote(remote)} ] && echo yes || echo no").strip() == "yes"
+    def _test(self, remote: str, *flags: str) -> bool:
+        """Whether every `[ <flag> <remote> ]` test holds on the device."""
+        tests = " && ".join(f"[ {flag} {shlex.quote(remote)} ]" for flag in flags)
+        return self.shell(f"{tests} && echo yes || echo no").strip() == "yes"
 
     def read(self, remote: str) -> bytes:
         """A file's bytes, through `exec-out cat`, which copes with any byte. `exec-out` carries no exit status and
-        folds the device's stderr into the stream, so a missing file is told by `[ -f ]` first, as `MissingFile`.
-        adb hands `exec-out`'s first argument to the device's `sh -c` as it is, so the path is quoted here."""
-        if not self._test("-f", remote):
-            raise MissingFile(f"{self.connection_id}: {remote} doesn't exist")
+        folds the device's stderr into the stream, so a file that isn't there, or that the shell can't read, is told
+        by `[ -f ] && [ -r ]` first, as `MissingFile`. adb hands `exec-out`'s first argument to the device's `sh -c`
+        as it is, so the path is quoted here."""
+        if not self._test(remote, "-f", "-r"):
+            raise MissingFile(f"{self.connection_id}: {remote} doesn't exist, or can't be read")
         result = self._adb.run_bytes("-s", self.connection_id, "exec-out", f"cat {shlex.quote(remote)}")
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()
@@ -217,7 +220,7 @@ class AdbDevice:
 
     def exists(self, remote: str) -> bool:
         """Whether a file or folder is there."""
-        return self._test("-e", remote)
+        return self._test(remote, "-e")
 
     def install(self, apk: Path) -> InstallResult:
         result = self._run("install", "-r", str(apk))

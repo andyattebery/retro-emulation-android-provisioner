@@ -167,7 +167,8 @@ def test_a_device_lost_during_the_cores_stops_the_loop_and_reports_the_rest(tmp_
         "  ok    core gambatte (gambatte): installed",
         "  FAIL  core mgba (mgba): FAKE1: `mkdir -p /data/local/tmp/reap` failed: adb: device 'FAKE1' not found",
         "  FAIL  core snes9x (snes9x): not attempted: the device was lost",
-        "  FAIL  obtainium import: FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found",
+        "  FAIL  settings: FAKE1: `pm list packages --show-versioncode` failed: adb: device 'FAKE1' not found; "
+        "stopped, so obtainium import did not run",
     ]
     # Nothing more is sent to the device in the cores step after the call that failed. The next step's adb call,
     # the pipeline's re-read of the installed packages, is what stops the device (docs/architecture.md#steps).

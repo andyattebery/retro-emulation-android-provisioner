@@ -1,6 +1,6 @@
 from reap.access import LEGACY, SCOPED, Access
 from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place
-from reap.settings.places import AppContext, Located, absolute, locate, move, volume_of
+from reap.settings.places import AppContext, Located, absolute, locate, move, system_files, volume_of
 from reap.settings.wanted import Instruction, KeyChange, Note
 
 apps = Apps()
@@ -128,6 +128,10 @@ def test_melonds_two_bios_places_are_two_notes_the_step_joins():
     assert isinstance(ds, Note) and isinstance(dsi, Note)
     assert ds.text.startswith("melonds expects its system files in") and dsi.text.startswith("melonds expects its system files in")
     assert ds == Note("melonds expects its system files in a folder you pick in the app")
+    in_bios = Located("bios_ds", f"{STORAGE}/BIOS", "primary", "grant")
+    assert system_files("melonds", [in_bios, locate(ctx, "bios_ds"), in_bios, locate(ctx, "bios_dsi")]) == Note(
+        "melonds expects its system files in /storage/emulated/0/BIOS and a folder you pick in the app"
+    )  # the step's one note for the app: each folder once
     ctx = melonds_ctx(folders={"roms": f"{STORAGE}/ROMs", "saves": f"{STORAGE}/Save Files"})
     roms = move(ctx, "roms", locate(ctx, "roms"), f"{STORAGE}/ROMs")
     saves = move(ctx, "saves", locate(ctx, "saves"), f"{STORAGE}/Save Files")
@@ -187,6 +191,7 @@ def test_a_marker_in_a_folder_the_app_cannot_reach_is_stale():
 
 def test_a_folder_with_a_trailing_slash_matches_its_grant():
     assert absolute(STORAGE, "ROMs/") == f"{STORAGE}/ROMs" and absolute(STORAGE, "/storage/1234-ABCD/ROMs//") == "/storage/1234-ABCD/ROMs"
+    assert absolute(f"{STORAGE}/", "ROMs") == f"{STORAGE}/ROMs" == absolute("/storage/emulated/0//", "ROMs/")  # device.storage too
     ctx = esde_ctx(grants=[f"{STORAGE}/ROMs"], folders={"roms": absolute(STORAGE, "ROMs/")})
     located = locate(ctx, "roms")
     assert located == Located("roms", f"{STORAGE}/ROMs", "primary", "grant")

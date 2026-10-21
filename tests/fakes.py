@@ -142,10 +142,24 @@ class FakeAdb:
         return self._devices[connection_id]
 
 
+# What InstallingDevice answers the settings step with, below any handler a test sets: no picker grants, no app ops,
+# Android's settings key unset, and nothing from opening and closing an app.
+_QUIET = {
+    "dumpsys activity permissions": "",
+    "appops get ": "No operations.\n",
+    "settings get ": "null\n",
+    "settings put ": "",
+    "input keyevent ": "",
+    "am force-stop ": "",
+    "monkey -p ": "",
+}
+
+
 class InstallingDevice(FakeDevice):
     """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
     device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
-    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's.
+    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's. The settings
+    step's commands get the quiet answers in `_QUIET` unless a test sets a handler for them.
 
     `fail_packages` maps a package to the failure code its install returns.
     """
@@ -154,6 +168,13 @@ class InstallingDevice(FakeDevice):
         super().__init__(*args, **kwargs)
         self.fail_packages = dict(fail_packages or {})
         self.new_installs = 0
+
+    def shell(self, command: str) -> str:
+        quiet = next((answer for prefix, answer in _QUIET.items() if command.startswith(prefix)), None)
+        if quiet is None or any(command.startswith(prefix) for prefix, _handler in self._handlers):
+            return super().shell(command)
+        self.commands.append(command)
+        return quiet
 
     def install(self, apk: Path) -> InstallResult:
         info = inspect_apk(apk)
