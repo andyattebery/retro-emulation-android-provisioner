@@ -225,7 +225,7 @@ def test_the_fake_device_reads_pushes_moves_copies_removes_and_makes_folders(tmp
     assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"} and dev.deleted == ["/sdcard/a/x.cfg"]  # replaced
     local.write_bytes(b"newer")
     dev.push(local, "/sdcard/a/x.cfg.reap-tmp")
-    dev.shell("cp -f /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
+    dev.shell("cp /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
     assert dev.remote_files == {"/sdcard/a/x.cfg": b"newer", "/sdcard/a/x.cfg.reap-tmp": b"newer"}
     assert dev.deleted == ["/sdcard/a/x.cfg"]  # written into, not replaced
     dev.shell("rm -f /sdcard/a/x.cfg.reap-tmp")
@@ -233,3 +233,5 @@ def test_the_fake_device_reads_pushes_moves_copies_removes_and_makes_folders(tmp
     assert dev.remote_files == {"/sdcard/a/x.cfg": b"newer"} and dev.deleted == ["/sdcard/a/x.cfg", "/sdcard/a/x.cfg.reap-tmp"]
     with pytest.raises(AssertionError, match="unexpected shell command"):
         dev.shell("rm -rf /sdcard")
+    with pytest.raises(AssertionError, match="unexpected shell command"):  # reap copies without -f
+        dev.shell("cp -f /sdcard/a/x.cfg /sdcard/a/y.cfg")

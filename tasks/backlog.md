@@ -98,12 +98,11 @@ the item, and where the detail is.
   --move-files` and `plan`'s files-left warning) was not run: it waits on the user's word (the plan's Running this
   plan, step 6). Without it the first `apply` moves RetroArch's saves and states folders with no warning about the
   files left in the old ones. (tasks/2026-10-20-impl-08-settings-step.md)
-- 2026-10-21 impl-08 device step → the Nova: re-check 13's rewrite half after the fix (`rewrite` now sends `cp -f
-  <tmp> <file>`, then `rm -f <tmp>`, where push-then-`mv` left the cfg shell-owned 644): RetroArch quits normally,
-  `retroarch.cfg`'s time changes, and its owner stays RetroArch's (`ls -ln`). A shell owner after the write would
-  mean `cp -f` fell back to removing a file it couldn't open for writing and making a new one (what `-f` does in
-  toybox and GNU cp; not seen on a device). (docs/topics/devices.md check 13, src/reap/settings/files.py `rewrite`,
-  tasks/2026-10-21-impl-08-fix-write-in-place.md)
+- 2026-10-21 impl-08 device step → the Nova: re-check 13's rewrite half after the fix (`rewrite` now sends `cp <tmp>
+  <file>`, then `rm -f <tmp>`, where push-then-`mv` left the cfg shell-owned 644): `apply` writes the cfg with no
+  failure (plain `cp` fails a file the shell user can't open for writing, where `-f` would have replaced it),
+  RetroArch quits normally, `retroarch.cfg`'s time changes, and its owner stays RetroArch's (`ls -ln`).
+  (docs/topics/devices.md check 13, src/reap/settings/files.py `rewrite`, tasks/2026-10-21-impl-08-fix-write-in-place.md)
 
 ## Waits on a named plan
 
@@ -236,7 +235,7 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
   (src/reap/settings/places.py, `_search`)
 - 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
   listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
-- 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp -f` that landed fails the file
+- 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp` that landed fails the file
   with the rm's error, unread back, although its content was written; a failed `cp` leaves the `.reap-tmp` on the
   device, as the `mv` did. Untested. (src/reap/settings/files.py, `rewrite`)
 - 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"

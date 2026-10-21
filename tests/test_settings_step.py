@@ -168,7 +168,7 @@ def test_apply_closes_writes_into_the_file_by_tmp_and_cp_keeps_the_original_and_
     assert [o.message for o in outcomes] == ["controller mode: system flip_button_layout = 1", "retroarch: wrote 13 keys in retroarch.cfg"]
     assert all(o.ok and not o.pending for o in outcomes) and waits == [CLOSE_WAIT]
     cmds = nova.dev.commands
-    copy = cmds.index(f"cp -f {CFG_PATH}.reap-tmp {CFG_PATH}")
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")  # no -f: a file it can't open fails, never replaced
     assert cmds.index("input keyevent KEYCODE_HOME") < cmds.index("am force-stop com.retroarch.aarch64") < copy
     assert cmds[copy + 1] == f"rm -f {CFG_PATH}.reap-tmp" and not any(c.startswith("mv ") for c in cmds)
     assert original_of(nova, RETROARCH, CFG_PATH).read_bytes() == CFG
@@ -184,7 +184,7 @@ def test_apply_closes_writes_into_the_file_by_tmp_and_cp_keeps_the_original_and_
 def test_a_folder_a_key_moves_to_is_made_before_the_file_is_written(nova):
     nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
     cmds = nova.dev.commands
-    copy = cmds.index(f"cp -f {CFG_PATH}.reap-tmp {CFG_PATH}")
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
     assert cmds.index("mkdir -p '/storage/emulated/0/Save Files'") < copy
     assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < copy
     assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < cmds.index("input keyevent KEYCODE_HOME")  # before the close
@@ -254,7 +254,7 @@ def test_an_original_is_never_overwritten(nova):
 
 
 def test_a_read_back_that_differs_fails_the_file(nova):
-    nova.dev.on("cp -f ", lambda command: "")  # a copy that doesn't happen: the file keeps its old bytes
+    nova.dev.on("cp ", lambda command: "")  # a copy that doesn't happen: the file keeps its old bytes
     outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
     assert outcomes[-1] == Outcome(False, "retroarch: retroarch.cfg read back differs after writing: input_enable_hotkey_btn")
     assert nova.dev.remote_files[CFG_PATH] == CFG
@@ -262,11 +262,11 @@ def test_a_read_back_that_differs_fails_the_file(nova):
 
 def test_a_read_back_whose_other_bytes_differ_fails_the_file(nova):
     def cp(command):  # the copy lands, but a line reap doesn't manage comes back changed
-        _cp, _f, tmp, path = shlex.split(command)
+        _cp, tmp, path = shlex.split(command)
         nova.dev.remote_files[path] = nova.dev.remote_files[tmp].replace(b'video_driver = "gl"', b'video_driver = "vulkan"')
         return ""
 
-    nova.dev.on("cp -f ", cp)
+    nova.dev.on("cp ", cp)
     outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
     assert outcomes[-1] == Outcome(False, "retroarch: retroarch.cfg read back differs after writing: bytes differ")
 
@@ -654,7 +654,7 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
     def gone(command):
         raise DeviceError(lost)
 
-    b.dev.on("cp -f ", gone)
+    b.dev.on("cp ", gone)
     b.dev.on("true", gone)  # the probe: the device doesn't answer either
     outcomes = b.step.apply(b.run, plan, b.earlier)  # returns: the next step's installed_packages stops the device
     assert outcomes == [
@@ -663,7 +663,7 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
         Outcome(False, f"fakeapp: {PICK_FAKE_SAVES}: {NOT_ATTEMPTED}"),  # its instruction doesn't vanish
         Outcome(False, f"retroarch: {NOT_ATTEMPTED}"),
     ]
-    assert b.dev.commands[-2:] == [f"cp -f {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", "true"]  # nothing sent after
+    assert b.dev.commands[-2:] == [f"cp {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", "true"]  # nothing sent after
     assert b.run.state.listed("fakeapp") == {}
 
 

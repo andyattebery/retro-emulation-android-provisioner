@@ -115,8 +115,10 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
         local.unlink(missing_ok=True)
     # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
     # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
-    # check 13). The file was read above, so it's there; the app is closed, so it never reads half a file.
-    dev.shell(f"cp -f {shlex.quote(staged)} {shlex.quote(file.path)}")
+    # check 13). No -f: with it, cp deletes a file it can't open for writing and makes a new one, the shell user's;
+    # without it, that file fails. The file was read above, so it's there; the app is closed, so it never reads half a
+    # file.
+    dev.shell(f"cp {shlex.quote(staged)} {shlex.quote(file.path)}")
     dev.shell(f"rm -f {shlex.quote(staged)}")
     data = dev.read(file.path)
     if data == pushed:
