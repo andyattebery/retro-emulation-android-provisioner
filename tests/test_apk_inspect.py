@@ -4,6 +4,7 @@ import zipfile
 
 import pytest
 
+from reap.apk.axml import Permission
 from reap.apk.inspect import inspect_apk
 from reap.apk.signing import signer_digests, signers_match
 from reap.errors import ApkError
@@ -12,6 +13,12 @@ from tests.apkbuild import V2_ID, V3_ID, add_signing_block, make_apk, make_zip, 
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def write(tmp_path, data: bytes):
+    path = tmp_path / "a.apk"
+    path.write_bytes(data)
+    return path
 
 
 def test_inspect_reads_manifest_abis_signers_and_hash(tmp_path):
@@ -23,6 +30,26 @@ def test_inspect_reads_manifest_abis_signers_and_hash(tmp_path):
     assert info.abis == ("arm64-v8a", "armeabi-v7a")
     assert info.signers == (sha(b"cert-A"),)
     assert info.sha256 == sha(data)
+
+
+def test_inspect_reads_target_sdk_permissions_and_the_legacy_flag(tmp_path):
+    data = make_apk(
+        "org.example", 1, target_sdk=29,
+        permissions=(("android.permission.WRITE_EXTERNAL_STORAGE", 28), ("android.permission.READ_EXTERNAL_STORAGE", None)),
+        legacy=True,
+    )
+    info = inspect_apk(write(tmp_path, data))
+    assert info.target_sdk == 29 and info.legacy_storage is True
+    assert info.permissions == (
+        Permission("android.permission.WRITE_EXTERNAL_STORAGE", 28), Permission("android.permission.READ_EXTERNAL_STORAGE", None),
+    )
+
+
+def test_target_sdk_defaults_to_min_sdk(tmp_path):
+    info = inspect_apk(write(tmp_path, make_apk("org.example", 1, min_sdk=26)))
+    assert info.target_sdk == 26
+    assert info.permissions == ()
+    assert not info.legacy_storage
 
 
 def test_v3_and_v2_certificates_are_both_kept_v3_first(tmp_path):

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from reap.apk.axml import Permission
 from reap.apk.inspect import ApkInfo
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
@@ -27,8 +28,8 @@ def app(key, package, outcome, code=2, kind="pack"):
     return AppPlan(Want(key, kind, None, package, False, None), outcome, package, None, apk, None, None)
 
 
-def extra(name, package, outcome="install"):
-    apk = ApkInfo(package, 5, "5.0", 21, ("arm64-v8a",), ("k",), "sha")
+def extra(name, package, outcome="install", **storage):
+    apk = ApkInfo(package, 5, "5.0", 21, ("arm64-v8a",), ("k",), "sha", **storage)
     path = Path("extra-apks") / name
     return AppPlan(Want(name, "extra", None, None, False, path), outcome, package, None, apk, path, None)
 
@@ -59,7 +60,8 @@ WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
 
 
 def test_an_extra_that_replaces_a_pack_app_takes_its_key_and_its_grants():
-    mine = extra("my-retroarch.apk", "com.retroarch.aarch64")
+    storage = {"target_sdk": 28, "permissions": (Permission(READ, None), Permission(WRITE, None))}
+    mine = extra("my-retroarch.apk", "com.retroarch.aarch64", **storage)
     kept, failures, notes = settle_packages([app("retroarch", "com.retroarch.aarch64", "install"), mine])
     apps = AppsPlan(tuple(kept))
     retroarch = apps.get("retroarch")
@@ -67,7 +69,8 @@ def test_an_extra_that_replaces_a_pack_app_takes_its_key_and_its_grants():
     assert [a.want.key for a in apps] == ["retroarch"]
     assert failures == {}
     assert notes == ["retroarch (com.retroarch.aarch64) is replaced by extra-apks/my-retroarch.apk"]
-    grants = GrantsStep().plan(SimpleNamespace(device=FakeDevice()), {"apps": StepPlan("apps", data=apps)})
+    run = SimpleNamespace(device=FakeDevice(), facts=SimpleNamespace(sdk=33))
+    grants = GrantsStep().plan(run, {"apps": StepPlan("apps", data=apps)})
     assert grants.data == [
         Grant("com.retroarch.aarch64", "permission", READ),
         Grant("com.retroarch.aarch64", "permission", WRITE),

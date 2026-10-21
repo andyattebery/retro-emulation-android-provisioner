@@ -152,7 +152,8 @@ def test_a_failed_grant_fails_only_that_grant(tmp_path):
              "additionalSettings": json.dumps({"customLinkFilterRegex": r"RetroArch_aarch64\.apk$"})}
     edit_pack(web_, lambda apps: apps.append(entry))
     web_.pages[RETROARCH_PAGE] = Page(b'<a href="RetroArch_aarch64.apk">get</a>')
-    web_.pages[f"{RETROARCH_PAGE}RetroArch_aarch64.apk"] = Page(make_apk("com.retroarch.aarch64", 1))
+    apk = make_apk("com.retroarch.aarch64", 1, target_sdk=28, permissions=((READ, None), (WRITE, None)))
+    web_.pages[f"{RETROARCH_PAGE}RetroArch_aarch64.apk"] = Page(apk)
     dev = device()
 
     def refuse(command):

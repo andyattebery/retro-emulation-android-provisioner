@@ -123,7 +123,7 @@ class FakeAdb:
 class InstallingDevice(FakeDevice):
     """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
     device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
-    n-th new install.
+    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's.
 
     `fail_packages` maps a package to the failure code its install returns.
     """
@@ -143,6 +143,8 @@ class InstallingDevice(FakeDevice):
             if info.package not in self.packages:
                 self.new_installs += 1
                 self.dumpsys[info.package] = (
+                    f"    userId={10000 + self.new_installs}\n"
+                    f"    versionCode={info.version_code} minSdk={info.min_sdk} targetSdk={info.target_sdk}\n"
                     f"    versionName={info.version_name}\n    firstInstallTime=2026-10-12 11:00:{self.new_installs:02d}\n"
                 )
             self.packages[info.package] = info.version_code

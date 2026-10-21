@@ -1,4 +1,5 @@
-"""Reads package, versionCode, versionName and minSdkVersion from a binary AndroidManifest.xml."""
+"""Reads package, versionCode, versionName, the min and target SDK, the requested permissions and the
+legacy-storage flag from a binary AndroidManifest.xml (docs/topics/install.md#storage-access)."""
 
 from __future__ import annotations
 
@@ -9,10 +10,31 @@ from typing import Any
 from reap.errors import ApkError
 
 _XML, _STRING_POOL, _RESOURCE_MAP, _START_ELEMENT = 0x0003, 0x0001, 0x0180, 0x0102
-_TYPE_STRING, _TYPE_INT_DEC, _TYPE_INT_HEX = 0x03, 0x10, 0x11
+_TYPE_STRING, _TYPE_INT_DEC, _TYPE_INT_HEX, _TYPE_BOOLEAN = 0x03, 0x10, 0x11, 0x12
 _UTF8_FLAG = 0x100
-_ATTR_BY_ID = {0x0101021B: "versionCode", 0x0101021C: "versionName", 0x0101020C: "minSdkVersion"}
-_WANTED = {"manifest": ("package", "versionCode", "versionName"), "uses-sdk": ("minSdkVersion",)}
+_ATTR_BY_ID = {
+    0x0101021B: "versionCode",
+    0x0101021C: "versionName",
+    0x0101020C: "minSdkVersion",
+    0x01010270: "targetSdkVersion",
+    0x01010003: "name",
+    0x01010271: "maxSdkVersion",
+    0x01010603: "requestLegacyExternalStorage",
+}
+_WANTED = {
+    "manifest": ("package", "versionCode", "versionName"),
+    "uses-sdk": ("minSdkVersion", "targetSdkVersion"),
+    "application": ("requestLegacyExternalStorage",),
+    "uses-permission": ("name", "maxSdkVersion"),
+}
+
+
+@dataclass(frozen=True)
+class Permission:
+    """A `uses-permission`: `max_sdk` is its `maxSdkVersion`, the last SDK the app asks for it on; None when it has none."""
+
+    name: str
+    max_sdk: int | None
 
 
 @dataclass(frozen=True)
@@ -21,6 +43,9 @@ class Manifest:
     version_code: int
     version_name: str
     min_sdk: int
+    target_sdk: int  # `targetSdkVersion`, else `min_sdk`, as Android takes it
+    permissions: tuple[Permission, ...] = ()  # every `uses-permission`, in manifest order
+    legacy_storage: bool = False  # the application's `requestLegacyExternalStorage`
 
 
 def _length8(data: bytes, pos: int) -> tuple[int, int]:
@@ -64,27 +89,30 @@ def _value(strings: list[str], raw: int, data_type: int, data: int) -> Any:
         return strings[index] if index < len(strings) else None
     if data_type in (_TYPE_INT_DEC, _TYPE_INT_HEX):
         return data
+    if data_type == _TYPE_BOOLEAN:
+        return data != 0
     return None
 
 
-def _element(data, start, header_size, strings, resource_ids, values) -> None:
+def _element(data, start, header_size, strings, resource_ids) -> tuple[str, dict[str, Any]]:
+    """The element's tag and its wanted attributes; none for a tag reap doesn't read."""
     ext = start + header_size
     _ns, name, attr_start, attr_size, attr_count = struct.unpack_from("<IIHHH", data, ext)
     tag = strings[name] if name < len(strings) else ""
-    wanted = _WANTED.get(tag)
-    if not wanted:
-        return
-    for i in range(attr_count):
+    wanted = _WANTED.get(tag, ())
+    attrs: dict[str, Any] = {}
+    for i in range(attr_count if wanted else 0):
         pos = ext + attr_start + i * attr_size
         _ans, aname, raw, _size, _res0, data_type, value_data = struct.unpack_from("<IIIHBBI", data, pos)
         if aname < len(resource_ids) and resource_ids[aname] in _ATTR_BY_ID:
             attr = _ATTR_BY_ID[resource_ids[aname]]
         else:
             attr = strings[aname] if aname < len(strings) else ""
-        if attr in wanted and attr not in values:
+        if attr in wanted and attr not in attrs:
             value = _value(strings, raw, data_type, value_data)
             if value is not None:
-                values[attr] = value
+                attrs[attr] = value
+    return tag, attrs
 
 
 def _int(value: Any, default: int) -> int:
@@ -94,12 +122,21 @@ def _int(value: Any, default: int) -> int:
         return default
 
 
+def _permission(attrs: dict[str, Any]) -> Permission | None:
+    """A `uses-permission` element's permission; None when it has no name."""
+    name, max_sdk = attrs.get("name"), attrs.get("maxSdkVersion")
+    if not isinstance(name, str):
+        return None
+    return Permission(name, max_sdk if type(max_sdk) is int else None)
+
+
 def parse_manifest(data: bytes) -> Manifest:
     if len(data) < 8 or struct.unpack_from("<H", data, 0)[0] != _XML:
         raise ApkError("not a binary AndroidManifest.xml")
     strings: list[str] = []
     resource_ids: list[int] = []
-    values: dict[str, Any] = {}
+    first: dict[str, dict[str, Any]] = {}  # tag -> the first such element's attributes
+    permissions: list[Permission] = []
     pos = struct.unpack_from("<H", data, 2)[0]
     end = struct.unpack_from("<I", data, 4)[0]
     if end > len(data):
@@ -115,15 +152,26 @@ def parse_manifest(data: bytes) -> Manifest:
                 count = (chunk_size - header_size) // 4
                 resource_ids = list(struct.unpack_from(f"<{count}I", data, pos + header_size))
             elif chunk_type == _START_ELEMENT:
-                _element(data, pos, header_size, strings, resource_ids, values)
+                tag, attrs = _element(data, pos, header_size, strings, resource_ids)
+                if tag == "uses-permission":
+                    permission = _permission(attrs)
+                    if permission is not None:
+                        permissions.append(permission)
+                elif tag in _WANTED:
+                    first.setdefault(tag, attrs)
             pos += chunk_size
     except (struct.error, IndexError) as exc:
         raise ApkError(f"corrupt AndroidManifest.xml: {exc}") from exc
-    if "package" not in values:
+    manifest, sdk = first.get("manifest", {}), first.get("uses-sdk", {})
+    if "package" not in manifest:
         raise ApkError("AndroidManifest.xml has no package")
+    min_sdk = _int(sdk.get("minSdkVersion"), 1)
     return Manifest(
-        package=str(values["package"]),
-        version_code=_int(values.get("versionCode"), 0),
-        version_name=str(values.get("versionName", "")),
-        min_sdk=_int(values.get("minSdkVersion"), 1),
+        package=str(manifest["package"]),
+        version_code=_int(manifest.get("versionCode"), 0),
+        version_name=str(manifest.get("versionName", "")),
+        min_sdk=min_sdk,
+        target_sdk=_int(sdk.get("targetSdkVersion"), min_sdk),
+        permissions=tuple(permissions),
+        legacy_storage=first.get("application", {}).get("requestLegacyExternalStorage") is True,
     )

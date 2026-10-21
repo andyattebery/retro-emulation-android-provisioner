@@ -215,7 +215,7 @@ class GrantsStep:
     name = "grants"
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
-        grants = needed_grants(run.device, earlier["apps"].data)
+        grants = needed_grants(run.device, earlier["apps"].data, run.facts.sdk)
         lines = [f"  {'grant':<16} {g.package} {g.name}" for g in grants]
         return StepPlan(self.name, data=grants, lines=lines, changes=bool(grants))
 

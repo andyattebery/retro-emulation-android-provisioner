@@ -71,8 +71,46 @@ def test_parse_dumpsys_package():
         "    firstInstallTime=2026-10-12 11:00:01\n"
     )
     assert parse_dumpsys_package(output) == PackageInfo(
-        version_name="1.22.2", first_install_time="2026-10-12 11:00:01", primary_cpu_abi="arm64-v8a"
+        version_name="1.22.2", first_install_time="2026-10-12 11:00:01", primary_cpu_abi="arm64-v8a", target_sdk=34,
+        uid=None, requested=frozenset(), granted=frozenset(),
     )
+
+
+DUMPSYS = """Packages:
+  Package [com.retroarch.aarch64] (abc):
+    userId=10234
+    versionCode=1759000000 minSdk=21 targetSdk=28
+    versionName=1.22.2_GIT
+    firstInstallTime=2026-10-12 11:00:00
+    requested permissions:
+      android.permission.READ_EXTERNAL_STORAGE
+      android.permission.WRITE_EXTERNAL_STORAGE
+    install permissions:
+      android.permission.INTERNET: granted=true
+    User 0: ...
+      runtime permissions:
+        android.permission.READ_EXTERNAL_STORAGE: granted=true, flags=[ USER_SET]
+        android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ USER_SET]
+"""
+
+
+def test_dumpsys_package_gives_target_sdk_uid_requested_and_granted():
+    info = parse_dumpsys_package(DUMPSYS)
+    assert (info.target_sdk, info.uid) == (28, 10234)
+    assert info.requested == {"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}
+    assert info.granted == {"android.permission.INTERNET", "android.permission.READ_EXTERNAL_STORAGE"}
+
+
+def test_a_requested_permission_drops_android_11s_restricted_suffix():
+    text = DUMPSYS.replace("      android.permission.WRITE_EXTERNAL_STORAGE\n", "      android.permission.WRITE_EXTERNAL_STORAGE: restricted=true\n")
+    assert "restricted=true" in text
+    assert "android.permission.WRITE_EXTERNAL_STORAGE" in parse_dumpsys_package(text).requested
+
+
+def test_dumpsys_without_those_lines_leaves_them_empty():
+    info = parse_dumpsys_package("    versionName=1.0\n    firstInstallTime=2026-10-12 11:00:01\n")
+    assert (info.target_sdk, info.uid) == (None, None)
+    assert info.requested == info.granted == frozenset()
 
 
 def test_package_info_for_a_missing_package_is_none():

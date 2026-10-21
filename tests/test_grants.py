@@ -1,35 +1,63 @@
+from reap.access import MANAGE
+from reap.apk.inspect import inspect_apk
 from reap.install.grants import Grant, apply_grant, needed_grants
 from reap.install.plan import AppPlan
 from reap.install.wanted import Want
+from tests.apkbuild import make_apk
 from tests.fakes import FakeDevice
 
 READ = "android.permission.READ_EXTERNAL_STORAGE"
 WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
 
 
-def app_plan(key, package, outcome):
-    return AppPlan(Want(key, "pack", None, package, False, None), outcome, package, None, None, None, None)
+def app_plan(key, package, outcome, apk=None):
+    return AppPlan(Want(key, "pack", None, package, False, None), outcome, package, None, apk, None, None)
 
 
-def test_new_installs_always_need_their_grants():
+def inspected(tmp_path, package, **manifest):
+    path = tmp_path / f"{package}.apk"
+    path.write_bytes(make_apk(package, 1, **manifest))
+    return inspect_apk(path)
+
+
+def retroarch(tmp_path, outcome):
+    apk = inspected(tmp_path, "com.retroarch.aarch64", target_sdk=28, permissions=((READ, None), (WRITE, None)))
+    return app_plan("retroarch", "com.retroarch.aarch64", outcome, apk)
+
+
+def test_new_installs_always_need_their_grants(tmp_path):
     dev = FakeDevice()
-    grants = needed_grants(dev, [app_plan("retroarch", "com.retroarch.aarch64", "install"), app_plan("ppsspp", "org.ppsspp.ppsspp", "install")])
+    grants = needed_grants(dev, [retroarch(tmp_path, "install"), app_plan("ppsspp", "org.ppsspp.ppsspp", "install")], 33)
     assert grants == [Grant("com.retroarch.aarch64", "permission", READ), Grant("com.retroarch.aarch64", "permission", WRITE)]
     assert dev.commands == []
 
 
-def test_installed_apps_are_asked_first():
+def test_installed_apps_are_asked_first(tmp_path):
     dev = FakeDevice(dumpsys={"com.retroarch.aarch64": f"      {READ}: granted=true, flags=[ ]\n      {WRITE}: granted=false, flags=[ ]\n"})
     dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: default\n")
-    grants = needed_grants(dev, [app_plan("retroarch", "com.retroarch.aarch64", "unchanged"), app_plan("obtainium", "dev.imranr.obtainium", "unchanged")])
+    grants = needed_grants(dev, [retroarch(tmp_path, "unchanged"), app_plan("obtainium", "dev.imranr.obtainium", "unchanged")], 33)
     assert grants == [
         Grant("com.retroarch.aarch64", "permission", WRITE),
         Grant("dev.imranr.obtainium", "appop", "REQUEST_INSTALL_PACKAGES"),
     ]
 
 
-def test_blocked_apps_get_no_grant():
-    assert needed_grants(FakeDevice(), [app_plan("retroarch", "com.retroarch.aarch64", "blocked")]) == []
+def test_blocked_apps_get_no_grant(tmp_path):
+    assert needed_grants(FakeDevice(), [retroarch(tmp_path, "blocked")], 33) == []
+
+
+def test_an_all_files_app_needs_its_app_op(tmp_path):
+    apk = inspected(tmp_path, "org.es_de.frontend", target_sdk=34, permissions=((MANAGE, None),))
+    grant = Grant("org.es_de.frontend", "appop", "MANAGE_EXTERNAL_STORAGE")
+    assert needed_grants(FakeDevice(), [app_plan("esde", "org.es_de.frontend", "install", apk)], 33) == [grant]
+    dev = FakeDevice()
+    dev.on("appops get org.es_de.frontend MANAGE_EXTERNAL_STORAGE", lambda c: "MANAGE_EXTERNAL_STORAGE: allow\n")
+    assert needed_grants(dev, [app_plan("esde", "org.es_de.frontend", "unchanged", apk)], 33) == []
+
+
+def test_a_scoped_app_needs_no_storage_grant(tmp_path):
+    apk = inspected(tmp_path, "org.ppsspp.ppsspp", target_sdk=36, permissions=((READ, None), (WRITE, None)))
+    assert needed_grants(FakeDevice(), [app_plan("ppsspp", "org.ppsspp.ppsspp", "install", apk)], 33) == []
 
 
 def test_apply_grant_uses_pm_for_permissions_and_appops_for_app_ops():

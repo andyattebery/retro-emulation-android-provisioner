@@ -7,7 +7,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from reap.apk.axml import parse_manifest
+from reap.apk.axml import Permission, parse_manifest
 from reap.apk.signing import signer_digests
 from reap.errors import ApkError
 
@@ -21,6 +21,10 @@ class ApkInfo:
     abis: tuple[str, ...]
     signers: tuple[str, ...]
     sha256: str
+    # What the app asks for in storage access (docs/topics/install.md#storage-access)
+    target_sdk: int = 1
+    permissions: tuple[Permission, ...] = ()
+    legacy_storage: bool = False
 
 
 def file_sha256(path: Path) -> str:
@@ -53,4 +57,7 @@ def inspect_apk(path: Path) -> ApkInfo:
         abis=tuple(abis),
         signers=signer_digests(path),
         sha256=file_sha256(path),
+        target_sdk=manifest.target_sdk,
+        permissions=manifest.permissions,
+        legacy_storage=manifest.legacy_storage,
     )
