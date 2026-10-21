@@ -230,6 +230,15 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
   (src/reap/settings/places.py, `_search`)
 - 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
   listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
+- 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"
+  says reap sends `true` after a failed command, but a refused picker-folder `mkdir` and a refused read send no probe
+  (the next command or the pipeline's package read still catches a lost device); spec.md feature 14 says reap creates
+  each folder it moves a place to first, which isn't so for a `preference` move (melonDS's and WatermelonDS's
+  `states`); writing.md "Hotkeys" promises one note for a model with no controller facts, which holds for a modifier
+  app (RetroArch) but a chords app (PPSSPP) still gets its per-action notes. Also: no test for `apply_mode`'s
+  lost-device branch; "N places (a, b and c); reap changes neither" for three or more; a key move makes its folder only
+  when the key changes, so a deleted folder isn't recreated; the version comparison is a plain prefix, so `1.20.45`
+  counts as the reviewed `1.20.4`. (tasks/2026-10-20-impl-08-settings-step.md, the ledger's final re-review)
 
 Found by impl-08 Task 7's docs pass (2026-10-21):
 
