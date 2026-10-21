@@ -99,7 +99,7 @@ pack release ──────fetch──────────────�
 | `settings/places.py` | each place of an app: `locate` says where it is now (`Located`: a key reap reads, the grant table, its `at` here, or its marker in the folders reap knows about) from an `AppContext` (the app's facts, its access, the keys read, its grants, the device's paths, where reap last found it); `move` gives the first mover that works here as a `KeyChange`, an `Instruction` or a `Note`; `system_files`, the one note for an app's system-files places; `volume_of` | [writing.md](topics/writing.md#where-a-place-is-now), [writing.md](topics/writing.md#moving-a-place-to-your-folder) |
 | `settings/controller.py` | the controller mode: `plan_mode` reads the model's switch into a `ModePlan` (its change and plan line, or the note for no switch), `apply_mode` puts it and reads it back | [writing.md](topics/writing.md#the-controller-mode) |
 | `settings/files.py` | an app's files on the device: `Reads`, each file read and parsed once, with where each place is and whether a path is there; `same`, whether a key holds its wanted value (an absent key as its default or the unbound word); `rewrite`, one file with only its managed keys changed, its original kept, pushed beside the old one and moved over it, then read back and compared with the bytes pushed; `FileWork` | [writing.md](topics/writing.md#the-file-route) |
-| `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, and its changes by file; `apply` closes the app (or launches it once for a first run), writes each file, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step) |
+| `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, and its changes by file; `apply` works each app out again, kept to the files and instructions the plan listed, closes the app (or launches it once for a first run), writes each file, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step) |
 | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
 | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
 | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
@@ -184,7 +184,8 @@ Revision 2 adds three features ([spec.md](spec.md#12-app-settings-in-config), fe
 - knowing each app's settings ([scanning.md](topics/scanning.md));
 - writing them ([writing.md](topics/writing.md)).
 
-Units that exist are in the [layer table](#layers). Each of the others joins it in the change that creates it.
+Every unit below exists and is in the [layer table](#layers). What the settings step doesn't do yet is in
+[spec.md's Status](spec.md).
 
 ```
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
@@ -215,9 +216,9 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
                                                          apply: the device)
        changes go by each setting's route:
          file        diff the managed keys ─► close, write, read back
-         import      ┐ recorded in state.json and listed once
-         automation  ├ per value; pending when it needs you
-         by hand     ┘
+         by hand     listed once per text, recorded in state.json; pending, as it needs you
+         import      ┐ not built yet: a note
+         automation  ┘
          an encoder writes each value in the app's encoding; folders go by their places
 ```
 
@@ -227,7 +228,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 | `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
 | `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `data/models/<profile>.json` (attached to its profile as `controller:` at load); the caches under `var/sources/` and the probe sessions under `var/probes/` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |
-| `reap.settings` | 5 | `SettingsStep`: routes, format handlers, encoders, the controller mode | the resolved config, `reap.appdata`, the device, `state.json`, the apps step's plan | files and settings on the device, `state.json`, originals under `var/devices/<serial>/` |
+| `reap.settings` | 5 | `SettingsStep`: format handlers, encoders, wanted values, places, the controller mode, the files | the resolved config, `reap.appdata`, `reap.access`, the device, `state.json`, the apps and grants steps' plans | files and the controller switch on the device, `state.json` (`settings`, `places`), originals under `var/devices/<serial>/` |
 
 - **`reap.appdata` sits at layer 1,** because `reap.config`, `reap.scan` and `reap.settings` all read
   it, and a unit imports only from lower layers.
@@ -248,10 +249,12 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 - **`reap.access` sits at layer 3,** because it reads `reap.apk`'s facts (layer 2), and both the grants
   step (layer 4) and the settings step (layer 5) use it. The grants step uses it for the all-files app op
   and the storage permissions each app asks for.
-- **Existing units grow:**
+- **The units below serve it too:**
   - `reap.apk` reads what an APK asks for in storage access: target SDK, storage permissions with their
     `maxSdkVersion`, and the legacy flag;
-  - `reap.device` reads an installed package's storage state.
+  - `reap.device` reads an installed package's storage state, a file's bytes, whether a path exists, and
+    Android's grant table;
+  - `reap.install`'s grants step takes each app's storage grants from its APK, through `reap.access`.
 - **`SettingsStep` goes in `default_steps`** between the cores step and the Obtainium import
   ([writing.md](topics/writing.md#the-settings-step)):
   - a sideload starts RetroArch, and a normal exit rewrites its config
@@ -261,14 +264,13 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
     build, access, places, read, changes, write
     ([writing.md](topics/writing.md#the-settings-step));
   - an app installed in the same run may have no files until it first runs.
-- **New testing seams:**
-  - made-up source trees for the scanners, and a local git repository for the caches (both built, in
-    [Testing seams](#testing-seams));
-  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe (built, in
-    [Testing seams](#testing-seams));
-  - `dumpsys package` and `appops get` output on `FakeDevice` for `reap.access`;
+- **Its testing seams** ([Testing seams](#testing-seams)):
+  - made-up source trees for the scanners, and a local git repository for the caches;
+  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
+  - `dumpsys package`, `appops get`, `dumpsys activity permissions` and `settings get` output, and device
+    files, on `FakeDevice` for `reap.access` and the settings step;
   - a made-up setting in test data, for the structural check in
-    [settings.md](topics/settings.md#adding-a-setting).
+    [settings.md](topics/settings.md#adding-a-setting), planned and written by the step.
 
 ## Changing the architecture
 

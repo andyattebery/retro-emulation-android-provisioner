@@ -118,8 +118,9 @@ apps:
   The default is `xbox` everywhere. Set `nintendo` for one app or one core, such as the SNES core
   ([Overrides](#overrides-for-one-app-core-or-system)).
 
-The same position does the same thing on every model, in every app. reap writes controller binds only
-where an app wouldn't get that by itself ([writing.md](writing.md#controller-binds)).
+The same position does the same thing on every model, in every app. reap writes the controller binds each
+app's mapping names, which are the ones the app wouldn't get right by itself
+([writing.md](writing.md#controller-binds)).
 
 ### Folders
 
@@ -131,11 +132,13 @@ and where it keeps saves and save states. For each app and each purpose:
   folder to pick ([writing.md](writing.md#moving-a-place-to-your-folder)).
 - **The app fixes it:** most apps keep BIOS files and saves in fixed folders inside their own data
   folder. In the earlier project's data, that's 9 of 19 apps for BIOS files and 7 for saves.
-  - BIOS files you supply are copied to where the app expects them. That's BIOS placement, a later revision
-    ([spec.md](../spec.md#planned-later-revisions)). Until then, `plan` says where the app expects them.
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
+- **System files** (BIOS, firmware and disk images) are placed by a later revision
+  ([spec.md](../spec.md#planned-later-revisions)). Until then reap writes no such folder, even where the
+  app would let reap move it (RetroArch's `system_directory`), so `folders.bios` is declared but not used
+  yet, and `plan` notes, once for each app, where it expects them.
 
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
@@ -151,10 +154,12 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
   nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
-  ([writing.md](writing.md#moving-a-place-to-your-folder)). The picker refuses the root of a storage volume, `Download` and
-  `Android/data`, so such a folder must be a subfolder.
-- **Moving a folder doesn't move what's in it,** unless you ask: see
-  [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
+  ([writing.md](writing.md#moving-a-place-to-your-folder)). The picker refuses the root of a storage
+  volume, `Download` itself, and `Android/data`, `Android/obb` and everything under them, so such a folder
+  must be another subfolder; for a folder it would refuse, `plan` notes why instead of listing the pick.
+- **Moving a folder doesn't move what's in it:** see
+  [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes), whose
+  `--move-files` isn't built yet.
 
 ### An app's data folder
 
@@ -267,6 +272,6 @@ features:
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
-app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`.
-The settings step (feature 14) adds "planned and written" to the same test when it is built. If adding
-a setting ever needs code outside an encoder, that test fails.
+app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`,
+and that the settings step plans it and writes it. If adding a setting ever needs code outside an
+encoder, that test fails.

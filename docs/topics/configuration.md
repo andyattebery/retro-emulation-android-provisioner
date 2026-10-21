@@ -114,6 +114,11 @@ reap validates each tier and each device's merged result before doing anything:
   - none may contain `chipsets` or `profiles`.
 - **`apps.<app>.source`:** only the built-in data may use it (see the key reference). In
   `config.yaml` it is an error, because apps outside the pack belong in `extra-apks/`.
+- **Where an app comes from:** once the tiers merge, each app needs a `pack_id`, a `source` or a
+  `package`. A `package` alone means the app comes only from `extra-apks/` ([install.md](install.md#wanted-apps)),
+  as ES-DE's built-in entry does. With none of the three, the error says `needs a pack_id, a source, or a
+  package (for an app that comes only from extra-apks/)`. A `pack_id` that isn't a package name needs a
+  `package` too.
 - **Settings:** each key and value under `device:`, `settings:`, `apps.<app>.settings`,
   `cores.<core>.settings` and `systems.<system>.settings` is checked against reap's settings
   ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
@@ -172,7 +177,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
 | `systems.<system>.settings` | the keys of `settings` | none | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
 | `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
-| `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). |
+| `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). With no `pack_id` or `source`, the app comes only from `extra-apks/`. |
 | `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
 | `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |

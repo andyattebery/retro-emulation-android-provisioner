@@ -151,7 +151,7 @@ the first implementation plan.
 | 12 | adb can write a folder on the SD card | Create a folder and push a file into it on the SD card volume, then read it back. | Folders on the SD card can't be created or filled by reap: `plan` says to create them by hand, or to keep `device.storage` on the primary volume. |
 | 13 | An app reads, and later rewrites, a file reap replaced in its `Android/data` folder | Replace RetroArch's `retroarch.cfg` the way reap writes ([writing.md](writing.md#the-file-route)), start RetroArch, change a setting, quit normally, and read the file back. Check 9 showed only that adb can write there. | The file route can't own files in `Android/data`: those settings become by-hand settings. |
 | 14 | Writing an SD card by path | RetroArch (legacy storage) can read a folder on the SD card outside its own folder, but can't write it. An app with all-files access, ES-DE or ARMSX2, can write it ([install.md](install.md#by-volume)). | If all-files access can't write the card, its row in the By volume table changes to read only, and saves and states on the card need the picker. |
-| 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. PPSSPP takes a persistable read-and-write grant on the tree it picks (`DocumentResultProxyActivity.java`, v1.20.4), and never releases old ones. | reap reads a picker-moved place's folder from the grant table where the stored scan says `kept: grant`, and uses the marker where the pick is private ([writing.md](writing.md#where-a-place-is-now)). Where `dumpsys` doesn't show a `kept: grant` place's grant, reap uses its marker, as for a private pick. |
+| 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. PPSSPP takes a persistable read-and-write grant on the tree it picks (`DocumentResultProxyActivity.java`, v1.20.4), and never releases old ones. | Where `dumpsys` doesn't show a `kept: grant` place's grant, reap uses its marker, as for a private pick ([writing.md](writing.md#where-a-place-is-now)). Where it does, reap reads the place's folder from the grant table. |
 
 ### Results
 
@@ -230,3 +230,8 @@ the first implementation plan.
     RetroArch. The Thor's was the first run with a fresh Obtainium and the ids unchanged.
   - A second `reap plan` printed "nothing to do" and exited 0: the `firstInstallTime` reap had recorded
     for Obtainium matched the device's.
+- Check 15: neither result recorded the lines' exact shape. reap reads the table as `uri_grants` does:
+  every tree URI in the lines under the app's `* UID <uid> holds:` header, skipping one marked as not
+  persisted, each decoded to a folder on the primary volume or an SD card
+  ([writing.md](writing.md#where-a-place-is-now)). The shape stays unrecorded until a capture of
+  `adb shell dumpsys activity permissions` on the Nova, before the settings step's first `apply` there.

@@ -1,8 +1,9 @@
 # impl-08 Task 7: ES-DE in the catalog, and the docs
 
-## Status: In progress
-Started: 2026-10-21 10:05 CDT · Updated: 2026-10-21 10:14 CDT
-Code and tests done (both Pythons 1054 passed, 1 skipped); the docs pass next.
+## Status: Done
+Started: 2026-10-21 10:05 CDT · Updated: 2026-10-21 10:32 CDT
+ES-DE in the catalog (`885fdf3`); the docs brought to the as-built step and the backlog updated (second commit).
+Both Pythons 1054 passed, 1 skipped.
 
 ## Goal
 
@@ -30,6 +31,19 @@ Task 6 (`--move-files`) has not run: cli.md says the flag isn't built.
 - **The ES-DE step test runs `AppsStep.plan` and `GrantsStep.plan` on the bench** (no hand-made AppPlan), so it covers
   the extra taking `esde` from the catalog through to the write; it also applies and checks the bytes and the
   `places` record.
+- **Docs: what isn't built is said where it's described** (import and automation routes, `--move-files` and the
+  files-left warning, per-core/per-system files, the set-of-folders rule, a list key's folder move, `binds.device`),
+  so the topic docs hold current facts while keeping the specified behaviour; spec Status lists the same gaps.
+- **scanning.md's encoder list:** the dispatch said "`keycode` writes the `values` entry where there is one"; the code
+  (`encoders.py:61-72`) consults `values` only for `none` (via `_unbound`), so the docs say that: `keycode` and
+  `ppsspp_binding` write `none` as the `values` entry for `none`, else `unbound`.
+- **install.md's grant read-back sentence** ("reap reads every grant back after making it") was false as built
+  (`GrantsStep.apply` doesn't read back). Changed to the current fact and added a backlog line, rather than adding
+  code outside the brief.
+- **writing.md "Where a place is now":** the code takes a holding `at` before the marker search for a privately moved
+  place, and for a `kept: grant` place whose grant reap can't name (`places.locate`); the doc now says so.
+- **"System files … placed by a later revision"** in settings.md (the dispatch's "later design"): "revision" is the
+  spec's term (Terms), and spec.md uses it in the same sentence.
 
 ## Progress
 
@@ -39,5 +53,13 @@ Task 6 (`--move-files`) has not run: cli.md says the flag isn't built.
   (`apps.esde: needs a \`pack_id\``).
 - 2026-10-21 10:14 CDT: implemented; focused files 107 passed (GREEN). Added the pack-missing filter test after the
   code; it fails with the filter disabled (checked), passes with it. Both Pythons 1054 passed, 1 skipped.
+- ~2026-10-21 10:14 CDT (the commit's date): committed the code and tests, `885fdf3`.
+- 2026-10-21 10:32 CDT: docs pass: spec.md (Status, features 6 and 12, Planned), writing.md (most sections),
+  settings.md, install.md, configuration.md, defaults.md, devices.md, architecture.md, cli.md, scanning.md;
+  backlog lines closed and added. `test_docs_terms` and `test_architecture` pass; both Pythons 1054 passed,
+  1 skipped. `reap apply --move-files` checked to exit with "unrecognized arguments" before writing cli.md's line.
 
 ## Open / blocked
+
+- Nothing for this task. The leftovers are in `tasks/backlog.md` (the 2026-10-21 impl-08 lines, the "Parked by
+  impl-08's reviewers" block and "Found by impl-08 Task 7's docs pass").

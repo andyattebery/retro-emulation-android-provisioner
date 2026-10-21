@@ -122,12 +122,17 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | armsx1 | ARMSX1 | `com.nanodata.armsx` | = pack_id | none by default; an option for sony_playstation |
 | armsx2 | ARMSX2 | `com.armsx2` | = pack_id | sony_playstation_2 |
 | armsx3 | ARMSX3 | `com.armsx3` | = pack_id | none by default; an option for sony_playstation_3 |
+| esde | not in the pack | (none) | `org.es_de.frontend` | none: a frontend, from `extra-apks/` only (see below) |
 | obtainium | not in the pack | (none) | `dev.imranr.obtainium` | none (see below) |
 
 - **RetroArch's package:** RetroArch 1.22.2's manifest declares `package="com.retroarch"`, and the
   `aarch64` build flavor adds `applicationIdSuffix '.aarch64'` (`pkg/android/phoenix/build.gradle`).
   The pack's RetroArch entry downloads that flavor's `RetroArch_aarch64.apk`. The pack id
   `487343354` is a placeholder, not a package; see [pack.md](pack.md#entry-ids).
+- **ES-DE** is paid and isn't a pack entry, so its entry has only a `package`: it comes only from an APK
+  you put in `extra-apks/`, which then goes by `esde`, so its settings reach it
+  ([install.md](install.md#wanted-apps)). No system installs it; `install: true` makes an ES-DE APK
+  missing from `extra-apks/` an error.
 - **Obtainium** isn't a pack entry, so it carries an inline `source` in Obtainium's own format, and
   the same resolver handles it ([pack.md](pack.md#resolving-an-entry-to-one-apk)):
 
