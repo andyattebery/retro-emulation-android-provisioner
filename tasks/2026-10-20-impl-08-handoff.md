@@ -1,7 +1,7 @@
 # impl-08, the settings step: handoff for a fresh session
 
-## Status: Not started
-Started: 2026-10-20 20:43 CDT · Updated: 2026-10-20 20:43 CDT
+## Status: Done
+Started: 2026-10-20 20:43 CDT · Updated: 2026-10-20 20:52 CDT
 Written by the session that finished phase 3's five mappings, impl-06 and its Nova step; nothing of impl-08 exists yet.
 
 ## Goal
@@ -74,6 +74,7 @@ ad-hoc"): build the tool's option instead.
 
 ## Progress
 - 2026-10-20 20:43 CDT — handoff written; the user chose a fresh session for impl-08 (this one is out of context).
+- 2026-10-20 20:52 CDT — picked up by the fresh session; the run's record is `tasks/2026-10-20-impl-08-settings-step.md`.
 
 ## Open / blocked
-- Everything: impl-08 hasn't started.
+- Nothing here: see `tasks/2026-10-20-impl-08-settings-step.md`.

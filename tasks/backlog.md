@@ -7,6 +7,13 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-10-20 impl-08 design → the system-files design: the user's framing. "System files" is the umbrella (BIOS, firmware,
+  disk images); apps need several places for them (Dolphin's region boot files, the Xbox emulators' disk image and other
+  files; melonDS's DS and DSi sets share file names, and `nintendo_dsi` is no system id); copy-library will copy system
+  files to destinations, so the choice is a central `system_files/<system>/`, with reap pointing an emulator at the
+  system's folder where it supports that or copying the files where it doesn't; `folders.bios` likely renamed. Until
+  then reap writes no `bios` or `firmware` place and `plan` notes where each app expects them.
+  (plans/2026-10-20-impl-08-design.md, decision 9)
 - 2026-10-20 impl-06: Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, the device probe for an app with no public
   source (`reap-scan apps probe`, `Source`'s device form, format 6, `accept --reviewed`), was not run: the user wanted
   "configure these manually" without a probe, which the `by_hand` mapping block now gives DuckStation and NetherSX2.
