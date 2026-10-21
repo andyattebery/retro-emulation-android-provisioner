@@ -46,12 +46,14 @@ class Access:
 
 
 def storage_model(target_sdk: int, legacy_flag: bool, requests_manage: bool, device_sdk: int) -> str:
-    """All-files access when the app asks for it. Otherwise legacy storage when it targets SDK 28 or lower, or 29 with
-    the legacy flag (Android ignores the flag from target 30 on), or when the device is below SDK 30, where every app
-    has legacy storage. Otherwise scoped storage."""
-    if requests_manage:
+    """Android's rules. On SDK 28 and lower there is no scoped storage: every app has legacy storage. All-files access
+    exists from SDK 30 on, for an app that asks for it. Otherwise an app has legacy storage when it targets SDK 28 or
+    lower, or 29 with the legacy flag (Android ignores the flag from target 30 on), and scoped storage when not."""
+    if device_sdk <= 28:
+        return LEGACY
+    if requests_manage and device_sdk >= 30:
         return ALL_FILES
-    if device_sdk < 30 or target_sdk <= 28 or (target_sdk == 29 and legacy_flag):
+    if target_sdk <= 28 or (target_sdk == 29 and legacy_flag):
         return LEGACY
     return SCOPED
 
@@ -83,12 +85,14 @@ def read(dev: DeviceLike, package: str, device_sdk: int) -> Access | None:
     info = package_info(dev, package)
     if info is None:
         return None
-    manage = MANAGE in info.requested
-    if not manage and _allowed(dev, package, LEGACY_OP):
-        model = LEGACY  # whatever the target SDK says
+    # A real device's dumpsys always shows the target SDK. Without it, the app counts as targeting the device's own
+    # SDK: reap's choice, not Android's rule, so that it claims no path access the device doesn't show.
+    target = info.target_sdk if info.target_sdk is not None else device_sdk
+    model = storage_model(target, False, MANAGE in info.requested, device_sdk)
+    if model == SCOPED and _allowed(dev, package, LEGACY_OP):
+        model = LEGACY  # Android gave the app legacy storage, whatever its target SDK says
+    if model == LEGACY:
+        granted = {READ, WRITE} <= info.granted
     else:
-        # dumpsys always shows the target SDK; without it, the app counts as built for this device.
-        target = info.target_sdk if info.target_sdk is not None else device_sdk
-        model = storage_model(target, False, manage, device_sdk)
-    granted = {READ, WRITE} <= info.granted or _allowed(dev, package, MANAGE_OP)
+        granted = model == ALL_FILES and _allowed(dev, package, MANAGE_OP)
     return Access(model, granted, predicted=False)

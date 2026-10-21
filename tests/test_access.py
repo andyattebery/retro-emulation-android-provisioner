@@ -38,7 +38,16 @@ def inspected(tmp_path, **manifest):
 def test_storage_model_follows_androids_rules():
     assert storage_model(28, False, False, 33) == LEGACY and storage_model(29, True, False, 33) == LEGACY
     assert storage_model(29, False, False, 33) == SCOPED and storage_model(30, True, False, 33) == SCOPED
-    assert storage_model(36, False, True, 33) == ALL_FILES and storage_model(33, False, False, 29) == LEGACY
+    assert storage_model(36, False, True, 33) == ALL_FILES and storage_model(33, False, False, 28) == LEGACY
+
+
+def test_on_sdk_28_and_lower_every_app_has_legacy_storage_and_no_all_files_access():
+    assert storage_model(36, False, True, 28) == LEGACY and storage_model(30, False, False, 27) == LEGACY
+
+
+def test_on_sdk_29_the_target_decides_and_there_is_no_all_files_access():
+    assert storage_model(28, False, False, 29) == LEGACY and storage_model(29, True, False, 29) == LEGACY
+    assert storage_model(29, False, False, 29) == SCOPED and storage_model(33, False, True, 29) == SCOPED
 
 
 def test_predict_retroarch_with_its_grants_planned(tmp_path):
@@ -72,6 +81,24 @@ def test_read_an_all_files_app_with_its_app_op_reaches_both_volumes():
     access = read(dev, "org.es_de.frontend", 33)
     assert access == Access(ALL_FILES, True, False)
     assert all(access.can_read(v) and access.can_write(v) for v in ("primary", "removable"))
+
+
+def test_read_an_all_files_app_without_its_app_op_is_not_granted_by_the_storage_permissions():
+    both = DUMPSYS_ALL_FILES + (
+        "      android.permission.READ_EXTERNAL_STORAGE\n      android.permission.WRITE_EXTERNAL_STORAGE\n"
+        "    User 0: ...\n      runtime permissions:\n"
+        "        android.permission.READ_EXTERNAL_STORAGE: granted=true, flags=[ USER_SET]\n"
+        "        android.permission.WRITE_EXTERNAL_STORAGE: granted=true, flags=[ USER_SET]\n"
+    )
+    dev = FakeDevice(dumpsys={"org.es_de.frontend": both})
+    dev.on("appops get org.es_de.frontend MANAGE_EXTERNAL_STORAGE", lambda c: "MANAGE_EXTERNAL_STORAGE: default\n")
+    assert read(dev, "org.es_de.frontend", 33) == Access(ALL_FILES, False, False)
+
+
+def test_read_on_sdk_29_asks_the_legacy_op_of_an_app_that_requests_manage():
+    dev = FakeDevice(dumpsys={"org.es_de.frontend": DUMPSYS_ALL_FILES.replace("targetSdk=34", "targetSdk=29")})
+    dev.on("appops get org.es_de.frontend LEGACY_STORAGE", lambda c: "LEGACY_STORAGE: allow\n")
+    assert read(dev, "org.es_de.frontend", 29).model == LEGACY
 
 
 def test_read_of_an_app_not_installed_is_none():
