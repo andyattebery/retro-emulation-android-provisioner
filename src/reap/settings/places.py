@@ -1,7 +1,15 @@
 """Where each of an app's places is now, and how it moves to your folder (docs/topics/writing.md#places): one set of
 rules for every place of every app, over its stored scan's `at`, `moved_by` and `marker`
 (docs/topics/scanning.md#places), what the app can reach on this device (reap.access), the keys reap reads, Android's
-grant table and the folders on the device."""
+grant table and the folders on the device.
+
+Two roots, kept apart:
+- **The primary volume, `PRIMARY`** (`/storage/emulated/0`), is where Android puts an app's own default folders:
+  the `app_external` base (`<PRIMARY>/Android/data/<package>/files`) and the `shared` base (`<PRIMARY>` itself),
+  whatever `device.storage` is.
+- **`device.storage` (`AppContext.storage`)** is where your folders live. It only resolves `folders.*` and
+  `data_folder` (through `absolute`, before they reach the AppContext), so an SD-card `device.storage` moves your
+  folders, never where the app keeps its own."""
 
 from __future__ import annotations
 
@@ -15,7 +23,8 @@ from reap.device.facts import uri_to_path
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
-_PRIMARY_ROOTS = ("/storage/emulated/0", "/sdcard")
+PRIMARY = "/storage/emulated/0"  # the primary volume: the app_external and shared bases are on it
+_PRIMARY_ROOTS = (PRIMARY, "/sdcard")
 # What Android 11+'s folder picker won't grant: a volume's root, its Download folder (a subfolder is fine), and its
 # Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
 _PICKER_REFUSES = re.compile(
@@ -25,7 +34,7 @@ _PICKER_REFUSES = re.compile(
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
 
 __all__ = [  # absolute: reap.settings.wanted's
-    "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files", "volume_of",
+    "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files", "volume_of",
 ]
 
 
@@ -45,11 +54,12 @@ class Located:
 
 @dataclass
 class AppContext:
-    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
-    absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
-    file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
-    table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
-    folder where reap last found its marker (`state.json`)."""
+    """What `locate` and `move` read for one app on one device. `storage` is `device.storage`, which `folders` and
+    `data_folder` were resolved against; the app's own bases are on `PRIMARY`, not on it. `folders` maps a purpose to
+    the folder you want it in, absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)`
+    is the key's value in the file as reap read it, None when the file can't be read or lacks the key. `grants` are
+    the folders Android's grant table holds for the app's uid; `exists` asks the device whether a path is there;
+    `last_found` maps a place to the folder where reap last found its marker (`state.json`)."""
 
     app: str
     package: str
@@ -86,11 +96,12 @@ def _private(ctx: AppContext, conditions: Iterable[Condition]) -> bool:
 
 def _base(ctx: AppContext, base: str, seen: frozenset[str]) -> tuple[str | None, Located | None]:
     """A base's folder on this device, and, for a base that is another place reap can't place, that place's Located.
-    `private`, `none` and `beside_rom` give no one folder."""
+    `app_external` and `shared` are on the primary volume, whatever `device.storage` is; `private`, `none` and
+    `beside_rom` give no one folder."""
     if base == "app_external":
-        return f"{ctx.storage}/Android/data/{ctx.package}/files", None
+        return f"{PRIMARY}/Android/data/{ctx.package}/files", None
     if base == "shared":
-        return ctx.storage, None
+        return PRIMARY, None
     if base in ctx.facts.places:
         located = locate(ctx, base, seen)
         return located.path, (located if located.path is None else None)

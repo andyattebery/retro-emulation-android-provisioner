@@ -1,8 +1,8 @@
 # impl-08 Task 5: the settings step
 
 ## Status: Done
-Started: 2026-10-21 01:07 CDT · Updated: 2026-10-21 08:47 CDT
-`SettingsStep` built and in `default_steps`; 1041 passed, 1 skipped on 3.13 and 3.11; committed on the branch.
+Started: 2026-10-21 01:07 CDT · Updated: 2026-10-21 08:51 CDT
+`SettingsStep` built and in `default_steps`; the SD-card storage fix in; 1042 passed, 1 skipped on 3.13 and 3.11.
 
 ## Goal
 
@@ -60,11 +60,17 @@ one note per app (dedupe, first occurrence kept) and a per-app cache of `exists`
 - 2026-10-21 08:47 CDT: self-review found three brief paths without a test (the not-installed outcome, a failed
   `mkdir`, the build and version notes); tests added, passing on the code as written. Both Pythons: 1041 passed,
   1 skipped. The commit amended to hold them (still one commit, the brief's subject).
+- 2026-10-21 08:51 CDT: the coordinator's ruling on the storage concern: `places._base` puts `app_external` and
+  `shared` on `PRIMARY` (`/storage/emulated/0`) whatever `device.storage` is; `AppContext.storage` stays for your
+  folders; the module docstring says which paths each root serves. Test: `device.storage: /storage/1234-ABCD`,
+  `retroarch.cfg` still found under `/storage/emulated/0/Android/data/…`, `savefile_directory` written as
+  `/storage/1234-ABCD/Save Files` (an all-files RetroArch; a legacy one can't write the SD card). RED (plan read the
+  cfg as absent: `'default'` line missing) → GREEN. Both Pythons: 1042 passed, 1 skipped.
+
+- **Two roots, ruled by the coordinator (2026-10-21):** the app's own bases (`app_external`, `shared`) are on the
+  primary volume; `device.storage` resolves only your folders. The earlier "same storage for AppContext" ruling put
+  RetroArch's `retroarch.cfg` on the SD card when `device.storage` was one (found by the sweep's DMG case).
 
 ## Open / blocked
 
-- **`AppContext.storage` is `device.storage`, per the carried ruling, and places.py uses it for the `shared` and
-  `app_external` bases.** On a device whose `device.storage` is an SD card, RetroArch's data and `retroarch.cfg` are
-  looked for under `/storage/<sd>/…` (sweep: DMG with `/storage/1234-ABCD`), where Android keeps `Android/data` and
-  shared storage on the primary volume. Waits on a ruling: likely `AppContext.storage` should be the primary volume,
-  with `device.storage` only for your folders.
+None.

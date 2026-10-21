@@ -71,12 +71,14 @@ def nova_device():
     return dev
 
 
-def install(dev, package, target_sdk, version, granted=(), uid=10100, first_install=INSTALLED):
+def install(dev, package, target_sdk, version, granted=(), uid=10100, first_install=INSTALLED, requested=()):
     """The app on the device, as `pm list packages` and `dumpsys package` show it."""
     dev.packages[package] = 1
+    asks = "    requested permissions:\n" + "".join(f"      {name}\n" for name in requested) if requested else ""
     dev.dumpsys[package] = (
         f"    userId={uid}\n    versionCode=1 minSdk=21 targetSdk={target_sdk}\n    versionName={version}\n"
-        f"    firstInstallTime={first_install}\n" + "".join(f"      {name}: granted=true, flags=[ ]\n" for name in granted)
+        f"    firstInstallTime={first_install}\n{asks}"
+        + "".join(f"      {name}: granted=true, flags=[ ]\n" for name in granted)
     )
 
 
@@ -141,6 +143,21 @@ def test_a_storage_written_with_a_trailing_slash_finds_the_same_places(nova, tmp
     plan = slash.step.plan(slash.run, slash.earlier)
     assert plan.lines == nova.step.plan(nova.run, nova.earlier).lines and len(set_lines(plan)) == 13
     assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+
+
+def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
+    dev.allowed.add((RETROARCH, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: it can write the SD card
+    dev.remote_files[CFG_PATH] = CFG
+    retroarch = planned(tmp_path, "retroarch", RETROARCH, permissions=(READ, WRITE, MANAGE))
+    b = bench(tmp_path, dev, [retroarch], config=SNES + "device: {storage: /storage/1234-ABCD}\n")
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(set_lines(plan)) == 13 and plan.problems == []  # retroarch.cfg found where Android keeps it
+    assert any(l.endswith("'default' -> '/storage/1234-ABCD/Save Files'") for l in set_lines(plan))
+    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
 
 
 def test_apply_closes_writes_by_tmp_and_mv_keeps_the_original_and_a_second_plan_is_quiet(nova, monkeypatch):
