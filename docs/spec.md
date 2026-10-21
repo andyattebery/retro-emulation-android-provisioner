@@ -17,9 +17,9 @@ routes, the controller binds, the folders and the controller mode. Not built yet
 routes; per-core and per-system files; placing system files (`folders.bios` is declared, but no `bios` or
 `firmware` place is written yet); `plan`'s warning about files left in an old folder, and
 `reap apply --move-files`; the set-of-folders rule for an app with several ROM folders; moving a folder
-that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public source, the other apps'
-scanners and mappings, and how ES-DE's per-system emulator is stored); and the nightly run in
-[Maintenance](#maintenance). Updated 2026-10-21.
+that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public
+source, the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored); and the
+nightly run in [Maintenance](#maintenance). Updated 2026-10-21.
 
 ## What reap is
 
@@ -258,7 +258,8 @@ checked, and on which device.
   - On each device, reap works out what each app can reach and where each of its files is.
   - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
     closes the app, writes only those keys, and reads the file back.
-  - A folder that only the app's own picker can grant is an instruction. reap creates the folder first.
+  - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
+    moves a place to first, before the pick or the key that moves it.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:

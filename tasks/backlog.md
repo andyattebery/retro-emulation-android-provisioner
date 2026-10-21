@@ -88,15 +88,16 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
   adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
   (src/reap/device/adb.py, `read`)
-- 2026-10-21 impl-08 → phase 6 on the Nova: PPSSPP's installed versionName against its mapping's `reviewed.version`
-  `v1.20.4`; an installed `1.20.4` doesn't start with `v1.20.4`, so the "newer than its mapping" note would fire on
-  every `plan`. (tasks/2026-10-21-impl-08-task-5-step.md)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether RetroArch's cfg reader copes with a `"` inside a quoted value
   (reap writes `k = "a"b"`). (src/reap/settings/formats.py)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether ES-DE's reader accepts control characters written unescaped in
   `es_settings.xml`. (src/reap/settings/formats.py)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether a launcher set as home (ES-DE) restarts after its force-stop and
   later saves its old settings over the ones reap wrote. (src/reap/settings/step.py, `_close`)
+- 2026-10-21 impl-08 whole-branch review → Task 6 of `plans/2026-10-20-impl-08-settings-step.md` (`reap apply
+  --move-files` and `plan`'s files-left warning) was not run: it waits on the user's word (the plan's Running this
+  plan, step 6). Without it the first `apply` moves RetroArch's saves and states folders with no warning about the
+  files left in the old ones. (tasks/2026-10-20-impl-08-settings-step.md)
 
 ## Waits on a named plan
 
@@ -204,7 +205,6 @@ the item, and where the detail is.
 
 Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 
-- `_text` refuses a chord even for a `none` value. (src/reap/settings/encoders.py)
 - INI values are trimmed by the key regex, so a raw string with leading or trailing spaces never reads back equal.
   (src/reap/settings/formats.py)
 - A local `OSError` writing an original or the temp file escapes `apply_device` as a non-ReapError and stops the run;
@@ -216,13 +216,20 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - `Reads` is built in two phases (`ctx` set after construction). (src/reap/settings/files.py)
 - Coverage gaps: INI `_add` into section "" or a header with no keys, repeated INI keys, a missing final newline on
   INI and `es_settings.xml`; axml's false-boolean and first-element branches; `grants.in_place`'s `info is None` branch;
-  in places, a picker `kept: key`, the list-key note, a holding `when: key`, an SDK below a range; in the step, a
-  DeviceError in the recompute, the blocked-app skip, an app with one file present and one to launch for.
+  in places, a picker `kept: key`, the list-key note, a holding `when: key`, an SDK below a range; in the step, the
+  blocked-app skip, an app with one file present and one to launch for.
 - `formats.py:18`'s comment says "the apps read lines so" without a source.
 - `move()` for a place with no purpose. (src/reap/settings/places.py)
 - The volume-root list is written twice (`places.py`, `device/facts.py`).
 - `first_run` treats a place found in two folders (`both`) or nowhere (`unknown`) as never run.
   (src/reap/settings/places.py, `_by`)
+- The beside-ROM note on `saves` is carried to `states` (melonDS's states are inside its saves place). The step
+  dedupes it, so it shows on its own only when `folders.states` is set without `folders.saves`: a note about saves
+  you didn't ask to move. (src/reap/settings/places.py, `_beside_rom`)
+- `Located.looked` lists the marker search's candidates, not the grant folders `_grant` also checked for the marker.
+  (src/reap/settings/places.py, `_search`)
+- 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
+  listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
 
 Found by impl-08 Task 7's docs pass (2026-10-21):
 

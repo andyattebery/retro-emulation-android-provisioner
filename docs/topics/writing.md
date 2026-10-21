@@ -23,8 +23,8 @@ Within the step:
 1. **The controller mode** is set first, because the apps' binds depend on the arrangement.
 2. **Each app with a mapping** that the device has once the apps step has run follows, in the apps
    step's order: catalog order, then extra APKs by file name, an extra under the catalog app's name it
-   takes ([install.md](install.md#package-identity)). A blocked app is skipped. For each app, in this
-   order:
+   takes ([install.md](install.md#package-identity)), then the source apps, such as Obtainium. A blocked
+   app is skipped. For each app, in this order:
    1. **Build:** whether the installed build is the one its stored scan describes. Another build gets a
       note, and is written to anyway ([The file route](#the-file-route)).
    2. **Access:** what the app can reach on this device ([install.md](install.md#storage-access)).
@@ -117,8 +117,10 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
 2. **Find the file.** An app's file is a place, so it's wherever
    [Where a place is now](#where-a-place-is-now) finds it. Where it's under a data folder whose pick is
    still to come, it waits for the pick ([Files that don't exist yet](#files-that-dont-exist-yet)).
-   Otherwise, if it's nowhere, the outcome says where reap looked, and asks you to set that app's
-   `data_folder` to where its data is.
+   If it's nowhere, and the first run doesn't create it ([Files that don't exist
+   yet](#files-that-dont-exist-yet)), the outcome says where reap looked, and asks you to set that app's
+   `data_folder` to where its data is. If its data folder is in two places, the outcome names both, and
+   reap changes neither.
 3. **Read it** with `adb exec-out cat`, which copes with any bytes, after a `[ -f ] && [ -r ]` check, so
    that a file that isn't there is told apart from one that can't be read without relying on
    `exec-out`'s exit status. A file that is there but can't be read is that file's problem, never
@@ -146,7 +148,7 @@ it was. In a structured format (XML, YAML, TOML), every other key keeps its valu
 A key whose stored scan says `saved: false` is one the app reads but never writes back. Where its file's
 `keeps_foreign` is `true` (PPSSPP loads the file before saving and changes only its own keys), a value reap
 writes lasts. Where it is `false` or not stated (ES-DE rewrites the file from its own state), the value
-lasts only until the app next saves: reap writes it like any other key, and `plan` warns, so a second
+lasts only until the app next saves: reap writes it like any other key, and `plan` notes it, so a second
 `plan` may list it again.
 
 ### The other routes
@@ -161,8 +163,9 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   (for a hotkey on an app that takes chords, `<modifier> + <button>`), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
-  `<setting> = <value>, <where>`, and records it as for a by-hand route. A wanted app with no mapping at all
-  gets one note: `<app>: reap has no facts about its settings`.
+  `<setting> = <value>, <where>`, and records it as for a by-hand route. A wanted emulator (an app a system
+  names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
+  settings`. Any other app with no mapping, such as Obtainium, gets none.
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
 and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps a
@@ -183,7 +186,10 @@ follows the mapping's `first_run.asks`:
 - **The first run needs you,** such as PPSSPP's folder pick on Android 11+: nothing is launched or closed,
   and the outcome is pending and asks you to open the app once and leave it. Where the pick that comes
   first is the data folder's, `plan` lists the pick instead, and notes that the file's settings follow on a
-  later run. Either way, they follow once the app has made the file.
+  later run. Where the app is installed in this run and reap can't place its data folder yet (PPSSPP with
+  no `data_folder`), `plan` notes `<app>: its first run asks you to pick a folder; its settings follow on
+  the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
+  outcome is pending with the same text. In each case, they follow once the app has made the file.
 
 ### Closing an app
 
@@ -274,7 +280,7 @@ needs nothing:
 
 | `by` | what reap does | it works when |
 |---|---|---|
-| `key` | writes your folder's path, by the file route. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
+| `key` | writes your folder's path, by the file route. reap creates the folder first. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
 | `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back on the next run | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
 | `preference` | an instruction: `set <app>'s <preference> to <folder> in the app` | always |
 | `first_run` | an instruction for the app's first run: `when <app> first runs, choose <folder> as its <purpose> folder` | only while reap finds the place nowhere, which means the app hasn't run. Once it finds the place, `plan` notes that the folder can't move: reap never clears an app's data |
@@ -304,6 +310,10 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 | two-button chords | each action as the modifier and its button together; under `hotkeys.modifier: none`, its button alone |
 | neither | nothing, with a modifier set: one note for the app, `<app> can't hold <modifier> as a hotkey modifier; set apps.<app>.settings.hotkeys.modifier: none to bind each hotkey to its button alone`. With `hotkeys.modifier: none` for that app, each action is bound to its button alone |
 
+- A modifier other than `none` that the app's encoder can't write on this model (a trigger that sends only
+  an axis, where the encoder needs a keycode, or a model with no controller facts) gets one note, `<app>:
+  <why>; its hotkeys aren't written without the modifier`, and none of the app's hotkeys are written: each
+  action would fire on its button alone.
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
@@ -459,7 +469,10 @@ recorded.
 
 - **A setting that fails** stops only that setting. The app's other settings, and the other apps,
   carry on.
-- **A file that can't be found, read or parsed** fails that file's settings.
+- **A file that can't be found, read, parsed or written** fails that file's settings.
+- **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
+  for: a file, the controller mode, or, while `apply` works an app out again, that app. The rest carry on.
+  After a failed command reap sends `true`; when that fails too, adb has lost the device.
 - **An app's mapping that doesn't load** is that app's problem; the other apps carry on.
 - **A failure every app shares,** such as reap's data being unreadable, is reported once as
   the step's own problem ([architecture.md](../architecture.md#steps)).
