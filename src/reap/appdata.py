@@ -1415,7 +1415,7 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
 
 
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
-_LINE_FORMATS = ("retroarch_cfg", "ini")
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml")  # reap's handler keeps one key per line in each
 
 
 def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:

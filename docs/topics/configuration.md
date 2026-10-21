@@ -131,8 +131,8 @@ reap validates each tier and each device's merged result before doing anything:
   - The value is checked by the key's type: `true` or `false` for a bool, a whole number for an int, a number
     for a float, one of the key's values for an enum, a list of text for a string set (empty allowed), and a
     single value, written as text, for anything else.
-    In a file that keeps one key per line (RetroArch's cfg, INI), text with a line break, such as a YAML block
-    scalar (`|`), is refused.
+    In a file that keeps one key per line (RetroArch's cfg, INI, ES-DE's `es_settings.xml`), text with a line
+    break, such as a YAML block scalar (`|`), is refused.
     Hexadecimal digits must be text, so quote them, because YAML reads `0x1F` as a number. Likewise an
     unquoted `off`, `on`, `yes` or `no` reads as true or false, and a bare number or `0x…` as a number, so
     quote such a value when it is meant as text, such as an enum's `off`.

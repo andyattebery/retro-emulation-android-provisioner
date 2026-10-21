@@ -294,6 +294,12 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     assert "apps.ppsspp.raw.ppsspp.ini.Achievements.AchievementsHost: a value on a line format can't hold a line break" in message
 
 
+def test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml():
+    # the shipped Apps(): ApplicationLanguage is a string in es_settings.xml, whose handler keeps one element per line
+    message = problems({"apps": {"esde": {"pack_id": "org.es_de.frontend", "raw": {"es_settings.xml": {"ApplicationLanguage": "a\nb"}}}}})
+    assert "apps.esde.raw.es_settings.xml.ApplicationLanguage: a value on a line format can't hold a line break" in message
+
+
 def test_a_scoped_file_takes_no_raw_keys(apps):
     # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
     message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)

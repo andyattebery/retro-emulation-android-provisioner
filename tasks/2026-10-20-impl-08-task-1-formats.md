@@ -1,15 +1,16 @@
 # impl-08 Task 1: format handlers, and the newline refusal
 
 ## Status: Done
-Started: 2026-10-20 23:04 CDT · Updated: 2026-10-20 23:17 CDT
+Started: 2026-10-20 23:04 CDT · Updated: 2026-10-20 23:19 CDT
 `reap.settings.formats` parses `retroarch_cfg`, `ini` and `es_settings_xml`; a line break in a raw `str` value is
-refused on `retroarch_cfg` and `ini`. 914 passed, 1 skipped on 3.13 and 3.11 (894 + 19 format tests + 1 validation
-test). Committed on `impl-08-settings-step`.
+refused on all three. 915 passed, 1 skipped on 3.13 and 3.11 (894 + 19 format tests + 2 validation tests).
+Committed on `impl-08-settings-step` (two commits: the task, then the coordinator's es_settings_xml ruling).
 
 ## Goal
 `reap.settings.formats` (new package `reap.settings`, layer 5): `parse(format, data) -> Document` for
 `retroarch_cfg`, `ini` and `es_settings_xml`, keeping every untouched byte; `FormatError`. `appdata.check_raw_value`
-gains `format` and refuses a line break in a `str` value on `retroarch_cfg` and `ini`; `validate._check_raw` passes the
+gains `format` and refuses a line break in a `str` value on `retroarch_cfg` and `ini` (and `es_settings_xml`, by the
+coordinator's ruling); `validate._check_raw` passes the
 file's format down. Layer-table and module-table rows in `docs/architecture.md`. Brief:
 `.superpowers/sdd/impl-08-settings-step/task-1-brief.md`.
 
@@ -44,7 +45,10 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
 - **An unfollowable line in an error shows a non-UTF-8 byte as `\xNN`** (`_shown`), so the message prints: a lone
   surrogate from `surrogateescape` would raise on a strict UTF-8 stream.
 - **The line-break check runs before the type checks** in `check_raw_value`, so any key type gets that message for a
-  `str` with `\n` or `\r` on `retroarch_cfg`/`ini`.
+  `str` with `\n` or `\r` on a line format.
+- **`es_settings_xml` is a line format for the refusal too** (coordinator's ruling, 2026-10-20 23:18 CDT, on concern 1
+  below): the plan's rule is about files a line break breaks, and this handler keeps one element per line, so a
+  written `\n` made the next `parse` fail. `_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml")`.
 - **configuration.md's raw-value rule gains the line-break sentence** (beyond the brief's file list): docs hold current
   facts, and that list says what a raw value is checked for.
 - **No app key, package or file name in `reap.settings`' docstrings** (constraints: the step is data-driven); formats are
@@ -62,17 +66,16 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
   GREEN after the `format` parameter and the two pass-throughs: test_validate, test_appdata, formats, architecture
   150 passed.
 - 2026-10-20 23:16 CDT — a literal U+FEFF the file tool wrote for `_BOM` replaced by `"﻿"`. Full suite 914 passed,
-  1 skipped on 3.13 and 3.11.
+  1 skipped on 3.13 and 3.11. Committed `59e1645`.
+- 2026-10-20 23:19 CDT — coordinator ruled on concern 1: refuse a line break on `es_settings_xml` too. RED:
+  `test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml` DID NOT RAISE. GREEN after adding the format
+  to `_LINE_FORMATS`; configuration.md's sentence names the three. Formats and validate 59 passed; full suite 915
+  passed, 1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
-- **es_settings_xml takes a line break unrefused.** The brief limits the refusal to `retroarch_cfg` and `ini`, but this
-  handler is line-based too: a value with `\n` written by `set` splits its element over two lines, and the next
-  `parse` of the file raises `FormatError` (can't follow the line), so every later run fails that file until it's
-  fixed by hand. Options: add `es_settings_xml` to `appdata._LINE_FORMATS`, or escape `\n`/`\r` as `&#10;`/`&#13;`.
-  Waits on the controller.
 - **retroarch_cfg can't hold a `"` in a value**, as the app quotes values without escaping; a raw value with `"` is
   accepted, written as `key = "a"b"`, and reads back equal through `get` (first and last `"` stripped). Not verified
-  against RetroArch's reader (no ad hoc source reading); waits on the controller.
+  against RetroArch's reader (no ad hoc source reading). Deferred by the coordinator to the final review.
 - **The remap files' keys hold `+`/`-`** (`core_remap`, 256 of 823), which `_CFG_KEY` can't read; no route reaches a
   scoped file yet (impl-09's).
 - **INI handling of PPSSPP's own escapes** (`\#`, quoted values keeping `#`) and its case-insensitive section and key
