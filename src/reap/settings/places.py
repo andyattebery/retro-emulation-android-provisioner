@@ -7,9 +7,9 @@ Two roots, kept apart:
 - **The primary volume, `PRIMARY`** (`/storage/emulated/0`), is where Android puts an app's own default folders:
   the `app_external` base (`<PRIMARY>/Android/data/<package>/files`) and the `shared` base (`<PRIMARY>` itself),
   whatever `device.storage` is.
-- **`device.storage` (`AppContext.storage`)** is where your folders live. It only resolves `folders.*` and
-  `data_folder` (through `absolute`, before they reach the AppContext), so an SD-card `device.storage` moves your
-  folders, never where the app keeps its own."""
+- **`device.storage`** is where your folders live. It only resolves `folders.*` and `data_folder`, through
+  `absolute`, before they reach the AppContext (which holds them absolute, so has no storage of its own): an SD-card
+  `device.storage` moves your folders, never where the app keeps its own."""
 
 from __future__ import annotations
 
@@ -32,9 +32,11 @@ _PICKER_REFUSES = re.compile(
 )
 
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
+DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute: reap.settings.wanted's
-    "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files", "volume_of",
+    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "locate", "move", "system_files",
+    "volume_of",
 ]
 
 
@@ -54,19 +56,17 @@ class Located:
 
 @dataclass
 class AppContext:
-    """What `locate` and `move` read for one app on one device. `storage` is `device.storage`, which `folders` and
-    `data_folder` were resolved against; the app's own bases are on `PRIMARY`, not on it. `folders` maps a purpose to
-    the folder you want it in, absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)`
-    is the key's value in the file as reap read it, None when the file can't be read or lacks the key. `grants` are
-    the folders Android's grant table holds for the app's uid; `exists` asks the device whether a path is there;
-    `last_found` maps a place to the folder where reap last found its marker (`state.json`)."""
+    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
+    absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
+    file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
+    table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
+    folder where reap last found its marker (`state.json`)."""
 
     app: str
     package: str
     facts: Facts
     access: Access
     device_sdk: int
-    storage: str
     data_folder: str | None
     folders: dict[str, str]
     read_key: Callable[[str, tuple[str, ...]], str | None]
@@ -256,7 +256,7 @@ def _label(ctx: AppContext, name: str, place: Place) -> str:
     """What a move is recorded under: `data_folder`, or the purpose's setting, with the place's name when the app has
     more than one place of that purpose (so their instructions don't share a record)."""
     if place.purpose == "data":
-        return "data_folder"
+        return DATA_FOLDER
     alike = [other for other in ctx.facts.places.values() if other.purpose == place.purpose]
     return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
 

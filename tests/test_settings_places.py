@@ -17,7 +17,7 @@ def context(app, access=Access(SCOPED, False, False), *, facts=None, sdk=33, dat
     facts = facts if facts is not None else apps.stored(app).facts
     there = set(exists)
     return AppContext(
-        app=app, package=facts.build.package, facts=facts, access=access, device_sdk=sdk, storage=STORAGE,
+        app=app, package=facts.build.package, facts=facts, access=access, device_sdk=sdk,
         data_folder=data_folder, folders=dict(folders or {}), read_key=read_key or (lambda file, key: None),
         grants=list(grants), exists=lambda path: path in there, last_found=dict(last_found or {}),
     )

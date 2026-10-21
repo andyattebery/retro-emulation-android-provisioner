@@ -20,7 +20,8 @@ from reap.settings.wanted import KeyChange
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
-    for `plan`'s lines; `present` is whether the file is there."""
+    for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
+    there."""
 
     place: str
     path: str
@@ -28,6 +29,7 @@ class FileWork:
     changes: list[KeyChange]
     present: bool
     old: dict[tuple[str, ...], str | None] = field(default_factory=dict)
+    secret: frozenset[tuple[str, ...]] = frozenset()
 
 
 class Reads:
@@ -86,11 +88,12 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
     return current is not None and current == wanted
 
 
-def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> KeyChange | None:
+def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
     """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
     changed, pushed beside the old one as `<path>.reap-tmp` and moved over it, so the app never reads half a file, then
-    read back. Returns the first change that didn't read back, or None. MissingFile and FormatError fail this file;
-    any other DeviceError is adb failing."""
+    read back. Returns None when the file reads back as the bytes pushed; else what differs: the first managed key
+    that didn't read back, or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other
+    DeviceError is adb failing."""
     data = dev.read(file.path)
     doc = parse(file.format, data)
     if not original.exists():
@@ -99,15 +102,20 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
     for change in file.changes:
         stored = find_key(facts, file.place, change.key)
         doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
+    pushed = doc.render()
     tmp.mkdir(parents=True, exist_ok=True)
     # Closed before the push and removed after it: Windows can't reopen a file that is deleted on close.
     with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as handle:
-        handle.write(doc.render())
+        handle.write(pushed)
     local = Path(handle.name)
     try:
         dev.push(local, f"{file.path}.reap-tmp")
     finally:
         local.unlink(missing_ok=True)
     dev.shell(f"mv -f {shlex.quote(file.path + '.reap-tmp')} {shlex.quote(file.path)}")
-    back = parse(file.format, dev.read(file.path))
-    return next((change for change in file.changes if back.get(change.key) != change.value), None)
+    data = dev.read(file.path)
+    if data == pushed:
+        return None
+    back = parse(file.format, data)
+    differs = next((change for change in file.changes if back.get(change.key) != change.value), None)
+    return "/".join(differs.key) if differs is not None else "bytes differ"

@@ -2,13 +2,14 @@
 come from an apps plan and a grants plan, as the pipeline hands them over, and its files live in `remote_files`."""
 
 import io
+import shlex
 import shutil
 from types import SimpleNamespace
 
 import pytest
 
 from reap.apk.inspect import inspect_apk
-from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Place, Source, StoredScan, data_dir, save_stored
+from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
 from reap.context import Context
@@ -196,6 +197,17 @@ def test_a_read_back_that_differs_fails_the_file(nova):
     assert nova.dev.remote_files[CFG_PATH] == CFG
 
 
+def test_a_read_back_whose_other_bytes_differ_fails_the_file(nova):
+    def mv(command):  # the move lands, but a line reap doesn't manage comes back changed
+        _mv, _f, tmp, path = shlex.split(command)
+        nova.dev.remote_files[path] = nova.dev.remote_files.pop(tmp).replace(b'video_driver = "gl"', b'video_driver = "vulkan"')
+        return ""
+
+    nova.dev.on("mv -f ", mv)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes[-1] == Outcome(False, "retroarch: retroarch.cfg read back differs after writing: bytes differ")
+
+
 def installed_this_run(tmp_path, first_run_writes):
     """RetroArch planned for install, its two grants planned; then the apps and grants steps run, and, when
     `first_run_writes`, its first run writes retroarch.cfg."""
@@ -271,6 +283,19 @@ def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
     assert b.run.state.listed("ppsspp") == {"data_folder": PICK_PPSSPP}
     again = b.step.plan(b.run, b.earlier)
     assert again.lines == [] and not again.changes and WAITS in again.notes and again.problems == []
+
+
+def test_a_file_waiting_for_a_first_run_that_needs_you_closes_nothing(tmp_path):
+    b = ppsspp_bench(tmp_path)  # the memstick picked, but PPSSPP hasn't written controls.ini yet
+    b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
+    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(set_lines(plan)) == 9 and plan.changes
+    assert not any(l.startswith("  warning ") for l in plan.lines)  # apply won't close PPSSPP
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    message = "ppsspp: controls.ini doesn't exist yet; open ppsspp once and leave it, then run again"
+    assert outcomes == [Outcome(True, message, pending=True)]
+    assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
 
 
 def test_a_folder_that_cannot_be_made_fails_its_instruction_and_is_listed_again(tmp_path):
@@ -359,6 +384,18 @@ def test_a_reinstalled_app_is_listed_again(tmp_path):
     assert b.run.state.settings_first_install("melonds") == "2026-10-21 09:00:00" and len(b.run.state.listed("melonds")) == 4
 
 
+def test_an_instruction_the_plan_didnt_list_is_reported_not_listed(tmp_path):
+    b = melonds_bench(tmp_path)
+    for label, line in zip(("folders.roms", "folders.saves", "folders.states"), MELON_LINES[1:]):
+        b.run.state.record_listed("melonds", label, line[34:], INSTALLED)  # three of its four listed on an earlier run
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == MELON_LINES[:1]
+    install(b.dev, MELONDS, 36, "2.0.1", uid=10130, first_install="2026-10-21 09:00:00")  # reinstalled before apply
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert [o for o in outcomes if not o.ok] == [Outcome(False, f"melonds: {l[34:]}: not in the plan; run plan again") for l in MELON_LINES[1:]]
+    assert not [c for c in b.dev.commands if c.startswith("mkdir -p ")] and list(b.run.state.listed("melonds")) == ["controls.layout"]
+
+
 def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
     dev = nova_device()
     dev.switch = "1"
@@ -410,9 +447,9 @@ FAKEAPP = "org.example.fakeapp"
 FAKE_FILES = f"{STORAGE}/Android/data/{FAKEAPP}/files"
 
 
-def made_up_apps(tmp_path, saved=True, keeps_foreign=None):
-    """The shipped RetroArch, and `fakeapp`, whose two settings are in two files: controls.layout in a.ini and
-    hotkeys.menu in b.ini."""
+def made_up_apps(tmp_path, saved=True, keeps_foreign=None, secret=False):
+    """The shipped RetroArch, and `fakeapp`, whose two settings are in two files (controls.layout in a.ini,
+    hotkeys.menu in b.ini) and whose saves folder moves by its picker."""
     apps_dir = tmp_path / "apps"
     apps_dir.mkdir(parents=True)
     for name in ("retroarch.scan.json", "retroarch.yaml"):
@@ -420,8 +457,9 @@ def made_up_apps(tmp_path, saved=True, keeps_foreign=None):
     places = {
         "a.ini": Place("file", format="ini", keys_from="own", keeps_foreign=keeps_foreign, at=(Alternative("app_external", "a.ini"),)),
         "b.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "b.ini"),)),
+        "saves": Place("folder", purpose="saves", at=(Alternative("app_external", "saves"),), moved_by=(Mover("picker", kept="private"),)),
     }
-    keys = (Key("a.ini", ("Input", "Layout"), "string", saved=saved), Key("b.ini", ("Hotkeys", "Menu"), "button"))
+    keys = (Key("a.ini", ("Input", "Layout"), "string", saved=saved, secret=secret), Key("b.ini", ("Hotkeys", "Menu"), "button"))
     held = Input("by_keycode", "hotkey_enable")  # a modifier app: its hotkeys are written
     save_stored(apps_dir, StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build(FAKEAPP, None, 34), "1.0", places, held, keys)))
     (apps_dir / "fakeapp.yaml").write_text(
@@ -458,9 +496,35 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
     assert outcomes == [
         Outcome(False, f"fakeapp: a.ini: {lost}"),
         Outcome(False, f"fakeapp: b.ini: {NOT_ATTEMPTED}"),
+        Outcome(False, f"fakeapp: {PICK_FAKE_SAVES}: {NOT_ATTEMPTED}"),  # its instruction doesn't vanish
         Outcome(False, f"retroarch: {NOT_ATTEMPTED}"),
     ]
     assert b.dev.commands[-1] == f"mv -f {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini"  # nothing sent after it
+    assert b.run.state.listed("fakeapp") == {}
+
+
+PICK_FAKE_SAVES = f"pick {STORAGE}/Save Files as fakeapp's saves folder"
+
+
+def test_apply_touches_only_the_files_the_plan_listed(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    b.dev.remote_files[f"{FAKE_FILES}/b.ini"] = b"[Hotkeys]\nMenu = 99\n"  # holds its value: nothing to plan for it
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l.split()[2] for l in set_lines(plan) if l.split()[1] == "fakeapp"] == ["a.ini"]
+    b.dev.remote_files[f"{FAKE_FILES}/b.ini"] = b"[Hotkeys]\nMenu = 0\n"  # changed between plan and apply
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(False, "fakeapp: b.ini: not in the plan; run plan again") in outcomes
+    assert Outcome(True, "fakeapp: wrote 1 key in a.ini") in outcomes
+    assert b.dev.remote_files[f"{FAKE_FILES}/b.ini"] == b"[Hotkeys]\nMenu = 0\n" and f"{FAKE_FILES}/b.ini.reap-tmp" not in b.dev.pushed
+
+
+def test_a_secret_key_prints_as_secret(tmp_path):
+    b = fakeapp_bench(tmp_path, secret=True)
+    plan = b.step.plan(b.run, b.earlier)
+    [layout] = [l for l in set_lines(plan) if key_of(l) == "Input/Layout"]
+    assert layout.endswith(" (secret) -> (secret)") and "'1'" not in layout and "'0'" not in layout
+    assert any(key_of(l) == "Hotkeys/Menu" and l.endswith("'0' -> '99'") for l in set_lines(plan))  # not secret
+
 
 
 def test_a_key_the_app_never_saves_is_noted_unless_the_app_keeps_foreign_lines(tmp_path):
