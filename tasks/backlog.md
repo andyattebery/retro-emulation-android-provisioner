@@ -97,10 +97,6 @@ the item, and where the detail is.
   `es_settings.xml`. (src/reap/settings/formats.py)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether a launcher set as home (ES-DE) restarts after its force-stop and
   later saves its old settings over the ones reap wrote. (src/reap/settings/step.py, `_close`)
-- 2026-10-21 impl-08 task 7: what `plan` says for saves beside the ROM (`beside_rom`, `when: in_roms`, which holds
-  only for a ROM the app has scanned): the step takes the next `at` alternative for every game, and writing.md
-  says `plan` doesn't name the games yet. (tasks/2026-10-16-melonds-scanner-run.md, docs/topics/writing.md
-  "Where a place is now")
 
 ## Waits on a named plan
 
@@ -219,7 +215,7 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - The closing warning names app keys, since reap has no display names. (src/reap/settings/step.py)
 - `Reads` is built in two phases (`ctx` set after construction). (src/reap/settings/files.py)
 - Coverage gaps: INI `_add` into section "" or a header with no keys, repeated INI keys, a missing final newline on
-  INI and `es_settings.xml`; axml's false-boolean and first-element branches; `_in_place`'s `info is None` branch;
+  INI and `es_settings.xml`; axml's false-boolean and first-element branches; `grants.in_place`'s `info is None` branch;
   in places, a picker `kept: key`, the list-key note, a holding `when: key`, an SDK below a range; in the step, a
   DeviceError in the recompute, the blocked-app skip, an app with one file present and one to launch for.
 - `formats.py:18`'s comment says "the apps read lines so" without a source.
@@ -230,8 +226,6 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 
 Found by impl-08 Task 7's docs pass (2026-10-21):
 
-- install.md said reap reads every grant back after making it; `GrantsStep.apply` doesn't, so install.md "Grants"
-  now says so. Adding the read-back is a small change to `install/step.py`. (tasks/2026-10-21-impl-08-task-7-esde-docs.md)
 - `scanning.md:70` says melonDS's picks are owned by "the `preferences` encoder"; there's no such encoder
   (`preferences` is a format). (tasks/2026-10-21-impl-08-task-7-esde-docs.md)
 

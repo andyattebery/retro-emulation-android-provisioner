@@ -117,7 +117,7 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
 2. **Find the file.** An app's file is a place, so it's wherever
    [Where a place is now](#where-a-place-is-now) finds it. Where it's under a data folder whose pick is
    still to come, it waits for the pick ([Files that don't exist yet](#files-that-dont-exist-yet)).
-   Otherwise, if reap can place it nowhere, that file's problem asks you to set that app's
+   Otherwise, if it's nowhere, the outcome says where reap looked, and asks you to set that app's
    `data_folder` to where its data is.
 3. **Read it** with `adb exec-out cat`, which copes with any bytes, after a `[ -f ] && [ -r ]` check, so
    that a file that isn't there is told apart from one that can't be read without relying on
@@ -219,8 +219,9 @@ through the pick, on either volume. The app's own folders always are.
   on this device. reap keeps every launcher it sets up passing what the app's own launcher passes. For
   example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
 - **Beside the ROM for games under the ROM place** (`beside_rom`, `when: in_roms`): each game's own folder
-  for a game under the app's `roms` place, and the next alternative for any other game. Each game's own
-  folder is no one folder, so reap takes the next alternative; `plan` doesn't name the games yet.
+  for a game under the app's `roms` place, and the next alternative for any other game. `plan` says both:
+  `<app> keeps <purpose> for a game under its ROM folder beside the game; <folder> for the rest`, with `a
+  folder it picks` where reap can't place the rest.
 - **Moved by a key reap can read:** that key's value; a relative one is under the data folder. A key that
   is empty, at its stored `default`, or RetroArch's `default` leaves the place to its other movers and its
   `at`.
@@ -274,7 +275,7 @@ needs nothing:
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
-| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back on the next run | always, for a folder the picker takes. It refuses the root of a volume, `Download` itself, and `Android/data`, `Android/obb` and everything under them; `plan` notes such a folder instead |
+| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back on the next run | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
 | `preference` | an instruction: `set <app>'s <preference> to <folder> in the app` | always |
 | `first_run` | an instruction for the app's first run: `when <app> first runs, choose <folder> as its <purpose> folder` | only while reap finds the place nowhere, which means the app hasn't run. Once it finds the place, `plan` notes that the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |

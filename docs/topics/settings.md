@@ -154,9 +154,9 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
   nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
-  ([writing.md](writing.md#moving-a-place-to-your-folder)). The picker refuses the root of a storage
-  volume, `Download` itself, and `Android/data`, `Android/obb` and everything under them, so such a folder
-  must be another subfolder; for a folder it would refuse, `plan` notes why instead of listing the pick.
+  ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
+  ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
+  why instead of listing the pick.
 - **Moving a folder doesn't move what's in it:** see
   [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes), whose
   `--move-files` isn't built yet.

@@ -131,8 +131,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   `487343354` is a placeholder, not a package; see [pack.md](pack.md#entry-ids).
 - **ES-DE** is paid and isn't a pack entry, so its entry has only a `package`: it comes only from an APK
   you put in `extra-apks/`, which then goes by `esde`, so its settings reach it
-  ([install.md](install.md#wanted-apps)). No system installs it; `install: true` makes an ES-DE APK
-  missing from `extra-apks/` an error.
+  ([install.md](install.md#wanted-apps)).
 - **Obtainium** isn't a pack entry, so it carries an inline `source` in Obtainium's own format, and
   the same resolver handles it ([pack.md](pack.md#resolving-an-entry-to-one-apk)):
 

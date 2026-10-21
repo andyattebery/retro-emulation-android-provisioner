@@ -1,9 +1,9 @@
 # impl-08 Task 7: ES-DE in the catalog, and the docs
 
 ## Status: Done
-Started: 2026-10-21 10:05 CDT · Updated: 2026-10-21 10:32 CDT
-ES-DE in the catalog (`885fdf3`); the docs brought to the as-built step and the backlog updated (second commit).
-Both Pythons 1054 passed, 1 skipped.
+Started: 2026-10-21 10:05 CDT · Updated: 2026-10-21 10:53 CDT
+Code (`885fdf3`), docs (`e1516f2`) and review fix round 1 (the grant read-back, the beside-ROM note, where reap
+looked, four doc minors) in; both Pythons 1057 passed, 1 skipped.
 
 ## Goal
 
@@ -33,13 +33,22 @@ Task 6 (`--move-files`) has not run: cli.md says the flag isn't built.
   `places` record.
 - **Docs: what isn't built is said where it's described** (import and automation routes, `--move-files` and the
   files-left warning, per-core/per-system files, the set-of-folders rule, a list key's folder move, `binds.device`),
-  so the topic docs hold current facts while keeping the specified behaviour; spec Status lists the same gaps.
+  so the topic docs hold current facts while keeping the specified behaviour. The first pass's spec Status missed
+  three of them (the set-of-folders rule, a list key's folder move, `binds.device`); the fix round added them, so
+  Status now lists every one.
 - **scanning.md's encoder list:** the dispatch said "`keycode` writes the `values` entry where there is one"; the code
   (`encoders.py:61-72`) consults `values` only for `none` (via `_unbound`), so the docs say that: `keycode` and
   `ppsspp_binding` write `none` as the `values` entry for `none`, else `unbound`.
-- **install.md's grant read-back sentence** ("reap reads every grant back after making it") was false as built
-  (`GrantsStep.apply` doesn't read back). Changed to the current fact and added a backlog line, rather than adding
-  code outside the brief.
+- **Review rule (fix round 1): the docs are the spec.** Where a doc promised something the code didn't do, the code
+  changes and the doc keeps the promise. Rejected by it, from the first pass: rewording install.md's grant read-back
+  sentence to "reap doesn't read a grant back" (now `GrantsStep.apply` reads each grant back with `grants.in_place`,
+  renamed from `_in_place` since `step.py` uses it, and fails one not in place); rewording writing.md's beside-ROM
+  bullet to "`plan` doesn't name the games yet" (now `locate` adds the note); dropping "says where reap looked"
+  (now `Located.looked` carries the marker search's folders to the "nowhere" problem).
+- **The beside-ROM note goes on every branch of `locate`** (a wrapper over the old body, now `_locate`), so the
+  grant, marker-search and plain-`at` cases all say both; it is joined after the place's own note with "; ".
+- **`InstallingDevice` makes `pm grant` and `appops set` take effect** (dumpsys and `appops get`), so the command
+  tests' second `plan` proves the grant read back, instead of a test patching `appops get` between runs.
 - **writing.md "Where a place is now":** the code takes a holding `at` before the marker search for a privately moved
   place, and for a `kept: grant` place whose grant reap can't name (`places.locate`); the doc now says so.
 - **"System files … placed by a later revision"** in settings.md (the dispatch's "later design"): "revision" is the
@@ -58,6 +67,15 @@ Task 6 (`--move-files`) has not run: cli.md says the flag isn't built.
   settings.md, install.md, configuration.md, defaults.md, devices.md, architecture.md, cli.md, scanning.md;
   backlog lines closed and added. `test_docs_terms` and `test_architecture` pass; both Pythons 1054 passed,
   1 skipped. `reap apply --move-files` checked to exit with "unrecognized arguments" before writing cli.md's line.
+- 2026-10-21 10:45 CDT: review fix round 1 started.
+- 2026-10-21 10:53 CDT: grant read-back (RED: 1 failed in test_grants, GREEN after; two command tests then failed
+  on the old fake, fixed by modelling grants in `InstallingDevice`); the beside-ROM note (RED: 3 failed in
+  test_settings_places, GREEN); "looked in" (RED: the new step test failed, GREEN; two places tests updated for
+  `looked`); docs (install.md read-back sentence restored word for word; writing.md "`plan` says both" and "says
+  where reap looked"; the picker's refusal set only in install.md "By volume"; install.md's state list links to
+  writing.md for the record fields; spec Status's three gaps; the Package identity bullet; defaults.md's clause
+  dropped); backlog: the read-back and beside-ROM lines deleted. Covering files 69 passed; both Pythons 1057
+  passed, 1 skipped.
 
 ## Open / blocked
 

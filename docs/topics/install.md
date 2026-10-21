@@ -78,8 +78,8 @@ Extra APKs are inspected the same way.
 - **An extra APK with a catalog app's package** that no wanted app has takes that app's name and its
   `hold` the same way, even when nothing wants the app, and `plan` notes it (`extra-apks/ES-DE.apk is
   esde (org.es_de.frontend)`). Grants and the settings step then find it under that name, so its
-  mapping applies. A wanted app that has already failed, because the pack has no entry for it, keeps its
-  name: the extra goes by its file name.
+  mapping applies. An extra with the package of a wanted app that has already failed, because the pack has
+  no entry for it, keeps its own file name and doesn't stand in for that app.
 
 ## Outcomes
 
@@ -149,10 +149,9 @@ neither, and a scoped app gets no storage grant.
 
 `plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
 permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
-[devices.md](devices.md#open-checks) confirmed RetroArch's and Obtainium's grants. reap doesn't read a
-grant back after making it yet: a grant that doesn't take effect, the all-files app op included, is listed
-again by the next `plan`, and the settings step, which reads each app's access from the device in
-`apply`, sees the app without it.
+[devices.md](devices.md#open-checks) confirmed RetroArch's and Obtainium's grants. reap reads every
+grant back after making it, so a grant that doesn't take effect, the all-files app op included, fails
+there.
 
 ## Storage access
 
@@ -303,10 +302,8 @@ var/
 - RetroArch's `firstInstallTime`;
 - the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
   sent;
-- `settings`, by app key: the app's `firstInstallTime` when its records were made, and each instruction
-  the settings step listed, by setting, as the text it printed and when
-  ([writing.md](writing.md#what-reap-records));
-- `places`, by app key and place: the folder where reap found the place, and when.
+- the settings step's two sections, `settings` (the instructions it listed) and `places` (where it found
+  each place); their fields are in [writing.md](writing.md#what-reap-records).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

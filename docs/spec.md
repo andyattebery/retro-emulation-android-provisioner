@@ -16,7 +16,8 @@ NetherSX2's say every setting is by hand. The settings step (feature 14) is buil
 routes, the controller binds, the folders and the controller mode. Not built yet: the import and automation
 routes; per-core and per-system files; placing system files (`folders.bios` is declared, but no `bios` or
 `firmware` place is written yet); `plan`'s warning about files left in an old folder, and
-`reap apply --move-files`; the rest of 13 (the device probe for apps with no public source, the other apps'
+`reap apply --move-files`; the set-of-folders rule for an app with several ROM folders; moving a folder
+that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public source, the other apps'
 scanners and mappings, and how ES-DE's per-system emulator is stored); and the nightly run in
 [Maintenance](#maintenance). Updated 2026-10-21.
 
