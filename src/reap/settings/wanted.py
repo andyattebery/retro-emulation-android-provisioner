@@ -107,14 +107,15 @@ def _route(
 
 
 def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
-    """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`, and
-    every chord carries the modifier."""
+    """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`; an app
+    without a modifier key has nothing a modifier route could write (a chord holds it, or the app-level note says it
+    can't be held)."""
     for name, setting in settings.items():
         if setting.device_wide or setting.group == "folders" or name in mapping.settings:
             continue
         if name == "controls.layout" and mapping.binds is not None:
             continue
-        if name == "hotkeys.modifier" and shape == "chords":
+        if name == "hotkeys.modifier" and shape != "modifier":
             continue
         yield name
 

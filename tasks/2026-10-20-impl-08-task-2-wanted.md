@@ -1,9 +1,10 @@
 # impl-08 Task 2: encoders, wanted values and the controller mode
 
 ## Status: Done
-Started: 2026-10-20 23:35 CDT · Updated: 2026-10-20 23:46 CDT
-`reap.settings.encoders`, `.wanted` and `.controller` built with their tests; 967 passed, 1 skipped on 3.13 and 3.11
-(918 + 18 encoder + 22 wanted + 9 controller tests). Committed on `impl-08-settings-step` with the brief's subject.
+Started: 2026-10-20 23:35 CDT · Updated: 2026-10-20 23:50 CDT
+`reap.settings.encoders`, `.wanted` and `.controller` built with their tests, plus the coordinator's rule-4 ruling;
+968 passed, 1 skipped on 3.13 and 3.11 (918 + 18 encoder + 23 wanted + 9 controller tests). Committed on
+`impl-08-settings-step`: the task (`81d4d69`) and the ruling's fix.
 
 ## Goal
 Three modules in `reap.settings` (layer 5): `encoders.py` (`encode`, `HANDLERS`, `Unencodable`: the four `ENCODERS`),
@@ -48,7 +49,12 @@ model's switch). Module-table rows in `docs/architecture.md`. Brief:
   `wanted.py` for `KeyChange`/`Instruction`/`Note`, so `wanted.py` can't import it back; Task 4 can import this one.
 - **`effective[name]` is read without a fallback**: validation requires every setting to have a default
   (`validate.py:396`), so every non-device setting is in `effective`.
-- **`binds.device` (a pad-name key) isn't written**: the brief's rule 5 doesn't include it and no shipped mapping has one.
+- **`binds.device` (a pad-name key) isn't written**: the brief's rule 5 doesn't include it and no shipped mapping has
+  one. The coordinator: it stays out until a mapping has one.
+- **Rule 4 exempts `hotkeys.modifier` whenever the shape isn't `modifier`** (coordinator's ruling, 2026-10-20, on
+  concern 1; the brief exempted it under `chords` only). Why: an app with no modifier key has nothing a route could
+  write; under `none` the app-level "can't hold" note already says what matters. So melonDS under `modifier: none` and
+  ES-DE get no modifier note: ES-DE's hotkey notes go from 7 to 6.
 
 ## Progress
 - 2026-10-20 23:35 CDT — read the brief, constraints, writing.md (controller mode, routes, hotkeys, binds, encoders),
@@ -67,11 +73,13 @@ model's switch). Module-table rows in `docs/architecture.md`. Brief:
   controller facts, and apply with nothing to change). Module-table rows for the three in `docs/architecture.md`.
 - 2026-10-20 23:46 CDT — lines wrapped to the package's 120 columns; private aliases `_Values`, `_Effective`,
   `_NO_FACTS`. Full suite 967 passed, 1 skipped on 3.13 and 3.11. No app key, package or file name in the three
-  modules (grep: only the `ppsspp_binding` vocabulary name).
+  modules (grep: only the `ppsspp_binding` vocabulary name). Committed `81d4d69`.
+- 2026-10-20 23:50 CDT — the coordinator's ruling on rule 4. RED: 4 failed in `tests/test_settings_wanted.py` (ES-DE's
+  notes, melonDS's notes with and without a modifier, the unbuilt-route test; each still had `hotkeys.modifier: no key
+  for it`). GREEN after `_unrouted` exempts the modifier for `shape != "modifier"`: 23 passed (one new test: melonDS
+  under `modifier: none`; PPSSPP under `none` asserted in its notes test). Full suite 968 passed, 1 skipped on 3.13
+  and 3.11.
 
 ## Open / blocked
-- **melonDS with `hotkeys.modifier: none` still gets `melonds hotkeys.modifier: no key for it`**: rule 4 exempts the
-  modifier only under chords. Brief-literal; for the controller to rule whether `none` should silence it.
-- **`_absolute` duplicates Task 4's `absolute`**: Task 4 should import it from `wanted.py` (or move it there) rather
-  than define a second copy.
-- **`binds.device` isn't written** (no shipped mapping has one; Dolphin's will).
+- **`absolute` for Task 4**: the coordinator says Task 4 imports `absolute` from `wanted.py`; the helper here is
+  private (`_absolute`), so Task 4 renames it public or imports the private name.

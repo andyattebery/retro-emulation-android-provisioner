@@ -8,6 +8,7 @@ NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
 DMG = load_controller(data_dir() / "models", "pocket-dmg")
 HOTKEYS = ["hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state", "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps"]
+ACTIONS = HOTKEYS[1:]  # every hotkey but the modifier
 
 apps = Apps()
 settings = load_settings()
@@ -68,6 +69,7 @@ def test_ppsspp_hotkeys_are_chords_and_show_fps_gets_a_note():
 
 def test_ppsspp_notes_no_modifier_and_no_layout_since_chords_and_binds_carry_them():
     assert notes(wanted("ppsspp", arrangement=NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
+    assert notes(wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
 
 
 def test_ppsspp_with_no_modifier_binds_each_hotkey_alone():
@@ -87,7 +89,7 @@ def test_esde_layout_goes_through_its_swap_key():
     assert [(c.file, c.key, c.value, c.label) for c in got if isinstance(c, KeyChange)] == [("es_settings.xml", ("InputSwapButtons",), "false", "controls.layout")]
     nintendo = wanted("esde", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
     assert {c.key: c.value for c in nintendo if isinstance(c, KeyChange)} == {("InputSwapButtons",): "true"}
-    assert notes(got) == [f"esde {name}: no key for it" for name in HOTKEYS]
+    assert notes(got) == [f"esde {name}: no key for it" for name in ACTIONS]
 
 
 def test_melonds_hotkeys_are_skipped_with_a_modifier_set_and_listed_without():
@@ -101,7 +103,13 @@ def test_melonds_hotkeys_are_skipped_with_a_modifier_set_and_listed_without():
 def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_it_lacks():
     assert notes(wanted("melonds")) == [
         "melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none to bind each hotkey to its button alone",
-        "melonds hotkeys.modifier: no key for it",
+        "melonds hotkeys.exit: no key for it",
+        "melonds hotkeys.show_fps: no key for it",
+    ]
+
+
+def test_an_app_with_no_modifier_key_gets_no_modifier_note_with_modifier_none():
+    assert notes(wanted("melonds", eff(**{"hotkeys.modifier": "none"}))) == [
         "melonds hotkeys.exit: no key for it",
         "melonds hotkeys.show_fps: no key for it",
     ]
@@ -149,7 +157,7 @@ def test_binds_without_controller_facts_are_one_note():
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
-    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"] + [f"fakeapp {name}: no key for it" for name in HOTKEYS]
+    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"] + [f"fakeapp {name}: no key for it" for name in ACTIONS]
 
 
 def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():
