@@ -1,0 +1,174 @@
+"""Each app's wanted keys, binds, instructions and notes (docs/topics/writing.md#routes, #hotkeys and
+#controller-binds): the values in effect for the app, put through its mapping's routes and encoders and the model's
+controller facts in the arrangement device.controller_mode sets. Folders reach an app as its places move
+(docs/topics/writing.md#moving-a-place-to-your-folder), not here, except in a mapping's `by_hand` block."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterator
+
+from reap.appdata import Arrangement, ByHand, Controller, Mapping, Route, Setting, StoredScan, text
+from reap.settings.encoders import Unencodable, encode
+
+SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
+
+_Effective = dict[str, tuple[Any, str]]  # config.settings.effective's shape: {name: (value, where)}
+
+
+@dataclass(frozen=True)
+class KeyChange:
+    """A managed key's wanted value, encoded, in one of the app's files. `label` names what it's for: a setting
+    (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`)."""
+
+    file: str
+    key: tuple[str, ...]
+    value: str
+    label: str
+
+
+@dataclass(frozen=True)
+class Instruction:
+    """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
+    it (a picker move)."""
+
+    label: str
+    text: str
+    folder: str | None = None
+
+
+@dataclass(frozen=True)
+class Note:
+    text: str
+
+
+def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangement | None, str | None]:
+    """The arrangement the apps' binds are built in, and a note when it isn't `mode`'s
+    (docs/topics/writing.md#the-controller-mode)."""
+    if controller is None:
+        return None, "no controller facts for this model: the controller mode isn't set and its apps get no binds"
+    if mode not in controller.arrangements and len(controller.arrangements) == 1:
+        [(name, arrangement)] = controller.arrangements.items()
+        model = controller.probed.model
+        return arrangement, f"{model} has one arrangement, {name}; device.controller_mode: {mode} doesn't apply"
+    return controller.arrangements[mode], None
+
+
+def _absolute(storage: str, folder: str) -> str:
+    """A `folders.*` value on the device: relative to `device.storage` unless it starts with `/`."""
+    return folder if folder.startswith("/") else f"{storage}/{folder}"
+
+
+def _by_hand(by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str) -> list[Instruction]:
+    """Every setting's value once, with where the app sets them all."""
+    got = []
+    for name, setting in settings.items():
+        if setting.device_wide:
+            continue
+        value = text(effective[name][0])
+        shown = _absolute(storage, value) if setting.group == "folders" else value
+        got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
+    return got
+
+
+def _shape(mapping: Mapping, stored: StoredScan | None) -> str:
+    """How the app takes a hotkey (docs/topics/writing.md#hotkeys): a held `modifier`, two-button `chords`, or
+    `none`."""
+    if stored is not None and stored.facts.input is not None and stored.facts.input.modifier is not None:
+        return "modifier"
+    if mapping.chords is not None and mapping.chords.takes:
+        return "chords"
+    return "none"
+
+
+def _is_action(name: str) -> bool:
+    """A hotkey action: a `hotkeys.*` setting other than the modifier."""
+    return name.startswith("hotkeys.") and name != "hotkeys.modifier"
+
+
+def _route(
+    app: str, name: str, route: Route, value: Any, mapping: Mapping, arrangement: Arrangement | None, chord: str | None
+) -> KeyChange | Instruction | Note:
+    """One setting by its route. `chord` is the modifier a hotkey action is held with."""
+    if route.route == "file":
+        try:
+            encoded = encode(
+                route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement, chord=chord
+            )
+        except Unencodable as exc:
+            return Note(f"{app} {name}: {exc}")
+        return KeyChange(route.file, route.key, encoded, name)
+    if route.route == "by_hand":
+        shown = dict(route.values or ()).get(text(value), text(value))
+        if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
+            return Instruction(name, f"{name}: {route.where} = {chord} + {shown}")
+        return Instruction(name, f"{name}: {route.where} = {shown}")
+    return Note(f"{app} {name}: the {route.route} route isn't built")
+
+
+def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
+    """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`, and
+    every chord carries the modifier."""
+    for name, setting in settings.items():
+        if setting.device_wide or setting.group == "folders" or name in mapping.settings:
+            continue
+        if name == "controls.layout" and mapping.binds is not None:
+            continue
+        if name == "hotkeys.modifier" and shape == "chords":
+            continue
+        yield name
+
+
+def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arrangement | None) -> list[KeyChange | Note]:
+    """The mapping's bind slots, each as this arrangement's input for it; the four face slots swapped for
+    `controls.layout: nintendo` when the app has no key of its own for the layout."""
+    binds = mapping.binds
+    if binds is None:
+        return []
+    if arrangement is None:
+        return [Note(f"{app}: no controller facts for this model, so no binds")]
+    swap = text(effective["controls.layout"][0]) == "nintendo" and "controls.layout" not in mapping.settings
+    got: list[KeyChange | Note] = []
+    for slot, key in binds.slots.items():
+        source = SWAP.get(slot, slot) if swap else slot
+        try:
+            encoded = encode(binds.encoder, source, values=None, unbound=mapping.unbound, arrangement=arrangement)
+        except Unencodable as exc:
+            got.append(Note(f"{app} bind {slot}: {exc}"))
+            continue
+        got.append(KeyChange(binds.file, key, encoded, f"bind {slot}"))
+    return got
+
+
+def app_wanted(
+    app: str,
+    mapping: Mapping,
+    stored: StoredScan | None,
+    settings: dict[str, Setting],
+    effective: _Effective,
+    arrangement: Arrangement | None,
+    storage: str = "/storage/emulated/0",
+) -> list[KeyChange | Instruction | Note]:
+    """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
+    for each setting it has no route for, then its binds. A mapping's `by_hand` block gives one instruction per
+    setting instead, its folders on `storage`."""
+    if mapping.by_hand is not None:
+        return _by_hand(mapping.by_hand, settings, effective, storage)
+    shape = _shape(mapping, stored)
+    mod = text(effective["hotkeys.modifier"][0])
+    got: list[KeyChange | Instruction | Note] = []
+    cant_hold = False  # noted once for the app
+    for name, route in mapping.settings.items():
+        if _is_action(name) and shape == "none" and mod != "none":
+            if not cant_hold:
+                got.append(Note(
+                    f"{app} can't hold {mod} as a hotkey modifier; set apps.{app}.settings.hotkeys.modifier: none"
+                    " to bind each hotkey to its button alone"
+                ))
+                cant_hold = True
+            continue
+        chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
+        got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
+    got += [Note(f"{app} {name}: no key for it") for name in _unrouted(mapping, settings, shape)]
+    got += _binds(app, mapping, effective, arrangement)
+    return got
