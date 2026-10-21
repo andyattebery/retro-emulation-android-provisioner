@@ -1,5 +1,5 @@
 from reap.access import LEGACY, SCOPED, Access
-from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place
+from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place
 from reap.settings.places import AppContext, Located, absolute, locate, move, volume_of
 from reap.settings.wanted import Instruction, KeyChange, Note
 
@@ -171,6 +171,28 @@ def test_melonds_states_follow_saves_and_move_by_a_preference():
     assert got == Instruction("folders.states", "set melonds's save_state_location to /storage/emulated/0/Save States in the app")
 
 
+def test_a_marker_in_a_folder_the_app_cannot_reach_is_stale():
+    ctx = ppsspp_ctx(Access(SCOPED, False, False), data_folder=EMULATORS_PPSSPP, exists={f"{STORAGE}/{PPSSPP_MARKER}"})
+    assert locate(ctx, "data") == Located("data", None, "primary", "unknown")  # not the root: scoped PPSSPP can't reach it
+    private_switch = made_up(
+        prefs=Place("file", format="preferences", keys_from="own", at=(Alternative("private", "prefs.xml"),)),
+        data=Place(
+            "folder", purpose="data", marker="app.ini", moved_by=(Mover("preference", name="where"),),
+            at=(Alternative("shared", "Example", when="key", if_=(Condition("prefs", ("on",), "true"),)), Alternative("none")),
+        ),
+    )
+    ctx = context("example", facts=private_switch, exists={f"{STORAGE}/Example/app.ini"})
+    assert locate(ctx, "data") == Located("data", f"{STORAGE}/Example", "primary", "marker")  # reap can't tell: still looked in
+
+
+def test_a_folder_with_a_trailing_slash_matches_its_grant():
+    assert absolute(STORAGE, "ROMs/") == f"{STORAGE}/ROMs" and absolute(STORAGE, "/storage/1234-ABCD/ROMs//") == "/storage/1234-ABCD/ROMs"
+    ctx = esde_ctx(grants=[f"{STORAGE}/ROMs"], folders={"roms": absolute(STORAGE, "ROMs/")})
+    located = locate(ctx, "roms")
+    assert located == Located("roms", f"{STORAGE}/ROMs", "primary", "grant")
+    assert move(ctx, "roms", located, absolute(STORAGE, "ROMs/")) is None
+
+
 def test_a_marker_in_two_folders_changes_nothing():
     ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, exists={f"{EMULATORS_PPSSPP}/{PPSSPP_MARKER}", f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
     got = locate(ctx, "data")
@@ -181,9 +203,14 @@ def test_a_marker_in_two_folders_changes_nothing():
 def test_a_picker_refuses_a_volume_root_download_and_android_data():
     ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP)
     located = locate(ctx, "data")
-    got = [move(ctx, "data", located, folder) for folder in (STORAGE, f"{STORAGE}/Download", f"{STORAGE}/Android/data")]
-    assert got == [Note(f"ppsspp's data folder can't be {folder}: the picker refuses it") for folder in (STORAGE, f"{STORAGE}/Download", f"{STORAGE}/Android/data")]
-    assert isinstance(move(ctx, "data", located, f"{STORAGE}/Download/PPSSPP"), Instruction)  # a subfolder is fine
+    refused = (
+        STORAGE, "/storage/1234-ABCD", f"{STORAGE}/Download", f"{STORAGE}/Android/data", f"{STORAGE}/Android/obb",
+        f"{PPSSPP_FILES}", f"{STORAGE}/Android/obb/org.ppsspp.ppsspp", "/storage/1234-ABCD/Android/data/x", f"{STORAGE}/Download/",
+    )
+    got = [move(ctx, "data", located, folder) for folder in refused]
+    assert got == [Note(f"ppsspp's data folder can't be {folder}: the picker refuses it") for folder in refused]
+    for allowed in (f"{STORAGE}/Download/PPSSPP", f"{STORAGE}/Android", f"{STORAGE}/Android/media", f"{STORAGE}/Downloads"):
+        assert isinstance(move(ctx, "data", located, allowed), Instruction), allowed
 
 
 def test_a_first_run_pick_is_an_instruction_only_before_the_app_has_run():

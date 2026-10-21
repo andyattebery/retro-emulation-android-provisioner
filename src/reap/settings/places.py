@@ -16,8 +16,11 @@ from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
 _PRIMARY_ROOTS = ("/storage/emulated/0", "/sdcard")
-# What Android's folder picker won't grant (docs/topics/install.md#by-volume): a volume's root, Download, Android/data
-_PICKER_REFUSES = re.compile(r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})(?:/Download|/Android/data)?")
+# What Android 11+'s folder picker won't grant: a volume's root, its Download folder (a subfolder is fine), and its
+# Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
+_PICKER_REFUSES = re.compile(
+    r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})(?:/Download|/Android/(?:data|obb)(?:/.*)?)?"
+)
 
 __all__ = ["AppContext", "Located", "absolute", "locate", "move", "volume_of"]  # absolute: reap.settings.wanted's
 
@@ -132,11 +135,21 @@ def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> 
     return None
 
 
+def _in_sdk(ctx: AppContext, alternative: Alternative) -> bool:
+    if alternative.sdk is None:
+        return True
+    lowest, highest = alternative.sdk
+    return (lowest is None or ctx.device_sdk >= lowest) and (highest is None or ctx.device_sdk <= highest)
+
+
+def _unknowable(ctx: AppContext, alternative: Alternative) -> bool:
+    """A `when: key` on a private file, on an SDK it covers: reap can't tell whether it holds."""
+    return alternative.when == "key" and _private(ctx, alternative.if_) and _in_sdk(ctx, alternative)
+
+
 def _holds(ctx: AppContext, alternative: Alternative) -> bool:
-    if alternative.sdk is not None:
-        lowest, highest = alternative.sdk
-        if (lowest is not None and ctx.device_sdk < lowest) or (highest is not None and ctx.device_sdk > highest):
-            return False
+    if not _in_sdk(ctx, alternative):
+        return False
     if alternative.when == "always":
         return True
     if alternative.when == "path_access":
@@ -150,7 +163,7 @@ def _holding(ctx: AppContext, place: Place) -> Alternative | None:
     """The first `at` alternative whose `when` holds here. One whose `when: key` is on a private file ends the search:
     reap can't tell whether it holds, and taking a later one would be a guess."""
     for alternative in place.at:
-        if alternative.when == "key" and _private(ctx, alternative.if_):
+        if _unknowable(ctx, alternative):
             return None
         if _holds(ctx, alternative):
             return alternative
@@ -166,12 +179,14 @@ def _searches(ctx: AppContext, place: Place) -> bool:
 
 
 def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str]) -> list[str]:
-    """The folders reap knows about for a place, in order, each once: yours, each `at` alternative's that resolves,
-    each first_run mover's `to`, and where reap last found the marker."""
+    """The folders reap knows about for a place, in order, each once: yours; each `at` alternative's that resolves and
+    may hold here (one the app can't reach holds only a stale copy); each first_run mover's `to`; and where reap last
+    found the marker."""
     folders = [_wanted(ctx, place)]
     for alternative in place.at:
-        base, _ = _base(ctx, alternative.base, seen)
-        folders.append(_under(base, alternative.path) if base is not None else None)
+        if _holds(ctx, alternative) or _unknowable(ctx, alternative):
+            base, _ = _base(ctx, alternative.base, seen)
+            folders.append(_under(base, alternative.path) if base is not None else None)
     folders += [_base(ctx, m.to, seen)[0] for m in place.moved_by if m.by == "first_run" and m.to is not None]
     folders.append(ctx.last_found.get(name))
     return list(dict.fromkeys(folder for folder in folders if folder is not None))
