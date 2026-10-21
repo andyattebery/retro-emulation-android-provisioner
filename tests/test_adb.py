@@ -3,8 +3,9 @@ import sys
 
 import pytest
 
-from reap.device.adb import Adb, AdbEntry, parse_devices
+from reap.device.adb import Adb, AdbEntry, MissingFile, parse_devices
 from reap.errors import DeviceError
+from tests.fakes import FakeDevice
 
 
 def completed(returncode=0, stdout="", stderr=""):
@@ -163,3 +164,64 @@ def test_stream_runs_the_command_under_timeout_and_ends_it_when_closed():
     assert proc.ended
     proc = FakeProc(["a\n", "b\n"])
     assert list(Adb(runner=Recorder(), spawner=spawner).device("X").stream("getevent x", 1)) == ["a", "b"] and proc.ended
+
+
+def test_read_checks_the_file_exists_then_uses_exec_out():
+    answer, texts, binaries = ["yes\n"], [], []
+
+    def runner(args):
+        texts.append(list(args))
+        assert args[-2:] == ["shell", "[ -f '/a b' ] && echo yes || echo no"]
+        return completed(stdout=answer[0])
+
+    def binary_runner(args):
+        binaries.append(list(args))
+        assert args[-2:] == ["exec-out", "cat '/a b'"]
+        return subprocess.CompletedProcess(args, 0, b"\xff\x00", b"")
+
+    dev = Adb(runner=runner, binary_runner=binary_runner).device("ABC123")
+    assert dev.read("/a b") == b"\xff\x00"
+    assert binaries == [["adb", "-s", "ABC123", "exec-out", "cat '/a b'"]]
+    answer[0] = "no\n"
+    with pytest.raises(MissingFile):
+        dev.read("/a b")
+    assert len(binaries) == 1  # exec-out never ran for the missing file
+    assert issubclass(MissingFile, DeviceError)
+
+
+def test_read_fails_when_exec_out_does():
+    answer = completed(stdout="yes\n")
+    failed = subprocess.CompletedProcess([], 1, b"", b"error: device offline")
+    dev = Adb(runner=Recorder(answer), binary_runner=lambda args: failed).device("X")
+    with pytest.raises(DeviceError, match="device offline"):
+        dev.read("/sdcard/x.cfg")
+
+
+def test_exists_asks_the_shell():
+    rec = Recorder(completed(stdout="yes\n"), completed(stdout="no\n"))
+    dev = Adb(runner=rec).device("X")
+    assert dev.exists("/storage/emulated/0/Save Files") is True
+    assert dev.exists("/storage/emulated/0/nope") is False
+    assert rec.calls == [
+        ["adb", "-s", "X", "shell", "[ -e '/storage/emulated/0/Save Files' ] && echo yes || echo no"],
+        ["adb", "-s", "X", "shell", "[ -e /storage/emulated/0/nope ] && echo yes || echo no"],
+    ]
+
+
+def test_the_fake_device_reads_pushes_moves_and_makes_folders(tmp_path):
+    dev = FakeDevice()
+    dev.remote_files["/sdcard/a/x.cfg"] = b"old"
+    assert dev.read("/sdcard/a/x.cfg") == b"old" and dev.reads == ["/sdcard/a/x.cfg"]
+    with pytest.raises(MissingFile):
+        dev.read("/sdcard/a/y.cfg")
+    assert dev.exists("/sdcard/a") and dev.exists("/sdcard/a/x.cfg") and not dev.exists("/sdcard/ab")
+    dev.shell("mkdir -p '/sdcard/Save Files'")
+    assert dev.exists("/sdcard/Save Files") and "/sdcard/Save Files" in dev.remote_dirs
+    local = tmp_path / "x.cfg"
+    local.write_bytes(b"new")
+    dev.push(local, "/sdcard/a/x.cfg.reap-tmp")
+    assert dev.pushed["/sdcard/a/x.cfg.reap-tmp"] == b"new" == dev.remote_files["/sdcard/a/x.cfg.reap-tmp"]
+    dev.shell("mv -f /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
+    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"}
+    with pytest.raises(AssertionError, match="unexpected shell command"):
+        dev.shell("rm -rf /sdcard")

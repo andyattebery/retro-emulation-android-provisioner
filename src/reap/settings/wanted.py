@@ -54,7 +54,7 @@ def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangeme
     return controller.arrangements[mode], None
 
 
-def _absolute(storage: str, folder: str) -> str:
+def absolute(storage: str, folder: str) -> str:
     """A `folders.*` value on the device: relative to `device.storage` unless it starts with `/`."""
     return folder if folder.startswith("/") else f"{storage}/{folder}"
 
@@ -66,7 +66,7 @@ def _by_hand(by_hand: ByHand, settings: dict[str, Setting], effective: _Effectiv
         if setting.device_wide:
             continue
         value = text(effective[name][0])
-        shown = _absolute(storage, value) if setting.group == "folders" else value
+        shown = absolute(storage, value) if setting.group == "folders" else value
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
     return got
 

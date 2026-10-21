@@ -1,0 +1,210 @@
+from reap.access import LEGACY, SCOPED, Access
+from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place
+from reap.settings.places import AppContext, Located, absolute, locate, move, volume_of
+from reap.settings.wanted import Instruction, KeyChange, Note
+
+apps = Apps()
+STORAGE = "/storage/emulated/0"
+PPSSPP_FILES = f"{STORAGE}/Android/data/org.ppsspp.ppsspp/files"
+EMULATORS_PPSSPP = f"{STORAGE}/Emulators/PPSSPP"
+PPSSPP_MARKER = "PSP/SYSTEM/ppsspp.ini"
+
+
+def context(app, access=Access(SCOPED, False, False), *, facts=None, sdk=33, data_folder=None, folders=None,
+            read_key=None, grants=(), exists=(), last_found=None):
+    """An AppContext for `app` on a made-up device: the shipped stored scan's facts unless `facts` is given; `exists`
+    is the set of device paths that are there."""
+    facts = facts if facts is not None else apps.stored(app).facts
+    there = set(exists)
+    return AppContext(
+        app=app, package=facts.build.package, facts=facts, access=access, device_sdk=sdk, storage=STORAGE,
+        data_folder=data_folder, folders=dict(folders or {}), read_key=read_key or (lambda file, key: None),
+        grants=list(grants), exists=lambda path: path in there, last_found=dict(last_found or {}),
+    )
+
+
+def retroarch_ctx(access=Access(LEGACY, True, False), **kwargs):
+    return context("retroarch", access, **kwargs)
+
+
+def ppsspp_ctx(access=Access(SCOPED, False, False), **kwargs):
+    return context("ppsspp", access, **kwargs)
+
+
+def esde_ctx(**kwargs):
+    return context("esde", **kwargs)
+
+
+def melonds_ctx(**kwargs):
+    return context("melonds", **kwargs)
+
+
+def made_up(**places):
+    return Facts(build=Build("org.example.app", None, None), version="1", places=places, input=None, keys=())
+
+
+def test_absolute_and_volume_of():
+    assert absolute(STORAGE, "ROMs") == f"{STORAGE}/ROMs" and absolute(STORAGE, "/storage/1234-ABCD/ROMs") == "/storage/1234-ABCD/ROMs"
+    assert volume_of(f"{STORAGE}/ROMs") == volume_of(STORAGE) == volume_of("/sdcard/ROMs") == "primary"
+    assert volume_of("/storage/1234-ABCD/ROMs") == volume_of("/storage/emulated/01") == "removable"
+
+
+def test_retroarch_data_is_shared_RetroArch_with_path_access_else_android_data():
+    ctx = retroarch_ctx(Access(LEGACY, True, False))
+    assert locate(ctx, "data").path == "/storage/emulated/0/RetroArch"
+    ctx = retroarch_ctx(Access(LEGACY, False, True))
+    assert locate(ctx, "data").path == "/storage/emulated/0/Android/data/com.retroarch.aarch64/files"
+
+
+def test_retroarch_cfg_is_always_in_android_data_and_saves_follow_the_key():
+    ctx = retroarch_ctx(Access(LEGACY, True, False))
+    assert locate(ctx, "retroarch.cfg").path.endswith("/files/retroarch.cfg")
+    ctx.read_key = lambda f, k: "/storage/emulated/0/Save Files" if k == ("savefile_directory",) else "default"
+    assert locate(ctx, "saves") == Located("saves", "/storage/emulated/0/Save Files", "primary", "key")
+    ctx.read_key = lambda f, k: "default"
+    assert locate(ctx, "saves").path == "/storage/emulated/0/RetroArch/saves"
+    ctx.read_key = lambda f, k: ""
+    assert locate(ctx, "saves").path == "/storage/emulated/0/RetroArch/saves"
+    ctx.read_key = lambda f, k: "my saves"  # a relative value is under the data place
+    assert locate(ctx, "saves") == Located("saves", "/storage/emulated/0/RetroArch/my saves", "primary", "key")
+
+
+def test_retroarch_saves_move_by_key_when_it_can_write_the_folder():
+    ctx = retroarch_ctx(Access(LEGACY, True, False))
+    got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")
+    assert got == KeyChange("retroarch.cfg", ("savefile_directory",), "/storage/emulated/0/Save Files", "folders.saves")
+    ctx = retroarch_ctx(Access(LEGACY, True, False))  # legacy storage reads an SD card but can't write it
+    got = move(ctx, "saves", locate(ctx, "saves"), "/storage/1234-ABCD/Save Files")
+    assert got == Note("retroarch keeps its saves in /storage/emulated/0/RetroArch/saves")
+    ctx = retroarch_ctx(Access(LEGACY, False, True))
+    got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")
+    assert got == Note("retroarch keeps its saves in /storage/emulated/0/Android/data/com.retroarch.aarch64/files/saves")
+    ctx = retroarch_ctx(Access(LEGACY, True, False))
+    assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/RetroArch/saves") is None  # already there
+
+
+def test_a_bios_place_is_a_note_only():
+    ctx = retroarch_ctx(Access(LEGACY, True, False))
+    got = move(ctx, "bios", locate(ctx, "bios"), "/storage/emulated/0/BIOS")
+    assert got == Note("retroarch expects its system files in /storage/emulated/0/RetroArch/system")
+
+
+def test_ppsspp_data_on_android_13_has_no_default_and_is_found_by_its_marker():
+    ctx = ppsspp_ctx(Access(SCOPED, False, False), data_folder="/storage/emulated/0/Emulators/PPSSPP", exists={"/storage/emulated/0/Android/data/org.ppsspp.ppsspp/files/PSP/SYSTEM/ppsspp.ini"})
+    got = locate(ctx, "data")
+    assert got.path.endswith("/Android/data/org.ppsspp.ppsspp/files") and got.how == "marker" and "not yet in /storage/emulated/0/Emulators/PPSSPP" in got.note
+    assert got.note == f"ppsspp's data is in {PPSSPP_FILES}, not yet in {EMULATORS_PPSSPP}"
+    assert locate(ctx, "controls.ini").path == f"{PPSSPP_FILES}/PSP/SYSTEM/controls.ini"
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, exists={f"{EMULATORS_PPSSPP}/{PPSSPP_MARKER}"})
+    assert locate(ctx, "data") == Located("data", EMULATORS_PPSSPP, "primary", "marker")  # in your folder: no note
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, last_found={"data": "/storage/emulated/0/Old"}, exists={f"{STORAGE}/Old/{PPSSPP_MARKER}"})
+    assert locate(ctx, "data").path == "/storage/emulated/0/Old"  # where state.json last saw it
+
+
+def test_ppsspp_data_moves_by_the_picker_with_the_folder_to_create():
+    ctx = ppsspp_ctx(Access(SCOPED, False, False), data_folder=EMULATORS_PPSSPP, exists={f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
+    got = locate(ctx, "data")
+    assert move(ctx, "data", got, "/storage/emulated/0/Emulators/PPSSPP") == Instruction("data_folder", "pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder", folder="/storage/emulated/0/Emulators/PPSSPP")
+
+
+def test_ppsspp_data_picked_in_the_grant_table_is_that_folder():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP])
+    assert locate(ctx, "data") == Located("data", EMULATORS_PPSSPP, "primary", "grant")
+    assert move(ctx, "data", locate(ctx, "data"), EMULATORS_PPSSPP) is None
+    assert locate(ctx, "ppsspp.ini").path == f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"
+
+
+def test_ppsspp_saves_inside_its_data_folder_stay_put():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP])
+    got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")
+    assert got == Note(f"ppsspp keeps its saves in {EMULATORS_PPSSPP}/PSP/SAVEDATA")
+
+
+def test_melonds_two_bios_places_are_two_notes_the_step_joins():
+    bios_folder = "/storage/emulated/0/BIOS"
+    ctx = melonds_ctx(folders={"bios": bios_folder})
+    ds = move(ctx, "bios_ds", locate(ctx, "bios_ds"), bios_folder)
+    dsi = move(ctx, "bios_dsi", locate(ctx, "bios_dsi"), bios_folder)
+    assert isinstance(ds, Note) and isinstance(dsi, Note)
+    assert ds.text.startswith("melonds expects its system files in") and dsi.text.startswith("melonds expects its system files in")
+    assert ds == Note("melonds expects its system files in a folder you pick in the app")
+    ctx = melonds_ctx(folders={"roms": f"{STORAGE}/ROMs", "saves": f"{STORAGE}/Save Files"})
+    roms = move(ctx, "roms", locate(ctx, "roms"), f"{STORAGE}/ROMs")
+    saves = move(ctx, "saves", locate(ctx, "saves"), f"{STORAGE}/Save Files")
+    assert (roms.label, saves.label) == ("folders.roms", "folders.saves")
+    two = made_up(
+        saves_a=Place("folder", purpose="saves", at=(Alternative("app_external", "a"),), moved_by=(Mover("picker", kept="private"),)),
+        saves_b=Place("folder", purpose="saves", at=(Alternative("app_external", "b"),), moved_by=(Mover("picker", kept="private"),)),
+    )
+    ctx = context("example", facts=two)
+    got = move(ctx, "saves_b", locate(ctx, "saves_b"), f"{STORAGE}/Save Files")
+    assert got == Instruction("folders.saves.saves_b", "pick /storage/emulated/0/Save Files as example's saves folder", folder=f"{STORAGE}/Save Files")
+
+
+def test_ppsspp_data_nowhere_yet_is_unknown_and_its_controls_file_has_no_path():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, exists=set())
+    assert locate(ctx, "data") == Located("data", None, "primary", "unknown")
+    assert locate(ctx, "controls.ini").path is None
+
+
+def test_a_grant_on_the_wanted_folder_is_that_place_and_a_marker_names_the_rest():
+    ctx = esde_ctx(grants=["/storage/emulated/0/ES-DE", "/storage/emulated/0/ROMs"], exists={"/storage/emulated/0/ES-DE/settings/es_settings.xml", "/storage/emulated/0/ROMs/.nomedia"}, folders={"roms": "/storage/emulated/0/ROMs"})
+    assert locate(ctx, "data").path == "/storage/emulated/0/ES-DE" and locate(ctx, "roms").how == "grant"
+    assert locate(ctx, "es_settings.xml").path == "/storage/emulated/0/ES-DE/settings/es_settings.xml"
+    ctx = esde_ctx(grants=["/storage/emulated/0/ES-DE", "/storage/emulated/0/Games"], exists={"/storage/emulated/0/Games/.nomedia"}, folders={"roms": "/storage/emulated/0/ROMs"})
+    assert locate(ctx, "roms") == Located("roms", "/storage/emulated/0/Games", "primary", "grant")  # not yet the folder you set
+
+
+def test_melonds_grants_with_no_marker_match_the_wanted_folder_or_stay_unknown():
+    ctx = melonds_ctx(grants=["/storage/emulated/0/ROMs", "/storage/emulated/0/Other"], folders={"roms": "/storage/emulated/0/ROMs", "saves": "/storage/emulated/0/Save Files"})
+    assert locate(ctx, "roms").path == "/storage/emulated/0/ROMs" and locate(ctx, "saves").how == "unknown"
+    assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files").text.startswith("pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app")
+    # use_rom_dir lives in a private file, so saves' Android/data default is never taken as where they are
+    assert locate(ctx, "saves") == Located("saves", None, "primary", "unknown")
+
+
+def test_melonds_states_follow_saves_and_move_by_a_preference():
+    ctx = melonds_ctx(grants=[f"{STORAGE}/Save Files"], folders={"saves": f"{STORAGE}/Save Files", "states": f"{STORAGE}/Save States"})
+    assert locate(ctx, "saves") == Located("saves", f"{STORAGE}/Save Files", "primary", "grant")
+    assert locate(ctx, "states") == Located("states", f"{STORAGE}/Save Files", "primary", "at")
+    got = move(ctx, "states", locate(ctx, "states"), f"{STORAGE}/Save States")
+    assert got == Instruction("folders.states", "set melonds's save_state_location to /storage/emulated/0/Save States in the app")
+
+
+def test_a_marker_in_two_folders_changes_nothing():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, exists={f"{EMULATORS_PPSSPP}/{PPSSPP_MARKER}", f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
+    got = locate(ctx, "data")
+    assert (got.path, got.how) == (None, "both")
+    assert got.note == f"ppsspp's data is in {EMULATORS_PPSSPP} and {PPSSPP_FILES}: reap changes neither"
+
+
+def test_a_picker_refuses_a_volume_root_download_and_android_data():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP)
+    located = locate(ctx, "data")
+    got = [move(ctx, "data", located, folder) for folder in (STORAGE, f"{STORAGE}/Download", f"{STORAGE}/Android/data")]
+    assert got == [Note(f"ppsspp's data folder can't be {folder}: the picker refuses it") for folder in (STORAGE, f"{STORAGE}/Download", f"{STORAGE}/Android/data")]
+    assert isinstance(move(ctx, "data", located, f"{STORAGE}/Download/PPSSPP"), Instruction)  # a subfolder is fine
+
+
+def test_a_first_run_pick_is_an_instruction_only_before_the_app_has_run():
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[])
+    located = locate(ctx, "data")
+    assert located.how == "unknown"
+    assert move(ctx, "data", located, EMULATORS_PPSSPP) == Instruction("data_folder", f"pick {EMULATORS_PPSSPP} as ppsspp's data folder", folder=EMULATORS_PPSSPP)
+    only_first_run = made_up(data=Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"),), marker="app.ini"))
+    ctx = context("example", facts=only_first_run, data_folder=f"{STORAGE}/Example")
+    located = locate(ctx, "data")
+    assert located.how == "unknown"
+    assert move(ctx, "data", located, f"{STORAGE}/Example") == Instruction("data_folder", "when example first runs, choose /storage/emulated/0/Example as its data folder", folder=f"{STORAGE}/Example")
+    files = f"{STORAGE}/Android/data/org.example.app/files"
+    ctx = context("example", facts=only_first_run, data_folder=f"{STORAGE}/Example", exists={f"{files}/app.ini"})
+    located = locate(ctx, "data")
+    assert (located.path, located.how) == (files, "marker")
+    assert move(ctx, "data", located, f"{STORAGE}/Example") == Note(f"example's data folder is {files} and can't move: reap never clears an app's data")
+
+
+def test_places_referring_to_each_other_in_a_loop_are_one_note():
+    loop = made_up(a=Place("folder", at=(Alternative("b", "x"),)), b=Place("folder", at=(Alternative("a", "y"),)))
+    ctx = context("example", facts=loop)
+    for name in ("a", "b"):
+        assert locate(ctx, name) == Located(name, None, "primary", "unknown", "example's places refer to each other in a loop")

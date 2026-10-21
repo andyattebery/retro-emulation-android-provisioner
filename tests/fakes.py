@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Callable
 
 from reap.apk.inspect import inspect_apk
-from reap.device.adb import AdbEntry, InstallResult
+from reap.device.adb import AdbEntry, InstallResult, MissingFile
 
 
 def device_props(**overrides: str) -> dict[str, str]:
@@ -26,7 +27,8 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 
 class FakeDevice:
-    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed."""
+    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
+    `mkdir -p` and `mv -f`, which act on `remote_dirs` and `remote_files` as the device would."""
 
     def __init__(
         self,
@@ -45,6 +47,8 @@ class FakeDevice:
         self.installed: list[Path] = []
         self.install_outputs: dict[str, InstallResult] = {}
         self.remote_files: dict[str, bytes] = {}
+        self.remote_dirs: set[str] = set()
+        self.reads: list[str] = []
         self.streams: list[list] = []
         self._handlers: list[tuple[str, Callable[[str], str]]] = []
 
@@ -64,6 +68,14 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
+        if command.startswith(("mkdir -p ", "mv -f ")):
+            words = shlex.split(command)
+            if words[0] == "mkdir" and len(words) == 3:
+                self.remote_dirs.add(words[2])
+                return ""
+            if words[0] == "mv" and len(words) == 4:
+                self.remote_files[words[3]] = self.remote_files.pop(words[2])
+                return ""
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 
     def stream(self, command: str, seconds: int):
@@ -88,11 +100,21 @@ class FakeDevice:
         return gen()
 
     def push(self, local: Path, remote: str) -> None:
-        self.pushed[remote] = Path(local).read_bytes()
+        self.pushed[remote] = self.remote_files[remote] = Path(local).read_bytes()
 
     def pull(self, remote: str, local: Path) -> None:
         self.pulled.append((remote, Path(local)))
         Path(local).write_bytes(self.remote_files[remote])
+
+    def read(self, remote: str) -> bytes:
+        self.reads.append(remote)
+        if remote not in self.remote_files:
+            raise MissingFile(f"{self.connection_id}: {remote} doesn't exist")
+        return self.remote_files[remote]
+
+    def exists(self, remote: str) -> bool:
+        files = self.remote_files
+        return remote in files or remote in self.remote_dirs or any(f.startswith(remote + "/") for f in files)
 
     def install(self, apk: Path) -> InstallResult:
         self.installed.append(Path(apk))

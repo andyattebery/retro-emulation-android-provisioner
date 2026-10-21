@@ -1,0 +1,279 @@
+"""Where each of an app's places is now, and how it moves to your folder (docs/topics/writing.md#places): one set of
+rules for every place of every app, over its stored scan's `at`, `moved_by` and `marker`
+(docs/topics/scanning.md#places), what the app can reach on this device (reap.access), the keys reap reads, Android's
+grant table and the folders on the device."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Callable, Iterable
+
+from reap.access import Access
+from reap.appdata import Alternative, Condition, Facts, Mover, Place, find_key
+from reap.device.facts import uri_to_path
+from reap.settings.wanted import Instruction, KeyChange, Note, absolute
+
+_UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
+_PRIMARY_ROOTS = ("/storage/emulated/0", "/sdcard")
+# What Android's folder picker won't grant (docs/topics/install.md#by-volume): a volume's root, Download, Android/data
+_PICKER_REFUSES = re.compile(r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})(?:/Download|/Android/data)?")
+
+__all__ = ["AppContext", "Located", "absolute", "locate", "move", "volume_of"]  # absolute: reap.settings.wanted's
+
+
+@dataclass(frozen=True)
+class Located:
+    """Where a place is now: its `path` (None when reap can't tell) and `volume`, and `how` reap knows: `at` (its
+    default here), `key` (a key's value, or a picked URI kept in a key), `grant` (Android's grant table), `marker` (its
+    marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, or `private` (the app's own
+    storage, which adb can't reach). `note` is what `plan` says about it."""
+
+    place: str
+    path: str | None
+    volume: str
+    how: str
+    note: str | None = None
+
+
+@dataclass
+class AppContext:
+    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
+    absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
+    file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
+    table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
+    folder where reap last found its marker (`state.json`)."""
+
+    app: str
+    package: str
+    facts: Facts
+    access: Access
+    device_sdk: int
+    storage: str
+    data_folder: str | None
+    folders: dict[str, str]
+    read_key: Callable[[str, tuple[str, ...]], str | None]
+    grants: list[str]
+    exists: Callable[[str], bool]
+    last_found: dict[str, str]
+
+
+def volume_of(path: str) -> str:
+    """`primary` for a path on the primary volume, `removable` for anything else."""
+    return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _wanted(ctx: AppContext, place: Place) -> str | None:
+    """The folder you want the place in: `data_folder` for the data place, else your folder for its purpose."""
+    return ctx.data_folder if place.purpose == "data" else ctx.folders.get(place.purpose)
+
+
+def _private(ctx: AppContext, conditions: Iterable[Condition]) -> bool:
+    """A condition on a key in a file whose every `at` is private: reap can't read it, so can't tell if it holds."""
+    return any(all(alternative.base == "private" for alternative in ctx.facts.places[c.file].at) for c in conditions)
+
+
+def _base(ctx: AppContext, base: str, seen: frozenset[str]) -> tuple[str | None, Located | None]:
+    """A base's folder on this device, and, for a base that is another place reap can't place, that place's Located.
+    `private`, `none` and `beside_rom` give no one folder."""
+    if base == "app_external":
+        return f"{ctx.storage}/Android/data/{ctx.package}/files", None
+    if base == "shared":
+        return ctx.storage, None
+    if base in ctx.facts.places:
+        located = locate(ctx, base, seen)
+        return located.path, (located if located.path is None else None)
+    return None, None
+
+
+def _under(base: str, path: str | None) -> str:
+    return f"{base}/{path}" if path else base
+
+
+def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None:
+    """A relative key value: under the data place, when reap can place it."""
+    data = next((name for name, place in ctx.facts.places.items() if place.purpose == "data"), None)
+    folder = locate(ctx, data, seen).path if data is not None else None
+    return f"{folder}/{value}" if folder is not None else None
+
+
+def _grant(ctx: AppContext, place: Place) -> str | None:
+    """The grant that is this place: the one on your folder for it, else the one grant holding its marker."""
+    wanted = _wanted(ctx, place)
+    if wanted is not None and wanted in ctx.grants:
+        return wanted
+    if place.marker is not None:
+        marked = [grant for grant in ctx.grants if ctx.exists(f"{grant}/{place.marker}")]
+        if len(marked) == 1:
+            return marked[0]
+    return None
+
+
+def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> tuple[str, str] | None:
+    """The path a mover reap can read gives, and how; None when it gives none."""
+    if mover.by == "key":
+        value = ctx.read_key(mover.file, mover.key)
+        stored = find_key(ctx.facts, mover.file, mover.key)
+        if not value or value == _UNSET or (stored is not None and value == stored.default):
+            return None
+        path = value if value.startswith("/") else _under_data(ctx, value, seen)
+        return (path, "key") if path is not None else None
+    if mover.by == "picker" and mover.kept == "key":
+        value = ctx.read_key(mover.file, mover.key)
+        path = uri_to_path(value) if value else None
+        return (path, "key") if path is not None else None
+    if mover.by == "picker" and mover.kept == "grant":
+        grant = _grant(ctx, place)
+        return (grant, "grant") if grant is not None else None
+    return None
+
+
+def _holds(ctx: AppContext, alternative: Alternative) -> bool:
+    if alternative.sdk is not None:
+        lowest, highest = alternative.sdk
+        if (lowest is not None and ctx.device_sdk < lowest) or (highest is not None and ctx.device_sdk > highest):
+            return False
+    if alternative.when == "always":
+        return True
+    if alternative.when == "path_access":
+        return ctx.access.can_read(alternative.volume) and ctx.access.can_write(alternative.volume)
+    if alternative.when == "key":
+        return all(ctx.read_key(c.file, c.key) == c.is_ for c in alternative.if_)
+    return False  # in_roms: each game's own folder, never one place; fallback: a working device never gets there
+
+
+def _holding(ctx: AppContext, place: Place) -> Alternative | None:
+    """The first `at` alternative whose `when` holds here. One whose `when: key` is on a private file ends the search:
+    reap can't tell whether it holds, and taking a later one would be a guess."""
+    for alternative in place.at:
+        if alternative.when == "key" and _private(ctx, alternative.if_):
+            return None
+        if _holds(ctx, alternative):
+            return alternative
+    return None
+
+
+def _searches(ctx: AppContext, place: Place) -> bool:
+    """Whether reap looks for the place's marker: something moves it where reap can't read (a preference, a first-run
+    pick, a picker kept privately or a grant reap couldn't name), or a condition on it is in a private file."""
+    hidden = any(m.by in ("preference", "first_run") or (m.by == "picker" and m.kept != "key") for m in place.moved_by)
+    conditions = [c for m in place.moved_by for c in m.needs] + [c for a in place.at if a.when == "key" for c in a.if_]
+    return hidden or _private(ctx, conditions)
+
+
+def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str]) -> list[str]:
+    """The folders reap knows about for a place, in order, each once: yours, each `at` alternative's that resolves,
+    each first_run mover's `to`, and where reap last found the marker."""
+    folders = [_wanted(ctx, place)]
+    for alternative in place.at:
+        base, _ = _base(ctx, alternative.base, seen)
+        folders.append(_under(base, alternative.path) if base is not None else None)
+    folders += [_base(ctx, m.to, seen)[0] for m in place.moved_by if m.by == "first_run" and m.to is not None]
+    folders.append(ctx.last_found.get(name))
+    return list(dict.fromkeys(folder for folder in folders if folder is not None))
+
+
+def _search(ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None) -> Located:
+    """The marker search (docs/topics/writing.md#where-a-place-is-now, a place moved privately)."""
+    carried = inner.note if inner is not None else None
+    if place.marker is None:
+        return Located(name, None, "primary", "unknown", carried)
+    found = [folder for folder in _candidates(ctx, name, place, seen) if ctx.exists(f"{folder}/{place.marker}")]
+    if len(found) == 1:
+        folder, wanted = found[0], _wanted(ctx, place)
+        due = wanted is not None and folder != wanted
+        note = f"{ctx.app}'s {place.purpose or name} is in {folder}, not yet in {wanted}" if due else None
+        return Located(name, folder, volume_of(folder), "marker", note)
+    if found:
+        return Located(name, None, "primary", "both", f"{ctx.app}'s {name} is in {_and(found)}: reap changes neither")
+    return Located(name, None, "primary", "unknown", carried)
+
+
+def locate(ctx: AppContext, name: str, _seen: frozenset[str] = frozenset()) -> Located:
+    """Where place `name` is now (docs/topics/writing.md#where-a-place-is-now): the first mover reap can read that
+    gives a path; else its first `at` alternative that holds here, unless a mover needs a key reap can't read; else,
+    for a place moved where reap can't read or under a condition it can't read, the marker search. A place inside
+    another that reap can't place takes that place's `how` and `note`."""
+    if name in _seen:
+        return Located(name, None, "primary", "unknown", f"{ctx.app}'s places refer to each other in a loop")
+    place = ctx.facts.places[name]
+    seen = _seen | {name}
+    for mover in place.moved_by:
+        got = _read(ctx, place, mover, seen)
+        if got is not None:
+            return Located(name, got[0], volume_of(got[0]), got[1])
+    inner = None
+    alternative = None if _private(ctx, (c for m in place.moved_by for c in m.needs)) else _holding(ctx, place)
+    if alternative is not None:
+        if alternative.base == "private":
+            return Located(name, None, "primary", "private")
+        base, inner = _base(ctx, alternative.base, seen)
+        if base is not None:
+            path = _under(base, alternative.path)
+            return Located(name, path, volume_of(path), "at")
+    if _searches(ctx, place):
+        return _search(ctx, name, place, seen, inner)
+    if inner is not None:
+        return Located(name, None, "primary", inner.how, inner.note)
+    return Located(name, None, "primary", "unknown")
+
+
+def _label(ctx: AppContext, name: str, place: Place) -> str:
+    """What a move is recorded under: `data_folder`, or the purpose's setting, with the place's name when the app has
+    more than one place of that purpose (so their instructions don't share a record)."""
+    if place.purpose == "data":
+        return "data_folder"
+    alike = [other for other in ctx.facts.places.values() if other.purpose == place.purpose]
+    return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
+
+
+def _by(
+    ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
+) -> KeyChange | Instruction | Note | None:
+    """What one mover does to move the place to `wanted`; None when it doesn't work here."""
+    what = place.purpose or "data"
+    if mover.by == "key":
+        volume = volume_of(wanted)
+        if not ctx.access.can_read(volume) or (place.purpose != "roms" and not ctx.access.can_write(volume)):
+            return None
+        stored = find_key(ctx.facts, mover.file, mover.key)
+        if stored is not None and stored.list_ is not None:
+            return Note(f"{ctx.app}'s {name} is a list key; adding to it isn't built")
+        return KeyChange(mover.file, mover.key, wanted, label)
+    if mover.by == "picker":
+        if _PICKER_REFUSES.fullmatch(wanted.rstrip("/")):
+            return Note(f"{ctx.app}'s {what} folder can't be {wanted}: the picker refuses it")
+        needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
+        first = f"; first set {needs} in the app" if needs else ""
+        return Instruction(label, f"pick {wanted} as {ctx.app}'s {what} folder{first}", folder=wanted)
+    if mover.by == "preference":
+        return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app")
+    if mover.by == "first_run":
+        if located.path is None:
+            return Instruction(label, f"when {ctx.app} first runs, choose {wanted} as its {what} folder", folder=wanted)
+        return Note(f"{ctx.app}'s {what} folder is {located.path} and can't move: reap never clears an app's data")
+    return None  # launcher: reap keeps what the app's own launcher passes
+
+
+def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
+    """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
+    first of its movers that works here. A system-files place (`bios`, `firmware`) is never moved: a note says where
+    the app expects them. A place nothing moves stays put, with a note; the data place stays put without one."""
+    if located.path == wanted:
+        return None
+    place = ctx.facts.places[name]
+    if place.purpose in ("bios", "firmware"):
+        return Note(f"{ctx.app} expects its system files in {located.path or 'a folder you pick in the app'}")
+    label = _label(ctx, name, place)
+    for mover in place.moved_by:
+        got = _by(ctx, name, place, mover, located, wanted, label)
+        if got is not None:
+            return got
+    if place.purpose == "data":
+        return None
+    unseen = "a folder reap can't see"
+    return Note(f"{ctx.app} keeps its {place.purpose} in {located.path or unseen}")
