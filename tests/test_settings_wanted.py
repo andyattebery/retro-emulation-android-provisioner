@@ -1,6 +1,8 @@
+import dataclasses
+
 import yaml
 
-from reap.appdata import Apps, Mapping, Route, data_dir, load_controller, load_settings
+from reap.appdata import Apps, Binds, Mapping, Route, data_dir, load_controller, load_settings
 from reap.config.settings import effective
 from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, app_wanted, arrangement_for
 
@@ -8,8 +10,6 @@ NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
 DMG = load_controller(data_dir() / "models", "pocket-dmg")
 HOTKEYS = ["hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state", "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps"]
-ACTIONS = HOTKEYS[1:]  # every hotkey but the modifier
-
 apps = Apps()
 settings = load_settings()
 DEFAULTS = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))
@@ -61,6 +61,20 @@ def test_an_axis_only_hotkey_is_a_note_naming_the_probe():
     assert "hotkeys.fast_forward" not in [c.label for c in got if isinstance(c, KeyChange)]
 
 
+def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
+    shipped = apps.mapping("retroarch")
+    mapping = dataclasses.replace(shipped, binds=Binds(shipped.binds.file, "keycode", {**shipped.binds.slots, "r2": ["input_player1_r2_btn"]}))
+    got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(), THOR.arrangements["xbox"])
+    assert [n for n in notes(got) if " bind " in n] == ["retroarch bind r2: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
+    assert [c.label for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")] == ["bind south", "bind east", "bind west", "bind north"]
+
+
+def test_ppsspp_binds_swap_under_nintendo():
+    got = wanted("ppsspp", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
+    binds = {c.label: c.value for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")}
+    assert binds == {"bind south": "10-97", "bind east": "10-96", "bind west": "10-100", "bind north": "10-99"}
+
+
 def test_ppsspp_hotkeys_are_chords_and_show_fps_gets_a_note():
     got = app_wanted("ppsspp", apps.mapping("ppsspp"), apps.stored("ppsspp"), settings, eff(), NOVA.arrangements["xbox"])
     assert {c.key: c.value for c in got if isinstance(c, KeyChange)}[("ControlMapping", "Pause")] == "10-109:10-99"
@@ -89,7 +103,7 @@ def test_esde_layout_goes_through_its_swap_key():
     assert [(c.file, c.key, c.value, c.label) for c in got if isinstance(c, KeyChange)] == [("es_settings.xml", ("InputSwapButtons",), "false", "controls.layout")]
     nintendo = wanted("esde", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
     assert {c.key: c.value for c in nintendo if isinstance(c, KeyChange)} == {("InputSwapButtons",): "true"}
-    assert notes(got) == [f"esde {name}: no key for it" for name in ACTIONS]
+    assert notes(got) == ["esde: no hotkey keys"]  # writing.md#hotkeys: an app with no hotkey keys at all gets one note
 
 
 def test_melonds_hotkeys_are_skipped_with_a_modifier_set_and_listed_without():
@@ -157,7 +171,7 @@ def test_binds_without_controller_facts_are_one_note():
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
-    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"] + [f"fakeapp {name}: no key for it" for name in ACTIONS]
+    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built", "fakeapp: no hotkey keys"]
 
 
 def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():

@@ -99,7 +99,7 @@ def _route(
             return Note(f"{app} {name}: {exc}")
         return KeyChange(route.file, route.key, encoded, name)
     if route.route == "by_hand":
-        shown = dict(route.values or ()).get(text(value), text(value))
+        shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
             return Instruction(name, f"{name}: {route.where} = {chord} + {shown}")
         return Instruction(name, f"{name}: {route.where} = {shown}")
@@ -118,6 +118,22 @@ def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Ite
         if name == "hotkeys.modifier" and shape != "modifier":
             continue
         yield name
+
+
+def _no_key_notes(app: str, mapping: Mapping, settings: dict[str, Setting], shape: str) -> list[Note]:
+    """A note for each setting the app has no route for; an app that routes no hotkey at all gets one note for its
+    hotkeys instead (docs/topics/writing.md#hotkeys)."""
+    no_hotkeys = not any(name.startswith("hotkeys.") for name in mapping.settings)
+    got: list[Note] = []
+    hotkeys_noted = False
+    for name in _unrouted(mapping, settings, shape):
+        if no_hotkeys and name.startswith("hotkeys."):
+            if not hotkeys_noted:
+                got.append(Note(f"{app}: no hotkey keys"))
+                hotkeys_noted = True
+            continue
+        got.append(Note(f"{app} {name}: no key for it"))
+    return got
 
 
 def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arrangement | None) -> list[KeyChange | Note]:
@@ -151,8 +167,8 @@ def app_wanted(
     storage: str = "/storage/emulated/0",
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
-    for each setting it has no route for, then its binds. A mapping's `by_hand` block gives one instruction per
-    setting instead, its folders on `storage`."""
+    for each setting it has no route for (one for all its hotkeys when it routes none), then its binds. A mapping's
+    `by_hand` block gives one instruction per setting instead, its folders on `storage`."""
     if mapping.by_hand is not None:
         return _by_hand(mapping.by_hand, settings, effective, storage)
     shape = _shape(mapping, stored)
@@ -170,6 +186,6 @@ def app_wanted(
             continue
         chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
         got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
-    got += [Note(f"{app} {name}: no key for it") for name in _unrouted(mapping, settings, shape)]
+    got += _no_key_notes(app, mapping, settings, shape)
     got += _binds(app, mapping, effective, arrangement)
     return got

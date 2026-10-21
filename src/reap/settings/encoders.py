@@ -46,14 +46,24 @@ def _signal(arrangement: Arrangement | None, slot: str) -> Signal:
     return signal
 
 
-def _text(value: Any, *, values: _Values, **_: Any) -> str:
+def _one_button(encoder: str, chord: str | None) -> None:
+    """An encoder that writes one button can't write a chord: refused, rather than writing the button bare."""
+    if chord is not None:
+        raise Unencodable(f"{encoder} can't write a two-button chord")
+
+
+def _text(value: Any, *, values: _Values, chord: str | None, **_: Any) -> str:
+    _one_button("text", chord)
     entry = _entry(values, value)
     return entry if entry is not None else text(value)
 
 
-def _keycode(value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, **_: Any) -> str:
-    if value == "none":
+def _keycode(
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+) -> str:
+    if value == "none":  # a hotkey set to none names no chord
         return _unbound(values, unbound)
+    _one_button("keycode", chord)
     signal = _signal(arrangement, value)
     if signal.key is None:
         raise Unencodable(
@@ -80,7 +90,8 @@ def _ppsspp_binding(
     return _binding_input(arrangement, value)
 
 
-def _device_name(value: Any, *, arrangement: Arrangement | None, **_: Any) -> str:
+def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:
+    _one_button("device_name", chord)
     if arrangement is None:
         raise Unencodable(_NO_FACTS)
     return arrangement.pad.name

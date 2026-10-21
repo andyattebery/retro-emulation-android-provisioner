@@ -69,6 +69,20 @@ def test_ppsspp_binding_chords_the_modifier_first():
     assert encode("ppsspp_binding", "west", values=None, unbound="", arrangement=NOVA.arrangements["xbox"], chord="select") == "10-109:10-99"
 
 
+def test_an_encoder_that_writes_one_button_refuses_a_chord():
+    xbox = NOVA.arrangements["xbox"]
+    with pytest.raises(Unencodable, match="^keycode can't write a two-button chord$"):
+        encode("keycode", "west", values=None, unbound="nul", arrangement=xbox, chord="select")
+    with pytest.raises(Unencodable, match="^text can't write a two-button chord$"):
+        encode("text", "west", values=None, unbound=None, arrangement=None, chord="select")
+    with pytest.raises(Unencodable, match="^device_name can't write a two-button chord$"):
+        encode("device_name", None, values=None, unbound=None, arrangement=xbox, chord="select")
+
+
+def test_a_hotkey_set_to_none_is_the_unbound_word_even_with_a_chord():  # a hotkey set to none names no chord
+    assert encode("keycode", "none", values=None, unbound="nul", arrangement=NOVA.arrangements["xbox"], chord="select") == "nul"
+
+
 def test_ppsspp_binding_without_controller_facts_is_unencodable():
     with pytest.raises(Unencodable, match="no controller facts"):
         encode("ppsspp_binding", "west", values=None, unbound="", arrangement=None)

@@ -1,10 +1,11 @@
 # impl-08 Task 2: encoders, wanted values and the controller mode
 
 ## Status: Done
-Started: 2026-10-20 23:35 CDT · Updated: 2026-10-20 23:50 CDT
-`reap.settings.encoders`, `.wanted` and `.controller` built with their tests, plus the coordinator's rule-4 ruling;
-968 passed, 1 skipped on 3.13 and 3.11 (918 + 18 encoder + 23 wanted + 9 controller tests). Committed on
-`impl-08-settings-step`: the task (`81d4d69`) and the ruling's fix.
+Started: 2026-10-20 23:35 CDT · Updated: 2026-10-21 00:00 CDT
+`reap.settings.encoders`, `.wanted` and `.controller` are built with their tests. Since then: the coordinator's rule-4
+ruling, and the task review's one Important and three minors. 972 passed, 1 skipped on 3.13 and 3.11 (918 + 20 encoder
++ 25 wanted + 9 controller tests). Committed on `impl-08-settings-step`: the task (`81d4d69`), the ruling (`473cc2a`)
+and the review fixes.
 
 ## Goal
 Three modules in `reap.settings` (layer 5): `encoders.py` (`encode`, `HANDLERS`, `Unencodable`: the four `ENCODERS`),
@@ -55,6 +56,15 @@ model's switch). Module-table rows in `docs/architecture.md`. Brief:
   concern 1; the brief exempted it under `chords` only). Why: an app with no modifier key has nothing a route could
   write; under `none` the app-level "can't hold" note already says what matters. So melonDS under `modifier: none` and
   ES-DE get no modifier note: ES-DE's hotkey notes go from 7 to 6.
+- **An app that routes no `hotkeys.*` setting gets one `"<app>: no hotkey keys"` note** in place of the per-hotkey
+  notes. This was the task review's Important, ruled by the coordinator 2026-10-21 with writing.md as the spec:
+  writing.md:243 says "an app with no hotkey keys at all gets one note". ES-DE now gets one note instead of six. An app
+  that routes some hotkeys and not others keeps a note per missing one (PPSSPP `show_fps`; melonDS `exit`, `show_fps`).
+  Task 7's brief still expects ES-DE's "seven 'no key for it' notes"; flagged to the coordinator.
+- **`text`, `keycode` and `device_name` refuse a chord** with `Unencodable("<encoder> can't write a two-button
+  chord")` (review minor, fail-open). Before, they silently wrote the bare button. `keycode` checks `none` first, so a
+  hotkey set to `none` is still the unbound word under a chord, as `ppsspp_binding` does (M18: `none` names no chord).
+- **A by-hand route's shown value goes through `encode("text", …)`** (review minor): one `values` lookup, not two.
 
 ## Progress
 - 2026-10-20 23:35 CDT — read the brief, constraints, writing.md (controller mode, routes, hotkeys, binds, encoders),
@@ -78,8 +88,21 @@ model's switch). Module-table rows in `docs/architecture.md`. Brief:
   notes, melonDS's notes with and without a modifier, the unbuilt-route test; each still had `hotkeys.modifier: no key
   for it`). GREEN after `_unrouted` exempts the modifier for `shape != "modifier"`: 23 passed (one new test: melonDS
   under `modifier: none`; PPSSPP under `none` asserted in its notes test). Full suite 968 passed, 1 skipped on 3.13
-  and 3.11.
+  and 3.11. Committed `473cc2a`.
+- 2026-10-21 00:00 CDT — the task review's fixes. RED: 3 failed, 42 passed over the wanted and encoder tests.
+  - ES-DE and the made-up app still got six per-hotkey notes.
+  - `keycode` with a chord DID NOT RAISE.
+  - The two new coverage tests passed from the start, since they cover code already there: an axis-only bind (`r2` on
+    the Thor, via `dataclasses.replace` on RetroArch's binds) and PPSSPP's binds swapped under nintendo.
+
+  GREEN after `_no_key_notes`, `_one_button` and the by-hand `encode("text", …)`: the three covering files gave 54
+  passed. Full suite: 972 passed, 1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
-- **`absolute` for Task 4**: the coordinator says Task 4 imports `absolute` from `wanted.py`; the helper here is
+- **`absolute` for Task 4**: the coordinator says Task 4 imports `absolute` from `wanted.py`. The helper here is
   private (`_absolute`), so Task 4 renames it public or imports the private name.
+- **Task 7's ES-DE step test** expects seven "no key for it" notes. Under the ruling it gets one: `esde: no hotkey keys`.
+- Ledgered by the coordinator, not in this round:
+  - `(empty)` for an empty `settings get`;
+  - the `typing.Iterator` import;
+  - one 121-column line (`wanted.py:139`).
