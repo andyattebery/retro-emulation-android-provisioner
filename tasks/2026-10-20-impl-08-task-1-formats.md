@@ -26,7 +26,7 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
   depth 2, 35 names with spaces (`Save State`, `Enable Logging`), none the key pattern refuses. ES-DE: no `"`, `&`
   or `<` in a name.
 - PPSSPP writes a UTF-8 BOM at the top of its INI files and accepts CRLF on read (tasks/2026-10-15-ppsspp-research.md:283,
-  from `IniFile.cpp:525-527`, `:485-490`). Its first line is then `﻿[Section]`, which the brief's header pattern
+  from `IniFile.cpp:525-527`, `:485-490`). Its first line is then `\ufeff[Section]`, which the brief's header pattern
   doesn't match (`\s` doesn't match U+FEFF; checked in a scratch script).
 
 ## Decisions
@@ -65,7 +65,7 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
 - 2026-10-20 23:13 CDT — RED: `test_a_raw_string_with_a_line_break_is_refused_on_a_line_format` DID NOT RAISE.
   GREEN after the `format` parameter and the two pass-throughs: test_validate, test_appdata, formats, architecture
   150 passed.
-- 2026-10-20 23:16 CDT — a literal U+FEFF the file tool wrote for `_BOM` replaced by `"﻿"`. Full suite 914 passed,
+- 2026-10-20 23:16 CDT — a literal U+FEFF the file tool wrote for `_BOM` replaced by `"\ufeff"`. Full suite 914 passed,
   1 skipped on 3.13 and 3.11. Committed `59e1645`.
 - 2026-10-20 23:19 CDT — coordinator ruled on concern 1: refuse a line break on `es_settings_xml` too. RED:
   `test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml` DID NOT RAISE. GREEN after adding the format
