@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
-from reap.access import ALL_FILES, MANAGE_OP, READ, WRITE, predict
+from reap.access import ALL_FILES, MANAGE_OP, READ, WRITE, op_allowed, predict
 from reap.apk.inspect import ApkInfo
 from reap.device.adb import DeviceLike
+from reap.device.facts import package_info
 
 # A grant is (kind, name). A "permission" is a runtime permission, given with `pm grant`; an "appop" is set with
 # `appops set`. App key -> the grants that don't follow from its APK's storage model.
@@ -25,10 +25,9 @@ class Grant:
 
 def _in_place(device: DeviceLike, grant: Grant) -> bool:
     if grant.kind == "permission":
-        state = device.shell(f"dumpsys package {grant.package}")
-        return re.search(rf"\b{re.escape(grant.name)}: granted=true\b", state) is not None
-    state = device.shell(f"appops get {grant.package} {grant.name}")
-    return re.search(rf"\b{grant.name}: allow\b", state) is not None
+        info = package_info(device, grant.package)
+        return info is not None and grant.name in info.granted
+    return op_allowed(device, grant.package, grant.name)
 
 
 def storage_grants(apk: ApkInfo, device_sdk: int) -> tuple[tuple[str, str], ...]:

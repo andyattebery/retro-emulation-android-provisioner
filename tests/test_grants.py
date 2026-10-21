@@ -33,7 +33,8 @@ def test_new_installs_always_need_their_grants(tmp_path):
 
 
 def test_installed_apps_are_asked_first(tmp_path):
-    dev = FakeDevice(dumpsys={"com.retroarch.aarch64": f"      {READ}: granted=true, flags=[ ]\n      {WRITE}: granted=false, flags=[ ]\n"})
+    state = f"    versionName=1.22.2\n      {READ}: granted=true, flags=[ ]\n      {WRITE}: granted=false, flags=[ ]\n"
+    dev = FakeDevice(dumpsys={"com.retroarch.aarch64": state})
     dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: default\n")
     grants = needed_grants(dev, [retroarch(tmp_path, "unchanged"), app_plan("obtainium", "dev.imranr.obtainium", "unchanged")], 33)
     assert grants == [

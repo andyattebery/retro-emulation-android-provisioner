@@ -1,9 +1,9 @@
 # impl-08 task 3: storage access, from the APK and the device; grants from the APK
 
 ## Status: Done
-Started: 2026-10-21 00:05 CDT · Updated: 2026-10-21 00:21 CDT
-Built and committed with the brief's subject. The controller's rulings on concerns 1–4 are applied in a second
-commit; 990 passed, 1 skipped on 3.13 and 3.11.
+Started: 2026-10-21 00:05 CDT · Updated: 2026-10-21 00:33 CDT
+Built and committed with the brief's subject. The controller's rulings on concerns 1–4 are in a second commit, and
+the task review's fixes in a third. 991 passed, 1 skipped on 3.13 and 3.11.
 
 ## Goal
 Brief: `.superpowers/sdd/impl-08-settings-step/task-3-brief.md`. The APK manifest gains target SDK, permissions and
@@ -67,11 +67,20 @@ the APK's storage model instead of a per-key table.
   `(33, False, False, 29)` assertion to the SDK 28 device and added four tests: SDK 28 and lower, SDK 29, an
   all_files app with both permissions granted but no op (not granted), and SDK 29 asking the legacy op of an app
   that requests MANAGE. RED: 4 failed. GREEN: `tests/test_access.py tests/test_grants.py` 17 passed.
-- 2026-10-21 00:21 CDT: full suite 990 passed, 1 skipped on 3.13 and 3.11.
+- 2026-10-21 00:21 CDT: full suite 990 passed, 1 skipped on 3.13 and 3.11. Committed `0bbd26d`.
+- 2026-10-21 00:31 CDT: task review fixes.
+  - The uid now comes from `userId=` or `appId=`. Nothing in the repo settles which one Android 13+ prints, and a
+    miss would quietly skip Task 5's grant-table read. RED: the new appId test failed (`None == 10234`).
+  - `test_read_takes_the_device_over_the_apk` no longer scripts the MANAGE op. FakeDevice fails on any command it
+    has no handler for, so the test now proves the op isn't asked.
+  - `op_allowed` in `reap.access` is now public. `reap.install.grants._in_place` uses it for app ops, and
+    `package_info(...).granted` for permissions, instead of its own two regexes.
+  - The grants test's dumpsys fixture gained a `versionName=` line. Without it `package_info` gives None, as it
+    does for any dumpsys without that line.
+  - Renamed this file from `2026-10-20-…` to the date the task started.
+- 2026-10-21 00:33 CDT: `tests/test_facts.py tests/test_access.py tests/test_grants.py` 30 passed. Full suite 991
+  passed, 1 skipped on 3.13 and 3.11.
 
 ## Open
-- Ruling 4 accepted that grants come from the plan's APK for held and newer-installed apps, because the device is
-  the truth at apply. Nothing is left open.
-- The plan's Task 3 text (`plans/2026-10-20-impl-08-settings-step.md:321`) still gives the old
-  "`device_sdk < 30` → `LEGACY`" rule. That file belongs to the controller and has uncommitted edits, so I left it
-  for them.
+Nothing. Ruling 4 accepted that grants come from the plan's APK for held and newer-installed apps, because the
+device is the truth at apply.

@@ -12,7 +12,7 @@ _PROP_LINE = re.compile(r"^\[(?P<key>[^\]]+)\]: \[(?P<value>.*)\]$")
 _PACKAGE_LINE = re.compile(r"^package:(?P<package>\S+) versionCode:(?P<code>\d+)$")
 _DUMPSYS_KEYS = ("versionName", "firstInstallTime", "primaryCpuAbi")
 _TARGET_SDK = re.compile(r"^versionCode=.*\btargetSdk=(?P<n>\d+)")
-_USER_ID = re.compile(r"^userId=(?P<n>\d+)")
+_USER_ID = re.compile(r"^(?:userId|appId)=(?P<n>\d+)")  # which spelling a given Android version prints isn't settled
 _GRANTED = re.compile(r"^(?P<name>[^:\s]+): granted=true\b")
 _REQUESTED = "requested permissions:"
 
@@ -37,7 +37,7 @@ class PackageInfo:
     primary_cpu_abi: str
     # The installed app's storage state (docs/topics/install.md#storage-access)
     target_sdk: int | None = None  # `targetSdk=` on the `versionCode=` line
-    uid: int | None = None  # `userId=`
+    uid: int | None = None  # `userId=` or `appId=`
     requested: frozenset[str] = frozenset()  # the `requested permissions:` block
     granted: frozenset[str] = frozenset()  # every permission shown `granted=true`, install or runtime
 

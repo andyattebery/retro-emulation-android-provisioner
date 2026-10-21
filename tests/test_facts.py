@@ -101,6 +101,12 @@ def test_dumpsys_package_gives_target_sdk_uid_requested_and_granted():
     assert info.granted == {"android.permission.INTERNET", "android.permission.READ_EXTERNAL_STORAGE"}
 
 
+def test_the_uid_is_read_from_userId_or_appId():
+    assert "    userId=10234\n" in DUMPSYS
+    assert parse_dumpsys_package(DUMPSYS).uid == 10234
+    assert parse_dumpsys_package(DUMPSYS.replace("    userId=10234\n", "    appId=10234\n")).uid == 10234
+
+
 def test_a_requested_permission_drops_android_11s_restricted_suffix():
     text = DUMPSYS.replace("      android.permission.WRITE_EXTERNAL_STORAGE\n", "      android.permission.WRITE_EXTERNAL_STORAGE: restricted=true\n")
     assert "restricted=true" in text

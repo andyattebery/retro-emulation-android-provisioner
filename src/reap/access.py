@@ -75,7 +75,8 @@ def predict(apk: ApkInfo, device_sdk: int, planned: Collection[str]) -> Access:
     return Access(model, granted, predicted=True)
 
 
-def _allowed(dev: DeviceLike, package: str, op: str) -> bool:
+def op_allowed(dev: DeviceLike, package: str, op: str) -> bool:
+    """`appops get` shows the app op as `allow` for the package."""
     return re.search(rf"\b{re.escape(op)}: allow\b", dev.shell(f"appops get {package} {op}")) is not None
 
 
@@ -89,10 +90,10 @@ def read(dev: DeviceLike, package: str, device_sdk: int) -> Access | None:
     # SDK: reap's choice, not Android's rule, so that it claims no path access the device doesn't show.
     target = info.target_sdk if info.target_sdk is not None else device_sdk
     model = storage_model(target, False, MANAGE in info.requested, device_sdk)
-    if model == SCOPED and _allowed(dev, package, LEGACY_OP):
+    if model == SCOPED and op_allowed(dev, package, LEGACY_OP):
         model = LEGACY  # Android gave the app legacy storage, whatever its target SDK says
     if model == LEGACY:
         granted = {READ, WRITE} <= info.granted
     else:
-        granted = model == ALL_FILES and _allowed(dev, package, MANAGE_OP)
+        granted = model == ALL_FILES and op_allowed(dev, package, MANAGE_OP)
     return Access(model, granted, predicted=False)

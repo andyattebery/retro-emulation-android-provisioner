@@ -69,8 +69,7 @@ def test_a_permission_capped_below_the_device_is_not_requested(tmp_path):
 
 
 def test_read_takes_the_device_over_the_apk():
-    dev = FakeDevice(dumpsys={"com.retroarch.aarch64": DUMPSYS_BOTH_GRANTED})
-    dev.on("appops get com.retroarch.aarch64 MANAGE_EXTERNAL_STORAGE", lambda c: "No operations.\n")
+    dev = FakeDevice(dumpsys={"com.retroarch.aarch64": DUMPSYS_BOTH_GRANTED})  # unscripted: the MANAGE op isn't asked
     dev.on("appops get com.retroarch.aarch64 LEGACY_STORAGE", lambda c: "LEGACY_STORAGE: allow\n")
     assert read(dev, "com.retroarch.aarch64", 33) == Access(LEGACY, True, False)
 
