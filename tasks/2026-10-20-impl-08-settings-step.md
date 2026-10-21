@@ -120,6 +120,61 @@ at the purpose folders where their places allow it. The design view goes to the 
   overclaim one sentence; no test for `apply_mode`'s lost-device branch; a deleted key-moved folder isn't recreated;
   the version compare is a plain prefix.
 
+## The device step (the Nova, 6624e18, Android 13), from the worktree's code, scratch workspace in the scratchpad
+
+- 2026-10-21 17:00 CDT — the user: run from the worktree; move the saves (none there). Two read-only captures:
+  - `adb exec-out cat /nonexistent` exits 0 and returns `cat: /nonexistent: No such file or directory` as the stream, so
+    `read`'s `[ -f ] && [ -r ]` check first is what makes a missing file detectable (pre-flight I14 confirmed).
+  - `dumpsys activity permissions`: `  * UID 10116 holds:` then `    UriPermission{c0f79dd content://com.android.externalstorage.documents/tree/6AA3-1574%3AROMs [user 0] [prefix]}`
+    with a detail line below, `mode=0x3 owned=0x0 global=0x0 persistable=0x3 persisted=0x3 persistedCreate=…`. The flag is
+    on its own line, so `uri_grants`'s token rule reads the URIs and its `persisted=0x0` skip can't fire (known). ES-DE's
+    two picks are on the SD card `6AA3-1574`. devices.md check 15's "line shape unrecorded" is now recorded here.
+  - Installed: RetroArch 1763607214, ES-DE 65 (no APK in extra-apks, so not in this run), Obtainium 23563; PPSSPP not.
+    `flip_button_layout` is `1`. `RetroArch/saves` and `states` are empty. `retroarch.cfg` dated 2026-10-12 15:53.
+  - `reap plan` (config: SNES and PSP enabled, `apps.ppsspp.data_folder: Emulators/PPSSPP`): 13 RetroArch set lines, all
+    from `'nul'` (RetroArch's unbound word confirmed on the device: every hotkey and face bind reads `nul`), the two
+    folder keys from RetroArch's absolute defaults; PPSSPP's pick line and the wait note for controls.ini; no mode line
+    (already xbox); the notes as designed. Also planned by the other steps, since the scratch workspace has no state:
+    PPSSPP's install, Obtainium 23563 -> 23593, the snes9x re-sideload, the Obtainium import. Exit 2. Waiting on "ready".
+- 2026-10-21 17:10 CDT — "ready": `reap apply --yes`. Every outcome ok: PPSSPP installed, Obtainium upgraded, snes9x
+  sideloaded, `retroarch: wrote 13 keys in retroarch.cfg`, the PPSSPP pick listed (pending), the pack sent (the user
+  tapped Continue). Second `plan`: "nothing to do" with the five notes. On the device: all 13 keys read back as wanted
+  (`input_enable_hotkey_btn = "109"` … `savestate_directory = "/storage/emulated/0/Save States"`); `Save Files`,
+  `Save States` and `Emulators/PPSSPP` created (`drwxrws--- 10109 1023`); no `.reap-tmp` left; the original kept under
+  `var/devices/6624e18/originals/…/retroarch.cfg`; `state.json` holds the PPSSPP pick record and RetroArch's three found
+  places. `dumpsys package` prints `userId=10113` on Android 13, so the `appId` hedge was unneeded (harmless).
+  **Finding:** the written `retroarch.cfg` is now `-rw-r--r-- 2000 1078` (owner shell, mode 644); before, it was
+  `-rw-rw---- u0_a113 ext_data_rw` (RetroArch's own, 660). RetroArch's gids are 3003, 1023, 1015, not 1078, so on the
+  lower filesystem it can read but not write the file; whether Android 13's FUSE layer gives the app write access to
+  its own `Android/data` files regardless is the open question. Test: the user opens RetroArch and quits it normally
+  (it rewrites the cfg on exit); then `ls -ln` again. If it can't write, the fix is to write into the existing inode
+  (`cp`/`cat >` keeps the app's owner and mode; the app is force-stopped, so push-then-`mv`'s atomicity isn't needed),
+  with `mv` only when the file didn't exist.
+- 2026-10-21 17:17 CDT — the user opened RetroArch (Hotkey Enable showed "button 109", so the file was read), quit it from
+  the menu at 17:15:20 (logcat). The cfg is unchanged: owner shell, 644, 17:10, same size, although
+  `config_save_on_exit = "true"`. Devices.md check 13 answered: an app reads a file reap replaced in its Android/data
+  folder, but can't rewrite it, because push-then-`mv` makes the file the shell user's. Ruling: write into the existing
+  file (`cp -f tmp file`, then `rm -f tmp`), keeping the app's owner and mode; the app is force-stopped during the write,
+  so the replace's atomicity bought nothing. Fix dispatched on the branch (Opus 5.5). The Nova's cfg stays shell-owned
+  until RetroArch recreates it: needs the user's yes to delete it (the kept original can't be restored with RetroArch's
+  ownership from the shell), launch RetroArch once, then `apply` again and the quit test.
+  Also: the user corrected me on `quit_press_twice`: it applies to the exit hotkey, not the menu's Quit entry (the docs
+  say it right; I had conflated them).
+- 2026-10-21 17:25 CDT — the user's stronger test: Show Advanced Settings turned off in RetroArch, then quit from the
+  menu. The file still reads `menu_show_advanced_settings = "true"`, time 17:10, owner shell: RetroArch cannot write
+  the file reap replaced. Cause confirmed. Recovery on the Nova needs the user's yes: delete the shell-owned cfg,
+  launch RetroArch once and quit so it recreates its own (defaults), then `apply` with the fixed code and the test again.
+- 2026-10-21 (after 17:25 CDT) — the fix landed at e3a8a4f (`cp -f` + `rm -f`; devices.md check 13's result; the fake's
+  `deleted` list pins "written in place"; 1071 passed). Ruling on its concern: plain `cp`, since `cp -f` deletes and
+  recreates a destination it can't open, shell-owned again and silently. Resumed for that; review follows.
+- 2026-10-21 (later) — plain `cp` landed at ce6e9c3. Review (Opus 5.5): Ready, 0 Important, 5 Minor (the re-check should
+  name the mode too; writing.md generalised one device's result; the fake still handled `mv -f` and any `rm -f`; no
+  refused-`cp` test). All five pulled into one round, since they are the guards this bug slipped past.
+- 2026-10-21 17:41 CDT — the round landed at c17bc60 (1072 passed); its re-review passed (one overclaim in the fix's task
+  file, corrected here). The branch is complete again at c17bc60. Left on the backlog: the comment in files.py:116-118
+  states the shell-owner fact without the `Android/data` scope the doc now has. Waiting on the user's yes to delete the
+  Nova's shell-owned cfg, then RetroArch recreates it, `apply`, and the change-and-quit test (check 13's rewrite half).
+
 ## The run's ledger (from `.superpowers/sdd/impl-08-settings-step/progress.md`)
  Device step after the merge: the two read-only captures,
   then plan/apply/plan on the Nova.

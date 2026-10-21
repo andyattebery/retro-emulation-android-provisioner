@@ -240,6 +240,9 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp` that landed fails the file
   with the rm's error, unread back, although its content was written; a failed `cp` leaves the `.reap-tmp` on the
   device, as the `mv` did. Untested. (src/reap/settings/files.py, `rewrite`)
+- 2026-10-21 impl-08 fix-write-in-place re-review: the comment in `files.py` near `rewrite`'s copy states "a file adb
+  creates belongs to the shell user, which the app can't write back" without the `Android/data` scope writing.md 5.4
+  now has (shared storage wasn't checked). (src/reap/settings/files.py:116-118)
 - 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"
   says reap sends `true` after a failed command, but a refused picker-folder `mkdir` and a refused read send no probe
   (the next command or the pipeline's package read still catches a lost device); spec.md feature 14 says reap creates

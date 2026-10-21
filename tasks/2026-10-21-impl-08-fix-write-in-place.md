@@ -27,8 +27,9 @@ owner and mode), remove the temporary copy, and record check 13's result.
 - **The fake allows no removal but reap's own copies (the review's round, 17:37).** The fake can't model
   ownership. First the fake modelled `mv -f` as replacing the destination and recorded it in `deleted`; the review
   dropped `mv -f` from the fake altogether (`src/` never sends it), and restricted `rm -f` to a path ending
-  `.reap-tmp`. So any `mv`, `cp -f` or other `rm` is an unexpected command in every test, and "deletes nothing but
-  its temporary copies" is enforced suite-wide. `deleted` lists the copies removed; the apply test asserts
+  `.reap-tmp`. So any `mv`, `cp -f` or other `rm` is an unexpected command in every test that doesn't register its
+  own handler for it (the Obtainium and core tests do, for their own `rm -f`; three step tests script `cp `), so
+  "deletes nothing but its temporary copies" is enforced wherever `rewrite` runs. `deleted` lists the copies removed; the apply test asserts
   `deleted == [<cfg>.reap-tmp]`. The other `rm -f` senders (the Obtainium script, the staged core) register their
   own handlers (`tests/fakeretroarch.py:41`, `test_obtainium_link.py:31`, `test_obtainium_commands.py:46`,
   `test_plan_apply_commands.py:52`); the suite passing confirms it.
