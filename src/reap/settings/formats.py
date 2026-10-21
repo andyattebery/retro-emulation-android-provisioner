@@ -15,6 +15,7 @@ from reap.errors import ReapError
 FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml")
 
 _BOM = "\ufeff"
+_LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
 _CFG_KEY = re.compile(r"^(\s*)([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$")
 _INI_COMMENT = re.compile(r"^\s*[;#]")
 _INI_HEADER = re.compile(r"^\s*\[([^\]]+)\]\s*$")
@@ -37,7 +38,8 @@ class Document(Protocol):
 
     def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
         """Rewrite every occurrence of the key with `value`, or add the key when the file doesn't have it. `key_type`
-        is the stored key's type, which names the element es_settings_xml adds."""
+        is the stored key's type, which names the element es_settings_xml adds. A value holding a line break raises
+        FormatError: every format here keeps a key on one line."""
 
     def keys(self) -> list[tuple[str, ...]]:
         """Every key in the file, in file order, each once."""
@@ -57,13 +59,15 @@ def parse(format: str, data: bytes) -> Document:
 
 class _Lines:
     """A file's lines, each as (text, ending), so every ending survives; a last line without one stays so until a line
-    is added after it. A new line takes the first line's ending when that is CRLF, else LF. A leading UTF-8 byte order
-    mark (an INI writer may put one there) is kept apart, so the first line reads as the app reads it."""
+    is added after it. A line ends at CRLF, CR or LF and nowhere else. A new line takes the first line's ending when
+    that is CRLF, else LF. A leading UTF-8 byte order mark (an INI writer may put one there) is kept apart, so the
+    first line reads as the app reads it."""
 
     def __init__(self, data: bytes):
         text = data.decode("utf-8", "surrogateescape")
         self.bom = _BOM if text.startswith(_BOM) else ""
-        self.lines = [_split(line) for line in text[len(self.bom) :].splitlines(keepends=True)]
+        parts = _LINE_END.split(text[len(self.bom) :])  # text, ending, text, ending, …, the text after the last ending
+        self.lines = list(zip(parts[:-1:2], parts[1::2])) + ([(parts[-1], "")] if parts[-1] else [])
         self.newline = "\r\n" if self.lines and self.lines[0][1] == "\r\n" else "\n"
 
     def replace(self, index: int, text: str) -> None:
@@ -82,12 +86,6 @@ class _Lines:
         return (self.bom + "".join(text + ending for text, ending in self.lines)).encode("utf-8", "surrogateescape")
 
 
-def _split(line: str) -> tuple[str, str]:
-    """A line from splitlines(keepends=True) as its text and its ending."""
-    text = line.splitlines()[0]
-    return text, line[len(text) :]
-
-
 def _shown(text: str) -> str:
     """A line as an error message shows it: a byte that isn't UTF-8 as \\xNN, so the message prints."""
     return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
@@ -97,6 +95,8 @@ class _Handler:
     """What the formats share: get, set, keys and render over the file's lines. Each format says which lines hold
     which key (`_entries`), how a value reads (`_read`), how a key's line is rewritten (`_rewrite`), and where a
     missing key goes (`_add`)."""
+
+    format = ""
 
     def __init__(self, data: bytes):
         self._lines = _Lines(data)
@@ -119,6 +119,8 @@ class _Handler:
 
     def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
         key = tuple(key)
+        if _LINE_END.search(value):
+            raise FormatError(f"{self.format}: the value for {'/'.join(key)} can't hold a line break")
         occurrences = [(index, match) for index, found, match in self._entries() if found == key]
         for index, match in occurrences:
             self._lines.replace(index, self._rewrite(key, value, match))
@@ -135,6 +137,8 @@ class _Handler:
 class _RetroArchCfg(_Handler):
     """retroarch_cfg: `name = "value"` lines, the value quoted or bare. Comments, blank lines and any other line are
     kept as they are. The app quotes every value it writes, so a line written here is quoted too."""
+
+    format = "retroarch_cfg"
 
     def _entries(self):
         for index, (text, _ending) in enumerate(self._lines.lines):
@@ -158,9 +162,11 @@ def _cfg_line(key: tuple[str, ...], value: str) -> str:
 
 
 class _Ini(_Handler):
-    """ini: `[Section]` headers and `name = value` lines, the name possibly holding spaces (`Save State`). A key is
-    (section, name); a key line before any header is in section "". Comments (`;`, `#`, indented or not), blank
-    lines and any other line are kept as they are."""
+    """ini: `[Section]` headers and `name = value` lines; a name may hold spaces. A key is (section, name); a key line
+    before any header is in section "". Comments (`;`, `#`, indented or not), blank lines and any other line are kept
+    as they are."""
+
+    format = "ini"
 
     def _rows(self) -> Iterator[tuple[int, str, re.Match[str] | None]]:
         """(index, section, match) for each header (match None) and each key line, in file order."""
@@ -205,6 +211,8 @@ class _EsSettingsXml(_Handler):
     (`<bool name="…" value="…" />`). Blank lines, the XML declaration and one-line comments are kept; any other line
     is one reap can't follow, so parsing fails rather than guess."""
 
+    format = "es_settings_xml"
+
     def __init__(self, data: bytes):
         super().__init__(data)
         for number, (text, _ending) in enumerate(self._lines.lines, 1):
@@ -230,4 +238,4 @@ class _EsSettingsXml(_Handler):
         self._lines.append(f'<{element} name="{name}" value="{escape(value, _QUOTES)}" />')
 
 
-_HANDLERS: dict[str, type[_Handler]] = {"retroarch_cfg": _RetroArchCfg, "ini": _Ini, "es_settings_xml": _EsSettingsXml}
+_HANDLERS: dict[str, type[_Handler]] = {handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml)}

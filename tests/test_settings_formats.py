@@ -1,6 +1,6 @@
 import pytest
 
-from reap.appdata import FORMATS
+from reap.appdata import _LINE_FORMATS, FORMATS
 from reap.settings.formats import FORMATS_HANDLED, FormatError, parse
 
 CFG = b'# comment\ninput_enable_hotkey_btn = "109"\nsavefile_directory = "default"\nvideo_driver = "gl"\n'
@@ -83,6 +83,27 @@ def test_es_settings_xml_appends_an_element_named_by_the_key_type_and_needs_it()
     assert doc.render().endswith(b'<int name="ScreensaverTimer" value="300000" />\n')
     with pytest.raises(FormatError, match="needs the key's type"):
         parse("es_settings_xml", ES).set(("Other",), "x")
+
+
+def test_only_cr_and_lf_end_a_line():
+    # str.splitlines would also end one at \v, \f, \x1c-\x1e, \x85 and the Unicode line and paragraph separators
+    value = "a\x0b\x0c\x1c\x1d\x1e\x85\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}b"
+    doc = parse("retroarch_cfg", CFG); doc.set(("x",), value)
+    assert doc.render() == CFG + f'x = "{value}"\n'.encode() and parse("retroarch_cfg", doc.render()).get(("x",)) == value
+    doc = parse("es_settings_xml", ES); doc.set(("MediaDirectory",), value)
+    assert parse("es_settings_xml", doc.render()).get(("MediaDirectory",)) == value
+
+
+def test_set_refuses_a_value_with_a_line_break():
+    for format, data, key in (("retroarch_cfg", CFG, ("video_driver",)), ("ini", INI, ("General", "FirstRun")), ("es_settings_xml", ES, ("MediaDirectory",))):
+        for value in ("a\nb", "a\rb"):
+            with pytest.raises(FormatError, match=f"^{format}: .* can't hold a line break"):
+                parse(format, data).set(key, value)
+
+
+def test_every_handled_format_refuses_a_raw_line_break():
+    # reap.appdata (layer 1) can't import this module (layer 5), so its _LINE_FORMATS repeats FORMATS_HANDLED
+    assert set(FORMATS_HANDLED) <= set(_LINE_FORMATS)
 
 
 def test_a_line_a_handler_cannot_follow_names_the_line():

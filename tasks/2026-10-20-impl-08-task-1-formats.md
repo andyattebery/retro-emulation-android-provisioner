@@ -1,10 +1,11 @@
 # impl-08 Task 1: format handlers, and the newline refusal
 
 ## Status: Done
-Started: 2026-10-20 23:04 CDT · Updated: 2026-10-20 23:19 CDT
-`reap.settings.formats` parses `retroarch_cfg`, `ini` and `es_settings_xml`; a line break in a raw `str` value is
-refused on all three. 915 passed, 1 skipped on 3.13 and 3.11 (894 + 19 format tests + 2 validation tests).
-Committed on `impl-08-settings-step` (two commits: the task, then the coordinator's es_settings_xml ruling).
+Started: 2026-10-20 23:04 CDT · Updated: 2026-10-20 23:31 CDT
+`reap.settings.formats` parses `retroarch_cfg`, `ini` and `es_settings_xml`, ending lines at CRLF, CR and LF only;
+`set` and raw validation refuse a line break on all three. 918 passed, 1 skipped on 3.13 and 3.11 (894 + 22 format
+tests + 2 validation tests). Committed on `impl-08-settings-step`: the task, the es_settings_xml ruling, the task
+file's BOM text, and the review's fixes.
 
 ## Goal
 `reap.settings.formats` (new package `reap.settings`, layer 5): `parse(format, data) -> Document` for
@@ -46,9 +47,17 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
   surrogate from `surrogateescape` would raise on a strict UTF-8 stream.
 - **The line-break check runs before the type checks** in `check_raw_value`, so any key type gets that message for a
   `str` with `\n` or `\r` on a line format.
-- **`es_settings_xml` is a line format for the refusal too** (coordinator's ruling, 2026-10-20 23:18 CDT, on concern 1
-  below): the plan's rule is about files a line break breaks, and this handler keeps one element per line, so a
+- **`es_settings_xml` is a line format for the refusal too** (coordinator's ruling, after the first commit, on the
+  first report's concern 1): the plan's rule is about files a line break breaks, and this handler keeps one element per line, so a
   written `\n` made the next `parse` fail. `_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml")`.
+- **A line ends at CRLF, CR or LF only** (the task review's ruling; the brief said `splitlines`). Why:
+  `str.splitlines` also ends a line at `\v`, `\f`, `\x1c`-`\x1e`, `\x85`, U+2028 and U+2029, which the raw refusal
+  doesn't refuse and the apps don't treat as line ends; the reviewer showed `x\x0cy` growing a retroarch_cfg file on
+  every set/parse cycle and breaking the next es_settings_xml parse. `_LINE_END = (\r\n|\r|\n)`, split and paired.
+- **`set` raises `FormatError` for a value holding CR or LF** (review, minor): only raw validation guarded it, and later
+  routes call `set` directly; a line break is a change no format here can make.
+- **`appdata._LINE_FORMATS` repeats `FORMATS_HANDLED`** because layer 1 can't import layer 5; a test in
+  `tests/test_settings_formats.py` keeps them in step.
 - **configuration.md's raw-value rule gains the line-break sentence** (beyond the brief's file list): docs hold current
   facts, and that list says what a raw value is checked for.
 - **No app key, package or file name in `reap.settings`' docstrings** (constraints: the step is data-driven); formats are
@@ -70,9 +79,16 @@ file's format down. Layer-table and module-table rows in `docs/architecture.md`.
 - 2026-10-20 23:19 CDT — coordinator ruled on concern 1: refuse a line break on `es_settings_xml` too. RED:
   `test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml` DID NOT RAISE. GREEN after adding the format
   to `_LINE_FORMATS`; configuration.md's sentence names the three. Formats and validate 59 passed; full suite 915
+  passed, 1 skipped on 3.13 and 3.11. Committed `b866b1f`; the task file's literal U+FEFF text fixed in `df5b906`.
+- 2026-10-20 23:30 CDT — review fixes. RED: `test_only_cr_and_lf_end_a_line` (the `\x0c…` value read back as `"a`)
+  and `test_set_refuses_a_value_with_a_line_break` (DID NOT RAISE); `test_every_handled_format_refuses_a_raw_line_break`
+  passed from the start (the ruling had already added es_settings_xml). GREEN after `_LINE_END`, the `set` refusal and
+  the per-class `format`; the `_Ini` docstring names no app key. Formats and validate 62 passed; full suite 918
   passed, 1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
+- **INI value trim:** leading or trailing spaces in a value can never read back equal (`get` trims them). Ledgered by
+  the coordinator for Task 5's compare or validation.
 - **retroarch_cfg can't hold a `"` in a value**, as the app quotes values without escaping; a raw value with `"` is
   accepted, written as `key = "a"b"`, and reads back equal through `get` (first and last `"` stripped). Not verified
   against RetroArch's reader (no ad hoc source reading). Deferred by the coordinator to the final review.
