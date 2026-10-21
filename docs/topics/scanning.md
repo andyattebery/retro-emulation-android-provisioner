@@ -500,48 +500,63 @@ whose connection id `-d` gives.
      probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
      probe.
 3. **The arrangement switch:**
-   - the probe reads `settings list` for Android's system, secure and global tables;
-   - you flip the vendor's controller-style switch and press Enter, and the probe reads them again;
-   - a key whose value changed is the switch, with its two values. A key set on one side of the flip only
+   - you say which arrangement the controller style is in now, `xbox` or `retro`; with stored facts whose
+     pads tell the two apart, the probe reads it off the pad instead;
+   - with stored facts that hold the switch, that's all: the probe sets the other arrangement itself, as in
+     step 4. Otherwise it has to find the key: it reads `settings list` for Android's system, secure and
+     global tables, asks you to set the controller style to the other arrangement and press Enter, and reads
+     them again;
+   - a key whose value changed is the switch, with its two values. A key set on one side of the change only
      can't be one, since it couldn't be put back, and gets a warning. With more than one, you pick; with
-     none, the probe says nothing changed and asks you to flip again;
-   - you say which arrangement the device is in now, `xbox` or `retro`.
+     none, the probe says nothing changed and asks again. A fresh device may have no switch key until the
+     first change writes it (the Nova writes `flip_button_layout` and two other keys from nothing): when
+     every changed key was written from nothing, the probe asks you to set the style back and reads the
+     key's other value then.
 
-   On a model with one arrangement you answer `n` instead of flipping, and its one arrangement is named
-   `xbox`.
+   On a model with one arrangement you answer `n` instead of changing the style, and its one arrangement is
+   named `xbox`; stored facts with one arrangement skip the question.
 4. **Each slot, in each arrangement:**
-   - the arrangement you flipped to comes first, then the other, which the probe sets with
+   - the arrangement the device is in comes first, then the other, which the probe sets with
      `settings put`;
    - the pad's name, product, node and key layout can change with the arrangement, so the probe reads the
-     pad again after your flip and after its own `settings put`. It waits up to 10 s for the node list to
+     pad again after your change and after its own `settings put`. It waits up to 10 s for the node list to
      change and fill again (the pad gone and back), then, within the same 10 s, for `dumpsys input` to have
      a block for the pad's node, and takes a pad that doesn't come back as it is then;
-   - when your flip changed the node list or the pad's vendor:product but the probe's `settings put` changes
+   - when your change of style changed the node list or the pad's vendor:product but the probe's `settings put` changes
      neither, it warns, naming the put, that the second arrangement may be a copy of the first, and goes on;
    - `getevent -p` on the pad's node gives each axis's range and resting value;
    - for each of the 24 slots ([settings.md](settings.md#buttons): the 16 buttons, then the eight stick
-     directions), you press Enter and then the control, and `getevent` captures what the pad sends for
-     5 s from the Enter. The prompt names the faces by place (`north (top face button)`), the d-pad's
-     directions as `d-pad up` and the sticks' as `left stick up`. Through the key layout, the first key press
-     gives the keycode Android delivers, and the first move of an axis by more than a third of its range
-     gives the axis and its sign. A slot records either, or both, as a trigger can send, and the probe
-     prints what it recorded (`south: {key: 96}`, `l3: null`), so a wrong press shows;
-   - a capture that gives no signal (nothing at all, a key let go with no press, or axis moves of less
-     than a third) says what it saw (`saw nothing`, or the codes) and shows any line it printed that isn't
-     an event, such as an error from `timeout` or `getevent`. Then it asks whether the slot sends nothing:
-     yes records `null` (a stick direction on a pad without that stick, say), no captures it again;
+     directions), the probe opens `getevent` on the pad's node as a stream, then says which control to press,
+     in the terminal and as a notification on the handset, where the person holding the pad is looking. The
+     prompt names the faces by place (`north (top face button)`), the d-pad's directions as `d-pad up` and the
+     sticks' as `left stick up`. The stream is closed the moment one complete press has arrived: a key down and
+     its own key up, or an axis moved out by more than a third of its range and back within an eighth of rest,
+     or both, as a trigger can send. Waiting for the release means the next prompt opens on a pad at rest.
+     Through the key layout, the key press gives the keycode Android delivers, and the axis move its axis and
+     sign. The probe prints what it recorded (`south: {key: 96}`, `l3: null`), so a wrong press shows; a press
+     that repeats a slot already answered in this arrangement (`that was north again`) is asked for again,
+     twice, and the third time recorded with a warning;
+   - a slot that sends nothing within 15 s, or a capture with no signal (a key let go with no press, axis moves
+     of less than a third), says what it saw (`saw nothing`, or the codes) and shows any line that isn't an
+     event, such as an error from `getevent`. Then it asks whether the slot sends nothing: yes records `null` (a
+     stick direction on a pad without that stick, say), no captures it again;
    - a scancode or axis code the key layout has no line for leaves that part of the slot `null`, with a
      warning that names the layout file, and isn't asked about.
 
-   That's 4 minutes of fixed waiting on a model with two arrangements: 5 s × 24 slots × 2.
+   Nothing is timed but the 15 s give-up: the session takes as long as the presses do.
+
+   **`--slots l2,r2`** presses only the slots named, in each arrangement, and copies every other slot, the switch
+   and the faceplate from the stored facts, so one question (do the triggers send a key?) costs four presses, no
+   change of style by hand, and lands in `data/models/` through `accept` like any probe. It's refused when there
+   are no stored facts for the profile.
 5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
    instructions need it.
-6. **Restore:** once the probe has set the switch, it puts back the arrangement you flipped to, even when
+6. **Restore:** once the probe has set the switch, it puts back the arrangement the device was in, even when
    the probe stops part way. When that `settings put` fails (adb gone, say), the probe says the switch
    wasn't put back; if it had already stopped on an error, that first error is the one reported.
 7. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
 
-Apart from the arrangement switch, the probe only reads.
+Apart from the arrangement switch and the notification it posts and clears, the probe only reads.
 
 ### The files
 
@@ -629,7 +644,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan apps scan [APP ...]` | scans the newest release of each app named, or of every app, and reports against its stored scan |
 | `reap-scan apps scan APP --reviewed` | scans the reviewed commit, which must reproduce the stored scan exactly |
 | `reap-scan apps accept APP` | stores the newest scan and records it as `reviewed` |
-| `reap-scan models probe [-d DEVICE]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)) |
+| `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
 | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`

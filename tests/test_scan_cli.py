@@ -11,7 +11,7 @@ from reap.scan import models
 from reap.scan.cli import main
 from reap.scan.release import highest_tag
 from tests.fakes import FakeAdb, FakeDevice
-from tests.test_scan_models import NOVA_DUMPSYS, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers
+from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers
 
 URL = "https://example.invalid/app.git"
 
@@ -371,20 +371,12 @@ def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, 
 
 
 def test_an_abort_mid_probe_restores_the_switch_and_keeps_what_it_read(tmp_path, no_waiting):
-    nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
-    presses = []
-
-    def press_then_stop(prompt):
-        presses.append(prompt)
-        if len(presses) == 25:  # the first press after the probe's own put
-            raise EOFError
-        return ""
-
-    code, _out, err = run_models(tmp_path, "probe", nova=nova, ask=answers(nova, {"press": press_then_stop}))
+    nova = Nova(XBOX_CAPTURES + [KeyboardInterrupt()] + RETRO_CAPTURES[1:])  # Ctrl-C at the first capture after the probe's own put
+    code, _out, err = run_models(tmp_path, "probe", nova=nova)
     aborted = probes(tmp_path) / "rp-nova-2026-10-19-aborted"
     assert code == 1
     assert "settings put system flip_button_layout 0" in nova.dev.commands
-    assert nova.dev.commands[-1] == "settings put system flip_button_layout 1"
+    assert nova.dev.commands[-2:] == ["settings put system flip_button_layout 1", "cmd notification cancel reap-probe"]
     assert f"reap-scan: the probe was stopped; what it read is in {aborted / 'raw'}\n" in err
     assert sorted(p.name for p in probes(tmp_path).iterdir()) == ["rp-nova-2026-10-19-aborted"]
     assert sorted(p.name for p in aborted.iterdir()) == ["raw"] and (aborted / "raw" / "36-xbox-right_stick_right.txt").exists()
@@ -413,3 +405,18 @@ def test_models_probe_picks_a_device_with_d(tmp_path, no_waiting):
     assert main(argv, **kwargs) == 1
     assert "reap-scan: error: several devices are connected; pick one with -d: FAKE1, OTHER" in err.getvalue()
     assert main([*argv, "-d", "FAKE1"], **kwargs) == 0
+
+
+def test_models_probe_slots_presses_only_those_and_needs_stored_facts(tmp_path, no_waiting):
+    code, _out, err = run_models(tmp_path, "probe", "--slots", "l2,r2")
+    assert code == 1 and "--slots needs stored facts to fill the other slots from, and there are none for rp-nova" in err
+    run_models(tmp_path, "probe")
+    run_models(tmp_path, "accept", "rp-nova")
+    both = "0001 0139 00000001\n0003 0009 000000ff\n0000 0000 00000000\n0001 0139 00000000\n0003 0009 00000000\n0000 0000 00000000\n"
+    nova = Nova([NOVA_PRESSES["l2"], both] * 2)
+    code, out, err = run_models(tmp_path, "probe", "--slots", "l2,r2", nova=nova)
+    assert (code, err) == (0, "")
+    assert "Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}" in out
+    assert len(nova.dev.streams) == 4
+    code, _out, err = run_models(tmp_path, "probe", "--slots", "r2,r9")
+    assert code == 1 and "--slots: unknown slot r9; the slots are north, south," in err

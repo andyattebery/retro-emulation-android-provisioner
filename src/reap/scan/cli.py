@@ -48,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     model_actions = model_part.add_subparsers(dest="action", metavar="ACTION")
     probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
     probe.add_argument("-d", "--device", help="the ADB connection id, when more than one device is connected")
+    probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from the stored facts")
     accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
     accept_model.add_argument("profile", metavar="PROFILE", help="the built-in model profile the session is named for: rp-nova, not Retroid Pocket Nova")
     return parser
@@ -201,7 +202,8 @@ def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: 
         if args.action == "accept":
             return _accept_model(args.profile, profiles, probes_dir, data_dir / "models", out)
         today = clock() if clock else datetime.date.today().isoformat()
-        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err)
+        slots = _slots(args.slots)
+        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err, slots)
     except ReapError as exc:
         print(f"reap-scan: error: {exc}", file=err)
         return 1
@@ -211,10 +213,24 @@ def _ask(prompt: str) -> str:
     return input(f"{prompt} ")
 
 
-def _probe(device: str | None, profiles: list[dict], probes_dir: Path, models_dir: Path, adb: Any, ask: Any, today: str, out: TextIO, err: TextIO) -> int:
+def _slots(given: str | None) -> tuple[str, ...] | None:
+    """`--slots l2,r2` as a tuple of slot names, each one of SLOTS; None when not given."""
+    if given is None:
+        return None
+    slots = tuple(part.strip() for part in given.split(",") if part.strip())
+    unknown = [slot for slot in slots if slot not in appdata.SLOTS]
+    if unknown or not slots:
+        raise ScanError(f"--slots: unknown slot {unknown[0]}; the slots are {', '.join(appdata.SLOTS)}" if unknown else "--slots names at least one slot")
+    return slots
+
+
+def _probe(
+    device: str | None, profiles: list[dict], probes_dir: Path, models_dir: Path, adb: Any, ask: Any, today: str, out: TextIO, err: TextIO,
+    slots: tuple[str, ...] | None = None,
+) -> int:
     dev = models.choose_device(adb, device)
     try:
-        session = models.probe(dev, ask, out, profiles, today)
+        session = models.probe(dev, ask, out, profiles, today, slots, lambda profile: appdata.load_controller(models_dir, profile))
     except models.Refused as exc:
         folder = models.write_refused(probes_dir, exc)
         raise ScanError(f"{exc}; what it read is in {folder / 'raw'}") from None

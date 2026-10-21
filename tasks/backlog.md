@@ -65,14 +65,6 @@ the item, and where the detail is.
 - 2026-10-15 ppsspp-scanner: on a device: PPSSPP's Retroid default map (`Cross` on `BUTTON_B`) on reap's models;
   melonDS's first-start writes (`theme`, the MAC address) as they land. (tasks/2026-10-15-ppsspp-research.md,
   2026-10-15-melonds-research.md)
-- 2026-10-19 impl-06: the Nova probe (plan step 8, `reap-scan models probe` in your terminal), with three read-only
-  checks first: `adb shell cat /proc/bus/input/devices` before and after a hand flip (which nodes; whether the pad has a
-  `jsN`; whether its `eventN` number changes across the flip, which decides whether the dumpsys wait can pass on a
-  stale block); `adb shell dumpsys input` (the pad's `Classes:` line); `adb shell 'timeout 5 getevent
-  /dev/input/eventN 2>&1 || true' | cat` while pressing a button (does getevent's output survive `timeout`'s kill; if
-  not, the fix is a pty for that one call). During the probe: that the `retro:` line names "Retroid Pocket Controller
-  (2022:3001)". The imported rp-nova.json is the comparison.
-  (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: Task 5 of the plan (the device probe for an app with no public source: `Source`'s device form,
   format 6, `accept --reviewed`, `reap-scan apps probe`) was not run; the plan says to ask first. Tasks 1–4 stand
   alone. (plans/2026-10-19-impl-06-model-probe.md)
@@ -82,17 +74,17 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
-- 2026-10-18 phase 3 RetroArch → impl-06 (the model probe): whether the Nova's, RP5's and Thor's triggers send a
-  keycode as well as an axis (the earlier probe recorded axes; its 104/105 are the key layout's answer). If only an
-  axis, `hotkeys.fast_forward: r2` can't reach `input_toggle_fast_forward_btn`, and a file route needs a second key
-  for RetroArch's `input_toggle_fast_forward_axis`. (plans/2026-10-18-phase-3-retroarch-design.md)
+- 2026-10-20 probe-slots → the RP5 and the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's
+  triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
+  RetroArch's `_btn` key there; the RP5's and Thor's imported facts still hold the axis alone, from the earlier
+  probe's method, until probed the same way. (tasks/2026-10-20-probe-slots.md)
 - 2026-10-18 phase 3 RetroArch → phase 6 on the devices: three RetroArch facts behind its binds and `none`, from my
   understanding, not the stored scan: a `retroarch.cfg` bind beats the autoconfig profile; the menu's OK and Cancel
   move with the face swap; an unbound bind is written `nul`. (plans/2026-10-18-phase-3-retroarch-design.md)
 - 2026-10-18 phase 3 PPSSPP → impl-08: PPSSPP drops a `controls.ini` name with no mapping when it saves, so the
   compare must take an absent key as equal to the mapping's `unbound: ""`, or a second `plan` lists it again; the
-  `ppsspp_binding` encoder needs the controller facts to say whether a trigger is a key or an axis (the RetroArch
-  triggers line above). (plans/2026-10-18-phase-3-ppsspp-design.md)
+  `ppsspp_binding` encoder needs the controller facts to say whether a trigger is a key or an axis (both on the
+  Nova; the RP5 and Thor line under "Waits on the user"). (plans/2026-10-18-phase-3-ppsspp-design.md)
 - 2026-10-18 phase 3 PPSSPP → phase 6 on the devices: `Pause` opens the in-game menu and `Fast-forward` is the
   hold-or-toggle the user wants (the user took both by name); PPSSPP's Retroid default map is overwritten by reap's
   four face binds. (plans/2026-10-18-phase-3-ppsspp-design.md)

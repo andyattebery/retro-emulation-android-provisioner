@@ -237,6 +237,32 @@ def _moved(event: Event, ranges: dict[int, AbsRange]) -> str | None:
     return None
 
 
+def _complete(events: list[Event], ranges: dict[int, AbsRange]) -> bool:
+    """Whether the events hold one complete press: a key down and its own key up, or an axis moved out (by a
+    third of its range) and back within an eighth of its range of rest, or both; and nothing left pressed. The
+    release is waited for so the next prompt opens on a pad at rest (the earlier probe's finding, 2026-09-20)."""
+    down: int | None = None
+    key_done = False
+    out: int | None = None
+    axis_done = False
+    for event in events:
+        if event.kind == "key":
+            if event.value == 1:
+                down = event.code
+            elif event.value == 0 and event.code == down:
+                key_done, down = True, None
+        elif event.kind == "abs":
+            if out is None:
+                if _moved(event, ranges) is not None:
+                    out = event.code
+            elif event.code == out:
+                found = ranges.get(event.code)
+                rest, span = (found.value, found.hi - found.lo) if found is not None else (0, 2)
+                if 8 * abs(event.value - rest) <= span:
+                    axis_done, out = True, None
+    return (key_done or axis_done) and down is None and out is None
+
+
 def signal_from(events: list[Event], layout: KeyLayout, ranges: dict[int, AbsRange]) -> tuple[Signal | None, list[str]]:
     """The signal one press sent: its first key press as a keycode, its first abs event far enough from rest as an
     axis and sign, or both. The sign is as Android reports the axis: flipped for an `invert` axis; for a `split`
@@ -302,8 +328,10 @@ def settings_change(before: dict[str, dict[str, str]], after: dict[str, dict[str
 # --- the session --------------------------------------------------------------------------------------
 
 POLLS = 40  # every 0.25 s: the 10 s a pad gets to come back after the arrangement changes; one takes about 1.5 s
+GIVE_UP = 15  # seconds a press prompt waits for a complete press before asking whether the slot sends nothing
+_NOTIFY_TAG = "reap-probe"
 sleep = time.sleep
-FLIP = "flip the controller style now, then press Enter; or n if this model has one arrangement"
+SET = "set the controller style to {other}, then press Enter; or n if this model has one arrangement"
 _DEVICES = "cat /proc/bus/input/devices"
 _LABELS = {"east": "nintendo", "south": "xbox"}  # where A is printed
 _PAD_CLASSES = frozenset({"GAMEPAD", "JOYSTICK"})
@@ -428,6 +456,7 @@ class _Probe:
         self.raw: dict[str, str] = {}
         self.kept = 0
         self.warnings: list[str] = []
+        self.notify, self.posted = True, False
 
     def keep(self, name: str, text: str) -> str:
         self.kept += 1
@@ -444,6 +473,26 @@ class _Probe:
         """A warning shown now, while the user can still judge it on the device, and kept with the rest."""
         print(f"warning: {warning}", file=self.out)
         self.warnings.append(warning)
+
+    def say(self, text: str) -> None:
+        """An instruction, in the terminal and as a notification on the handset, where the person holding the pad
+        is looking. A device whose `cmd notification` fails gets the terminal alone, with one warning."""
+        print(text, file=self.out, flush=True)
+        if self.notify:
+            try:
+                self.dev.shell(f"cmd notification post -S bigtext -t 'reap probe' {_NOTIFY_TAG} {shlex.quote(text)}")
+                self.posted = True
+            except DeviceError as exc:
+                self.notify = False
+                self.warn(f"no notifications on the handset: {exc}")
+
+    def hush(self) -> None:
+        """Clears the handset's notification, once one was posted."""
+        if self.posted:
+            try:
+                self.dev.shell(f"cmd notification cancel {_NOTIFY_TAG}")
+            except DeviceError:
+                pass
 
     def choose(self, prompt: str, choices: tuple[str, ...]) -> str:
         while True:
@@ -516,30 +565,59 @@ class _Probe:
     def tables(self) -> dict[str, dict[str, str]]:
         return {table: parse_settings_list(self.read(f"settings list {table}", f"settings-{table}.txt")) for table in SETTINGS_TABLES}
 
-    def switch(self) -> tuple[Switch, str] | None:
-        """The key the user's hand flip changed, with its value in each arrangement, and the arrangement the device is
-        in now; None on a model with one arrangement."""
+    def current(self, first: _PadRead, fill: Controller | None) -> str:
+        """The arrangement the controller style is in now: the one whose stored pad the pad read is, when the stored
+        facts tell them apart, else asked."""
+        if fill is not None:
+            matches = [name for name, a in fill.arrangements.items() if (a.pad.vendor, a.pad.product) == (first.pad.vendor, first.pad.product)]
+            if len(matches) == 1 and len(fill.arrangements) == 2:
+                print(f"the pad is the {matches[0]} one, {first.pad.name} ({first.pad.vendor}:{first.pad.product})", file=self.out)
+                return matches[0]
+        return self.choose("which arrangement is the controller style in now? [xbox/retro]", ARRANGEMENTS)
+
+    def switch(self, first: _PadRead, fill: Controller | None) -> tuple[Switch, str] | None:
+        """The key the user's change of controller style changed, with its value in each arrangement, and the
+        arrangement the device is in afterwards; None on a model with one arrangement."""
+        if fill is not None and fill.switch is None and len(fill.arrangements) == 1:
+            return None
         before = self.tables()
-        prompt = FLIP
+        now = self.current(first, fill)
+        if fill is not None and fill.switch is not None:
+            # the stored facts know the switch, so nothing is asked: the probe sets the other arrangement itself
+            return fill.switch, now
+        other = next(name for name in ARRANGEMENTS if name != now)
+        prompt = SET.format(other=other)
         while True:
             if self.ask(prompt).strip().lower() == "n":
                 return None
-            changes = settings_change(before, self.tables())
+            after = self.tables()
+            changes = settings_change(before, after)
             candidates = [change for change in changes if change[2] is not None and change[3] is not None]
             if candidates:
+                landed = other
                 break
-            prompt = f"nothing changed; {FLIP}"
+            written = [f"{table} {key}" for table, key, old, _new in changes if old is None]
+            if written:
+                # a fresh device may have no switch key until the first change writes it: the key's other value
+                # comes from setting the style back, read against the tables as they are now
+                self.ask(f"the change wrote {', '.join(written)} from nothing; set the controller style back to {now}, then press Enter")
+                before, after = after, self.tables()
+                changes = settings_change(before, after)
+                candidates = [change for change in changes if change[2] is not None and change[3] is not None]
+                if candidates:
+                    landed = now
+                    break
+            prompt = f"nothing changed; {SET.format(other=other)}"
         for table, key, old, new in changes:
             if old is None or new is None:
                 when = "after" if old is None else "before"
-                self.warnings.append(f"{table} {key} is set only {when} the flip, so it can't be the switch")
+                self.warnings.append(f"{table} {key} is set only {when} the change, so it can't be the switch")
         table, key, old, new = candidates[0]
         if len(candidates) > 1:
             listed = [f"{t} {k}: {o} -> {n}" for t, k, o, n in candidates]
-            table, key, old, new = candidates[self.numbered("the flip changed more than one key:", listed, "which key is the switch?")]
-        now = self.choose("which arrangement is it in now? [xbox/retro]", ARRANGEMENTS)
-        other = next(name for name in ARRANGEMENTS if name != now)
-        return Switch(table, key, {now: new, other: old}), now
+            table, key, old, new = candidates[self.numbered("the change set more than one key:", listed, "which key is the switch?")]
+        left = next(name for name in ARRANGEMENTS if name != landed)
+        return Switch(table, key, {landed: new, left: old}), landed
 
     def put(self, switch: Switch, arrangement: str) -> str:
         """Sets the switch to `arrangement`'s value, and gives the command, for a warning to name."""
@@ -559,29 +637,61 @@ class _Probe:
                 raise
             first.add_note(message)
 
-    def arrangement(self, name: str, read: _PadRead) -> Arrangement:
-        """Each slot's capture, echoed as it's taken, so a wrong press shows."""
+    def arrangement(self, name: str, read: _PadRead, only: frozenset[str] | None = None, fill: Controller | None = None) -> Arrangement:
+        """Each slot's capture, echoed as it's taken, so a wrong press shows. With `only`, just those slots are
+        pressed and the rest are copied from `fill`'s arrangement of the same name."""
         node = f"/dev/input/{read.node.event}"
         print(f"{name}: {read.pad.name} ({read.pad.vendor}:{read.pad.product})", file=self.out)
+        # with `only`, `fill` has this arrangement: the stored switch decides which arrangements are probed
+        kept = fill.arrangements[name].slots if only is not None and fill is not None else None
         ranges = parse_abs_ranges(self.read(f"getevent -p {node}", f"{name}-getevent-p.txt"))
         slots: dict[str, Signal | None] = {}
+        answered: dict[Signal, str] = {}
         for slot in SLOTS:
-            signal = slots[slot] = self.capture(name, slot, node, read, ranges)
+            if kept is not None and slot not in only:
+                slots[slot] = kept[slot]
+                continue
+            signal = slots[slot] = self.capture(name, slot, node, read, ranges, answered)
+            if signal is not None:
+                answered.setdefault(signal, slot)
             print(f"  {slot}: {'null' if signal is None else _signal_text(signal)}", file=self.out)
         return Arrangement(read.pad, slots)
 
-    def capture(self, name: str, slot: str, node: str, read: _PadRead, ranges: dict[int, AbsRange]) -> Signal | None:
-        """What one press of `slot` sent. getevent prints only new events, so the capture starts the moment the
-        prompt returns; `timeout` ends it with 124, which `|| true` keeps from reading as a failure, and `2>&1`
-        keeps the errors that would hide behind it. A capture with no signal and no warning (no events, a key let
-        go with no press, an axis moved less than a third) says what it saw and isn't taken as `null` until the
-        user says the slot sends nothing; an unmapped code is `null` with its warning."""
+    def capture(self, name: str, slot: str, node: str, read: _PadRead, ranges: dict[int, AbsRange], answered: dict[Signal, str]) -> Signal | None:
+        """What one press of `slot` sent. getevent is read as a stream, opened before the prompt is posted so a
+        press right after it is already being read, and closed the moment one complete press has arrived (a key
+        down and up, an axis out and back); the device's own `timeout` ends it after GIVE_UP seconds with nothing.
+        A capture with no signal and no warning (no events, a key let go with no press, an axis moved less than a
+        third) says what it saw and isn't taken as `null` until the user says the slot sends nothing; an unmapped
+        code is `null` with its warning. A press that repeats a slot already answered in this arrangement is asked
+        for again, twice; the third time it's recorded with a warning."""
+        refused = 0
+        text = f"press {_control(slot)}"
         while True:
-            self.ask(f"press Enter, then press {_control(slot)} within 5 s")
-            capture = self.read(f"timeout 5 getevent {node} 2>&1 || true", f"{name}-{slot}.txt")
-            events = parse_getevent(capture)
+            lines = self.dev.stream(f"getevent {node} 2>&1", GIVE_UP)
+            kept: list[str] = []
+            events: list[Event] = []
+            try:
+                self.say(text)
+                for line in lines:
+                    kept.append(line)
+                    events.extend(parse_getevent(line))
+                    if _complete(events, ranges):
+                        break
+            finally:
+                lines.close()
+                self.dev.shell("pkill -x getevent")  # the device-side reader outlives a closed pipe until its timeout
+            capture = "".join(f"{line}\n" for line in kept)
+            self.keep(f"{name}-{slot}.txt", capture)
             signal, warnings = signal_from(events, read.layout, ranges)
             if signal is not None or warnings:
+                other = answered.get(signal) if signal is not None else None
+                if other is not None and other != slot:
+                    if refused < 2:
+                        refused += 1
+                        text = f"that was {other} again; press {_control(slot)}"
+                        continue
+                    self.warn(f"{name} {slot}: the same as {other}, {_signal_text(signal)}, three times")
                 self.warnings += [f"{name} {slot}: {read.layout_path}: {warning}" for warning in warnings]
                 return signal
             print(_seen(events), file=self.out)
@@ -592,12 +702,21 @@ class _Probe:
                     print(f"  {line}", file=self.out)
             if self.choose("nothing? [y/n]", ("y", "n")) == "y":
                 return None
+            text = f"press {_control(slot)}"
 
-
-def probe(dev: DeviceLike, ask: Callable[[str], str], out: TextIO, profiles: list[dict], today: str) -> Session:
+def probe(
+    dev: DeviceLike,
+    ask: Callable[[str], str],
+    out: TextIO,
+    profiles: list[dict],
+    today: str,
+    slots: tuple[str, ...] | None = None,
+    stored_for: Callable[[str], Controller | None] | None = None,
+) -> Session:
     """A probe session (docs/topics/scanning.md#the-model-probe). It only reads, apart from the arrangement switch,
-    which it puts back to the arrangement the user flipped to, once it has put it. An EOFError or KeyboardInterrupt
-    once the session has its name is raised as Aborted, with what was read, after that restore."""
+    which it puts back to the arrangement the device was in, once it has put it. An EOFError or KeyboardInterrupt
+    once the session has its name is raised as Aborted, with what was read, after that restore. With `slots`, only
+    those are pressed; the other slots and the labels come from the stored facts `stored_for(profile)` gives."""
     getprop = dev.shell("getprop")
     props = parse_getprop(getprop)
     model = props.get("ro.product.model", "").strip()
@@ -612,29 +731,36 @@ def probe(dev: DeviceLike, ask: Callable[[str], str], out: TextIO, profiles: lis
     p.keep("getprop.txt", getprop)
     if matched is None:
         p.warnings.append(f"no built-in profile matches {model}; nothing to accept into")
+    only = frozenset(slots) if slots else None
+    fill = stored_for(profile) if only is not None and stored_for is not None else None
+    if only is not None and fill is None:
+        p.refuse(f"--slots needs stored facts to fill the other slots from, and there are none for {profile}")
     try:
         first = p.pad("")
-        found = p.switch()
+        found = p.switch(first, fill)
         if found is None:
-            switch, arrangements = None, {"xbox": p.arrangement("xbox", first)}
+            switch, arrangements = None, {"xbox": p.arrangement("xbox", first, only, fill)}
         else:
             switch, now = found
-            current = p.pad(f"{now}-", since=first.nodes)
-            arrangements = {now: p.arrangement(now, current)}
+            # after a change by hand the pad is read again; with the switch from the stored facts nothing changed yet
+            current = first if fill is not None and fill.switch is not None else p.pad(f"{now}-", since=first.nodes)
+            arrangements = {now: p.arrangement(now, current, only, fill)}
             other = next(name for name in ARRANGEMENTS if name != now)
             try:
                 command = p.put(switch, other)
                 second = p.pad(f"{other}-", since=current.nodes)
                 if _pad_moved(first, current) and not _pad_moved(current, second):
                     p.warn(f"{command} didn't change the pad; {other} may be a copy of {now}")
-                arrangements[other] = p.arrangement(other, second)
+                arrangements[other] = p.arrangement(other, second, only, fill)
             except BaseException as exc:
                 p.restore(switch, now, exc)
                 raise
             p.restore(switch, now, None)
-        labels = _LABELS[p.choose("where is A printed? [east/south]", tuple(_LABELS))]
+        labels = fill.labels if fill is not None else _LABELS[p.choose("where is A printed? [east/south]", tuple(_LABELS))]
     except (EOFError, KeyboardInterrupt) as exc:
         raise Aborted(p.folder, dict(p.raw)) from exc
+    finally:
+        p.hush()
     return Session(Controller(profile, probed, labels, switch, arrangements), p.raw, p.warnings)
 
 

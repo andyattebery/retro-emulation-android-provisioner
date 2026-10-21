@@ -8,8 +8,8 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
 melonDS's and WatermelonDS's scanners and stored scans are built, and so is the model probe,
-`reap-scan models`. The four target models' controller facts are imported from the earlier probe, and
-the Nova's are to be probed by reap. Of feature 12, declaring settings is built: `settings.json`, the
+`reap-scan models`. The four target models' controller facts are imported from the earlier probe; reap
+has probed the Nova's triggers. Of feature 12, declaring settings is built: `settings.json`, the
 default scheme, validation of settings, overrides, raw keys and `data_folder`, and `reap config show`;
 the mapping has its schema, the five scanned apps' mappings have their routes, and DuckStation's and
 NetherSX2's say every setting is by hand. Not built yet: the rest of 12 (pointing apps at your folders,

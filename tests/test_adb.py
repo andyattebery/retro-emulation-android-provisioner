@@ -126,3 +126,40 @@ def test_push_and_pull_failures_raise(tmp_path):
         dev.push(tmp_path / "a", "/data/local/tmp/reap/a")
     with pytest.raises(DeviceError, match="no file"):
         dev.pull("/data/app/x/base.apk", tmp_path / "base.apk")
+
+
+class FakeProc:
+    """A Popen stand-in: lines to yield, and whether it was ended."""
+
+    def __init__(self, lines):
+        self.stdout = iter(lines)
+        self.ended = False
+
+    def poll(self):
+        return 0 if self.ended else None
+
+    def terminate(self):
+        self.ended = True
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self.ended = True
+
+
+def test_stream_runs_the_command_under_timeout_and_ends_it_when_closed():
+    spawned, proc = [], FakeProc(["0001 0130 00000001\n", "0000 0000 00000000\n", "0001 0130 00000000\n"])
+
+    def spawner(args):
+        spawned.append(list(args))
+        return proc
+
+    dev = Adb(runner=Recorder(), spawner=spawner).device("ABC123")
+    lines = dev.stream("getevent /dev/input/event7 2>&1", 15)
+    assert spawned == [["adb", "-s", "ABC123", "shell", "timeout 15 getevent /dev/input/event7 2>&1"]]  # started before the first read
+    assert next(lines) == "0001 0130 00000001"
+    lines.close()
+    assert proc.ended
+    proc = FakeProc(["a\n", "b\n"])
+    assert list(Adb(runner=Recorder(), spawner=spawner).device("X").stream("getevent x", 1)) == ["a", "b"] and proc.ended

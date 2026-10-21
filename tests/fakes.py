@@ -45,6 +45,7 @@ class FakeDevice:
         self.installed: list[Path] = []
         self.install_outputs: dict[str, InstallResult] = {}
         self.remote_files: dict[str, bytes] = {}
+        self.streams: list[list] = []
         self._handlers: list[tuple[str, Callable[[str], str]]] = []
 
     def on(self, prefix: str, handler: Callable[[str], str]) -> None:
@@ -64,6 +65,27 @@ class FakeDevice:
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
+
+    def stream(self, command: str, seconds: int):
+        """A scripted command's output line by line; `streams` records each call with how many of its lines the reader
+        took before closing, so a test can see an early stop."""
+        record = [command, 0, 0]
+        self.streams.append(record)
+        for prefix, handler in self._handlers:
+            if command.startswith(prefix):
+                text = handler(command)
+                break
+        else:
+            raise AssertionError(f"FakeDevice: unexpected stream {command!r}")
+        lines = text.splitlines()
+        record[2] = len(lines)
+
+        def gen():
+            for line in lines:
+                record[1] += 1
+                yield line
+
+        return gen()
 
     def push(self, local: Path, remote: str) -> None:
         self.pushed[remote] = Path(local).read_bytes()

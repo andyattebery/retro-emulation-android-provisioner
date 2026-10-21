@@ -6,11 +6,12 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Protocol, Sequence
+from typing import Callable, Iterator, Protocol, Sequence
 
 from reap.errors import DeviceError
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
+Spawner = Callable[[Sequence[str]], subprocess.Popen]
 
 _FAILURE_CODE = re.compile(r"\b(INSTALL_[A-Z_]+)\b")
 _NO_SERIAL = "(no serial number)"
@@ -20,6 +21,13 @@ def _subprocess_runner(args: Sequence[str]) -> subprocess.CompletedProcess:
     # adb speaks UTF-8 whatever the computer's locale is (cp1252 on Windows); a bad byte must not crash reap.
     return subprocess.run(
         list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+    )
+
+
+def _subprocess_spawner(args: Sequence[str]) -> subprocess.Popen:
+    # Line-buffered text, errors folded into stdout: a reader that wants each line as it arrives.
+    return subprocess.Popen(
+        list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1
     )
 
 
@@ -47,6 +55,8 @@ class DeviceLike(Protocol):
     connection_id: str
 
     def shell(self, command: str) -> str: ...
+
+    def stream(self, command: str, seconds: int) -> Iterator[str]: ...
 
     def push(self, local: Path, remote: str) -> None: ...
 
@@ -77,8 +87,9 @@ def parse_devices(output: str) -> list[AdbEntry]:
 
 
 class Adb:
-    def __init__(self, runner: Runner = _subprocess_runner, executable: str = "adb"):
+    def __init__(self, runner: Runner = _subprocess_runner, executable: str = "adb", spawner: Spawner = _subprocess_spawner):
         self._runner = runner
+        self._spawner = spawner
         self._exe = executable
 
     def run(self, *args: str) -> subprocess.CompletedProcess:
@@ -96,6 +107,14 @@ class Adb:
             return None
         lines = result.stdout.splitlines()
         return lines[0] if result.returncode == 0 and lines else None
+
+    def spawn(self, *args: str) -> subprocess.Popen:
+        try:
+            return self._spawner([self._exe, *args])
+        except FileNotFoundError as exc:
+            raise DeviceError("adb not found on PATH; install Android platform-tools") from exc
+        except OSError as exc:
+            raise DeviceError(f"adb could not be run: {exc}") from exc
 
     def devices(self) -> list[AdbEntry]:
         result = self.run("devices", "-l")
@@ -124,6 +143,28 @@ class AdbDevice:
         result = self._run("shell", command)
         self._check(result, f"`{command}`")
         return result.stdout
+
+    def stream(self, command: str, seconds: int) -> Iterator[str]:
+        """The command's output line by line as it arrives, for a reader that wants the next event rather than a
+        window of them (`getevent` on a pad's node). The device's own `timeout` ends the command after `seconds`
+        when nobody reads to the end; closing the iterator ends it sooner. The process is started here, before the
+        first line is asked for, so a prompt posted after the call can't miss what's pressed right after it."""
+        proc = self._adb.spawn("-s", self.connection_id, "shell", f"timeout {int(seconds)} {command}")
+
+        def lines() -> Iterator[str]:
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    yield line.rstrip("\r\n")
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+
+        return lines()
 
     def push(self, local: Path, remote: str) -> None:
         self._check(self._run("push", str(local), remote), f"push {local} -> {remote}")

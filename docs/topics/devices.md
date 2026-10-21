@@ -99,7 +99,9 @@ attaches them to the model's built-in profile as its `controller:` block when it
   ([Recorded properties](#recorded-properties)), not that file. Where that probe recorded an axis but
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
-- **Probed by reap:** none yet. `reap-scan models probe` probes a model again
+- **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
+  fingerprint and date; the rest of its facts are the imported ones, which the probe's pre-checks confirmed
+  where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
   ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
@@ -116,9 +118,11 @@ attaches them to the model's built-in profile as its `controller:` block when it
     on axes 15 and 16, with no d-pad keycodes;
   - the triggers are 17 and 18 on the RP5 and the Thor in the Xbox arrangement, and 23 and 22 in retro;
   - the Nova, in both arrangements, and the DMG report 23 and 22.
-- **Trigger keycodes:** the DMG's triggers send a keycode as well as the axis, 104 and 105: each press sent
-  both. For the other three the earlier probe recorded only the axis. Their key layouts also map the
-  triggers to 104 and 105, but no recorded press sent them, so the facts hold the axis alone.
+- **Trigger keycodes:** the DMG's and the Nova's triggers send a keycode as well as the axis, 104 and 105:
+  each press sent both (the DMG in the earlier probe, the Nova by reap on 2026-10-20, in both arrangements).
+  For the RP5 and the Thor the earlier probe recorded only the axis; their key layouts also map the triggers
+  to 104 and 105, but no recorded press sent them, so their facts hold the axis alone until
+  `reap-scan models probe --slots l2,r2` is run on each.
 - **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so they
   aren't slots, and no controller facts name them.
 - **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so
