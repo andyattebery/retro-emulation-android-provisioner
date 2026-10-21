@@ -1,8 +1,8 @@
 # impl-08, the settings step
 
 ## Status: In progress
-Started: 2026-10-20 20:52 CDT · Updated: 2026-10-20 21:56 CDT
-Design decided; the plan is written (`plans/2026-10-20-impl-08-settings-step.md`, 7 tasks) and handed to the user for review. No code yet. Handoff: `tasks/2026-10-20-impl-08-handoff.md`.
+Started: 2026-10-20 20:52 CDT · Updated: 2026-10-20 22:26 CDT
+Executing on branch `impl-08-settings-step` (worktree), subagent-driven, Opus 5.5 throughout; the pre-flight subagent is running. Handoff: `tasks/2026-10-20-impl-08-handoff.md`.
 
 ## Goal
 Phase 5.1 of `plans/2026-10-13-app-configuration.md`: `reap plan`/`apply` write the settings the five mapped apps can
@@ -42,5 +42,17 @@ at the purpose folders where their places allow it. The design view goes to the 
   count 13 not 11; a muddled access test rewritten). The user answered the melonDS question twice over (what makes it
   unique: the one app with hotkey actions and no way to hold a modifier).
 
+- 2026-10-20 22:24 CDT — the user: "start it". The design, plan and task files committed on main (`59ce5bb`); worktree and
+  branch `impl-08-settings-step` from it; SDD workspace under `.superpowers/sdd/impl-08-settings-step/` (ledger with the
+  conflict-scan table, seven briefs, the constraints); the pre-flight subagent (Opus 5.5) dispatched against a scratch copy.
+
+- 2026-10-20 22:58 CDT — pre-flight back (31 min, 4 Critical, 15 Important, 18 Minor, all with a fix). Every finding ruled
+  on in the ledger; 47 plan edits applied by script, both copies. The four Criticals were tests the plan's file lists
+  missed (Task 3 breaks five; adding the step to the pipeline breaks 21 CLI tests; the catalog count) and a Problem
+  placed where the extras' packages aren't known yet. Two design-relevant Importants: `adb exec-out` carries no exit
+  status (so `read` checks `[ -f ]` first), and the grant table's line shape is recorded nowhere (parse any tree URI;
+  capture it on the Nova in the device step).
+
 ## Open / blocked
-- The plan waits on the user's review; execution is subagent-driven on a branch (decision 13), Opus 5.5 throughout.
+- Tasks 1–7. Merging and worktree removal wait on the user. Device step after the merge: the two read-only captures,
+  then plan/apply/plan on the Nova.
