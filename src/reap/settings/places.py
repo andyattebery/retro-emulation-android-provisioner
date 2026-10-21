@@ -14,7 +14,7 @@ Two roots, kept apart:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from reap.access import Access
@@ -45,13 +45,15 @@ class Located:
     """Where a place is now: its `path` (None when reap can't tell) and `volume`, and `how` reap knows: `at` (its
     default here), `key` (a key's value, or a picked URI kept in a key), `grant` (Android's grant table), `marker` (its
     marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, or `private` (the app's own
-    storage, which adb can't reach). `note` is what `plan` says about it."""
+    storage, which adb can't reach). `note` is what `plan` says about it. `looked` holds the folders the marker search
+    looked in, for this place or the place it's inside, so a place reap can't find can say where it looked."""
 
     place: str
     path: str | None
     volume: str
     how: str
     note: str | None = None
+    looked: tuple[str, ...] = ()
 
 
 @dataclass
@@ -209,10 +211,11 @@ def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str]) 
 
 def _search(ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None) -> Located:
     """The marker search (docs/topics/writing.md#where-a-place-is-now, a place moved privately)."""
-    carried = inner.note if inner is not None else None
+    carried, looked = (inner.note, inner.looked) if inner is not None else (None, ())
     if place.marker is None:
-        return Located(name, None, "primary", "unknown", carried)
-    found = [folder for folder in _candidates(ctx, name, place, seen) if ctx.exists(f"{folder}/{place.marker}")]
+        return Located(name, None, "primary", "unknown", carried, looked)
+    candidates = _candidates(ctx, name, place, seen)
+    found = [folder for folder in candidates if ctx.exists(f"{folder}/{place.marker}")]
     if len(found) == 1:
         folder, wanted = found[0], _wanted(ctx, place)
         due = wanted is not None and folder != wanted
@@ -220,16 +223,31 @@ def _search(ctx: AppContext, name: str, place: Place, seen: frozenset[str], inne
         return Located(name, folder, volume_of(folder), "marker", note)
     if found:
         return Located(name, None, "primary", "both", f"{ctx.app}'s {name} is in {_and(found)}: reap changes neither")
-    return Located(name, None, "primary", "unknown", carried)
+    return Located(name, None, "primary", "unknown", carried, tuple(candidates))
+
+
+def _beside_rom(ctx: AppContext, name: str, place: Place, located: Located) -> Located:
+    """A place kept beside each game under the app's ROM folder (`when: in_roms`) is that for those games, and where
+    reap located it for the rest: the note says both, after any note of its own."""
+    if not any(alternative.when == "in_roms" for alternative in place.at):
+        return located
+    what, rest = place.purpose or name, located.path or "a folder it picks"
+    both = f"{ctx.app} keeps {what} for a game under its ROM folder beside the game; {rest} for the rest"
+    return replace(located, note=f"{located.note}; {both}" if located.note else both)
 
 
 def locate(ctx: AppContext, name: str, _seen: frozenset[str] = frozenset()) -> Located:
     """Where place `name` is now (docs/topics/writing.md#where-a-place-is-now): the first mover reap can read that
     gives a path; else its first `at` alternative that holds here, unless a mover needs a key reap can't read; else,
     for a place moved where reap can't read or under a condition it can't read, the marker search. A place inside
-    another that reap can't place takes that place's `how` and `note`."""
+    another that reap can't place takes that place's `how` and `note`. A place beside the ROM for games under the
+    ROM folder says so, with where the rest are."""
     if name in _seen:
         return Located(name, None, "primary", "unknown", f"{ctx.app}'s places refer to each other in a loop")
+    return _beside_rom(ctx, name, ctx.facts.places[name], _locate(ctx, name, _seen))
+
+
+def _locate(ctx: AppContext, name: str, _seen: frozenset[str]) -> Located:
     place = ctx.facts.places[name]
     seen = _seen | {name}
     for mover in place.moved_by:
@@ -248,7 +266,7 @@ def locate(ctx: AppContext, name: str, _seen: frozenset[str] = frozenset()) -> L
     if _searches(ctx, place):
         return _search(ctx, name, place, seen, inner)
     if inner is not None:
-        return Located(name, None, "primary", inner.how, inner.note)
+        return Located(name, None, "primary", inner.how, inner.note, inner.looked)
     return Located(name, None, "primary", "unknown")
 
 

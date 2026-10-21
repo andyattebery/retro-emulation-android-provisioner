@@ -1,8 +1,12 @@
+from types import SimpleNamespace
+
 from reap.access import MANAGE
 from reap.apk.inspect import inspect_apk
 from reap.install.grants import Grant, apply_grant, needed_grants
 from reap.install.plan import AppPlan
+from reap.install.step import GrantsStep
 from reap.install.wanted import Want
+from reap.run import Outcome, StepPlan
 from tests.apkbuild import make_apk
 from tests.fakes import FakeDevice
 
@@ -59,6 +63,22 @@ def test_an_all_files_app_needs_its_app_op(tmp_path):
 def test_a_scoped_app_needs_no_storage_grant(tmp_path):
     apk = inspected(tmp_path, "org.ppsspp.ppsspp", target_sdk=36, permissions=((READ, None), (WRITE, None)))
     assert needed_grants(FakeDevice(), [app_plan("ppsspp", "org.ppsspp.ppsspp", "install", apk)], 33) == []
+
+
+def test_each_grant_is_read_back_and_one_that_did_not_take_fails():
+    dev = FakeDevice(dumpsys={"com.retroarch.aarch64": f"    versionName=1.22.2\n      {READ}: granted=false, flags=[ ]\n"})
+    dev.on("pm grant", lambda c: "")  # accepted, but dumpsys still shows the permission off
+    ops = {}
+    dev.on("appops set ", lambda c: ops.__setitem__(tuple(c.split()[2:4]), "allow") or "")
+    dev.on("appops get ", lambda c: f"{c.split()[3]}: {ops.get(tuple(c.split()[2:4]), 'default')}\n")
+    grants = [Grant("com.retroarch.aarch64", "permission", READ), Grant("dev.imranr.obtainium", "appop", "REQUEST_INSTALL_PACKAGES")]
+    run = SimpleNamespace(device=dev, installed={"com.retroarch.aarch64": 1, "dev.imranr.obtainium": 1})
+    assert GrantsStep().apply(run, StepPlan("grants", data=grants), {}) == [
+        Outcome(False, f"grant {READ} to com.retroarch.aarch64: not in place after granting"),
+        Outcome(True, "granted REQUEST_INSTALL_PACKAGES to dev.imranr.obtainium"),
+    ]
+    assert dev.commands[-2:] == ["appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow",
+                                 "appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES"]
 
 
 def test_apply_grant_uses_pm_for_permissions_and_appops_for_app_ops():

@@ -272,6 +272,16 @@ def ppsspp_bench(tmp_path):
     return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=PSP)
 
 
+def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
+    b = ppsspp_bench(tmp_path)  # no data_folder, so no pick comes first, and no memstick anywhere reap knows
+    b.run.values["apps"]["ppsspp"].pop("data_folder")
+    plan = b.step.plan(b.run, b.earlier)
+    files = f"{STORAGE}/Android/data/{PPSSPP}/files"  # its first-run default, the one folder the marker search has
+    assert plan.problems == [
+        f"ppsspp: controls.ini is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is",
+    ] and plan.failed
+
+
 def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
     b = ppsspp_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
@@ -354,6 +364,7 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     plan = b.step.plan(b.run, b.earlier)
     assert plan.notes[0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
     assert "melonds expects its system files in a folder you pick in the app" in plan.notes  # its two bios places, one note
+    assert "melonds keeps saves for a game under its ROM folder beside the game; a folder it picks for the rest" in plan.notes
     assert plan.lines == MELON_LINES and plan.changes and not plan.failed
     b = melonds_bench(tmp_path / "none", MELON_NONE)
     plan = b.step.plan(b.run, b.earlier)

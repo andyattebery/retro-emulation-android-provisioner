@@ -158,8 +158,10 @@ _QUIET = {
 class InstallingDevice(FakeDevice):
     """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
     device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
-    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's. The settings
-    step's commands get the quiet answers in `_QUIET` unless a test sets a handler for them.
+    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's. Grants take
+    effect as on a device: `pm grant` adds the permission to the app's `dumpsys package` as granted, and `appops set`
+    changes what `appops get` shows for that app and op. The settings step's other commands get the quiet answers in
+    `_QUIET`. A handler a test sets comes before all of these.
 
     `fail_packages` maps a package to the failure code its install returns.
     """
@@ -168,10 +170,27 @@ class InstallingDevice(FakeDevice):
         super().__init__(*args, **kwargs)
         self.fail_packages = dict(fail_packages or {})
         self.new_installs = 0
+        self.ops: dict[tuple[str, str], str] = {}  # (package, op) -> the mode `appops set` gave it
 
     def shell(self, command: str) -> str:
+        if any(command.startswith(prefix) for prefix, _handler in self._handlers):
+            return super().shell(command)
+        words = command.split()
+        if command.startswith("pm grant ") and len(words) == 4:
+            self.commands.append(command)
+            line = f"      {words[3]}: granted=true, flags=[ ]\n"
+            if line not in self.dumpsys.get(words[2], ""):
+                self.dumpsys[words[2]] = self.dumpsys.get(words[2], "") + line
+            return ""
+        if command.startswith("appops set ") and len(words) == 5:
+            self.commands.append(command)
+            self.ops[(words[2], words[3])] = words[4]
+            return ""
+        if command.startswith("appops get ") and len(words) == 4 and (words[2], words[3]) in self.ops:
+            self.commands.append(command)
+            return f"{words[3]}: {self.ops[(words[2], words[3])]}\n"
         quiet = next((answer for prefix, answer in _QUIET.items() if command.startswith(prefix)), None)
-        if quiet is None or any(command.startswith(prefix) for prefix, _handler in self._handlers):
+        if quiet is None:
             return super().shell(command)
         self.commands.append(command)
         return quiet

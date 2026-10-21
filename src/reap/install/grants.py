@@ -23,7 +23,9 @@ class Grant:
     name: str
 
 
-def _in_place(device: DeviceLike, grant: Grant) -> bool:
+def in_place(device: DeviceLike, grant: Grant) -> bool:
+    """Whether the device shows the grant: `dumpsys package` lists the permission as granted, or `appops get` shows
+    the app op as `allow`. `plan` asks before listing a grant, and `apply` again after making it."""
     if grant.kind == "permission":
         info = package_info(device, grant.package)
         return info is not None and grant.name in info.granted
@@ -51,7 +53,7 @@ def needed_grants(device: DeviceLike, plans, device_sdk: int) -> list[Grant]:
             wanted = storage_grants(plan.apk, device_sdk) + wanted
         for kind, name in wanted:
             grant = Grant(plan.package, kind, name)
-            if plan.outcome == "install" or not _in_place(device, grant):
+            if plan.outcome == "install" or not in_place(device, grant):
                 grants.append(grant)
     return grants
 

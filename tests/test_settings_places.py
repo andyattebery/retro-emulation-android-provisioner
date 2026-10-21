@@ -147,8 +147,10 @@ def test_melonds_two_bios_places_are_two_notes_the_step_joins():
 
 def test_ppsspp_data_nowhere_yet_is_unknown_and_its_controls_file_has_no_path():
     ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, exists=set())
-    assert locate(ctx, "data") == Located("data", None, "primary", "unknown")
-    assert locate(ctx, "controls.ini").path is None
+    looked = (EMULATORS_PPSSPP, PPSSPP_FILES)  # yours, then its first run's default
+    assert locate(ctx, "data") == Located("data", None, "primary", "unknown", looked=looked)
+    controls = locate(ctx, "controls.ini")
+    assert (controls.path, controls.looked) == (None, looked)  # inside the data place: where that search looked
 
 
 def test_a_grant_on_the_wanted_folder_is_that_place_and_a_marker_names_the_rest():
@@ -159,17 +161,42 @@ def test_a_grant_on_the_wanted_folder_is_that_place_and_a_marker_names_the_rest(
     assert locate(ctx, "roms") == Located("roms", "/storage/emulated/0/Games", "primary", "grant")  # not yet the folder you set
 
 
+BESIDE = "keeps saves for a game under its ROM folder beside the game"
+
+
 def test_melonds_grants_with_no_marker_match_the_wanted_folder_or_stay_unknown():
     ctx = melonds_ctx(grants=["/storage/emulated/0/ROMs", "/storage/emulated/0/Other"], folders={"roms": "/storage/emulated/0/ROMs", "saves": "/storage/emulated/0/Save Files"})
     assert locate(ctx, "roms").path == "/storage/emulated/0/ROMs" and locate(ctx, "saves").how == "unknown"
     assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files").text.startswith("pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app")
     # use_rom_dir lives in a private file, so saves' Android/data default is never taken as where they are
-    assert locate(ctx, "saves") == Located("saves", None, "primary", "unknown")
+    assert locate(ctx, "saves") == Located("saves", None, "primary", "unknown", f"melonds {BESIDE}; a folder it picks for the rest")
+    ctx = context("watermelonds", folders={"saves": f"{STORAGE}/Save Files"})
+    assert locate(ctx, "saves").note == f"watermelonds {BESIDE}; a folder it picks for the rest"
+
+
+def test_a_place_beside_the_rom_says_both_where_its_next_alternative_holds():
+    roms = Place("folder", purpose="roms", at=(Alternative("shared", "ROMs"),))
+    beside = made_up(roms=roms, saves=Place(
+        "folder", purpose="saves", at=(Alternative("beside_rom", when="in_roms"), Alternative("app_external", "saves")),
+    ))
+    files = f"{STORAGE}/Android/data/org.example.app/files"
+    assert locate(context("example", facts=beside), "saves") == Located(
+        "saves", f"{files}/saves", "primary", "at", f"example {BESIDE}; {files}/saves for the rest",
+    )
+    marked = made_up(roms=roms, saves=Place(
+        "folder", purpose="saves", marker="x.sav", moved_by=(Mover("preference", name="where"),),
+        at=(Alternative("beside_rom", when="in_roms"), Alternative("none")),
+    ))
+    ctx = context("example", facts=marked, folders={"saves": f"{STORAGE}/Save Files"}, exists={f"{files}/x.sav"},
+                  last_found={"saves": files})
+    assert locate(ctx, "saves").note == (
+        f"example's saves is in {files}, not yet in {STORAGE}/Save Files; example {BESIDE}; {files} for the rest"
+    )  # joined to the marker search's own note
 
 
 def test_melonds_states_follow_saves_and_move_by_a_preference():
     ctx = melonds_ctx(grants=[f"{STORAGE}/Save Files"], folders={"saves": f"{STORAGE}/Save Files", "states": f"{STORAGE}/Save States"})
-    assert locate(ctx, "saves") == Located("saves", f"{STORAGE}/Save Files", "primary", "grant")
+    assert locate(ctx, "saves") == Located("saves", f"{STORAGE}/Save Files", "primary", "grant", f"melonds {BESIDE}; {STORAGE}/Save Files for the rest")
     assert locate(ctx, "states") == Located("states", f"{STORAGE}/Save Files", "primary", "at")
     got = move(ctx, "states", locate(ctx, "states"), f"{STORAGE}/Save States")
     assert got == Instruction("folders.states", "set melonds's save_state_location to /storage/emulated/0/Save States in the app")
@@ -177,7 +204,8 @@ def test_melonds_states_follow_saves_and_move_by_a_preference():
 
 def test_a_marker_in_a_folder_the_app_cannot_reach_is_stale():
     ctx = ppsspp_ctx(Access(SCOPED, False, False), data_folder=EMULATORS_PPSSPP, exists={f"{STORAGE}/{PPSSPP_MARKER}"})
-    assert locate(ctx, "data") == Located("data", None, "primary", "unknown")  # not the root: scoped PPSSPP can't reach it
+    # not the root: scoped PPSSPP can't reach it, so the search never looks there
+    assert locate(ctx, "data") == Located("data", None, "primary", "unknown", looked=(EMULATORS_PPSSPP, PPSSPP_FILES))
     private_switch = made_up(
         prefs=Place("file", format="preferences", keys_from="own", at=(Alternative("private", "prefs.xml"),)),
         data=Place(

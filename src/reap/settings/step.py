@@ -280,8 +280,9 @@ class SettingsStep:
                     work.notes.append(f"{key}: {file} waits for {key}'s data folder to be picked; its settings follow"
                                       " on a later run")
                 else:
-                    work.problems.append(f"{key}: {file} is nowhere reap can see; set apps.{key}.data_folder to where"
-                                         " its data is")
+                    looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
+                    work.problems.append(f"{key}: {file} is nowhere reap can see{looked}; set apps.{key}.data_folder"
+                                         " to where its data is")
                 continue
             doc = reads.document(file)
             if file in reads.problems:  # neither absent nor written

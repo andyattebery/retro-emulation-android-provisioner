@@ -48,8 +48,7 @@ def workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled:
 
 
 def device(connection_id="FAKE1", serial="THOR0001"):
-    dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))
-    dev.on("appops", lambda c: "")
+    dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))  # grants take effect
     for prefix in ("mkdir -p", "rm -f"):
         dev.on(prefix, lambda c: "")
     dev.on("sh ", lambda c: "Starting: Intent { act=android.intent.action.VIEW }\n")
@@ -78,8 +77,7 @@ def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
     assert code == 2
     assert len(dev.installed) == 2
-    dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
-    code, text = run(tmp_path, ["plan"], dev, web())
+    code, text = run(tmp_path, ["plan"], dev, web())  # Obtainium's app op, read back in apply, is still allow
     assert code == 0, text
     (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line]
     assert ppsspp.split()[0] == "unchanged" and ppsspp.endswith(f"from {PPSSPP_APK}")
@@ -159,8 +157,7 @@ def test_a_failed_grant_fails_only_that_grant(tmp_path):
     def refuse(command):
         raise DeviceError(f"FAKE1: `{command}` failed: java.lang.SecurityException: not allowed")
 
-    dev.on("pm grant", lambda c: "")
-    dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)
+    dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)  # WRITE is granted, and reads back granted
     config = "apps: {retroarch: {install: true}, obtainium: {install: false}}\n"
     code, text = run(workspace(tmp_path, config=config), ["apply", "--yes"], dev, web_)
     assert text.split("THOR0001:\n")[1].splitlines() == [

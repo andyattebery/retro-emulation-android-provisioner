@@ -10,7 +10,7 @@ from reap.apk.inspect import ApkInfo, inspect_apk
 from reap.errors import DeviceError, ReapError
 from reap.install.apply import apply_apps
 from reap.install.cache import ApkCache
-from reap.install.grants import apply_grant, needed_grants
+from reap.install.grants import apply_grant, in_place, needed_grants
 from reap.install.plan import CHANGES, AppPlan, InstalledSigners, decide
 from reap.install.wanted import Want, catalog_packages, from_extras_only, wanted_apps, wanted_keys
 from reap.net import Http
@@ -253,8 +253,12 @@ class GrantsStep:
                 continue
             try:
                 apply_grant(run.device, grant)
+                taken = in_place(run.device, grant)  # read back: an accepted command isn't a grant in place
             except DeviceError as exc:  # fails only this grant; a lost device is caught by the next step's adb call
                 outcomes.append(Outcome(False, f"grant {grant.name} to {grant.package}: {exc}"))
+                continue
+            if not taken:
+                outcomes.append(Outcome(False, f"grant {grant.name} to {grant.package}: not in place after granting"))
                 continue
             outcomes.append(Outcome(True, f"granted {grant.name} to {grant.package}"))
         return outcomes
