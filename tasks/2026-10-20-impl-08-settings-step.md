@@ -1,8 +1,8 @@
 # impl-08, the settings step
 
 ## Status: Blocked
-Started: 2026-10-20 20:52 CDT · Updated: 2026-10-21 21:51 CDT
-The branch `impl-08-settings-step` is complete (1072 passed, 1 skipped on both Pythons; whole-branch review clean after one fix wave; one device-found fix, the in-place write, reviewed). The device step on the Nova is done for RetroArch: plan, apply, a quiet second plan, and check 13 passed. Waiting on the user: the merge, worktree removal, Task 6 (`--move-files`) yes or no. Handoff: `tasks/2026-10-20-impl-08-handoff.md`; pre-flight: `tasks/2026-10-20-impl-08-preflight.md`.
+Started: 2026-10-20 20:52 CDT · Updated: 2026-10-21 23:41 CDT
+The branch `impl-08-settings-step` is complete with all seven tasks (1085 passed, 1 skipped on both Pythons; whole-branch review clean after one fix wave; the device-found in-place-write fix and Task 6 each reviewed and re-reviewed). The device step on the Nova is done for RetroArch: plan, apply, a quiet second plan, check 13 passed, and `--move-files` moved a save and rewrote the key. Waiting on the user: the merge and worktree removal. Handoff: `tasks/2026-10-20-impl-08-handoff.md`; pre-flight: `tasks/2026-10-20-impl-08-preflight.md`.
 
 ## Goal
 Phase 5.1 of `plans/2026-10-13-app-configuration.md`: `reap plan`/`apply` write the settings the five mapped apps can
@@ -109,13 +109,42 @@ at the purpose folders where their places allow it. The design view goes to the 
   observations) are on the backlog. The pre-flight report copied to `tasks/2026-10-20-impl-08-preflight.md`; the
   ledger appended below. The branch is done; the merge is the user's.
 
+## Task 6, run after all
+
+- 2026-10-21 21:56 CDT — the user: "i thought you were going to do task 6 since the device was attached" and "the save
+  files on the nova don't matter so you can move them". I had read "move them" (17:00) as accepting the move without
+  Task 6; it meant Task 6's `--move-files` may move the Nova's saves. Task 6 dispatched (Opus 5.5), BASE 9bb10b6, brief
+  re-cut into the scratchpad (the SDD workspace was already removed). Device test to follow: a file in `Save Files`
+  (needs the user's ok to create one), `folders.saves` changed in the scratch config, `plan`'s warning, then
+  `apply --move-files`.
+- 2026-10-21 (later) — Task 6 landed at 3ff6718 + 7c83d11 (1082 passed), with sound additions beyond the brief (never move
+  from a volume's root; a pick's files move after the write; one close before any move). Review (Opus 5.5): Needs fixes,
+  4 Important reproduced with scratch tests: the root guard too narrow (another app's folders or your ROMs moved out of
+  a shared folder); an unplanned move still writes its key; a partial move strands files silently; after a pick's files
+  move, the next run tells the user to open the app on the emptied folder. Rulings: a move is refused (note) when `old`
+  is or contains any other folder setting, data_folder or located place not moving to the same `new`; the key stays
+  unwritten on any unmoved name or an unlisted move; a refused name is reported and skipped, not fatal; a place whose
+  pick is recorded and whose marker is in the wanted folder is "pending the pick": no reads or writes, one note. Fix
+  round 1 dispatched; the branch isn't merge-ready until it lands.
+- 2026-10-21 23:17 CDT (the file's time on the device) — "yes you can create the dummy save file": `reap-test.srm` (empty)
+  in `Save Files`; the scratch config now sets `settings.folders.saves: Saves`. The Nova test runs on the fixed code:
+  `plan` (the warning line), `apply --move-files`, then the file's new place and the key.
+- 2026-10-21 23:41 CDT — Task 6's fix round landed at 5814359 (1085 passed); re-review: all five addressed, four new
+  Minors (a listed move apply silently skips when its `new` is shared with a held one; the pending-pick rule misses a
+  place found by its marker; four doc sentences overclaim the guard; paths compared as strings, so `/sdcard/X` doesn't
+  match). Ruling: a name clash in the new folder doesn't hold the key (both copies stay, the outcome names them, the
+  next plan's warning repeats). The reviewer traced the Nova run command by command and cleared it.
+  **Task 6 complete** (9bb10b6..5814359). On the Nova: `plan` printed the saves key `Save Files -> Saves` and
+  `warning retroarch 1 item in /storage/emulated/0/Save Files won't be seen…`; `apply --yes --move-files`: `moved 1 item`
+  and `wrote 1 key`; `reap-test.srm` is in `Saves`, `Save Files` is empty, `savestate_directory` untouched, the cfg still
+  RetroArch's (10113, 660, 23:41); a second `plan`: "nothing to do". Toybox `ls -A1` printed one name per line, so
+  that backlog line closes.
+
 ## Open / blocked
 - **The user:** merge (`git merge-tree --write-tree main impl-08-settings-step` first; the main checkout holds an
   uncommitted copy of `plans/2026-10-20-impl-08-settings-step.md` identical to the branch's, which the merge will
-  refuse to overwrite until it's reverted or committed); worktree removal; Task 6 yes or no (without it the first apply
-  moves RetroArch's saves and states folders with no warning about files left behind); the device step on the Nova
-  (two read-only captures first, then plan, apply, plan; after apply: `ls -ln` on the two files, open RetroArch, make
-  one save, look for it in `Save Files`).
+  refuse to overwrite until it's reverted or committed); worktree removal. The device step is done apart from a real
+  save landing in `Saves` (no SNES game on the Nova) and PPSSPP's pick, which is the user's whenever.
 - Parked for the merge or later, all on the backlog: writing.md "Errors" and "Hotkeys" and spec.md feature 14 each
   overclaim one sentence; no test for `apply_mode`'s lost-device branch; a deleted key-moved folder isn't recreated;
   the version compare is a plain prefix.

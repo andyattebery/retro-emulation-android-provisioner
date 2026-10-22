@@ -94,8 +94,6 @@ the item, and where the detail is.
   `es_settings.xml`. (src/reap/settings/formats.py)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether a launcher set as home (ES-DE) restarts after its force-stop and
   later saves its old settings over the ones reap wrote. (src/reap/settings/step.py, `_close`)
-- 2026-10-21 impl-08 Task 6 → phase 6 on the Nova: toybox `ls -A1 <folder>` over `adb shell` prints one name per
-  line, dotfiles included, which `_names` relies on for the count and the moves. (src/reap/settings/step.py, `_names`)
 - 2026-10-21 impl-08 Task 6 → phase 6 on a device with an SD card: `--move-files` across volumes (internal storage
   to the card), where `mv` copies then deletes; a big saves folder's time is unmeasured.
   (src/reap/settings/step.py, `_move`)
@@ -107,6 +105,23 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 Task 6 review → the volume-root regex covers `/storage/emulated/0`, `/sdcard` and
   `/storage/XXXX-XXXX` only: not `/storage/self/primary`, `/mnt/sdcard`, or an SD card id that isn't 4-4 hex.
   (src/reap/settings/places.py, `_VOLUME_ROOT`)
+- 2026-10-21 impl-08 Task 6 re-review → `--move-files`: a move the plan lists is skipped silently by apply when its `new`
+  is shared with a move that was held (an old folder that couldn't be listed), since `keyed` is computed before
+  `_keeping(held)`; a listed move whose `new` another move holds is skipped the same way. Both keys stay unwritten and
+  nothing moves; only the outcome is missing. (src/reap/settings/step.py:356-358, :646, :689)
+- 2026-10-21 impl-08 Task 6 re-review → the pending-pick rule covers a place whose grant or `at` still names the old
+  folder, not one found by its marker: PPSSPP with its data in Android/data and no grant, after `--move-files`, gets a
+  silent second plan (no "pick it" note) and "saves in Emulators/PPSSPP" while PPSSPP still uses Android/data until
+  the pick. Nothing is lost. (src/reap/settings/step.py, `_picked_before`)
+- 2026-10-21 impl-08 Task 6 re-review → four doc sentences overclaim the shared-folder guard (spec.md feature 10,
+  install.md Safety rules, writing.md Safety, architecture.md): the code refuses a move out of your folders and of
+  places located in this run, not of "anything another place uses"; items in `old` that belong to no known place do
+  move, and an app not in the run doesn't block one. writing.md's own section says it right. Also: a name clash in
+  the new folder keeps both copies and doesn't hold the key (ruled); items left behind by a clash in a pending pick's
+  old folder aren't warned about again until the pick. (docs/spec.md, docs/topics/install.md, docs/topics/writing.md,
+  docs/architecture.md)
+- 2026-10-21 impl-08 Task 6 re-review → the guard compares paths as plain strings, so `/sdcard/X` never matches your
+  folders under `/storage/emulated/0`. (src/reap/settings/step.py, `_inside`)
 
 ## Waits on a named plan
 
