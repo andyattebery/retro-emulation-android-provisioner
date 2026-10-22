@@ -157,9 +157,8 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
   ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
   why instead of listing the pick.
-- **Moving a folder doesn't move what's in it:** see
-  [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes), whose
-  `--move-files` isn't built yet.
+- **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`: see
+  [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
 ### An app's data folder
 

@@ -47,8 +47,9 @@ plan didn't list fails with "not in the plan; run plan again", and nothing is wr
 plan listed that is no longer installed gets one failed outcome.
 
 `plan` warns, in one line naming them, which apps `apply` closes ([Closing an app](#closing-an-app)), so
-that a game left open in one is saved first: an app with a file to write, or one whose first run `apply`
-launches. An app whose files wait for a first run that needs you closes nothing.
+that a game left open in one is saved first: an app with a file to write, one whose first run `apply`
+launches, or, with `--move-files`, one whose files it moves. An app whose files wait for a first run that
+needs you closes nothing.
 
 What `plan` prints for the step, in the column style of every step (an action, the app, then the detail):
 
@@ -56,6 +57,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   controller mode  xbox           system flip_button_layout: 0 -> 1
   set              retroarch      retroarch.cfg    input_enable_hotkey_btn        (absent) -> '109'
   set              esde           es_settings.xml  InputSwapButtons               'false' -> 'true'
+  warning          retroarch      2 files in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
@@ -66,9 +68,13 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides.
+- **`move`:** with `--move-files`, the files `apply` moves from a folder a place leaves to the new one
+  ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
+  warning.
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
-- **`warning`:** the apps `apply` closes, once for the step.
+- **`warning`:** for an app, the files left in a folder a place leaves; for the step, once, the apps
+  `apply` closes.
 - **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
 
 ## The controller mode
@@ -197,9 +203,9 @@ follows the mapping's `first_run.asks`:
 
 ### Closing an app
 
-In `apply`, before reap writes an app's files, it closes the app gently; an app whose first run needs no
-taps is launched once first, then closed the same way. A file waiting for a first run that needs you closes
-nothing. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file
+In `apply`, before reap writes an app's files, or moves them with `--move-files`, it closes the app gently,
+once; an app whose first run needs no taps is launched once first, then closed the same way. A file waiting
+for a first run that needs you closes nothing. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file
 again once the app is closed.
 
 The gentle close:
@@ -298,7 +304,7 @@ A place that nothing can move on this device stays put:
   expects them: `<app> expects its system files in <folder>`, or `in a folder you pick in the app`;
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
-With `--move-files`, which isn't built yet, the place's contents move too ([Moving files when a folder
+With `--move-files`, the place's contents move too ([Moving files when a folder
 changes](#moving-files-when-a-folder-changes)). For a place moved by hand, the marker moves with the files
 before you've made the change. If the app then recreates its files in the old folder, the next run finds
 both and reports it.
@@ -394,22 +400,46 @@ step writes each app's own-keys files only.
 
 Pointing an app at a new folder doesn't move what's in the old one: the saves, save states or data stay where
 they were, and the app stops seeing them. This applies to any folder setting, a `folders.*` value or an
-app's `data_folder`, whenever its new value differs from the folder the app uses now.
+app's `data_folder`, whose place moves by a key or a pick ([Moving a place to your
+folder](#moving-a-place-to-your-folder)), when the folder the app uses now is there and holds anything. A
+key's move counts only when the key is written in this run.
 
-Neither the warning nor `--move-files` is built yet: today `plan` doesn't count the files left behind, and
-`apply` doesn't take the flag. What follows is what they will do.
+- **By default, reap warns.** `plan` names the old folder and how many entries it holds (a folder in it
+  counts as one), and that the app won't see them after the change:
 
-- **By default, reap warns.** `plan` names the old folder and how many files it holds, and that the app
-  won't see them after the change. `apply` makes the change and repeats the warning.
-- **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)):
-  - before the change is written, reap moves the old folder's contents into the new folder with
-    `adb shell mv`;
-  - it never overwrites a file already in the new folder. A name that's taken in both folders is
-    reported and left where it was;
-  - for a folder you pick by hand, the files are moved before the instruction is listed, so the folder you pick
-    already holds them.
+  ```
+    warning          retroarch      2 files in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
+  ```
 
-  The switch applies to one run. Without it, the next `plan` warns again for anything left behind.
+  `apply` prints the plan, warning included, before it asks, then makes the change and moves nothing. Once
+  the app uses the new folder, reap no longer looks in the old one, so the warning is shown until the change
+  is made: once for a key, and on every run for a pick you haven't made yet.
+- **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
+  its warning:
+
+  ```
+    move             retroarch      2 files /storage/emulated/0/RetroArch/saves -> /storage/emulated/0/Save Files
+  ```
+
+  `apply` closes the app ([Closing an app](#closing-an-app)), makes the new folder, and moves each entry of
+  the old folder into it by name with `adb shell mv`:
+  - it never overwrites. A name the new folder already holds stays in the old folder, and the outcome names
+    it: `<app>: <n> files left in <old>: already in <new>: <names>`;
+  - for a folder a key changes, the files move before the key is written;
+  - for a folder you pick, they move after the app's files are written, so a file reap writes inside the
+    old folder (ES-DE's `es_settings.xml`, in its data folder) moves with them, and before the instruction is
+    listed, so the folder you pick already holds them;
+  - a new folder inside the old one stays where it is, rather than being moved into itself;
+  - a volume's root holds more than one app's files, so reap never moves from one. Where a place is at a
+    root, as PPSSPP's data folder is when it can reach shared storage by path, `plan` notes `<app>'s
+    <purpose> folder is <root>, a volume's root: reap doesn't count or move the files in it`.
+
+  A move the device refuses fails that folder's move, and what would change the folder: its key isn't
+  written and its pick isn't listed, so the app goes on seeing the files that didn't move, and the next
+  `plan` lists the move again. A folder reap can't list is the app's problem. `apply` keeps to the moves the
+  plan listed: another fails with `moving <old> to <new>: not in the plan; run plan again`.
+
+  The switch applies to one run.
 
 ## When the app is newer than its mapping
 
@@ -475,14 +505,15 @@ recorded.
   carry on.
 - **A file that can't be found, read, parsed or written** fails that file's settings.
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
-  for: a file, the controller mode, or, while `apply` works an app out again, that app. The rest carry on.
+  for: a file, a folder's move, the controller mode, or, while `apply` works an app out again, that app. The
+  rest carry on.
   After a failed command reap sends `true`; when that fails too, adb has lost the device.
 - **An app's mapping that doesn't load** is that app's problem; the other apps carry on.
 - **A failure every app shares,** such as reap's data being unreadable, is reported once as
   the step's own problem ([architecture.md](../architecture.md#steps)).
-- **adb losing the device** stops that device. The file being written fails, and the app's other files,
-  its instructions not yet listed and the apps reap hadn't reached are reported as not attempted, as for
-  installs ([install.md](install.md#order-of-an-apply)).
+- **adb losing the device** stops that device. The file being written or the folder being moved fails, and
+  the app's other files and moves, its instructions not yet listed and the apps reap hadn't reached are
+  reported as not attempted, as for installs ([install.md](install.md#order-of-an-apply)).
 
 ## Safety
 
@@ -490,11 +521,12 @@ These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps every file's original;
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
-  into the file), and the files it moves with `--move-files` once that is built. It writes into an app's
-  file rather than replacing it, so the file keeps the app's owner and mode;
+  into the file), and the files it moves with `--move-files`, never over a file already there and never
+  from a volume's root. It writes into an app's file rather than replacing it, so the file keeps the app's
+  owner and mode;
 - it never writes a `bios` or `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
-- in `apply`, it closes an app, ending with a force-stop, before it writes the app's files, reads them
-  again, and the app stays closed until reap is done. A normal exit can rewrite the app's files:
+- in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads
+  them again, and the app stays closed until reap is done. A normal exit can rewrite the app's files:
   RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit.

@@ -15,7 +15,7 @@
 | `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profiles and your profiles that match, Android SDK and ABIs. |
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), and the Obtainium import ([install.md](install.md#outcomes)). |
-| `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
+| `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
 | `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
 | `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, and the workspace (`config.yaml` parses, `extra-apks/` exists). |
 
@@ -27,10 +27,9 @@
   ([obtainium.md](obtainium.md#when-it-is-sent)).
 - `--reinstall-cores`: sideload every needed core again, for example after clearing RetroArch's data
   ([retroarch.md](retroarch.md#the-record)).
-- `--move-files` isn't built yet: `apply` refuses it as an unknown option, and `plan` doesn't yet warn
-  about files left in a folder a setting moves away from. Once built, it moves the files in the old
-  folder into the new one, never overwriting a file already there
-  ([writing.md](writing.md#moving-files-when-a-folder-changes)).
+- `--move-files`: when a folder setting changes, move the files in the old folder into the new one, never
+  over a file already there ([writing.md](writing.md#moving-files-when-a-folder-changes)). Without it,
+  `plan` and `apply` warn about the files left behind.
 
 ## Choosing a device
 

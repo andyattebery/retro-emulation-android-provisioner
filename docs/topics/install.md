@@ -270,8 +270,9 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No downgrades:** it never installs a lower versionCode.
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
   ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)), the settings
-  step's own `<file>.reap-tmp` copies ([writing.md](writing.md#safety)), and, once `--move-files` is built,
-  the files you tell it to move ([writing.md](writing.md#moving-files-when-a-folder-changes)).
+  step's own `<file>.reap-tmp` copies ([writing.md](writing.md#safety)), and the files you tell it to move
+  with `--move-files`, which it never moves over a file already there
+  ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **Signer mismatch:** it blocks the app and never works around it.
 - **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).
 - **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first

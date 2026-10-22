@@ -82,9 +82,9 @@ the item, and where the detail is.
   (plans/2026-10-20-impl-08-settings-step.md, Running this plan, step 8)
 - 2026-10-21 impl-08 → phase 6 on the Nova: the folder picker's refusal set in `places.py` (a volume root, `Download`
   itself, `Android/data`, `Android/obb` and everything under them, Android 11+) is from the controller's knowledge,
-  not a device. (src/reap/settings/places.py:28-32)
+  not a device. (src/reap/settings/places.py:28-31)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether the first-run launch's 3 s (`LAUNCH_WAIT`) is enough for an app
-  whose first run needs no taps to write its files. (src/reap/settings/step.py:30)
+  whose first run needs no taps to write its files. (src/reap/settings/step.py:41)
 - 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
   adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
   (src/reap/device/adb.py, `read`)
@@ -94,10 +94,11 @@ the item, and where the detail is.
   `es_settings.xml`. (src/reap/settings/formats.py)
 - 2026-10-21 impl-08 → phase 6 on the Nova: whether a launcher set as home (ES-DE) restarts after its force-stop and
   later saves its old settings over the ones reap wrote. (src/reap/settings/step.py, `_close`)
-- 2026-10-21 impl-08 whole-branch review → Task 6 of `plans/2026-10-20-impl-08-settings-step.md` (`reap apply
-  --move-files` and `plan`'s files-left warning) was not run: it waits on the user's word (the plan's Running this
-  plan, step 6). Without it the first `apply` moves RetroArch's saves and states folders with no warning about the
-  files left in the old ones. (tasks/2026-10-20-impl-08-settings-step.md)
+- 2026-10-21 impl-08 Task 6 → phase 6 on the Nova: toybox `ls -A1 <folder>` over `adb shell` prints one name per
+  line, dotfiles included, which `_names` relies on for the count and the moves. (src/reap/settings/step.py, `_names`)
+- 2026-10-21 impl-08 Task 6 → phase 6 on a device with an SD card: `--move-files` across volumes (internal storage
+  to the card), where `mv` copies then deletes; a big saves folder's time is unmeasured.
+  (src/reap/settings/step.py, `_move`)
 
 ## Waits on a named plan
 
