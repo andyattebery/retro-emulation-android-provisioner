@@ -200,6 +200,122 @@ def test_a_folder_a_key_moves_to_that_cannot_be_made_fails_that_file(nova):
     assert nova.dev.commands[-1] == "true"  # the probe: the device answers, so only the file failed
 
 
+RA_SAVES = f"{STORAGE}/RetroArch/saves"  # where RetroArch keeps its saves with savefile_directory unset
+SAVE_FILES = f"{STORAGE}/Save Files"  # folders.saves
+LEFT_BEHIND = (
+    f"  {'warning':<16} {'retroarch':<14} 2 files in {RA_SAVES} won't be seen after the change; "
+    "`reap apply --move-files` moves them"
+)
+
+
+def moving(nova):
+    """The Nova's RetroArch, its saves folder holding two saves, and a step with `--move-files`."""
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{RA_SAVES}/b.srm": b"old b"})
+    nova.step = SettingsStep(move_files=True)
+    return nova
+
+
+def test_a_folder_change_warns_about_files_left_behind(nova):
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{RA_SAVES}/b.srm": b"b"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert LEFT_BEHIND in plan.lines and len(set_lines(plan)) == 13  # states: RetroArch/states isn't there
+    assert plan.lines[-1].startswith("  warning          writing settings closes retroarch:")
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)  # without the flag, nothing moves
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert not any(c.startswith("mv ") for c in nova.dev.commands) and f"{RA_SAVES}/a.srm" in nova.dev.remote_files
+
+
+def test_move_files_moves_them_before_the_key_is_written(nova):
+    b = moving(nova)
+    b.dev.remote_files[f"{SAVE_FILES}/b.srm"] = b"new b"  # a name taken in both folders
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"  {'move':<16} {'retroarch':<14} 2 files {RA_SAVES} -> {SAVE_FILES}" in plan.lines and plan.changes
+    assert LEFT_BEHIND not in plan.lines
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(True, f"retroarch: moved 1 file from {RA_SAVES} to {SAVE_FILES}"),
+        Outcome(True, f"retroarch: 1 file left in {RA_SAVES}: already in {SAVE_FILES}: b.srm"),
+        Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg"),
+    ]
+    cmds = b.dev.commands
+    move = cmds.index(f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'")
+    assert cmds.index("am force-stop com.retroarch.aarch64") < move < cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds.count("am force-stop com.retroarch.aarch64") == 1  # closed once, before anything moves
+    assert [c for c in cmds if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'"]  # b.srm kept
+    files = b.dev.remote_files
+    assert files[f"{SAVE_FILES}/a.srm"] == b"a" and f"{RA_SAVES}/a.srm" not in files
+    assert files[f"{RA_SAVES}/b.srm"] == b"old b" and files[f"{SAVE_FILES}/b.srm"] == b"new b"
+
+
+def test_a_folder_whose_files_cannot_be_moved_keeps_its_key(nova):
+    b = moving(nova)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"mv {RA_SAVES}/a.srm ", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: {REFUSED}"),
+        Outcome(True, "retroarch: wrote 12 keys in retroarch.cfg"),  # every key but savefile_directory
+    ]
+    assert b'savefile_directory = "default"\n' in b.dev.remote_files[CFG_PATH]  # the app still sees its saves
+    assert b.dev.commands[b.dev.commands.index(f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'") + 1] == "true"
+
+
+def test_a_lost_device_while_moving_marks_the_rest_not_attempted(nova):
+    b = moving(nova)
+    plan = b.step.plan(b.run, b.earlier)
+    lost = "NOVA0001: `mv` failed: adb: device 'NOVA0001' not found"
+
+    def gone(command):
+        raise DeviceError(lost)
+
+    b.dev.on("mv ", gone)
+    b.dev.on("true", gone)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: {lost}"),
+        Outcome(False, f"retroarch: retroarch.cfg: {NOT_ATTEMPTED}"),
+    ]
+    assert not b.dev.pushed
+
+
+def test_a_move_the_plan_did_not_list_is_reported_not_made(nova):
+    nova.step = SettingsStep(move_files=True)
+    plan = nova.step.plan(nova.run, nova.earlier)  # nothing in RetroArch/saves yet
+    assert not any(l.startswith(f"  {'move':<16}") for l in plan.lines)
+    nova.dev.remote_files[f"{RA_SAVES}/a.srm"] = b"a"  # a save written between plan and apply
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: not in the plan; run plan again") in outcomes
+    assert not any(c.startswith(("mv ", "ls ")) for c in nova.dev.commands[nova.dev.commands.index("input keyevent KEYCODE_HOME"):])
+
+
+def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself(nova, tmp_path):
+    inside = f"{RA_SAVES}/all"
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{inside}/b.srm": b"b"})
+    nova.dev.on(f"ls -A1 {RA_SAVES}", lambda command: "a.srm\nall\n")  # the fake's own ls lists files only
+    b = bench(tmp_path / "inside", nova.dev, nova.earlier["apps"].data, config=SNES + "settings: {folders: {saves: RetroArch/saves/all}}\n",
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"  {'move':<16} {'retroarch':<14} 1 file {RA_SAVES} -> {inside}" in plan.lines
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(True, f"retroarch: moved 1 file from {RA_SAVES} to {inside}") in outcomes
+    assert [c for c in b.dev.commands if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm {inside}/a.srm"]
+
+
+def test_a_folder_that_cannot_be_listed_is_a_problem(nova):
+    nova.dev.remote_files[f"{RA_SAVES}/a.srm"] = b"a"
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on(f"ls -A1 {RA_SAVES}", refused)
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.problems == [f"retroarch: {RA_SAVES}: {REFUSED}"] and len(set_lines(plan)) == 13
+
+
 REFUSED = "NOVA0001: the command failed: Permission denied"
 
 
@@ -607,6 +723,50 @@ def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an ex
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
     assert b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[ES_SETTINGS]
     assert b.run.state.places_found("esde") == {"roms": f"{STORAGE}/ROMs"}
+
+
+def test_a_folder_you_pick_gets_its_files_after_the_apps_files_are_written(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files.update({ES_SETTINGS: ES, f"{STORAGE}/ES-DE/es_log.txt": b"log", f"{STORAGE}/ROMs/.nomedia": b""})
+    config = "apps: {esde: {data_folder: Emulators/ES-DE, settings: {controls: {layout: nintendo}}}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))], config=config,
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    new = f"{STORAGE}/Emulators/ES-DE"
+    pick = f"pick {new} as esde's data folder"
+    assert f"  {'move':<16} {'esde':<14} 1 file {STORAGE}/ES-DE -> {new}" in plan.lines
+    assert f"  {'pick':<16} {'esde':<14} {pick}" in plan.lines
+    assert b.step.apply(b.run, plan, b.earlier) == [
+        Outcome(True, "esde: wrote 1 key in es_settings.xml"),  # in the old folder, which then moves
+        Outcome(True, f"esde: moved 1 file from {STORAGE}/ES-DE to {new}"),
+        Outcome(True, f"esde: {pick}", pending=True),
+    ]
+    cmds = dev.commands
+    assert cmds.index(f"cp {ES_SETTINGS}.reap-tmp {ES_SETTINGS}") < cmds.index(f"mv {STORAGE}/ES-DE/es_log.txt {new}/es_log.txt")
+    assert cmds.count(f"am force-stop {ESDE}") == 1
+
+
+def test_a_place_at_a_volumes_root_is_never_moved_from(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, PPSSPP, 36, "v1.20.4", uid=10123, requested=(MANAGE,))
+    dev.allowed.add((PPSSPP, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: its memstick is the volume's root
+    dev.remote_files.update({f"{STORAGE}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{STORAGE}/notes.txt": b"mine"})
+    ppsspp = planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=(MANAGE,))
+    b = bench(tmp_path, dev, [ppsspp], config=PSP, step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"ppsspp's data folder is {STORAGE}, a volume's root: reap doesn't count or move the files in it" in plan.notes
+    assert f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}" in plan.lines
+    assert not any(l.startswith((f"  {'move':<16}", f"  {'warning':<16} {'ppsspp':<14}")) for l in plan.lines)
+    b.step.apply(b.run, plan, b.earlier)
+    assert not any(c.startswith(("ls ", "mv ")) for c in dev.commands)
 
 
 def test_a_file_that_cannot_be_parsed_fails_that_file_only(nova, tmp_path):

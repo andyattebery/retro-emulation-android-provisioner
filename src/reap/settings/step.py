@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import shlex
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
 from reap.appdata import Apps, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
@@ -26,8 +26,10 @@ from reap.settings.places import (
     DATA_FOLDER,
     SYSTEM_PURPOSES,
     AppContext,
+    FolderMove,
     Located,
     data_place,
+    is_volume_root,
     join_and,
     move,
     system_files,
@@ -46,7 +48,9 @@ class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
     (recorded in apply); `first_run` is `launch` (a missing file the app's first run creates with no taps), `pending`
     (a missing file whose first run needs you), or None. `waits` is what to do in an app installed this run whose
-    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`."""
+    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`. `moves` are
+    the folders a place leaves that hold files (writing.md#moving-files-when-a-folder-changes): `plan` warns about
+    them, and `apply --move-files` moves them."""
 
     key: str
     package: str
@@ -60,6 +64,7 @@ class AppWork:
     first_run: str | None
     first_install_time: str | None
     waits: str | None = None
+    moves: list[FolderMove] = field(default_factory=list)
 
 
 @dataclass
@@ -120,18 +125,76 @@ def _close(dev: DeviceLike, package: str) -> None:
     dev.shell(f"am force-stop {shlex.quote(package)}")
 
 
+class _Closing:
+    """The gentle close, once for an app in `apply`: before the first file reap moves or writes for it."""
+
+    def __init__(self, dev: DeviceLike, package: str):
+        self.dev, self.package, self.done = dev, package, False
+
+    def __call__(self) -> None:
+        if not self.done:
+            _close(self.dev, self.package)
+            self.done = True
+
+
 def _folders(instructions: list[Instruction]) -> list[str]:
     """The folders to make before the instructions are listed, each once."""
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
 
 
-def _closes(work: AppWork) -> bool:
-    """Whether apply closes the app: to write a file that's there, or after the first run it launches. A file waiting
-    for a first run that needs you closes nothing."""
-    return any(file.present for file in work.files) or (bool(work.files) and work.first_run == "launch")
+def _key_folders(files: list[FileWork]) -> set[str]:
+    """The folders the keys in these files move places to."""
+    return {change.folder for file in files for change in file.changes if change.folder}
 
 
-def _lines(work: AppWork) -> list[str]:
+def _keeping(files: list[FileWork], unmoved: dict[str, DeviceError]) -> list[FileWork]:
+    """The files without the keys that move a place to a folder its files couldn't be moved into: the app keeps the
+    folder that holds them."""
+    kept = []
+    for file in files:
+        changes = [change for change in file.changes if change.folder not in unmoved]
+        if changes:
+            kept.append(replace(file, changes=changes))
+    return kept
+
+
+def _count(n: int) -> str:
+    return f"{n} file{'' if n == 1 else 's'}"
+
+
+def _names(dev: DeviceLike, old: str, new: str) -> list[str]:
+    """What a folder holds that a move takes, by name: everything but the entry the new folder is in, when the new
+    folder is inside the old one."""
+    names = [name for name in dev.shell(f"ls -A1 {shlex.quote(old)}").splitlines() if name]
+    return [name for name in names if not f"{new}/".startswith(f"{old}/{name}/")]
+
+
+def _move(dev: DeviceLike, app: str, folder: FolderMove) -> list[Outcome]:
+    """One folder's files moved into the new folder, by name (writing.md#moving-files-when-a-folder-changes). reap
+    never overwrites: a name the new folder holds already stays where it is, and is named."""
+    old, new = folder.old, folder.new
+    dev.shell(f"mkdir -p {shlex.quote(new)}")
+    moved, kept = 0, []
+    for name in _names(dev, old, new):
+        if dev.exists(f"{new}/{name}"):
+            kept.append(name)
+            continue
+        dev.shell(f"mv {shlex.quote(f'{old}/{name}')} {shlex.quote(f'{new}/{name}')}")
+        moved += 1
+    outcomes = [Outcome(True, f"{app}: moved {_count(moved)} from {old} to {new}")] if moved else []
+    if kept:
+        outcomes.append(Outcome(True, f"{app}: {_count(len(kept))} left in {old}: already in {new}: {', '.join(kept)}"))
+    return outcomes
+
+
+def _closes(work: AppWork, moving: bool) -> bool:
+    """Whether apply closes the app: to write a file that's there, after the first run it launches, or, `moving`
+    (--move-files), to move its files. A file waiting for a first run that needs you closes nothing."""
+    writes = any(file.present for file in work.files) or (bool(work.files) and work.first_run == "launch")
+    return writes or (moving and bool(work.moves))
+
+
+def _lines(work: AppWork, moving: bool) -> list[str]:
     lines = []
     for file in work.files:
         for change in file.changes:
@@ -140,6 +203,14 @@ def _lines(work: AppWork) -> list[str]:
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
             lines.append(f"  {'set':<16} {work.key:<14} {file.place:<16} {name:<30} {was} -> {now}")
+    for folder in work.moves:
+        if moving:
+            lines.append(f"  {'move':<16} {work.key:<14} {_count(folder.count)} {folder.old} -> {folder.new}")
+        else:
+            lines.append(
+                f"  {'warning':<16} {work.key:<14} {_count(folder.count)} in {folder.old} won't be seen after the"
+                " change; `reap apply --move-files` moves them"
+            )
     for instruction in work.instructions:
         lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {instruction.text}")
     return lines
@@ -184,9 +255,10 @@ class SettingsStep:
             notes += work.notes
             problems += work.problems
         lines = [mode_plan.line] if mode_plan.line else []
+        moving = self._move_files
         for work in works:
-            lines += _lines(work)
-        closes = [work.key for work in works if _closes(work)]
+            lines += _lines(work, moving)
+        closes = [work.key for work in works if _closes(work, moving)]
         if closes:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
@@ -194,7 +266,8 @@ class SettingsStep:
             self.name,
             data=SettingsWork(mode_plan, works),
             lines=lines,
-            changes=mode_plan.changes or any(work.files or work.instructions for work in works),
+            changes=mode_plan.changes
+            or any(work.files or work.instructions or (moving and work.moves) for work in works),
             failed=bool(problems),
             problems=problems,
             notes=list(dict.fromkeys(notes)),
@@ -220,6 +293,8 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             wanted += self._moves(reads, work)
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None)
+            keyed = _key_folders(work.files)  # a key's files move only when the key is written
+            work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
@@ -260,8 +335,8 @@ class SettingsStep:
 
     def _moves(self, reads: Reads, work: AppWork) -> list[KeyChange | Instruction]:
         """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
-        first of its movers that works: a key to write or an instruction; a note goes to `work.notes`, the
-        system-files places' as one note for the app."""
+        first of its movers that works: a key to write or an instruction, and its files left behind in
+        `work.moves`; a note goes to `work.notes`, the system-files places' as one note for the app."""
         ctx = reads.ctx
         wanted = [*ctx.folders.items(), *([("data", ctx.data_folder)] if ctx.data_folder else [])]
         got: list[KeyChange | Instruction] = []
@@ -280,9 +355,32 @@ class SettingsStep:
                     work.notes.append(moved.text)
                 elif moved is not None:
                     got.append(moved)
+                    self._left(reads, work, name, located, moved)
         if system:
             work.notes.append(system_files(ctx.app, system).text)
         return got
+
+    def _left(self, reads: Reads, work: AppWork, name: str, located: Located, moved: KeyChange | Instruction) -> None:
+        """The files a key or a pick leaves behind (writing.md#moving-files-when-a-folder-changes): when the place
+        is in a folder now that is there and holds any, a FolderMove in `work.moves`. A volume's root holds more than
+        the app's files, so it gets a note instead; a folder reap can't list is a problem."""
+        old, new = located.path, moved.folder
+        if old is None or new is None or old == new or not reads.exists(old):
+            return
+        if is_volume_root(old):
+            what = reads.facts.places[name].purpose or name
+            work.notes.append(
+                f"{work.key}'s {what} folder is {old}, a volume's root: reap doesn't count or move the files in it"
+            )
+            return
+        try:
+            count = len(_names(reads.dev, old, new))
+        except DeviceError as exc:
+            work.problems.append(f"{work.key}: {old}: {exc}")
+            return
+        if count:
+            by = "key" if isinstance(moved, KeyChange) else "picker"
+            work.moves.append(FolderMove(work.key, name, old, new, count, by))
 
     def _files(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool
@@ -345,7 +443,11 @@ class SettingsStep:
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         work: SettingsWork = plan.data
-        todo = [app for app in work.apps if app.files or app.instructions or app.found or app.waits]
+        moving = self._move_files
+        todo = [
+            app for app in work.apps
+            if app.files or app.instructions or app.found or app.waits or (moving and app.moves)
+        ]
         try:
             mode = apply_mode(run.device, work.mode)
         except DeviceError as exc:  # refused, the mode fails and the apps go on; lost, nothing more is attempted
@@ -362,10 +464,11 @@ class SettingsStep:
         return outcomes
 
     def _apply_app(self, run: DeviceRun, planned: AppWork, earlier: dict[str, StepPlan]) -> tuple[list[Outcome], bool]:
-        """One app: its work again from the device as it is now, which decides the values, kept to the files and
-        instructions the plan listed (you see every change first); then its folders made, its files written, its
-        instructions listed and recorded. Returns the outcomes, and whether adb lost the device. A command the device
-        refuses fails what it was for, and the rest goes on."""
+        """One app: its work again from the device as it is now, which decides the values, kept to the files,
+        instructions and, with --move-files, folders to move that the plan listed (you see every change first); then
+        its folders made, a key's files moved, its files written, a pick's files moved, its instructions listed and
+        recorded. Returns the outcomes, and whether adb lost the device. A command the device refuses fails what it
+        was for, and the rest goes on."""
         key = planned.key
         if planned.package not in run.installed:
             return [Outcome(False, f"{key}: not installed, so its settings weren't written")], False
@@ -382,20 +485,41 @@ class SettingsStep:
         labels = {instruction.label for instruction in planned.instructions}
         unplanned = [file.place for file in now.files if file.place not in files]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
+        moves: list[FolderMove] = []
+        if self._move_files:  # without it nothing moves, so there's nothing to keep to the plan
+            listed = {(folder.place, folder.old, folder.new) for folder in planned.moves}
+            moves = [folder for folder in now.moves if (folder.place, folder.old, folder.new) in listed]
+            unplanned += [f"moving {f.old} to {f.new}" for f in now.moves if (f.place, f.old, f.new) not in listed]
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
         work = replace(
             now, files=[file for file in now.files if file.place in files], instructions=instructions,
             folders=_folders(instructions),
         )
+        keyed = _key_folders(work.files)
+        first = [folder for folder in moves if folder.by == "key" and folder.new in keyed]  # its key's file is listed
+        later = [folder for folder in moves if folder.by == "picker"]
         unmade: dict[str, DeviceError] = {}
         for folder in work.folders:  # made before the instruction to pick it is listed
             try:
                 run.device.shell(f"mkdir -p {shlex.quote(folder)}")
             except DeviceError as exc:
                 unmade[folder] = exc
-        written, lost = self._write_files(run, work)
-        outcomes += written
+        close = _Closing(run.device, work.package)
+        moved, unmoved, lost = self._move_folders(run, work, first, close)  # before the keys that change the folders
+        outcomes += moved
+        if lost:
+            outcomes += [Outcome(False, f"{key}: {file.place}: {NOT_ATTEMPTED}") for file in work.files]
+        else:
+            work = replace(work, files=_keeping(work.files, unmoved))
+            written, lost = self._write_files(run, work, close)
+            outcomes += written
+        if lost:
+            outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in later]
+        else:  # after the files are written, so one in the old folder moves too; before the pick is listed
+            moved, unmoved, lost = self._move_folders(run, work, later, close)
+            outcomes += moved
+            unmade.update(unmoved)
         for instruction in work.instructions:
             if instruction.folder in unmade:
                 outcomes.append(Outcome(False, f"{key}: {instruction.text}: {unmade[instruction.folder]}"))
@@ -409,15 +533,37 @@ class SettingsStep:
                 run.state.record_place(key, place, path)
         return outcomes, lost
 
-    def _write_files(self, run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
+    def _move_folders(
+        self, run: DeviceRun, work: AppWork, moves: list[FolderMove], close: _Closing
+    ) -> tuple[list[Outcome], dict[str, DeviceError], bool]:
+        """Each folder's files moved into its new folder, the app closed first. A DeviceError fails that folder's
+        move, and what would change the folder: its key isn't written and its pick isn't listed, so the app keeps
+        the folder that holds its files. Returns the outcomes, each new folder whose files didn't move with its error,
+        and whether adb lost the device, when the other moves aren't attempted."""
+        dev, key = run.device, work.key
+        outcomes: list[Outcome] = []
+        unmoved: dict[str, DeviceError] = {}
+        for index, folder in enumerate(moves):
+            try:
+                close()
+                outcomes += _move(dev, key, folder)
+            except DeviceError as exc:
+                outcomes.append(Outcome(False, f"{key}: moving {folder.old} to {folder.new}: {exc}"))
+                unmoved[folder.new] = exc
+                if _lost(dev):
+                    rest = moves[index + 1 :]
+                    outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in rest]
+                    return outcomes, unmoved, True
+        return outcomes, unmoved, False
+
+    def _write_files(self, run: DeviceRun, work: AppWork, close: _Closing) -> tuple[list[Outcome], bool]:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
-        folder that isn't there), then the app closed. When the app's first run creates a missing file with no taps,
-        it is launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost
-        the device, the app's other files aren't attempted."""
+        folder that isn't there), then the app closed, unless a move closed it. When the app's first run creates a
+        missing file with no taps, it is launched once, before anything is written, and closed. A DeviceError fails
+        that file; when adb has lost the device, the app's other files aren't attempted."""
         dev, key, package = run.device, work.key, work.package
         launch = work.first_run == "launch" and any(not file.present for file in work.files)
         outcomes: list[Outcome] = []
-        closed = False
         for index, file in enumerate(work.files):
             try:
                 if launch:
@@ -425,16 +571,14 @@ class SettingsStep:
                     dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
                     sleep(LAUNCH_WAIT)
                     _close(dev, package)
-                    closed = True
+                    close.done = True
                 if not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
                     message = f"{key}: {file.place} doesn't exist yet; open {key} once and leave it, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
                 for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):
                     dev.shell(f"mkdir -p {shlex.quote(folder)}")
-                if not closed:
-                    _close(dev, package)
-                    closed = True
+                close()
                 outcomes.append(self._write(run, work, file))
             except DeviceError as exc:
                 outcomes.append(Outcome(False, f"{key}: {file.place}: {exc}"))

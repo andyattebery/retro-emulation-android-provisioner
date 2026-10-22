@@ -25,19 +25,33 @@ from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
 PRIMARY = "/storage/emulated/0"  # the primary volume: the app_external and shared bases are on it
 _PRIMARY_ROOTS = (PRIMARY, "/sdcard")
+_VOLUME_ROOT = r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})"  # the primary volume or an SD card
 # What Android 11+'s folder picker won't grant: a volume's root, its Download folder (a subfolder is fine), and its
 # Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
-_PICKER_REFUSES = re.compile(
-    r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})(?:/Download|/Android/(?:data|obb)(?:/.*)?)?"
-)
+_PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)(?:/.*)?)?")
 
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute: reap.settings.wanted's
-    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "Located", "absolute", "data_place", "join_and",
-    "locate", "move", "system_files", "volume_of",
+    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
+    "is_volume_root", "join_and", "locate", "move", "system_files", "volume_of",
 ]
+
+
+@dataclass(frozen=True)
+class FolderMove:
+    """A place's folder changing while the old one holds files (docs/topics/writing.md#moving-files-when-a-folder-
+    changes): `count` entries in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
+    `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
+    app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed."""
+
+    app: str
+    place: str
+    old: str
+    new: str
+    count: int
+    by: str
 
 
 @dataclass(frozen=True)
@@ -82,6 +96,11 @@ class AppContext:
 def volume_of(path: str) -> str:
     """`primary` for a path on the primary volume, `removable` for anything else."""
     return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
+
+
+def is_volume_root(path: str) -> bool:
+    """Whether a folder is a volume's root, which holds everything on the volume, not one app's files."""
+    return re.fullmatch(_VOLUME_ROOT, path.rstrip("/")) is not None
 
 
 def join_and(items: list[str]) -> str:

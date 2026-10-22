@@ -28,11 +28,12 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p`, `cp` (no flags: it writes into the file that is there) and an `rm -f` of a `.reap-tmp` copy, which
+    `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
+    (the `remote_files` directly in the folder, by name: no folders) and a `mv` onto a path that isn't there, which
     act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
-    handler that raises). So a step that removes or replaces any other file fails every test unless the test lets
-    it. `deleted` lists each copy `rm -f` removed."""
+    handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
+    test unless the test lets it. `deleted` lists each copy `rm -f` removed."""
 
     def __init__(
         self,
@@ -75,7 +76,7 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "cp ", "rm -f ")):
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ")):
             words = shlex.split(command)
             if words[0] == "mkdir" and len(words) == 3:
                 self.remote_dirs.add(words[2])
@@ -86,6 +87,13 @@ class FakeDevice:
             if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
                 if self.remote_files.pop(words[2], None) is not None:
                     self.deleted.append(words[2])
+                return ""
+            if words[0] == "ls" and len(words) == 3:
+                inside = words[2].rstrip("/") + "/"
+                names = sorted(path[len(inside) :] for path in self.remote_files if path.startswith(inside))
+                return "".join(f"{name}\n" for name in names if "/" not in name)
+            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and not self.exists(words[2]):
+                self.remote_files[words[2]] = self.remote_files.pop(words[1])
                 return ""
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 

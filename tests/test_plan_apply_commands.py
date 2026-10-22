@@ -1,6 +1,7 @@
 import io
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,7 @@ from reap.commands import plan_apply
 from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
+from reap.pipeline import default_steps
 from reap.run import Outcome, StepPlan
 from tests.apkbuild import make_apk
 from tests.fakenet import FakeWeb, Page
@@ -416,6 +418,14 @@ def test_a_corrupt_state_file_stops_only_that_device_and_names_it(tmp_path, cont
     assert problem.startswith(f"  {'problem':<16} {state}: reap's record of this device can't be read (")
     assert problem.endswith("; planning stopped, so nothing is applied to this device")
     assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
+
+
+def test_apply_parses_move_files():
+    parser = cli.build_parser(cli.commands())
+    moving, staying = parser.parse_args(["apply", "--move-files"]), parser.parse_args(["apply"])
+    assert moving.move_files is True and staying.move_files is False
+    [settings] = [step for step in default_steps(SimpleNamespace(http=None), moving) if step.name == "settings"]
+    assert settings._move_files is True
 
 
 def test_pack_resolve_shows_urls_without_installing(tmp_path):
