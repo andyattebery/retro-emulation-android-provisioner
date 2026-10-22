@@ -57,7 +57,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   controller mode  xbox           system flip_button_layout: 0 -> 1
   set              retroarch      retroarch.cfg    input_enable_hotkey_btn        (absent) -> '109'
   set              esde           es_settings.xml  InputSwapButtons               'false' -> 'true'
-  warning          retroarch      2 files in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
+  warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
@@ -68,12 +68,12 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides.
-- **`move`:** with `--move-files`, the files `apply` moves from a folder a place leaves to the new one
+- **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
-- **`warning`:** for an app, the files left in a folder a place leaves; for the step, once, the apps
+- **`warning`:** for an app, the items left in a folder a place leaves; for the step, once, the apps
   `apply` closes.
 - **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
 
@@ -404,42 +404,54 @@ app's `data_folder`, whose place moves by a key or a pick ([Moving a place to yo
 folder](#moving-a-place-to-your-folder)), when the folder the app uses now is there and holds anything. A
 key's move counts only when the key is written in this run.
 
-- **By default, reap warns.** `plan` names the old folder and how many entries it holds (a folder in it
-  counts as one), and that the app won't see them after the change:
+- **By default, reap warns.** `plan` names the old folder and how many items it holds (a file or a folder
+  directly in it, each counting as one), and that the app won't see them after the change:
 
   ```
-    warning          retroarch      2 files in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
+    warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   ```
 
   `apply` prints the plan, warning included, before it asks, then makes the change and moves nothing. Once
   the app uses the new folder, reap no longer looks in the old one, so the warning is shown until the change
-  is made: once for a key, and on every run for a pick you haven't made yet.
+  is made: once for a key, and on every run for a pick you haven't made yet. A folder reap can't list gets a
+  note, `<app>: can't list <old>, so reap can't say what's left in it: <why>`.
+- **A folder that holds more than the moving place is never moved from.** The old folder may be, or hold,
+  another of your folders (a `folders.*` value or an app's `data_folder`) or another place of any app in this
+  run, one that isn't inside the moving place (ES-DE's `es_settings.xml` is inside its data folder) and isn't
+  moving to the same folder. Then reap can't tell the moving place's items from the rest: PPSSPP's data
+  folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder share it when only one
+  moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
+  the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
+  count or move what's in it` (`is a volume's root`, for a root). The change is still made.
 - **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
   its warning:
 
   ```
-    move             retroarch      2 files /storage/emulated/0/RetroArch/saves -> /storage/emulated/0/Save Files
+    move             retroarch      2 items /storage/emulated/0/RetroArch/saves -> /storage/emulated/0/Save Files
   ```
 
-  `apply` closes the app ([Closing an app](#closing-an-app)), makes the new folder, and moves each entry of
+  `apply` closes the app ([Closing an app](#closing-an-app)), makes the new folder, and moves each item of
   the old folder into it by name with `adb shell mv`:
   - it never overwrites. A name the new folder already holds stays in the old folder, and the outcome names
-    it: `<app>: <n> files left in <old>: already in <new>: <names>`;
-  - for a folder a key changes, the files move before the key is written;
+    it: `<app>: <n> items left in <old>: already in <new>: <names>`;
+  - for a folder a key changes, the items move before the key is written;
   - for a folder you pick, they move after the app's files are written, so a file reap writes inside the
     old folder (ES-DE's `es_settings.xml`, in its data folder) moves with them, and before the instruction is
     listed, so the folder you pick already holds them;
-  - a new folder inside the old one stays where it is, rather than being moved into itself;
-  - a volume's root holds more than one app's files, so reap never moves from one. Where a place is at a
-    root, as PPSSPP's data folder is when it can reach shared storage by path, `plan` notes `<app>'s
-    <purpose> folder is <root>, a volume's root: reap doesn't count or move the files in it`.
+  - a new folder inside the old one stays where it is, rather than being moved into itself.
 
-  A move the device refuses fails that folder's move, and what would change the folder: its key isn't
-  written and its pick isn't listed, so the app goes on seeing the files that didn't move, and the next
-  `plan` lists the move again. A folder reap can't list is the app's problem. `apply` keeps to the moves the
-  plan listed: another fails with `moving <old> to <new>: not in the plan; run plan again`.
+  The key or the pick waits until everything that could move has: the key isn't written and the pick isn't
+  listed, so the app goes on seeing the items where they are, and the next `plan` lists the move again. That
+  holds for an item the device refuses to move (reap moves the rest, and the outcome names what moved and
+  what didn't), a close the device refuses (its own failure; nothing moves), a folder reap can't list (the
+  app's problem, with the flag), and a move the plan didn't list (`moving <old> to <new>: not in the plan;
+  run plan again`).
 
   The switch applies to one run.
+- **Before you pick.** Once a pick's items have moved, the folder you're to pick holds the place's marker,
+  while its grant (or its `at`) still names the old one. Until you pick, reap reads and writes none of the
+  place's files, since the app still looks in the old folder, and `plan` notes `<app>: <place>'s files are in
+  <new>; pick it in the app before its settings can be written`.
 
 ## When the app is newer than its mapping
 
@@ -522,8 +534,8 @@ These add to the rules in [install.md](install.md#safety-rules):
 - reap writes only the keys it manages, and keeps every file's original;
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
   into the file), and the files it moves with `--move-files`, never over a file already there and never
-  from a volume's root. It writes into an app's file rather than replacing it, so the file keeps the app's
-  owner and mode;
+  from a folder that holds anything but the moving place. It writes into an app's file rather than replacing
+  it, so the file keeps the app's owner and mode;
 - it never writes a `bios` or `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;

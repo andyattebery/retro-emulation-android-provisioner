@@ -29,7 +29,7 @@ def device_props(**overrides: str) -> dict[str, str]:
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
     `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
-    (the `remote_files` directly in the folder, by name: no folders) and a `mv` onto a path that isn't there, which
+    (each file and folder in the folder, by name) and a `mv` of a file or folder onto a path that isn't there, which
     act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
     handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
@@ -90,10 +90,17 @@ class FakeDevice:
                 return ""
             if words[0] == "ls" and len(words) == 3:
                 inside = words[2].rstrip("/") + "/"
-                names = sorted(path[len(inside) :] for path in self.remote_files if path.startswith(inside))
-                return "".join(f"{name}\n" for name in names if "/" not in name)
-            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and not self.exists(words[2]):
-                self.remote_files[words[2]] = self.remote_files.pop(words[1])
+                paths = [*self.remote_files, *self.remote_dirs]
+                names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
+                return "".join(f"{name}\n" for name in sorted(names))
+            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
+                    and not self.exists(words[2]):
+                source, target = words[1:]
+                for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
+                    self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
+                for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
+                    self.remote_dirs.discard(path)
+                    self.remote_dirs.add(target + path[len(source) :])
                 return ""
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 

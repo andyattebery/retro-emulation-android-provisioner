@@ -35,14 +35,14 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 
 __all__ = [  # absolute: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "system_files", "volume_of",
+    "is_volume_root", "join_and", "locate", "move", "system_files", "volume_of", "within",
 ]
 
 
 @dataclass(frozen=True)
 class FolderMove:
-    """A place's folder changing while the old one holds files (docs/topics/writing.md#moving-files-when-a-folder-
-    changes): `count` entries in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
+    """A place's folder changing while the old one holds anything (docs/topics/writing.md#moving-files-when-a-folder-
+    changes): `count` items in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
     `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
     app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed."""
 
@@ -101,6 +101,15 @@ def volume_of(path: str) -> str:
 def is_volume_root(path: str) -> bool:
     """Whether a folder is a volume's root, which holds everything on the volume, not one app's files."""
     return re.fullmatch(_VOLUME_ROOT, path.rstrip("/")) is not None
+
+
+def within(facts: Facts, name: str, outer: str, _seen: frozenset[str] = frozenset()) -> bool:
+    """Whether place `name` is inside place `outer` by its facts: an `at` alternative based on `outer`, or on a place
+    inside it (ES-DE's `es_settings.xml` is inside its data folder), so it moves when `outer` does."""
+    if name in _seen or name not in facts.places:
+        return False
+    bases = {alternative.base for alternative in facts.places[name].at}
+    return outer in bases or any(within(facts, base, outer, _seen | {name}) for base in bases if base in facts.places)
 
 
 def join_and(items: list[str]) -> str:

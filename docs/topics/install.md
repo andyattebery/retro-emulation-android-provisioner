@@ -271,7 +271,7 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
   ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)), the settings
   step's own `<file>.reap-tmp` copies ([writing.md](writing.md#safety)), and the files you tell it to move
-  with `--move-files`, which it never moves over a file already there
+  with `--move-files`, which it never moves over a file already there or out of a folder something else uses
   ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **Signer mismatch:** it blocks the app and never works around it.
 - **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).

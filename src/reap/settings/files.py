@@ -55,6 +55,10 @@ class Reads:
             self._located[name] = locate(self.ctx, name)
         return self._located[name]
 
+    def found(self) -> dict[str, str]:
+        """Each place located so far that has a path, by name."""
+        return {name: located.path for name, located in self._located.items() if located.path is not None}
+
     def document(self, file: str) -> Document | None:
         """The file parsed; None when it isn't there, or can't be read or parsed (then it has a problem)."""
         if file in self._docs:

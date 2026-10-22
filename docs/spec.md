@@ -180,7 +180,7 @@ checked, and on which device.
 - **How:**
   - reap never uninstalls, downgrades or clears an app's data;
   - it deletes no file on the device except its own staged copies, and moves files only when you tell it
-    to, with `--move-files`, never over a file already there
+    to, with `--move-files`, never over a file already there and never out of a folder something else uses
     ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
   - a signer mismatch blocks that app and says why;
   - downloads use HTTPS only and send the headers a browser sends.

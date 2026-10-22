@@ -99,6 +99,14 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 Task 6 → phase 6 on a device with an SD card: `--move-files` across volumes (internal storage
   to the card), where `mv` copies then deletes; a big saves folder's time is unmeasured.
   (src/reap/settings/step.py, `_move`)
+- 2026-10-21 impl-08 Task 6 review → `mv -n` as a backstop for a dangling symlink at the target, which `exists`
+  (`[ -e ]`) calls absent, so plain `mv` would replace it. (src/reap/settings/step.py, `_move`)
+- 2026-10-21 impl-08 Task 6 review → `--move-files` runs one `adb shell mv` per item (plus an `exists` each), with no
+  progress shown: a saves folder of thousands of items costs thousands of round trips. (src/reap/settings/step.py,
+  `_move`)
+- 2026-10-21 impl-08 Task 6 review → the volume-root regex covers `/storage/emulated/0`, `/sdcard` and
+  `/storage/XXXX-XXXX` only: not `/storage/self/primary`, `/mnt/sdcard`, or an SD card id that isn't 4-4 hex.
+  (src/reap/settings/places.py, `_VOLUME_ROOT`)
 
 ## Waits on a named plan
 
