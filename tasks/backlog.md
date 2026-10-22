@@ -98,13 +98,6 @@ the item, and where the detail is.
   --move-files` and `plan`'s files-left warning) was not run: it waits on the user's word (the plan's Running this
   plan, step 6). Without it the first `apply` moves RetroArch's saves and states folders with no warning about the
   files left in the old ones. (tasks/2026-10-20-impl-08-settings-step.md)
-- 2026-10-21 impl-08 device step → the Nova: re-check 13's rewrite half after the fix (`rewrite` now sends `cp <tmp>
-  <file>`, then `rm -f <tmp>`, where push-then-`mv` left the cfg shell-owned 644): `apply` writes the cfg with no
-  failure (plain `cp` fails a file the shell user can't open for writing, where `-f` would have replaced it),
-  RetroArch quits normally, `retroarch.cfg`'s time changes, its owner stays RetroArch's and its mode stays 660
-  (`ls -ln`), and a second `apply` writes it with no failure (at 644 the shell's group would lose write access and
-  the next `cp` would fail). (docs/topics/devices.md check 13, src/reap/settings/files.py `rewrite`,
-  tasks/2026-10-21-impl-08-fix-write-in-place.md)
 
 ## Waits on a named plan
 

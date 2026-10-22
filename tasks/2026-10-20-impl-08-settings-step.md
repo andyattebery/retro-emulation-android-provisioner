@@ -1,8 +1,8 @@
 # impl-08, the settings step
 
 ## Status: Blocked
-Started: 2026-10-20 20:52 CDT · Updated: 2026-10-21 11:52 CDT
-The branch `impl-08-settings-step` is complete at eb2d2fd (36 commits; 1071 passed, 1 skipped on both Pythons; whole-branch review clean after one fix wave). Waiting on the user: the merge, worktree removal, Task 6 (`--move-files`) yes or no, and the device step on the Nova. Handoff: `tasks/2026-10-20-impl-08-handoff.md`; pre-flight: `tasks/2026-10-20-impl-08-preflight.md`.
+Started: 2026-10-20 20:52 CDT · Updated: 2026-10-21 21:51 CDT
+The branch `impl-08-settings-step` is complete (1072 passed, 1 skipped on both Pythons; whole-branch review clean after one fix wave; one device-found fix, the in-place write, reviewed). The device step on the Nova is done for RetroArch: plan, apply, a quiet second plan, and check 13 passed. Waiting on the user: the merge, worktree removal, Task 6 (`--move-files`) yes or no. Handoff: `tasks/2026-10-20-impl-08-handoff.md`; pre-flight: `tasks/2026-10-20-impl-08-preflight.md`.
 
 ## Goal
 Phase 5.1 of `plans/2026-10-13-app-configuration.md`: `reap plan`/`apply` write the settings the five mapped apps can
@@ -174,6 +174,16 @@ at the purpose folders where their places allow it. The design view goes to the 
   file, corrected here). The branch is complete again at c17bc60. Left on the backlog: the comment in files.py:116-118
   states the shell-owner fact without the `Android/data` scope the doc now has. Waiting on the user's yes to delete the
   Nova's shell-owned cfg, then RetroArch recreates it, `apply`, and the change-and-quit test (check 13's rewrite half).
+- ~2026-10-21 21:47 CDT (the fresh cfg's time on the device) — "yes you can delete it": `rm` of the shell-owned cfg; the user opened and quit RetroArch,
+  which wrote a fresh `retroarch.cfg` (`-rw-rw---- 10113 1078`, 114234 bytes). `plan`: exactly the 13 set lines again
+  (the fresh file holds `nul`s and RetroArch's default folders). `apply --yes` with the fixed code: `wrote 13 keys`;
+  afterwards the file is still `-rw-rw---- 10113 1078`, 114220 bytes, every key read back as wanted.
+- 2026-10-21 21:51 CDT (the rewrite at ~21:49, the file's time) — the user turned Show Advanced Settings off and quit from the menu: the file is now 114221 bytes,
+  21:49 on the device's clock, still `-rw-rw---- 10113 1078`; `menu_show_advanced_settings = "false"`, and reap's keys
+  (`input_enable_hotkey_btn = "109"`, `input_player1_a_btn = "96"`, `savefile_directory = …/Save Files`) survived
+  RetroArch's rewrite. **Check 13 passes with the in-place write**: an app reads and later rewrites a file reap wrote
+  into its Android/data folder, and reap's keys stay. Not done on the Nova: a save landing in `Save Files` (no SNES
+  game on the device), PPSSPP's pick (the user's, any time).
 
 ## The run's ledger (from `.superpowers/sdd/impl-08-settings-step/progress.md`)
  Device step after the merge: the two read-only captures,
