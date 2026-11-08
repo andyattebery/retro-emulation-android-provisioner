@@ -7,6 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
+  `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
+  how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
 - 2026-10-20 impl-08 design → the system-files design: the user's framing. "System files" is the umbrella (BIOS, firmware,
   disk images); apps need several places for them (Dolphin's region boot files, the Xbox emulators' disk image and other
   files; melonDS's DS and DSi sets share file names, and `nintendo_dsi` is no system id); copy-library will copy system
@@ -125,6 +128,11 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-11-08 impl-09 plan → when copy-library is published (a git remote, Python 3.11 or reap drops it): the folder table
+  imported by `reap-scan folders import` could become a dependency on `retro-emulation-library-copy`, as the user asked
+  on 2026-10-14; the import keeps the same data either way. Also the core options plan: the options reader over the
+  24 cores' `libretro_core_options.h` (v2, v1 and `retro_variable` forms), filling `options` in `data/cores/`.
+  (plans/2026-11-08-impl-09-design.md, decisions 1 and 3)
 - 2026-10-20 probe-slots → the RP5 and the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's
   triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
   RetroArch's `_btn` key there; the RP5's and Thor's imported facts still hold the axis alone, from the earlier
