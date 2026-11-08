@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from reap.apk.axml import Permission
 from reap.apk.inspect import ApkInfo
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
@@ -10,7 +11,7 @@ from reap.context import Context
 from reap.device.facts import installed_packages, read_facts
 from reap.install.grants import Grant
 from reap.install.plan import AppPlan
-from reap.install.step import AppsPlan, AppsStep, GrantsStep, settle_packages
+from reap.install.step import AppsPlan, AppsStep, GrantsStep, settle_packages, take_over
 from reap.install.wanted import Want
 from reap.net import Http
 from reap.pack.model import Pack, parse_pack
@@ -27,8 +28,8 @@ def app(key, package, outcome, code=2, kind="pack"):
     return AppPlan(Want(key, kind, None, package, False, None), outcome, package, None, apk, None, None)
 
 
-def extra(name, package, outcome="install"):
-    apk = ApkInfo(package, 5, "5.0", 21, ("arm64-v8a",), ("k",), "sha")
+def extra(name, package, outcome="install", **storage):
+    apk = ApkInfo(package, 5, "5.0", 21, ("arm64-v8a",), ("k",), "sha", **storage)
     path = Path("extra-apks") / name
     return AppPlan(Want(name, "extra", None, None, False, path), outcome, package, None, apk, path, None)
 
@@ -59,7 +60,8 @@ WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
 
 
 def test_an_extra_that_replaces_a_pack_app_takes_its_key_and_its_grants():
-    mine = extra("my-retroarch.apk", "com.retroarch.aarch64")
+    storage = {"target_sdk": 28, "permissions": (Permission(READ, None), Permission(WRITE, None))}
+    mine = extra("my-retroarch.apk", "com.retroarch.aarch64", **storage)
     kept, failures, notes = settle_packages([app("retroarch", "com.retroarch.aarch64", "install"), mine])
     apps = AppsPlan(tuple(kept))
     retroarch = apps.get("retroarch")
@@ -67,7 +69,8 @@ def test_an_extra_that_replaces_a_pack_app_takes_its_key_and_its_grants():
     assert [a.want.key for a in apps] == ["retroarch"]
     assert failures == {}
     assert notes == ["retroarch (com.retroarch.aarch64) is replaced by extra-apks/my-retroarch.apk"]
-    grants = GrantsStep().plan(SimpleNamespace(device=FakeDevice()), {"apps": StepPlan("apps", data=apps)})
+    run = SimpleNamespace(device=FakeDevice(), facts=SimpleNamespace(sdk=33))
+    grants = GrantsStep().plan(run, {"apps": StepPlan("apps", data=apps)})
     assert grants.data == [
         Grant("com.retroarch.aarch64", "permission", READ),
         Grant("com.retroarch.aarch64", "permission", WRITE),
@@ -79,6 +82,30 @@ def test_an_extra_takes_over_obtainium_which_is_planned_after_the_extras():
     kept, _, notes = settle_packages(plans)
     assert [(a.want.key, a.want.kind) for a in kept] == [("obtainium", "extra")]
     assert notes == ["obtainium (dev.imranr.obtainium) is replaced by extra-apks/my-obtainium.apk"]
+
+
+def test_an_extra_matching_a_catalog_package_takes_its_key_even_when_not_wanted():
+    def want(name):
+        return Want(name, "extra", None, None, False, Path("extra-apks") / name)
+
+    def info(package):
+        return ApkInfo(package, 5, "5.0", 21, ("arm64-v8a",), ("k",), "sha")
+
+    ppsspp = Want("ppsspp", "pack", None, "org.ppsspp.ppsspp", False, None)
+    wants = [ppsspp, *(want(n) for n in ("ES-DE.apk", "gold.apk", "mine.apk", "other.apk", "x1.apk", "x2.apk"))]
+    packages = ("org.es_de.frontend", "org.ppsspp.ppsspp", "com.retroarch.aarch64", "org.example.other", "info.cemu.cemu", "info.cemu.cemu")
+    extras = {w.path: info(package) for w, package in zip(wants[1:], packages)}
+    catalog = {"org.es_de.frontend": ("esde", True), "org.ppsspp.ppsspp": ("ppsspp", False),
+               "com.retroarch.aarch64": ("retroarch", False), "info.cemu.cemu": ("cemu", False)}
+    kept, notes = take_over(wants, extras, catalog)
+    assert [(w.key, w.kind, w.hold, w.path.name) for w in kept] == [
+        ("esde", "extra", True, "ES-DE.apk"), ("ppsspp", "extra", False, "gold.apk"), ("retroarch", "extra", False, "mine.apk"),
+        ("other.apk", "extra", False, "other.apk"), ("x1.apk", "extra", False, "x1.apk"), ("x2.apk", "extra", False, "x2.apk"),
+    ]  # two extras with one package are left to settle_packages, which stops them both
+    assert notes == [
+        "ppsspp (org.ppsspp.ppsspp) is replaced by extra-apks/gold.apk",
+        "extra-apks/ES-DE.apk is esde (org.es_de.frontend)", "extra-apks/mine.apk is retroarch (com.retroarch.aarch64)",
+    ]
 
 
 def test_two_extras_with_one_package_stop_both_and_the_app_they_replace():
@@ -136,3 +163,43 @@ def test_the_plan_names_the_cached_download_as_the_apk_to_install(tmp_path):
     ppsspp = AppsStep(run.ctx.http).plan(run, {}).data.get("ppsspp")
     assert ppsspp.apk_path == tmp_path / "var" / "cache" / "apks" / f"{ppsspp.apk.sha256}.apk"
     assert ppsspp.apk_path.is_file()
+
+
+ESDE_WANTED = "apps: {obtainium: {install: false}, esde: {install: true}}\n"
+
+
+def esde_run(tmp_path, *names):
+    """A device that wants ES-DE, which comes only from extra-apks/, with an extra APK of its package per name."""
+    tmp_path.mkdir(parents=True)
+    run = device_run(tmp_path, Pack("v7.19.0", ()), ESDE_WANTED)
+    for name in names:
+        (tmp_path / "extra-apks").mkdir(exist_ok=True)
+        (tmp_path / "extra-apks" / name).write_bytes(make_apk("org.es_de.frontend", 3))
+    return run
+
+
+def test_a_package_only_app_that_is_wanted_needs_its_extra(tmp_path):
+    run = esde_run(tmp_path / "none")
+    plan = AppsStep(run.ctx.http).plan(run, {})
+    missing = "esde: comes only from extra-apks/, and no APK there has package org.es_de.frontend"
+    assert plan.data.get("esde") is None and plan.data.failure("esde") == missing
+    assert plan.failed and plan.problems == [missing]
+    run = esde_run(tmp_path / "one", "ES-DE.apk")
+    plan = AppsStep(run.ctx.http).plan(run, {})
+    esde = plan.data.get("esde")
+    assert (esde.want.kind, esde.want.path.name, esde.outcome, esde.package) == ("extra", "ES-DE.apk", "install", "org.es_de.frontend")
+    assert plan.problems == [] and plan.data.failure("esde") is None and not plan.failed
+    assert plan.notes == ["extra-apks/ES-DE.apk is esde (org.es_de.frontend)"]
+    run = esde_run(tmp_path / "two", "a.apk", "b.apk")
+    plan = AppsStep(run.ctx.http).plan(run, {})
+    clash = "a.apk and b.apk are both org.es_de.frontend; keep one in extra-apks/"
+    assert plan.problems == [clash] and plan.data.failure("esde") == clash  # not "no APK there"
+
+
+def test_an_app_that_already_failed_keeps_its_key_from_an_extra(tmp_path):
+    run = device_run(tmp_path, Pack("v7.19.0", ()), "systems: {nintendo_snes: {enabled: true}}\napps: {obtainium: {install: false}}\n")
+    (tmp_path / "extra-apks").mkdir()
+    (tmp_path / "extra-apks" / "mine.apk").write_bytes(make_apk("com.retroarch.aarch64", 3))
+    plan = AppsStep(run.ctx.http).plan(run, {})
+    assert plan.data.get("retroarch") is None and plan.data.failure("retroarch") == "retroarch: pack v7.19.0 has no entry 487343354"
+    assert [a.want.key for a in plan.data] == ["mine.apk"] and plan.notes == []

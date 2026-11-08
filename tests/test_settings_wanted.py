@@ -1,0 +1,207 @@
+import dataclasses
+
+import yaml
+
+from reap.appdata import Apps, Binds, Mapping, Route, data_dir, load_controller, load_settings
+from reap.config.settings import effective
+from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, app_wanted, arrangement_for
+
+NOVA = load_controller(data_dir() / "models", "rp-nova")
+THOR = load_controller(data_dir() / "models", "thor")
+RP5 = load_controller(data_dir() / "models", "rp5")
+DMG = load_controller(data_dir() / "models", "pocket-dmg")
+HOTKEYS = ["hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state", "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps"]
+apps = Apps()
+settings = load_settings()
+DEFAULTS = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))
+
+
+def eff(**over):
+    """effective()'s shape for the built-in defaults, with `over` set at the top level."""
+    return {**effective({"settings": DEFAULTS["settings"]}, settings), **{name: (value, "settings") for name, value in over.items()}}
+
+
+def wanted(app, values=None, arrangement=None, **kwargs):
+    return app_wanted(app, apps.mapping(app), apps.stored(app), settings, values if values is not None else eff(), arrangement, **kwargs)
+
+
+def notes(got):
+    return [n.text for n in got if isinstance(n, Note)]
+
+
+def test_retroarch_gets_the_modifier_each_hotkey_and_four_face_binds():
+    got = app_wanted("retroarch", apps.mapping("retroarch"), apps.stored("retroarch"), settings, eff(), NOVA.arrangements["xbox"])
+    changes = {c.key: c.value for c in got if isinstance(c, KeyChange)}
+    assert changes[("input_enable_hotkey_btn",)] == "109" and changes[("input_menu_toggle_btn",)] == "99"
+    assert changes[("input_toggle_fast_forward_btn",)] == "105"
+    assert changes[("input_player1_a_btn",)] == "96" and changes[("input_player1_b_btn",)] == "97"
+    assert [n.text for n in got if isinstance(n, Note)] == []
+
+
+def test_retroarch_lists_its_routes_in_mapping_order_then_its_binds():
+    got = wanted("retroarch", arrangement=NOVA.arrangements["xbox"])
+    assert [c.label for c in got] == HOTKEYS + ["bind south", "bind east", "bind west", "bind north"]
+    assert {c.file for c in got} == {"retroarch.cfg"}
+
+
+def test_nintendo_layout_swaps_the_four_face_binds_when_the_app_has_no_swap_key():
+    got = app_wanted("retroarch", apps.mapping("retroarch"), apps.stored("retroarch"), settings, eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
+    assert {c.key: c.value for c in got if c.label.startswith("bind")}[("input_player1_a_btn",)] == "97"
+
+
+def test_the_swap_trades_each_face_slot_with_its_partner():
+    got = wanted("retroarch", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
+    binds = {c.label: c.value for c in got if c.label.startswith("bind")}
+    assert binds == {"bind south": "97", "bind east": "96", "bind west": "100", "bind north": "99"}
+    assert all(SWAP[SWAP[slot]] == slot for slot in SWAP)
+
+
+def test_an_axis_only_hotkey_is_a_note_naming_the_probe():
+    got = wanted("retroarch", arrangement=THOR.arrangements["xbox"])
+    assert notes(got) == ["retroarch hotkeys.fast_forward: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
+    assert "hotkeys.fast_forward" not in [c.label for c in got if isinstance(c, KeyChange)]
+
+
+def test_a_modifier_that_cannot_be_written_skips_the_hotkeys_with_one_note():
+    got = wanted("retroarch", eff(**{"hotkeys.modifier": "l2"}), RP5.arrangements["xbox"])  # the RP5's l2 is an axis
+    assert notes(got) == [
+        "retroarch: l2 sends only an axis on this model; probe it with reap-scan models probe --slots l2; its hotkeys"
+        " aren't written without the modifier"
+    ]
+    assert [c.label for c in got if isinstance(c, KeyChange)] == ["bind south", "bind east", "bind west", "bind north"]
+
+
+def test_under_modifier_none_an_unwritable_modifier_keeps_the_hotkeys():  # each on its button alone is what's asked
+    mapping = dataclasses.replace(apps.mapping("retroarch"), unbound=None)  # no word for none
+    got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
+    assert notes(got) == ["retroarch hotkeys.modifier: no word for an unbound button in this mapping"]
+    assert [c.label for c in got if isinstance(c, KeyChange)] == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
+
+
+def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
+    shipped = apps.mapping("retroarch")
+    mapping = dataclasses.replace(shipped, binds=Binds(shipped.binds.file, "keycode", {**shipped.binds.slots, "r2": ["input_player1_r2_btn"]}))
+    got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(), THOR.arrangements["xbox"])
+    assert [n for n in notes(got) if " bind " in n] == ["retroarch bind r2: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
+    assert [c.label for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")] == ["bind south", "bind east", "bind west", "bind north"]
+
+
+def test_ppsspp_binds_swap_under_nintendo():
+    got = wanted("ppsspp", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
+    binds = {c.label: c.value for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")}
+    assert binds == {"bind south": "10-97", "bind east": "10-96", "bind west": "10-100", "bind north": "10-99"}
+
+
+def test_ppsspp_hotkeys_are_chords_and_show_fps_gets_a_note():
+    got = app_wanted("ppsspp", apps.mapping("ppsspp"), apps.stored("ppsspp"), settings, eff(), NOVA.arrangements["xbox"])
+    assert {c.key: c.value for c in got if isinstance(c, KeyChange)}[("ControlMapping", "Pause")] == "10-109:10-99"
+    assert "ppsspp hotkeys.show_fps: no key for it" in [n.text for n in got if isinstance(n, Note)]
+
+
+def test_ppsspp_notes_no_modifier_and_no_layout_since_chords_and_binds_carry_them():
+    assert notes(wanted("ppsspp", arrangement=NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
+    assert notes(wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
+
+
+def test_ppsspp_with_no_modifier_binds_each_hotkey_alone():
+    got = wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
+    assert {c.key: c.value for c in got if isinstance(c, KeyChange)}[("ControlMapping", "Pause")] == "10-99"
+
+
+def test_a_hotkey_set_to_none_is_the_unbound_word():
+    values = eff(**{"hotkeys.menu": "none"})
+    retroarch = {c.key: c.value for c in wanted("retroarch", values, NOVA.arrangements["xbox"]) if isinstance(c, KeyChange)}
+    ppsspp = {c.key: c.value for c in wanted("ppsspp", values, NOVA.arrangements["xbox"]) if isinstance(c, KeyChange)}
+    assert retroarch[("input_menu_toggle_btn",)] == "nul" and ppsspp[("ControlMapping", "Pause")] == ""
+
+
+def test_esde_layout_goes_through_its_swap_key():
+    got = wanted("esde", arrangement=NOVA.arrangements["xbox"])
+    assert [(c.file, c.key, c.value, c.label) for c in got if isinstance(c, KeyChange)] == [("es_settings.xml", ("InputSwapButtons",), "false", "controls.layout")]
+    nintendo = wanted("esde", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
+    assert {c.key: c.value for c in nintendo if isinstance(c, KeyChange)} == {("InputSwapButtons",): "true"}
+    assert notes(got) == ["esde: no hotkey keys"]  # writing.md#hotkeys: an app with no hotkey keys at all gets one note
+
+
+def test_melonds_hotkeys_are_skipped_with_a_modifier_set_and_listed_without():
+    got = app_wanted("melonds", apps.mapping("melonds"), apps.stored("melonds"), settings, eff(), None)
+    assert [n.text for n in got if isinstance(n, Note)][0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
+    assert [i.label for i in got if isinstance(i, Instruction)] == ["controls.layout"]
+    got = app_wanted("melonds", apps.mapping("melonds"), apps.stored("melonds"), settings, eff(**{"hotkeys.modifier": "none"}), None)
+    assert [i.text for i in got if isinstance(i, Instruction)][0] == "hotkeys.menu: Settings > Input > Key mapping: Pause = west"
+
+
+def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_it_lacks():
+    assert notes(wanted("melonds")) == [
+        "melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none to bind each hotkey to its button alone",
+        "melonds hotkeys.exit: no key for it",
+        "melonds hotkeys.show_fps: no key for it",
+    ]
+
+
+def test_an_app_with_no_modifier_key_gets_no_modifier_note_with_modifier_none():
+    assert notes(wanted("melonds", eff(**{"hotkeys.modifier": "none"}))) == [
+        "melonds hotkeys.exit: no key for it",
+        "melonds hotkeys.show_fps: no key for it",
+    ]
+
+
+def test_a_by_hand_route_shows_its_values_entry():
+    got = wanted("melonds")
+    assert [i.text for i in got if isinstance(i, Instruction)] == [
+        "controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north"
+    ]
+
+
+def test_watermelonds_by_hand_hotkeys_name_the_chord():
+    got = wanted("watermelonds")
+    assert [i.text for i in got if isinstance(i, Instruction)][0] == "hotkeys.menu: Settings > Input > Key mapping: Pause = select + west"
+
+
+def test_a_by_hand_hotkey_set_to_none_names_no_chord():
+    got = wanted("watermelonds", eff(**{"hotkeys.menu": "none"}))
+    assert [i.text for i in got if isinstance(i, Instruction)][0] == "hotkeys.menu: Settings > Input > Key mapping: Pause = none"
+
+
+def test_a_by_hand_block_lists_every_setting_once():
+    got = app_wanted("duckstation", apps.mapping("duckstation"), None, settings, eff(), None)
+    assert len(got) == 12 and all(isinstance(i, Instruction) for i in got) and got[0].text == "hotkeys.modifier = select, in DuckStation's settings"
+    assert got[8].text == "folders.roms = /storage/emulated/0/ROMs, in DuckStation's settings"
+
+
+def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_given():
+    got = app_wanted("nethersx2", apps.mapping("nethersx2"), None, settings, eff(**{"folders.saves": "/storage/1234-ABCD/Saves"}), None, storage="/storage/1234-ABCD")
+    texts = {i.label: i.text for i in got}
+    assert texts["folders.roms"] == "folders.roms = /storage/1234-ABCD/ROMs, in NetherSX2's settings"
+    assert texts["folders.saves"] == "folders.saves = /storage/1234-ABCD/Saves, in NetherSX2's settings"
+    assert all(i.folder is None for i in got)
+
+
+def test_binds_without_controller_facts_are_one_note():
+    got = wanted("retroarch")
+    assert notes(got) == [  # the modifier can't be written, so neither are its hotkeys: one note for them
+        "retroarch: no controller facts for this model; its hotkeys aren't written without the modifier",
+        "retroarch: no controller facts for this model, so no binds",
+    ]
+    assert not [c for c in got if isinstance(c, KeyChange)]
+
+
+def test_a_route_that_isnt_built_is_a_note():
+    mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
+    got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
+    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built", "fakeapp: no hotkey keys"]
+
+
+def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():
+    arrangement, note = arrangement_for(DMG, "retro")
+    assert arrangement is DMG.arrangements["xbox"] and "has one arrangement, xbox" in note
+    assert note == "Pocket DMG has one arrangement, xbox; device.controller_mode: retro doesn't apply"
+
+
+def test_arrangement_for_takes_the_mode_where_the_model_has_it():
+    assert arrangement_for(NOVA, "retro") == (NOVA.arrangements["retro"], None)
+    assert arrangement_for(DMG, "xbox") == (DMG.arrangements["xbox"], None)
+
+
+def test_arrangement_for_no_facts_is_a_note():
+    assert arrangement_for(None, "xbox") == (None, "no controller facts for this model: the controller mode isn't set and its apps get no binds")

@@ -12,11 +12,14 @@ melonDS's and WatermelonDS's scanners and stored scans are built, and so is the 
 has probed the Nova's triggers. Of feature 12, declaring settings is built: `settings.json`, the
 default scheme, validation of settings, overrides, raw keys and `data_folder`, and `reap config show`;
 the mapping has its schema, the five scanned apps' mappings have their routes, and DuckStation's and
-NetherSX2's say every setting is by hand. Not built yet: the rest of 12 (pointing apps at your folders,
-which the settings step does; `plan`'s warning about files left in an old folder, and
-`reap apply --move-files`), the settings step (feature 14), the rest of 13 (the device probe for apps with
-no public source, the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored),
-and the nightly run in [Maintenance](#maintenance). Updated 2026-10-20.
+NetherSX2's say every setting is by hand. The settings step (feature 14) is built for the file and by-hand
+routes, the controller binds, the folders and the controller mode, with `plan`'s warning about files left in
+an old folder and `reap apply --move-files`. Not built yet: the import and automation
+routes; per-core and per-system files; placing system files (`folders.bios` is declared, but no `bios` or
+`firmware` place is written yet); the set-of-folders rule for an app with several ROM folders; moving a folder
+that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public
+source, the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored); and the
+nightly run in [Maintenance](#maintenance). Updated 2026-10-21.
 
 ## What reap is
 
@@ -127,7 +130,9 @@ checked, and on which device.
 ### 6. Extra APKs
 
 - **How:** every `*.apk` in `extra-apks/` is installed on every device. reap reads the app's identity
-  from the APK. If it has the same package as a pack app, reap installs the extra APK instead.
+  from the APK. If it has the same package as a pack app, reap installs the extra APK instead. If it has
+  the package of an app in reap's catalog, it goes by that app's name, so that app's settings reach it:
+  ES-DE is in the catalog by its package alone, and comes only from `extra-apks/`.
 - **Why:** some apps aren't in the pack; ES-DE, for example, is paid. You bring the file, and reap
   never downloads or redistributes paid apps.
 - **Details:** [install.md](topics/install.md)
@@ -174,8 +179,9 @@ checked, and on which device.
 
 - **How:**
   - reap never uninstalls, downgrades or clears an app's data;
-  - it deletes no file on the device except its own staged copies, and the files you tell it to move
-    with `--move-files` ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
+  - it deletes no file on the device except its own staged copies, and moves files only when you tell it
+    to, with `--move-files`, never over a file already there and never out of a folder something else uses
+    ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
   - a signer mismatch blocks that app and says why;
   - downloads use HTTPS only and send the headers a browser sends.
 - **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
@@ -202,9 +208,9 @@ checked, and on which device.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
-    reap points each app at your folders where the app allows it. Where an app fixes its BIOS folder,
-    BIOS placement copies your BIOS files there. Saves and states an app fixes stay where it keeps
-    them, and `plan` says where.
+    reap points each app at your folders where the app allows it. BIOS and other system files are
+    placed by a later revision; until then `plan` says where each app expects them. Saves and states an
+    app fixes stay where it keeps them, and `plan` says where.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them.
@@ -253,7 +259,8 @@ checked, and on which device.
   - On each device, reap works out what each app can reach and where each of its files is.
   - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
     closes the app, writes only those keys, and reads the file back.
-  - A folder that only the app's own picker can grant is an instruction. reap creates the folder first.
+  - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
+    moves a place to first, before the pick or the key that moves it.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -301,8 +308,9 @@ where the check points.
 These list what each feature does and why. How it works is decided when each one is specified. Both
 build on features 12–14.
 
-- **BIOS placement:** BIOS files you supply are copied to wherever each app looks, so the systems that
-  need them start. It serves the apps that don't let reap point them at your BIOS folder (feature 12).
+- **System files:** the BIOS, firmware and disk images you supply reach every place each app looks for
+  them (an app may look in several), so the systems that need them start. Until then `plan` says where
+  each app expects them (feature 12).
 - **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
   core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
   looks and runs right on each chipset.

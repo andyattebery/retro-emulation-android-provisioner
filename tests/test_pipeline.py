@@ -1,5 +1,6 @@
 import io
 import json
+from types import SimpleNamespace
 
 from reap import pipeline
 from reap.config.builtin import load_builtin
@@ -50,6 +51,12 @@ def planned(tmp_path, monkeypatch, steps):
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     device = FakeDevice()
     return pipeline.plan_device(ctx, device, read_facts(device), load_builtin(), {}, steps)
+
+
+def test_the_step_sits_between_cores_and_the_import(tmp_path):
+    ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
+    steps = pipeline.default_steps(ctx, SimpleNamespace())
+    assert [s.name for s in steps] == ["apps", "grants", "cores", "settings", "obtainium import"]
 
 
 def test_steps_plan_in_order_and_see_only_earlier_steps(tmp_path, monkeypatch):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,11 +25,20 @@ def _subprocess_runner(args: Sequence[str]) -> subprocess.CompletedProcess:
     )
 
 
+def _subprocess_binary_runner(args: Sequence[str]) -> subprocess.CompletedProcess:
+    # A file's bytes as they are: no decoding, so nothing is replaced.
+    return subprocess.run(list(args), capture_output=True, check=False)
+
+
 def _subprocess_spawner(args: Sequence[str]) -> subprocess.Popen:
     # Line-buffered text, errors folded into stdout: a reader that wants each line as it arrives.
     return subprocess.Popen(
         list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1
     )
+
+
+class MissingFile(DeviceError):
+    """A file reap went to read isn't on the device, or the shell can't read it (`exists` tells the two apart)."""
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,10 @@ class DeviceLike(Protocol):
 
     def pull(self, remote: str, local: Path) -> None: ...
 
+    def read(self, remote: str) -> bytes: ...
+
+    def exists(self, remote: str) -> bool: ...
+
     def install(self, apk: Path) -> InstallResult: ...
 
 
@@ -87,18 +101,32 @@ def parse_devices(output: str) -> list[AdbEntry]:
 
 
 class Adb:
-    def __init__(self, runner: Runner = _subprocess_runner, executable: str = "adb", spawner: Spawner = _subprocess_spawner):
+    def __init__(
+        self,
+        runner: Runner = _subprocess_runner,
+        executable: str = "adb",
+        spawner: Spawner = _subprocess_spawner,
+        binary_runner: Runner = _subprocess_binary_runner,
+    ):
         self._runner = runner
+        self._binary_runner = binary_runner
         self._spawner = spawner
         self._exe = executable
 
-    def run(self, *args: str) -> subprocess.CompletedProcess:
+    def _call(self, runner: Runner, args: Sequence[str]) -> subprocess.CompletedProcess:
         try:
-            return self._runner([self._exe, *args])
+            return runner([self._exe, *args])
         except FileNotFoundError as exc:
             raise DeviceError("adb not found on PATH; install Android platform-tools") from exc
         except OSError as exc:
             raise DeviceError(f"adb could not be run: {exc}") from exc
+
+    def run(self, *args: str) -> subprocess.CompletedProcess:
+        return self._call(self._runner, args)
+
+    def run_bytes(self, *args: str) -> subprocess.CompletedProcess:
+        """`run` with stdout and stderr as bytes, for a file's contents."""
+        return self._call(self._binary_runner, args)
 
     def version(self) -> str | None:
         try:
@@ -171,6 +199,28 @@ class AdbDevice:
 
     def pull(self, remote: str, local: Path) -> None:
         self._check(self._run("pull", remote, str(local)), f"pull {remote}")
+
+    def _test(self, remote: str, *flags: str) -> bool:
+        """Whether every `[ <flag> <remote> ]` test holds on the device."""
+        tests = " && ".join(f"[ {flag} {shlex.quote(remote)} ]" for flag in flags)
+        return self.shell(f"{tests} && echo yes || echo no").strip() == "yes"
+
+    def read(self, remote: str) -> bytes:
+        """A file's bytes, through `exec-out cat`, which copes with any byte. `exec-out` carries no exit status and
+        folds the device's stderr into the stream, so a file that isn't there, or that the shell can't read, is told
+        by `[ -f ] && [ -r ]` first, as `MissingFile`. adb hands `exec-out`'s first argument to the device's `sh -c`
+        as it is, so the path is quoted here."""
+        if not self._test(remote, "-f", "-r"):
+            raise MissingFile(f"{self.connection_id}: {remote} doesn't exist, or can't be read")
+        result = self._adb.run_bytes("-s", self.connection_id, "exec-out", f"cat {shlex.quote(remote)}")
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()
+            raise DeviceError(f"{self.connection_id}: reading {remote} failed: {detail}")
+        return result.stdout
+
+    def exists(self, remote: str) -> bool:
+        """Whether a file or folder is there."""
+        return self._test(remote, "-e")
 
     def install(self, apk: Path) -> InstallResult:
         result = self._run("install", "-r", str(apk))

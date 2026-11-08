@@ -141,7 +141,8 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 - `data`: the app's data folder;
 - `bios`, `saves`, `states` and `roms`: the purpose folders behind `settings.folders`
   ([settings.md](settings.md#folders));
-- `firmware`: firmware the app installs itself, which BIOS placement can't copy in.
+- `firmware`: firmware the app installs itself, which placing system files, a later revision, can't copy
+  in.
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
@@ -195,7 +196,8 @@ scanner); left out where the scanner doesn't read the writer.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
-   bytes the app accepts, or no `sizes` where any file of that name will do. BIOS placement copies these in.
+   bytes the app accepts, or no `sizes` where any file of that name will do. Placing system files, a later
+   revision, copies these in.
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
@@ -363,9 +365,14 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   `r2`: whether a model sends a keycode or an axis for them is for its controller facts and the encoder.
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
 - **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
-  model, as a number), `device_name` (the pad's name on this model) and `ppsspp_binding` (PPSSPP's `binding`
-  form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an axis direction; a
-  hotkey with a modifier is the two joined by `:`). The list is grown by phase 3, one name per form, as an
+  model, as a number; a position that sends only an axis there gets a note naming
+  `reap-scan models probe --slots`), `device_name` (the pad's name on this model) and `ppsspp_binding`
+  (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
+  axis direction; a hotkey with a modifier is the two joined by `:`). `keycode` and `ppsspp_binding` write a
+  button set to `none` as the line's `values` entry for `none` where it has one, else as the mapping's
+  `unbound`. An encoder that writes one button (`text`, `keycode`, `device_name`) refuses a two-button chord
+  with a note rather than writing the button alone. Each name has one handler in
+  `reap.settings.encoders`, which a test checks. The list is grown by phase 3, one name per form, as an
   app's mapping needs a form of its own, such as Dolphin's bind expressions.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the

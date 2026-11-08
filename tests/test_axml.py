@@ -10,7 +10,7 @@ from tests.apkbuild import build_axml, manifest_xml
 @pytest.mark.parametrize("utf8", [False, True])
 def test_reads_package_versions_and_min_sdk(utf8):
     data = manifest_xml("com.retroarch.aarch64", 1597175272, "1.22.2", 21, utf8=utf8)
-    assert parse_manifest(data) == Manifest("com.retroarch.aarch64", 1597175272, "1.22.2", 21)
+    assert parse_manifest(data) == Manifest("com.retroarch.aarch64", 1597175272, "1.22.2", 21, 21)
 
 
 def test_attributes_are_found_by_resource_id_even_when_names_are_odd():
@@ -23,7 +23,7 @@ def test_attributes_are_found_by_resource_id_even_when_names_are_odd():
 
 def test_missing_values_have_defaults():
     data = build_axml([("manifest", [("package", "org.example", False)])])
-    assert parse_manifest(data) == Manifest("org.example", 0, "", 1)
+    assert parse_manifest(data) == Manifest("org.example", 0, "", 1, 1)
 
 
 def test_not_a_binary_manifest():

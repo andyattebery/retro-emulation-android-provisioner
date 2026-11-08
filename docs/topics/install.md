@@ -20,6 +20,11 @@ before each step after the first:
   ([obtainium.md](obtainium.md#when-it-is-sent)).
 - **Grant state:** for the grants below, `dumpsys package <pkg>` for a permission and
   `appops get <pkg> <op>` for an app op.
+- **For the settings step,** for each app with a mapping: from `dumpsys package <pkg>`, the target SDK,
+  uid, versionName, `firstInstallTime`, and the permissions requested and granted; `appops get` for its
+  storage app ops ([Storage access](#storage-access)); Android's grant table, `dumpsys activity
+  permissions`, for an app whose places a pick keeps there; and the controller switch, with `settings get`
+  ([writing.md](writing.md#the-settings-step)).
 
 ## Wanted apps
 
@@ -31,6 +36,12 @@ The apps a device should have, its **wanted apps**, are the union of:
 
 The RetroArch cores follow from the same enabled systems ([retroarch.md](retroarch.md)). If a wanted
 app has no entry in this pack release, that app fails with an error naming the missing `pack_id`.
+
+An app with only a `package` in the catalog, and no `pack_id` or `source`, comes only from `extra-apks/`.
+ES-DE is one: it's paid, so it isn't in the pack. Such an app is wanted by the same rules, and the extra
+APK with its package is installed under its name ([Package identity](#package-identity)). With no APK
+there with that package, it fails with an error naming the package. With two, the two-extras error
+below stops it.
 
 ## Download and inspect
 
@@ -64,6 +75,11 @@ Extra APKs are inspected the same way.
   or downloaded, so it doesn't matter whether its source answers. Two extra APKs with the same package
   is an error, since reap can't tell which you meant: neither is installed, and nor is the pack app
   with that package.
+- **An extra APK with a catalog app's package** that no wanted app has takes that app's name and its
+  `hold` the same way, even when nothing wants the app, and `plan` notes it (`extra-apks/ES-DE.apk is
+  esde (org.es_de.frontend)`). Grants and the settings step then find it under that name, so its
+  mapping applies. An extra with the package of a wanted app that has already failed, because the pack has
+  no entry for it, keeps its own file name and doesn't stand in for that app.
 
 ## Outcomes
 
@@ -119,11 +135,17 @@ goes on to the next device.
 
 ## Grants
 
+The storage rows follow from each APK as reap reads it, on this device ([Storage access](#storage-access)),
+for every app it plans, an extra APK included; only Obtainium's row is by its app key:
+
 | app | grant | why |
 |---|---|---|
-| every app with legacy storage that asks for the storage permissions: in the catalog, RetroArch and Pico8 (both target SDK 28) | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
+| every app with legacy storage on this device that asks for both storage permissions here: in the catalog, RetroArch and Pico8 (both target SDK 28) | `pm grant <pkg> android.permission.READ_EXTERNAL_STORAGE`, and the same for `WRITE_EXTERNAL_STORAGE` | The buildbot build uses legacy storage ([Storage access](#storage-access)), which runs on these two runtime permissions. Granting them up front gives the first launch, before cores are sideloaded, storage access without a prompt ([retroarch.md](retroarch.md#procedure)). |
 | Obtainium | `appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow` | It installs updates without the "install unknown apps" detour ([obtainium.md](obtainium.md#install)). |
-| every app whose APK requests all-files access (`MANAGE_EXTERNAL_STORAGE`), such as ES-DE ([Storage access](#storage-access)) | `appops set <pkg> MANAGE_EXTERNAL_STORAGE allow` | Its first run then reaches shared storage without a prompt, and it can read the folders and files reap sets up there ([writing.md](writing.md)). |
+| every app whose APK requests all-files access (`MANAGE_EXTERNAL_STORAGE`) on a device that has it (SDK 30 or later), such as ES-DE | `appops set <pkg> MANAGE_EXTERNAL_STORAGE allow` | Its first run then reaches shared storage without a prompt, and it can read the folders and files reap sets up there ([writing.md](writing.md)). |
+
+A legacy app that asks for only one of the two permissions, or one capped below this device's SDK, gets
+neither, and a scoped app gets no storage grant.
 
 `plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
 permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
@@ -140,7 +162,15 @@ computer:
 |---|---|---|
 | legacy storage | targets SDK 28 or lower, or SDK 29 with `requestLegacyExternalStorage` | grant `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`; the app can then use any path on the primary volume, and read an SD card ([By volume](#by-volume)) |
 | all-files access | requests `MANAGE_EXTERNAL_STORAGE` | set the `MANAGE_EXTERNAL_STORAGE` app op; the app can then use any path ([By volume](#by-volume)) |
-| scoped storage | targets SDK 30 or higher without all-files access | nothing: the app reaches a folder only after you pick it in the app (the Storage Access Framework) |
+| scoped storage | targets SDK 30 or higher without all-files access, or SDK 29 without the legacy flag | nothing: the app reaches a folder only after you pick it in the app (the Storage Access Framework) |
+
+The table is for a device at SDK 30 or later, where all-files access exists. The device's own SDK comes
+first:
+
+- **SDK 28 or lower:** there is no scoped storage and no all-files access, so every app has legacy storage.
+- **SDK 29:** the app's target SDK and legacy flag decide between legacy and scoped storage; there is no
+  all-files access yet.
+- **SDK 30 or later:** as the table says, all-files access first for an app that requests it.
 
 RetroArch's buildbot build targets SDK 28 and requests legacy storage, as read on the Nova on
 2026-10-12. That is why reap installs it and not the Play Store build
@@ -153,17 +183,20 @@ RetroArch's buildbot build targets SDK 28 and requests legacy storage, as read o
 - **permissions that stop:** a permission with a `maxSdkVersion` doesn't exist on a newer device.
   ARMSX1–3's write permission stops at SDK 28.
 
-So reap doesn't keep these facts itself. It reads them where they're decided:
+So reap doesn't keep these facts itself. `reap.access` reads them where they're decided, with the rules
+above:
 
-- **Once the app is installed, from the device,** which is the truth. Android has already dropped any
-  permission whose `maxSdkVersion` is below the device's, and decided whether legacy storage applies.
+- **In `apply`, from the device,** once the apps and grants steps have run, which is the truth. Android
+  has already dropped any permission whose `maxSdkVersion` is below the device's, and decided whether
+  legacy storage applies.
   - `dumpsys package` gives the target SDK, the storage permissions the app requests, and which of them
     are granted;
   - `appops get` gives the all-files app op (`MANAGE_EXTERNAL_STORAGE`), and whether legacy storage is
-    in effect (`LEGACY_STORAGE`).
-- **Before it's installed, from the APK** reap is about to install ([Download and inspect](#download-and-inspect)).
-  `plan` predicts from it, and from the grants the grants step plans. `apply` reads the device once the
-  apps and grants steps have run.
+    in effect (`LEGACY_STORAGE`), which makes an app legacy whatever its target SDK says.
+- **In `plan`, from the APK** in the apps step's plan ([Download and inspect](#download-and-inspect)): the
+  model its target SDK, permissions and legacy flag give on this device, granted when the grants step
+  plans the grants it runs on, or the device already has them. The grants step uses the same prediction
+  to decide which grants to list.
 - **From source, only what code shows:** whether the app calls the folder picker, and where it puts
   files with and without shared access. That's in its stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)).
@@ -186,8 +219,9 @@ yet checked on the target models.
 | neither | its own folders only | its own folders only |
 
 A folder you pick in the app's picker is readable and writable through the pick, on either volume. It must
-be a subfolder: the picker refuses the root of a volume, `Download` and `Android/data`. This is what reap
-reads to decide where an app's places are and how they can move
+be a subfolder the picker takes: on Android 11 and later it refuses the root of a volume, `Download`
+itself, and `Android/data`, `Android/obb` and everything under them (open to confirm on a target model).
+This is what reap reads to decide where an app's places are and how they can move
 ([writing.md](writing.md#what-the-app-can-reach)).
 
 ## Extra APKs
@@ -235,8 +269,10 @@ These are the details behind feature 10 in the [spec](../spec.md#10-safety):
 - **No uninstalls or data wipes:** reap never runs `pm uninstall` or `pm clear`.
 - **No downgrades:** it never installs a lower versionCode.
 - **No deleting device files** except its own staging folder `/data/local/tmp/reap/`
-  ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)), and the files
-  you tell it to move with `--move-files` ([writing.md](writing.md#moving-files-when-a-folder-changes)).
+  ([retroarch.md](retroarch.md#procedure), [obtainium.md](obtainium.md#how-it-is-sent)), the settings
+  step's own `<file>.reap-tmp` copies ([writing.md](writing.md#safety)), and the files you tell it to move
+  with `--move-files`, which it never moves over a file already there or out of a folder something else uses
+  ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **Signer mismatch:** it blocks the app and never works around it.
 - **Downloads:** HTTPS only, with browser headers ([pack.md](pack.md#http)).
 - **No surprises:** every change appears in `plan` before `apply` makes it, and `apply` asks first
@@ -261,13 +297,14 @@ var/
 
 - the pack's tag;
 - for each app (keyed by package): its app key, versionCode, versionName, source URL, SHA-256 and
-  install time. An extra APK records the key of the app it replaces, or else its file name;
+  install time. An extra APK records the key of the app it replaces or whose package it has, or else
+  its file name;
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
 - the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
   sent;
-- for each setting reap can't check (an app import, automation, or a by-hand setting): the app, the
-  setting, the value, and when reap listed it or sent it ([writing.md](writing.md#what-reap-records)).
+- the settings step's two sections, `settings` (the instructions it listed) and `places` (where it found
+  each place); their fields are in [writing.md](writing.md#what-reap-records).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

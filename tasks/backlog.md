@@ -23,9 +23,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07: `esde` is not in `defaults.yaml`'s `apps`, so `apps.esde.raw` or `apps.esde.data_folder`
-  passes every tier and then fails "needs a `pack_id`". A gap for extra APKs with settings; needs a decision on how
-  an extra APK enters the catalog. (tasks/2026-10-16-impl-07-settings.md)
 - 2026-10-17 impl-07, updated 2026-10-19 impl-06: split `reap.appdata` (about 1,540 lines: the stored scan, the
   settings list, the mapping schema, `Apps`, and since impl-06 the controller facts) into a package with `scan.py`,
   `settings.py`, `mapping.py`, `controller.py`; a package is one unit, so the layer table doesn't change. Recommended
@@ -60,9 +57,9 @@ the item, and where the detail is.
 - 2026-10-16 scanner-sweep: `spec.md:277-279`'s promise is a shade stronger than the code for files read only for
   their opener (`AppModule.kt` is quiet unless it holds a getter); `Tree.reads` has no consumer: keep it or drop it.
   (tasks/2026-10-16-scanner-sweep-run.md)
-- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12, 13 and 14 have no result; check 4's third clause
-  has no Thor fact; check 5's `adb install -r` half waits for Android 14+. (tasks/2026-10-12-device-checks.md,
-  2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
+- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12 and 14 have no result (13's rewrite half is the
+  2026-10-21 line below); check 4's third clause has no Thor fact; check 5's `adb install -r` half waits for
+  Android 14+. (tasks/2026-10-12-device-checks.md, 2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
 - 2026-10-16 watermelonds-scanner: on the Thor, beyond `devices.md`: the release receiver behind `setprop
   debug.melonds.release_state_commands 1`, and a write with the app closed; the settings mirror's restore dialog;
   `dumpsys activity permissions` with several ROM-folder grants. (tasks/2026-10-16-watermelonds-research.md,
@@ -78,6 +75,53 @@ the item, and where the detail is.
 - 2026-10-19 impl-06: whether M1/M2 become slots (`SLOTS` has 24: 16 buttons and 8 stick directions); the design
   defers them, so no controller facts and no serial profile can name the back buttons today.
   (plans/2026-10-19-impl-06-design.md, tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-10-21 impl-08 → phase 6 on the Nova, before the first `apply`: two read-only captures. `adb shell dumpsys
+  activity permissions`, the grant table's line shape, which no record in the repo holds (`uri_grants` takes any
+  tree URI in the uid's block until then); `adb exec-out cat /nonexistent; echo $?`, whether `exec-out` carries an
+  exit status (`read` checks `[ -f ] && [ -r ]` first, so doesn't depend on it).
+  (plans/2026-10-20-impl-08-settings-step.md, Running this plan, step 8)
+- 2026-10-21 impl-08 → phase 6 on the Nova: the folder picker's refusal set in `places.py` (a volume root, `Download`
+  itself, `Android/data`, `Android/obb` and everything under them, Android 11+) is from the controller's knowledge,
+  not a device. (src/reap/settings/places.py:28-31)
+- 2026-10-21 impl-08 → phase 6 on the Nova: whether the first-run launch's 3 s (`LAUNCH_WAIT`) is enough for an app
+  whose first run needs no taps to write its files. (src/reap/settings/step.py:41)
+- 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
+  adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
+  (src/reap/device/adb.py, `read`)
+- 2026-10-21 impl-08 → phase 6 on the Nova: whether RetroArch's cfg reader copes with a `"` inside a quoted value
+  (reap writes `k = "a"b"`). (src/reap/settings/formats.py)
+- 2026-10-21 impl-08 → phase 6 on the Nova: whether ES-DE's reader accepts control characters written unescaped in
+  `es_settings.xml`. (src/reap/settings/formats.py)
+- 2026-10-21 impl-08 → phase 6 on the Nova: whether a launcher set as home (ES-DE) restarts after its force-stop and
+  later saves its old settings over the ones reap wrote. (src/reap/settings/step.py, `_close`)
+- 2026-10-21 impl-08 Task 6 → phase 6 on a device with an SD card: `--move-files` across volumes (internal storage
+  to the card), where `mv` copies then deletes; a big saves folder's time is unmeasured.
+  (src/reap/settings/step.py, `_move`)
+- 2026-10-21 impl-08 Task 6 review → `mv -n` as a backstop for a dangling symlink at the target, which `exists`
+  (`[ -e ]`) calls absent, so plain `mv` would replace it. (src/reap/settings/step.py, `_move`)
+- 2026-10-21 impl-08 Task 6 review → `--move-files` runs one `adb shell mv` per item (plus an `exists` each), with no
+  progress shown: a saves folder of thousands of items costs thousands of round trips. (src/reap/settings/step.py,
+  `_move`)
+- 2026-10-21 impl-08 Task 6 review → the volume-root regex covers `/storage/emulated/0`, `/sdcard` and
+  `/storage/XXXX-XXXX` only: not `/storage/self/primary`, `/mnt/sdcard`, or an SD card id that isn't 4-4 hex.
+  (src/reap/settings/places.py, `_VOLUME_ROOT`)
+- 2026-10-21 impl-08 Task 6 re-review → `--move-files`: a move the plan lists is skipped silently by apply when its `new`
+  is shared with a move that was held (an old folder that couldn't be listed), since `keyed` is computed before
+  `_keeping(held)`; a listed move whose `new` another move holds is skipped the same way. Both keys stay unwritten and
+  nothing moves; only the outcome is missing. (src/reap/settings/step.py:356-358, :646, :689)
+- 2026-10-21 impl-08 Task 6 re-review → the pending-pick rule covers a place whose grant or `at` still names the old
+  folder, not one found by its marker: PPSSPP with its data in Android/data and no grant, after `--move-files`, gets a
+  silent second plan (no "pick it" note) and "saves in Emulators/PPSSPP" while PPSSPP still uses Android/data until
+  the pick. Nothing is lost. (src/reap/settings/step.py, `_picked_before`)
+- 2026-10-21 impl-08 Task 6 re-review → four doc sentences overclaim the shared-folder guard (spec.md feature 10,
+  install.md Safety rules, writing.md Safety, architecture.md): the code refuses a move out of your folders and of
+  places located in this run, not of "anything another place uses"; items in `old` that belong to no known place do
+  move, and an app not in the run doesn't block one. writing.md's own section says it right. Also: a name clash in
+  the new folder keeps both copies and doesn't hold the key (ruled); items left behind by a clash in a pending pick's
+  old folder aren't warned about again until the pick. (docs/spec.md, docs/topics/install.md, docs/topics/writing.md,
+  docs/architecture.md)
+- 2026-10-21 impl-08 Task 6 re-review → the guard compares paths as plain strings, so `/sdcard/X` never matches your
+  folders under `/storage/emulated/0`. (src/reap/settings/step.py, `_inside`)
 
 ## Waits on a named plan
 
@@ -88,10 +132,6 @@ the item, and where the detail is.
 - 2026-10-18 phase 3 RetroArch → phase 6 on the devices: three RetroArch facts behind its binds and `none`, from my
   understanding, not the stored scan: a `retroarch.cfg` bind beats the autoconfig profile; the menu's OK and Cancel
   move with the face swap; an unbound bind is written `nul`. (plans/2026-10-18-phase-3-retroarch-design.md)
-- 2026-10-18 phase 3 PPSSPP → impl-08: PPSSPP drops a `controls.ini` name with no mapping when it saves, so the
-  compare must take an absent key as equal to the mapping's `unbound: ""`, or a second `plan` lists it again; the
-  `ppsspp_binding` encoder needs the controller facts to say whether a trigger is a key or an axis (both on the
-  Nova; the RP5 and Thor line under "Waits on the user"). (plans/2026-10-18-phase-3-ppsspp-design.md)
 - 2026-10-18 phase 3 PPSSPP → phase 6 on the devices: `Pause` opens the in-game menu and `Fast-forward` is the
   hold-or-toggle the user wants (the user took both by name); PPSSPP's Retroid default map is overwritten by reap's
   four face binds. (plans/2026-10-18-phase-3-ppsspp-design.md)
@@ -112,10 +152,6 @@ the item, and where the detail is.
 - 2026-10-18 phase 3 ES-DE → phase 6 on the devices: ES-DE has no binds file reap can write, so on the Thor and the
   DMG (printed-letter keycodes) whether SDL's mapping puts A at the position or the letter, and so whether
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
-- 2026-10-17 impl-07 → impl-08: a string raw value may contain a newline; the writer must refuse or escape it on
-  line-based formats (retroarch.cfg, INI).
-- 2026-10-17 impl-07 → impl-08: `effective()` returns an enum as written, and a YAML number passes validation
-  (compared as text), so a route's `values` table is looked up by `appdata.text(value)`.
 - 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
   it. Consider making it required when `plan` gains its own secret handling.
 - 2026-10-17 impl-07 → the core-scans plan: `_check_options` in `config/validate.py` checks nothing once
@@ -126,13 +162,8 @@ the item, and where the detail is.
 - 2026-10-14 esde-scanner → impl-09: what reap does with a grant whose folder was re-picked or renamed; whether one
   folder may serve both picks; whether both markers exist when reap reads the picks back; `LegacyGamelistFileLocation`'s
   gamelist beside the ROMs. (tasks/2026-10-14-esde-scanner-run.md, 2026-10-14-esde-preflight.md)
-- 2026-10-16 melonds-scanner → impl-08: nothing tells several folder grants apart when none of their places has a
-  marker (melonDS's `roms`, `saves`, `bios_ds`); `in_roms` holds only for a ROM the app has scanned, and what `plan`
-  says then. (tasks/2026-10-16-melonds-scanner-run.md)
-- 2026-10-16 impl-07 design → impl-08: a test that every `ENCODERS` name has a handler; a convention until then.
-  (tasks/2026-10-16-impl-07-design.md)
-- 2026-10-15 melonds-scanner → BIOS placement: melonDS's BIOS folders are used only while `use_custom_bios` is on or
-  the console is DSi; the user put that "in use" condition with the BIOS placement spec.
+- 2026-10-15 melonds-scanner → the system-files design: melonDS's BIOS folders are used only while `use_custom_bios`
+  is on or the console is DSi; the user put that "in use" condition with the BIOS placement spec.
   (tasks/2026-10-15-melonds-scanner.md)
 - 2026-10-15 ppsspp-scanner, melonds-scanner → phase 3's routes: stored defaults that aren't what a device shows
   (melonDS's and WatermelonDS's `theme` and `enable_jit`, the random MAC; PPSSPP's 58 touch `Show…` keys store none);
@@ -173,10 +204,10 @@ the item, and where the detail is.
   line, and `where[bios_dsi]` names only the verifier row; no test for `BiosPick.__post_init__`'s ValueError or for
   the code shape with the profile getter missing; the rc3 sweep test repeats the base one. All zero incidence at rc3.
   (tasks/2026-10-17-watermelonds-rc3-run.md)
-- 2026-10-18 watermelonds-rc3 → impl-08 (writing): rc3 keeps several DSi profiles (`DSiProfileSettings.profiles[]`,
-  each folder holding `nand.bin` in the grant table) while the scan has one `bios_dsi` place and writing.md tells
-  grants apart by marker; and how a `string_set` value is written and validated in `apps.<app>.raw` (no validator
-  reads key types yet). (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-18 watermelonds-rc3 → the system-files design: rc3 keeps several DSi profiles (`DSiProfileSettings.profiles[]`,
+  each folder holding `nand.bin` in the grant table) while the scan has one `bios_dsi` place; impl-08 writes no `bios`
+  place, so this waits for that design. How a `string_set` value is written stays open: `apps.<app>.raw` validates
+  it as a list of text, and no file reap writes holds one yet. (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
   row and writing.md's hotkeys bullet), against "every fact lives in one topic doc". (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
@@ -185,8 +216,64 @@ the item, and where the detail is.
   (`tasks/2026-10-18-watermelonds-rc3-final-wave.md:22`) miscounts `Input.kt`'s -1 inputs (13, not 12; the 12 are
   `ControllerConfiguration.kt`'s configurable list) and its commit stamp (:5, :62) was predicted without a `~`.
   (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
+  `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
+  (src/reap/settings/places.py:25)
+- 2026-10-21 impl-08 → impl-09 or the WatermelonDS work: writing.md's "set of folders" rule (every grant that is no
+  other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders as one folder.
+  (docs/topics/writing.md "Where a place is now")
+- 2026-10-21 impl-08 → Dolphin's mapping: `binds.device`, the key that ties an app's binds to the pad's name, isn't
+  written by the step; no shipped mapping has one. (src/reap/settings/wanted.py, `_binds`)
 
 ## Anyone, when passing
+
+Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
+
+- INI values are trimmed by the key regex, so a raw string with leading or trailing spaces never reads back equal.
+  (src/reap/settings/formats.py)
+- A local `OSError` writing an original or the temp file escapes `apply_device` as a non-ReapError and stops the run;
+  the cores step has the same exposure. (src/reap/settings/files.py, `rewrite`)
+- `uses-permission-sdk-23` isn't read by the APK reader. (src/reap/apk/)
+- `plan`'s controller-mode line prints an empty `settings get` as nothing (`: -> 1`); `(empty)` would read better.
+  (src/reap/settings/controller.py)
+- The closing warning names app keys, since reap has no display names. (src/reap/settings/step.py)
+- `Reads` is built in two phases (`ctx` set after construction). (src/reap/settings/files.py)
+- Coverage gaps: INI `_add` into section "" or a header with no keys, repeated INI keys, a missing final newline on
+  INI and `es_settings.xml`; axml's false-boolean and first-element branches; `grants.in_place`'s `info is None` branch;
+  in places, a picker `kept: key`, the list-key note, a holding `when: key`, an SDK below a range; in the step, the
+  blocked-app skip, an app with one file present and one to launch for.
+- `formats.py:18`'s comment says "the apps read lines so" without a source.
+- `move()` for a place with no purpose. (src/reap/settings/places.py)
+- The volume-root list is written twice (`places.py`, `device/facts.py`).
+- `first_run` treats a place found in two folders (`both`) or nowhere (`unknown`) as never run.
+  (src/reap/settings/places.py, `_by`)
+- The beside-ROM note on `saves` is carried to `states` (melonDS's states are inside its saves place). The step
+  dedupes it, so it shows on its own only when `folders.states` is set without `folders.saves`: a note about saves
+  you didn't ask to move. (src/reap/settings/places.py, `_beside_rom`)
+- `Located.looked` lists the marker search's candidates, not the grant folders `_grant` also checked for the marker.
+  (src/reap/settings/places.py, `_search`)
+- 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
+  listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
+- 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp` that landed fails the file
+  with the rm's error, unread back, although its content was written; a failed `cp` leaves the `.reap-tmp` on the
+  device, as the `mv` did. Untested. (src/reap/settings/files.py, `rewrite`)
+- 2026-10-21 impl-08 fix-write-in-place re-review: the comment in `files.py` near `rewrite`'s copy states "a file adb
+  creates belongs to the shell user, which the app can't write back" without the `Android/data` scope writing.md 5.4
+  now has (shared storage wasn't checked). (src/reap/settings/files.py:116-118)
+- 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"
+  says reap sends `true` after a failed command, but a refused picker-folder `mkdir` and a refused read send no probe
+  (the next command or the pipeline's package read still catches a lost device); spec.md feature 14 says reap creates
+  each folder it moves a place to first, which isn't so for a `preference` move (melonDS's and WatermelonDS's
+  `states`); writing.md "Hotkeys" promises one note for a model with no controller facts, which holds for a modifier
+  app (RetroArch) but a chords app (PPSSPP) still gets its per-action notes. Also: no test for `apply_mode`'s
+  lost-device branch; "N places (a, b and c); reap changes neither" for three or more; a key move makes its folder only
+  when the key changes, so a deleted folder isn't recreated; the version comparison is a plain prefix, so `1.20.45`
+  counts as the reviewed `1.20.4`. (tasks/2026-10-20-impl-08-settings-step.md, the ledger's final re-review)
+
+Found by impl-08 Task 7's docs pass (2026-10-21):
+
+- `scanning.md:70` says melonDS's picks are owned by "the `preferences` encoder"; there's no such encoder
+  (`preferences` is a format). (tasks/2026-10-21-impl-08-task-7-esde-docs.md)
 
 Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 
@@ -200,8 +287,7 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 - The `settings: {device: …}` pointer message says "goes at the top level" inside a profile too, where `device:`
   goes in the profile.
 - `configuration.md:133-134` says the `0x…` sentence twice; `scanning.md:316,324` don't say a list key is named in
-  its `{n}` form; `spec.md` feature 12 describes BIOS placement that `Planned` lists as later (pre-existing); the
-  spec's Status "rest of 12" list omits "saves and states an app fixes stay put".
+  its `{n}` form.
 - `tests/test_adding_a_setting.py`'s "fails_for_every_device" checks one device; `config/settings.py`'s
   `_leaf_paths` duplicates `show._leaves`; `appdata.py:424` is a one-line chained conditional; `Setting.check`
   falls through to the path check for an unknown type; repeated enum values are accepted; `text` shadows locals
@@ -217,7 +303,8 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   APK cache pruning; `extra-apks/` hard-coded in messages; an unverifiable signer not noted.
   (tasks/2026-10-12-impl-02-run.md)
 - 2026-10-12 impl-02: `reap pack --resolve` resolves a pack app an extra replaces; an extra can't stand in for an app
-  the pack lacks (`install/wanted.py:52-55`); `settle_packages`' recount and `pack.run`'s repeated lines.
+  the pack lacks (`install/wanted.py:75-78`, and `install/step.py:177`, which keeps such an app's key from an extra
+  with its package); `settle_packages`' recount and `pack.run`'s repeated lines.
   (tasks/2026-10-12-impl-02-run.md)
 - 2026-10-13 impl-03: four doc sentences: `retroarch.md:107` ("on screen only"; a copy error's trace goes to
   `System.err`), `:124-125` (claims more than the code), `configuration.md:172` and `spec.md:156` (a changed build
@@ -246,7 +333,7 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-10-14 impl-05: compare and CLI minors: `_json` twice; untested renders and CLI paths; a multi-app scan stops
   at the first error; bare `error:` lines from `accept` and `--reviewed`; every `ValueError` is "outside the schema";
   "1 keys"; `--reviewed` doesn't check the source's repository. (tasks/2026-10-14-impl-05-run.md)
-- 2026-10-14 esde-scanner: doc minors: `devices.md:129`'s check 15 cell opens with the normal path; `scanning.md:286`
+- 2026-10-14 esde-scanner: doc minors: `scanning.md:286`
   says an app that launches nothing has `systems: null`, `:47` says every other app; `:47`'s "core file" is a stem;
   `:150`'s "`own` unless" against `gamelist.xml`. (tasks/2026-10-14-esde-scanner-run.md)
 - 2026-10-14 esde-scanner: ES-DE's themes folder (`Android/data/org.es_de.frontend/files/themes`, seen on the Thor)
@@ -293,6 +380,4 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (`stdin=DEVNULL` or `adb shell -n`); matters if a pty is added for the getevent buffering fix.
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
-  from its model's; writing.md:261 builds binds from `arrangements[mode]` while a non-matching mode on a
-  one-arrangement model gets a note, and which slots the binds then use is impl-08's to say.
-  (tasks/2026-10-19-impl-06-model-probe.md)
+  from its model's. (tasks/2026-10-19-impl-06-model-probe.md)

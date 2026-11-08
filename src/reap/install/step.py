@@ -10,9 +10,9 @@ from reap.apk.inspect import ApkInfo, inspect_apk
 from reap.errors import DeviceError, ReapError
 from reap.install.apply import apply_apps
 from reap.install.cache import ApkCache
-from reap.install.grants import apply_grant, needed_grants
+from reap.install.grants import apply_grant, in_place, needed_grants
 from reap.install.plan import CHANGES, AppPlan, InstalledSigners, decide
-from reap.install.wanted import Want, wanted_apps
+from reap.install.wanted import Want, catalog_packages, from_extras_only, wanted_apps, wanted_keys
 from reap.net import Http
 from reap.pack.resolve import Resolver
 from reap.run import DeviceRun, Outcome, StepPlan
@@ -44,29 +44,41 @@ class AppsPlan:
         return {**installed, **{app.package: app.apk.version_code for app in self.items if app.outcome in CHANGES}}
 
 
-def take_over(wants: list[Want], extras: Mapping[Path, ApkInfo]) -> tuple[list[Want], list[str]]:
+def take_over(
+    wants: list[Want], extras: Mapping[Path, ApkInfo], catalog: Mapping[str, tuple[str, bool]]
+) -> tuple[list[Want], list[str]]:
     """An extra APK whose package is a pack or source app's expected package is installed instead of that app,
     and takes over its key and its hold, so grants and later steps find it under the key, and a held app stays
     held. The extras are read before anything is resolved, so the app replaced is never resolved or downloaded,
-    and whether its source answers doesn't matter. Two extras with one package are left to settle_packages,
-    which stops them both.
+    and whether its source answers doesn't matter. An extra that replaces no wanted app but has a catalog app's
+    package (one nothing wants, or one that comes only from extra-apks/) takes that app's key and hold the same
+    way. Two extras with one package are left to settle_packages, which stops them both.
 
-    `extras` holds every extra in `wants`, read. Returns the wants left, and notes for `plan`.
+    `extras` holds every extra in `wants`, read; `catalog` maps a package to its catalog app's key and hold.
+    Returns the wants left, and notes for `plan`.
     """
     by_package: dict[str, list[Want]] = {}
     for want in wants:
         if want.kind == "extra":
             by_package.setdefault(extras[want.path].package, []).append(want)
     kept, notes = [], []
-    takes: dict[Path, Want] = {}  # extra file -> the app it replaces
+    takes: dict[Path, tuple[str, bool]] = {}  # extra file -> the key and hold it takes
     for want in wants:
         same = by_package.get(want.expected_package or "", []) if want.kind != "extra" else []
         if len(same) == 1:
             notes.append(f"{want.key} ({want.expected_package}) is replaced by extra-apks/{same[0].path.name}")
-            takes.setdefault(same[0].path, want)
+            takes.setdefault(same[0].path, (want.key, want.hold))
             continue
         kept.append(want)
-    return [_in_place_of(takes[w.path], w) if w.kind == "extra" and w.path in takes else w for w in kept], notes
+    for want in [w for w in kept if w.kind == "extra" and w.path not in takes]:
+        package = extras[want.path].package
+        if package in catalog and len(by_package[package]) == 1:
+            takes[want.path] = catalog[package]
+            notes.append(f"extra-apks/{want.path.name} is {catalog[package][0]} ({package})")
+    return [
+        replace(w, key=takes[w.path][0], hold=takes[w.path][1]) if w.kind == "extra" and w.path in takes else w
+        for w in kept
+    ], notes
 
 
 def _in_place_of(app: Want, extra: Want) -> Want:
@@ -162,7 +174,9 @@ class AppsStep:
             except ReapError as exc:
                 failures[want.key] = f"{want.key}: {exc}"
                 problems.append(failures[want.key])
-        wants, notes = take_over([w for w in wants if w.kind != "extra" or w.path in extras], extras)
+        # An app that already failed (its pack has no entry) keeps its key out of the extras' reach, as before
+        catalog = {package: app for package, app in catalog_packages(values["apps"]).items() if app[0] not in failures}
+        wants, notes = take_over([w for w in wants if w.kind != "extra" or w.path in extras], extras, catalog)
         plans: list[AppPlan] = []
         for want in wants:
             try:
@@ -185,6 +199,17 @@ class AppsStep:
         notes += settled
         failures.update(stopped)
         problems += list(dict.fromkeys(stopped.values()))  # one line per clash, however many apps it stops
+        planned = {p.want.key for p in plans}
+        for key in [k for k in wanted_keys(values) if from_extras_only(values["apps"][k])]:
+            if key in planned or key in failures:
+                continue
+            package = values["apps"][key]["package"]
+            # two extras with its package: the clash, already a problem, is why it has no plan
+            clash = next((stopped[w.key] for w in wants if w.key in stopped and w.kind == "extra"
+                          and extras[w.path].package == package), None)
+            failures[key] = clash or f"{key}: comes only from extra-apks/, and no APK there has package {package}"
+            if clash is None:
+                problems.append(failures[key])
         return StepPlan(
             self.name,
             data=AppsPlan(tuple(plans), failures),
@@ -215,7 +240,7 @@ class GrantsStep:
     name = "grants"
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
-        grants = needed_grants(run.device, earlier["apps"].data)
+        grants = needed_grants(run.device, earlier["apps"].data, run.facts.sdk)
         lines = [f"  {'grant':<16} {g.package} {g.name}" for g in grants]
         return StepPlan(self.name, data=grants, lines=lines, changes=bool(grants))
 
@@ -228,8 +253,12 @@ class GrantsStep:
                 continue
             try:
                 apply_grant(run.device, grant)
+                taken = in_place(run.device, grant)  # read back: an accepted command isn't a grant in place
             except DeviceError as exc:  # fails only this grant; a lost device is caught by the next step's adb call
                 outcomes.append(Outcome(False, f"grant {grant.name} to {grant.package}: {exc}"))
+                continue
+            if not taken:
+                outcomes.append(Outcome(False, f"grant {grant.name} to {grant.package}: not in place after granting"))
                 continue
             outcomes.append(Outcome(True, f"granted {grant.name} to {grant.package}"))
         return outcomes

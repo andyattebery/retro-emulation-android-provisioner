@@ -102,6 +102,7 @@ apps:
   armsx1: {pack_id: com.nanodata.armsx, install: false, hold: false}
   armsx2: {pack_id: com.armsx2, install: false, hold: false}
   armsx3: {pack_id: com.armsx3, install: false, hold: false}
+  esde: {package: org.es_de.frontend, install: false, hold: false}  # not in the pack: only from extra-apks/
   obtainium:
     package: dev.imranr.obtainium
     install: true

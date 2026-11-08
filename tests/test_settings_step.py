@@ -1,0 +1,1012 @@
+"""The settings step (docs/topics/writing.md#the-settings-step) on a made-up Retroid Pocket Nova (SDK 33): its apps
+come from an apps plan and a grants plan, as the pipeline hands them over, and its files live in `remote_files`."""
+
+import io
+import shlex
+import shutil
+from types import SimpleNamespace
+
+import pytest
+
+from reap.apk.inspect import inspect_apk
+from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
+from reap.commands.common import load_configs
+from reap.config.resolve import resolve
+from reap.context import Context
+from reap.device.facts import installed_packages, read_facts
+from reap.errors import DeviceError
+from reap.install.apply import NOT_ATTEMPTED
+from reap.install.grants import Grant
+from reap.install.plan import AppPlan
+from reap.install.step import AppsPlan, AppsStep, GrantsStep
+from reap.install.wanted import Want
+from reap.pack.model import Pack
+from reap.run import DeviceRun, Outcome, StepPlan
+from reap.settings import step as step_module
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, SettingsStep
+from reap.state import DeviceState
+from reap.workspace import Workspace
+from tests.apkbuild import make_apk
+from tests.fakes import FakeDevice, device_props
+from tests.test_settings_formats import CFG as TASK_1_CFG, ES
+
+STORAGE = "/storage/emulated/0"
+READ = "android.permission.READ_EXTERNAL_STORAGE"
+WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
+MANAGE = "android.permission.MANAGE_EXTERNAL_STORAGE"
+TREE = "content://com.android.externalstorage.documents/tree/"
+INSTALLED = "2026-10-20 10:00:00"
+NOVA = device_props(**{
+    "ro.serialno": "NOVA0001", "ro.product.manufacturer": "Retroid", "ro.product.model": "Retroid Pocket Nova",
+    "ro.product.device": "kalama", "ro.build.version.sdk": "33",
+})
+MODE_LINE = "  controller mode  xbox           system flip_button_layout: 0 -> 1"
+
+RETROARCH = "com.retroarch.aarch64"
+CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
+CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
+assert CFG != TASK_1_CFG
+SNES = "systems: {nintendo_snes: {enabled: true}}\n"
+
+
+def nova_device():
+    """A Nova. `settings put` changes what `settings get` answers; `appops get` shows allow for each (package, op) in
+    `allowed`; `dumpsys activity permissions` prints `grant_table`; opening and closing an app answer nothing."""
+    dev = FakeDevice(props=NOVA)
+    dev.switch, dev.allowed, dev.grant_table = "0", set(), ""
+
+    def put(command):
+        dev.switch = command.split()[-1]
+        return ""
+
+    def appops(command):
+        package, op = command.split()[2:4]
+        return f"{op}: allow\n" if (package, op) in dev.allowed else "No operations.\n"
+
+    dev.on("settings get system flip_button_layout", lambda command: dev.switch + "\n")
+    dev.on("settings put system flip_button_layout ", put)
+    dev.on("appops get ", appops)
+    dev.on("dumpsys activity permissions", lambda command: dev.grant_table)
+    for prefix in ("input keyevent ", "am force-stop ", "monkey -p "):
+        dev.on(prefix, lambda command: "")
+    return dev
+
+
+def install(dev, package, target_sdk, version, granted=(), uid=10100, first_install=INSTALLED, requested=()):
+    """The app on the device, as `pm list packages` and `dumpsys package` show it."""
+    dev.packages[package] = 1
+    asks = "    requested permissions:\n" + "".join(f"      {name}\n" for name in requested) if requested else ""
+    dev.dumpsys[package] = (
+        f"    userId={uid}\n    versionCode=1 minSdk=21 targetSdk={target_sdk}\n    versionName={version}\n"
+        f"    firstInstallTime={first_install}\n{asks}"
+        + "".join(f"      {name}: granted=true, flags=[ ]\n" for name in granted)
+    )
+
+
+def planned(tmp_path, key, package, outcome="unchanged", target_sdk=28, permissions=(READ, WRITE)):
+    """The apps step's plan for one app, with an APK asking for `permissions`."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / f"{key}.apk"
+    path.write_bytes(make_apk(package, 1, target_sdk=target_sdk, permissions=tuple((name, None) for name in permissions)))
+    installed = None if outcome == "install" else 1
+    return AppPlan(Want(key, "pack", None, package, False, None), outcome, package, installed, inspect_apk(path), path, None)
+
+
+def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None):
+    """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+    ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
+    builtin, user = load_configs(ctx)
+    facts = read_facts(dev)
+    state = DeviceState.load(ctx.workspace.device_dir(facts.serial) / "state.json")
+    run = DeviceRun(ctx, dev, facts, resolve(builtin, user, facts), Pack("v7.19.0", ()), installed_packages(dev), state)
+    earlier = {"apps": StepPlan("apps", data=AppsPlan(tuple(apps))), "grants": StepPlan("grants", data=list(grants))}
+    return SimpleNamespace(dev=dev, run=run, earlier=earlier, step=step or SettingsStep(), ws=ctx.workspace)
+
+
+def set_lines(plan):
+    return [line for line in plan.lines if line.startswith("  set ")]
+
+
+def key_of(line):
+    """A set line's key, from its column (keys hold spaces)."""
+    return line[51:81].strip()
+
+
+def original_of(b, package, path):
+    return b.ws.device_dir("NOVA0001") / "originals" / package / path.lstrip("/")
+
+
+@pytest.fixture
+def nova(tmp_path):
+    """RetroArch installed with legacy storage granted, and its retroarch.cfg."""
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files[CFG_PATH] = CFG
+    return bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)])
+
+
+def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert MODE_LINE in plan.lines
+    assert any(l.startswith("  set              retroarch      retroarch.cfg    input_enable_hotkey_btn") and l.endswith("(absent) -> '109'") for l in plan.lines)
+    assert any("input_player1_a_btn" in l and l.endswith("-> '96'") for l in plan.lines)
+    assert any("savefile_directory" in l and l.endswith("'default' -> '/storage/emulated/0/Save Files'") for l in plan.lines)
+    assert plan.changes and not plan.failed and any(l.startswith("  warning          writing settings closes retroarch:") for l in plan.lines)
+    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    assert len(set_lines(plan)) == 13  # 7 hotkeys, 4 face binds, savefile_directory, savestate_directory
+    assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
+
+
+def test_a_storage_written_with_a_trailing_slash_finds_the_same_places(nova, tmp_path):
+    slash = bench(tmp_path / "slash", nova.dev, nova.earlier["apps"].data, config=SNES + "device: {storage: /storage/emulated/0/}\n")
+    plan = slash.step.plan(slash.run, slash.earlier)
+    assert plan.lines == nova.step.plan(nova.run, nova.earlier).lines and len(set_lines(plan)) == 13
+    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+
+
+def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
+    dev.allowed.add((RETROARCH, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: it can write the SD card
+    dev.remote_files[CFG_PATH] = CFG
+    retroarch = planned(tmp_path, "retroarch", RETROARCH, permissions=(READ, WRITE, MANAGE))
+    b = bench(tmp_path, dev, [retroarch], config=SNES + "device: {storage: /storage/1234-ABCD}\n")
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(set_lines(plan)) == 13 and plan.problems == []  # retroarch.cfg found where Android keeps it
+    assert any(l.endswith("'default' -> '/storage/1234-ABCD/Save Files'") for l in set_lines(plan))
+    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
+
+
+def test_apply_closes_writes_into_the_file_by_tmp_and_cp_keeps_the_original_and_a_second_plan_is_quiet(nova, monkeypatch):
+    waits = []
+    monkeypatch.setattr(step_module, "sleep", waits.append)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert [o.message for o in outcomes] == ["controller mode: system flip_button_layout = 1", "retroarch: wrote 13 keys in retroarch.cfg"]
+    assert all(o.ok and not o.pending for o in outcomes) and waits == [CLOSE_WAIT]
+    cmds = nova.dev.commands
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")  # no -f: a file it can't open fails, never replaced
+    assert cmds.index("input keyevent KEYCODE_HOME") < cmds.index("am force-stop com.retroarch.aarch64") < copy
+    assert cmds[copy + 1] == f"rm -f {CFG_PATH}.reap-tmp" and not any(c.startswith("mv ") for c in cmds)
+    assert original_of(nova, RETROARCH, CFG_PATH).read_bytes() == CFG
+    written = nova.dev.remote_files[CFG_PATH]
+    kept = CFG.replace(b'"default"', b'"/storage/emulated/0/Save Files"')  # the one key it held changed in place
+    assert written.startswith(kept) and b'input_player1_a_btn = "96"\n' in written and len(written.splitlines()) == 3 + 12
+    assert f"{CFG_PATH}.reap-tmp" not in nova.dev.remote_files and list((nova.ws.var / "tmp").iterdir()) == []
+    assert nova.dev.deleted == [f"{CFG_PATH}.reap-tmp"]  # the cfg written into, never replaced: it keeps the app's owner
+    again = nova.step.plan(nova.run, nova.earlier)  # the device now answers "1" to settings get, and the file is the written one
+    assert not again.changes and again.lines == []
+
+
+def test_a_folder_a_key_moves_to_is_made_before_the_file_is_written(nova):
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    cmds = nova.dev.commands
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save Files'") < copy
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < copy
+    assert cmds.index("mkdir -p '/storage/emulated/0/Save States'") < cmds.index("input keyevent KEYCODE_HOME")  # before the close
+
+
+def test_a_folder_a_key_moves_to_that_cannot_be_made_fails_that_file(nova):
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on("mkdir -p '/storage/emulated/0/Save Files'", refused)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes[-1] == Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}") and not nova.dev.pushed
+    assert nova.dev.commands[-1] == "true"  # the probe: the device answers, so only the file failed
+
+
+RA_SAVES = f"{STORAGE}/RetroArch/saves"  # where RetroArch keeps its saves with savefile_directory unset
+SAVE_FILES = f"{STORAGE}/Save Files"  # folders.saves
+LEFT_BEHIND = (
+    f"  {'warning':<16} {'retroarch':<14} 2 items in {RA_SAVES} won't be seen after the change; "
+    "`reap apply --move-files` moves them"
+)
+SAVEFILE_UNSET = b'savefile_directory = "default"\n'  # the key the saves move waits for, unwritten
+
+
+def moving(nova):
+    """The Nova's RetroArch, its saves folder holding two saves, and a step with `--move-files`."""
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{RA_SAVES}/b.srm": b"old b"})
+    nova.step = SettingsStep(move_files=True)
+    return nova
+
+
+def test_a_folder_change_warns_about_files_left_behind(nova):
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{RA_SAVES}/b.srm": b"b"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert LEFT_BEHIND in plan.lines and len(set_lines(plan)) == 13  # states: RetroArch/states isn't there
+    assert plan.lines[-1].startswith("  warning          writing settings closes retroarch:")
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)  # without the flag, nothing moves
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert not any(c.startswith("mv ") for c in nova.dev.commands) and f"{RA_SAVES}/a.srm" in nova.dev.remote_files
+
+
+def test_move_files_moves_them_before_the_key_is_written(nova):
+    b = moving(nova)
+    b.dev.remote_files[f"{SAVE_FILES}/b.srm"] = b"new b"  # a name taken in both folders
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"  {'move':<16} {'retroarch':<14} 2 items {RA_SAVES} -> {SAVE_FILES}" in plan.lines and plan.changes
+    assert LEFT_BEHIND not in plan.lines
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(True, f"retroarch: moved 1 item from {RA_SAVES} to {SAVE_FILES}"),
+        Outcome(True, f"retroarch: 1 item left in {RA_SAVES}: already in {SAVE_FILES}: b.srm"),
+        Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg"),
+    ]
+    cmds = b.dev.commands
+    move = cmds.index(f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'")
+    assert cmds.index("am force-stop com.retroarch.aarch64") < move < cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds.count("am force-stop com.retroarch.aarch64") == 1  # closed once, before anything moves
+    assert [c for c in cmds if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'"]  # b.srm kept
+    files = b.dev.remote_files
+    assert files[f"{SAVE_FILES}/a.srm"] == b"a" and f"{RA_SAVES}/a.srm" not in files
+    assert files[f"{RA_SAVES}/b.srm"] == b"old b" and files[f"{SAVE_FILES}/b.srm"] == b"new b"
+
+
+def test_a_folder_whose_items_do_not_all_move_keeps_its_key_and_names_them(nova):
+    b = moving(nova)
+    b.dev.remote_files[f"{RA_SAVES}/c.srm"] = b"c"
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"mv {RA_SAVES}/b.srm ", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: moved a.srm, c.srm; b.srm didn't move: {REFUSED}"),
+        Outcome(True, "retroarch: wrote 12 keys in retroarch.cfg"),  # every key but savefile_directory
+    ]
+    assert SAVEFILE_UNSET in b.dev.remote_files[CFG_PATH]  # the app still looks where b.srm is
+    assert sorted(p for p in b.dev.remote_files if p.endswith(".srm")) == [
+        f"{RA_SAVES}/b.srm", f"{SAVE_FILES}/a.srm", f"{SAVE_FILES}/c.srm",
+    ]
+    assert b.dev.commands[b.dev.commands.index(f"mv {RA_SAVES}/b.srm '{SAVE_FILES}/b.srm'") + 1] == "true"  # the probe
+
+
+def test_a_lost_device_while_moving_marks_the_rest_not_attempted(nova):
+    b = moving(nova)
+    plan = b.step.plan(b.run, b.earlier)
+    lost = "NOVA0001: `mv` failed: adb: device 'NOVA0001' not found"
+
+    def gone(command):
+        raise DeviceError(lost)
+
+    b.dev.on("mv ", gone)
+    b.dev.on("true", gone)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:] == [
+        Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: moved nothing; a.srm didn't move: {lost}"),
+        Outcome(False, f"retroarch: retroarch.cfg: {NOT_ATTEMPTED}"),
+    ]
+    assert not b.dev.pushed and [c for c in b.dev.commands if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm '{SAVE_FILES}/a.srm'"]
+
+
+def test_a_close_the_device_refuses_is_its_own_failure_and_nothing_moves(nova):
+    b = moving(nova)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"am force-stop {RETROARCH}", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[1:3] == [
+        Outcome(False, f"retroarch: closing the app: {REFUSED}"),
+        Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: {NOT_ATTEMPTED}"),
+    ]
+    assert not any(c.startswith(("mv ", "ls ")) for c in b.dev.commands[b.dev.commands.index("input keyevent KEYCODE_HOME"):])
+    assert SAVEFILE_UNSET in b.dev.remote_files[CFG_PATH]
+
+
+def test_a_move_the_plan_did_not_list_is_reported_not_made_and_keeps_its_key(nova):
+    nova.step = SettingsStep(move_files=True)
+    plan = nova.step.plan(nova.run, nova.earlier)  # nothing in RetroArch/saves yet
+    assert not any(l.startswith(f"  {'move':<16}") for l in plan.lines)
+    nova.dev.remote_files[f"{RA_SAVES}/a.srm"] = b"a"  # a save written between plan and apply
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert Outcome(False, f"retroarch: moving {RA_SAVES} to {SAVE_FILES}: not in the plan; run plan again") in outcomes
+    assert Outcome(True, "retroarch: wrote 12 keys in retroarch.cfg") in outcomes
+    assert not any(c.startswith(("mv ", "ls ")) for c in nova.dev.commands[nova.dev.commands.index("input keyevent KEYCODE_HOME"):])
+    assert SAVEFILE_UNSET in nova.dev.remote_files[CFG_PATH] and f"{RA_SAVES}/a.srm" in nova.dev.remote_files
+    again = nova.step.plan(nova.run, nova.earlier)  # the save isn't stranded: the next plan lists the move
+    assert f"  {'move':<16} {'retroarch':<14} 1 item {RA_SAVES} -> {SAVE_FILES}" in again.lines
+
+
+def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself(nova, tmp_path):
+    inside = f"{RA_SAVES}/all"
+    nova.dev.remote_files.update({f"{RA_SAVES}/a.srm": b"a", f"{inside}/b.srm": b"b"})
+    b = bench(tmp_path / "inside", nova.dev, nova.earlier["apps"].data, config=SNES + "settings: {folders: {saves: RetroArch/saves/all}}\n",
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"  {'move':<16} {'retroarch':<14} 1 item {RA_SAVES} -> {inside}" in plan.lines
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(True, f"retroarch: moved 1 item from {RA_SAVES} to {inside}") in outcomes
+    assert [c for c in b.dev.commands if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm {inside}/a.srm"]
+
+
+def test_a_folder_that_cannot_be_listed_is_a_note_or_with_the_flag_keeps_its_key(nova):
+    nova.dev.remote_files[f"{RA_SAVES}/a.srm"] = b"a"
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on(f"ls -A1 {RA_SAVES}", refused)
+    plan = nova.step.plan(nova.run, nova.earlier)
+    note = f"retroarch: can't list {RA_SAVES}, so reap can't say what's left in it: {REFUSED}"
+    assert note in plan.notes and not plan.failed and len(set_lines(plan)) == 13
+    nova.step = SettingsStep(move_files=True)
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.problems == [f"retroarch: can't list {RA_SAVES}, so its saves folder stays as it is: {REFUSED}"]
+    assert not any("savefile_directory" in l for l in set_lines(plan)) and len(set_lines(plan)) == 12
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert Outcome(True, "retroarch: wrote 12 keys in retroarch.cfg") in outcomes
+    assert SAVEFILE_UNSET in nova.dev.remote_files[CFG_PATH]
+
+
+SHARED = f"{STORAGE}/Shared"
+
+
+def test_a_folder_another_place_uses_is_never_moved_from(tmp_path):
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{SHARED}"'.encode()) + f'savestate_directory = "{SHARED}"\n'.encode()
+    dev.remote_files.update({f"{SHARED}/a.srm": b"save", f"{SHARED}/a.state": b"state"})
+    b = bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)], step=SettingsStep(move_files=True),
+              config=SNES + "settings: {folders: {saves: Shared, states: Save States}}\n")
+    plan = b.step.plan(b.run, b.earlier)  # the saves stay in Shared; only the states move away
+    note = f"retroarch's states folder, {SHARED}, also holds folders.saves: reap doesn't count or move what's in it"
+    assert note in plan.notes and not any(l.startswith((f"  {'move':<16}", f"  {'warning':<16} {'retroarch':<14}")) for l in plan.lines)
+    assert any("savestate_directory" in l and l.endswith(f"-> '{STORAGE}/Save States'") for l in set_lines(plan))
+    b.step.apply(b.run, plan, b.earlier)
+    assert not any(c.startswith("mv ") for c in dev.commands)
+    assert {f"{SHARED}/a.srm", f"{SHARED}/a.state"} <= set(dev.remote_files)
+    assert f'savestate_directory = "{STORAGE}/Save States"'.encode() in dev.remote_files[CFG_PATH]
+
+
+REFUSED = "NOVA0001: the command failed: Permission denied"
+
+
+def refuse_push(dev, path):
+    """`adb push` to `path`'s temporary copy exits non-zero while the device still answers."""
+    push = dev.push
+
+    def refused(local, remote):
+        if remote == f"{path}.reap-tmp":
+            raise DeviceError(REFUSED)
+        push(local, remote)
+
+    dev.push = refused
+
+
+def with_ppsspp(nova, tmp_path):
+    """The Nova's RetroArch, then PPSSPP with its data folder picked at Emulators/PPSSPP and its two files; the bench,
+    and PPSSPP's SYSTEM folder."""
+    install(nova.dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    nova.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
+    system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
+    nova.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
+    nova.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"
+    ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=36, permissions=())
+    config = SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
+    return bench(tmp_path / "both", nova.dev, [*nova.earlier["apps"].data, ppsspp], config=config), system
+
+
+REFUSED_CFG = [
+    Outcome(True, "controller mode: system flip_button_layout = 1"),
+    Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}"),
+    Outcome(True, "ppsspp: wrote 9 keys in controls.ini"),
+]
+
+
+def test_a_refused_write_fails_that_file_and_the_next_app_is_written(nova, tmp_path):
+    b, system = with_ppsspp(nova, tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    refuse_push(b.dev, CFG_PATH)
+    assert b.step.apply(b.run, plan, b.earlier) == REFUSED_CFG
+    assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
+
+
+def test_a_refused_copy_fails_that_file_leaves_it_as_it_was_and_the_next_app_is_written(nova, tmp_path):
+    b, system = with_ppsspp(nova, tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):  # as plain cp does for a file it can't open for writing
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"cp {CFG_PATH}.reap-tmp ", refused)
+    assert b.step.apply(b.run, plan, b.earlier) == REFUSED_CFG
+    cmds = b.dev.commands
+    copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
+    assert cmds[copy + 1] == "true" and f"rm -f {CFG_PATH}.reap-tmp" not in cmds  # the probe: the device answers
+    assert b.dev.remote_files[CFG_PATH] == CFG  # neither written nor replaced
+    assert f"{CFG_PATH}.reap-tmp" in b.dev.remote_files  # the copy stays behind (tasks/backlog.md)
+    assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
+
+
+def test_a_refused_settings_put_fails_the_mode_and_the_apps_are_written(nova):
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    nova.dev.on("settings put system flip_button_layout 1", refused)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes == [Outcome(False, f"controller mode: {REFUSED}"), Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")]
+
+
+def test_an_original_is_never_overwritten(nova):
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    edited = nova.dev.remote_files[CFG_PATH].replace(b'input_player1_a_btn = "96"', b'input_player1_a_btn = "97"')
+    nova.dev.remote_files[CFG_PATH] = edited
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert [l.split()[3:] for l in set_lines(plan)] == [["input_player1_a_btn", "'97'", "->", "'96'"]]
+    assert nova.step.apply(nova.run, plan, nova.earlier) == [Outcome(True, "retroarch: wrote 1 key in retroarch.cfg")]
+    assert original_of(nova, RETROARCH, CFG_PATH).read_bytes() == CFG
+
+
+def test_a_read_back_that_differs_fails_the_file(nova):
+    nova.dev.on("cp ", lambda command: "")  # a copy that doesn't happen: the file keeps its old bytes
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes[-1] == Outcome(False, "retroarch: retroarch.cfg read back differs after writing: input_enable_hotkey_btn")
+    assert nova.dev.remote_files[CFG_PATH] == CFG
+
+
+def test_a_read_back_whose_other_bytes_differ_fails_the_file(nova):
+    def cp(command):  # the copy lands, but a line reap doesn't manage comes back changed
+        _cp, tmp, path = shlex.split(command)
+        nova.dev.remote_files[path] = nova.dev.remote_files[tmp].replace(b'video_driver = "gl"', b'video_driver = "vulkan"')
+        return ""
+
+    nova.dev.on("cp ", cp)
+    outcomes = nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)
+    assert outcomes[-1] == Outcome(False, "retroarch: retroarch.cfg read back differs after writing: bytes differ")
+
+
+def installed_this_run(tmp_path, first_run_writes):
+    """RetroArch planned for install, its two grants planned; then the apps and grants steps run, and, when
+    `first_run_writes`, its first run writes retroarch.cfg."""
+    dev = nova_device()
+    grants = [Grant(RETROARCH, "permission", READ), Grant(RETROARCH, "permission", WRITE)]
+    b = bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH, outcome="install")], grants=grants)
+    plan = b.step.plan(b.run, b.earlier)
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    b.run.installed = installed_packages(dev)
+    if first_run_writes:
+        dev.on(f"monkey -p {RETROARCH}", lambda command: dev.remote_files.update({CFG_PATH: CFG}) or "")
+    return b, plan
+
+
+def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp_path, monkeypatch):  # Review Focus 3
+    waits = []
+    monkeypatch.setattr(step_module, "sleep", waits.append)
+    b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
+    assert len(set_lines(plan)) == 13 and all(" (absent) -> " in l for l in set_lines(plan))
+    assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
+    assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
+    assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [LAUNCH_WAIT, CLOSE_WAIT]
+    b, plan = installed_this_run(tmp_path / "never", first_run_writes=False)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    message = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
+    assert outcomes[-1] == Outcome(True, message, pending=True) and not b.dev.pushed
+
+
+def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
+    b, plan = installed_this_run(tmp_path, first_run_writes=True)
+    del b.dev.packages[RETROARCH]
+    b.run.installed = installed_packages(b.dev)  # the apps step's install failed
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(False, "retroarch: not installed, so its settings weren't written")
+    assert not [c for c in b.dev.commands if c.startswith(("monkey -p ", "am force-stop "))]
+
+
+def test_another_build_and_a_newer_version_are_noted_and_written_anyway(nova):
+    install(nova.dev, RETROARCH, 33, "1.23.0", granted=(READ, WRITE))
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert "retroarch: installed build targets SDK 33, the facts describe SDK 28; written anyway" in plan.notes
+    assert "retroarch: 1.23.0 is newer than its mapping (1.22.2); written anyway" in plan.notes
+    assert len(set_lines(plan)) == 13
+    install(nova.dev, RETROARCH, 28, "1.22.2_GIT", granted=(READ, WRITE))  # the version name the build reports
+    assert not [n for n in nova.step.plan(nova.run, nova.earlier).notes if "written anyway" in n]
+
+
+PPSSPP = "org.ppsspp.ppsspp"
+EMULATORS_PPSSPP = f"{STORAGE}/Emulators/PPSSPP"
+PSP = "systems: {sony_playstation_portable: {enabled: true}}\napps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
+PICK_PPSSPP = f"pick {EMULATORS_PPSSPP} as ppsspp's data folder"
+WAITS = "ppsspp: controls.ini waits for ppsspp's data folder to be picked; its settings follow on a later run"
+
+
+def ppsspp_bench(tmp_path):
+    """PPSSPP, scoped storage (target 36), no grants; the controller mode already set."""
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=PSP)
+
+
+def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
+    b = ppsspp_bench(tmp_path)  # no data_folder, so no pick comes first, and no memstick anywhere reap knows
+    b.run.values["apps"]["ppsspp"].pop("data_folder")
+    plan = b.step.plan(b.run, b.earlier)
+    files = f"{STORAGE}/Android/data/{PPSSPP}/files"  # its first-run default, the one folder the marker search has
+    assert plan.problems == [
+        f"ppsspp: controls.ini is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is",
+    ] and plan.failed
+
+
+def test_a_version_with_or_without_a_leading_v_is_the_reviewed_one(tmp_path):
+    b = ppsspp_bench(tmp_path)  # its mapping reviewed v1.20.4
+    for version in ("v1.20.4", "1.20.4"):
+        install(b.dev, PPSSPP, 36, version, uid=10123)
+        assert not [n for n in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in n]
+    install(b.dev, PPSSPP, 36, "1.21.0", uid=10123)
+    assert "ppsspp: 1.21.0 is newer than its mapping (v1.20.4); written anyway" in b.step.plan(b.run, b.earlier).notes
+
+
+FIRST_RUN ="ppsspp: its first run asks you to pick a folder; its settings follow on the next run"
+
+
+def fresh_ppsspp(tmp_path, config):
+    """PPSSPP planned for install, not on the device yet; the controller mode already set."""
+    dev = nova_device()
+    dev.switch = "1"
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, outcome="install", target_sdk=36, permissions=())], config=config)
+
+
+def test_a_fresh_ppsspp_waits_for_its_first_run_instead_of_failing(tmp_path):
+    b = fresh_ppsspp(tmp_path, "systems: {sony_playstation_portable: {enabled: true}}\n")  # no data_folder
+    plan = b.step.plan(b.run, b.earlier)
+    assert not plan.failed and plan.problems == [] and FIRST_RUN in plan.notes
+    assert set_lines(plan) == [] and plan.lines == []
+    install(b.dev, PPSSPP, 36, "v1.20.4", uid=10123)  # the apps step installs it
+    b.run.installed = installed_packages(b.dev)
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, FIRST_RUN, pending=True)]
+    assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
+
+
+def test_a_fresh_ppsspp_with_a_data_folder_lists_the_pick(tmp_path):
+    b = fresh_ppsspp(tmp_path, PSP)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+    assert WAITS in plan.notes and FIRST_RUN not in plan.notes and plan.problems == []
+
+
+def test_a_data_folder_in_two_places_says_so(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    b.run.values["apps"]["ppsspp"].pop("data_folder")
+    files = f"{STORAGE}/Android/data/{PPSSPP}/files"
+    b.dev.remote_files[f"{files}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # the marker in its first-run default
+    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # and where reap last found it
+    b.run.state.record_place("ppsspp", "data", EMULATORS_PPSSPP)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.problems == [
+        f"ppsspp: controls.ini: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither",
+    ] and plan.failed
+
+
+def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+    assert WAITS in plan.notes and plan.problems == [] and not plan.failed and plan.changes
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert f"mkdir -p {EMULATORS_PPSSPP}" in b.dev.commands
+    assert outcomes == [Outcome(True, f"ppsspp: {PICK_PPSSPP}", pending=True)]
+    assert b.run.state.listed("ppsspp") == {"data_folder": PICK_PPSSPP}
+    again = b.step.plan(b.run, b.earlier)
+    assert again.lines == [] and not again.changes and WAITS in again.notes and again.problems == []
+
+
+def test_a_file_waiting_for_a_first_run_that_needs_you_closes_nothing(tmp_path):
+    b = ppsspp_bench(tmp_path)  # the memstick picked, but PPSSPP hasn't written controls.ini yet
+    b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
+    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(set_lines(plan)) == 9 and plan.changes
+    assert not any(l.startswith("  warning ") for l in plan.lines)  # apply won't close PPSSPP
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    message = "ppsspp: controls.ini doesn't exist yet; open ppsspp once and leave it, then run again"
+    assert outcomes == [Outcome(True, message, pending=True)]
+    assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
+
+
+def test_a_folder_that_cannot_be_made_fails_its_instruction_and_is_listed_again(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError("NOVA0001: `mkdir` failed: Permission denied")
+
+    b.dev.on("mkdir -p ", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(False, f"ppsspp: {PICK_PPSSPP}: NOVA0001: `mkdir` failed: Permission denied")]
+    assert b.run.state.listed("ppsspp") == {} and b.step.plan(b.run, b.earlier).lines == plan.lines
+
+
+def test_ppsspp_with_its_memstick_picked_writes_controls_ini(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
+    system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
+    b.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
+    b.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\nSave State = 10-109:10-103\n"
+    plan = b.step.plan(b.run, b.earlier)
+    assert [key_of(l) for l in set_lines(plan)] == [f"ControlMapping/{name}" for name in (
+        "Pause", "Load State", "Fast-forward", "Exit App", "Cross", "Circle", "Square", "Triangle",
+    )]  # Save State already holds its chord
+    assert set_lines(plan)[0].endswith("(absent) -> '10-109:10-99'")  # an absent Pause reads as "", the unbound word
+    assert not any(l.startswith(f"  {'pick':<16}") for l in plan.lines) and plan.problems == []
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(True, "ppsspp: wrote 8 keys in controls.ini")]
+    assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
+    assert b.run.state.places_found("ppsspp") == {"data": EMULATORS_PPSSPP}
+
+
+MELONDS = "me.magnum.melonds"
+MELON = "apps: {melonds: {install: true}}\n"
+MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: none}}}}\n"
+MELON_LINES = [
+    f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north",
+    f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/ROMs as melonds's roms folder",
+    f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app",
+    f"  {'by hand':<16} {'melonds':<14} set melonds's save_state_location to /storage/emulated/0/Save States in the app",
+]
+
+
+def melonds_bench(tmp_path, config=MELON, dev=None):
+    """melonDS, scoped storage, no grants; the controller mode already set."""
+    if dev is None:
+        dev = nova_device()
+        dev.switch = "1"
+        install(dev, MELONDS, 36, "2.0.1", uid=10130)
+    return bench(tmp_path, dev, [planned(tmp_path, "melonds", MELONDS, target_sdk=36, permissions=())], config=config)
+
+
+def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(tmp_path):
+    b = melonds_bench(tmp_path / "default")
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.notes[0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
+    assert "melonds expects its system files in a folder you pick in the app" in plan.notes  # its two bios places, one note
+    assert "melonds keeps saves for a game under its ROM folder beside the game; a folder it picks for the rest" in plan.notes
+    assert plan.lines == MELON_LINES and plan.changes and not plan.failed
+    b = melonds_bench(tmp_path / "none", MELON_NONE)
+    plan = b.step.plan(b.run, b.earlier)
+    by_hand = [l for l in plan.lines if l.startswith(f"  {'by hand':<16} ")]
+    assert (len(by_hand), len([l for l in plan.lines if l.startswith(f"  {'pick':<16} ")])) == (6, 2) == (6, len(plan.lines) - 6)
+    assert f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = west" in plan.lines
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert "mkdir -p /storage/emulated/0/ROMs" in b.dev.commands and "mkdir -p '/storage/emulated/0/Save Files'" in b.dev.commands
+    assert len(outcomes) == 8 and all(o.ok and o.pending for o in outcomes)
+    assert len(b.run.state.listed("melonds")) == 8
+    assert b.step.plan(b.run, b.earlier).lines == []
+    b.run.state.save()
+    b = melonds_bench(tmp_path / "none", MELON_NONE.replace("modifier: none", "modifier: none, menu: north"), dev=b.dev)
+    assert b.step.plan(b.run, b.earlier).lines == [
+        f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = north"
+    ]
+
+
+def test_a_reinstalled_app_is_listed_again(tmp_path):
+    b = melonds_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.step.plan(b.run, b.earlier).lines == []
+    install(b.dev, MELONDS, 36, "2.0.1", uid=10130, first_install="2026-10-21 09:00:00")
+    again = b.step.plan(b.run, b.earlier)
+    assert again.lines == MELON_LINES
+    b.step.apply(b.run, again, b.earlier)
+    assert b.run.state.settings_first_install("melonds") == "2026-10-21 09:00:00" and len(b.run.state.listed("melonds")) == 4
+
+
+def test_an_instruction_the_plan_didnt_list_is_reported_not_listed(tmp_path):
+    b = melonds_bench(tmp_path)
+    for label, line in zip(("folders.roms", "folders.saves", "folders.states"), MELON_LINES[1:]):
+        b.run.state.record_listed("melonds", label, line[34:], INSTALLED)  # three of its four listed on an earlier run
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == MELON_LINES[:1]
+    install(b.dev, MELONDS, 36, "2.0.1", uid=10130, first_install="2026-10-21 09:00:00")  # reinstalled before apply
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert [o for o in outcomes if not o.ok] == [Outcome(False, f"melonds: {l[34:]}: not in the plan; run plan again") for l in MELON_LINES[1:]]
+    assert not [c for c in b.dev.commands if c.startswith("mkdir -p ")] and list(b.run.state.listed("melonds")) == ["controls.layout"]
+
+
+def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "com.github.stenzek.duckstation", 35, "0.1")
+    b = bench(tmp_path, dev, [planned(tmp_path, "duckstation", "com.github.stenzek.duckstation", target_sdk=35, permissions=())])
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(plan.lines) == 12
+    assert all(l.startswith(f"  {'by hand':<16} {'duckstation':<14} ") and l.endswith(", in DuckStation's settings") for l in plan.lines)
+    assert dev.reads == []
+
+
+def test_an_app_with_no_mapping_is_one_note(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "xemu", "com.izzy2lost.x1box", outcome="install")])
+    before = len(dev.commands)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.notes == ["xemu: reap has no facts about its settings"] and plan.lines == [] and not plan.changes
+    assert dev.commands[before:] == ["settings get system flip_button_layout"]  # nothing asked about the app
+
+
+def test_an_app_that_is_no_systems_emulator_gets_no_note(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "obtainium", "dev.imranr.obtainium", outcome="install")])
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.notes == [] and plan.lines == [] and not plan.changes
+
+
+ESDE = "org.es_de.frontend"
+ES_SETTINGS = f"{STORAGE}/ES-DE/settings/es_settings.xml"
+ESDE_NINTENDO = "apps: {obtainium: {install: false}, esde: {settings: {controls: {layout: nintendo}}}}\n"
+
+
+def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an extra APK, not in the pack
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files[ES_SETTINGS] = ES  # the data place's marker, in the ES-DE grant
+    dev.remote_files[f"{STORAGE}/ROMs/.nomedia"] = b""
+    (tmp_path / "extra-apks").mkdir(parents=True)
+    (tmp_path / "extra-apks" / "ES-DE.apk").write_bytes(make_apk(ESDE, 1, target_sdk=34, permissions=((MANAGE, None),)))
+    b = bench(tmp_path, dev, [], config=ESDE_NINTENDO)
+    apps = AppsStep(b.run.ctx.http).plan(b.run, {})
+    assert apps.notes == ["extra-apks/ES-DE.apk is esde (org.es_de.frontend)"] and apps.problems == []
+    b.earlier = {"apps": apps, "grants": GrantsStep().plan(b.run, {"apps": apps})}
+    assert b.earlier["grants"].data == []  # its all-files app op is already allowed
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [
+        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<16} {'InputSwapButtons':<30} 'false' -> 'true'",
+        f"  {'warning':<16} writing settings closes esde: save any game in progress first",
+    ]  # its roms folder is the ROMs grant already, so no pick
+    assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
+    assert b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[ES_SETTINGS]
+    assert b.run.state.places_found("esde") == {"roms": f"{STORAGE}/ROMs"}
+
+
+def test_a_folder_you_pick_gets_its_files_after_the_apps_files_are_written_and_waits_for_the_pick(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files.update({ES_SETTINGS: ES, f"{STORAGE}/ROMs/.nomedia": b""})
+    config = "apps: {esde: {data_folder: Emulators/ES-DE, settings: {controls: {layout: nintendo}}}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))], config=config,
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    new = f"{STORAGE}/Emulators/ES-DE"
+    pick = f"pick {new} as esde's data folder"
+    assert f"  {'move':<16} {'esde':<14} 1 item {STORAGE}/ES-DE -> {new}" in plan.lines  # its settings folder
+    assert f"  {'pick':<16} {'esde':<14} {pick}" in plan.lines
+    assert b.step.apply(b.run, plan, b.earlier) == [
+        Outcome(True, "esde: wrote 1 key in es_settings.xml"),  # in the old folder, which then moves
+        Outcome(True, f"esde: moved 1 item from {STORAGE}/ES-DE to {new}"),
+        Outcome(True, f"esde: {pick}", pending=True),
+    ]
+    cmds = dev.commands
+    assert cmds.index(f"cp {ES_SETTINGS}.reap-tmp {ES_SETTINGS}") < cmds.index(f"mv {STORAGE}/ES-DE/settings {new}/settings")
+    assert cmds.count(f"am force-stop {ESDE}") == 1
+    moved = f"{new}/settings/es_settings.xml"
+    assert ES_SETTINGS not in dev.remote_files and b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[moved]
+    again = b.step.plan(b.run, b.earlier)  # before you pick: its files are in the new folder, its grant on the old
+    assert "esde: data's files are in /storage/emulated/0/Emulators/ES-DE; pick it in the app before its settings can be written" in again.notes
+    assert again.lines == [] and not again.changes and again.problems == []
+    assert b.step.apply(b.run, again, b.earlier) == []  # nothing to open, nothing written
+    dev.grant_table = dev.grant_table.replace("primary%3AES-DE", "primary%3AEmulators%2FES-DE")  # you pick it
+    assert b.step.plan(b.run, b.earlier).lines == []  # the setting is already there
+
+
+def test_a_memstick_that_holds_other_folders_is_never_moved_from(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    emulation = f"{STORAGE}/Emulation"
+    dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulation [user 0]}}\n"
+    dev.remote_files.update({
+        f"{emulation}/PSP/SYSTEM/ppsspp.ini": b"[General]\nFirstRun = False\n",
+        f"{emulation}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\nCross = 10-97\n",
+        f"{emulation}/roms/snes/a.sfc": b"rom", f"{emulation}/ES-DE/settings/es_settings.xml": ES,
+    })
+    config = PSP.replace("Emulators/PPSSPP", "Emulation/PPSSPP") + "settings: {folders: {roms: Emulation/roms}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=config,
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    note = f"ppsspp's data folder, {emulation}, also holds folders.roms: reap doesn't count or move what's in it"
+    assert note in plan.notes and not any(l.startswith(f"  {'move':<16}") for l in plan.lines)
+    assert f"  {'pick':<16} {'ppsspp':<14} pick {emulation}/PPSSPP as ppsspp's data folder" in plan.lines
+    b.step.apply(b.run, plan, b.earlier)
+    assert not any(c.startswith("mv ") for c in dev.commands) and f"{emulation}/roms/snes/a.sfc" in dev.remote_files
+
+
+def test_a_place_at_a_volumes_root_is_never_moved_from(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, PPSSPP, 36, "v1.20.4", uid=10123, requested=(MANAGE,))
+    dev.allowed.add((PPSSPP, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: its memstick is the volume's root
+    dev.remote_files.update({f"{STORAGE}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{STORAGE}/notes.txt": b"mine"})
+    ppsspp = planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=(MANAGE,))
+    b = bench(tmp_path, dev, [ppsspp], config=PSP, step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"ppsspp's data folder, {STORAGE}, is a volume's root: reap doesn't count or move what's in it" in plan.notes
+    assert f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}" in plan.lines
+    assert not any(l.startswith((f"  {'move':<16}", f"  {'warning':<16} {'ppsspp':<14}")) for l in plan.lines)
+    b.step.apply(b.run, plan, b.earlier)
+    assert not any(c.startswith(("ls ", "mv ")) for c in dev.commands)
+
+
+def test_a_file_that_cannot_be_parsed_fails_that_file_only(nova, tmp_path):
+    install(nova.dev, ESDE, 34, "3.5.0", uid=10140)
+    nova.dev.remote_files[f"{STORAGE}/ES-DE/settings/es_settings.xml"] = b'<?xml version="1.0"?>\n<root>\n'
+    esde = planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))
+    nova.earlier["apps"] = StepPlan("apps", data=AppsPlan((*nova.earlier["apps"].data, esde)))
+    nova.run.installed = installed_packages(nova.dev)
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.failed and plan.problems == ["esde: es_settings.xml: es_settings_xml: can't follow line 2: <root>"]
+    assert not any("es_settings.xml" in l for l in plan.lines) and len(set_lines(plan)) == 13  # RetroArch's lines
+    assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert list(nova.dev.pushed) == [f"{CFG_PATH}.reap-tmp"]
+
+
+def test_a_file_that_is_there_but_cannot_be_read_is_a_problem_not_absent(nova):
+    del nova.dev.remote_files[CFG_PATH]
+    nova.dev.remote_dirs.add(CFG_PATH)  # there, but reading it fails, as for a file the shell can't read
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.problems == [f"retroarch: retroarch.cfg is at {CFG_PATH}, but reap can't read it"]
+    assert set_lines(plan) == [] and "retroarch: its files appear on its first run; apply opens it once and closes it" not in plan.notes
+
+
+FAKEAPP = "org.example.fakeapp"
+FAKE_FILES = f"{STORAGE}/Android/data/{FAKEAPP}/files"
+
+
+def made_up_apps(tmp_path, saved=True, keeps_foreign=None, secret=False):
+    """The shipped RetroArch, and `fakeapp`, whose two settings are in two files (controls.layout in a.ini,
+    hotkeys.menu in b.ini) and whose saves folder moves by its picker."""
+    apps_dir = tmp_path / "apps"
+    apps_dir.mkdir(parents=True)
+    for name in ("retroarch.scan.json", "retroarch.yaml"):
+        shutil.copy(data_dir() / "apps" / name, apps_dir / name)
+    places = {
+        "a.ini": Place("file", format="ini", keys_from="own", keeps_foreign=keeps_foreign, at=(Alternative("app_external", "a.ini"),)),
+        "b.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "b.ini"),)),
+        "saves": Place("folder", purpose="saves", at=(Alternative("app_external", "saves"),), moved_by=(Mover("picker", kept="private"),)),
+    }
+    keys = (Key("a.ini", ("Input", "Layout"), "string", saved=saved, secret=secret), Key("b.ini", ("Hotkeys", "Menu"), "button"))
+    held = Input("by_keycode", "hotkey_enable")  # a modifier app: its hotkeys are written
+    save_stored(apps_dir, StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build(FAKEAPP, None, 34), "1.0", places, held, keys)))
+    (apps_dir / "fakeapp.yaml").write_text(
+        "reviewed: {release: v1, commit: c, version: '1.0'}\nunbound: ''\nsettings:\n"
+        "  controls.layout: {route: file, file: a.ini, key: [Input, Layout], encoder: text, values: {xbox: '0', nintendo: '1'}}\n"
+        "  hotkeys.menu: {route: file, file: b.ini, key: [Hotkeys, Menu], encoder: keycode}\n"
+    )
+    return Apps(apps_dir)
+
+
+def fakeapp_bench(tmp_path, **made_up):
+    """fakeapp, then RetroArch, both installed with their files; the controller mode already set."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, FAKEAPP, 34, "1.0")
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files.update({f"{FAKE_FILES}/a.ini": b"[Input]\nLayout = 1\n", f"{FAKE_FILES}/b.ini": b"[Hotkeys]\nMenu = 0\n", CFG_PATH: CFG})
+    apps = [planned(tmp_path, "fakeapp", FAKEAPP, target_sdk=34, permissions=()), planned(tmp_path, "retroarch", RETROARCH)]
+    return bench(tmp_path, dev, apps, step=SettingsStep(apps=made_up_apps(tmp_path, **made_up)))
+
+
+def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l.split()[1:3] for l in set_lines(plan)][:2] == [["fakeapp", "a.ini"], ["fakeapp", "b.ini"]]
+    lost = "NOVA0001: `cp` failed: adb: device 'NOVA0001' not found"
+
+    def gone(command):
+        raise DeviceError(lost)
+
+    b.dev.on("cp ", gone)
+    b.dev.on("true", gone)  # the probe: the device doesn't answer either
+    outcomes = b.step.apply(b.run, plan, b.earlier)  # returns: the next step's installed_packages stops the device
+    assert outcomes == [
+        Outcome(False, f"fakeapp: a.ini: {lost}"),
+        Outcome(False, f"fakeapp: b.ini: {NOT_ATTEMPTED}"),
+        Outcome(False, f"fakeapp: {PICK_FAKE_SAVES}: {NOT_ATTEMPTED}"),  # its instruction doesn't vanish
+        Outcome(False, f"retroarch: {NOT_ATTEMPTED}"),
+    ]
+    assert b.dev.commands[-2:] == [f"cp {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", "true"]  # nothing sent after
+    assert b.run.state.listed("fakeapp") == {}
+
+
+def test_a_refused_command_in_the_recompute_fails_that_app_and_the_next_app_proceeds(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"dumpsys package {FAKEAPP}", refused)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(False, f"fakeapp: {REFUSED}"), Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")]
+    assert b.run.state.listed("fakeapp") == {}
+
+
+def test_a_lost_device_in_the_recompute_marks_the_rest_not_attempted(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    lost = "NOVA0001: `dumpsys` failed: adb: device 'NOVA0001' not found"
+
+    def gone(command):
+        raise DeviceError(lost)
+
+    b.dev.on(f"dumpsys package {FAKEAPP}", gone)
+    b.dev.on("true", gone)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(False, f"fakeapp: {lost}"), Outcome(False, f"retroarch: {NOT_ATTEMPTED}")]
+
+
+PICK_FAKE_SAVES = f"pick {STORAGE}/Save Files as fakeapp's saves folder"
+
+
+def test_apply_touches_only_the_files_the_plan_listed(tmp_path):
+    b = fakeapp_bench(tmp_path)
+    b.dev.remote_files[f"{FAKE_FILES}/b.ini"] = b"[Hotkeys]\nMenu = 99\n"  # holds its value: nothing to plan for it
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l.split()[2] for l in set_lines(plan) if l.split()[1] == "fakeapp"] == ["a.ini"]
+    b.dev.remote_files[f"{FAKE_FILES}/b.ini"] = b"[Hotkeys]\nMenu = 0\n"  # changed between plan and apply
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(False, "fakeapp: b.ini: not in the plan; run plan again") in outcomes
+    assert Outcome(True, "fakeapp: wrote 1 key in a.ini") in outcomes
+    assert b.dev.remote_files[f"{FAKE_FILES}/b.ini"] == b"[Hotkeys]\nMenu = 0\n" and f"{FAKE_FILES}/b.ini.reap-tmp" not in b.dev.pushed
+
+
+def test_a_secret_key_prints_as_secret(tmp_path):
+    b = fakeapp_bench(tmp_path, secret=True)
+    plan = b.step.plan(b.run, b.earlier)
+    [layout] = [l for l in set_lines(plan) if key_of(l) == "Input/Layout"]
+    assert layout.endswith(" (secret) -> (secret)") and "'1'" not in layout and "'0'" not in layout
+    assert any(key_of(l) == "Hotkeys/Menu" and l.endswith("'0' -> '99'") for l in set_lines(plan))  # not secret
+
+
+
+def test_a_key_the_app_never_saves_is_noted_unless_the_app_keeps_foreign_lines(tmp_path):
+    note = "fakeapp: Input/Layout in a.ini lasts only until fakeapp next saves its settings; a later plan may list it again"
+    b = fakeapp_bench(tmp_path / "rewrites", saved=False)
+    assert note in b.step.plan(b.run, b.earlier).notes
+    b = fakeapp_bench(tmp_path / "keeps", saved=False, keeps_foreign=True)
+    assert note not in b.step.plan(b.run, b.earlier).notes
+
+
+def test_a_mapping_that_does_not_load_is_that_apps_problem(tmp_path, nova):
+    apps_dir = tmp_path / "broken"
+    apps_dir.mkdir()
+    shutil.copy(data_dir() / "apps" / "retroarch.scan.json", apps_dir / "retroarch.scan.json")
+    (apps_dir / "retroarch.yaml").write_text("settings:\n  hotkeys.menu: {route: file, file: nope.cfg, key: x, encoder: keycode}\n")
+    plan = SettingsStep(apps=Apps(apps_dir)).plan(nova.run, nova.earlier)
+    assert plan.failed and len(plan.problems) == 1 and plan.problems[0].startswith("retroarch: retroarch.yaml:")
+    assert plan.lines == [MODE_LINE]
+
+
+def test_the_mode_alone_is_a_change_on_a_device_with_nothing_else(tmp_path):
+    b = bench(tmp_path, nova_device(), [])
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.lines == [MODE_LINE] and plan.changes and plan.notes == [] and not plan.failed
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "controller mode: system flip_button_layout = 1")]

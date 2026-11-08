@@ -7,7 +7,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-EMPTY = {"pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None}
+EMPTY = {"pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {}}
 
 
 def now() -> str:
@@ -67,6 +67,34 @@ class DeviceState:
             "obtainium_first_install_time": first_install_time,
             "sent_at": now(),
         }
+
+    def listed(self, app: str) -> dict[str, str]:
+        """The instructions reap listed for the app, by setting: the text it printed
+        (docs/topics/writing.md#what-reap-records)."""
+        entry = self.data["settings"].get(app) or {}
+        return {label: record["text"] for label, record in (entry.get("listed") or {}).items()}
+
+    def settings_first_install(self, app: str) -> str | None:
+        """The app's firstInstallTime when its records were made; None when there are none."""
+        return (self.data["settings"].get(app) or {}).get("first_install_time")
+
+    def record_listed(self, app: str, label: str, text: str, first_install_time: str | None) -> None:
+        """An instruction listed for the app, under its setting, beside the app's other records."""
+        entry = self.data["settings"].setdefault(app, {})
+        entry["first_install_time"] = first_install_time
+        entry.setdefault("listed", {})[label] = {"text": text, "at": now()}
+
+    def forget_settings(self, app: str) -> None:
+        """Drop the app's records: it was reinstalled, so what reap listed is listed again."""
+        self.data["settings"].pop(app, None)
+
+    def record_place(self, app: str, place: str, path: str) -> None:
+        """The folder where reap found a place: something reap saw, not something it asked for."""
+        self.data["places"].setdefault(app, {})[place] = {"found": path, "at": now()}
+
+    def places_found(self, app: str) -> dict[str, str]:
+        """Where reap last found each of the app's places, by place."""
+        return {place: record["found"] for place, record in (self.data["places"].get(app) or {}).items()}
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

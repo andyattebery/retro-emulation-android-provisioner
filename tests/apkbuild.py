@@ -7,7 +7,15 @@ import struct
 import zipfile
 
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
-RES_IDS = {"versionCode": 0x0101021B, "versionName": 0x0101021C, "minSdkVersion": 0x0101020C}
+RES_IDS = {
+    "versionCode": 0x0101021B,
+    "versionName": 0x0101021C,
+    "minSdkVersion": 0x0101020C,
+    "targetSdkVersion": 0x01010270,
+    "name": 0x01010003,
+    "maxSdkVersion": 0x01010271,
+    "requestLegacyExternalStorage": 0x01010603,
+}
 
 
 def _chunk(chunk_type: int, header: bytes, body: bytes) -> bytes:
@@ -64,6 +72,8 @@ def build_axml(elements, utf8: bool = False) -> bytes:
             ns = index(ANDROID_NS) if android else 0xFFFFFFFF
             if isinstance(value, str):
                 raw, data_type, data = index(value), 0x03, index(value)
+            elif isinstance(value, bool):  # a boolean, as aapt writes one: all bits set for true
+                raw, data_type, data = 0xFFFFFFFF, 0x12, 0xFFFFFFFF if value else 0
             else:
                 raw, data_type, data = 0xFFFFFFFF, 0x10, value
             attr_bytes += struct.pack("<IIIHBBI", ns, index(name), raw, 8, 0, data_type, data)
@@ -75,14 +85,27 @@ def build_axml(elements, utf8: bool = False) -> bytes:
     return struct.pack("<HHI", 0x0003, 8, 8 + len(pool) + len(body)) + pool + body
 
 
-def manifest_xml(package: str, version_code: int, version_name: str = "1.0", min_sdk: int = 21, utf8: bool = False) -> bytes:
-    return build_axml(
-        [
-            ("manifest", [("versionCode", version_code, True), ("versionName", version_name, True), ("package", package, False)]),
-            ("uses-sdk", [("minSdkVersion", min_sdk, True)]),
-        ],
-        utf8=utf8,
-    )
+def manifest_xml(
+    package: str,
+    version_code: int,
+    version_name: str = "1.0",
+    min_sdk: int = 21,
+    utf8: bool = False,
+    target_sdk: int | None = None,
+    permissions: tuple[tuple[str, int | None], ...] = (),
+    legacy: bool = False,
+) -> bytes:
+    """`permissions` holds (name, maxSdkVersion or None); `legacy` sets the application's requestLegacyExternalStorage."""
+    sdk = [("minSdkVersion", min_sdk, True)] + ([("targetSdkVersion", target_sdk, True)] if target_sdk is not None else [])
+    elements = [
+        ("manifest", [("versionCode", version_code, True), ("versionName", version_name, True), ("package", package, False)]),
+        ("uses-sdk", sdk),
+    ]
+    for name, max_sdk in permissions:
+        elements.append(("uses-permission", [("name", name, True)] + ([("maxSdkVersion", max_sdk, True)] if max_sdk is not None else [])))
+    if legacy:
+        elements.append(("application", [("requestLegacyExternalStorage", True, True)]))
+    return build_axml(elements, utf8=utf8)
 
 
 def make_zip(files: dict[str, bytes], compression: int = zipfile.ZIP_STORED, utf8_names: bool = False) -> bytes:
@@ -132,8 +155,12 @@ def add_signing_block(zip_bytes: bytes, pairs: dict[int, bytes]) -> bytes:
     return out[: eocd + 16] + struct.pack("<I", cd_offset + len(block)) + out[eocd + 20 :]
 
 
-def make_apk(package, version_code, version_name="1.0", min_sdk=21, abis=("arm64-v8a",), certs=(b"cert-A",)) -> bytes:
-    files = {"AndroidManifest.xml": manifest_xml(package, version_code, version_name, min_sdk)}
+def make_apk(
+    package, version_code, version_name="1.0", min_sdk=21, abis=("arm64-v8a",), certs=(b"cert-A",),
+    target_sdk=None, permissions=(), legacy=False,
+) -> bytes:
+    manifest = manifest_xml(package, version_code, version_name, min_sdk, target_sdk=target_sdk, permissions=permissions, legacy=legacy)
+    files = {"AndroidManifest.xml": manifest}
     for abi in abis:
         files[f"lib/{abi}/libmain.so"] = b"\x7fELF"
     apk = make_zip(files)

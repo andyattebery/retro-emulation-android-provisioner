@@ -90,6 +90,14 @@ def test_the_built_in_defaults_want_obtainium_and_nothing_else(tmp_path):
     assert [(w.key, w.kind) for w in wants] == [("obtainium", "source")]
 
 
+def test_an_app_with_only_a_package_is_left_to_the_extras(tmp_path):
+    v = values()
+    v["apps"]["esde"] = {"package": "org.es_de.frontend", "install": True, "hold": False}
+    wants, problems = wanted_apps(v, pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
+    assert problems == []  # the extras' packages are known only once the apps step has read the files
+    assert "esde" not in [w.key for w in wants]
+
+
 def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):
     wants, problems = wanted_apps(values(), pack_with("487343354", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
     assert problems == [Problem("ppsspp: pack v7.19.0 has no entry org.ppsspp.ppsspp", "ppsspp")]

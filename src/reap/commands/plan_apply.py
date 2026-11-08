@@ -17,6 +17,10 @@ def add_apply_parser(sub) -> None:
     parser.add_argument("--yes", action="store_true", help="don't ask before applying")
     parser.add_argument("--reinstall-cores", action="store_true", help="sideload every needed core again")
     parser.add_argument("--reimport", action="store_true", help="send the pack to Obtainium even if nothing reap records has changed")
+    parser.add_argument(
+        "--move-files", action="store_true",
+        help="when a folder setting changes, move the files in the old folder into the new one",
+    )
 
 
 def _plans(ctx, args, steps):

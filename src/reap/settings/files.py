@@ -1,0 +1,132 @@
+"""An app's files on the device (docs/topics/writing.md#the-file-route), for the settings step: each read and parsed once
+(`Reads`, which also answers where each place is and whether a path is there), whether a key holds its wanted value
+already (`same`), and a file rewritten with only its managed keys changed (`rewrite`)."""
+
+from __future__ import annotations
+
+import shlex
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from reap.appdata import Facts, Key, find_key
+from reap.device.adb import DeviceLike, MissingFile
+from reap.errors import DeviceError
+from reap.settings.formats import Document, FormatError, parse
+from reap.settings.places import AppContext, Located, locate
+from reap.settings.wanted import KeyChange
+
+
+@dataclass
+class FileWork:
+    """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
+    for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
+    there."""
+
+    place: str
+    path: str
+    format: str
+    changes: list[KeyChange]
+    present: bool
+    old: dict[tuple[str, ...], str | None] = field(default_factory=dict)
+    secret: frozenset[tuple[str, ...]] = frozenset()
+
+
+class Reads:
+    """What one app's work asks the device, each asked once: whether a path is there, where each place is, and each
+    file's Document. A file that can't be read or parsed has its problem in `problems`, and no Document. `ctx` is set
+    once the AppContext holding `read_key` and `exists` is built."""
+
+    def __init__(self, dev: DeviceLike, app: str, facts: Facts):
+        self.dev, self.app, self.facts = dev, app, facts
+        self.ctx: AppContext | None = None
+        self.problems: dict[str, str] = {}
+        self._exists: dict[str, bool] = {}
+        self._located: dict[str, Located] = {}
+        self._docs: dict[str, Document | None] = {}
+
+    def exists(self, path: str) -> bool:
+        if path not in self._exists:
+            self._exists[path] = self.dev.exists(path)
+        return self._exists[path]
+
+    def located(self, name: str) -> Located:
+        if name not in self._located:
+            self._located[name] = locate(self.ctx, name)
+        return self._located[name]
+
+    def found(self) -> dict[str, str]:
+        """Each place located so far that has a path, by name."""
+        return {name: located.path for name, located in self._located.items() if located.path is not None}
+
+    def document(self, file: str) -> Document | None:
+        """The file parsed; None when it isn't there, or can't be read or parsed (then it has a problem)."""
+        if file in self._docs:
+            return self._docs[file]
+        self._docs[file] = None  # while it's read, a place that needs it again finds it absent
+        path = self.located(file).path
+        if path is None:
+            return None
+        try:
+            self._docs[file] = parse(self.facts.places[file].format, self.dev.read(path))
+        except MissingFile:  # not there, or there and unreadable: only the first is absent
+            if self.exists(path):
+                self.problems[file] = f"{self.app}: {file} is at {path}, but reap can't read it"
+        except (DeviceError, FormatError) as exc:
+            self.problems[file] = f"{self.app}: {file}: {exc}"
+        return self._docs[file]
+
+    def read_key(self, file: str, key: tuple[str, ...]) -> str | None:
+        doc = self.document(file)
+        return doc.get(key) if doc is not None else None
+
+
+def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None) -> bool:
+    """Whether a key holds the wanted value already (design decision 6): an absent key reads as the stored key's
+    default, else, for a button or binding key, as the mapping's unbound; else it never matches."""
+    if current is None and stored is not None:
+        if stored.default is not None:
+            current = stored.default
+        elif stored.type in ("button", "binding"):
+            current = unbound
+    return current is not None and current == wanted
+
+
+def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
+    """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
+    changed, pushed beside the old one as `<path>.reap-tmp`, copied into the old one and the copy removed, then read
+    back. Returns None when the file reads back as the bytes pushed; else what differs: the first managed key that
+    didn't read back, or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other
+    DeviceError is adb failing."""
+    data = dev.read(file.path)
+    doc = parse(file.format, data)
+    if not original.exists():
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(data)
+    for change in file.changes:
+        stored = find_key(facts, file.place, change.key)
+        doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
+    pushed = doc.render()
+    tmp.mkdir(parents=True, exist_ok=True)
+    # Closed before the push and removed after it: Windows can't reopen a file that is deleted on close.
+    with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as handle:
+        handle.write(pushed)
+    local = Path(handle.name)
+    staged = f"{file.path}.reap-tmp"
+    try:
+        dev.push(local, staged)
+    finally:
+        local.unlink(missing_ok=True)
+    # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
+    # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
+    # check 13). No -f: with it, cp deletes a file it can't open for writing and makes a new one, the shell user's;
+    # without it, that file fails. The file was read above, so it's there; the app is closed, so it never reads half a
+    # file.
+    dev.shell(f"cp {shlex.quote(staged)} {shlex.quote(file.path)}")
+    dev.shell(f"rm -f {shlex.quote(staged)}")
+    data = dev.read(file.path)
+    if data == pushed:
+        return None
+    back = parse(file.format, data)
+    differs = next((change for change in file.changes if back.get(change.key) != change.value), None)
+    return "/".join(differs.key) if differs is not None else "bytes differ"

@@ -1,6 +1,7 @@
 import io
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,7 @@ from reap.commands import plan_apply
 from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
+from reap.pipeline import default_steps
 from reap.run import Outcome, StepPlan
 from tests.apkbuild import make_apk
 from tests.fakenet import FakeWeb, Page
@@ -48,8 +50,7 @@ def workspace(tmp_path, config="systems:\n  sony_playstation_portable: {enabled:
 
 
 def device(connection_id="FAKE1", serial="THOR0001"):
-    dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))
-    dev.on("appops", lambda c: "")
+    dev = InstallingDevice(connection_id, device_props(**{"ro.serialno": serial}))  # grants take effect
     for prefix in ("mkdir -p", "rm -f"):
         dev.on(prefix, lambda c: "")
     dev.on("sh ", lambda c: "Starting: Intent { act=android.intent.action.VIEW }\n")
@@ -78,8 +79,7 @@ def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
     assert code == 2
     assert len(dev.installed) == 2
-    dev.on("appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
-    code, text = run(tmp_path, ["plan"], dev, web())
+    code, text = run(tmp_path, ["plan"], dev, web())  # Obtainium's app op, read back in apply, is still allow
     assert code == 0, text
     (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line]
     assert ppsspp.split()[0] == "unchanged" and ppsspp.endswith(f"from {PPSSPP_APK}")
@@ -152,14 +152,14 @@ def test_a_failed_grant_fails_only_that_grant(tmp_path):
              "additionalSettings": json.dumps({"customLinkFilterRegex": r"RetroArch_aarch64\.apk$"})}
     edit_pack(web_, lambda apps: apps.append(entry))
     web_.pages[RETROARCH_PAGE] = Page(b'<a href="RetroArch_aarch64.apk">get</a>')
-    web_.pages[f"{RETROARCH_PAGE}RetroArch_aarch64.apk"] = Page(make_apk("com.retroarch.aarch64", 1))
+    apk = make_apk("com.retroarch.aarch64", 1, target_sdk=28, permissions=((READ, None), (WRITE, None)))
+    web_.pages[f"{RETROARCH_PAGE}RetroArch_aarch64.apk"] = Page(apk)
     dev = device()
 
     def refuse(command):
         raise DeviceError(f"FAKE1: `{command}` failed: java.lang.SecurityException: not allowed")
 
-    dev.on("pm grant", lambda c: "")
-    dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)
+    dev.on(f"pm grant com.retroarch.aarch64 {READ}", refuse)  # WRITE is granted, and reads back granted
     config = "apps: {retroarch: {install: true}, obtainium: {install: false}}\n"
     code, text = run(workspace(tmp_path, config=config), ["apply", "--yes"], dev, web_)
     assert text.split("THOR0001:\n")[1].splitlines() == [
@@ -418,6 +418,14 @@ def test_a_corrupt_state_file_stops_only_that_device_and_names_it(tmp_path, cont
     assert problem.startswith(f"  {'problem':<16} {state}: reap's record of this device can't be read (")
     assert problem.endswith("; planning stopped, so nothing is applied to this device")
     assert any(line.split()[:2] == ["install", "ppsspp"] for line in second.splitlines())
+
+
+def test_apply_parses_move_files():
+    parser = cli.build_parser(cli.commands())
+    moving, staying = parser.parse_args(["apply", "--move-files"]), parser.parse_args(["apply"])
+    assert moving.move_files is True and staying.move_files is False
+    [settings] = [step for step in default_steps(SimpleNamespace(http=None), moving) if step.name == "settings"]
+    assert settings._move_files is True
 
 
 def test_pack_resolve_shows_urls_without_installing(tmp_path):

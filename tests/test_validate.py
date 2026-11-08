@@ -107,6 +107,15 @@ def test_an_app_whose_pack_id_is_not_a_package_needs_package():
         validate_resolved(values, "config for S1")
 
 
+def test_an_app_with_only_a_package_is_valid_and_comes_from_extra_apks():
+    values = {"systems": {}, "apps": {"esde": {"package": "org.es_de.frontend", "install": True}}, "cores": {}}
+    validate_resolved(values, "config for S1", settings={})
+    values["apps"]["esde"] = {"install": True}
+    with pytest.raises(ConfigError) as info:
+        validate_resolved(values, "config for S1", settings={})
+    assert "apps.esde: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)" in str(info.value)
+
+
 def test_package_names():
     assert is_package_name("com.izzy2lost.x1box")
     assert is_package_name("org.azahar_emu.azahar")
@@ -284,6 +293,20 @@ def test_a_list_key_is_named_by_its_number_not_by_its_stored_path(apps):
 def test_raw_values_are_checked_by_the_keys_type(apps):
     message = problems({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"video_smooth": "yes"}}}}}, apps=apps)
     assert "apps.retroarch.raw.retroarch.cfg.video_smooth: expected true or false" in message
+
+
+def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
+    # the shipped Apps(): ai_service_url is a string in retroarch.cfg (retroarch_cfg), AchievementsHost one in ppsspp.ini (ini)
+    with pytest.raises(ConfigError, match=r"apps.retroarch.raw.retroarch.cfg.ai_service_url: a value on a line format can't hold a line break"):
+        validate_layer({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"ai_service_url": "a\nb"}}}}}, "config.yaml", user=True, system_ids=IDS)
+    message = problems({"apps": {"ppsspp": {"raw": {"ppsspp.ini": {"Achievements": {"AchievementsHost": "a\rb"}}}}}})
+    assert "apps.ppsspp.raw.ppsspp.ini.Achievements.AchievementsHost: a value on a line format can't hold a line break" in message
+
+
+def test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml():
+    # the shipped Apps(): ApplicationLanguage is a string in es_settings.xml, whose handler keeps one element per line
+    message = problems({"apps": {"esde": {"pack_id": "org.es_de.frontend", "raw": {"es_settings.xml": {"ApplicationLanguage": "a\nb"}}}}})
+    assert "apps.esde.raw.es_settings.xml.ApplicationLanguage: a value on a line format can't hold a line break" in message
 
 
 def test_a_scoped_file_takes_no_raw_keys(apps):

@@ -1415,13 +1415,16 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
 
 
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml")  # reap's handler keeps one key per line in each
 
 
-def check_raw_value(key: Key, value: Any) -> str | None:
+def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
     """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
     a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
     for a hex, a list of text for a string_set (empty allowed), and a scalar for every other type, which reap
-    writes as text."""
+    writes as text. In a file whose `format` keeps one key per line, text holds no line break."""
+    if format in _LINE_FORMATS and isinstance(value, str) and ("\n" in value or "\r" in value):
+        return "a value on a line format can't hold a line break"
     if key.type == "bool":
         return None if isinstance(value, bool) else "expected true or false"
     if key.type == "int":

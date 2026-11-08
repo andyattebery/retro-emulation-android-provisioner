@@ -1,0 +1,120 @@
+"""The encoders (docs/topics/writing.md#encoders-and-formats): each turns a setting's value, or a slot, into the text
+one app writes, from the mapping line's `values`, the mapping's `unbound` and the model's controller facts in the
+arrangement `device.controller_mode` sets (docs/topics/scanning.md#the-facts). A value an encoder can't write raises
+Unencodable, whose message is the note `plan` prints for that setting."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from reap.appdata import SLOTS, Arrangement, Signal, text
+
+_NO_FACTS = "no controller facts for this model"
+
+_Values = tuple[tuple[str, str], ...] | None
+
+
+class Unencodable(Exception):
+    """A value the encoder can't write for this mapping or on this model. The message is the note `plan` prints."""
+
+
+def _entry(values: _Values, value: Any) -> str | None:
+    """The `values` entry for `text(value)`, or None when there isn't one."""
+    return dict(values or ()).get(text(value))
+
+
+def _unbound(values: _Values, unbound: str | None) -> str:
+    """What the app writes for a button bound to nothing: the `values` entry for `none`, else the mapping's word."""
+    entry = _entry(values, "none")
+    if entry is not None:
+        return entry
+    if unbound is not None:
+        return unbound
+    raise Unencodable("no word for an unbound button in this mapping")
+
+
+def _signal(arrangement: Arrangement | None, slot: str) -> Signal:
+    """What `slot` sends in this arrangement. A name that isn't a slot is a programming error."""
+    if arrangement is None:
+        raise Unencodable(_NO_FACTS)
+    if slot not in SLOTS:
+        raise ValueError(f"{slot!r} isn't a slot")
+    signal = arrangement.slots[slot]
+    if signal is None:
+        raise Unencodable(f"{slot} sends nothing on this model")
+    return signal
+
+
+def _one_button(encoder: str, chord: str | None) -> None:
+    """An encoder that writes one button can't write a chord: refused, rather than writing the button bare."""
+    if chord is not None:
+        raise Unencodable(f"{encoder} can't write a two-button chord")
+
+
+def _text(value: Any, *, values: _Values, chord: str | None, **_: Any) -> str:
+    if text(value) != "none":  # a hotkey set to none names no chord
+        _one_button("text", chord)
+    entry = _entry(values, value)
+    return entry if entry is not None else text(value)
+
+
+def _keycode(
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+) -> str:
+    if value == "none":  # a hotkey set to none names no chord
+        return _unbound(values, unbound)
+    _one_button("keycode", chord)
+    signal = _signal(arrangement, value)
+    if signal.key is None:
+        raise Unencodable(
+            f"{value} sends only an axis on this model; probe it with reap-scan models probe --slots {value}"
+        )
+    return str(signal.key)
+
+
+def _binding_input(arrangement: Arrangement | None, slot: str) -> str:
+    """One slot in the first pad's binding form: `10-<keycode>`, or `10-<4000 + axis*2, +1 if negative>` for an axis."""
+    signal = _signal(arrangement, slot)
+    if signal.key is not None:
+        return f"10-{signal.key}"
+    return f"10-{4000 + signal.axis * 2 + (1 if signal.sign == '-' else 0)}"
+
+
+def _ppsspp_binding(
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+) -> str:
+    if value == "none":
+        return _unbound(values, unbound)
+    if chord is not None:
+        return f"{_binding_input(arrangement, chord)}:{_binding_input(arrangement, value)}"
+    return _binding_input(arrangement, value)
+
+
+def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:
+    _one_button("device_name", chord)
+    if arrangement is None:
+        raise Unencodable(_NO_FACTS)
+    return arrangement.pad.name
+
+
+HANDLERS: dict[str, Callable[..., str]] = {
+    "text": _text,
+    "keycode": _keycode,
+    "device_name": _device_name,
+    "ppsspp_binding": _ppsspp_binding,
+}
+
+
+def encode(
+    encoder: str,
+    value: Any,
+    *,
+    values: _Values,
+    unbound: str | None,
+    arrangement: Arrangement | None,
+    chord: str | None = None,
+) -> str:
+    """`value` as the encoder writes it. `chord` is the modifier's slot, held with `value`, for an encoder that writes
+    a chord. Raises Unencodable for a value it can't write here."""
+    return HANDLERS[encoder](value, values=values, unbound=unbound, arrangement=arrangement, chord=chord)

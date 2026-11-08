@@ -6,7 +6,35 @@ from reap.state import DeviceState, write_json_atomic
 
 def test_new_state_has_empty_sections(tmp_path):
     state = DeviceState.load(tmp_path / "S1" / "state.json")
-    assert state.data == {"pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None}
+    assert state.data == {
+        "pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {},
+    }
+
+
+def test_settings_records_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setattr(state_module, "now", lambda: "2026-10-20T20:00:00+00:00")
+    path = tmp_path / "S1" / "state.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None}))
+    state = DeviceState.load(path)  # a file from before the two sections gets them
+    assert (state.listed("melonds"), state.places_found("ppsspp"), state.settings_first_install("melonds")) == ({}, {}, None)
+    state.record_listed("melonds", "controls.layout", "A on the south button", "2026-10-19 12:00:00")
+    state.record_listed("melonds", "folders.roms", "pick /storage/emulated/0/ROMs as melonds's roms folder", "2026-10-19 12:00:00")
+    assert state.listed("melonds") == {
+        "controls.layout": "A on the south button",
+        "folders.roms": "pick /storage/emulated/0/ROMs as melonds's roms folder",
+    }
+    assert state.settings_first_install("melonds") == "2026-10-19 12:00:00"
+    state.record_place("ppsspp", "data", "/storage/emulated/0/Emulators/PPSSPP")
+    state.save()
+    saved = json.loads(path.read_text())
+    assert saved["settings"]["melonds"]["listed"]["controls.layout"] == {"text": "A on the south button", "at": "2026-10-20T20:00:00+00:00"}
+    assert saved["places"] == {"ppsspp": {"data": {"found": "/storage/emulated/0/Emulators/PPSSPP", "at": "2026-10-20T20:00:00+00:00"}}}
+    state = DeviceState.load(path)
+    assert state.places_found("ppsspp") == {"data": "/storage/emulated/0/Emulators/PPSSPP"}
+    state.forget_settings("melonds")
+    assert state.listed("melonds") == {} and state.settings_first_install("melonds") is None
+    state.forget_settings("melonds")  # nothing to forget: no error
 
 
 def test_records_round_trip(tmp_path, monkeypatch):

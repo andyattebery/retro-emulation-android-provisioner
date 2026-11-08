@@ -232,13 +232,13 @@ def _check_raw(value, here, app, problems, apps) -> None:
             problems.add(f"{path}.{file}: expected a map")
         else:
             paths = [key.key for key in stored.facts.keys if key.file == file]
-            _check_raw_level(keys, f"{path}.{file}", (), stored.facts, file, paths, problems)
+            _check_raw_level(keys, f"{path}.{file}", (), stored.facts, file, paths, problems, files[file].format)
 
 
-def _check_raw_level(level, path, prefix, facts, file, paths, problems) -> None:
-    """The names at key path `prefix` of a raw file: each a key, whose value is checked by its type, or a section
-    that some key path goes on into, checked a level down. `paths` are the file's key paths; an unknown name is
-    hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`)."""
+def _check_raw_level(level, path, prefix, facts, file, paths, problems, format) -> None:
+    """The names at key path `prefix` of a raw file: each a key, whose value is checked by its type and the file's
+    `format`, or a section that some key path goes on into, checked a level down. `paths` are the file's key paths;
+    an unknown name is hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`)."""
     for part, value in level.items():
         full = prefix + (part,)
         key = find_key(facts, file, full)
@@ -248,11 +248,11 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems) -> None:
         elif key is not None:
             if isinstance(value, dict):
                 problems.add(f"{path}: `{part}` is a key, not a section")
-            elif (message := check_raw_value(key, value)) is not None:
+            elif (message := check_raw_value(key, value, format)) is not None:
                 problems.add(f"{path}.{part}: {message}")
         elif any(len(other) > len(full) and other[: len(full)] == full for other in paths):
             if isinstance(value, dict):
-                _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems)
+                _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format)
             else:
                 problems.add(f"{path}: `{part}` is a section, not a key")
         else:
@@ -385,8 +385,8 @@ def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | N
             elif core not in cores:
                 problems.add(f"systems.{system}.core: `{core}` is not a core{_hint(core, cores)}")
     for key, spec in apps.items():
-        if "pack_id" not in spec and "source" not in spec:
-            problems.add(f"apps.{key}: needs a `pack_id`")
+        if not {"pack_id", "source", "package"} & spec.keys():  # a package alone: from extra-apks/ only
+            problems.add(f"apps.{key}: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)")
         elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
             problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
     for setting in settings.values():

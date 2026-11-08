@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Callable
 
 from reap.apk.inspect import inspect_apk
-from reap.device.adb import AdbEntry, InstallResult
+from reap.device.adb import AdbEntry, InstallResult, MissingFile
 
 
 def device_props(**overrides: str) -> dict[str, str]:
@@ -26,7 +27,13 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 
 class FakeDevice:
-    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed."""
+    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
+    `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
+    (each file and folder in the folder, by name) and a `mv` of a file or folder onto a path that isn't there, which
+    act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
+    after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
+    handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
+    test unless the test lets it. `deleted` lists each copy `rm -f` removed."""
 
     def __init__(
         self,
@@ -45,6 +52,9 @@ class FakeDevice:
         self.installed: list[Path] = []
         self.install_outputs: dict[str, InstallResult] = {}
         self.remote_files: dict[str, bytes] = {}
+        self.remote_dirs: set[str] = set()
+        self.deleted: list[str] = []
+        self.reads: list[str] = []
         self.streams: list[list] = []
         self._handlers: list[tuple[str, Callable[[str], str]]] = []
 
@@ -57,6 +67,8 @@ class FakeDevice:
         for prefix, handler in self._handlers:
             if command.startswith(prefix):
                 return handler(command)
+        if command == "true":
+            return ""
         if command == "getprop":
             return "".join(f"[{key}]: [{value}]\n" for key, value in self.props.items())
         if command == "pm list packages --show-versioncode":
@@ -64,6 +76,32 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ")):
+            words = shlex.split(command)
+            if words[0] == "mkdir" and len(words) == 3:
+                self.remote_dirs.add(words[2])
+                return ""
+            if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
+                self.remote_files[words[2]] = self.remote_files[words[1]]
+                return ""
+            if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
+                if self.remote_files.pop(words[2], None) is not None:
+                    self.deleted.append(words[2])
+                return ""
+            if words[0] == "ls" and len(words) == 3:
+                inside = words[2].rstrip("/") + "/"
+                paths = [*self.remote_files, *self.remote_dirs]
+                names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
+                return "".join(f"{name}\n" for name in sorted(names))
+            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
+                    and not self.exists(words[2]):
+                source, target = words[1:]
+                for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
+                    self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
+                for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
+                    self.remote_dirs.discard(path)
+                    self.remote_dirs.add(target + path[len(source) :])
+                return ""
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 
     def stream(self, command: str, seconds: int):
@@ -88,11 +126,21 @@ class FakeDevice:
         return gen()
 
     def push(self, local: Path, remote: str) -> None:
-        self.pushed[remote] = Path(local).read_bytes()
+        self.pushed[remote] = self.remote_files[remote] = Path(local).read_bytes()
 
     def pull(self, remote: str, local: Path) -> None:
         self.pulled.append((remote, Path(local)))
         Path(local).write_bytes(self.remote_files[remote])
+
+    def read(self, remote: str) -> bytes:
+        self.reads.append(remote)
+        if remote not in self.remote_files:
+            raise MissingFile(f"{self.connection_id}: {remote} doesn't exist")
+        return self.remote_files[remote]
+
+    def exists(self, remote: str) -> bool:
+        files = self.remote_files
+        return remote in files or remote in self.remote_dirs or any(f.startswith(remote + "/") for f in files)
 
     def install(self, apk: Path) -> InstallResult:
         self.installed.append(Path(apk))
@@ -120,10 +168,26 @@ class FakeAdb:
         return self._devices[connection_id]
 
 
+# What InstallingDevice answers the settings step with, below any handler a test sets: no picker grants, no app ops,
+# Android's settings key unset, and nothing from opening and closing an app.
+_QUIET = {
+    "dumpsys activity permissions": "",
+    "appops get ": "No operations.\n",
+    "settings get ": "null\n",
+    "settings put ": "",
+    "input keyevent ": "",
+    "am force-stop ": "",
+    "monkey -p ": "",
+}
+
+
 class InstallingDevice(FakeDevice):
     """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
     device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
-    n-th new install.
+    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's. Grants take
+    effect as on a device: `pm grant` adds the permission to the app's `dumpsys package` as granted, and `appops set`
+    changes what `appops get` shows for that app and op. The settings step's other commands get the quiet answers in
+    `_QUIET`. A handler a test sets comes before all of these.
 
     `fail_packages` maps a package to the failure code its install returns.
     """
@@ -132,6 +196,30 @@ class InstallingDevice(FakeDevice):
         super().__init__(*args, **kwargs)
         self.fail_packages = dict(fail_packages or {})
         self.new_installs = 0
+        self.ops: dict[tuple[str, str], str] = {}  # (package, op) -> the mode `appops set` gave it
+
+    def shell(self, command: str) -> str:
+        if any(command.startswith(prefix) for prefix, _handler in self._handlers):
+            return super().shell(command)
+        words = command.split()
+        if command.startswith("pm grant ") and len(words) == 4:
+            self.commands.append(command)
+            line = f"      {words[3]}: granted=true, flags=[ ]\n"
+            if line not in self.dumpsys.get(words[2], ""):
+                self.dumpsys[words[2]] = self.dumpsys.get(words[2], "") + line
+            return ""
+        if command.startswith("appops set ") and len(words) == 5:
+            self.commands.append(command)
+            self.ops[(words[2], words[3])] = words[4]
+            return ""
+        if command.startswith("appops get ") and len(words) == 4 and (words[2], words[3]) in self.ops:
+            self.commands.append(command)
+            return f"{words[3]}: {self.ops[(words[2], words[3])]}\n"
+        quiet = next((answer for prefix, answer in _QUIET.items() if command.startswith(prefix)), None)
+        if quiet is None:
+            return super().shell(command)
+        self.commands.append(command)
+        return quiet
 
     def install(self, apk: Path) -> InstallResult:
         info = inspect_apk(apk)
@@ -143,6 +231,8 @@ class InstallingDevice(FakeDevice):
             if info.package not in self.packages:
                 self.new_installs += 1
                 self.dumpsys[info.package] = (
+                    f"    userId={10000 + self.new_installs}\n"
+                    f"    versionCode={info.version_code} minSdk={info.min_sdk} targetSdk={info.target_sdk}\n"
                     f"    versionName={info.version_name}\n    firstInstallTime=2026-10-12 11:00:{self.new_installs:02d}\n"
                 )
             self.packages[info.package] = info.version_code

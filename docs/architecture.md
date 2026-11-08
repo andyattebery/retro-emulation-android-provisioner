@@ -22,7 +22,7 @@ config.yaml + built-in data ──resolve──┐
 adb getprop ──────read_facts──────────┼──►  DeviceRun   (one device, one run)
 pack release ──────fetch──────────────┘          │
                                                  ▼
-          apps ──► grants ──► cores ──► obtainium import      (revision 2: settings, before the import)
+          apps ──► grants ──► cores ──► settings ──► obtainium import
           each step:  plan(run, earlier)        -> StepPlan   printed by `reap plan`
                       apply(run, plan, earlier) -> Outcomes   printed by `reap apply`
 ```
@@ -35,9 +35,9 @@ pack release ──────fetch──────────────�
 | 0 | `reap`, `reap.errors`, `reap.workspace`, `reap.state` | version and constants; error types; workspace paths; the per-device state file |
 | 1 | `reap.context`, `reap.net`, `reap.device`, `reap.appdata` | what every command gets; the only HTTP client; the only adb code, and device facts; reap's stored facts about apps and models |
 | 2 | `reap.config`, `reap.pack`, `reap.apk` | the config waterfall; the pack and its resolver; reading APK files |
-| 3 | `reap.run`, `reap.scan` | the step contract; `reap-scan`, the maintainer command |
+| 3 | `reap.run`, `reap.scan`, `reap.access` | the step contract; `reap-scan`, the maintainer command; what an app can reach on a device by path and through its picker |
 | 4 | `reap.install` | the apps and grants steps |
-| 5 | `reap.cores`, `reap.obtainium` | the cores and Obtainium-import steps |
+| 5 | `reap.cores`, `reap.obtainium`, `reap.settings` | the cores and Obtainium-import steps; the settings step: formats, encoders, wanted values, places, the controller mode |
 | 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
 | 7 | `reap.commands` | one module per command |
 | 8 | `reap.cli` | argument parsing and dispatch |
@@ -63,8 +63,8 @@ pack release ──────fetch──────────────�
 | `context.py` | `Context`: workspace, adb, http, output streams, the yes/no prompt | |
 | `net.py` | `Http`: HTTPS only, browser headers, `GITHUB_TOKEN`, conditional downloads | [pack.md](topics/pack.md#http) |
 | `appdata.py` | the stored scans and mappings in `data/apps/`: the closed schema (`Place`, `Key`, `Facts`, `Scan`, `StoredScan`, `Mapping`), reading them, and writing them deterministically; the settings list (`Setting`, `load_settings`), the mapping's schema (`Route`, `Binds`, `DeviceKey`, `FirstRun`, `Chords`, `Refusal`, `check_mapping`) and `Apps`, the memoised lookup; the models' controller facts in `data/models/`: their closed schema (`Controller`, `Probed`, `Switch`, `Arrangement`, `Pad`, `Signal`; `controller_from`), a profile's `controller` block (`controller_json`), writing them deterministically (`dump_controller`, `save_controller`), and reading them back, refusing a file edited by hand (`load_controller`) | [scanning.md](topics/scanning.md#the-two-files-for-each-app), [settings.md](topics/settings.md#how-a-setting-is-defined), [scanning.md](topics/scanning.md#the-facts) |
-| `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult` | |
-| `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` | [devices.md](topics/devices.md#how-a-device-is-identified) |
+| `device/adb.py` | `Adb`, `AdbDevice`, `DeviceLike`, `InstallResult`; a device file's bytes (`read`, through `exec-out cat` after a `[ -f ] && [ -r ]` check, `MissingFile` when it isn't there or can't be read) and whether a path exists (`exists`) | [writing.md](topics/writing.md#the-file-route) |
+| `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` (`PackageInfo`, with an installed app's target SDK, uid, and requested and granted permissions); `uri_grants`, the folders Android's grant table holds for a uid, each tree URI decoded by `uri_to_path` | [devices.md](topics/devices.md#how-a-device-is-identified), [install.md](topics/install.md#storage-access), [writing.md](topics/writing.md#where-a-place-is-now) |
 | `config/builtin.py`, `config/user.py` | loading the built-in data, with each `data/models/` file attached to its profile as `controller`, and `config.yaml` | [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md#model-profiles) |
 | `config/validate.py` | checks on each tier and on the resolved config | [configuration.md](topics/configuration.md#validation) |
 | `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from | [configuration.md](topics/configuration.md#the-waterfall) |
@@ -78,20 +78,28 @@ pack release ──────fetch──────────────�
 | `pack/fetch.py` | a release's pack file and its cache | [pack.md](topics/pack.md#releases) |
 | `pack/github.py`, `pack/html.py`, `pack/links.py`, `pack/compare.py` | Obtainium's GitHub and HTML sources, ported | [pack.md](topics/pack.md#resolving-an-entry-to-one-apk) |
 | `pack/choose.py`, `pack/resolve.py` | choosing one APK; the resolver, memoised per run | [pack.md](topics/pack.md#choosing-one-apk) |
-| `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest, signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect) |
+| `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest (package, versions, min and target SDK, each `uses-permission` with its `maxSdkVersion`, the legacy-storage flag), signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect), [install.md](topics/install.md#storage-access) |
 | `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
+| `access.py` | `Access` (an app's storage model, whether it's granted, and what it can read and write by path on each volume); `storage_model`, Android's rules; `predict`, from an APK and the planned grants; `read`, from the device (`dumpsys package`, `appops get`); `op_allowed`, an app op's state, which the grants step also reads | [install.md](topics/install.md#storage-access), [install.md](topics/install.md#by-volume) |
 | `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`; release rules: the highest tag of a pattern, a named tag, and the pack's GitHub pick through `reap.pack` | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/tree.py` | what a scanner reads from: `Tree` (`read`, `paths`, the paths read), `DictTree` for tests, `GitTree` over the cache, which fetches a commit's files in one go on the first `paths` | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`), registered in `SCANNERS`; `cpp` holds source-reading helpers: `find`, which `esde`, `ppsspp` and `android` use, and the C++ readers `esde` and `ppsspp` use; `android` holds the Kotlin and Android-XML readers melonDS-android and its forks share (preference screens, custom classes, code keys, the picked places, the BIOS verifier, the build), and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed, and fails on a build it can't follow, all driven by each app's `Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
 | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/models.py` | the model probe's readers: the input nodes in `/proc/bus/input/devices`; the pad's descriptor, key layout file and classes in `dumpsys input`; key layout files; `getevent -p`'s ranges and numeric `getevent` events; the signal a press sent, through `KEYCODES` and `AXES`, Android's numbers; the `settings list` tables and the keys that changed between two reads. The session that drives them (`probe`, a `Session` of the facts, the raw texts and the warnings; `Refused` and `Aborted`, which carry the raw texts read before it stopped; `choose_device`), its folders under `var/probes/` (`write_session`, `write_refused`, `write_aborted`, `latest_session`), and `compare_controller` | [scanning.md](topics/scanning.md#the-model-probe) |
 | `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, `reap-scan models probe` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
-| `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants, installing | [install.md](topics/install.md) |
+| `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants (each APK's storage grants, from its storage model on this device, and Obtainium's by key), installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
 | `cores/index.py`, `fetch.py`, `plan.py`, `sideload.py` | the buildbot index, CRC-checked downloads, the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
 | `cores/step.py` | `CoresStep` | [Steps](#steps) |
 | `obtainium/link.py` | the pack as one deep link, and sending it from a staged script | [obtainium.md](topics/obtainium.md#import) |
 | `obtainium/step.py` | `ObtainiumImportStep` | [Steps](#steps) |
+| `settings/formats.py` | the format handlers (`retroarch_cfg`, `ini`, `es_settings_xml`): `parse` a file's bytes into a `Document` that reads, changes and adds keys and renders every other line, ending and byte as it was; `FormatError` | [writing.md](topics/writing.md#encoders-and-formats) |
+| `settings/encoders.py` | the encoders, one handler per `ENCODERS` name in `HANDLERS` (`text`, `keycode`, `device_name`, `ppsspp_binding`): `encode` a value or a slot from the route's `values`, the mapping's `unbound` and the arrangement's slots and pad; `Unencodable`, whose message is the plan's note | [writing.md](topics/writing.md#encoders-and-formats), [scanning.md](topics/scanning.md#appyaml-the-mapping) |
+| `settings/wanted.py` | each app's wanted values: `app_wanted` puts the values in effect through the mapping's routes, the hotkey shape (modifier, chords or neither) and the bind slots, swapped by `SWAP` for `controls.layout: nintendo`, giving `KeyChange`s, `Instruction`s and `Note`s; a `by_hand` block's one instruction per setting; `arrangement_for`, the arrangement the binds use; `absolute`, a `folders.*` value on the device | [writing.md](topics/writing.md#routes), [writing.md](topics/writing.md#hotkeys), [writing.md](topics/writing.md#controller-binds) |
+| `settings/places.py` | each place of an app: `locate` says where it is now (`Located`: a key reap reads, the grant table, its `at` here, or its marker in the folders reap knows about) from an `AppContext` (the app's facts, its access, the keys read, its grants, the device's paths, where reap last found it); `move` gives the first mover that works here as a `KeyChange`, an `Instruction` or a `Note`; `FolderMove`, the items a key or a pick leaves in the old folder; `within`, whether one place is inside another by its facts; `system_files`, the one note for an app's system-files places; `volume_of`, `is_volume_root` | [writing.md](topics/writing.md#where-a-place-is-now), [writing.md](topics/writing.md#moving-a-place-to-your-folder), [writing.md](topics/writing.md#moving-files-when-a-folder-changes) |
+| `settings/controller.py` | the controller mode: `plan_mode` reads the model's switch into a `ModePlan` (its change and plan line, or the note for no switch), `apply_mode` puts it and reads it back | [writing.md](topics/writing.md#the-controller-mode) |
+| `settings/files.py` | an app's files on the device: `Reads`, each file read and parsed once, with where each place is (and `found`, those it has placed) and whether a path is there; `same`, whether a key holds its wanted value (an absent key as its default or the unbound word); `rewrite`, one file with only its managed keys changed, its original kept, pushed beside the old one and copied into it (keeping the app's owner), then read back and compared with the bytes pushed; `FileWork` | [writing.md](topics/writing.md#the-file-route) |
+| `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file, and the folders a place leaves that hold anything, never one another place of any app uses; `apply` works each app out again, kept to the files, instructions and moves the plan listed, closes the app (or launches it once for a first run), with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, writes each file, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step) |
 | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
 | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
 | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
@@ -124,6 +132,7 @@ The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives 
 | `apps` | `install.step.AppsStep` | nothing |
 | `grants` | `install.step.GrantsStep` | `apps` |
 | `cores` | `cores.step.CoresStep` | `apps` (RetroArch's plan) |
+| `settings` | `settings.step.SettingsStep` | `apps` (the plan), `grants` (the planned grants) |
 | `obtainium import` | `obtainium.step.ObtainiumImportStep` | `apps` |
 
 The apps step's plan data is an `AppsPlan` (`reap.install.step`). Later steps ask it about apps:
@@ -157,9 +166,9 @@ Rules:
 
 | seam | in code | in tests |
 |---|---|---|
-| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`; `InstallingDevice`, whose installs show up in its package list and in `dumpsys package`; `FakeAdb`), `tests/fakeretroarch.py` |
+| devices | everything takes a `DeviceLike` | `tests/fakes.py` (`FakeDevice`, whose files are `remote_files` and `remote_dirs`, read, pushed, listed by `ls -A1` (files and folders), and changed by `mkdir -p`, `cp`, a `mv` of a file or folder onto a path that isn't there, and an `rm -f` of a `.reap-tmp` copy, the only removal it allows, with `deleted` listing each copy removed; `InstallingDevice`, whose installs show up in its package list and in `dumpsys package`, whose `pm grant` and `appops set` take effect, and which answers the settings step's other commands quietly; `FakeAdb`), `tests/fakeretroarch.py` |
 | network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
-| time | `reap.state.now`, `reap.cores.sideload.sleep` | replaced with `monkeypatch` |
+| time | `reap.state.now`, `reap.cores.sideload.sleep`, `reap.settings.step.sleep` | replaced with `monkeypatch` (the settings step's for every test, in `tests/conftest.py`) |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK) |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
 | the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…, adb=…, ask=…, clock=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner, a temporary `data/`, and for `models` a `FakeAdb`, scripted answers and a fixed date |
@@ -175,7 +184,8 @@ Revision 2 adds three features ([spec.md](spec.md#12-app-settings-in-config), fe
 - knowing each app's settings ([scanning.md](topics/scanning.md));
 - writing them ([writing.md](topics/writing.md)).
 
-Units that exist are in the [layer table](#layers). Each of the others joins it in the change that creates it.
+Every unit below exists and is in the [layer table](#layers). What the settings step doesn't do yet is in
+[spec.md's Status](spec.md).
 
 ```
 FEATURE 2 · KNOWING                maintainer: `reap-scan` (reap.scan)
@@ -206,9 +216,9 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
                                                          apply: the device)
        changes go by each setting's route:
          file        diff the managed keys ─► close, write, read back
-         import      ┐ recorded in state.json and listed once
-         automation  ├ per value; pending when it needs you
-         by hand     ┘
+         by hand     listed once per text, recorded in state.json; pending, as it needs you
+         import      ┐ not built yet: a note
+         automation  ┘
          an encoder writes each value in the app's encoding; folders go by their places
 ```
 
@@ -218,7 +228,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 | `reap.config` (already exists) | 2 | the settings, their overrides and raw keys, merged and validated | built-in data, `config.yaml`, `reap.appdata` | nothing |
 | `reap.scan` | 3 | the maintainer command `reap-scan`: release rules, git caches, scanners, the model probe, compare and accept | app source through `git`, a device, the pack resolver | `data/apps/`, `data/cores/`, `data/models/<profile>.json` (attached to its profile as `controller:` at load); the caches under `var/sources/` and the probe sessions under `var/probes/` |
 | `reap.access` | 3 | what an app can read and write by path on each volume of a device, and through its picker ([install.md](topics/install.md#by-volume)): predicted from its APK and the planned grants, or read from the device | `reap.apk`'s facts, `reap.device` (`dumpsys package`, `appops get`) | nothing |
-| `reap.settings` | 5 | `SettingsStep`: routes, format handlers, encoders, the controller mode | the resolved config, `reap.appdata`, the device, `state.json`, the apps step's plan | files and settings on the device, `state.json`, originals under `var/devices/<serial>/` |
+| `reap.settings` | 5 | `SettingsStep`: format handlers, encoders, wanted values, places, the controller mode, the files | the resolved config, `reap.appdata`, `reap.access`, the device, `state.json`, the apps and grants steps' plans | files and the controller switch on the device, `state.json` (`settings`, `places`), originals under `var/devices/<serial>/` |
 
 - **`reap.appdata` sits at layer 1,** because `reap.config`, `reap.scan` and `reap.settings` all read
   it, and a unit imports only from lower layers.
@@ -239,10 +249,12 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
 - **`reap.access` sits at layer 3,** because it reads `reap.apk`'s facts (layer 2), and both the grants
   step (layer 4) and the settings step (layer 5) use it. The grants step uses it for the all-files app op
   and the storage permissions each app asks for.
-- **Existing units grow:**
+- **The units below serve it too:**
   - `reap.apk` reads what an APK asks for in storage access: target SDK, storage permissions with their
     `maxSdkVersion`, and the legacy flag;
-  - `reap.device` reads an installed package's storage state.
+  - `reap.device` reads an installed package's storage state, a file's bytes, whether a path exists, and
+    Android's grant table;
+  - `reap.install`'s grants step takes each app's storage grants from its APK, through `reap.access`.
 - **`SettingsStep` goes in `default_steps`** between the cores step and the Obtainium import
   ([writing.md](topics/writing.md#the-settings-step)):
   - a sideload starts RetroArch, and a normal exit rewrites its config
@@ -252,14 +264,13 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
     build, access, places, read, changes, write
     ([writing.md](topics/writing.md#the-settings-step));
   - an app installed in the same run may have no files until it first runs.
-- **New testing seams:**
-  - made-up source trees for the scanners, and a local git repository for the caches (both built, in
-    [Testing seams](#testing-seams));
-  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe (built, in
-    [Testing seams](#testing-seams));
-  - `dumpsys package` and `appops get` output on `FakeDevice` for `reap.access`;
+- **Its testing seams** ([Testing seams](#testing-seams)):
+  - made-up source trees for the scanners, and a local git repository for the caches;
+  - `getevent`, `dumpsys input` and `settings list` output on `FakeDevice` for the probe;
+  - `dumpsys package`, `appops get`, `dumpsys activity permissions` and `settings get` output, and device
+    files, on `FakeDevice` for `reap.access` and the settings step;
   - a made-up setting in test data, for the structural check in
-    [settings.md](topics/settings.md#adding-a-setting).
+    [settings.md](topics/settings.md#adding-a-setting), planned and written by the step.
 
 ## Changing the architecture
 
