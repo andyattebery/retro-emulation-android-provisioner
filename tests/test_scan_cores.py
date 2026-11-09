@@ -1,0 +1,106 @@
+import re
+
+import pytest
+import yaml
+
+from reap.appdata import CoreSource, StoredCore, data_dir
+from reap.errors import ScanError
+from reap.scan.cores import SPECS, Spec, compare, library_name, newest
+from reap.scan.release import Release
+from reap.scan.tree import DictTree
+
+
+def test_a_quoted_library_name_is_read_after_retro_get_system_info():
+    tree = DictTree({"libretro/libretro.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n   memset(info, 0, sizeof(*info));\n   info->library_name     = "Snes9x";\n   info->library_version  = "1.62";\n}\n'})
+    assert library_name(tree, Spec("u", "master", "libretro/libretro.c")) == ("Snes9x", "libretro/libretro.c:4")
+
+
+def test_a_macro_defined_in_the_same_file_is_followed():
+    tree = DictTree({"libretro.cpp": '#define MEDNAFEN_CORE_NAME "Beetle NeoPop"\n...\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = MEDNAFEN_CORE_NAME;\n}\n'})
+    assert library_name(tree, Spec("u", "master", "libretro.cpp"))[0] == "Beetle NeoPop"
+
+
+def test_a_macro_in_another_file_is_read_with_the_specs_regex_across_lines():
+    tree = DictTree({"src/platform/libretro/libretro.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "cmake_minimum_required(VERSION 3.1)\nproject(mGBA C)\n"})
+    assert library_name(tree, Spec("u", "master", "src/platform/libretro/libretro.c", macro=("CMakeLists.txt", r"^project\((\w+)")))[0] == "mGBA"
+
+
+def test_the_specs_macro_beats_a_same_file_define():  # FBNeo's subset-build redefinition
+    tree = DictTree({"l.cpp": '#ifdef SUBSET\n#undef APP_TITLE\n#define APP_TITLE "FinalBurn Neo (" SUBSET " subset)"\n#endif\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = APP_TITLE;\n}\n',
+                     "title.h": '#ifdef FBNEO_DEBUG\n#define APP_TITLE "FinalBurn Neo [DEBUG]"\n#else\n#define APP_TITLE "FinalBurn Neo"\n#endif\n'})
+    assert library_name(tree, Spec("u", "master", "l.cpp", macro=("title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"')))[0] == "FinalBurn Neo"
+
+
+def test_a_literal_and_a_build_define_concatenate_and_a_call_needs_a_macro():
+    vice = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "VICE " CORE_NAME;\n}\n'})
+    assert library_name(vice, Spec("u", "master", "f.c", defines={"CORE_NAME": "x64sc"}))[0] == "VICE x64sc"
+    with pytest.raises(ScanError, match="can't read"):
+        library_name(vice, Spec("u", "master", "f.c"))
+    stella = DictTree({"f.cxx": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = stella.getCoreName();\n}\n', "S.hxx": 'static constexpr const char* getCoreName() { return "Stella"; }\n'})
+    assert library_name(stella, Spec("u", "master", "f.cxx", macro=("S.hxx", r'getCoreName\(\)\s*\{\s*return\s*"([^"]+)"')))[0] == "Stella"
+    with pytest.raises(ScanError, match="can't read"):
+        library_name(stella, Spec("u", "master", "f.cxx"))
+
+
+def test_an_unreadable_right_hand_side_names_its_line_and_text():
+    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "Esc\\"aped";\n}\n'})
+    with pytest.raises(ScanError, match=re.escape("""f.c:3: library_name is '"Esc\\\\"aped"', which this scanner can't read""")):
+        library_name(tree, Spec("u", "master", "f.c"))
+
+
+def test_a_commented_out_assignment_is_skipped():
+    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n // info->library_name = "Old";\n info->library_name = "New"; // renamed\n}\n'})
+    assert library_name(tree, Spec("u", "master", "f.c")) == ("New", "f.c:4")
+
+
+def test_a_missing_function_or_file_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"libretro\.c: .*retro_get_system_info"):
+        library_name(DictTree({"libretro.c": 'const char *name = "x";\n'}), Spec("u", "master", "libretro.c"))
+    with pytest.raises(ScanError, match=r"libretro\.c isn't in the source"):
+        library_name(DictTree({}), Spec("u", "master", "libretro.c"))
+
+
+def test_no_assignment_or_a_macro_that_matches_nothing_is_a_scanner_problem():
+    no_name = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_version = "1";\n}\n'})
+    with pytest.raises(ScanError, match=r"f\.c: no library_name assignment after retro_get_system_info \(line 1\)"):
+        library_name(no_name, Spec("u", "master", "f.c"))
+    mgba = DictTree({"f.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "project(mGBA C)\n"})
+    with pytest.raises(ScanError, match=re.escape("CMakeLists.txt: the Spec's macro '^PROJECT\\\\((\\\\w+)' matches nothing; it reads f.c:2's library_name")):
+        library_name(mgba, Spec("u", "master", "f.c", macro=("CMakeLists.txt", r"^PROJECT\((\w+)")))
+    with pytest.raises(ScanError, match=r"title\.h isn't in the source"):
+        library_name(mgba, Spec("u", "master", "f.c", macro=("title.h", r"(x)")))
+
+
+def test_an_empty_library_name_is_a_scanner_problem():
+    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "";\n}\n'})
+    with pytest.raises(ScanError, match=r"f\.c:3: library_name is empty"):
+        library_name(tree, Spec("u", "master", "f.c"))
+
+
+def test_newest_is_the_head_of_the_specs_branch():
+    class Heads:
+        def branch(self, url, name):
+            return f"{url}@{name}"
+
+    assert newest(Heads(), Spec("u", "develop", "f.c")) == Release("develop", "refs/heads/develop", "u@develop")
+
+
+def test_compare_reports_no_stored_facts_a_change_and_no_change():
+    release = Release("master", "refs/heads/master", "1234567890")
+    first = compare("snes9x", release, None, "Snes9x", "libretro/libretro.cpp:4").render()
+    assert first == 'snes9x master (1234567) against no stored facts\n  No stored facts yet: library_name "Snes9x". Accept to store it.'
+    stored = StoredCore("snes9x", CoreSource("u", "master", "abcdef0123"), "Snes9x")
+    assert compare("snes9x", release, stored, "Snes9x", "libretro/libretro.cpp:4").render() == "snes9x master (1234567) against the stored facts (abcdef0)\n  No change."
+    changed = compare("snes9x", release, stored, "Snes9x Next", "libretro/libretro.cpp:5")
+    assert not changed.failed
+    assert changed.render().endswith('  Changed (1):\n    library_name: "Snes9x" -> "Snes9x Next" (libretro/libretro.cpp:5)')
+
+
+def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
+    cores = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))["cores"]
+    assert len(SPECS) == 24 and set(SPECS) == set(cores)
+    for core, spec in SPECS.items():
+        assert re.fullmatch(r"https://(github|gitlab)\.com/[\w.-]+/[\w.-]+\.git", spec.repository), core
+        assert spec.branch and spec.file, core
+        if spec.macro is not None:
+            assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core

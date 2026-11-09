@@ -182,3 +182,14 @@ def test_fetch_files_that_bring_nothing_is_a_scan_error(tmp_path, upstream):
     cache.fetch(url, "refs/tags/v1.10.0", commit)
     with pytest.raises(ScanError, match=re.escape(f"{url}: the files of {commit[:7]} didn't arrive")):
         cache.fetch_files(url, "refs/tags/v1.10.0", commit)
+
+
+def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, upstream):
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "cache")
+    head = cache.branch(url, "main")
+    assert head == _git(upstream, "rev-parse", "main")
+    assert cache.fetch(url, "refs/heads/main", head) == head
+    assert cache.read(url, head, "dir/b.txt") == "bee\n"
+    with pytest.raises(ScanError, match=re.escape(f"{url}: no branch develop")):
+        cache.branch(url, "develop")

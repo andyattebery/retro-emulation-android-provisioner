@@ -5,6 +5,7 @@ import pytest
 
 from reap.appdata import (
     BUTTONS,
+    CORE_FORMAT,
     FOLDERS_FORMAT,
     FORMAT,
     SLOTS,
@@ -14,6 +15,7 @@ from reap.appdata import (
     Build,
     Chords,
     Command,
+    CoreSource,
     DeviceKey,
     Emulator,
     FirstRun,
@@ -32,17 +34,20 @@ from reap.appdata import (
     Signal,
     Key,
     Source,
+    StoredCore,
     StoredScan,
     System,
     check_mapping,
     check_raw_value,
     controller_from,
     data_dir,
+    dump_core,
     dump_folders,
     dump_stored,
     find_key,
     key_json,
     load_controller,
+    load_core,
     load_folders,
     load_mapping,
     load_settings,
@@ -50,6 +55,7 @@ from reap.appdata import (
     place_item,
     place_json,
     save_controller,
+    save_core,
     save_folders,
     save_reviewed,
     save_stored,
@@ -1130,3 +1136,56 @@ def test_apps_folders_reads_the_table_beside_apps_once(tmp_path):
     assert apps.folders() == {"nintendo_snes": "snes"}
     (tmp_path / "folders.json").unlink()
     assert apps.folders() == {"nintendo_snes": "snes"}
+
+
+SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x")
+
+
+def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
+    save_core(tmp_path, SNES9X)
+    assert load_core(tmp_path, "snes9x") == SNES9X
+    text = (tmp_path / "snes9x.scan.json").read_text()
+    assert CORE_FORMAT == 1 and text == dump_core(SNES9X) == (
+        "{\n"
+        '  "format": 1,\n'
+        '  "core": "snes9x",\n'
+        '  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "0123456789abcdef"},\n'
+        '  "library_name": "Snes9x",\n'
+        '  "options": null\n'
+        "}\n"
+    )
+    (tmp_path / "snes9x.scan.json").write_text(text.replace('"Snes9x"', '"Snes9x Next"'))
+    assert load_core(tmp_path, "snes9x").library_name == "Snes9x Next"  # same form, loads
+    (tmp_path / "snes9x.scan.json").write_text(text.replace(", ", ","))
+    with pytest.raises(ConfigError, match="edited by hand; accept the core again"):
+        load_core(tmp_path, "snes9x")
+    with pytest.raises(ValueError, match="options"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=[])
+    with pytest.raises(ValueError, match="library_name is non-empty text"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "")
+
+
+def test_load_core_is_none_without_the_file(tmp_path):
+    assert load_core(tmp_path / "cores", "snes9x") is None
+
+
+@pytest.mark.parametrize("body, message", [
+    ('{"format": 1,', "snes9x.scan.json: not readable JSON"),
+    ('{"format": 2, "core": "snes9x"}', "snes9x.scan.json: format 2 isn't 1; accept the core again"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master"}, "library_name": "Snes9x", "options": null}', "snes9x.scan.json: source: needs commit"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "options": {}}', "snes9x.scan.json: options is null"),
+    ('{"format": 1, "core": "mgba", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "mGBA", "options": null}', "snes9x.scan.json: it holds mgba's facts, not snes9x's"),
+], ids=["not-json", "another-format", "no-commit", "options", "another-core"])
+def test_an_unreadable_core_file_is_a_config_error_naming_it(tmp_path, body, message):
+    (tmp_path / "snes9x.scan.json").write_text(body, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_core(tmp_path, "snes9x")
+
+
+def test_apps_core_reads_data_cores(tmp_path):
+    save_core(tmp_path / "cores", SNES9X)
+    apps = Apps(tmp_path / "apps")
+    assert apps.core("snes9x").library_name == "Snes9x"
+    assert apps.core("mgba") is None
+    (tmp_path / "cores" / "snes9x.scan.json").unlink()
+    assert apps.core("snes9x") == SNES9X  # loaded once

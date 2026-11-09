@@ -158,7 +158,7 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
             elif key == "raw":
                 _check_raw(val, here, name, problems, apps)
             elif key == "options":
-                _check_options(val, here, name, problems, apps)
+                _check_options(val, here, problems)
             elif key == "data_folder":
                 _check_data_folder(val, here, name, problems, apps)
 
@@ -260,14 +260,13 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format) 
             problems.unknown(path, part, sorted(nexts))
 
 
-def _check_options(value, here, core, problems, apps) -> None:
-    """`cores.<core>.options`: a map, checked against the core's stored scan, which no core has yet."""
+def _check_options(value, here, problems) -> None:
+    """`cores.<core>.options`: a map, refused for now. A core's options would be checked against its stored facts, which
+    hold none until core options are read from its source (`options` is null on every stored core)."""
     if not isinstance(value, dict):
         problems.add(f"{here}.options: expected a map")
-    elif apps.core(core) is None:
-        problems.add(
-            f"{here}.options: no stored scan for core `{core}` yet; core scans come with phase 3, so cores take no options yet"
-        )
+    else:
+        problems.add(f"{here}.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet")
 
 
 def _check_data_folder(value, here, app, problems, apps) -> None:

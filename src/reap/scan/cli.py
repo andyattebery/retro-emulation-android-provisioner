@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import sys
 from pathlib import Path
 from typing import Any, Callable, NoReturn, TextIO
@@ -13,9 +14,10 @@ import yaml
 from reap import appdata
 from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
-from reap.scan import folders, models
+from reap.scan import cores, folders, models
 from reap.scan.apps import SCANNERS
 from reap.scan.compare import Report, compare, reproduce
+from reap.scan.cores import Spec
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
@@ -33,7 +35,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps, models and systems' folders current. For maintainers.")
+    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps, cores, models and systems' folders current. For maintainers.")
     parser.add_argument("--workspace", type=Path, default=None, help="where var/sources/ and var/probes/ are kept (default: current directory)")
     parser.add_argument("--repo", type=Path, default=None, help="the reap source checkout to write into (default: found from the current folder)")
     parts = parser.add_subparsers(dest="part", metavar="PART")
@@ -44,6 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--reviewed", action="store_true", help="scan the reviewed commit, which must reproduce the stored scan")
     accept = actions.add_parser("accept", help="store the newest scan and record it as reviewed")
     accept.add_argument("app", metavar="APP")
+    core_part = parts.add_parser("cores", help="read RetroArch cores' library_name from their source")
+    core_actions = core_part.add_subparsers(dest="action", metavar="ACTION")
+    scan_cores = core_actions.add_parser("scan", help="read the head of each core's branch and report against its stored facts")
+    scan_cores.add_argument("cores", nargs="*", metavar="CORE", help="cores to scan (default: every core with a Spec)")
+    accept_core = core_actions.add_parser("accept", help="store the facts read at the head of the core's branch in data/cores/")
+    accept_core.add_argument("core", metavar="CORE")
     model_part = parts.add_parser("models", help="probe a model's controller on a device you hold")
     model_actions = model_part.add_subparsers(dest="action", metavar="ACTION")
     probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
@@ -70,6 +78,7 @@ def main(
     adb: Any = None,
     ask: Callable[[str], str] | None = None,
     clock: Callable[[], str] | None = None,
+    specs: dict[str, Spec] | None = None,
 ) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -90,7 +99,13 @@ def main(
     scanners = SCANNERS if scanners is None else scanners
     cache = cache or GitCache(workspace.var / "sources")
     try:
-        apps_dir = (Path(data) if data else _checkout_data(args.repo or Path.cwd())) / "apps"
+        data_dir = Path(data) if data else _checkout_data(args.repo or Path.cwd())
+        if args.part == "cores":
+            specs = cores.SPECS if specs is None else specs
+            if args.action == "accept":
+                return _accept_core(args.core, specs, cache, data_dir / "cores", out)
+            return _scan_cores(args.cores or sorted(specs), specs, cache, data_dir / "cores", out)
+        apps_dir = data_dir / "apps"
         if args.action == "accept":
             return _accept(args.app, scanners, cache, apps_dir, out, err)
         return _scan(args.apps or sorted(scanners), args.reviewed, scanners, cache, apps_dir, out)
@@ -203,6 +218,54 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
     appdata.save_stored(apps_dir, appdata.StoredScan(name, appdata.Source(scanner.SOURCE, release.name, commit), scan.facts))
     places = len(scan.facts.places)
     print(f"{name}: accepted {release.name} ({commit[:7]}): {len(scan.facts.keys)} keys in {places} place{'' if places == 1 else 's'}", file=out)
+    return 0
+
+
+def _spec(specs: dict[str, Spec], core: str) -> Spec:
+    if core not in specs:
+        raise ScanError(f"unknown core {core}; Specs exist for: {', '.join(sorted(specs))}")
+    return specs[core]
+
+
+def _read_core(spec: Spec, cache: Any, release: Release, commit: str) -> tuple[str, str]:
+    return cores.library_name(GitTree(cache, spec.repository, release.ref, commit), spec)
+
+
+def _scan_cores(names: list[str], specs: dict[str, Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
+    """Each core's library_name at the head of its branch, reported against its stored facts, as _scan reports an
+    app's: a scanner problem or a failed fetch fails the run; a changed name doesn't."""
+    failed = False
+    for core in names:
+        spec = _spec(specs, core)
+        stored = appdata.load_core(cores_dir, core)
+        try:
+            release = cores.newest(cache, spec)
+            commit = cache.fetch(spec.repository, release.ref, release.commit)
+        except ScanError as exc:
+            print(f"{core}: couldn't fetch its source: {exc}", file=out)
+            failed = True
+            continue
+        try:
+            name, where = _read_core(spec, cache, release, commit)
+        except ScanError as exc:
+            report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
+            report.problems.append(str(exc))
+        else:
+            report = cores.compare(core, release, stored, name, where)
+        print(report.render(), file=out)
+        failed |= report.failed
+    return 1 if failed else 0
+
+
+def _accept_core(core: str, specs: dict[str, Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
+    """The library_name at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
+    break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced."""
+    spec = _spec(specs, core)
+    release = cores.newest(cache, spec)
+    commit = cache.fetch(spec.repository, release.ref, release.commit)
+    name, _where = _read_core(spec, cache, release, commit)
+    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name))
+    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}", file=out)
     return 0
 
 

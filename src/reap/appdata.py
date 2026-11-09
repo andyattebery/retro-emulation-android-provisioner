@@ -15,8 +15,8 @@ stored scan and checked mapping once.
 It also holds reap's settings list, reap/data/settings.json (docs/topics/settings.md#how-a-setting-is-defined),
 and the closed vocabularies the settings and the mappings use, and each model's controller facts in
 reap/data/models/<profile>.json (docs/topics/devices.md#controllers), a closed schema written like the stored scan.
-The folder table in reap/data/folders.json, each system id's folder under the ROM folder, is written and refused the
-same way."""
+The folder table in reap/data/folders.json, each system id's folder under the ROM folder, and each core's stored facts
+in reap/data/cores/<core>.scan.json, its library_name, are written and refused the same way."""
 
 from __future__ import annotations
 
@@ -72,6 +72,9 @@ SIGNS = ("+", "-")
 
 # The folder table: each system id's folder under the ROM folder, in data/folders.json, imported from a layout file.
 FOLDERS_FORMAT = 1
+
+# A core's stored facts, in data/cores/<core>.scan.json: its library_name, read from its source by reap-scan cores.
+CORE_FORMAT = 1
 
 _PLACEHOLDERS = {
     "core": ("{library_name}",),
@@ -997,6 +1000,89 @@ def load_folders(data_dir: Path) -> Folders | None:
     return folders
 
 
+# --- the core facts ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CoreSource:
+    """Where a core's facts were read: its repository, the branch the libretro buildbot builds it from (cores have no
+    releases), and the branch's head when it was read."""
+
+    repository: str
+    branch: str
+    commit: str
+
+    def __post_init__(self) -> None:
+        for name in ("repository", "branch", "commit"):
+            _text_field(f"source.{name}", getattr(self, name))
+
+
+@dataclass(frozen=True)
+class StoredCore:
+    """A core's stored facts: its library_name, which RetroArch names the core's config, remap and options folders
+    after, read from retro_get_system_info. `options` is reserved for the core's options, which aren't read yet, so it
+    is None: the plan that reads them bumps CORE_FORMAT and fills it. `reap-scan cores accept` writes it, and
+    Apps.core gives it to the settings step."""
+
+    core: str
+    source: CoreSource
+    library_name: str
+    options: None = None
+
+    def __post_init__(self) -> None:
+        _text_field("core", self.core)
+        _text_field("library_name", self.library_name)
+        if self.options is not None:
+            raise ValueError(f"options is null until core options are read, not {self.options!r}")
+
+
+def dump_core(s: StoredCore) -> str:
+    """The facts as data/cores/<core>.scan.json holds them: format, core, source, library_name, options."""
+    source = {"repository": s.source.repository, "branch": s.source.branch, "commit": s.source.commit}
+    lines = [
+        "{",
+        f'  "format": {CORE_FORMAT},',
+        f'  "core": {_json(s.core)},',
+        f'  "source": {_json(source)},',
+        f'  "library_name": {_json(s.library_name)},',
+        f'  "options": {_json(s.options)}',
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_core(cores_dir: Path, s: StoredCore) -> None:
+    _write_atomic(Path(cores_dir) / f"{s.core}.scan.json", dump_core(s))
+
+
+def load_core(cores_dir: Path, core: str) -> StoredCore | None:
+    """The facts in <cores_dir>/<core>.scan.json, or None when there's no such file. A file in another format, for
+    another core, or not exactly what dump_core writes for its facts is refused, as load_stored refuses a stored scan."""
+    path = Path(cores_dir) / f"{core}.scan.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
+    try:
+        if not isinstance(data, dict):
+            raise ValueError(f"expected a map, not {data!r}")
+        if data.get("format") != CORE_FORMAT:
+            raise ValueError(f"format {data.get('format')!r} isn't {CORE_FORMAT}; accept the core again")
+        _record(data, "", ("format", "core", "source", "library_name", "options"))
+        source = CoreSource(**_record(data["source"], "source", ("repository", "branch", "commit")))
+        stored = StoredCore(data["core"], source, data["library_name"], data["options"])
+    except ValueError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    if stored.core != core:
+        raise ConfigError(f"{path}: it holds {stored.core}'s facts, not {core}'s")
+    if dump_core(stored) != text:
+        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept the core again")
+    return stored
+
+
 def data_dir() -> Path:
     """reap/data in the installed package: src/reap/data in a development checkout."""
     return Path(str(resources.files("reap") / "data"))
@@ -1661,9 +1747,9 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
 
 class Apps:
     """Each app's stored scan and checked mapping, each loaded once, on first use, from `apps_dir` (the shipped
-    data/apps by default), and the folder table beside it. A mapping is checked against the stored scan and
-    `settings` (the shipped settings list by default) when it is loaded; one that fails raises its ConfigError every
-    time it is asked for."""
+    data/apps by default), and the folder table and each core's stored facts beside it. A mapping is checked against
+    the stored scan and `settings` (the shipped settings list by default) when it is loaded; one that fails raises its
+    ConfigError every time it is asked for."""
 
     def __init__(self, apps_dir: Path | None = None, settings: dict[str, Setting] | None = None):
         self.apps_dir = Path(apps_dir) if apps_dir is not None else data_dir() / "apps"
@@ -1671,6 +1757,7 @@ class Apps:
         self._stored: dict[str, StoredScan | None] = {}
         self._mappings: dict[str, Mapping | None] = {}
         self._folders: dict[str, str] | None = None
+        self._cores: dict[str, StoredCore | None] = {}
 
     @property
     def settings(self) -> dict[str, Setting]:
@@ -1699,6 +1786,8 @@ class Apps:
             self._folders = table.folders if table is not None else {}
         return self._folders
 
-    def core(self, core: str) -> None:
-        """A core's stored scan: no core has one yet (core scans come with phase 3)."""
-        return None
+    def core(self, core: str) -> StoredCore | None:
+        """A core's stored facts, from cores/<core>.scan.json beside `apps_dir`; None when it has none."""
+        if core not in self._cores:
+            self._cores[core] = load_core(self.apps_dir.parent / "cores", core)
+        return self._cores[core]
