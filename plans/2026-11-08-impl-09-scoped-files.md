@@ -747,13 +747,16 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
 **Files:**
 - Modify: `docs/spec.md` (Status; feature 13's list gains the core facts and the folder table; feature 14's "How"),
   `docs/topics/writing.md` ("ES-DE and RetroArch's cores" rewritten as built; "The file route" step 2 and 5 for a
-  created scoped file; the plan's sample lines; "What reap records" unchanged), `docs/topics/scanning.md` ("Files per
+  created scoped file; the plan's sample lines, 24 wide; "Encoders and formats": four handlers are built and
+  `es_gamelist_xml` leaves the waiting list; "What reap records" unchanged), `docs/topics/scanning.md` (line 3's
+  "facts about apps and models" gains the systems' folders, as the parser's description now says; "Files per
   core, folder, game or system": the `{controller}` note; "Systems"; the mapping table: the `emulator` block, its
   checks; "Cores": the one file, `reap-scan cores`, the `Spec`, the branch rule; a "The folder table" section:
   `reap-scan folders import`, `data/folders.json`; "Running it": the four new commands), `docs/topics/settings.md`
   ("Overrides": where a core's and a system's settings go, as built; "An app's own keys": the options line),
   `docs/topics/configuration.md` (`cores.<core>.options`'s line; the systems' folder sentence), `docs/architecture.md`
-  (module rows for `scan/cores.py`, `scan/folders.py`, `data/cores/`, `data/folders.json`; the `settings/*` rows for
+  (module rows for `scan/cores.py`, `scan/folders.py` (`read_layout`, `check_against_scan`, `layout_label`),
+  `data/cores/`, `data/folders.json`; the `settings/*` rows for
   `Scoped`, `rescope`, `frontend_changes`, `_scoped`; the testing seams row for the core scanner), `docs/topics/cli.md`
   (nothing: `reap-scan` is scanning.md's), `tasks/backlog.md` (lines 138–142 and 162–164 leave; 157–158 reworded to
   the core options plan; new lines for what this plan parks: the schema gap behind `LegacyGamelistFileLocation` (a
