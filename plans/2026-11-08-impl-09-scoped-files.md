@@ -406,7 +406,10 @@ def test_same_reads_an_absent_key_as_the_value_below():
   - `check_mapping` rules (each one `problems` line): `emulator: <file> isn't a file place with its own keys and
     scope system`; `emulator: <file> has no key <k>` (through `key_problem`); `emulator: <k> doesn't take its values
     from systems`; `emulator: this app lists no systems` (stored `systems is None`); `emulator.prefer.<app>: no
-    command of any system is labelled <label>`; `emulator: a by_hand mapping takes no emulator block`.
+    command of any system is labelled <label>`; `emulator: a by_hand mapping takes no emulator block`. And one rule
+    Task 3 showed missing: a `settings.<name>` file route's file and `binds.file` must have no `scope`
+    (`<here>: <file> is a per-<scope> file; a route names an unscoped file`), since `locate` refuses a scoped place
+    asked for without its scope value; no shipped mapping does this.
 - Produces, in `reap.settings.wanted`:
   - `frontend_changes(app: str, mapping: Mapping, stored: StoredScan, systems: list[tuple[str, str, str, str | None]], packages: dict[str, str], builds: dict[str, tuple[str, ...]]) -> list[KeyChange | Note]`:
     `systems` is `(system_id, folder, emulator_app, core)` for each enabled system; `packages` maps an app key to
@@ -747,7 +750,8 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
 **Files:**
 - Modify: `docs/spec.md` (Status; feature 13's list gains the core facts and the folder table; feature 14's "How"),
   `docs/topics/writing.md` ("ES-DE and RetroArch's cores" rewritten as built; "The file route" step 2 and 5 for a
-  created scoped file; the plan's sample lines, 24 wide; "Encoders and formats": four handlers are built and
+  created scoped file; "Where a place is now": a grant whose folder is gone is ignored, and a `when: key` condition
+  on an absent key reads the key's stored default; the plan's sample lines, 24 wide; "Encoders and formats": four handlers are built and
   `es_gamelist_xml` leaves the waiting list; "What reap records" unchanged), `docs/topics/scanning.md` (line 3's
   "facts about apps and models" gains the systems' folders, as the parser's description now says; "Files per
   core, folder, game or system": the `{controller}` note; "Systems"; the mapping table: the `emulator` block, its
