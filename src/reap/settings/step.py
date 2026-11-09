@@ -613,8 +613,10 @@ class SettingsStep:
         """The app's changes in the files of its scoped places, one file per scope value
         (docs/topics/writing.md#es-de-and-retroarchs-cores): a frontend's emulator for each enabled system, and the
         cores' and systems' settings in a layered stack. `wanted` is the app's own changes. While a file those are in
-        isn't there yet, none, and one note: a scoped file is created only once the app's first run has made its own
-        files. An own file inside a `pending` place isn't asked for: it's neither read nor written until you pick it."""
+        isn't there yet, none: a scoped file is created only once the app's first run has made its own files. Then a
+        change that would be written (one whose value differs from what applies without the file) gives one note in
+        place of the work, its notes included; with none such, the work's notes stand alone. An own file inside a
+        `pending` place isn't asked for: it's neither read nor written until you pick it."""
         key, mapping, facts = work.key, work.mapping, reads.facts
         own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
         own = {file for file in own if not any(within(facts, file, place) for place in pending)}
@@ -623,10 +625,12 @@ class SettingsStep:
         if mapping.emulator is not None:
             got += self._frontend(run, key, mapping)
         got += self._layered(run, reads, work, wanted, arrangement, storage, look=not missing)
-        if missing and any(isinstance(item, KeyChange) for item in got):
+        if not missing:
+            return got
+        if any(isinstance(item, KeyChange) and (item.below is None or item.value != item.below) for item in got):
             return [Note(f"{key}: its own files aren't there yet; its per-core and per-system files follow on a later"
                          " run")]
-        return got
+        return [item for item in got if not isinstance(item, KeyChange)]
 
     def _layered(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note],

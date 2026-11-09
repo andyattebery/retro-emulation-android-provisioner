@@ -1250,6 +1250,20 @@ def test_a_fresh_esde_whose_first_run_is_pending_gets_no_gamelists(tmp_path):
     assert gamelists(dev) == [] and not dev.pushed
 
 
+def test_a_fresh_esde_on_its_default_emulators_gets_no_note_and_no_gamelist(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome="install", target_sdk=34, permissions=(MANAGE,))],
+              config="systems: {nintendo_snes: {enabled: true}}\n")  # snes9x: ES-DE's default command, nothing to write
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("aren't there yet" in note for note in plan.notes)
+    assert not any("gamelist.xml" in l for l in plan.lines)
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))  # the apps step installs it
+    b.run.installed = installed_packages(dev)
+    b.step.apply(b.run, plan, b.earlier)
+    assert gamelists(dev) == [] and not dev.pushed
+
+
 def test_a_pending_data_folder_holds_back_the_gamelists_without_a_false_note(tmp_path):  # Task 4's leftover
     b = esde_bench(tmp_path, ESDE_SYSTEMS + "apps: {esde: {data_folder: Emulators/ES-DE}}\n")
     b.step = SettingsStep(move_files=True)

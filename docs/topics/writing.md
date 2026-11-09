@@ -160,9 +160,11 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
       file adb creates belongs to the shell user, and the app couldn't write it back: RetroArch's
       `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#open-checks)); files in shared
       storage weren't checked. A file reap can't write into fails, and is never replaced. A file to create
-      is made by that copy, so it's the shell user's; whether the app can save over it (RetroArch saving
-      an override from its menu, ES-DE changing a system's emulator in its menu) is open check 16 in
-      [devices.md](devices.md#open-checks). The app is closed while this happens;
+      is made by that copy, so it's the shell user's. Without path access RetroArch's data folder, and its
+      `config/` with it, is its `Android/data/<pkg>/files`, so an override reap creates there is one RetroArch
+      can't save over, as check 13's first try found for `retroarch.cfg`. In shared storage, whether the app
+      can save over it (RetroArch saving an override from its menu, ES-DE changing a system's emulator in its
+      menu) is open check 16 in [devices.md](devices.md#open-checks). The app is closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 
