@@ -15,6 +15,7 @@ from reap.appdata import (
     Chords,
     Command,
     DeviceKey,
+    Emulator,
     FirstRun,
     Folders,
     Mover,
@@ -813,6 +814,8 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {c_stick_up: [a]}}\n", "binds: slot must be one of north, south, "),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {}}\n", "binds: slots lists at least one slot"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
+    ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
+    ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
 ])
 def test_a_malformed_mapping_block_is_refused_with_its_reason(tmp_path, body, message):
     with pytest.raises(ConfigError, match=re.escape(message)):
@@ -889,6 +892,70 @@ def test_a_mapping_names_a_list_key_as_stored(tmp_path):
         "  binds.device: name a list key as stored, Recent/FileName{n}\n"
         "  settings.folders.roms: name a list key as stored, Recent/FileName{n}"
     )
+
+
+EMULATOR = "emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}\n"
+
+
+def esde_mapping(tmp_path, body):
+    """ES-DE's shipped mapping with its emulator block replaced by `body`, loaded from `tmp_path`."""
+    shipped = (data_dir() / "apps" / "esde.yaml").read_text(encoding="utf-8").splitlines(keepends=True)
+    (tmp_path / "esde.yaml").write_text("".join(l for l in shipped if not l.startswith("emulator:")) + body, encoding="utf-8")
+    return load_mapping(tmp_path, "esde")
+
+
+def test_emulator_block_loads_and_uses_names_its_key(tmp_path):
+    mapping = esde_mapping(tmp_path, EMULATOR)
+    assert mapping.emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))
+    assert ("gamelist.xml", ("alternativeEmulator", "label")) in mapping.uses()
+    preferring = esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, label], prefer: {aps3e: 'aPS3e ISO (Standalone)'}}\n")
+    assert preferring.emulator.prefer == {"aps3e": "aPS3e ISO (Standalone)"}
+
+
+def test_check_mapping_refuses_an_emulator_block_on_an_unscoped_file_a_wrong_key_and_an_unknown_prefer_label(tmp_path):
+    stored = Apps().stored("esde")
+    check_mapping(esde_mapping(tmp_path, EMULATOR), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator: es_settings.xml isn't a file place with its own keys and scope system")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: es_settings.xml, key: [InputSwapButtons]}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator: gamelist.xml has no key alternativeEmulator/labels (did you mean `alternativeEmulator/label`?)")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, labels]}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator.prefer.aps3e: no command of any system is labelled aPS3e (Standalone)")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, label], prefer: {aps3e: 'aPS3e (Standalone)'}}\n"), stored, SETTINGS)
+
+
+def test_check_mapping_refuses_an_emulator_block_whose_key_takes_no_systems_and_one_in_a_by_hand_mapping(tmp_path):
+    places = {
+        "data": Place("folder", purpose="data", at=(Alternative("shared", "ES-DE"),)),
+        "gamelist.xml": PLACES["gamelist.xml"],
+    }
+    facts = Facts(FACTS.build, "1", places, None, (Key("gamelist.xml", ("alternativeEmulator", "label"), "string"),))
+    with pytest.raises(ConfigError) as info:
+        check_mapping(esde_mapping(tmp_path, EMULATOR), StoredScan("esde", Source("r", "v1", "abc"), facts), SETTINGS)
+    assert "emulator: this app lists no systems" in str(info.value)
+    assert "emulator: alternativeEmulator/label doesn't take its values from systems" in str(info.value)
+    (tmp_path / "esde.yaml").write_text("by_hand: {where: in the app}\n" + EMULATOR, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape("emulator: a by_hand mapping takes no emulator block")):
+        check_mapping(load_mapping(tmp_path, "esde"), None, SETTINGS)
+
+
+def test_a_route_or_the_binds_naming_a_per_system_file_is_refused(tmp_path):  # locate needs a scoped place's scope value
+    (tmp_path / "esde.yaml").write_text(
+        "settings:\n"
+        "  controls.layout: {route: file, file: gamelist.xml, key: [alternativeEmulator, label], encoder: text, values: {xbox: a, nintendo: b}}\n"
+        "binds: {file: gamelist.xml, encoder: text, slots: {south: [alternativeEmulator, label]}}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError) as info:
+        check_mapping(load_mapping(tmp_path, "esde"), Apps().stored("esde"), SETTINGS)
+    assert str(info.value) == (
+        "esde.yaml:\n"
+        "  binds: gamelist.xml is a per-system file; a route names an unscoped file\n"
+        "  settings.controls.layout: gamelist.xml is a per-system file; a route names an unscoped file"
+    )
+
+
+def test_the_shipped_esde_mapping_has_the_emulator_block():
+    assert Apps().mapping("esde").emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))
 
 
 def test_find_key_matches_a_list_key_by_number():

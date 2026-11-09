@@ -602,11 +602,32 @@ class ByHand:
 
 
 @dataclass(frozen=True)
+class Emulator:
+    """Where a frontend keeps each system's emulator: a file place with one file per system, and the key in it that
+    holds the label of the command the system launches with. `prefer` maps an app to the label to write where more
+    than one of a system's commands launches it."""
+
+    file: str
+    key: tuple[str, ...]
+    prefer: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.file, str) or not self.file:
+            raise ValueError(f"file is non-empty text, not {self.file!r}")
+        object.__setattr__(self, "key", _path(self.key))
+        if not isinstance(self.prefer, dict) or not all(
+            isinstance(app, str) and isinstance(label, str) for app, label in self.prefer.items()
+        ):
+            raise ValueError(f"prefer maps an app to a command's label, as text, not {self.prefer!r}")
+
+
+@dataclass(frozen=True)
 class Mapping:
     """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
     first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
     is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
-    `by_hand` says every setting is set in the app, in place of routes."""
+    `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
+    each system's emulator."""
 
     app: str
     reviewed: Reviewed | None
@@ -617,14 +638,18 @@ class Mapping:
     binds: Binds | None = None
     refusals: tuple[Refusal, ...] = ()
     by_hand: ByHand | None = None
+    emulator: Emulator | None = None
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes: each file route's, each bind slot's, and the device key."""
+        """(file, key) for every key the mapping writes: each file route's, each bind slot's, the device key, and the
+        emulator's."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
         if self.binds is not None:
             used |= {(self.binds.file, key) for key in self.binds.slots.values()}
             if self.binds.device is not None:
                 used.add((self.binds.file, self.binds.device.key))
+        if self.emulator is not None:
+            used.add((self.emulator.file, self.emulator.key))
         return used
 
 
@@ -1321,7 +1346,9 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
-_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "settings")
+_MAPPING_BLOCKS = (
+    "reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "emulator", "settings",
+)
 
 
 def _map(data: Any) -> dict[str, Any]:
@@ -1410,6 +1437,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         binds=block("binds", _binds_from),
         refusals=block("data_folder", _refusals_from) or (),
         by_hand=block("by_hand", lambda d: ByHand(**_map(d))),
+        emulator=block("emulator", lambda d: Emulator(**_map(d))),
     )
 
 
@@ -1537,6 +1565,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     names_more = bool(mapping.settings or mapping.binds is not None or mapping.unbound is not None)
     if mapping.by_hand is not None and names_more:
         problems.append("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")
+    if mapping.by_hand is not None and mapping.emulator is not None:
+        problems.append("emulator: a by_hand mapping takes no emulator block")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -1553,10 +1583,17 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             named = "/".join(key)
             return f"{file} has no key {named}{_hint(named, ['/'.join(k.key) for k in facts.keys if k.file == file])}"
 
+        def scoped_problem(file: str) -> str | None:
+            """A route names one file; a scoped place has a file per scope value, which locate needs to be told."""
+            scope = own[file].scope
+            return f"{file} is a per-{scope} file; a route names an unscoped file" if scope is not None else None
+
         if mapping.binds is not None:
             binds = mapping.binds
             if binds.file not in own:
                 problems.append(f"binds: {binds.file} isn't a file place with its own keys")
+            elif problem := scoped_problem(binds.file):
+                problems.append(f"binds: {problem}")
             else:
                 keys = [(f"binds.{slot}", key) for slot, key in binds.slots.items()]
                 if binds.device is not None:
@@ -1564,6 +1601,22 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
+        if mapping.emulator is not None:
+            emulator = mapping.emulator
+            named = "/".join(emulator.key)
+            if facts.systems is None:
+                problems.append("emulator: this app lists no systems")
+            if emulator.file not in own or own[emulator.file].scope != "system":
+                problems.append(f"emulator: {emulator.file} isn't a file place with its own keys and scope system")
+            elif problem := key_problem(emulator.file, emulator.key):
+                problems.append(f"emulator: {problem}")
+            elif find_key(facts, emulator.file, emulator.key).values_from != "systems":
+                problems.append(f"emulator: {named} doesn't take its values from systems")
+            # whether the command launches that app is the step's to check, where the app's package is known
+            labels = {command.label for system in (facts.systems or {}).values() for command in system.commands}
+            for app, label in emulator.prefer.items():
+                if label not in labels:
+                    problems.append(f"emulator.prefer.{app}: no command of any system is labelled {label}")
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"
@@ -1585,6 +1638,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if route.route == "file":
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
+                elif problem := scoped_problem(route.file):
+                    problems.append(f"{here}: {problem}")
                 elif problem := key_problem(route.file, route.key):
                     problems.append(f"{here}: {problem}")
                 if setting.type == "enum" and route.values is None:

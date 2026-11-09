@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterator
 
-from reap.appdata import Arrangement, ByHand, Controller, Facts, Mapping, Route, Setting, StoredScan, text
+from reap.appdata import Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text
 from reap.settings.encoders import Unencodable, encode
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
@@ -269,4 +269,61 @@ def rescope(
             got.append(KeyChange(
                 place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key))
             ))
+    return got
+
+
+def _launching(
+    commands: tuple[Command, ...], package: str | None, core: str | None, builds: tuple[str, ...]
+) -> list[Command]:
+    """The commands that launch the app with `package`, in the frontend's order. Where they carry a core (the app runs
+    cores), the ones on `core` or one of its `builds` (the build the cores step installs); else those whose first
+    package is the app's, where any is (a rule may list another app's package after its own), else all of them."""
+    theirs = [command for command in commands if package in command.packages]
+    if any(command.core is not None for command in theirs):
+        return [command for command in theirs if command.core is not None and command.core in (core, *builds)]
+    first = [command for command in theirs if command.packages[0] == package]
+    return first or theirs
+
+
+def frontend_changes(
+    app: str,
+    mapping: Mapping,
+    stored: StoredScan,
+    systems: list[tuple[str, str, str, str | None]],
+    packages: dict[str, str | None],
+    builds: dict[str, tuple[str, ...]],
+) -> list[KeyChange | Note]:
+    """A frontend's emulator for each system, in its mapping's `emulator` file and key: `systems` holds `(system id,
+    its folder under the ROM folder, the app that runs it, its core)` for each enabled system, `packages` each app's
+    package, `builds` each core's build ids. Each system is the frontend's system with that folder, and its label the
+    one command of it that launches the app (`_launching`); of several, the mapping's `prefer` for the app where it is
+    one of them, else the first, with a note. A system with no such command is a note. What an absent key compares as
+    is the system's first command, the frontend's default."""
+    emulator = mapping.emulator
+    listed = stored.facts.systems or {}
+    got: list[KeyChange | Note] = []
+    for system_id, folder, runs, core in systems:
+        name = next((name for name, system in listed.items() if system.folder == folder), None)
+        if name is None:
+            got.append(Note(f"{app}: no system of its own has the folder {folder} ({system_id})"))
+            continue
+        commands = listed[name].commands
+        found = _launching(commands, packages.get(runs), core, builds.get(core, ()))
+        if not found:
+            got.append(Note(f"{app}: no command of {name} launches {runs}"))
+            continue
+        labels = [command.label for command in found]
+        label = labels[0]
+        if len(labels) > 1:
+            if emulator.prefer.get(runs) in labels:
+                label = emulator.prefer[runs]
+            else:
+                got.append(Note(
+                    f"{app}: {len(labels)} commands of {name} launch {runs} ({', '.join(labels)}); writing the first;"
+                    f" set {app}'s emulator.prefer.{runs} to choose"
+                ))
+        got.append(KeyChange(
+            emulator.file, emulator.key, label, f"systems.{system_id}.emulator", scoped=Scoped(system=name),
+            below=commands[0].label,
+        ))
     return got

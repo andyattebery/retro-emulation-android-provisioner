@@ -1143,3 +1143,94 @@ def test_a_scoped_instance_reap_cannot_place_is_a_problem_never_a_wait(nova, mon
     assert plan.problems == ["retroarch: core_override for Snes9x is nowhere reap can see"] and plan.failed
     assert not any("Snes9x" in l for l in plan.lines) and not any("first run" in note for note in plan.notes)
     assert len(set_lines(plan)) == 13  # retroarch.cfg's own keys still listed
+
+
+# ES-DE's emulator for each enabled system, in gamelists/<system>/gamelist.xml under its data folder.
+
+ESDE_SYSTEMS = (
+    "systems: {nintendo_snes: {enabled: true, emulator: retroarch, core: snes9x2010}, sony_playstation: {enabled: true}}\n"
+    "cores: {snes9x2010: {}}\n"  # a core ES-DE's scan lists that reap's defaults don't; its builds default to its key
+)
+GAMELISTS = f"{STORAGE}/ES-DE/gamelists"
+
+
+def esde_bench(tmp_path, config):
+    """ES-DE with its all-files op allowed, its ES-DE and ROMs folders picked, es_settings.xml written and the
+    controller mode already set; no gamelists folder yet."""
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files.update({ES_SETTINGS: ES, f"{STORAGE}/ROMs/.nomedia": b""})
+    return bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))], config=config)
+
+
+@pytest.fixture
+def esde(tmp_path):
+    return esde_bench(tmp_path, ESDE_SYSTEMS)
+
+
+@pytest.fixture
+def esde_default(tmp_path):
+    return esde_bench(tmp_path, SNES)
+
+
+def gamelists(dev):
+    return [path for path in [*dev.remote_files, *dev.remote_dirs] if path.startswith(GAMELISTS)]
+
+
+def test_plan_lists_one_gamelist_label_per_enabled_system_and_apply_creates_the_files(esde):
+    plan = esde.step.plan(esde.run, esde.earlier)
+    lines = [l for l in set_lines(plan) if "gamelist.xml" in l]
+    assert any(l.startswith("  set              esde           snes/gamelist.xml        alternativeEmulator/label") and l.endswith("(absent) -> 'Snes9x 2010'") for l in lines)
+    assert any("psx/gamelist.xml" in l and l.endswith("(absent) -> 'DuckStation (Standalone)'") for l in lines) and len(lines) == 2
+    assert plan.problems == [] and plan.lines[-1] == "  warning          writing settings closes esde: save any game in progress first"
+    outcomes = esde.step.apply(esde.run, plan, esde.earlier)
+    assert esde.dev.remote_files[f"{STORAGE}/ES-DE/gamelists/snes/gamelist.xml"] == b'<?xml version="1.0"?>\n<alternativeEmulator>\n\t<label>Snes9x 2010</label>\n</alternativeEmulator>\n<gameList />\n'
+    assert [o.ok for o in outcomes if "gamelist" in o.message] == [True, True]
+    assert f"mkdir -p {GAMELISTS}/psx" in esde.dev.commands and esde.dev.commands.count(f"am force-stop {ESDE}") == 1
+    assert set_lines(esde.step.plan(esde.run, esde.earlier)) == []   # a second plan lists nothing
+
+
+def test_a_gamelist_that_is_there_gets_its_label_and_keeps_its_games(esde):
+    games = b'<?xml version="1.0"?>\n<gameList>\n\t<game>\n\t\t<path>./a.sfc</path>\n\t</game>\n</gameList>\n'
+    esde.dev.remote_files[f"{GAMELISTS}/snes/gamelist.xml"] = games
+    plan = esde.step.plan(esde.run, esde.earlier)
+    assert [l for l in set_lines(plan) if "snes/gamelist.xml" in l][0].endswith("(absent) -> 'Snes9x 2010'")
+    esde.step.apply(esde.run, plan, esde.earlier)
+    written = esde.dev.remote_files[f"{GAMELISTS}/snes/gamelist.xml"]
+    assert b"<label>Snes9x 2010</label>" in written and b"<path>./a.sfc</path>" in written
+    assert original_of(esde, ESDE, f"{GAMELISTS}/snes/gamelist.xml").read_bytes() == games
+
+
+def test_a_default_emulator_whose_gamelist_is_absent_isnt_listed(esde_default):  # snes9x: ES-DE's own default command
+    plan = esde_default.step.plan(esde_default.run, esde_default.earlier)
+    assert set_lines(plan) == [] and plan.problems == []
+    esde_default.step.apply(esde_default.run, plan, esde_default.earlier)
+    assert gamelists(esde_default.dev) == []
+
+
+def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):
+    monkeypatch.setattr(esde.step.apps, "folders", lambda: {})
+    plan = esde.step.plan(esde.run, esde.earlier)
+    assert "esde: no folder known for nintendo_snes; reap-scan folders import" in plan.notes
+    assert "esde: no folder known for sony_playstation; reap-scan folders import" in plan.notes
+    assert set_lines(plan) == [] and plan.problems == []
+
+
+def test_a_fresh_esde_whose_first_run_is_pending_gets_no_gamelists(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome="install", target_sdk=34, permissions=(MANAGE,))],
+              config=ESDE_SYSTEMS)
+    plan = b.step.plan(b.run, b.earlier)
+    assert "esde: its own files aren't there yet; its per-system files follow on a later run" in plan.notes
+    assert not any("gamelist.xml" in l for l in plan.lines)
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))  # the apps step installs it
+    b.run.installed = installed_packages(dev)
+    b.step.apply(b.run, plan, b.earlier)
+    assert gamelists(dev) == [] and not dev.pushed

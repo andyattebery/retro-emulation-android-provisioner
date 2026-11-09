@@ -10,7 +10,9 @@ import time
 from dataclasses import dataclass, field, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
-from reap.appdata import Apps, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
+from reap.appdata import (
+    Apps, Arrangement, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text,
+)
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -36,7 +38,9 @@ from reap.settings.places import (
     system_files,
     within,
 )
-from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
+from reap.settings.wanted import (
+    Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, frontend_changes,
+)
 
 sleep = time.sleep  # the one wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
@@ -355,6 +359,9 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += self._moves(reads, work, recorded, held, pending)
+            scoped = self._scoped(run, reads, work, wanted, arrangement, storage)
+            work.notes += [item.text for item in scoped if isinstance(item, Note)]
+            wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
             keyed = _key_folders(work.files)  # a key's files move only when the key is written
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
@@ -511,6 +518,40 @@ class SettingsStep:
                     continue
                 return f"{work.key}'s {place}"
         return None
+
+    def _scoped(
+        self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note],
+        arrangement: Arrangement | None, storage: str,
+    ) -> list[KeyChange | Note]:
+        """The app's changes in the files of its scoped places, one file per scope value: a frontend's emulator for each
+        enabled system (docs/topics/writing.md#es-de-and-retroarchs-cores). `wanted` is the app's own changes. While a
+        file those are in isn't there yet, none, and one note: a scoped file is created only once the app's first run
+        has made its own files."""
+        key, mapping = work.key, work.mapping
+        got: list[KeyChange | Note] = []
+        if mapping.emulator is not None:
+            got += self._frontend(run, key, mapping)
+        own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
+        if any(isinstance(item, KeyChange) for item in got) and any(reads.document(file) is None for file in own):
+            return [Note(f"{key}: its own files aren't there yet; its per-system files follow on a later run")]
+        return got
+
+    def _frontend(self, run: DeviceRun, key: str, mapping: Mapping) -> list[KeyChange | Note]:
+        """A frontend's emulator for each enabled system (`frontend_changes`), from the config's systems, apps and
+        cores and the folder table."""
+        folders = self.apps.folders()
+        got: list[KeyChange | Note] = []
+        systems = []
+        for system_id, spec in run.values["systems"].items():
+            if not spec.get("enabled"):
+                continue
+            if system_id not in folders:
+                got.append(Note(f"{key}: no folder known for {system_id}; reap-scan folders import"))
+                continue
+            systems.append((system_id, folders[system_id], spec["emulator"], spec.get("core")))
+        packages = {app: entry.get("package") or entry.get("pack_id") for app, entry in run.values["apps"].items()}
+        builds = {core: tuple(build["id"] for build in entry["builds"]) for core, entry in run.values["cores"].items()}
+        return got + frontend_changes(key, mapping, self.apps.stored(key), systems, packages, builds)
 
     def _files(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool,

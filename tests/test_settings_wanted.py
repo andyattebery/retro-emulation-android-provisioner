@@ -5,8 +5,11 @@ import pytest
 import yaml
 
 from reap.appdata import Apps, Binds, Mapping, Route, data_dir, load_controller, load_settings
+from reap.config.builtin import load_builtin
 from reap.config.settings import effective
-from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, rescope
+from reap.settings.wanted import (
+    SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes, rescope,
+)
 
 NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
@@ -234,3 +237,56 @@ def test_rescope_moves_route_and_bind_changes_to_the_core_override_and_drops_the
     assert rescope([Instruction("x", "y")], facts, "core", Scoped(library_name="Snes9x"), {}) == []
     pause = [KeyChange("controls.ini", ("ControlMapping", "Pause"), "10-109", "hotkeys.menu")]
     assert rescope(pause, Apps().stored("ppsspp").facts, "core", Scoped(library_name="x"), {}) == []  # no such place
+
+
+ESDE = apps.mapping("esde")
+PS3 = ["aPS3e Game Serial (Standalone)", "aPS3e Directory (Standalone)", "aPS3e ISO (Standalone)"]
+
+
+def frontend(systems, packages, builds=None, mapping=ESDE):
+    return frontend_changes("esde", mapping, apps.stored("esde"), systems, packages, builds or {})
+
+
+def test_frontend_changes_resolve_every_default_emulator_but_ps3():
+    builtin = load_builtin(); d = builtin.defaults; folders = builtin.apps.folders()
+    systems = [(s, folders[s], spec["emulator"], spec.get("core")) for s, spec in d["systems"].items()]
+    packages = {a: e.get("package") or e.get("pack_id") for a, e in d["apps"].items()}
+    builds = {c: tuple(b["id"] for b in e.get("builds", [{"id": c}])) for c, e in d["cores"].items()}
+    got = frontend_changes("esde", builtin.apps.mapping("esde"), builtin.apps.stored("esde"), systems, packages, builds)
+    changes = [g for g in got if isinstance(g, KeyChange)]; notes = [g for g in got if isinstance(g, Note)]
+    assert len(changes) == 49 and [n.text for n in notes] == ["esde: 3 commands of ps3 launch aps3e (aPS3e Game Serial (Standalone), aPS3e Directory (Standalone), aPS3e ISO (Standalone)); writing the first; set esde's emulator.prefer.aps3e to choose"]
+    by = {c.label: c for c in changes}
+    assert by["systems.nintendo_snes.emulator"].value == "Snes9x - Current" and by["systems.nintendo_snes.emulator"].below == "Snes9x - Current"
+    assert by["systems.nintendo_ds.emulator"].value == "WatermelonDS (Standalone)"      # first-package rule
+    assert by["systems.nintendo_64.emulator"].value == "Mupen64Plus-Next"               # a build id
+    assert by["systems.sony_playstation.emulator"].value == "DuckStation (Standalone)" and by["systems.sony_playstation.emulator"].scoped == Scoped(system="psx")
+    assert sum(c.value != c.below for c in changes) == 14
+    assert {(c.file, c.key) for c in changes} == {("gamelist.xml", ("alternativeEmulator", "label"))}
+
+
+def test_frontend_changes_note_an_emulator_no_command_launches():  # Review Focus 3
+    assert frontend([("nintendo_snes", "snes", "ppsspp", None)], {"ppsspp": "org.ppsspp.ppsspp"}) == [
+        Note("esde: no command of snes launches ppsspp")
+    ]
+    retroarch = {"retroarch": "com.retroarch.aarch64"}
+    assert frontend([("nintendo_snes", "snes", "retroarch", "nope")], retroarch, {"nope": ("nope",)}) == [
+        Note("esde: no command of snes launches retroarch")  # RetroArch's commands, none of them on this core
+    ]
+    assert frontend([("x", "ags", "ppsspp", None)], {"ppsspp": "org.ppsspp.ppsspp"}) == [  # a system with no commands
+        Note("esde: no command of ags launches ppsspp")
+    ]
+    assert frontend([("x", "nowhere", "ppsspp", None)], {"ppsspp": "org.ppsspp.ppsspp"}) == [
+        Note("esde: no system of its own has the folder nowhere (x)")
+    ]
+
+
+def test_frontend_changes_take_the_preferred_label_among_several():
+    ps3 = [("sony_playstation_3", "ps3", "aps3e", None)]
+    preferring = dataclasses.replace(ESDE, emulator=dataclasses.replace(ESDE.emulator, prefer={"aps3e": PS3[2]}))
+    assert frontend(ps3, {"aps3e": "aenu.aps3e"}, mapping=preferring) == [
+        KeyChange("gamelist.xml", ("alternativeEmulator", "label"), PS3[2], "systems.sony_playstation_3.emulator",
+                  scoped=Scoped(system="ps3"), below=PS3[0])
+    ]
+    elsewhere = dataclasses.replace(ESDE, emulator=dataclasses.replace(ESDE.emulator, prefer={"aps3e": "Snes9x - Current"}))
+    got = frontend(ps3, {"aps3e": "aenu.aps3e"}, mapping=elsewhere)  # a label of another system's: ignored
+    assert [g.value for g in got if isinstance(g, KeyChange)] == [PS3[0]] and len(notes(got)) == 1
