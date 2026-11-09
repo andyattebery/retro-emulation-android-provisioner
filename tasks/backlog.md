@@ -21,17 +21,14 @@ the item, and where the detail is.
   data folder's gamelist, and writing.md says the label then has no effect. Building it is a schema change (a
   `format` bump) and ES-DE's scanner reading that alternative. (plans/2026-11-08-impl-09-design.md, decision 8 and
   its pre-flight note; docs/topics/writing.md "A frontend's emulator for each system")
-- 2026-11-09 impl-09 → phase 6 on the Nova: whether RetroArch and ES-DE can save over a file reap created with `cp`,
-  which is the shell user's: save a core override from RetroArch's menu over a `config/<library_name>/` file reap
-  created, change a system's emulator in ES-DE over a gamelist reap created, and check each app wrote its file. In
-  `Android/data`, RetroArch couldn't write a shell-owned `retroarch.cfg` (devices.md check 13); shared storage is
-  unchecked. (plans/2026-11-08-impl-09-design.md, "After the merge, on the Nova"; src/reap/settings/files.py,
-  `rewrite`)
-- 2026-11-09 impl-09 → phase 6 on the Nova, the rest of the design's device step: a core override reap writes takes
-  effect (the stored `library_name` is the folder RetroArch reads: with `cores.snes9x.settings.controls.layout:
-  nintendo`, A is on the east button in an SNES game and not in another core's), and ES-DE shows the label reap wrote
-  in the system's alternative-emulator menu, with no `<INVALID>` dialog at start, from a gamelist reap created.
-  (plans/2026-11-08-impl-09-design.md, "After the merge, on the Nova", "Enforced by code, or convention")
+- 2026-11-09 impl-09 → phase 6 on the Nova: `docs/topics/devices.md` open check 16, whether RetroArch and ES-DE can
+  save over a file reap created with `cp` in shared storage, which is the shell user's (in `Android/data`, RetroArch
+  couldn't write a shell-owned `retroarch.cfg`: check 13). (plans/2026-11-08-impl-09-design.md, "After the merge, on
+  the Nova"; src/reap/settings/files.py, `rewrite`)
+- 2026-11-09 impl-09 → phase 6 on the Nova, the rest of the design's device step: `docs/topics/devices.md` open
+  checks 17 (RetroArch reads an override at the stored `library_name`: the binds flip in the core) and 18 (ES-DE
+  accepts a gamelist reap created, with no `<INVALID>` dialog). (plans/2026-11-08-impl-09-design.md, "After the
+  merge, on the Nova", "Enforced by code, or convention")
 - 2026-11-09 impl-09 → phase 6 with ES-DE: with one folder picked for both its data folder and its ROM folder,
   whether both markers (`settings/es_settings.xml`, `.nomedia`) are there when reap reads the picks back; with both,
   both places are found there and the shared-folder guard refuses any move from it. (plans/2026-11-08-impl-09-design.md,

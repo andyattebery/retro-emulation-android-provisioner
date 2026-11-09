@@ -327,6 +327,16 @@ def _sets(effects: dict, where: str) -> bool:
     return any(source == where for _value, source in effects.values())
 
 
+def _no_folder_notes(values: dict, settings: dict[str, Setting], app: str) -> list[Note]:
+    """For an app with no file per content folder, a note for each enabled system it runs whose own settings the
+    config sets: those settings don't reach it (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
+    return [
+        Note(f"{app}: has no file per folder, so systems.{system}.settings don't apply to it")
+        for system, _spec in _runs(values, app)
+        if _sets(effective(values, settings, app=app, system=system), f"systems.{system}.settings")
+    ]
+
+
 def _with_settings(
     values: dict, settings: dict[str, Setting], app: str, core: str, systems: list[tuple[str, dict]]
 ) -> list[str]:
@@ -443,6 +453,8 @@ class SettingsStep:
             work.files = _keeping(work.files, held)
             work.located = reads.found()
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
+        else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
+            work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
         if work.waits:
@@ -633,11 +645,7 @@ class SettingsStep:
         core_place, folder_place = _stacked(facts, "core", written), _stacked(facts, "content_folder", written)
         got: list[KeyChange | Note] = []
         if folder_place is None:
-            got += [
-                Note(f"{key}: has no file per folder, so systems.{system}.settings don't apply to it")
-                for system, _spec in systems
-                if _sets(effective(run.values, self.settings, app=key, system=system), f"systems.{system}.settings")
-            ]
+            got += _no_folder_notes(run.values, self.settings, key)
         if core_place is None:
             return got
         off = switched_off(reads.ctx, core_place)  # the key the place waits on, with its value here, when it's off

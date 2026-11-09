@@ -731,6 +731,18 @@ def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
     assert dev.reads == []
 
 
+def test_a_by_hand_apps_system_settings_are_noted_and_its_instructions_keep_the_apps_values(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "com.github.stenzek.duckstation", 35, "0.1")
+    config = "systems: {sony_playstation: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "duckstation", "com.github.stenzek.duckstation", target_sdk=35, permissions=())],
+              config=config)
+    plan = b.step.plan(b.run, b.earlier)
+    assert "duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it" in plan.notes
+    assert any(l.endswith("controls.layout = xbox, in DuckStation's settings") for l in plan.lines)
+
+
 def test_an_app_with_no_mapping_is_one_note(tmp_path):
     dev = nova_device()
     dev.switch = "1"

@@ -161,8 +161,8 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
       `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#open-checks)); files in shared
       storage weren't checked. A file reap can't write into fails, and is never replaced. A file to create
       is made by that copy, so it's the shell user's; whether the app can save over it (RetroArch saving
-      an override from its menu, ES-DE changing a system's emulator in its menu) isn't checked yet. The app
-      is closed while this happens;
+      an override from its menu, ES-DE changing a system's emulator in its menu) is open check 16 in
+      [devices.md](devices.md#open-checks). The app is closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 
@@ -217,12 +217,15 @@ What `apply` does follows the mapping's `first_run.asks`:
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
 (RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change
-something about it), so reap creates it ([The file route](#the-file-route)), and `plan`
-lists only the keys whose wanted value differs from what applies without it. A file that needs no key isn't
-created. None is created before the app's own files are there: while one of the own files reap writes for
-the app isn't there, or can't be read (one in a folder you're still to pick aside), reap works none of them
-out, and where the config wants any, `plan` notes `<app>: its own files aren't there yet; its per-core and
-per-system files follow on a later run`.
+something about it), so reap creates it ([The file route](#the-file-route)), and `plan` lists only the keys
+whose wanted value differs from what applies without it. A file that needs no key isn't created.
+
+None is created before the app's own files are there. While one of the own files reap writes for the app isn't
+there, or can't be read (one in a folder you're still to pick aside), reap still works out the app's per-core and
+per-system changes, from the config without listing any core's folder, and then lists none of them. Where that
+work wants any change, `plan` gives one note in their place, `<app>: its own files aren't there yet; its per-core
+and per-system files follow on a later run`, and the other notes the work gave (a core with no facts, say) are
+dropped with the changes. Where it wants none, its notes are listed as usual.
 
 ### Closing an app
 
@@ -409,8 +412,9 @@ enabled system (ES-DE's gamelists), and a core's and a system's settings in the 
 (RetroArch's overrides). Each file is found like any other place, with its path's placeholders filled for one core,
 folder or system (`{library_name}`, `{content_folder}`, `{system}`), and goes by the file route ([The file
 route](#the-file-route)); one that isn't there is created ([Files that don't exist
-yet](#files-that-dont-exist-yet)). A place whose path holds a placeholder reap has no value for, `{game}`,
-`{game_id}` or `{controller}` (RetroArch's per-controller remaps), is never written. The step names no app: what
+yet](#files-that-dont-exist-yet)). The step takes only the places the two sections below describe, so no other
+scoped place is written: not a remap, a core's options or a game's file. A path holding a placeholder reap has no
+value for, `{game}`, `{game_id}` or `{controller}`, is refused before it's used. The step names no app: what
 follows comes from each app's places and mapping.
 
 ### A frontend's emulator for each system
@@ -440,10 +444,11 @@ each enabled system, whichever app runs it:
   that system.
 - **Compared** with the label in the gamelist. A gamelist with no label compares as ES-DE's default, the system's
   first command, so a system on ES-DE's default emulator lists nothing on a fresh device, and its gamelist isn't
-  created. On the built-in defaults, the wanted command is ES-DE's default for 35 of the 49 systems.
+  created. On the built-in defaults, the wanted command is ES-DE's default for 35 of the 49 systems. That ES-DE
+  accepts a gamelist reap created is open check 18 in [devices.md](devices.md#open-checks).
 - **`LegacyGamelistFileLocation`:** reap always writes the data folder's gamelist. With ES-DE's
   `LegacyGamelistFileLocation` on and a `gamelist.xml` in the system's ROM folder, ES-DE reads that one instead,
-  and the label reap wrote has no effect. reap reads and writes nothing beside the ROMs.
+  and the label reap wrote has no effect. reap writes no gamelist beside the ROMs.
 
 ### RetroArch's per-core and per-system files
 
@@ -456,7 +461,8 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
 
 - **The core's folder** is named by its `library_name`, from the core's stored facts
   ([scanning.md](scanning.md#cores)). A core with none gets a note, `retroarch: no facts for core <core> yet
-  (reap-scan cores accept <core>); its settings aren't written`.
+  (reap-scan cores accept <core>); its settings aren't written`. That RetroArch reads the override there is open
+  check 17 in [devices.md](devices.md#open-checks).
 - **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
   each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
   value. reap manages the file when the config sets any of the core's settings, or when the file is there
@@ -486,8 +492,7 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   in it: <why>`, and its files are then managed only where the config sets their settings.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
-- **A core's options** (`cores.<core>.options`) aren't built yet. They'd go into RetroArch's core options files;
-  reading each core's options from its source is the core options plan's, and until then validation refuses them
+- **A core's options** (`cores.<core>.options`) aren't built yet, so refused
   ([configuration.md](configuration.md#validation)).
 
 ## Moving files when a folder changes
@@ -573,8 +578,9 @@ isn't a failure, so the run's exit code doesn't change.
     where ES-DE writes it, or inside it, on one line or three ([scanning.md](scanning.md#places)). Every other
     line, each game's included, is kept unread. A label is rewritten where it is; a gamelist without one gets
     the element before its `<gameList>` line; an empty one becomes what ES-DE writes for a system with no
-    games: the XML declaration, the element and an empty `<gameList />`. A gamelist with no `<gameList>`, which
-    ES-DE refuses, fails when it's written.
+    games, less the `launchOnOtherScreen` ES-DE adds on its next save: the XML declaration, the element and an
+    empty `<gameList />`. A gamelist with neither a label nor a `<gameList>`, which ES-DE refuses, fails when
+    it's written.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),

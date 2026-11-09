@@ -1,8 +1,9 @@
 # impl-09 Task 8: docs
 
 ## Status: Done
-Started: 2026-11-09 01:56 CST · Updated: 2026-11-09 02:26 CST
-The docs say what Tasks 1–7 built; both suites green; committed on `impl-09-scoped-files`. Review is the controller's.
+Started: 2026-11-09 01:56 CST · Updated: 2026-11-09 02:50 CST
+The docs say what Tasks 1–7 built; review fix round 1 done (a by-hand app's system-settings note, devices.md checks
+16–18, wording); both suites green; committed on `impl-09-scoped-files`.
 
 ## Goal
 The docs say what Tasks 1–7 built (the folder table, `es_gamelist_xml`, scoped instances, ES-DE's per-system emulator,
@@ -50,6 +51,24 @@ the backlog. Brief: `.superpowers/sdd/impl-09-scoped-files/task-8-brief.md`.
   the not-built grep: 7 hits, each still true (import/automation ×4, list key, core options ×2); every in-docs anchor
   resolves (a scratch checker; the one miss is architecture.md's link into `plans/`, outside docs/). Both suites:
   1205 passed, 1 skipped on 3.13 and on 3.11.
+
+- 2026-11-09 02:45 CST — review fix round 1 started: one Critical (a `by_hand` app's `systems.<s>.settings` got no
+  note, though settings.md and writing.md promise one), one Important (the new device dependencies only on the
+  backlog), five wording items.
+- 2026-11-09 02:50 CST — fixed. Code: `_no_folder_notes` (step.py), a pure helper `_layered` and `_work`'s by-hand
+  branch both call; test `test_a_by_hand_apps_system_settings_are_noted_and_its_instructions_keep_the_apps_values`
+  (red first: `plan.notes == []`). Docs: devices.md checks 16–18, named from writing.md and the backlog; writing.md's
+  gamelist-beside-ROMs, empty-gamelist and no-`<gameList>` sentences, the own-files guard said as the code does it,
+  the cores section's intro; scanning.md's reason remaps aren't written; the core-options refusal kept in
+  configuration.md only, the others one clause and a link. Checks: docs-terms, builtin-data, settings-step 107
+  passed; both suites 1206 passed, 1 skipped.
+
+## Decisions (fix round 1)
+- The review's item 5 said "the notes from that work still print". They don't when the work wants a change:
+  `_scoped` (step.py:626-628) returns the one own-files note alone, dropping the others. writing.md says what the code
+  does: one note in their place when a change is wanted, the work's notes as usual when none is.
+- devices.md check 16's "if it fails" names a direction (another way to create the file, such as asking you to save
+  it once in the app), as the other checks' last column does; it's a direction, not a decided design.
 
 ## Open / blocked
 - Nothing of this task's. The ledger's deferred minors from Tasks 1–7 are the run's, for the controller's backlog pass.

@@ -212,9 +212,11 @@ files. Such a place has:
 - a path that holds the scope's name: `{library_name}`; `{content_folder}`, the name of the folder a game
   is in; `{game}`, the game's file name without its extension, or `{game_id}`, an ID the app reads from
   the game; or `{system}`, a frontend's system name, which is also its folder under the ROM folder. A
-  `{controller}` folder, the pad's name, is added where the app sorts files by controller. Nothing gives
-  reap that name, so a place whose path holds `{controller}` (RetroArch's per-controller remaps) is never
-  written ([writing.md](writing.md#es-de-and-retroarchs-cores));
+  `{controller}` folder, the pad's name, is added where the app sorts files by controller; nothing gives reap
+  that name. The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
+  or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
+  ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
+  own), its core options and every `game` place aren't written, whatever their paths hold;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
   [Cores](#cores)), or the name of the file place whose keys it takes;
@@ -416,7 +418,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `core` | reap's key for the core; it must be the file's own name |
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the name was read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
-| `options` | `null`: the core's options aren't read yet. Reading them from each core's source is the core options plan's; until then `cores.<core>.options` is refused ([configuration.md](configuration.md#validation)) |
+| `options` | `null`: the scanner doesn't read a core's options yet |
 
 It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
 
