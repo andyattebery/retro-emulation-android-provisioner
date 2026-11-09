@@ -10,6 +10,11 @@ the item, and where the detail is.
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
+- 2026-11-09 impl-09 Task 7 → `nintendo_pokemon_mini`'s content folder `pokemini` is its core's `library_name`
+  `PokeMini` but for case: on case-insensitive shared storage (to check on the Nova) `config/PokeMini/pokemini.cfg` is
+  `config/PokeMini/PokeMini.cfg`, so with both `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings`
+  set and different, reap manages two instances of one file and `plan` never settles; either alone is fine. A ruling:
+  refuse or note the pair, or merge it. (tasks/2026-11-09-impl-09-task-7-retroarch-scoped.md)
 - 2026-10-20 impl-08 design → the system-files design: the user's framing. "System files" is the umbrella (BIOS, firmware,
   disk images); apps need several places for them (Dolphin's region boot files, the Xbox emulators' disk image and other
   files; melonDS's DS and DSi sets share file names, and `nintendo_dsi` is no system id); copy-library will copy system

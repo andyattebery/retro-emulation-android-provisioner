@@ -4,7 +4,7 @@ import pytest
 
 from reap.access import LEGACY, SCOPED, Access
 from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place, data_dir
-from reap.settings.places import AppContext, Located, absolute, locate, move, system_files, volume_of
+from reap.settings.places import AppContext, Located, absolute, locate, move, switched_off, system_files, volume_of
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped
 
 apps = Apps()
@@ -290,6 +290,30 @@ def test_a_when_key_alternative_holds_on_the_stored_default_when_the_key_is_abse
     assert locate(retroarch_ctx(), "core_override", scoped=Scoped(library_name="Snes9x")).path is not None
     ctx = retroarch_ctx(read_key=lambda file, key: "false" if key == ("auto_overrides_enable",) else None)
     assert locate(ctx, "core_override", scoped=Scoped(library_name="Snes9x")).path is None
+
+
+def test_a_place_a_key_switches_off_names_the_key_and_the_value_read():
+    off = retroarch_ctx(read_key=lambda file, key: "false" if key == ("auto_overrides_enable",) else None)
+    condition, value = switched_off(off, "core_override")
+    assert (condition.file, condition.key, value) == ("retroarch.cfg", ("auto_overrides_enable",), "false")
+    assert switched_off(retroarch_ctx(), "core_override") is None  # absent: its stored default, true, holds
+    remaps_off = retroarch_ctx(read_key=lambda file, key: "false" if key == ("auto_remaps_enable",) else None)
+    assert switched_off(remaps_off, "core_remap")[0].key == ("auto_remaps_enable",)  # the first key alternative's
+    assert switched_off(retroarch_ctx(), "core_remap") is None  # sorting by controller off: the second one holds
+    no_default = made_up(
+        cfg=Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "app.ini"),)),
+        extra=Place("file", format="ini", keys_from="own",
+                    at=(Alternative("app_external", "extra.ini", when="key", if_=(Condition("cfg", ("on",), "true"),)),)),
+    )
+    assert switched_off(context("example", facts=no_default), "extra") is None  # absent, no default: reap can't tell
+    assert switched_off(context("example", facts=no_default, read_key=lambda f, k: "true"), "extra") is None  # holds
+    assert switched_off(context("example", facts=no_default, read_key=lambda f, k: "false"), "extra")[1] == "false"
+    private = made_up(
+        prefs=Place("file", format="preferences", keys_from="own", at=(Alternative("private", "prefs.xml"),)),
+        extra=Place("file", format="ini", keys_from="own",
+                    at=(Alternative("app_external", "extra.ini", when="key", if_=(Condition("prefs", ("on",), "true"),)),)),
+    )
+    assert switched_off(context("example", facts=private, read_key=lambda f, k: "false"), "extra") is None  # private
 
 
 def test_every_shipped_scoped_path_is_filled_or_refused():  # no path is used with a placeholder left in it

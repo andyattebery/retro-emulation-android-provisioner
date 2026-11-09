@@ -35,7 +35,7 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 
 __all__ = [  # absolute: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "system_files", "volume_of", "within",
+    "is_volume_root", "join_and", "locate", "move", "switched_off", "system_files", "volume_of", "within",
 ]
 
 
@@ -240,6 +240,24 @@ def _holding(ctx: AppContext, place: Place) -> Alternative | None:
             return None
         if _holds(ctx, alternative):
             return alternative
+    return None
+
+
+def switched_off(ctx: AppContext, name: str) -> tuple[Condition, str] | None:
+    """Why place `name` isn't in use here, when a key switches it off (RetroArch's auto_overrides_enable): no `at`
+    alternative holds, and the first `when: key` one has a condition its key doesn't meet. Returns that condition and
+    the value read; None when an alternative holds, none is on a key, or reap can't tell: a key in a private file, or
+    one the file doesn't hold that has no stored default (with one, the key reads as it)."""
+    place = ctx.facts.places[name]
+    if _holding(ctx, place) is not None:
+        return None
+    for alternative in place.at:  # none holds up to where _holding stops: a key reap can't read
+        if _unknowable(ctx, alternative):
+            return None
+        if alternative.when == "key" and _in_sdk(ctx, alternative):
+            condition = next(c for c in alternative.if_ if _value(ctx, c) != c.is_)
+            value = _value(ctx, condition)
+            return (condition, value) if value is not None else None
     return None
 
 
