@@ -68,8 +68,9 @@ Subagent-driven on a branch, as impl-02..08 ran (design decision 11). Memory not
 - The step is data-driven: no app key, package, file name, system id or core id appears in `reap.settings`. The
   folder table and the core facts reach it through `Apps`.
 - Every device path in a shell command goes through `shlex.quote`. A `library_name` may hold spaces (`Genesis Plus GX`).
-- reap deletes nothing: no key is removed from a file, no file is removed. A scoped file that isn't there is created;
-  an own-keys file never is (writing.md "Files that don't exist yet" stands).
+- reap deletes nothing: no key is removed from a file, no file is removed. A scoped file that isn't there is created,
+  once the app's own unscoped files are there; an unscoped own-keys file never is (writing.md "Files that don't exist
+  yet" stands).
 - Only the managed keys change in a file; every other byte stays. Written by push, `cp` into the file, read back.
 - Stored data is generated only: `data/cores/*.scan.json` and `data/folders.json` are written by `reap-scan` and
   refused when edited by hand, as the stored scans are.
@@ -86,8 +87,8 @@ Subagent-driven on a branch, as impl-02..08 ran (design decision 11). Memory not
 4. Two systems on one core (`nintendo_game_boy` and `nintendo_game_boy_color` on `gambatte`) with different
    `systems.<s>.settings`: two folder files under one core folder, and no core file unless `cores.gambatte.settings`
    is set or the core file exists. (Task 7)
-5. A scoped file that is there but can't be read, or doesn't parse: that instance's problem, the app's other files
-   written. (Task 3)
+5. A scoped file that is there but can't be read (`[ -f ] && [ -r ]` fails while the path exists): that instance's
+   problem, the app's other files written. (Task 3)
 
 ---
 
@@ -131,7 +132,7 @@ def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
     assert load_folders(tmp_path) == f
     text = (tmp_path / "folders.json").read_text()
     assert text.index('"nintendo_snes"') < text.index('"sony_playstation"') and text.endswith("\n")
-    (tmp_path / "folders.json").write_text(text.replace("snes", "sfc"))
+    (tmp_path / "folders.json").write_text(text.replace('"snes"', '"sfc"'))
     assert load_folders(tmp_path) == Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "sfc", "sony_playstation": "psx"})  # same form, loads
     (tmp_path / "folders.json").write_text(text + "\n")
     with pytest.raises(ConfigError, match="edited by hand"):
@@ -191,12 +192,17 @@ def test_the_folder_table_covers_the_49_systems_with_esde_system_names():
 ### Task 2: the `es_gamelist_xml` format handler
 
 **Files:**
-- Modify: `src/reap/settings/formats.py` (`_EsGamelistXml`, `FORMATS_HANDLED`)
+- Modify: `src/reap/settings/formats.py` (`_EsGamelistXml`, `FORMATS_HANDLED`, `_HANDLERS`'s annotation widened to the
+  `_Lines`-based handler), `src/reap/appdata.py` (`_LINE_FORMATS` gains `es_gamelist_xml`: a raw value with a line break is
+  refused for it too, and `test_every_handled_format_refuses_a_raw_line_break` stays green)
 - Test: `tests/test_settings_formats.py`
 
 **Interfaces:**
 - Produces: `FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")`. The handler reads the
-  one key `("alternativeEmulator", "label")`:
+  one key `("alternativeEmulator", "label")`; `set` with a value holding `\n` or `\r` raises
+  `FormatError("es_gamelist_xml: the value for alternativeEmulator/label can't hold a line break")`, as the Document
+  protocol says. A non-empty gamelist without `<gameList>` is listed by `plan` (it parses) and fails in `apply`, where
+  `set` raises inside `rewrite`; that is accepted, the outcome names the file.
   - `get`: the text of `<label>` inside `<alternativeEmulator>`, whether the element is at the top level or a direct
     child of `<gameList>`, on one line or three, unescaped (the five entities); `None` when absent. Any other key: `None`.
   - `set` on another key raises `FormatError("es_gamelist_xml holds one key, alternativeEmulator/label")`.
@@ -263,7 +269,10 @@ def test_gamelist_refuses_another_key_and_a_file_without_gamelist():
   `src/reap/settings/places.py` (`locate(..., scoped)`, `_holds` default fallback, `fill`), `src/reap/settings/files.py`
   (`Reads.located/document(name, scoped)`, `FileWork.scoped`, `FileWork.shown`, `same(..., below)`, `rewrite` creating),
   `src/reap/settings/step.py` (grouping, `_files`, lines, apply matching, `_write_files`, `_closes`)
-- Test: `tests/test_settings_wanted.py`, `tests/test_settings_places.py`, `tests/test_settings_step.py`
+- Test: `tests/test_settings_wanted.py`, `tests/test_settings_places.py` (its `context` helper's `exists` answers as
+  `FakeDevice.exists` does: the path itself, or any listed path under it, so a grant folder counts as there when a file
+  under it is listed; six existing tests list grants without their folders and pass again through that), `tests/test_settings_step.py`,
+  `tests/test_adding_a_setting.py` (its one `set` line spells the file column 16 wide; widened to 24 with the rest)
 
 **Interfaces:**
 - Produces, in `reap.settings.wanted`:
@@ -294,10 +303,18 @@ def test_gamelist_refuses_another_key_and_a_file_without_gamelist():
   - `same(current, wanted, stored, unbound, below: str | None = None) -> bool`: an absent key reads as `below` first,
     then as before.
   - `rewrite(dev, file, facts, original, tmp)`: for `file.scoped is not None` and `not file.present`, `data = b""`, no
-    original is kept, and `cp` creates the file; the `.reap-tmp` push and the read-back are as before.
+    original is kept, and `cp` creates the file; the `.reap-tmp` push and the read-back are as before. Its comment on
+    `cp` ("a file adb creates belongs to the shell user and the app can't write it back") gains the scoped case: a
+    created file is the shell user's, and whether the app can save over it is the device step's check. `find_key(facts,
+    file.place, …)` for `key_type` finds no stored key for a place that takes another file's keys, so `key_type` is
+    `None` there; `retroarch_cfg`'s `_add` ignores it, and `es_gamelist_xml` has its own keys.
 - Produces, in `reap.settings.step`: `_files` groups by `(change.file, change.scoped)`; a scoped instance's
   `Located.path is None` is a problem naming `change.scoped.label()`, never a wait or a first-run case; a scoped file
-  with `doc is None` is `present=False` and sets no `first_run`. `_lines` prints `file.shown` in a 24-wide column
+  with `doc is None` is `present=False` and sets no `first_run`, and **its keys are still compared**: each as
+  `same(None, change.value, stored, mapping.unbound, below=change.below)`, so only the keys that differ from the file
+  below (or the instance's default) are kept, and an instance with no kept key gets no `FileWork` and is never created
+  (today's `doc is not None and same(...)` guard keeps every key of an absent file; that stays right for an unscoped
+  file, whose first run writes it). `_lines` prints `file.shown` in a 24-wide column
   (`f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}"`). Apply matches planned to now by
   `(file.place, file.scoped)`, and messages use `file.shown`. `_write_files`: a scoped file not present gets
   `mkdir -p` of its folder, the close, and `_write`; `_closes` counts a scoped file as a write whether present or not.
@@ -336,27 +353,29 @@ def test_a_when_key_alternative_holds_on_the_stored_default_when_the_key_is_abse
     assert locate(ctx, "core_override", scoped=Scoped(library_name="Snes9x")).path is None
 
 def test_a_grant_whose_folder_is_gone_is_ignored():  # design decision 9: a renamed or re-picked folder
-    ctx = esde_ctx(grants=[f"{STORAGE}/Old-ES-DE", f"{STORAGE}/ES-DE"], exists={f"{STORAGE}/ES-DE", f"{STORAGE}/ES-DE/settings/es_settings.xml"})
-    assert locate(ctx, "data").path == f"{STORAGE}/ES-DE"   # the gone grant isn't a candidate, so the marker names one grant
+    # your data_folder is the stale grant: today's rule takes it (a grant on the wanted folder is the place); the new one skips it
+    ctx = esde_ctx(data_folder=f"{STORAGE}/Old-ES-DE", grants=[f"{STORAGE}/Old-ES-DE", f"{STORAGE}/ES-DE"],
+                   exists={f"{STORAGE}/ES-DE", f"{STORAGE}/ES-DE/settings/es_settings.xml"})
+    assert locate(ctx, "data").path == f"{STORAGE}/ES-DE"
 ```
 
 (decision 9's second half, one folder serving both of ES-DE's picks, needs no code: each place's marker is found in
 that folder, so both places are there, and the shared-folder guard then refuses a move from it.)
 
-In `tests/test_settings_step.py`, with a made-up app in test data (as `test_adding_a_setting` builds one): a stored scan
-with an own file `fake.cfg` (format `retroarch_cfg`, one key `speed`, a `data` folder) and a scoped place `per_system`
-(`scope: system`, `layering: first`, `keys_from: own`, format `retroarch_cfg`, path `{system}/fake.cfg` under `data`,
-one key `speed` listed with `file: per_system`), and a mapping routing a made-up setting to `fake.cfg`. The step has no
-instance source yet for `per_system` (Tasks 4 and 7 add them), so this task's step tests drive the pieces directly:
+In `tests/test_settings_step.py`. The step has no instance source yet for a scoped place (Tasks 4 and 7 add them), so
+this task's step tests drive the pieces directly; `rewrite` uses `facts` for `find_key` only, so RetroArch's shipped
+facts (`Apps().stored("retroarch").facts`) serve, with `core_override` as the scoped place:
 
 ```python
 def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
-    file = FileWork("per_system", f"{STORAGE}/Fake/snes/fake.cfg", "retroarch_cfg", [KeyChange("per_system", ("speed",), "2", "x", scoped=Scoped(system="snes"))], present=False, scoped=Scoped(system="snes"))
-    assert rewrite(nova.dev, file, fake_facts(), tmp_path / "orig", tmp_path / "tmp") is None
-    assert nova.dev.remote_files[f"{STORAGE}/Fake/snes/fake.cfg"] == b'speed = "2"\n' and not (tmp_path / "orig").exists()
+    path = f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg"
+    file = FileWork("core_override", path, "retroarch_cfg", [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"))], present=False, scoped=Scoped(library_name="Snes9x"))
+    assert rewrite(nova.dev, file, Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert nova.dev.remote_files[path] == b'input_player1_a_btn = "97"\n' and not (tmp_path / "orig").exists()
 
-def test_a_scoped_file_that_cant_be_parsed_fails_only_that_instance(nova):  # Review Focus 5
-    ...  # two instances of per_system, one holding b"\x00<binary" that FormatError refuses: one problem naming "snes/fake.cfg", the other instance written
+def test_a_scoped_file_that_cant_be_read_fails_only_that_instance(nova):  # Review Focus 5
+    ...  # two FileWorks for core_override (Snes9x, Gambatte) through _write_files; the Gambatte path is in remote_dirs
+    ...  # (exists, but `read` raises MissingFile): one failed outcome naming "Gambatte/Gambatte.cfg", the Snes9x file written
 
 def test_same_reads_an_absent_key_as_the_value_below():
     assert same(None, "97", None, None, below="97") and not same(None, "97", None, None, below="96")
@@ -375,9 +394,8 @@ def test_same_reads_an_absent_key_as_the_value_below():
 **Files:**
 - Modify: `src/reap/appdata.py` (`Emulator`, `_MAPPING_BLOCKS`, `Mapping.emulator`, `load_mapping`, `check_mapping`,
   `Mapping.uses`), `src/reap/settings/wanted.py` (`frontend_changes`), `src/reap/settings/step.py` (`_scoped`, the
-  frontend branch), `src/reap/data/apps/esde.yaml` (the block), `src/reap/scan/apps/esde.py` (`_gamelists`: the
-  legacy alternative), `src/reap/data/apps/esde.scan.json` (by accept)
-- Test: `tests/test_appdata.py`, `tests/test_settings_wanted.py`, `tests/test_settings_step.py`, `tests/test_scan_esde.py`
+  frontend branch), `src/reap/data/apps/esde.yaml` (the block)
+- Test: `tests/test_appdata.py`, `tests/test_settings_wanted.py`, `tests/test_settings_step.py`
 
 **Interfaces:**
 - Produces, in `reap.appdata`:
@@ -400,10 +418,14 @@ def test_same_reads_an_absent_key_as_the_value_below():
     is one of them, else the first and `Note(f"{app}: {len(found)} commands of {name} launch {emulator_app} ({labels}); writing the first; set {app}'s emulator.prefer.{emulator_app} to choose")`.
     None: `Note(f"{app}: no command of {name} launches {emulator_app}")`. A system with no commands: that note too.
     The change: `KeyChange(emulator.file, emulator.key, label, f"systems.{system_id}.emulator", scoped=Scoped(system=name), below=commands[0].label)`.
-- Produces, in `reap.settings.step`: `_scoped(self, run, reads, work, wanted, app_level)` called from `_work` after
-  `_files` for own files, giving the scoped `KeyChange`s and notes; this task's branch: when `mapping.emulator` is
-  set, `frontend_changes(...)` over `run.values["systems"]` entries with `enabled` true, folders from
-  `self.apps.folders()` (a system with no folder: `Note(f"{key}: no folder known for {system_id}; reap-scan folders import")`),
+- Produces, in `reap.settings.step`: `_scoped(self, run, reads, work, wanted, arrangement, storage) -> list[KeyChange | Note]`,
+  called in `_work` after `wanted += self._moves(...)` and before `_files` (one `_files` call handles own and scoped
+  files alike); `wanted` is the app-level list, and `below` for a layered instance is derived from its `KeyChange`s.
+  It returns nothing, with one note `f"{key}: its own files aren't there yet; its per-system files follow on a later run"`,
+  when any own-keys file the mapping writes has no Document yet (`reads.document(file) is None` for a file a `KeyChange`
+  in `wanted` names): an app whose first run hasn't made its files gets no scoped file created. This task's branch:
+  when `mapping.emulator` is set, `frontend_changes(...)` over `run.values["systems"]` entries with `enabled` true,
+  folders from `self.apps.folders()` (a system with no folder: `Note(f"{key}: no folder known for {system_id}; reap-scan folders import")`),
   `packages` from `run.values["apps"][a]["package"] or ["pack_id"]`, `builds` from `run.values["cores"][c]["builds"]`
   ids. The changes go through `_files` like any other (the file place is already scoped; no `rescope`).
 - Produces, in `src/reap/data/apps/esde.yaml`:
@@ -411,11 +433,11 @@ def test_same_reads_an_absent_key_as_the_value_below():
   emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}
   ```
   (`prefer` empty: design decision 6 is open).
-- Produces, in `reap.scan.apps.esde._gamelists`: the place's `at` gains a first alternative
-  `Alternative("roms", "{system}/gamelist.xml", "key", if_=(Condition(CFG, ("LegacyGamelistFileLocation",), "true"),))`
-  when `SystemData.cpp` holds `"LegacyGamelistFileLocation"` within `getGamelistPath` (found with `find` as the
-  other tokens are); the data-folder alternative stays second. This builds design decision 8 as data: with the key on,
-  reap writes the ROM-folder gamelist, which ES-DE then reads and writes, instead of skipping the system.
+- **`LegacyGamelistFileLocation` is left alone (pre-flight ruling on design decision 8).** With the key on, ES-DE reads
+  `<ROMs>/<system>/gamelist.xml` only when that file exists, else the data folder's; a `when` can't say "and the file
+  exists", and the step may name no app's key. reap writes the data folder's gamelist always; where the key is on and a
+  ROM-folder gamelist exists, ES-DE reads that one and reap's label has no effect. Task 8 says so in writing.md, and a
+  backlog line carries the schema gap (a file-exists condition on an alternative) for when it matters.
 
 - [ ] **Step 1: Write the failing tests.** `tests/test_appdata.py`: `test_emulator_block_loads_and_uses_names_its_key` (a mapping text with the block → `mapping.emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))`, `("gamelist.xml", ("alternativeEmulator","label")) in mapping.uses()`); `test_check_mapping_refuses_an_emulator_block_on_an_unscoped_file_a_wrong_key_and_an_unknown_prefer_label` (three `pytest.raises(ConfigError, match=…)` on the shipped ES-DE scan with edited blocks); `test_the_shipped_esde_mapping_has_the_emulator_block` (`Apps().mapping("esde").emulator is not None`).
   `tests/test_settings_wanted.py`, on the shipped ES-DE scan and defaults (the design's case set):
@@ -459,19 +481,15 @@ def test_plan_lists_one_gamelist_label_per_enabled_system_and_apply_creates_the_
     assert [o.ok for o in outcomes if "gamelist" in o.message] == [True, True]
     assert set_lines(esde.step.plan(esde.run, esde.earlier)) == []   # a second plan lists nothing
 
-def test_a_default_emulator_whose_gamelist_is_absent_isnt_listed(esde_default):  # nintendo_snes on snes9x: absent compares as the default's label
-def test_legacy_gamelist_location_writes_beside_the_roms(esde_legacy):  # LegacyGamelistFileLocation true in es_settings.xml -> the set line names "snes/gamelist.xml" under ROMs, and apply writes f"{STORAGE}/ROMs/snes/gamelist.xml"
+def test_a_default_emulator_whose_gamelist_is_absent_isnt_listed(esde_default):  # nintendo_snes on snes9x: absent compares as the default's label, so no line and no file
 def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):  # Apps.folders() -> {} : notes hold "esde: no folder known for nintendo_snes; reap-scan folders import", no set line
+def test_a_fresh_esde_whose_first_run_is_pending_gets_no_gamelists(tmp_path):  # ES-DE installed this run, no es_settings.xml: the note "esde: its own files aren't there yet; its per-system files follow on a later run", no gamelist set line, nothing created by apply
 ```
 
-  `tests/test_scan_esde.py`: `test_the_gamelist_place_reads_beside_the_roms_while_the_legacy_key_is_on` on the made-up
-  tree (its `SystemData.cpp` gains a `LegacyGamelistFileLocation` line in `getGamelistPath`): `places["gamelist.xml"].at[0] == Alternative("roms", "{system}/gamelist.xml", "key", if_=(Condition("es_settings.xml", ("LegacyGamelistFileLocation",), "true"),))` and `at[1].base == "data"`.
-
-- [ ] **Step 2: Run to verify they fail:** `uv run pytest tests/test_appdata.py tests/test_settings_wanted.py tests/test_settings_step.py tests/test_scan_esde.py -q -k "emulator or gamelist or frontend"`.
-- [ ] **Step 3: Implement** `Emulator`, the block, the checks and `uses` in `appdata.py`; `frontend_changes` in `wanted.py`; `_scoped` in `step.py`; the block in `esde.yaml`; the alternative in `esde.py`.
-- [ ] **Step 4: Re-accept ES-DE.** `uv run reap-scan apps scan esde`: if the newest tag is still `v3.5.0`, the report shows the place Changed (its `at`) and nothing Broken; run `uv run reap-scan apps accept esde` and check `git diff src/reap/data/apps/esde.scan.json` is the one `at` line. If a newer tag exists, stop and report to the controller: the accept would take the new release, which is a decision for the user.
-- [ ] **Step 5: Run** the four test files, then both Pythons' suites (the shipped-data tests load the re-accepted scan).
-- [ ] **Step 6: Commit:** `ES-DE's per-system emulator: the mapping's emulator block, the value rule, one gamelist per enabled system`.
+- [ ] **Step 2: Run to verify they fail:** `uv run pytest tests/test_appdata.py tests/test_settings_wanted.py tests/test_settings_step.py -q -k "emulator or gamelist or frontend"`.
+- [ ] **Step 3: Implement** `Emulator`, the block, the checks and `uses` in `appdata.py`; `frontend_changes` in `wanted.py`; `_scoped` in `step.py`; the block in `esde.yaml`.
+- [ ] **Step 4: Run** the three test files, then both Pythons' suites.
+- [ ] **Step 5: Commit:** `ES-DE's per-system emulator: the mapping's emulator block, the value rule, one gamelist per enabled system`.
 
 ### Task 5: core facts (`reap-scan cores`, `data/cores/<core>.scan.json`)
 
@@ -497,23 +515,26 @@ def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):  # Apps.f
   names, from `git ls-remote --heads <url> refs/heads/<name>`; `ScanError(f"{url}: no branch {name}")` when the
   output is empty.
 - Produces, in `reap.scan.cores`:
-  - `@dataclass(frozen=True) class Spec: repository: str; branch: str; file: str; macro: tuple[str, str] | None = None`:
-    `file` holds `retro_get_system_info`; `macro` is `(file, regex)` with one group, read when the name is an
-    identifier the file doesn't `#define` itself.
+  - `@dataclass(frozen=True) class Spec: repository: str; branch: str; file: str; macro: tuple[str, str] | None = None; defines: dict[str, str] = field(default_factory=dict)`:
+    `file` holds `retro_get_system_info`; `macro` is `(file, regex)` with one group, searched with `re.MULTILINE`, and
+    gives the name's value when the right-hand side is an identifier or a call; `defines` holds a value the build passes
+    with `-D` (VICE's `CORE_NAME`), its provenance the build recipe, as the branch's is.
   - `SPECS: dict[str, Spec]`, the 24 cores (table below).
   - `newest(cache: GitCache, spec: Spec) -> Release`: `Release(spec.branch, f"refs/heads/{spec.branch}", cache.branch(spec.repository, spec.branch))`.
   - `library_name(tree: Tree, spec: Spec) -> tuple[str, str]`: the name and `path:line`. In `spec.file`, the line
     holding `retro_get_system_info` starts the search; the first later line matching
-    `library_name\s*=\s*(.+?)\s*;` gives the right-hand side: a quoted literal is the name (C adjacent literals
-    `"a" "b"` joined); an identifier is looked up as `#define <ident>\s+"([^"]*)"` in the same file, else, with
-    `spec.macro`, as the regex's group in that file; anything else is `ScanError(f"{file}:{line}: library_name is
-    {rhs!r}, which this scanner can't read")`. No `retro_get_system_info`, no assignment, or no definition:
-    `ScanError` naming the file and what's missing.
-  - `compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str) -> Report`: `Report(core,
-    release.name, release.commit, stored.source.commit[:7] if stored else None)`; `changed` gets
-    `f"library_name: {json(old)} -> {json(new)} ({where})"` when it differs; with no stored core, `render` says
-    `No stored facts yet: library_name "<name>". Accept to store it.` (a small `Report` subclass or a flag; the
-    implementer's choice, tested by text).
+    `library_name\s*=\s*(.+?)\s*;` gives the right-hand side, which is read as **a sequence of tokens, concatenated**:
+    a quoted literal is its text; an identifier resolves, in this order, through `spec.macro` when given, then a
+    same-file `#define <ident>\s+"([^"]*)"`, then `spec.defines[ident]`; a right-hand side that isn't such a sequence
+    (a call, `stella.getCoreName()`) resolves through `spec.macro` alone. So `"VICE " CORE_NAME` with
+    `defines={"CORE_NAME": "x64sc"}` is `VICE x64sc`, and FBNeo's `APP_TITLE`, which the same file redefines for a
+    subset build, comes from its `macro` on `title.h`, not the same-file define. Anything unresolved is
+    `ScanError(f"{file}:{line}: library_name is {rhs!r}, which this scanner can't read")`; no `retro_get_system_info`,
+    no assignment, a macro file or regex that matches nothing: `ScanError` naming the file and what's missing.
+  - `compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str) -> Report`: a `Report`
+    subclass whose `render` says `against the stored facts (<commit[:7]>)` or `no stored facts`; `changed` gets
+    `f"library_name: {json(old)} -> {json(new)} ({where})"` when it differs; with no stored core it says
+    `No stored facts yet: library_name "<name>". Accept to store it.`
 - Produces, in `reap.scan.cli`: `reap-scan cores scan [CORE ...]` (default: every core in `SPECS`; `--reviewed` isn't
   offered: a branch head isn't a release) and `reap-scan cores accept CORE`, mirroring `_scan`/`_accept` with
   `cores_dir = data_dir / "cores"`; `main` gains `specs: dict[str, Spec] | None = None` for tests. Accept prints
@@ -522,41 +543,43 @@ def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):  # Apps.f
   `f"{here}.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet"`,
   whether or not `apps.core(core)` returns facts (`options` is `None` on every stored core).
 
-The 24 `Spec`s (repository from the earlier project's `discovered/cores/<core>.json`, named by the user as a fact
-source; the branch and file are the implementer's to verify with the scan itself: a wrong file is a scanner problem
-naming it, fixed by editing the `Spec`, and the pre-flight checks branches with `ls-remote`):
+The 24 `Spec`s, checked by the pre-flight on 2026-11-08 against each repository (every branch exists; every file below
+exists at its head and holds `retro_get_system_info`; the right-hand side and where its value lives are as noted). The
+repositories are the earlier project's `discovered/cores/<core>.json` `repo` facts, named by the user as a fact source.
+`a5200` and `picodrive` aren't in libretro-super's Android recipe; their default branch is `master`, and their own CI
+builds `android-jni`.
 
-| core | repository (github.com/) | branch | file; macro |
+| core | repository (github.com/) | branch | file; how the name is read |
 |---|---|---|---|
-| a5200 | libretro/a5200 | master | `libretro/libretro.c` |
-| bluemsx | libretro/blueMSX-libretro | master | `Src/Libretro/libretro.c` |
-| fbneo | libretro/FBNeo | master | `src/burner/libretro/libretro.cpp`; `APP_TITLE` (same file or `src/burner/title.h`) |
-| gambatte | libretro/gambatte-libretro | master | `libgambatte/libretro/libretro.cpp` |
-| genesis_plus_gx | libretro/Genesis-Plus-GX | master | `libretro/libretro.c` |
-| handy | libretro/libretro-handy | master | `libretro/libretro.cpp` |
-| mame2003_plus | libretro/mame2003-plus-libretro | master | `src/mame2003/mame2003.c` |
-| mednafen_ngp | libretro/beetle-ngp-libretro | master | `libretro.cpp` (`MEDNAFEN_CORE_NAME`, same file) |
-| mednafen_pce_fast | libretro/beetle-pce-fast-libretro | master | `libretro.cpp` |
-| mednafen_supergrafx | libretro/beetle-supergrafx-libretro | master | `libretro.cpp` |
-| mednafen_vb | libretro/beetle-vb-libretro | master | `libretro.cpp` |
-| mesen | libretro/Mesen | master | `Libretro/libretro.cpp` |
-| mesen-s | libretro/Mesen-S | master | `Libretro/libretro.cpp` |
-| mgba | libretro/mgba | master | `src/platform/libretro/libretro.c`; macro `("CMakeLists.txt", r"^project\((\w+)")` (`projectName`) |
-| mupen64plus_next | libretro/mupen64plus-libretro-nx | develop | `libretro/libretro.c` |
-| neocd | libretro/neocd_libretro | master | `src/libretro.cpp` |
-| picodrive | libretro/picodrive | master | `platform/libretro/libretro.c` |
-| pokemini | libretro/PokeMini | master | `platform/libretro/libretro.c` |
-| prosystem | libretro/prosystem-libretro | master | `libretro.c` |
-| snes9x | libretro/snes9x | master | `libretro/libretro.cpp` |
-| stella | stella-emu/stella | master | `src/os/libretro/libretro.cxx` |
-| vice_x64sc | libretro/vice-libretro | master | `libretro/libretro-core.c`; macro `("libretro/libretro-core.h", r"__X64SC__[^\n]*\n[^\n]*CORE_NAME\s+\"([^\"]+)\"")` or wherever `CORE_NAME` for x64sc is defined |
-| virtualjaguar | libretro/virtualjaguar-libretro | master | `libretro.c` |
-| yabasanshiro | libretro/yabause | yabasanshiro | `yabause/src/libretro/libretro.cpp` |
+| a5200 | libretro/a5200 | master | `libretro/libretro.c`; literal |
+| bluemsx | libretro/blueMSX-libretro | master | `libretro.c`; literal |
+| fbneo | libretro/FBNeo | master | `src/burner/libretro/libretro.cpp`; `APP_TITLE`, macro `("src/burner/title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"')` (the same file redefines it for subset builds; `title.h`'s `#ifdef FBNEO_DEBUG` branch is `[DEBUG]`) |
+| gambatte | libretro/gambatte-libretro | master | `libgambatte/libretro/libretro.cpp`; literal |
+| genesis_plus_gx | libretro/Genesis-Plus-GX | master | `libretro/libretro.c`; literal |
+| handy | libretro/libretro-handy | master | `libretro/libretro.cpp`; literal |
+| mame2003_plus | libretro/mame2003-plus-libretro | master | `src/mame2003/mame2003.c`; literal |
+| mednafen_ngp | libretro/beetle-ngp-libretro | master | `libretro.c`; `MEDNAFEN_CORE_NAME`, same-file define |
+| mednafen_pce_fast | libretro/beetle-pce-fast-libretro | master | `libretro.c`; `MEDNAFEN_CORE_NAME`, same-file define |
+| mednafen_supergrafx | libretro/beetle-supergrafx-libretro | master | `libretro.cpp`; `MEDNAFEN_CORE_NAME`, same-file define |
+| mednafen_vb | libretro/beetle-vb-libretro | master | `libretro.cpp`; `MEDNAFEN_CORE_NAME`, same-file define |
+| mesen | libretro/Mesen | master | `Libretro/libretro.cpp`; literal |
+| mesen-s | libretro/Mesen-S | master | `Libretro/libretro.cpp`; literal |
+| mgba | libretro/mgba | master | `src/platform/libretro/libretro.c`; `projectName`, macro `("CMakeLists.txt", r"^project\((\w+)")` (`re.MULTILINE`) |
+| mupen64plus_next | libretro/mupen64plus-libretro-nx | develop | `libretro/libretro.c`; literal |
+| neocd | libretro/neocd_libretro | master | `src/libretro.cpp`; literal |
+| picodrive | libretro/picodrive | master | `platform/libretro/libretro.c`; literal |
+| pokemini | libretro/PokeMini | master | `libretro/libretro.c`; literal |
+| prosystem | libretro/prosystem-libretro | master | `core/libretro.c`; literal |
+| snes9x | libretro/snes9x | master | `libretro/libretro.cpp`; literal |
+| stella | stella-emu/stella | master | `src/os/libretro/libretro.cxx`; the call `stella.getCoreName()`, macro `("src/os/libretro/StellaLIBRETRO.hxx", r'getCoreName\(\)\s*\{\s*return\s*"([^"]+)"')` |
+| vice_x64sc | libretro/vice-libretro | master | `libretro/libretro-core.c`; `"VICE " CORE_NAME`, `defines={"CORE_NAME": "x64sc"}` (the Makefile's `-DCORE_NAME=\"$(EMUTYPE)\"`; libretro-super's Android recipe passes `EMUTYPE=x64sc`) |
+| virtualjaguar | libretro/virtualjaguar-libretro | master | `libretro.c`; literal |
+| yabasanshiro | libretro/yabause | yabasanshiro | `yabause/src/libretro/libretro.c`; literal |
 
-Expected names (the earlier project's, the oracle for Task 6): a5200, blueMSX, FinalBurn Neo, Gambatte, Genesis Plus
-GX, Handy, MAME 2003-Plus, Beetle NeoPop, Beetle PCE Fast, Beetle SuperGrafx, Beetle VB, Mesen, mGBA, Mupen64Plus-Next,
-NeoCD, PicoDrive, PokeMini, ProSystem, Snes9x, Stella, VICE x64sc, Virtual Jaguar. `mesen-s` and `yabasanshiro`
-weren't in the earlier data.
+Expected names (the earlier project's, confirmed against the source by the pre-flight for all 22; the oracle for
+Task 6): a5200, blueMSX, FinalBurn Neo, Gambatte, Genesis Plus GX, Handy, MAME 2003-Plus, Beetle NeoPop, Beetle PCE
+Fast, Beetle SuperGrafx, Beetle VB, Mesen, mGBA, Mupen64Plus-Next, NeoCD, PicoDrive, PokeMini, ProSystem, Snes9x,
+Stella, VICE x64sc, Virtual Jaguar. The two the earlier data lacked read as `Mesen-S` and `YabaSanshiro`.
 
 - [ ] **Step 1: Write the failing tests.** `tests/test_scan_cores.py` on `DictTree`s:
 
@@ -569,16 +592,24 @@ def test_a_macro_defined_in_the_same_file_is_followed():
     tree = DictTree({"libretro.cpp": '#define MEDNAFEN_CORE_NAME "Beetle NeoPop"\n...\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = MEDNAFEN_CORE_NAME;\n}\n'})
     assert library_name(tree, Spec("u", "master", "libretro.cpp"))[0] == "Beetle NeoPop"
 
-def test_a_macro_in_another_file_is_read_with_the_specs_regex():
+def test_a_macro_in_another_file_is_read_with_the_specs_regex_across_lines():
     tree = DictTree({"src/platform/libretro/libretro.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "cmake_minimum_required(VERSION 3.1)\nproject(mGBA C)\n"})
     assert library_name(tree, Spec("u", "master", "src/platform/libretro/libretro.c", macro=("CMakeLists.txt", r"^project\((\w+)")))[0] == "mGBA"
 
-def test_adjacent_literals_join_and_an_unreadable_rhs_is_a_scanner_problem():
-    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "VICE " "x64sc";\n}\n'})
-    assert library_name(tree, Spec("u", "master", "f.c"))[0] == "VICE x64sc"
-    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = get_name();\n}\n'})
+def test_the_specs_macro_beats_a_same_file_define():  # FBNeo's subset-build redefinition
+    tree = DictTree({"l.cpp": '#ifdef SUBSET\n#undef APP_TITLE\n#define APP_TITLE "FinalBurn Neo (" SUBSET " subset)"\n#endif\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = APP_TITLE;\n}\n',
+                     "title.h": '#ifdef FBNEO_DEBUG\n#define APP_TITLE "FinalBurn Neo [DEBUG]"\n#else\n#define APP_TITLE "FinalBurn Neo"\n#endif\n'})
+    assert library_name(tree, Spec("u", "master", "l.cpp", macro=("title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"')))[0] == "FinalBurn Neo"
+
+def test_a_literal_and_a_build_define_concatenate_and_a_call_needs_a_macro():
+    vice = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "VICE " CORE_NAME;\n}\n'})
+    assert library_name(vice, Spec("u", "master", "f.c", defines={"CORE_NAME": "x64sc"}))[0] == "VICE x64sc"
     with pytest.raises(ScanError, match="can't read"):
-        library_name(tree, Spec("u", "master", "f.c"))
+        library_name(vice, Spec("u", "master", "f.c"))
+    stella = DictTree({"f.cxx": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = stella.getCoreName();\n}\n', "S.hxx": 'static constexpr const char* getCoreName() { return "Stella"; }\n'})
+    assert library_name(stella, Spec("u", "master", "f.cxx", macro=("S.hxx", r'getCoreName\(\)\s*\{\s*return\s*"([^"]+)"')))[0] == "Stella"
+    with pytest.raises(ScanError, match="can't read"):
+        library_name(stella, Spec("u", "master", "f.cxx"))
 
 def test_a_missing_function_or_file_is_a_scanner_problem(): ...  # two ScanErrors, each naming the file
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # SPECS has 24 entries, the keys are defaults.yaml's cores
@@ -586,7 +617,7 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
 
 `tests/test_appdata.py`: `test_stored_core_round_trips_and_refuses_a_hand_edit` (as the folders test; `options` must be None: `StoredCore("snes9x", CoreSource(...), "Snes9x", options=[])` raises `ValueError`); `test_apps_core_reads_data_cores` (a tmp data dir with `cores/snes9x.scan.json` written by `save_core` → `Apps(tmp/"apps").core("snes9x").library_name == "Snes9x"`; `core("mgba") is None`).
 `tests/test_scan_git.py`: `test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch` on the made-up local repository.
-`tests/test_scan_cli.py`: `test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_says_no_change` (a `FakeCache` extended with `branch(url, name)` returning `f"{name}-head"`, a fake `Spec` over `V1`'s files with a `libretro.c`; `run(..., "cores", "scan", "app")` → out holds `No stored facts yet: library_name "App"`, exit 0; `cores accept app` → `app: accepted master (master-) ...` hmm: assert `out.startswith("app: accepted master (")` and `load_core(tmp/"data"/"cores", "app").library_name == "App"`; scan again → `No change.`); `test_cores_scan_reports_a_changed_library_name` (V2's file renames it → `Changed (1):` and `library_name: "App" -> "App2"`, exit 0: a change isn't Broken).
+`tests/test_scan_cli.py`: `test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_says_no_change`, on a `BranchCache` written for it (`branch(url, name)` → `f"{name}-head"`; `fetch` accepts `refs/heads/<name>` with that commit and refuses any other; `read(url, commit, path)` serves the files of the head's dict; `FakeCache`'s tag-based `fetch` and `read` refuse branch refs, so it isn't extended) and a fake `Spec` over a dict holding a `libretro.c` with a literal `"App"`: `run(..., "cores", "scan", "app")` → out holds `No stored facts yet: library_name "App"`, exit 0; `cores accept app` → `out.startswith("app: accepted master (")` and `load_core(tmp/"data"/"cores", "app").library_name == "App"`; scan again → `No change.`; `test_cores_scan_reports_a_changed_library_name` (a second dict renames it → `Changed (1):` and `library_name: "App" -> "App2"`, exit 0: a change isn't Broken).
 `tests/test_validate.py`: `test_core_options_are_refused_even_with_stored_core_facts` (an `Apps` whose `core` returns a `StoredCore` → the problem text holds `aren't read yet`).
 
 - [ ] **Step 2: Run to verify they fail.**
@@ -606,7 +637,7 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
   (`builtin.apps.core(c).library_name` non-empty for each of the 24; the 24 names are distinct).
 
 - [ ] **Step 1: Write the failing shipped-data test** above.
-- [ ] **Step 2: Run** `uv run reap-scan cores scan` (every core). Each report that says `No stored facts yet` with the expected name is good; a scanner problem names its file: fix the `Spec` (the file path, the macro) and scan that core again, recording each correction in the task file with the line the scan pointed at. A name that differs from the expected table is recorded with the source line (`where`) as the reason; the scan's name wins.
+- [ ] **Step 2: Run** `uv run reap-scan cores scan` (every core). Each report that says `No stored facts yet` with the expected name is good; a scanner problem names its file: fix the `Spec` (the file path, the macro) and scan that core again, recording each correction in the task file with the line the scan pointed at. A name that differs from the expected table **stops the task**: report the core, the name read and its source line (`where`) to the controller, who rules before anything is accepted (a wrong `library_name` is a path RetroArch never reads, and nothing downstream would show it).
 - [ ] **Step 3: Accept each:** `uv run reap-scan cores accept <core>` × 24. `git status` shows 24 new files under `src/reap/data/cores/`.
 - [ ] **Step 4: Run** the suite on both Pythons; the shipped-data test passes.
 - [ ] **Step 5: Commit:** `The 24 cores' stored facts: library_name from each core's source` (the `Spec` fixes in the same commit, as scanning.md asks of an accept and its scanner change).
@@ -628,8 +659,10 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
     for each `c` in sorted `C`: `facts_c = self.apps.core(c)`; none → `Note(f"{key}: no facts for core {c} yet (reap-scan cores accept {c}); its settings aren't written")`,
     skip. `scoped = Scoped(library_name=facts_c.library_name)`.
   - **in use:** `located = reads.located(P, scoped)`; `located.path is None` with `located.how == "unknown"` and the
-    place's `when: key` not holding → one note per app, `f"{key}: {k} is {v}, so the settings for {cores and systems joined} won't take effect"`
-    (the condition's key and the value read; `auto_overrides_enable` is `"false"`), and no instances for that place.
+    place's `when: key` not holding → one note per app, `f"{key}: {k} is {v}, so the settings for {names} won't take effect"`,
+    where `k`/`v` are the condition's key and the value read (never the absent case: an absent key holds as its stored
+    default, Task 3) and `names` joins (`join_and`) the cores and systems whose `cores.<c>.settings` or
+    `systems.<s>.settings` are set in the config, and no instances for that place; with none set, no note.
   - **which instances:** the core file is managed when `any(where == f"cores.{c}.settings" for _v, where in effective(run.values, self.settings, app=key, core=c).values())`
     or the file exists: the instance's folder (`dirname(located.path)`) is listed once with `ls -A1` (through
     `_names`'s pattern; only when `reads.exists(folder)`), and the file's name is in the listing.
@@ -647,7 +680,8 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
     `Note(f"{key}: {folder}/{name} sets {first such key} for the games it covers; reap leaves it")`.
   - A system on this app whose settings are set (`where == systems.<s>.settings` for some setting) but for which
     the app has no `content_folder` place: `Note(f"{key}: has no file per folder, so systems.{s}.settings don't apply to it")`
-    (settings.md's promise; checked for every app with a mapping, not only RetroArch).
+    (settings.md's promise; made in `_scoped`, so for every app with a stored scan, not only RetroArch; a `by_hand`
+    mapping builds no Reads and gets no such note).
   - `_scoped` returns the scoped `KeyChange`s and the notes; `_work` appends them to `wanted` before `_files`, and
     `_files` handles the instances (Task 3). A scoped `KeyChange` carries no `folder`, so `_key_folders` and
     `_keeping` ignore it.
@@ -722,8 +756,10 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
   (module rows for `scan/cores.py`, `scan/folders.py`, `data/cores/`, `data/folders.json`; the `settings/*` rows for
   `Scoped`, `rescope`, `frontend_changes`, `_scoped`; the testing seams row for the core scanner), `docs/topics/cli.md`
   (nothing: `reap-scan` is scanning.md's), `tasks/backlog.md` (lines 138–142 and 162–164 leave; 157–158 reworded to
-  the core options plan; new lines for what this plan parks: decision 6's `prefer`, the game-file note's wording,
-  the import becoming a dependency when copy-library is published)
+  the core options plan; new lines for what this plan parks: the schema gap behind `LegacyGamelistFileLocation` (a
+  file-exists condition on an alternative; until then writing.md says reap writes the data folder's gamelist and ES-DE
+  reads a gamelist beside the ROMs instead when that key is on and the file exists), and the device check that RetroArch
+  and ES-DE save over a file reap created with `cp` (the shell user's))
 - Test: `tests/test_docs_terms.py` (runs as is; a new phrasing it refuses is fixed in the doc)
 
 - [ ] **Step 1: Read** the design's "Not in this plan" and "Decisions", and each doc section named above, end to end.
@@ -737,8 +773,10 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
   Task 7 (RetroArch); 8 → Task 7; 9 → Task 5 (`_check_options`) and Task 7 (the per-folder note); 10 → Task 8;
   11 → each task's tests. Decisions: 1 (scope, cores last) ordering and step 6 of Running; 2 → Task 5; 3 → Task 1;
   4 → Task 7's existing-file and stale-key tests; 5 → Task 4's `below = commands[0].label`; 6 → `prefer` empty, the
-  note; 7 → Task 7's game-file test; 8 → Task 4's legacy alternative (built as data, not a skip: a deviation from the
-  design's wording, same outcome for the user, recorded in Task 4's Interfaces); 9 → Task 3's `_grant` rule and
+  note; 7 → Task 7's game-file test; 8 → **changed by the pre-flight ruling** (Task 4's Interfaces): neither the skip
+  (the step may name no app's key) nor a ROM-folder alternative (ES-DE reads that file only when it exists, so a
+  created one would hide the user's gamelist) is built; reap writes the data folder's gamelist, the docs say when ES-DE
+  reads another, and the schema gap goes on the backlog; 9 → Task 3's `_grant` rule and
   `test_a_grant_whose_folder_is_gone_is_ignored` (found missing on the first pass and added; both picks in one folder
   need no code). 10 → Task 3's `shown` and the 24-wide column; 11 → Running.
 - **Step scan.** Task 4's step test fixtures (`esde`, `esde_default`, `esde_legacy`) are named, not written: the
