@@ -192,8 +192,9 @@ apps:
 ## Overrides for one app, core or system
 
 `apps.<app>.settings`, `cores.<core>.settings` and `systems.<system>.settings` take the same keys as
-`settings:`, apart from `device`. They apply to that app, that core, or that system, only. A `folders.*` setting
-applies to an app or to every app, never to one core or system, and validation says so.
+`settings:`, apart from `device` (and, for a core or a system, `folders`). They apply to that app, that core, or
+that system, only. A `folders.*` setting applies to an app or to every app, never to one core or system, and
+validation says so.
 
 - **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
   RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.

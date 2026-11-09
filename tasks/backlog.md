@@ -291,7 +291,8 @@ the item, and where the detail is.
   of the 33 system files; display only. (src/reap/settings/step.py, `_lines`)
 - 2026-11-09 impl-09 final review: the several-commands note says "set <frontend>'s emulator.prefer.<app> to
   choose" even when a `prefer` that matches none of them is set. (src/reap/settings/wanted.py)
-- 2026-11-09 impl-09 final review: a test pins CPython's TypeError text. (tests/test_appdata.py)
+- 2026-11-09 impl-09 final review: a test pins CPython's TypeError text, the `emulator: {file: gamelist.xml}` row of
+  `test_a_malformed_mapping_block_is_refused_with_its_reason`. (tests/test_appdata.py)
 - 2026-11-09 impl-09 final review: an app's package-or-`pack_id` is derived in `step._frontend` as well as in
   `install.wanted._expected`. (src/reap/settings/step.py)
 - 2026-11-09 impl-09 final review: `_listed` and `_layers` catch a lost device as notes, so `plan` shows misleading
