@@ -14,7 +14,9 @@ stored scan and checked mapping once.
 
 It also holds reap's settings list, reap/data/settings.json (docs/topics/settings.md#how-a-setting-is-defined),
 and the closed vocabularies the settings and the mappings use, and each model's controller facts in
-reap/data/models/<profile>.json (docs/topics/devices.md#controllers), a closed schema written like the stored scan."""
+reap/data/models/<profile>.json (docs/topics/devices.md#controllers), a closed schema written like the stored scan.
+The folder table in reap/data/folders.json, each system id's folder under the ROM folder, is written and refused the
+same way."""
 
 from __future__ import annotations
 
@@ -67,6 +69,9 @@ ARRANGEMENTS = ("xbox", "retro")
 LABELS = ("nintendo", "xbox")
 SETTINGS_TABLES = ("system", "secure", "global")
 SIGNS = ("+", "-")
+
+# The folder table: each system id's folder under the ROM folder, in data/folders.json, imported from a layout file.
+FOLDERS_FORMAT = 1
 
 _PLACEHOLDERS = {
     "core": ("{library_name}",),
@@ -893,6 +898,80 @@ def load_controller(models_dir: Path, profile: str) -> Controller | None:
     return controller
 
 
+# --- the folder table --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Folders:
+    """The folder table: each system id's folder under the ROM folder, with the layout file it was imported from (its
+    stem: `esde`) and that layout's own `reviewed` record, kept as the layout wrote it. data/folders.json holds it;
+    `reap-scan folders import` writes it, and Apps.folders gives the table to the settings step."""
+
+    layout: str
+    reviewed: dict[str, Any]
+    folders: dict[str, str]
+
+    def __post_init__(self) -> None:
+        _text_field("layout", self.layout)
+        if not isinstance(self.reviewed, dict):
+            raise ValueError(f"reviewed: expected a map, not {self.reviewed!r}")
+        if not isinstance(self.folders, dict):
+            raise ValueError(f"folders: expected a map, not {self.folders!r}")
+        for system, folder in self.folders.items():
+            if not isinstance(system, str) or not system:
+                raise ValueError(f"folders: a system id is non-empty text, not {system!r}")
+            if not isinstance(folder, str) or not folder:
+                raise ValueError(f"folders: {system}: the folder is non-empty text, not {folder!r}")
+            if "/" in folder:
+                raise ValueError(f"folders: {system}: {folder} is one folder, with no /")
+
+
+def dump_folders(f: Folders) -> str:
+    """The table as data/folders.json holds it: format, source, then one folder per line sorted by system id, so that
+    a diff shows exactly what changed."""
+    folders = [f"{_json(system)}: {_json(folder)}" for system, folder in sorted(f.folders.items())]
+    lines = [
+        "{",
+        f'  "format": {FOLDERS_FORMAT},',
+        f'  "source": {_json({"layout": f.layout, "reviewed": f.reviewed})},',
+        '  "folders": {',
+        *_lines(folders),
+        "  }",
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_folders(data_dir: Path, f: Folders) -> None:
+    _write_atomic(Path(data_dir) / "folders.json", dump_folders(f))
+
+
+def load_folders(data_dir: Path) -> Folders | None:
+    """The table in <data_dir>/folders.json, or None when there's no such file. A file that isn't exactly what
+    dump_folders writes for its table is refused, as load_controller refuses a hand-edited models file."""
+    path = Path(data_dir) / "folders.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
+    try:
+        if not isinstance(data, dict):
+            raise ValueError(f"expected a map, not {data!r}")
+        if data.get("format") != FOLDERS_FORMAT:
+            raise ValueError(f"format {data.get('format')!r} isn't {FOLDERS_FORMAT}; import the layout again")
+        _record(data, "", ("format", "source", "folders"))
+        source = _record(data["source"], "source", ("layout", "reviewed"))
+        folders = Folders(source["layout"], source["reviewed"], data["folders"])
+    except ValueError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    if dump_folders(folders) != text:
+        raise ConfigError(f"{path}: not exactly what import writes, so it was edited by hand; import the layout again")
+    return folders
+
+
 def data_dir() -> Path:
     """reap/data in the installed package: src/reap/data in a development checkout."""
     return Path(str(resources.files("reap") / "data"))
@@ -1527,14 +1606,16 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
 
 class Apps:
     """Each app's stored scan and checked mapping, each loaded once, on first use, from `apps_dir` (the shipped
-    data/apps by default). A mapping is checked against the stored scan and `settings` (the shipped settings list
-    by default) when it is loaded; one that fails raises its ConfigError every time it is asked for."""
+    data/apps by default), and the folder table beside it. A mapping is checked against the stored scan and
+    `settings` (the shipped settings list by default) when it is loaded; one that fails raises its ConfigError every
+    time it is asked for."""
 
     def __init__(self, apps_dir: Path | None = None, settings: dict[str, Setting] | None = None):
         self.apps_dir = Path(apps_dir) if apps_dir is not None else data_dir() / "apps"
         self._settings = settings
         self._stored: dict[str, StoredScan | None] = {}
         self._mappings: dict[str, Mapping | None] = {}
+        self._folders: dict[str, str] | None = None
 
     @property
     def settings(self) -> dict[str, Setting]:
@@ -1555,6 +1636,13 @@ class Apps:
                 check_mapping(mapping, stored, self.settings)
             self._mappings[app] = mapping
         return self._mappings[app]
+
+    def folders(self) -> dict[str, str]:
+        """Each system id's folder under the ROM folder, from folders.json beside `apps_dir`; empty when there's none."""
+        if self._folders is None:
+            table = load_folders(self.apps_dir.parent)
+            self._folders = table.folders if table is not None else {}
+        return self._folders
 
     def core(self, core: str) -> None:
         """A core's stored scan: no core has one yet (core scans come with phase 3)."""

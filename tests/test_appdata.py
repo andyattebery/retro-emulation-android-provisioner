@@ -5,6 +5,7 @@ import pytest
 
 from reap.appdata import (
     BUTTONS,
+    FOLDERS_FORMAT,
     FORMAT,
     SLOTS,
     Alternative,
@@ -15,6 +16,7 @@ from reap.appdata import (
     Command,
     DeviceKey,
     FirstRun,
+    Folders,
     Mover,
     Condition,
     Input,
@@ -35,16 +37,19 @@ from reap.appdata import (
     check_raw_value,
     controller_from,
     data_dir,
+    dump_folders,
     dump_stored,
     find_key,
     key_json,
     load_controller,
+    load_folders,
     load_mapping,
     load_settings,
     load_stored,
     place_item,
     place_json,
     save_controller,
+    save_folders,
     save_reviewed,
     save_stored,
     key_item,
@@ -983,3 +988,78 @@ def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
     (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
     with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
         load_controller(tmp_path, "rp-nova")
+
+
+def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
+    f = Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes", "sony_playstation": "psx"})
+    save_folders(tmp_path, f)
+    assert load_folders(tmp_path) == f
+    text = (tmp_path / "folders.json").read_text()
+    assert text.index('"nintendo_snes"') < text.index('"sony_playstation"') and text.endswith("\n")
+    (tmp_path / "folders.json").write_text(text.replace('"snes"', '"sfc"'))
+    assert load_folders(tmp_path) == Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "sfc", "sony_playstation": "psx"})  # same form, loads
+    (tmp_path / "folders.json").write_text(text + "\n")
+    with pytest.raises(ConfigError, match="edited by hand"):
+        load_folders(tmp_path)
+
+
+def test_the_folder_table_is_laid_out_one_folder_per_line_sorted():
+    reviewed = {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}
+    assert FOLDERS_FORMAT == 1
+    assert dump_folders(Folders("esde", reviewed, {"sony_playstation": "psx", "nintendo_snes": "snes"})) == (
+        "{\n"
+        '  "format": 1,\n'
+        '  "source": {"layout": "esde", "reviewed": {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}},\n'
+        '  "folders": {\n'
+        '    "nintendo_snes": "snes",\n'
+        '    "sony_playstation": "psx"\n'
+        "  }\n"
+        "}\n"
+    )
+
+
+def test_folders_refuse_a_slash_and_an_empty_name():
+    with pytest.raises(ValueError):
+        Folders("esde", {}, {"nintendo_snes": "roms/snes"})
+    with pytest.raises(ValueError):
+        Folders("esde", {}, {"": "snes"})
+
+
+@pytest.mark.parametrize("args, message", [
+    (("", {}, {"nintendo_snes": "snes"}), "layout is non-empty text"),
+    (("esde", None, {"nintendo_snes": "snes"}), "reviewed: expected a map"),
+    (("esde", {}, ["nintendo_snes"]), "folders: expected a map"),
+    (("esde", {}, {"": "snes"}), "folders: a system id is non-empty text"),
+    (("esde", {}, {"nintendo_snes": ""}), "folders: nintendo_snes: the folder is non-empty text"),
+    (("esde", {}, {"nintendo_snes": 1}), "folders: nintendo_snes: the folder is non-empty text"),
+    (("esde", {}, {"nintendo_snes": "roms/snes"}), "folders: nintendo_snes: roms/snes is one folder, with no /"),
+])
+def test_folders_name_what_is_wrong(args, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        Folders(*args)
+
+
+@pytest.mark.parametrize("body, message", [
+    ('{"format": 1,', "folders.json: not readable JSON"),
+    ("[]", "folders.json: expected a map"),
+    ('{"format": 2, "source": {"layout": "esde", "reviewed": {}}, "folders": {}}', "folders.json: format 2 isn't 1; import the layout again"),
+    ('{"format": 1, "source": {"layout": "esde"}, "folders": {}}', "folders.json: source: needs reviewed"),
+    ('{"format": 1, "source": {"layout": "esde", "reviewed": {}}, "folders": {"nintendo_snes": "a/b"}}', "folders.json: folders: nintendo_snes: a/b is one folder"),
+], ids=["not-json", "not-a-map", "another-format", "no-reviewed", "a-slash"])
+def test_an_unreadable_folders_file_is_a_config_error_naming_it(tmp_path, body, message):
+    (tmp_path / "folders.json").write_text(body, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_folders(tmp_path)
+
+
+def test_apps_folders_is_empty_without_the_file(tmp_path):
+    (tmp_path / "apps").mkdir()
+    assert Apps(tmp_path / "apps").folders() == {}
+
+
+def test_apps_folders_reads_the_table_beside_apps_once(tmp_path):
+    save_folders(tmp_path, Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes"}))
+    apps = Apps(tmp_path / "apps")
+    assert apps.folders() == {"nintendo_snes": "snes"}
+    (tmp_path / "folders.json").unlink()
+    assert apps.folders() == {"nintendo_snes": "snes"}

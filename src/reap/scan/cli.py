@@ -13,7 +13,7 @@ import yaml
 from reap import appdata
 from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
-from reap.scan import models
+from reap.scan import folders, models
 from reap.scan.apps import SCANNERS
 from reap.scan.compare import Report, compare, reproduce
 from reap.scan.gitcache import GitCache
@@ -33,7 +33,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps and models current. For maintainers.")
+    parser = _Parser(prog="reap-scan", description="Keep reap's facts about apps, models and systems' folders current. For maintainers.")
     parser.add_argument("--workspace", type=Path, default=None, help="where var/sources/ and var/probes/ are kept (default: current directory)")
     parser.add_argument("--repo", type=Path, default=None, help="the reap source checkout to write into (default: found from the current folder)")
     parts = parser.add_subparsers(dest="part", metavar="PART")
@@ -51,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
     probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from the stored facts")
     accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
     accept_model.add_argument("profile", metavar="PROFILE", help="the built-in model profile the session is named for: rp-nova, not Retroid Pocket Nova")
+    folder_part = parts.add_parser("folders", help="import each system's folder under the ROM folder from a layout file")
+    folder_actions = folder_part.add_subparsers(dest="action", metavar="ACTION")
+    import_folders = folder_actions.add_parser("import", help="store the layout's folder for each of reap's systems in data/folders.json")
+    import_folders.add_argument("path", type=Path, metavar="PATH", help="the layout file, such as copy-library's layouts/esde.json")
+    import_folders.add_argument("--frontend", default="esde", metavar="APP", help="the frontend whose stored scan must list each folder as a system (default: esde)")
     return parser
 
 
@@ -76,6 +81,12 @@ def main(
     workspace = Workspace((args.workspace or Path.cwd()).resolve())
     if args.part == "models":
         return _models(args, workspace.var / "probes", data, adb, ask, clock, out, err)
+    if args.part == "folders":
+        try:
+            return _folders(args, Path(data) if data else _checkout_data(args.repo or Path.cwd()), out, err)
+        except ReapError as exc:
+            print(f"reap-scan: error: {exc}", file=err)
+            return 1
     scanners = SCANNERS if scanners is None else scanners
     cache = cache or GitCache(workspace.var / "sources")
     try:
@@ -207,6 +218,23 @@ def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: 
     except ReapError as exc:
         print(f"reap-scan: error: {exc}", file=err)
         return 1
+
+
+def _folders(args: argparse.Namespace, data_dir: Path, out: TextIO, err: TextIO) -> int:
+    """data/folders.json from the layout at PATH: one folder for each of reap's systems (defaults.yaml's), each a
+    system of the frontend's stored scan. Nothing is written while anything is wrong."""
+    systems = set(yaml.safe_load((data_dir / "defaults.yaml").read_text(encoding="utf-8"))["systems"])
+    table = folders.read_layout(args.path, systems)
+    problems = folders.check_against_scan(table, appdata.load_stored(data_dir / "apps", args.frontend))
+    if problems:
+        print(f"reap-scan: error: {args.path} not imported, checked against {args.frontend}'s stored scan:", file=err)
+        for problem in problems:
+            print(f"  {problem}", file=err)
+        return 1
+    label = folders.layout_label(args.path)
+    appdata.save_folders(data_dir, table)
+    print(f"folders: imported {len(table.folders)} systems from {args.path} ({label}, reviewed {table.reviewed['release']})", file=out)
+    return 0
 
 
 def _ask(prompt: str) -> str:
