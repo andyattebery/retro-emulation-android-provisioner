@@ -4,6 +4,7 @@ them. Every app is data, its stored scan and its mapping: nothing here names an 
 
 from __future__ import annotations
 
+import posixpath
 import shlex
 import time
 from dataclasses import dataclass, field, replace
@@ -20,7 +21,7 @@ from reap.install.plan import AppPlan
 from reap.install.step import AppsPlan
 from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
-from reap.settings.files import FileWork, Reads, rewrite, same
+from reap.settings.files import FileWork, Reads, rewrite, same, shown_name
 from reap.settings.formats import FormatError
 from reap.settings.places import (
     DATA_FOLDER,
@@ -35,7 +36,7 @@ from reap.settings.places import (
     system_files,
     within,
 )
-from reap.settings.wanted import Instruction, KeyChange, Note, absolute, app_wanted, arrangement_for
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
 sleep = time.sleep  # the one wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
@@ -238,9 +239,11 @@ def _move(dev: DeviceLike, app: str, folder: FolderMove) -> tuple[list[Outcome],
 
 
 def _closes(work: AppWork, moving: bool) -> bool:
-    """Whether apply closes the app: to write a file that's there, after the first run it launches, or, `moving`
-    (--move-files), to move its files. A file waiting for a first run that needs you closes nothing."""
-    writes = any(file.present for file in work.files) or (bool(work.files) and work.first_run == "launch")
+    """Whether apply closes the app: to write a file that's there or a scoped file (created when it isn't), after the
+    first run it launches, or, `moving` (--move-files), to move its files. A file waiting for a first run that needs
+    you closes nothing."""
+    writes = any(file.present or file.scoped is not None for file in work.files)
+    writes = writes or (bool(work.files) and work.first_run == "launch")
     return writes or (moving and bool(work.moves))
 
 
@@ -252,7 +255,7 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             was = "(absent)" if old is None else repr(old)
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
-            lines.append(f"  {'set':<16} {work.key:<14} {file.place:<16} {name:<30} {was} -> {now}")
+            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}")
     for folder in work.moves:
         if moving:
             lines.append(f"  {'move':<16} {work.key:<14} {_count(folder.count)} {folder.old} -> {folder.new}")
@@ -513,26 +516,31 @@ class SettingsStep:
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool,
         pending: dict[str, str],
     ) -> None:
-        """The changes, by file: each key the file doesn't hold yet (every key, in a file that isn't there). `fresh`:
-        the app is installed this run, so a first run that needs you is still to come and makes its data folder. A
-        file inside a `pending` place is neither read nor written until you pick it."""
+        """The changes, by file, a scoped place's by each of its files: each key the file doesn't hold yet (every key,
+        in an own-keys file that isn't there, which the app's first run makes; each key that differs from the file
+        below or the default, in a scoped file that isn't there, which apply creates). `fresh`: the app is installed
+        this run, so a first run that needs you is still to come and makes its data folder. A file inside a `pending`
+        place is neither read nor written until you pick it."""
         key, facts, mapping = work.key, reads.facts, work.mapping
         data = data_place(facts)
         unknown = data is not None and reads.located(data).how == "unknown"
         picking = any(isinstance(item, Instruction) and item.label == DATA_FOLDER for item in wanted)
         picking = picking or DATA_FOLDER in run.state.listed(key)
         asks = mapping.first_run.asks if mapping.first_run is not None else None  # absent: a first run that needs you
-        groups: dict[str, list[KeyChange]] = {}
+        groups: dict[tuple[str, Scoped | None], list[KeyChange]] = {}
         for change in [item for item in wanted if isinstance(item, KeyChange)]:
-            groups.setdefault(change.file, []).append(change)
-        for file, group in groups.items():
+            groups.setdefault((change.file, change.scoped), []).append(change)
+        for (file, scoped), group in groups.items():
             if any(within(facts, file, place) for place in pending):  # its place's note says why
                 continue
-            located = reads.located(file)
+            located = reads.located(file, scoped)
             if located.note:
                 work.notes.append(located.note)
             if located.path is None:
-                if unknown and picking:  # the pick comes first
+                if scoped is not None:  # never a wait or a first run's: those are for the app's own files
+                    looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
+                    work.problems.append(f"{key}: {file} for {scoped.label()} is nowhere reap can see{looked}")
+                elif unknown and picking:  # the pick comes first
                     work.notes.append(f"{key}: {file} waits for {key}'s data folder to be picked; its settings follow"
                                       " on a later run")
                 elif located.how == "both":  # in two places, found by the place it's inside
@@ -550,26 +558,30 @@ class SettingsStep:
                     work.problems.append(f"{key}: {file} is nowhere reap can see{looked}; set apps.{key}.data_folder"
                                          " to where its data is")
                 continue
-            doc = reads.document(file)
-            if file in reads.problems:  # neither absent nor written
+            doc = reads.document(file, scoped)
+            shown = shown_name(file, located.path, scoped)
+            if shown in reads.problems:  # neither absent nor written
                 continue
             place, kept, old, secret = facts.places[file], [], {}, set()
+            keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
+            compared = doc is not None or scoped is not None  # an own-keys file that isn't there gets every key
             for change in group:
-                stored = find_key(facts, file, change.key)
+                stored = find_key(facts, keys_in, change.key)
                 current = doc.get(change.key) if doc is not None else None
-                if doc is not None and same(current, change.value, stored, mapping.unbound):
+                if compared and same(current, change.value, stored, mapping.unbound, below=change.below):
                     continue
                 kept.append(change)
                 old[change.key] = current
                 if stored is not None and stored.secret:
                     secret.add(change.key)
                 if stored is not None and not stored.saved and place.keeps_foreign is not True:
-                    work.notes.append(f"{key}: {'/'.join(change.key)} in {file} lasts only until {key} next saves its"
+                    work.notes.append(f"{key}: {'/'.join(change.key)} in {shown} lasts only until {key} next saves its"
                                       " settings; a later plan may list it again")
-            if not kept:
+            if not kept:  # a scoped file that isn't there and needs no key is never created
                 continue
-            work.files.append(FileWork(file, located.path, place.format, kept, doc is not None, old, frozenset(secret)))
-            if doc is None and work.first_run is None:
+            present = doc is not None
+            work.files.append(FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped))
+            if not present and scoped is None and work.first_run is None:
                 work.first_run = "launch" if asks == "nothing" else "pending"
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
@@ -616,9 +628,9 @@ class SettingsStep:
         outcomes = [Outcome(False, problem) for problem in now.problems]
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
-        files = {file.place for file in planned.files}
+        files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
-        unplanned = [file.place for file in now.files if file.place not in files]
+        unplanned = [file.shown for file in now.files if (file.place, file.scoped) not in files]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
         moves: list[FolderMove] = []
@@ -639,7 +651,7 @@ class SettingsStep:
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
         work = replace(
-            now, files=[file for file in now.files if file.place in files], instructions=instructions,
+            now, files=[file for file in now.files if (file.place, file.scoped) in files], instructions=instructions,
             folders=_folders(instructions),
         )
         keyed = _key_folders(work.files)
@@ -654,7 +666,7 @@ class SettingsStep:
         moved, lost = self._move_folders(run, work, first, close, held)  # before the keys that change the folders
         outcomes += moved
         if lost:
-            outcomes += [Outcome(False, f"{key}: {file.place}: {NOT_ATTEMPTED}") for file in work.files]
+            outcomes += [Outcome(False, f"{key}: {file.shown}: {NOT_ATTEMPTED}") for file in work.files]
         else:
             work = replace(work, files=_keeping(work.files, held))
             written, lost = self._write_files(run, work, close)
@@ -711,11 +723,12 @@ class SettingsStep:
 
     def _write_files(self, run: DeviceRun, work: AppWork, close: _Closing) -> tuple[list[Outcome], bool]:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
-        folder that isn't there), then the app closed, unless a move closed it. When the app's first run creates a
-        missing file with no taps, it is launched once, before anything is written, and closed. A DeviceError fails
-        that file; when adb has lost the device, the app's other files aren't attempted."""
+        folder that isn't there), or, for a scoped file that isn't there, the folder it is created in; then the app
+        closed, unless a move closed it. When the app's first run creates a missing own-keys file with no taps, it is
+        launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost the
+        device, the app's other files aren't attempted."""
         dev, key, package = run.device, work.key, work.package
-        launch = work.first_run == "launch" and any(not file.present for file in work.files)
+        launch = work.first_run == "launch" and any(not file.present and file.scoped is None for file in work.files)
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
@@ -725,8 +738,10 @@ class SettingsStep:
                     sleep(LAUNCH_WAIT)
                     _close(dev, package)
                     close.done = True
-                if not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
-                    message = f"{key}: {file.place} doesn't exist yet; open {key} once and leave it, then run again"
+                if file.scoped is not None and not file.present:  # created: rewrite starts it empty
+                    dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
+                elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
+                    message = f"{key}: {file.shown} doesn't exist yet; open {key} once and leave it, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
                 for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):
@@ -734,23 +749,23 @@ class SettingsStep:
                 close()
                 outcomes.append(self._write(run, work, file))
             except DeviceError as exc:
-                outcomes.append(Outcome(False, f"{key}: {file.place}: {exc}"))
+                outcomes.append(Outcome(False, f"{key}: {file.shown}: {exc}"))
                 if _lost(dev):
                     rest = work.files[index + 1 :]
-                    outcomes += [Outcome(False, f"{key}: {other.place}: {NOT_ATTEMPTED}") for other in rest]
+                    outcomes += [Outcome(False, f"{key}: {other.shown}: {NOT_ATTEMPTED}") for other in rest]
                     return outcomes, True
         return outcomes, False
 
     def _write(self, run: DeviceRun, work: AppWork, file: FileWork) -> Outcome:
-        """One file rewritten (writing.md#the-file-route, "Write it"), its original kept under
-        var/devices/<serial>/originals/<package>/<path on the device>."""
+        """One file rewritten, or a scoped one created (writing.md#the-file-route, "Write it"), the original of one
+        that was there kept under var/devices/<serial>/originals/<package>/<path on the device>."""
         workspace = run.ctx.workspace
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         try:
             differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp")
         except (MissingFile, FormatError) as exc:  # this file fails; the device is still there
-            return Outcome(False, f"{work.key}: {file.place}: {exc}")
+            return Outcome(False, f"{work.key}: {file.shown}: {exc}")
         if differs is not None:
-            return Outcome(False, f"{work.key}: {file.place} read back differs after writing: {differs}")
+            return Outcome(False, f"{work.key}: {file.shown} read back differs after writing: {differs}")
         count = len(file.changes)
-        return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.place}")
+        return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")

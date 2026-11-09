@@ -1,10 +1,12 @@
 import dataclasses
+import re
 
+import pytest
 import yaml
 
 from reap.appdata import Apps, Binds, Mapping, Route, data_dir, load_controller, load_settings
 from reap.config.settings import effective
-from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, app_wanted, arrangement_for
+from reap.settings.wanted import SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, rescope
 
 NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
@@ -205,3 +207,30 @@ def test_arrangement_for_takes_the_mode_where_the_model_has_it():
 
 def test_arrangement_for_no_facts_is_a_note():
     assert arrangement_for(None, "xbox") == (None, "no controller facts for this model: the controller mode isn't set and its apps get no binds")
+
+
+def test_scoped_fills_every_placeholder_or_refuses():
+    s = Scoped(library_name="Genesis Plus GX", content_folder="gg")
+    assert s.fill("{library_name}/{content_folder}.cfg") == "Genesis Plus GX/gg.cfg" and s.label() == "Genesis Plus GX/gg"
+    with pytest.raises(ValueError, match=r"no value for \{game\}"):
+        s.fill("{library_name}/{game}.cfg")
+    for left in ("{game_id}", "{controller}", "{system}"):  # two it never fills, and one of its own left unset
+        with pytest.raises(ValueError, match=re.escape(f"{{library_name}}/{left}.cfg: no value for {left}")):
+            s.fill(f"{{library_name}}/{left}.cfg")
+    assert Scoped(system="snes").fill("gamelists/{system}/gamelist.xml") == "gamelists/snes/gamelist.xml"
+    assert Scoped(system="snes").label() == "snes"
+
+
+def test_rescope_moves_route_and_bind_changes_to_the_core_override_and_drops_the_rest():
+    facts = Apps().stored("retroarch").facts
+    changes = [KeyChange("retroarch.cfg", ("input_player1_a_btn",), "97", "bind south"),
+               KeyChange("retroarch.cfg", ("savefile_directory",), "/x", "folders.saves", folder="/x"), Note("n")]
+    got = rescope(changes, facts, "core", Scoped(library_name="Snes9x"), {("retroarch.cfg", ("input_player1_a_btn",)): "96"})
+    assert got == [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"), below="96")]
+    gb = Scoped(library_name="Gambatte", content_folder="gb")
+    assert rescope(changes, facts, "content_folder", gb, {}) == [  # nothing below: compared as an own file's key is
+        KeyChange("content_folder_override", ("input_player1_a_btn",), "97", "bind south", scoped=gb)
+    ]
+    assert rescope([Instruction("x", "y")], facts, "core", Scoped(library_name="Snes9x"), {}) == []
+    pause = [KeyChange("controls.ini", ("ControlMapping", "Pause"), "10-109", "hotkeys.menu")]
+    assert rescope(pause, Apps().stored("ppsspp").facts, "core", Scoped(library_name="x"), {}) == []  # no such place

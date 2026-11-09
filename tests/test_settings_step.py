@@ -4,10 +4,12 @@ come from an apps plan and a grants plan, as the pipeline hands them over, and i
 import io
 import shlex
 import shutil
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
+from reap.access import LEGACY, Access
 from reap.apk.inspect import inspect_apk
 from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.commands.common import load_configs
@@ -23,7 +25,10 @@ from reap.install.wanted import Want
 from reap.pack.model import Pack
 from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings import step as step_module
-from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, SettingsStep
+from reap.settings.files import FileWork, Reads, rewrite, same
+from reap.settings.places import AppContext
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep
+from reap.settings.wanted import KeyChange, Scoped, app_wanted, rescope
 from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
@@ -111,7 +116,7 @@ def set_lines(plan):
 
 def key_of(line):
     """A set line's key, from its column (keys hold spaces)."""
-    return line[51:81].strip()
+    return line[59:89].strip()
 
 
 def original_of(b, package, path):
@@ -130,7 +135,7 @@ def nova(tmp_path):
 def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     plan = nova.step.plan(nova.run, nova.earlier)
     assert MODE_LINE in plan.lines
-    assert any(l.startswith("  set              retroarch      retroarch.cfg    input_enable_hotkey_btn") and l.endswith("(absent) -> '109'") for l in plan.lines)
+    assert any(l.startswith("  set              retroarch      retroarch.cfg            input_enable_hotkey_btn") and l.endswith("(absent) -> '109'") for l in plan.lines)
     assert any("input_player1_a_btn" in l and l.endswith("-> '96'") for l in plan.lines)
     assert any("savefile_directory" in l and l.endswith("'default' -> '/storage/emulated/0/Save Files'") for l in plan.lines)
     assert plan.changes and not plan.failed and any(l.startswith("  warning          writing settings closes retroarch:") for l in plan.lines)
@@ -769,7 +774,7 @@ def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an ex
     assert b.earlier["grants"].data == []  # its all-files app op is already allowed
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [
-        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<16} {'InputSwapButtons':<30} 'false' -> 'true'",
+        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<24} {'InputSwapButtons':<30} 'false' -> 'true'",
         f"  {'warning':<16} writing settings closes esde: save any game in progress first",
     ]  # its roms folder is the ROMs grant already, so no pick
     assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
@@ -1010,3 +1015,131 @@ def test_the_mode_alone_is_a_change_on_a_device_with_nothing_else(tmp_path):
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [MODE_LINE] and plan.changes and plan.notes == [] and not plan.failed
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "controller mode: system flip_button_layout = 1")]
+
+
+# Scoped files. Nothing in the step makes a scoped change yet (ES-DE's gamelists and RetroArch's per-core files come
+# later), so these drive the pieces directly, or stand in for those changes with `per_core`.
+
+SNES9X, GAMBATTE = Scoped(library_name="Snes9x"), Scoped(library_name="Gambatte")
+RA_CONFIG = f"{STORAGE}/RetroArch/config"  # RetroArch's config folder with legacy storage: under its shared data folder
+SNES9X_CFG, GAMBATTE_CFG = f"{RA_CONFIG}/Snes9x/Snes9x.cfg", f"{RA_CONFIG}/Gambatte/Gambatte.cfg"
+
+
+def core_file(scoped, present):
+    """A core_override instance that sets input_player1_a_btn to 97."""
+    path = f"{RA_CONFIG}/{scoped.library_name}/{scoped.library_name}.cfg"
+    change = KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=scoped)
+    return FileWork("core_override", path, "retroarch_cfg", [change], present=present, scoped=scoped)
+
+
+def per_core(monkeypatch, values, scoped=SNES9X):
+    """The per-core changes a later task adds, stood in for: each of RetroArch's wanted keys named in `values` wanted
+    in core_override for `scoped` at that value, with retroarch.cfg's wanted value below it."""
+
+    def wanted(app, *args, **kwargs):
+        got = app_wanted(app, *args, **kwargs)
+        changes = [item for item in got if isinstance(item, KeyChange)]
+        below = {(change.file, change.key): change.value for change in changes}
+        core = [replace(change, value=values[change.key[0]]) for change in changes if change.key[0] in values]
+        return got + rescope(core, Apps().stored(app).facts, "core", scoped, below)
+
+    monkeypatch.setattr(step_module, "app_wanted", wanted)
+
+
+def test_same_reads_an_absent_key_as_the_value_below():
+    assert same(None, "97", None, None, below="97") and not same(None, "97", None, None, below="96")
+    button = Key("retroarch.cfg", ("input_player1_a_btn",), "button")
+    assert same(None, "", button, "", below=None) and not same(None, "", button, "", below="96")  # below comes first
+    assert same("97", "97", None, None, below="96")  # a key the file holds is compared as it is
+
+
+def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
+    path = f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg"
+    file = FileWork("core_override", path, "retroarch_cfg", [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"))], present=False, scoped=Scoped(library_name="Snes9x"))
+    sent, read = len(nova.dev.commands), len(nova.dev.reads)
+    assert rewrite(nova.dev, file, Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert nova.dev.remote_files[path] == b'input_player1_a_btn = "97"\n' and not (tmp_path / "orig").exists()
+    assert nova.dev.commands[sent:] == [f"cp {path}.reap-tmp {path}", f"rm -f {path}.reap-tmp"]  # cp makes the file
+    assert nova.dev.reads[read:] == [path]  # the read-back only
+
+
+def test_rewrite_reads_a_scoped_file_that_appeared_since_it_was_planned(tmp_path, nova):  # closing the app made it
+    nova.dev.remote_files[SNES9X_CFG] = b'video_driver = "gl"\n'
+    assert rewrite(nova.dev, core_file(SNES9X, False), Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert nova.dev.remote_files[SNES9X_CFG] == b'video_driver = "gl"\ninput_player1_a_btn = "97"\n'
+    assert (tmp_path / "orig").read_bytes() == b'video_driver = "gl"\n'  # read like any file: its original kept
+
+
+def test_a_scoped_file_that_cant_be_read_fails_only_that_instance(nova):  # Review Focus 5
+    nova.dev.remote_dirs.add(GAMBATTE_CFG)  # there, but reading it fails, as for a file the shell can't read
+    facts = Apps().stored("retroarch").facts
+    reads = Reads(nova.dev, "retroarch", facts)
+    reads.ctx = AppContext("retroarch", RETROARCH, facts, Access(LEGACY, True, False), 33, None, {}, reads.read_key, [],
+                           reads.exists, {})
+    assert reads.document("core_override", GAMBATTE) is None and reads.document("core_override", SNES9X) is None
+    assert reads.problems == {"Gambatte/Gambatte.cfg": f"retroarch: Gambatte/Gambatte.cfg is at {GAMBATTE_CFG}, but reap can't read it"}
+    assert reads.located("core_override", SNES9X).path == SNES9X_CFG and reads.found() == {"retroarch.cfg": CFG_PATH}  # no instance
+    work = AppWork("retroarch", RETROARCH, Apps().mapping("retroarch"), files=[core_file(GAMBATTE, True), core_file(SNES9X, False)],
+                   instructions=[], folders=[], found={}, notes=[], problems=[], first_run=None, first_install_time=INSTALLED)
+    outcomes, lost = nova.step._write_files(nova.run, work, step_module._Closing(nova.dev, RETROARCH))
+    assert not lost and outcomes == [
+        Outcome(False, f"retroarch: Gambatte/Gambatte.cfg: FAKE1: {GAMBATTE_CFG} doesn't exist"),
+        Outcome(True, "retroarch: wrote 1 key in Snes9x/Snes9x.cfg"),
+    ]
+    assert nova.dev.remote_files[SNES9X_CFG] == b'input_player1_a_btn = "97"\n'
+    assert nova.dev.commands.index(f"mkdir -p {RA_CONFIG}/Snes9x") < nova.dev.commands.index(f"cp {SNES9X_CFG}.reap-tmp {SNES9X_CFG}")
+
+
+def test_a_scoped_file_is_listed_by_its_instance_created_by_apply_and_quiet_after(nova, monkeypatch):
+    per_core(monkeypatch, {"input_player1_a_btn": "97", "input_player1_b_btn": "97"})  # b_btn: retroarch.cfg's value
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert [l for l in set_lines(plan) if "Snes9x" in l] == [
+        "  set              retroarch      Snes9x/Snes9x.cfg        input_player1_a_btn            (absent) -> '97'"
+    ]  # an absent key compares as the file below's: b_btn isn't added
+    assert len(set_lines(plan)) == 14 and plan.problems == [] and not any("first run" in note for note in plan.notes)
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert [o.message for o in outcomes] == [
+        "controller mode: system flip_button_layout = 1", "retroarch: wrote 13 keys in retroarch.cfg",
+        "retroarch: wrote 1 key in Snes9x/Snes9x.cfg",
+    ] and all(o.ok and not o.pending for o in outcomes)
+    assert nova.dev.remote_files[SNES9X_CFG] == b'input_player1_a_btn = "97"\n'
+    cmds = nova.dev.commands
+    assert cmds.index(f"mkdir -p {RA_CONFIG}/Snes9x") < cmds.index(f"cp {SNES9X_CFG}.reap-tmp {SNES9X_CFG}")
+    assert cmds.count("input keyevent KEYCODE_HOME") == 1  # one close for both files
+    assert original_of(nova, RETROARCH, CFG_PATH).exists() and not original_of(nova, RETROARCH, SNES9X_CFG).exists()
+    assert nova.step.plan(nova.run, nova.earlier).lines == []
+
+
+def test_a_scoped_file_whose_every_key_matches_the_file_below_is_never_created(nova, monkeypatch):
+    per_core(monkeypatch, {"input_player1_a_btn": "96"})  # retroarch.cfg's own value
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert not any("Snes9x" in l for l in plan.lines) and len(set_lines(plan)) == 13
+    nova.step.apply(nova.run, plan, nova.earlier)
+    assert not any("Snes9x" in path for path in [*nova.dev.remote_files, *nova.dev.remote_dirs])
+
+
+def test_a_scoped_file_that_isnt_there_closes_the_app(nova, monkeypatch):
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)  # the mode and retroarch.cfg settle
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert [key_of(l) for l in set_lines(plan)] == ["input_player1_a_btn"] and "Snes9x/Snes9x.cfg" in set_lines(plan)[0]
+    assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
+
+
+def test_apply_keeps_to_the_scoped_instances_the_plan_listed(nova, monkeypatch):
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)  # Snes9x's file
+    per_core(monkeypatch, {"input_player1_a_btn": "97"}, scoped=GAMBATTE)  # the same place, another core, by apply
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert Outcome(False, "retroarch: Gambatte/Gambatte.cfg: not in the plan; run plan again") in outcomes
+    assert Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg") in outcomes and len(outcomes) == 3
+    assert GAMBATTE_CFG not in nova.dev.remote_files and SNES9X_CFG not in nova.dev.remote_files
+
+
+def test_a_scoped_instance_reap_cannot_place_is_a_problem_never_a_wait(nova, monkeypatch):
+    nova.dev.remote_files[CFG_PATH] = CFG + b'auto_overrides_enable = "false"\n'  # RetroArch reads no override
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.problems == ["retroarch: core_override for Snes9x is nowhere reap can see"] and plan.failed
+    assert not any("Snes9x" in l for l in plan.lines) and not any("first run" in note for note in plan.notes)
+    assert len(set_lines(plan)) == 13  # retroarch.cfg's own keys still listed

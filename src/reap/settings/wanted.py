@@ -5,28 +5,62 @@ controller facts in the arrangement device.controller_mode sets. Folders reach a
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Iterator
 
-from reap.appdata import Arrangement, ByHand, Controller, Mapping, Route, Setting, StoredScan, text
+from reap.appdata import Arrangement, ByHand, Controller, Facts, Mapping, Route, Setting, StoredScan, text
 from reap.settings.encoders import Unencodable, encode
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
 
 _Effective = dict[str, tuple[Any, str]]  # config.settings.effective's shape: {name: (value, where)}
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+@dataclass(frozen=True)
+class Scoped:
+    """Which file of a scoped place (docs/topics/scanning.md#files-per-core-folder-game-or-system) a change is for:
+    the values its path's placeholders take. A RetroArch core's files are named by the core's `library_name`, a
+    content folder's by that and the folder's name under the ROM folder, an ES-DE gamelist by ES-DE's system."""
+
+    library_name: str | None = None
+    content_folder: str | None = None
+    system: str | None = None
+
+    def fill(self, path: str) -> str:
+        """`path` with each placeholder replaced by its value. A placeholder without one refuses the path, `{game}`,
+        `{game_id}` and `{controller}` always, so no path is used with a placeholder left in it."""
+        values = {"library_name": self.library_name, "content_folder": self.content_folder, "system": self.system}
+
+        def value(match: re.Match[str]) -> str:
+            got = values.get(match.group(1))
+            if got is None:
+                raise ValueError(f"{path}: no value for {match.group(0)}")
+            return got
+
+        return _PLACEHOLDER.sub(value, path)
+
+    def label(self) -> str:
+        """The values set, joined by `/`, for messages."""
+        return "/".join(value for value in (self.library_name, self.content_folder, self.system) if value is not None)
 
 
 @dataclass(frozen=True)
 class KeyChange:
     """A managed key's wanted value, encoded, in one of the app's files. `label` names what it's for: a setting
     (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`). `folder` is a folder reap creates before writing the
-    key (a key move: the app may ignore a folder that isn't there)."""
+    key (a key move: the app may ignore a folder that isn't there). `scoped` names which of a scoped place's files
+    it's in; `below` is what the key compares as where that file doesn't hold it: the wanted value of the file below
+    in a layered stack, or the instance's default."""
 
     file: str
     key: tuple[str, ...]
     value: str
     label: str
     folder: str | None = None
+    scoped: Scoped | None = None
+    below: str | None = None
 
 
 @dataclass(frozen=True)
@@ -214,4 +248,25 @@ def app_wanted(
         got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
     got += _no_key_notes(app, mapping, settings, shape)
     got += _binds(app, mapping, effective, arrangement)
+    return got
+
+
+def rescope(
+    changes: list, facts: Facts, scope: str, scoped: Scoped, below: dict[tuple[str, tuple[str, ...]], str]
+) -> list[KeyChange]:
+    """`changes` (an `app_wanted` list) moved to one file of a scoped place: each KeyChange on an own-keys file F goes
+    to the place of `scope` that takes F's keys (`keys_from` F), for `scoped`, with `below[(F, key)]` as what an
+    absent key compares as there. A key move stays out (folders are the app's, not a core's or a system's), and so
+    does a change no such place takes; instructions and notes are the app's own."""
+    got = []
+    for change in changes:
+        if not isinstance(change, KeyChange) or change.folder is not None:
+            continue
+        place = next(
+            (name for name, p in facts.places.items() if p.keys_from == change.file and p.scope == scope), None
+        )
+        if place is not None:
+            got.append(KeyChange(
+                place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key))
+            ))
     return got

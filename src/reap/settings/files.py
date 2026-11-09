@@ -1,6 +1,7 @@
 """An app's files on the device (docs/topics/writing.md#the-file-route), for the settings step: each read and parsed once
 (`Reads`, which also answers where each place is and whether a path is there), whether a key holds its wanted value
-already (`same`), and a file rewritten with only its managed keys changed (`rewrite`)."""
+already (`same`), and a file rewritten with only its managed keys changed, or a scoped file created (`rewrite`). A
+scoped place's file is one instance per scope value, `(place, Scoped)`, wherever this module keys by place."""
 
 from __future__ import annotations
 
@@ -14,14 +15,20 @@ from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.settings.formats import Document, FormatError, parse
 from reap.settings.places import AppContext, Located, locate
-from reap.settings.wanted import KeyChange
+from reap.settings.wanted import KeyChange, Scoped
+
+
+def shown_name(place: str, path: str, scoped: Scoped | None) -> str:
+    """What `plan` and the outcomes call a file: its place's name, or, for a scoped place's file, the last two
+    segments of its path (`Snes9x/Snes9x.cfg`, `snes/gamelist.xml`), which tell its instances apart."""
+    return place if scoped is None else "/".join(path.split("/")[-2:])
 
 
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
     for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
-    there."""
+    there. `scoped` names which of a scoped place's files it is: one that isn't there is created."""
 
     place: str
     path: str
@@ -30,61 +37,74 @@ class FileWork:
     present: bool
     old: dict[tuple[str, ...], str | None] = field(default_factory=dict)
     secret: frozenset[tuple[str, ...]] = frozenset()
+    scoped: Scoped | None = None
+
+    @property
+    def shown(self) -> str:
+        return shown_name(self.place, self.path, self.scoped)
 
 
 class Reads:
     """What one app's work asks the device, each asked once: whether a path is there, where each place is, and each
-    file's Document. A file that can't be read or parsed has its problem in `problems`, and no Document. `ctx` is set
-    once the AppContext holding `read_key` and `exists` is built."""
+    file's Document, a scoped place's for each of its files asked for. A file that can't be read or parsed has its
+    problem in `problems`, by its shown name, and no Document. `ctx` is set once the AppContext holding `read_key` and
+    `exists` is built."""
 
     def __init__(self, dev: DeviceLike, app: str, facts: Facts):
         self.dev, self.app, self.facts = dev, app, facts
         self.ctx: AppContext | None = None
         self.problems: dict[str, str] = {}
         self._exists: dict[str, bool] = {}
-        self._located: dict[str, Located] = {}
-        self._docs: dict[str, Document | None] = {}
+        self._located: dict[tuple[str, Scoped | None], Located] = {}
+        self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
 
     def exists(self, path: str) -> bool:
         if path not in self._exists:
             self._exists[path] = self.dev.exists(path)
         return self._exists[path]
 
-    def located(self, name: str) -> Located:
-        if name not in self._located:
-            self._located[name] = locate(self.ctx, name)
-        return self._located[name]
+    def located(self, name: str, scoped: Scoped | None = None) -> Located:
+        if (name, scoped) not in self._located:
+            self._located[(name, scoped)] = locate(self.ctx, name, scoped=scoped)
+        return self._located[(name, scoped)]
 
     def found(self) -> dict[str, str]:
-        """Each place located so far that has a path, by name."""
-        return {name: located.path for name, located in self._located.items() if located.path is not None}
+        """Each place located so far that has a path, by name; a scoped place's files aren't places of their own."""
+        return {
+            name: located.path for (name, scoped), located in self._located.items()
+            if scoped is None and located.path is not None
+        }
 
-    def document(self, file: str) -> Document | None:
+    def document(self, file: str, scoped: Scoped | None = None) -> Document | None:
         """The file parsed; None when it isn't there, or can't be read or parsed (then it has a problem)."""
-        if file in self._docs:
-            return self._docs[file]
-        self._docs[file] = None  # while it's read, a place that needs it again finds it absent
-        path = self.located(file).path
+        if (file, scoped) in self._docs:
+            return self._docs[(file, scoped)]
+        self._docs[(file, scoped)] = None  # while it's read, a place that needs it again finds it absent
+        path = self.located(file, scoped).path
         if path is None:
             return None
+        shown = shown_name(file, path, scoped)
         try:
-            self._docs[file] = parse(self.facts.places[file].format, self.dev.read(path))
+            self._docs[(file, scoped)] = parse(self.facts.places[file].format, self.dev.read(path))
         except MissingFile:  # not there, or there and unreadable: only the first is absent
             if self.exists(path):
-                self.problems[file] = f"{self.app}: {file} is at {path}, but reap can't read it"
+                self.problems[shown] = f"{self.app}: {shown} is at {path}, but reap can't read it"
         except (DeviceError, FormatError) as exc:
-            self.problems[file] = f"{self.app}: {file}: {exc}"
-        return self._docs[file]
+            self.problems[shown] = f"{self.app}: {shown}: {exc}"
+        return self._docs[(file, scoped)]
 
     def read_key(self, file: str, key: tuple[str, ...]) -> str | None:
         doc = self.document(file)
         return doc.get(key) if doc is not None else None
 
 
-def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None) -> bool:
-    """Whether a key holds the wanted value already (design decision 6): an absent key reads as the stored key's
-    default, else, for a button or binding key, as the mapping's unbound; else it never matches."""
-    if current is None and stored is not None:
+def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None, below: str | None = None) -> bool:
+    """Whether a key holds the wanted value already (design decision 6): an absent key reads as `below` (the file
+    below's wanted value, in a scoped file that layers on another), else as the stored key's default, else, for a
+    button or binding key, as the mapping's unbound; else it never matches."""
+    if current is None and below is not None:
+        current = below
+    elif current is None and stored is not None:
         if stored.default is not None:
             current = stored.default
         elif stored.type in ("button", "binding"):
@@ -95,15 +115,18 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
 def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
     """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
     changed, pushed beside the old one as `<path>.reap-tmp`, copied into the old one and the copy removed, then read
-    back. Returns None when the file reads back as the bytes pushed; else what differs: the first managed key that
-    didn't read back, or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other
-    DeviceError is adb failing."""
-    data = dev.read(file.path)
+    back. A scoped file that wasn't there when the work was planned, and still isn't, starts empty and is created,
+    with no original to keep; one that appeared since (closing the app can write it) is read like any other. Returns
+    None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
+    or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
+    failing."""
+    created = file.scoped is not None and not file.present and not dev.exists(file.path)
+    data = b"" if created else dev.read(file.path)
     doc = parse(file.format, data)
-    if not original.exists():
+    if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         original.write_bytes(data)
-    for change in file.changes:
+    for change in file.changes:  # a place that takes another file's keys has no stored keys of its own: no key_type
         stored = find_key(facts, file.place, change.key)
         doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
     pushed = doc.render()
@@ -120,8 +143,9 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
     # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
     # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
     # check 13). No -f: with it, cp deletes a file it can't open for writing and makes a new one, the shell user's;
-    # without it, that file fails. The file was read above, so it's there; the app is closed, so it never reads half a
-    # file.
+    # without it, that file fails. A file read above is there; a created scoped file isn't, and cp makes it: it is the
+    # shell user's, and whether the app can save over it is the device step's check. The app is closed, so it never
+    # reads half a file.
     dev.shell(f"cp {shlex.quote(staged)} {shlex.quote(file.path)}")
     dev.shell(f"rm -f {shlex.quote(staged)}")
     data = dev.read(file.path)

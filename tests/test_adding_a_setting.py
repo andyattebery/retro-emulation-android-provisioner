@@ -99,7 +99,7 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
     earlier = {"apps": StepPlan("apps", data=AppsPlan((fakeapp,))), "grants": StepPlan("grants", data=[])}
     step = SettingsStep(apps=builtin.apps, settings=builtin.settings)
     plan = step.plan(run, earlier)
-    assert any(l.startswith("  set              fakeapp        fake.ini         Video/Scale") and l.endswith("'1' -> '2'") for l in plan.lines)
+    assert any(l.startswith("  set              fakeapp        fake.ini                 Video/Scale") and l.endswith("'1' -> '2'") for l in plan.lines)
     step.apply(run, plan, earlier)
     assert dev.remote_files[FAKE_INI] == b"[Video]\nScale = 2\n"
     assert not any(l.startswith("  set") for l in step.plan(run, earlier).lines)

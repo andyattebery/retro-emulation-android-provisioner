@@ -1,7 +1,11 @@
+import re
+
+import pytest
+
 from reap.access import LEGACY, SCOPED, Access
-from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place
+from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place, data_dir
 from reap.settings.places import AppContext, Located, absolute, locate, move, system_files, volume_of
-from reap.settings.wanted import Instruction, KeyChange, Note
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped
 
 apps = Apps()
 STORAGE = "/storage/emulated/0"
@@ -13,13 +17,15 @@ PPSSPP_MARKER = "PSP/SYSTEM/ppsspp.ini"
 def context(app, access=Access(SCOPED, False, False), *, facts=None, sdk=33, data_folder=None, folders=None,
             read_key=None, grants=(), exists=(), last_found=None):
     """An AppContext for `app` on a made-up device: the shipped stored scan's facts unless `facts` is given; `exists`
-    is the set of device paths that are there."""
+    is the set of device paths that are there, and answers as FakeDevice.exists does: a path listed, or a folder
+    holding one."""
     facts = facts if facts is not None else apps.stored(app).facts
     there = set(exists)
     return AppContext(
         app=app, package=facts.build.package, facts=facts, access=access, device_sdk=sdk,
         data_folder=data_folder, folders=dict(folders or {}), read_key=read_key or (lambda file, key: None),
-        grants=list(grants), exists=lambda path: path in there, last_found=dict(last_found or {}),
+        grants=list(grants), exists=lambda path: path in there or any(p.startswith(path + "/") for p in there),
+        last_found=dict(last_found or {}),
     )
 
 
@@ -109,14 +115,14 @@ def test_ppsspp_data_moves_by_the_picker_with_the_folder_to_create():
 
 
 def test_ppsspp_data_picked_in_the_grant_table_is_that_folder():
-    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP])
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP], exists={EMULATORS_PPSSPP})
     assert locate(ctx, "data") == Located("data", EMULATORS_PPSSPP, "primary", "grant")
     assert move(ctx, "data", locate(ctx, "data"), EMULATORS_PPSSPP) is None
     assert locate(ctx, "ppsspp.ini").path == f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"
 
 
 def test_ppsspp_saves_inside_its_data_folder_stay_put():
-    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP])
+    ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP], exists={EMULATORS_PPSSPP})
     got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")
     assert got == Note(f"ppsspp keeps its saves in {EMULATORS_PPSSPP}/PSP/SAVEDATA")
 
@@ -166,7 +172,7 @@ BESIDE = "keeps saves for a game under its ROM folder beside the game"
 
 
 def test_melonds_grants_with_no_marker_match_the_wanted_folder_or_stay_unknown():
-    ctx = melonds_ctx(grants=["/storage/emulated/0/ROMs", "/storage/emulated/0/Other"], folders={"roms": "/storage/emulated/0/ROMs", "saves": "/storage/emulated/0/Save Files"})
+    ctx = melonds_ctx(grants=["/storage/emulated/0/ROMs", "/storage/emulated/0/Other"], exists={"/storage/emulated/0/ROMs", "/storage/emulated/0/Other"}, folders={"roms": "/storage/emulated/0/ROMs", "saves": "/storage/emulated/0/Save Files"})
     assert locate(ctx, "roms").path == "/storage/emulated/0/ROMs" and locate(ctx, "saves").how == "unknown"
     assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files").text.startswith("pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app")
     # use_rom_dir lives in a private file, so saves' Android/data default is never taken as where they are
@@ -196,7 +202,7 @@ def test_a_place_beside_the_rom_says_both_where_its_next_alternative_holds():
 
 
 def test_melonds_states_follow_saves_and_move_by_a_preference():
-    ctx = melonds_ctx(grants=[f"{STORAGE}/Save Files"], folders={"saves": f"{STORAGE}/Save Files", "states": f"{STORAGE}/Save States"})
+    ctx = melonds_ctx(grants=[f"{STORAGE}/Save Files"], exists={f"{STORAGE}/Save Files"}, folders={"saves": f"{STORAGE}/Save Files", "states": f"{STORAGE}/Save States"})
     assert locate(ctx, "saves") == Located("saves", f"{STORAGE}/Save Files", "primary", "grant", f"melonds {BESIDE}; {STORAGE}/Save Files for the rest")
     assert locate(ctx, "states") == Located("states", f"{STORAGE}/Save Files", "primary", "at")
     got = move(ctx, "states", locate(ctx, "states"), f"{STORAGE}/Save States")
@@ -221,7 +227,7 @@ def test_a_marker_in_a_folder_the_app_cannot_reach_is_stale():
 def test_a_folder_with_a_trailing_slash_matches_its_grant():
     assert absolute(STORAGE, "ROMs/") == f"{STORAGE}/ROMs" and absolute(STORAGE, "/storage/1234-ABCD/ROMs//") == "/storage/1234-ABCD/ROMs"
     assert absolute(f"{STORAGE}/", "ROMs") == f"{STORAGE}/ROMs" == absolute("/storage/emulated/0//", "ROMs/")  # device.storage too
-    ctx = esde_ctx(grants=[f"{STORAGE}/ROMs"], folders={"roms": absolute(STORAGE, "ROMs/")})
+    ctx = esde_ctx(grants=[f"{STORAGE}/ROMs"], exists={f"{STORAGE}/ROMs"}, folders={"roms": absolute(STORAGE, "ROMs/")})
     located = locate(ctx, "roms")
     assert located == Located("roms", f"{STORAGE}/ROMs", "primary", "grant")
     assert move(ctx, "roms", located, absolute(STORAGE, "ROMs/")) is None
@@ -269,3 +275,50 @@ def test_places_referring_to_each_other_in_a_loop_are_one_note():
     ctx = context("example", facts=loop)
     for name in ("a", "b"):
         assert locate(ctx, name) == Located(name, None, "primary", "unknown", "example's places refer to each other in a loop")
+
+
+def test_a_scoped_place_is_located_with_its_placeholders_filled():
+    ctx = retroarch_ctx(read_key=lambda file, key: "true" if key == ("auto_overrides_enable",) else None)
+    located = locate(ctx, "core_override", scoped=Scoped(library_name="Snes9x"))
+    assert located.path == f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg" and located.how == "at"
+    assert located.scoped == Scoped(library_name="Snes9x")
+    with pytest.raises(ValueError):
+        locate(ctx, "core_override")
+
+
+def test_a_when_key_alternative_holds_on_the_stored_default_when_the_key_is_absent():  # Review Focus 2
+    assert locate(retroarch_ctx(), "core_override", scoped=Scoped(library_name="Snes9x")).path is not None
+    ctx = retroarch_ctx(read_key=lambda file, key: "false" if key == ("auto_overrides_enable",) else None)
+    assert locate(ctx, "core_override", scoped=Scoped(library_name="Snes9x")).path is None
+
+
+def test_every_shipped_scoped_path_is_filled_or_refused():  # no path is used with a placeholder left in it
+    scoped = Scoped(library_name="Snes9x", content_folder="snes", system="snes")
+    filled, refused = [], []
+    for scan in sorted((data_dir() / "apps").glob("*.scan.json")):
+        app = scan.name.removesuffix(".scan.json")
+        for name, place in apps.stored(app).facts.places.items():
+            for index, alternative in enumerate(place.at if place.scope is not None else ()):
+                holds = {(c.file, c.key): c.is_ for c in alternative.if_}  # this alternative's conditions, and no more
+                ctx = context(app, Access(LEGACY, True, False), read_key=lambda file, key: holds.get((file, key)))
+                try:
+                    path = locate(ctx, name, scoped=scoped).path
+                except ValueError as exc:
+                    assert re.search(r"no value for \{(game|game_id|controller)\}$", str(exc)), exc
+                    refused.append(f"{name}.{index}")
+                else:
+                    assert path is not None and "{" not in path, (app, name, path)
+                    filled.append(f"{name}.{index}")
+    # 15 alternatives of 12 places in 3 apps: the remaps' first alternative holds {controller}, a game place {game}
+    # (RetroArch) or {game_id} (PPSSPP)
+    assert sorted(refused) == ["content_folder_remap.0", "core_remap.0", "game_config.0", "game_controls.0",
+                               "game_options.0", "game_override.0", "game_remap.0", "game_remap.1"]
+    assert sorted(filled) == ["content_folder_options.0", "content_folder_override.0", "content_folder_remap.1",
+                              "core_options.0", "core_override.0", "core_remap.1", "gamelist.xml.0"]
+
+
+def test_a_grant_whose_folder_is_gone_is_ignored():  # design decision 9: a renamed or re-picked folder
+    # your data_folder is the stale grant: today's rule takes it (a grant on the wanted folder is the place); the new one skips it
+    ctx = esde_ctx(data_folder=f"{STORAGE}/Old-ES-DE", grants=[f"{STORAGE}/Old-ES-DE", f"{STORAGE}/ES-DE"],
+                   exists={f"{STORAGE}/ES-DE", f"{STORAGE}/ES-DE/settings/es_settings.xml"})
+    assert locate(ctx, "data").path == f"{STORAGE}/ES-DE"

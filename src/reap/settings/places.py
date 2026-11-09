@@ -20,7 +20,7 @@ from typing import Callable, Iterable
 from reap.access import Access
 from reap.appdata import Alternative, Condition, Facts, Mover, Place, find_key
 from reap.device.facts import uri_to_path
-from reap.settings.wanted import Instruction, KeyChange, Note, absolute
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute
 
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
 PRIMARY = "/storage/emulated/0"  # the primary volume: the app_external and shared bases are on it
@@ -61,7 +61,8 @@ class Located:
     marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, or `private` (the app's own
     storage, which adb can't reach). `note` is what `plan` says about it. `looked` holds the folders the marker search
     looked in, and `found` the folders it found the marker in for `both`, for this place or the place it's inside, so
-    a place reap can't find can say where it looked or what it found."""
+    a place reap can't find can say where it looked or what it found. `scoped` names which of a scoped place's files
+    it is."""
 
     place: str
     path: str | None
@@ -70,6 +71,7 @@ class Located:
     note: str | None = None
     looked: tuple[str, ...] = ()
     found: tuple[str, ...] = ()
+    scoped: Scoped | None = None
 
 
 @dataclass
@@ -150,6 +152,11 @@ def _under(base: str, path: str | None) -> str:
     return f"{base}/{path}" if path else base
 
 
+def _path(alternative: Alternative, scoped: Scoped | None) -> str | None:
+    """An alternative's path, with a scoped place's placeholders filled for one of its files."""
+    return scoped.fill(alternative.path) if scoped is not None and alternative.path else alternative.path
+
+
 def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None:
     """A relative key value: under the data place, when reap can place it."""
     data = data_place(ctx.facts)
@@ -158,12 +165,15 @@ def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None
 
 
 def _grant(ctx: AppContext, place: Place) -> str | None:
-    """The grant that is this place: the one on your folder for it, else the one grant holding its marker."""
+    """The grant that is this place: the one on your folder for it, else the one grant holding its marker. A grant
+    whose folder isn't there is none: Android keeps a grant on a folder that was renamed, or picked again elsewhere
+    (ES-DE runs its setup again when its folder is gone), and the place is then found as one reap can't name."""
+    grants = [grant for grant in ctx.grants if ctx.exists(grant)]
     wanted = _wanted(ctx, place)
-    if wanted is not None and wanted in ctx.grants:
+    if wanted is not None and wanted in grants:
         return wanted
     if place.marker is not None:
-        marked = [grant for grant in ctx.grants if ctx.exists(f"{grant}/{place.marker}")]
+        marked = [grant for grant in grants if ctx.exists(f"{grant}/{place.marker}")]
         if len(marked) == 1:
             return marked[0]
     return None
@@ -200,6 +210,16 @@ def _unknowable(ctx: AppContext, alternative: Alternative) -> bool:
     return alternative.when == "key" and _private(ctx, alternative.if_) and _in_sdk(ctx, alternative)
 
 
+def _value(ctx: AppContext, condition: Condition) -> str | None:
+    """A condition's key as the app reads it: its value in the file, else, where the file doesn't hold it, the stored
+    key's default (RetroArch's auto_overrides_enable is on when retroarch.cfg has no line for it)."""
+    value = ctx.read_key(condition.file, condition.key)
+    if value is None:
+        stored = find_key(ctx.facts, condition.file, condition.key)
+        value = stored.default if stored is not None else None
+    return value
+
+
 def _holds(ctx: AppContext, alternative: Alternative) -> bool:
     if not _in_sdk(ctx, alternative):
         return False
@@ -208,7 +228,7 @@ def _holds(ctx: AppContext, alternative: Alternative) -> bool:
     if alternative.when == "path_access":
         return ctx.access.can_read(alternative.volume) and ctx.access.can_write(alternative.volume)
     if alternative.when == "key":
-        return all(ctx.read_key(c.file, c.key) == c.is_ for c in alternative.if_)
+        return all(_value(ctx, c) == c.is_ for c in alternative.if_)
     return False  # in_roms: each game's own folder, never one place; fallback: a working device never gets there
 
 
@@ -231,7 +251,7 @@ def _searches(ctx: AppContext, place: Place) -> bool:
     return hidden or _private(ctx, conditions)
 
 
-def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str]) -> list[str]:
+def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str], scoped: Scoped | None) -> list[str]:
     """The folders reap knows about for a place, in order, each once: yours; each `at` alternative's that resolves and
     may hold here (one the app can't reach holds only a stale copy); each first_run mover's `to`; and where reap last
     found the marker."""
@@ -239,18 +259,20 @@ def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str]) 
     for alternative in place.at:
         if _holds(ctx, alternative) or _unknowable(ctx, alternative):
             base, _ = _base(ctx, alternative.base, seen)
-            folders.append(_under(base, alternative.path) if base is not None else None)
+            folders.append(_under(base, _path(alternative, scoped)) if base is not None else None)
     folders += [_base(ctx, m.to, seen)[0] for m in place.moved_by if m.by == "first_run" and m.to is not None]
     folders.append(ctx.last_found.get(name))
     return list(dict.fromkeys(folder for folder in folders if folder is not None))
 
 
-def _search(ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None) -> Located:
+def _search(
+    ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None, scoped: Scoped | None
+) -> Located:
     """The marker search (docs/topics/writing.md#where-a-place-is-now, a place moved privately)."""
     carried, looked = (inner.note, inner.looked) if inner is not None else (None, ())
     if place.marker is None:
         return Located(name, None, "primary", "unknown", carried, looked)
-    candidates = _candidates(ctx, name, place, seen)
+    candidates = _candidates(ctx, name, place, seen, scoped)
     found = [folder for folder in candidates if ctx.exists(f"{folder}/{place.marker}")]
     if len(found) == 1:
         folder, wanted = found[0], _wanted(ctx, place)
@@ -273,18 +295,25 @@ def _beside_rom(ctx: AppContext, name: str, place: Place, located: Located) -> L
     return replace(located, note=f"{located.note}; {both}" if located.note else both)
 
 
-def locate(ctx: AppContext, name: str, _seen: frozenset[str] = frozenset()) -> Located:
+def locate(
+    ctx: AppContext, name: str, _seen: frozenset[str] = frozenset(), scoped: Scoped | None = None
+) -> Located:
     """Where place `name` is now (docs/topics/writing.md#where-a-place-is-now): the first mover reap can read that
     gives a path; else its first `at` alternative that holds here, unless a mover needs a key reap can't read; else,
     for a place moved where reap can't read or under a condition it can't read, the marker search. A place inside
     another that reap can't place takes that place's `how` and `note`. A place beside the ROM for games under the
-    ROM folder says so, with where the rest are."""
+    ROM folder says so, with where the rest are. A scoped place is located one file at a time, `scoped` filling its
+    path's placeholders; a placeholder it can't fill raises ValueError, as does a scoped place asked for without it."""
+    place = ctx.facts.places[name]
+    if place.scope is not None and scoped is None:
+        raise ValueError(f"{ctx.app}'s {name} has a file per {place.scope}, and locate wasn't told which")
     if name in _seen:
         return Located(name, None, "primary", "unknown", f"{ctx.app}'s places refer to each other in a loop")
-    return _beside_rom(ctx, name, ctx.facts.places[name], _locate(ctx, name, _seen))
+    located = _beside_rom(ctx, name, place, _locate(ctx, name, _seen, scoped))
+    return located if scoped is None else replace(located, scoped=scoped)
 
 
-def _locate(ctx: AppContext, name: str, _seen: frozenset[str]) -> Located:
+def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | None) -> Located:
     place = ctx.facts.places[name]
     seen = _seen | {name}
     for mover in place.moved_by:
@@ -298,10 +327,10 @@ def _locate(ctx: AppContext, name: str, _seen: frozenset[str]) -> Located:
             return Located(name, None, "primary", "private")
         base, inner = _base(ctx, alternative.base, seen)
         if base is not None:
-            path = _under(base, alternative.path)
+            path = _under(base, _path(alternative, scoped))
             return Located(name, path, volume_of(path), "at")
     if _searches(ctx, place):
-        return _search(ctx, name, place, seen, inner)
+        return _search(ctx, name, place, seen, inner, scoped)
     if inner is not None:
         return Located(name, None, "primary", inner.how, inner.note, inner.looked, inner.found)
     return Located(name, None, "primary", "unknown")
