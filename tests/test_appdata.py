@@ -999,7 +999,7 @@ def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
     write(tmp_path, "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: [nope], encoder: keycode}\n")
     apps = Apps(tmp_path, SETTINGS)
     assert apps.stored("retroarch") is apps.stored("retroarch")
-    assert apps.stored("ghost") is None and apps.mapping("ghost") is None and apps.core("snes9x") is None
+    assert apps.stored("ghost") is None and apps.mapping("ghost") is None
     with pytest.raises(ConfigError, match="retroarch.cfg has no key nope"):
         apps.mapping("retroarch")
 

@@ -599,8 +599,11 @@ def test_cores_accept_replaces_a_hand_edited_file_and_scan_refuses_it(tmp_path):
     path.write_text(path.read_text(encoding="utf-8").replace(", ", ","), encoding="utf-8")
     code, _out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "scan")
     assert code == 1 and err.startswith("reap-scan: error: ") and "accept the core again" in err
-    code, out, _err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    code, out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
     assert code == 0 and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
+    assert err.startswith("app: the stored facts can't be read, so they're replaced as if there were none: ") and "edited by hand" in err
+    _code, _out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    assert err == ""  # a readable file is replaced without a word
 
 
 def test_an_unknown_core_is_an_error(tmp_path):

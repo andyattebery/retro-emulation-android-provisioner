@@ -17,7 +17,6 @@ from reap.errors import ConfigError, ReapError, ScanError
 from reap.scan import cores, folders, models
 from reap.scan.apps import SCANNERS
 from reap.scan.compare import Report, compare, reproduce
-from reap.scan.cores import Spec
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
@@ -78,7 +77,7 @@ def main(
     adb: Any = None,
     ask: Callable[[str], str] | None = None,
     clock: Callable[[], str] | None = None,
-    specs: dict[str, Spec] | None = None,
+    specs: dict[str, cores.Spec] | None = None,
 ) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -103,7 +102,7 @@ def main(
         if args.part == "cores":
             specs = cores.SPECS if specs is None else specs
             if args.action == "accept":
-                return _accept_core(args.core, specs, cache, data_dir / "cores", out)
+                return _accept_core(args.core, specs, cache, data_dir / "cores", out, err)
             return _scan_cores(args.cores or sorted(specs), specs, cache, data_dir / "cores", out)
         apps_dir = data_dir / "apps"
         if args.action == "accept":
@@ -221,17 +220,17 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
     return 0
 
 
-def _spec(specs: dict[str, Spec], core: str) -> Spec:
+def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     if core not in specs:
         raise ScanError(f"unknown core {core}; Specs exist for: {', '.join(sorted(specs))}")
     return specs[core]
 
 
-def _read_core(spec: Spec, cache: Any, release: Release, commit: str) -> tuple[str, str]:
+def _read_core(spec: cores.Spec, cache: Any, release: Release, commit: str) -> tuple[str, str]:
     return cores.library_name(GitTree(cache, spec.repository, release.ref, commit), spec)
 
 
-def _scan_cores(names: list[str], specs: dict[str, Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
+def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
     """Each core's library_name at the head of its branch, reported against its stored facts, as _scan reports an
     app's: a scanner problem or a failed fetch fails the run; a changed name doesn't."""
     failed = False
@@ -257,10 +256,15 @@ def _scan_cores(names: list[str], specs: dict[str, Spec], cache: Any, cores_dir:
     return 1 if failed else 0
 
 
-def _accept_core(core: str, specs: dict[str, Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
+def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO, err: TextIO) -> int:
     """The library_name at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
-    break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced."""
+    break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced, and says so."""
     spec = _spec(specs, core)
+    try:
+        appdata.load_core(cores_dir, core)
+    except ConfigError as exc:
+        # load_core's message says to accept again, so accepting can't stop on it.
+        print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
     name, _where = _read_core(spec, cache, release, commit)

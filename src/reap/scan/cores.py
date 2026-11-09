@@ -32,9 +32,9 @@ _TOKEN = re.compile(r'\s*(?:"([^"\\]*)"|([A-Za-z_]\w*))')  # a literal with no e
 class Spec:
     """Where a core's library_name is read. `file` holds retro_get_system_info. `macro` is (file, regex), the regex
     with one group and searched with re.MULTILINE: it gives the name's value when the assignment's right-hand side is
-    an identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
-    `defines` holds a value the build passes with -D (VICE's CORE_NAME); its source is the build recipe, as the
-    branch's is."""
+    one identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
+    `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
+    #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is."""
 
     repository: str
     branch: str
@@ -94,10 +94,11 @@ def newest(cache: GitCache, spec: Spec) -> Release:
 
 def library_name(tree: Tree, spec: Spec) -> tuple[str, str]:
     """The core's library_name and the path:line of its assignment, the first `library_name = …;` from the line
-    holding retro_get_system_info on, comments aside. Its right-hand side is literals and identifiers, concatenated as
-    C joins adjacent literals: an identifier is the Spec's macro's value when it has one, else a same-file
-    `#define <identifier> "…"`, else the Spec's defines'. Any other right-hand side, a call such as
-    stella.getCoreName(), is the macro's value. What none of those gives is a ScanError naming the line and its text."""
+    holding retro_get_system_info on, comments aside. A right-hand side that is one identifier or a call (such as
+    stella.getCoreName()) is the Spec's macro's value when it has one. Otherwise it is literals and identifiers,
+    concatenated as C joins adjacent literals, each identifier the Spec's defines' value, else a same-file
+    `#define <identifier> "…"`'s; with a macro given, it may hold no identifier, since the macro gives a whole name.
+    What none of those gives is a ScanError naming the line and its text."""
     text = tree.read(spec.file)
     lines = text.splitlines()
     start = find(lines, FUNCTION, spec.file, "the core's source")
@@ -109,10 +110,15 @@ def library_name(tree: Tree, spec: Spec) -> tuple[str, str]:
         raise ScanError(f"{spec.file}: no library_name assignment after {FUNCTION} (line {start})")
     where, rhs = f"{spec.file}:{number}", assignment.group(1)
     tokens = _tokens(rhs)
-    if tokens is None:
-        name = _macro(tree, spec, where) if spec.macro else None
+    lone = tokens is None or (len(tokens) == 1 and tokens[0][0] is None)  # a call, or one identifier
+    if spec.macro is not None and lone:
+        name = _macro(tree, spec, where)
+    elif spec.macro is not None and any(identifier is not None for _literal, identifier in tokens):
+        raise ScanError(f"{where}: library_name is {rhs!r}, which this scanner can't read: the Spec's macro gives a lone identifier's or a call's value")
+    elif tokens is None:
+        name = None
     else:
-        parts = [literal if literal is not None else _identifier(tree, text, spec, identifier, where) for literal, identifier in tokens]
+        parts = [literal if literal is not None else _identifier(text, spec, identifier) for literal, identifier in tokens]
         name = None if None in parts else "".join(parts)
     if name is None:
         raise ScanError(f"{where}: library_name is {rhs!r}, which this scanner can't read")
@@ -133,13 +139,25 @@ def _tokens(rhs: str) -> list[tuple[str | None, str | None]] | None:
     return tokens
 
 
-def _identifier(tree: Tree, text: str, spec: Spec, identifier: str, where: str) -> str | None:
-    if spec.macro is not None:
-        return _macro(tree, spec, where)
-    define = re.search(rf'#define {re.escape(identifier)}\s+"([^"]*)"', text)
-    if define:
-        return define.group(1)
-    return spec.defines.get(identifier)
+def _identifier(text: str, spec: Spec, identifier: str) -> str | None:
+    """An identifier's value: the build's -D (the Spec's defines) first, else the file's own #define."""
+    if identifier in spec.defines:
+        return spec.defines[identifier]
+    return _defined(text, identifier)
+
+
+def _defined(text: str, identifier: str) -> str | None:
+    """The value of the file's `#define <identifier> "…"`, a whole line holding one literal and at most a // comment.
+    None when the file doesn't define it, defines it any other way (`"Beetle " MODULE`), or defines it to two values
+    under #ifs: which one the build takes isn't the reader's to guess. A commented-out define isn't one."""
+    name = re.escape(identifier)
+    values = set()
+    for line in re.findall(rf"^[ \t]*#[ \t]*define[ \t]+{name}\b.*$", text, re.MULTILINE):
+        literal = re.fullmatch(rf'\s*#\s*define\s+{name}\s+"([^"\\]*)"\s*(?://.*)?', line)
+        if literal is None:
+            return None
+        values.add(literal.group(1))
+    return values.pop() if len(values) == 1 else None
 
 
 def _macro(tree: Tree, spec: Spec, where: str) -> str:

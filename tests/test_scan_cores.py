@@ -42,6 +42,39 @@ def test_a_literal_and_a_build_define_concatenate_and_a_call_needs_a_macro():
         library_name(stella, Spec("u", "master", "f.cxx"))
 
 
+def test_a_build_define_beats_a_same_file_fallback():
+    vice = DictTree({"f.c": '#ifndef CORE_NAME\n#define CORE_NAME "x64"\n#endif\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "VICE " CORE_NAME;\n}\n'})
+    assert library_name(vice, Spec("u", "master", "f.c", defines={"CORE_NAME": "x64sc"}))[0] == "VICE x64sc"
+    assert library_name(vice, Spec("u", "master", "f.c"))[0] == "VICE x64"
+
+
+SYSTEM_INFO = 'void retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = MEDNAFEN_CORE_NAME;\n}\n'
+
+
+def test_a_same_file_define_is_read_only_from_a_whole_line_of_one_literal():
+    commented = DictTree({"l.c": '// #define MEDNAFEN_CORE_NAME "Old"\n#define MEDNAFEN_CORE_NAME "Beetle VB" // the name\n' + SYSTEM_INFO})
+    assert library_name(commented, Spec("u", "master", "l.c"))[0] == "Beetle VB"
+    for defines in (
+        '#define MEDNAFEN_CORE_NAME_MODULE "vb"\n#define MEDNAFEN_CORE_NAME "Beetle " MEDNAFEN_CORE_NAME_MODULE\n',  # not one literal
+        '#ifdef FAST\n#define MEDNAFEN_CORE_NAME "Beetle PCE Fast"\n#else\n#define MEDNAFEN_CORE_NAME "Beetle PCE"\n#endif\n',  # two values
+        '// #define MEDNAFEN_CORE_NAME "Old"\n',  # only a commented-out one
+    ):
+        with pytest.raises(ScanError, match=re.escape("library_name is 'MEDNAFEN_CORE_NAME', which this scanner can't read")):
+            library_name(DictTree({"l.c": defines + SYSTEM_INFO}), Spec("u", "master", "l.c"))
+
+
+def test_a_macro_reads_only_a_lone_identifier_or_a_call():
+    tree = DictTree({"l.cpp": 'void retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = APP_TITLE " " SUFFIX;\n}\n',
+                     "title.h": '#define APP_TITLE "FinalBurn Neo"\n'})
+    with pytest.raises(ScanError, match=re.escape("""l.cpp:3: library_name is 'APP_TITLE " " SUFFIX', which this scanner can't read: the Spec's macro gives a lone identifier's or a call's value""")):
+        library_name(tree, Spec("u", "master", "l.cpp", macro=("title.h", r'#define APP_TITLE\s+"([^"]+)"'), defines={"SUFFIX": "x"}))
+    prefixed = DictTree({"l.cpp": 'void retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = "FB " APP_TITLE;\n}\n'})
+    with pytest.raises(ScanError, match="the Spec's macro gives a lone identifier's or a call's value"):
+        library_name(prefixed, Spec("u", "master", "l.cpp", macro=("title.h", r"(x)")))
+    literal =DictTree({"l.cpp": 'void retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = "FinalBurn Neo";\n}\n'})
+    assert library_name(literal, Spec("u", "master", "l.cpp", macro=("title.h", r"(x)")))[0] == "FinalBurn Neo"  # literals need no macro
+
+
 def test_an_unreadable_right_hand_side_names_its_line_and_text():
     tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "Esc\\"aped";\n}\n'})
     with pytest.raises(ScanError, match=re.escape("""f.c:3: library_name is '"Esc\\\\"aped"', which this scanner can't read""")):
