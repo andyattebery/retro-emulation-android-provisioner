@@ -1,6 +1,6 @@
 """The format handlers (docs/topics/writing.md#encoders-and-formats): each reads a file's bytes into its lines, reads
 and changes named keys, and renders the bytes back. Only the lines of the keys it changes are rewritten, and a key it
-adds is a new line; every other line, every line's ending and any byte that isn't UTF-8 come back as they were
+adds goes on new lines; every other line, every line's ending and any byte that isn't UTF-8 come back as they were
 (docs/topics/writing.md#the-file-route)."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape, unescape
 
 from reap.errors import ReapError
 
-FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml")
+FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")
 
 _BOM = "\ufeff"
 _LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
@@ -24,6 +24,12 @@ _ES_ELEMENT = re.compile(r'^\s*<(\w+)\s+name="([^"]*)"\s+value="([^"]*)"\s*/>\s*
 _ES_OTHER = (re.compile(r"^\s*$"), re.compile(r"^\s*<\?xml.*\?>\s*$"), re.compile(r"^\s*<!--.*-->\s*$"))
 _ES_ELEMENTS = {"bool": "bool", "int": "int", "float": "float"}  # by the stored key's type; any other is a string
 _QUOTES = {'"': "&quot;", "'": "&apos;"}  # escape() and unescape() do &, < and > themselves
+_GAMELIST_KEY = ("alternativeEmulator", "label")
+_GAMELIST_ONE_LINE = re.compile(r"^\s*<alternativeEmulator>\s*<label>([^<]*)</label>\s*</alternativeEmulator>\s*$")
+_GAMELIST_OPEN = re.compile(r"^\s*<alternativeEmulator>\s*$")
+_GAMELIST_LABEL = re.compile(r"^\s*<label>([^<]*)</label>\s*$")
+_GAMELIST_CLOSE = re.compile(r"^\s*</alternativeEmulator>\s*$")
+_GAMELIST_ROOT = re.compile(r"<gameList\b")
 
 
 class FormatError(ReapError):
@@ -238,4 +244,72 @@ class _EsSettingsXml(_Handler):
         self._lines.append(f'<{element} name="{name}" value="{escape(value, _QUOTES)}" />')
 
 
-_HANDLERS: dict[str, type[_Handler]] = {handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml)}
+class _EsGamelistXml:
+    """es_gamelist_xml: ES-DE's gamelist for one system. reap reads one key, the system's alternative emulator, in
+    `<alternativeEmulator><label>…</label></alternativeEmulator>`, an element on one line or on three (the start tag,
+    the label, the end tag). ES-DE writes it before the `<gameList>` root and reads it there or as the root's child;
+    either is followed, and nesting isn't tracked. Every other line, each game's included, is kept unread, so parsing
+    never fails. Built on `_Lines` rather than `_Handler`: whether a line is the key's depends on the lines around
+    it."""
+
+    format = "es_gamelist_xml"
+
+    def __init__(self, data: bytes):
+        self._lines = _Lines(data)
+
+    def _labels(self) -> list[tuple[int, re.Match[str]]]:
+        """(index, match) for each line holding an alternativeEmulator's label, in file order; match[1] is its text."""
+        texts = [text for text, _ending in self._lines.lines]
+        labels = []
+        for index, text in enumerate(texts):
+            if match := _GAMELIST_ONE_LINE.match(text):
+                labels.append((index, match))
+            elif (
+                _GAMELIST_OPEN.match(text)
+                and index + 2 < len(texts)
+                and (match := _GAMELIST_LABEL.match(texts[index + 1]))
+                and _GAMELIST_CLOSE.match(texts[index + 2])
+            ):
+                labels.append((index + 1, match))
+        return labels
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        labels = self._labels() if tuple(key) == _GAMELIST_KEY else []
+        if not labels:
+            return None
+        _index, match = labels[-1]
+        return unescape(match[1], {entity: char for char, entity in _QUOTES.items()})
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        """The label rewritten where it is, or the element added before the first `<gameList` line. An empty file
+        becomes what ES-DE writes for a system with no games, less the `launchOnOtherScreen` it adds on its next save;
+        a file without `<gameList>`, which ES-DE refuses, raises FormatError. The value is escaped as element text:
+        &, < and >, the quotes kept."""
+        if tuple(key) != _GAMELIST_KEY:
+            raise FormatError("es_gamelist_xml holds one key, alternativeEmulator/label")
+        if _LINE_END.search(value):
+            raise FormatError("es_gamelist_xml: the value for alternativeEmulator/label can't hold a line break")
+        labels = self._labels()
+        for index, match in labels:
+            self._lines.replace(index, match.string[: match.start(1)] + escape(value) + match.string[match.end(1) :])
+        if labels:
+            return
+        if not self._lines.lines:
+            self._lines.append('<?xml version="1.0"?>')
+            self._lines.append("<gameList />")
+        root = next((index for index, (text, _ending) in enumerate(self._lines.lines) if _GAMELIST_ROOT.search(text)), None)
+        if root is None:
+            raise FormatError("es_gamelist_xml: no <gameList> element")
+        for offset, text in enumerate(("<alternativeEmulator>", f"\t<label>{escape(value)}</label>", "</alternativeEmulator>")):
+            self._lines.insert(root + offset, text)
+
+    def keys(self) -> list[tuple[str, ...]]:
+        return [_GAMELIST_KEY] if self._labels() else []
+
+    def render(self) -> bytes:
+        return self._lines.render()
+
+
+_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml]] = {
+    handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml)
+}
