@@ -1,9 +1,9 @@
 # impl-09 Task 7: RetroArch's per-core and per-system settings
 
 ## Status: Done
-Started: 2026-11-09 01:12 CST · Updated: 2026-11-09 01:33 CST
-Built and committed on `impl-09-scoped-files`; 1202 passed, 1 skipped on 3.13 and 3.11. One open item for a ruling
-(PokeMini, below; on the backlog).
+Started: 2026-11-09 01:12 CST · Updated: 2026-11-09 01:49 CST
+Built, reviewed, fix round 1 committed on `impl-09-scoped-files`; 1205 passed, 1 skipped on 3.13 and 3.11. One open
+item for a ruling (PokeMini, below; on the backlog).
 
 ## Goal
 `_scoped` in `src/reap/settings/step.py` gains the core and content-folder branches: for an app whose stored scan has
@@ -78,6 +78,21 @@ inside a `pending` place, and its note says "per-core and per-system files". Bri
   later one held (remaps' second alternative with sorting by controller off). Fixed by asking `_holding` first and
   then stopping at an unknowable alternative; the test also pins the private-key and no-default cases.
 - 2026-11-09 01:33 CST: full suites 1202 passed, 1 skipped on 3.13 and 3.11. Backlog line added (PokeMini).
+  Committed `060b54d`.
+- 2026-11-09 01:49 CST: fix round 1 (review: one Important, three Minors pulled in).
+  (1) A core's or a system's value that can't be encoded was dropped silently (rescope keeps KeyChanges only). Now
+  `_level_notes` adds each level's notes that the level below lacks, named by level (`retroarch (cores.snes9x)
+  hotkeys.menu: …`). A system compares against the core level's notes, not the app's, so a core's note isn't repeated
+  for a system that inherits it, and a system's own note that matches only an app-level one still shows.
+  (2) The own-files guard is now checked first: `_scoped` reads its own files, then `_layered(look=not missing)` lists
+  no core folder and reads no game file while they're missing. The listing moved from `_core_files` up to
+  `_layered`; `_core_files` takes `listed` and the app-level list (deriving `below` and the app's notes).
+  (3) and (4) are coverage tests that passed on the existing code: three names joined in the switched-off note, and
+  an existing system file with no settings managed and its stale key rewritten to the core's value.
+  RED for (1) and (2): 2 failed, 81 passed. GREEN: 109 passed (step and places tests); full suites 1205 passed,
+  1 skipped on both Pythons.
+- Ruled by the controller in this round: a folder key in a game file is never noted (the `below` decision above
+  stands; Task 8 words writing.md accordingly).
 
 ## Open / blocked
 - **`nintendo_pokemon_mini`: `PokeMini/pokemini.cfg` vs `PokeMini/PokeMini.cfg`.** Android's shared storage is

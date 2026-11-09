@@ -1318,6 +1318,48 @@ def test_overrides_switched_off_with_no_core_or_system_settings_is_no_note(tmp_p
     assert not any("won't take effect" in note for note in plan.notes) and plan.problems == []
 
 
+def test_overrides_switched_off_name_every_core_and_system_with_settings_in_one_note(tmp_path):
+    config = (
+        "systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: north}}},"
+        " nintendo_game_boy: {enabled: true, settings: {controls: {layout: nintendo}}}, nintendo_game_boy_color: {enabled: true}}\n"
+        "cores: {snes9x: {settings: {controls: {layout: nintendo}}}}\n"
+    )
+    b = nova_bench(tmp_path, config=config, cfg=OVERRIDES_OFF)
+    plan = b.step.plan(b.run, b.earlier)
+    notes = [note for note in plan.notes if "won't take effect" in note]
+    assert notes == [  # by core (gambatte, snes9x), each core before its systems; gbc and gambatte set nothing
+        "retroarch: auto_overrides_enable is false, so the settings for nintendo_game_boy, snes9x and nintendo_snes"
+        " won't take effect"
+    ]
+    assert not any("Gambatte" in l or "Snes9x" in l for l in plan.lines) and plan.problems == []
+
+
+def test_an_existing_system_file_is_managed_without_its_settings_and_a_stale_key_takes_the_cores_value(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)  # the core swaps the face binds; the system sets nothing
+    folder_file = f"{RA_CONFIG}/Snes9x/snes.cfg"
+    b.dev.remote_files[folder_file] = b'input_player1_a_btn = "96"\nvideo_driver = "gl"\n'  # retroarch.cfg's, stale here
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l for l in set_lines(plan) if "Snes9x/snes.cfg" in l] == [
+        f"  {'set':<16} {'retroarch':<14} {'Snes9x/snes.cfg':<24} {'input_player1_a_btn':<30} '96' -> '97'"
+    ]  # its other keys are absent: they compare as the core file's, so nothing else is added
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[folder_file] == b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_core_or_system_value_that_cannot_be_encoded_is_noted_at_its_level(tmp_path):
+    axis = "hotkeys.menu: up sends only an axis on this model; probe it with reap-scan models probe --slots up"
+    core = nova_bench(tmp_path / "core", config=SNES + "cores: {snes9x: {settings: {hotkeys: {menu: up}}}}\n")
+    core.dev.remote_files[f"{RA_CONFIG}/Snes9x/snes.cfg"] = b""  # the system's file: managed, its menu the core's
+    plan = core.step.plan(core.run, core.earlier)
+    assert [note for note in plan.notes if "sends only an axis" in note] == [f"retroarch (cores.snes9x) {axis}"]
+    assert not any("Snes9x" in l for l in set_lines(plan))  # the menu key isn't written for the core
+    system = nova_bench(tmp_path / "system", config="systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: up}}}}\n")
+    plan = system.step.plan(system.run, system.earlier)
+    assert [note for note in plan.notes if "sends only an axis" in note] == [f"retroarch (systems.nintendo_snes) {axis}"]
+    assert not any("Snes9x" in l for l in set_lines(plan))
+
+
 def test_a_game_override_that_sets_a_managed_key_is_noted_and_left(tmp_path):  # decision 7
     b = nova_bench(tmp_path, config=SNES_NINTENDO)
     game = f"{STORAGE}/RetroArch/config/Snes9x/Super Mario World.cfg"
@@ -1368,9 +1410,12 @@ def test_a_core_without_stored_facts_is_noted(tmp_path, monkeypatch):  # Apps.co
 def test_a_fresh_retroarch_gets_no_core_file_until_its_own_file_is_there(tmp_path):
     b = nova_bench(tmp_path, config=SNES_NINTENDO)
     del b.dev.remote_files[CFG_PATH]  # its first run writes retroarch.cfg
+    game = f"{RA_CONFIG}/Snes9x/Super Mario World.cfg"
+    b.dev.remote_files[game] = b'input_player1_a_btn = "99"\n'
     plan = b.step.plan(b.run, b.earlier)
     assert "retroarch: its own files aren't there yet; its per-core and per-system files follow on a later run" in plan.notes
     assert not any("Snes9x" in l for l in plan.lines) and plan.problems == []
+    assert not any(c.startswith("ls -A1 ") for c in b.dev.commands) and game not in b.dev.reads  # nothing looked at
 
 
 def test_system_settings_for_an_app_with_no_folder_file_are_noted(tmp_path):

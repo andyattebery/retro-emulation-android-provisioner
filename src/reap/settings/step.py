@@ -338,6 +338,16 @@ def _with_settings(
     ]
 
 
+def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Note]:
+    """The notes `app_wanted` gave for a core's or a system's values (`level`, such as `cores.snes9x`) that the level
+    below didn't (`below`, its note texts), named by the level: `retroarch (cores.snes9x) hotkeys.menu: …`. Each
+    starts with the app's key, as every app_wanted note does."""
+    return [
+        Note(f"{app} ({level}){item.text.removeprefix(app)}")
+        for item in items if isinstance(item, Note) and item.text not in below
+    ]
+
+
 class SettingsStep:
     name = "settings"
 
@@ -594,27 +604,29 @@ class SettingsStep:
         isn't there yet, none, and one note: a scoped file is created only once the app's first run has made its own
         files. An own file inside a `pending` place isn't asked for: it's neither read nor written until you pick it."""
         key, mapping, facts = work.key, work.mapping, reads.facts
+        own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
+        own = {file for file in own if not any(within(facts, file, place) for place in pending)}
+        missing = any(reads.document(file) is None for file in own)  # read first: then no scoped folder is looked at
         got: list[KeyChange | Note] = []
         if mapping.emulator is not None:
             got += self._frontend(run, key, mapping)
-        got += self._layered(run, reads, work, wanted, arrangement, storage)
-        own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
-        own = {file for file in own if not any(within(facts, file, place) for place in pending)}
-        if any(isinstance(item, KeyChange) for item in got) and any(reads.document(file) is None for file in own):
+        got += self._layered(run, reads, work, wanted, arrangement, storage, look=not missing)
+        if missing and any(isinstance(item, KeyChange) for item in got):
             return [Note(f"{key}: its own files aren't there yet; its per-core and per-system files follow on a later"
                          " run")]
         return got
 
     def _layered(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note],
-        arrangement: Arrangement | None, storage: str,
+        arrangement: Arrangement | None, storage: str, look: bool,
     ) -> list[KeyChange | Note]:
         """The cores' and systems' settings in a layered stack: for each core of the enabled systems the app runs, the
         file of its `core` place, then each of its systems' files of the `content_folder` place, both the `stack` places
         that take their keys from a file the mapping writes (RetroArch's overrides, over retroarch.cfg). A core with no
         stored facts is a note. While a key switches the core's files off, none are written, and one note for the app
         names the cores and systems whose settings won't take effect. A system with settings on an app with no such
-        file per folder is a note."""
+        file per folder is a note. Without `look` (the app's own files aren't there yet, so nothing scoped is written),
+        no core's folder is listed, and none of its files read."""
         key, facts = work.key, reads.facts
         written = _written(work.mapping)
         systems = _runs(run.values, key)
@@ -628,7 +640,6 @@ class SettingsStep:
             ]
         if core_place is None:
             return got
-        below = _below(wanted, facts.places[core_place].keys_from)
         off = switched_off(reads.ctx, core_place)  # the key the place waits on, with its value here, when it's off
         unused: list[str] = []  # the cores and systems whose settings won't take effect while it is
         for core in _cores(systems):
@@ -642,7 +653,11 @@ class SettingsStep:
             if located.path is None and located.how == "unknown" and off is not None:
                 unused += _with_settings(run.values, self.settings, key, core, on_core)
                 continue
-            got += self._core_files(run, reads, work, core, located, on_core, folder_place, below, arrangement, storage)
+            folder = posixpath.dirname(located.path) if look and located.path is not None else None
+            listed, notes = self._listed(reads, key, folder)
+            got += notes
+            got += self._core_files(run, reads, work, core, located, listed, on_core, folder_place, wanted, arrangement,
+                                    storage)
         if unused:
             condition, value = off
             got.append(Note(f"{key}: {'/'.join(condition.key)} is {value}, so the settings for {join_and(unused)} won't"
@@ -650,24 +665,29 @@ class SettingsStep:
         return got
 
     def _core_files(
-        self, run: DeviceRun, reads: Reads, work: AppWork, core: str, located: Located, systems: list[tuple[str, dict]],
-        folder_place: str | None, below: dict[tuple[str, tuple[str, ...]], str], arrangement: Arrangement | None,
-        storage: str,
+        self, run: DeviceRun, reads: Reads, work: AppWork, core: str, located: Located, listed: list[str],
+        systems: list[tuple[str, dict]], folder_place: str | None, app_level: list[KeyChange | Instruction | Note],
+        arrangement: Arrangement | None, storage: str,
     ) -> list[KeyChange | Note]:
-        """One core's files, `located` being its core file: that file when the config sets the core's settings or the
-        file is in the core's folder (design decision 4), its absent keys comparing as `below`, the app's own file's
-        wanted values; then each of its `systems`' folder files the same way, an absent key comparing as the core's
-        wanted value, else the app's; then the layered-files check of what else the folder holds."""
+        """One core's files, `located` being its core file and `listed` what its folder holds: that file when the config
+        sets the core's settings or the file is listed (design decision 4), its absent keys comparing as the app's own
+        file's wanted values (in `app_level`, the app's own changes); then each of its `systems`' folder files the same
+        way, an absent key comparing as the core's wanted value, else the app's; then the layered-files check of what
+        else the folder holds. A note the core's or a system's values give that the level below doesn't (a value that
+        can't be encoded) is named by its level."""
         key, facts, mapping, stored = work.key, reads.facts, work.mapping, self.apps.stored(work.key)
-        folder = posixpath.dirname(located.path) if located.path is not None else None
-        listed, got = self._listed(reads, key, folder)
+        below = _below(app_level, facts.places[located.place].keys_from)
         effects = effective(run.values, self.settings, app=key, core=core)
         changes = app_wanted(key, mapping, stored, self.settings, effects, arrangement, storage=storage)
+        got: list[KeyChange | Note] = list(
+            _level_notes(key, f"cores.{core}", changes, {item.text for item in app_level if isinstance(item, Note)})
+        )
         if _sets(effects, f"cores.{core}.settings") or located.path in listed:
             got += rescope(changes, facts, "core", located.scoped, below)
         ours = {located.path}
         if folder_place is not None:
             under = {**below, **_below(changes, facts.places[folder_place].keys_from)}
+            seen = {item.text for item in changes if isinstance(item, Note)}  # the core level's notes
             folders = self.apps.folders()
             for system, _spec in systems:
                 if system not in folders:
@@ -679,12 +699,13 @@ class SettingsStep:
                 theirs = effective(run.values, self.settings, app=key, core=core, system=system)
                 if _sets(theirs, f"systems.{system}.settings") or path in listed:
                     wanted = app_wanted(key, mapping, stored, self.settings, theirs, arrangement, storage=storage)
+                    got += _level_notes(key, f"systems.{system}", wanted, seen)
                     got += rescope(wanted, facts, "content_folder", scoped, under)
         return got + self._layers(reads, key, located, [path for path in listed if path not in ours], below)
 
-    def _listed(self, reads: Reads, key: str, folder: str | None) -> tuple[list[str], list[KeyChange | Note]]:
-        """The paths in a core's folder, listed once when it is there. A folder reap can't list lists nothing, with a
-        note: what it was for is only what's in it (writing.md#errors)."""
+    def _listed(self, reads: Reads, key: str, folder: str | None) -> tuple[list[str], list[Note]]:
+        """The paths in a core's folder (None: not looked at), listed once when it is there. A folder reap can't list
+        lists nothing, with a note: what it was for is only what's in it (writing.md#errors)."""
         if folder is None or not reads.exists(folder):
             return [], []
         try:
