@@ -751,11 +751,12 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
 - Modify: `docs/spec.md` (Status; feature 13's list gains the core facts and the folder table; feature 14's "How"),
   `docs/topics/writing.md` ("ES-DE and RetroArch's cores" rewritten as built; "The file route" step 2 and 5 for a
   created scoped file; "Where a place is now": a grant whose folder is gone is ignored, and a `when: key` condition
-  on an absent key reads the key's stored default; the plan's sample lines, 24 wide; "Encoders and formats": four handlers are built and
+  on an absent key reads the key's stored default; "Files that don't exist yet": an app whose own files aren't there
+  yet gets no per-system file, with its note; the plan's sample lines, 24 wide; "Encoders and formats": four handlers are built and
   `es_gamelist_xml` leaves the waiting list; "What reap records" unchanged), `docs/topics/scanning.md` (line 3's
   "facts about apps and models" gains the systems' folders, as the parser's description now says; "Files per
   core, folder, game or system": the `{controller}` note; "Systems"; the mapping table: the `emulator` block, its
-  checks; "Cores": the one file, `reap-scan cores`, the `Spec`, the branch rule; a "The folder table" section:
+  checks, and the rule that a route or `binds` names an unscoped file; "Cores": the one file, `reap-scan cores`, the `Spec`, the branch rule; a "The folder table" section:
   `reap-scan folders import`, `data/folders.json`; "Running it": the four new commands), `docs/topics/settings.md`
   ("Overrides": where a core's and a system's settings go, as built; "An app's own keys": the options line),
   `docs/topics/configuration.md` (`cores.<core>.options`'s line; the systems' folder sentence), `docs/architecture.md`
