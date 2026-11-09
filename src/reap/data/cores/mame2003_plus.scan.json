@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "mame2003_plus",
+  "source": {"repository": "https://github.com/libretro/mame2003-plus-libretro.git", "branch": "master", "commit": "dff0ba63654f4e93a24182e8aa018b174357a3e8"},
+  "library_name": "MAME 2003-Plus",
+  "options": null
+}

@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "picodrive",
+  "source": {"repository": "https://github.com/libretro/picodrive.git", "branch": "master", "commit": "1890c2932234c9d30f4cd3851d02228baae8f09e"},
+  "library_name": "PicoDrive",
+  "options": null
+}

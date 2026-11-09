@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "yabasanshiro",
+  "source": {"repository": "https://github.com/libretro/yabause.git", "branch": "yabasanshiro", "commit": "09ed8e5b2e97e7a848ea2514545c34c7b809e399"},
+  "library_name": "YabaSanshiro",
+  "options": null
+}

@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "a5200",
+  "source": {"repository": "https://github.com/libretro/a5200.git", "branch": "master", "commit": "40c6f2f1ad4a3145b328d5baaf010fae6c7e752b"},
+  "library_name": "a5200",
+  "options": null
+}
