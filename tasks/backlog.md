@@ -15,6 +15,35 @@ the item, and where the detail is.
   `config/PokeMini/PokeMini.cfg`, so with both `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings`
   set and different, reap manages two instances of one file and `plan` never settles; either alone is fine. A ruling:
   refuse or note the pair, or merge it. (tasks/2026-11-09-impl-09-task-7-retroarch-scoped.md)
+- 2026-11-09 impl-09 → whether to give a place's `at` alternative a file-exists condition. With ES-DE's
+  `LegacyGamelistFileLocation` on, ES-DE reads `<ROMs>/<system>/gamelist.xml` when that file exists, else the data
+  folder's; a `when` can't say "and the file exists", and the step may name no app's key, so reap always writes the
+  data folder's gamelist, and writing.md says the label then has no effect. Building it is a schema change (a
+  `format` bump) and ES-DE's scanner reading that alternative. (plans/2026-11-08-impl-09-design.md, decision 8 and
+  its pre-flight note; docs/topics/writing.md "A frontend's emulator for each system")
+- 2026-11-09 impl-09 → phase 6 on the Nova: whether RetroArch and ES-DE can save over a file reap created with `cp`,
+  which is the shell user's: save a core override from RetroArch's menu over a `config/<library_name>/` file reap
+  created, change a system's emulator in ES-DE over a gamelist reap created, and check each app wrote its file. In
+  `Android/data`, RetroArch couldn't write a shell-owned `retroarch.cfg` (devices.md check 13); shared storage is
+  unchecked. (plans/2026-11-08-impl-09-design.md, "After the merge, on the Nova"; src/reap/settings/files.py,
+  `rewrite`)
+- 2026-11-09 impl-09 → phase 6 on the Nova, the rest of the design's device step: a core override reap writes takes
+  effect (the stored `library_name` is the folder RetroArch reads: with `cores.snes9x.settings.controls.layout:
+  nintendo`, A is on the east button in an SNES game and not in another core's), and ES-DE shows the label reap wrote
+  in the system's alternative-emulator menu, with no `<INVALID>` dialog at start, from a gamelist reap created.
+  (plans/2026-11-08-impl-09-design.md, "After the merge, on the Nova", "Enforced by code, or convention")
+- 2026-11-09 impl-09 → phase 6 with ES-DE: with one folder picked for both its data folder and its ROM folder,
+  whether both markers (`settings/es_settings.xml`, `.nomedia`) are there when reap reads the picks back; with both,
+  both places are found there and the shared-folder guard refuses any move from it. (plans/2026-11-08-impl-09-design.md,
+  decision 9; tasks/2026-10-14-esde-scanner-run.md)
+- 2026-11-09 impl-09 → whether reap writes per-game files (RetroArch's `game_override`, PPSSPP's `{game_id}` files) or
+  remaps (RetroArch's `*_remap` places; their per-controller paths hold `{controller}`, which nothing fills). None is
+  written, and no config key names a game; reap reads a game's override in a core's folder only to note a managed
+  key it sets. (plans/2026-11-08-impl-09-design.md, "Not in this plan"; docs/topics/writing.md "RetroArch's per-core
+  and per-system files")
+- 2026-11-09 impl-09 → invoking copy-library from reap to copy a library (the user, 2026-10-14: reap may call it later);
+  not designed. The folder table's import is the only use of copy-library's data. (plans/2026-11-08-impl-09-design.md,
+  "Not in this plan")
 - 2026-10-20 impl-08 design → the system-files design: the user's framing. "System files" is the umbrella (BIOS, firmware,
   disk images); apps need several places for them (Dolphin's region boot files, the Xbox emulators' disk image and other
   files; melonDS's DS and DSi sets share file names, and `nintendo_dsi` is no system id); copy-library will copy system
@@ -53,8 +82,6 @@ the item, and where the detail is.
 - 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
   folder on another volume), or leave ES-DE's systems as bundled? (tasks/2026-10-13-app-configuration.md,
   2026-10-14-esde-research.md)
-- 2026-10-14 esde-scanner: how reap depends on copy-library for ES-DE's systems and layouts, and whether its system
-  list replaces reap's; nothing in `docs/` says yet. (tasks/2026-10-14-esde-scanner.md, 2026-10-14-esde-scanner-run.md)
 - 2026-10-16 watermelonds-scanner: `writing.md:174-175` ends "you say which are ROM folders" without a mechanism
   (`settings.folders.roms` takes one path); for phase 3's gate. (tasks/2026-10-16-watermelonds-scanner-run.md)
 - 2026-10-16 watermelonds-scanner: two parked reader rules: a typed `android:persistent="false"` element is dropped
@@ -148,11 +175,9 @@ the item, and where the detail is.
 - 2026-10-18 phase 3 PPSSPP → phase 6 on the devices: `Pause` opens the in-game menu and `Fast-forward` is the
   hold-or-toggle the user wants (the user took both by name); PPSSPP's Retroid default map is overwritten by reap's
   four face binds. (plans/2026-10-18-phase-3-ppsspp-design.md)
-- 2026-10-18 phase 3 ES-DE → impl-09: the mapping has no block for a frontend's per-system emulator:
-  `systems.<system>.emulator` isn't a `settings.json` name, so no line can name `gamelist.xml`'s
-  `alternativeEmulator/label` (`values_from: systems`). impl-09's plan adds the block with the value mapping
-  (reap's emulator and core → that system's command label) and the system-name mapping (the two ES-DE lines under
-  "Waits on the user"). (plans/2026-10-18-phase-3-esde-design.md)
+- 2026-11-09 impl-09 → impl-10: the import and automation routes. A setting on either gets a note, and no shipped
+  mapping uses one; phase 4's gate decides whether automation is built. (plans/2026-10-13-app-configuration.md,
+  phase 5; plans/2026-11-08-impl-09-design.md, "Not in this plan")
 - 2026-10-19 phase 3 WatermelonDS → the gate: the settings mirror (`save_internal_config_as_file`, `melonDualDS.opts`
   with `controllerConfig`) is WatermelonDS's import candidate for its hotkeys and `controls.layout`, recorded here and
   not as a line (the user: "by_hand for now"); the restore merges every setting, replaces all cheats, and needs the
@@ -167,14 +192,12 @@ the item, and where the detail is.
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
 - 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
   it. Consider making it required when `plan` gains its own secret handling.
-- 2026-10-17 impl-07 → the core-scans plan: `_check_options` in `config/validate.py` checks nothing once
-  `Apps.core` returns a stored scan; that plan replaces the branch.
+- 2026-10-17 impl-07, updated 2026-11-09 impl-09 → the core options plan: `_check_options` in `config/validate.py`
+  refuses every `cores.<core>.options` ("core options aren't read yet"), since every stored core holds `options:
+  null`; once that plan fills `options`, it replaces the refusal with a check against them.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
-- 2026-10-14 esde-scanner → impl-09: what reap does with a grant whose folder was re-picked or renamed; whether one
-  folder may serve both picks; whether both markers exist when reap reads the picks back; `LegacyGamelistFileLocation`'s
-  gamelist beside the ROMs. (tasks/2026-10-14-esde-scanner-run.md, 2026-10-14-esde-preflight.md)
 - 2026-10-15 melonds-scanner → the system-files design: melonDS's BIOS folders are used only while `use_custom_bios`
   is on or the console is DSi; the user put that "in use" condition with the BIOS placement spec.
   (tasks/2026-10-15-melonds-scanner.md)
@@ -183,8 +206,9 @@ the item, and where the detail is.
   WatermelonDS's receiver writes `frame_limit_speed_multiplier` as `1.0` where the stored value is `1`.
   (tasks/2026-10-15-melonds-scanner-task-3-stored-scan.md, 2026-10-15-ppsspp-scanner-task-3-stored-scan.md,
   2026-10-16-watermelonds-scanner-task-4-stored-scan.md)
-- 2026-10-14 impl-05 → the core-scans plan: `--reviewed` re-checks a tag release only; a scanner whose release is a
-  branch needs a hook. (tasks/2026-10-14-impl-05-run.md)
+- 2026-10-14 impl-05, updated 2026-11-09 impl-09 → the core options plan: `--reviewed` re-checks a tag release only;
+  a scanner whose release is a branch needs a hook. `reap-scan cores` offers no `--reviewed`, so nothing re-checks
+  that a core's stored commit still reads as its stored facts. (tasks/2026-10-14-impl-05-run.md)
 - 2026-10-16 watermelonds-scanner → the next `preferences` app's scanner (Azahar, Flycast, Xemu, ARMSX1): `android.py`
   is a melonDS-family module (paths, flavors, helpers at module level), so the generic readers split out first;
   reading screen fragments and a DataStore marker wait for it too. (tasks/2026-10-16-watermelonds-scanner-run.md,
@@ -232,9 +256,9 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
   `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
   (src/reap/settings/places.py:25)
-- 2026-10-21 impl-08 → impl-09 or the WatermelonDS work: writing.md's "set of folders" rule (every grant that is no
-  other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders as one folder.
-  (docs/topics/writing.md "Where a place is now")
+- 2026-10-21 impl-08 → the WatermelonDS work (impl-09 didn't take it): writing.md's "set of folders" rule (every
+  grant that is no other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders
+  as one folder. (docs/topics/writing.md "Where a place is now")
 - 2026-10-21 impl-08 → Dolphin's mapping: `binds.device`, the key that ties an app's binds to the pad's name, isn't
   written by the step; no shipped mapping has one. (src/reap/settings/wanted.py, `_binds`)
 

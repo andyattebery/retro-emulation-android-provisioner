@@ -8,18 +8,21 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
 is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
 melonDS's and WatermelonDS's scanners and stored scans are built, and so is the model probe,
-`reap-scan models`. The four target models' controller facts are imported from the earlier probe; reap
-has probed the Nova's triggers. Of feature 12, declaring settings is built: `settings.json`, the
-default scheme, validation of settings, overrides, raw keys and `data_folder`, and `reap config show`;
-the mapping has its schema, the five scanned apps' mappings have their routes, and DuckStation's and
-NetherSX2's say every setting is by hand. The settings step (feature 14) is built for the file and by-hand
-routes, the controller binds, the folders and the controller mode, with `plan`'s warning about files left in
-an old folder and `reap apply --move-files`. Not built yet: the import and automation
-routes; per-core and per-system files; placing system files (`folders.bios` is declared, but no `bios` or
+`reap-scan models`; so are the 24 cores' facts (`reap-scan cores`: each core's `library_name`, read from its
+source) and the folder table (`reap-scan folders import`: each system's folder under `folders.roms`). The four
+target models' controller facts are imported from the earlier probe; reap has probed the Nova's triggers. Of
+feature 12, declaring settings is built: `settings.json`, the default scheme, validation of settings, overrides,
+raw keys and `data_folder`, and `reap config show`; the mapping has its schema, the five scanned apps' mappings
+have their routes, ES-DE's names where it keeps each system's emulator, and DuckStation's and NetherSX2's say every
+setting is by hand. The settings step (feature 14) is built for the file and by-hand routes, the controller binds,
+the folders and the controller mode, RetroArch's per-core and per-system files, and ES-DE's emulator for each
+enabled system, with `plan`'s warning about files left in an old folder and `reap apply --move-files`. Not built
+yet: the import and automation routes; core options (`cores.<core>.options` is refused until the core options plan
+reads each core's options from its source); placing system files (`folders.bios` is declared, but no `bios` or
 `firmware` place is written yet); the set-of-folders rule for an app with several ROM folders; moving a folder
 that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public
-source, the other apps' scanners and mappings, and how ES-DE's per-system emulator is stored); and the
-nightly run in [Maintenance](#maintenance). Updated 2026-10-21.
+source, and the other apps' scanners and mappings); and the nightly run in [Maintenance](#maintenance). Updated
+2026-11-09.
 
 ## What reap is
 
@@ -106,7 +109,8 @@ checked, and on which device.
   systems you want, and you can change the emulator or core at any tier.
 - **Why:**
   - people think in systems, not apps;
-  - the same IDs name the ROM folders in a later revision;
+  - each ID has one folder under `folders.roms` in the folder table (feature 13), which a file per system
+    follows;
   - the defaults make a nearly empty config useful.
 - **Details:** [defaults.md](topics/defaults.md)
 
@@ -242,13 +246,19 @@ checked, and on which device.
     the app's own settings import, scripted taps over adb, or by hand.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
     model offers.
+  - `reap-scan cores` reads each RetroArch core's `library_name` from its source, at the head of the
+    branch the libretro buildbot builds it from. RetroArch names a core's own folder and files after it.
+  - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
+    (copy-library's ES-DE layout), checked against ES-DE's systems.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
     mapping uses has gone.
 - **Why:**
   - apps keep their settings in different formats and places, and some keep them in private storage
     that adb can't write without root;
   - code that re-reads named files on every release keeps those facts current, so reap can say what
-    it can set and what it can't.
+    it can set and what it can't;
+  - a core's `library_name` is a folder RetroArch looks in, so it's read from source like a key: a wrong
+    one would put the core's file where RetroArch never looks, and no `plan` would show it.
 - **Details:** [scanning.md](topics/scanning.md)
 
 ### 14. Writing app settings
@@ -259,6 +269,10 @@ checked, and on which device.
   - On each device, reap works out what each app can reach and where each of its files is.
   - For a file, reap reads it over adb. `plan` lists each managed key, old → new. `apply`
     closes the app, writes only those keys, and reads the file back.
+  - A core's and a system's settings go into RetroArch's file for that core, or for the system's folder,
+    each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
+    system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
+    what applies without the file.
   - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
     moves a place to first, before the pick or the key that moves it.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.

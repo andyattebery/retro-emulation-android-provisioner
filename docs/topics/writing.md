@@ -33,8 +33,9 @@ Within the step:
    3. **Places:** where each of its places is now ([Where a place is now](#where-a-place-is-now)).
    4. **Read:** each file over adb, as it is. `apply` closes the app first and reads it again
       ([Closing an app](#closing-an-app)).
-   5. **Changes:** each setting by its mapping's route, in the mapping's order, and each folder by
-      [Moving a place to your folder](#moving-a-place-to-your-folder).
+   5. **Changes:** each setting by its mapping's route, in the mapping's order, each folder by
+      [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
+      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)).
    6. **Write,** in `apply` only: the managed keys, then a read-back. An instruction is listed once for
       each text ([What reap records](#what-reap-records)).
 
@@ -42,9 +43,10 @@ Within the step:
    A failure in one app stops that app only.
 
 `apply` works each app out again from the device as it is then, which decides the values, and keeps to
-the files and instructions the plan listed, so you see every change first. A file or an instruction the
-plan didn't list fails with "not in the plan; run plan again", and nothing is written for it. An app the
-plan listed that is no longer installed gets one failed outcome.
+the files and instructions the plan listed, so you see every change first; each file of a core, a folder or a
+system is matched on its own. A file or an instruction the plan didn't list fails with "not in the plan; run
+plan again", and nothing is written for it. An app the plan listed that is no longer installed gets one failed
+outcome.
 
 `plan` warns, in one line naming them, which apps `apply` closes ([Closing an app](#closing-an-app)), so
 that a game left open in one is saved first: an app with a file to write, one whose first run `apply`
@@ -55,8 +57,10 @@ What `plan` prints for the step, in the column style of every step (an action, t
 
 ```
   controller mode  xbox           system flip_button_layout: 0 -> 1
-  set              retroarch      retroarch.cfg    input_enable_hotkey_btn        (absent) -> '109'
-  set              esde           es_settings.xml  InputSwapButtons               'false' -> 'true'
+  set              retroarch      retroarch.cfg            input_enable_hotkey_btn        (absent) -> '109'
+  set              retroarch      Snes9x/Snes9x.cfg        input_player1_a_btn            (absent) -> '97'
+  set              esde           es_settings.xml          InputSwapButtons               'false' -> 'true'
+  set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
@@ -67,7 +71,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`controller mode`:** the mode, then the switch's table and key, as read and as wanted.
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
-  prints `(secret)` on both sides.
+  prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
+  path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`.
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
@@ -126,7 +131,10 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    If it's nowhere, and the first run doesn't create it ([Files that don't exist
    yet](#files-that-dont-exist-yet)), the outcome says where reap looked, and asks you to set that app's
    `data_folder` to where its data is. If its data folder is in two places, the outcome names both, and
-   reap changes neither.
+   reap changes neither. A file of a core, a folder or a system is found the same way, with its path's
+   placeholders filled for that one ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)). One reap
+   can't place is that file's problem (`retroarch: core_override for Snes9x is nowhere reap can see`), never a
+   wait for a pick or a first run.
 3. **Read it** with `adb exec-out cat`, which copes with any bytes, after a `[ -f ] && [ -r ]` check, so
    that a file that isn't there is told apart from one that can't be read without relying on
    `exec-out`'s exit status. A file that is there but can't be read is that file's problem, never
@@ -135,20 +143,26 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    A key the file doesn't hold compares as the stored key's `default` where it has one, else, for a
    `button` or `binding` key, as the mapping's `unbound`, else as different from any value. So PPSSPP,
    which drops an unbound name from `controls.ini` when it saves, and RetroArch's unset binds both settle.
-   `plan` lists every key that differs. A secret key's values print as `(secret)`.
+   In a file of a core, a folder or a system, it compares first as what applies without the file: the
+   wanted value of the file below it, or, in ES-DE's gamelist, the label of the system's default command.
+   Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs.
+   A secret key's values print as `(secret)`.
 5. **Write it,** in `apply`:
    1. check that what the plan predicted still holds: the app is installed and the file is still
-      there;
+      there. A file of a core, a folder or a system that isn't there is created instead, its folder made
+      first with `mkdir -p`;
    2. close the app ([Closing an app](#closing-an-app)), then read the file again, since closing can
-      rewrite it;
+      rewrite it. A file to create that is there by then is read, kept and written like any other;
    3. keep the original on the computer, if reap hasn't kept one for this file yet
-      ([What reap records](#what-reap-records));
+      ([What reap records](#what-reap-records)). A file reap creates has none;
    4. push the new file next to the old one as `<file>.reap-tmp`, then copy its contents into the old file
       and remove the copy. The file keeps the app's owner and mode. In an app's `Android/data` folder a
       file adb creates belongs to the shell user, and the app couldn't write it back: RetroArch's
       `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#open-checks)); files in shared
-      storage weren't checked. A file reap can't write into fails, and is never replaced. The app is
-      closed while this happens;
+      storage weren't checked. A file reap can't write into fails, and is never replaced. A file to create
+      is made by that copy, so it's the shell user's; whether the app can save over it (RetroArch saving
+      an override from its menu, ES-DE changing a system's emulator in its menu) isn't checked yet. The app
+      is closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 
@@ -186,8 +200,8 @@ second `plan` empty.
 An app may create its files only on its first run, and some only when they're closed: Cemu
 writes `settings.xml` on exit, not at first launch (from the earlier project).
 
-For a file that isn't there, `plan` lists every managed key as `(absent) -> <value>`. What `apply` does
-follows the mapping's `first_run.asks`:
+For one of an app's own files that isn't there, `plan` lists every managed key as `(absent) -> <value>`.
+What `apply` does follows the mapping's `first_run.asks`:
 
 - **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's
   files, gives it a few seconds, closes it ([Closing an app](#closing-an-app)), and checks for the file.
@@ -200,6 +214,15 @@ follows the mapping's `first_run.asks`:
   no `data_folder`), `plan` notes `<app>: its first run asks you to pick a folder; its settings follow on
   the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
   outcome is pending with the same text. In each case, they follow once the app has made the file.
+
+A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
+(RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change
+something about it), so reap creates it ([The file route](#the-file-route)), and `plan`
+lists only the keys whose wanted value differs from what applies without it. A file that needs no key isn't
+created. None is created before the app's own files are there: while one of the own files reap writes for
+the app isn't there, or can't be read (one in a folder you're still to pick aside), reap works none of them
+out, and where the config wants any, `plan` notes `<app>: its own files aren't there yet; its per-core and
+per-system files follow on a later run`.
 
 ### Closing an app
 
@@ -234,6 +257,9 @@ through the pick, on either volume. The app's own folders always are.
 - **Fixed, or moved only by a launcher:** its `at`, taking the first alternative whose `when` holds
   on this device. reap keeps every launcher it sets up passing what the app's own launcher passes. For
   example, RetroArch's icon and ES-DE both pass `Android/data/<pkg>/files/retroarch.cfg` as `CONFIGFILE`.
+  A `when: key` condition reads the key in the app's file, and a key the file doesn't hold reads as its
+  stored `default`: RetroArch reads its overrides while `auto_overrides_enable` is on, which it is when
+  `retroarch.cfg` has no line for it.
 - **Beside the ROM for games under the ROM place** (`beside_rom`, `when: in_roms`): each game's own folder
   for a game under the app's `roms` place, and the next alternative for any other game. `plan` says both:
   `<app> keeps <purpose> for a game under its ROM folder beside the game; <folder> for the rest`, with `a
@@ -244,7 +270,10 @@ through the pick, on either volume. The app's own folders always are.
 - **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
 - **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
-  Where the app holds more than one grant, reap tells which grant is which place:
+  A grant whose folder isn't there is ignored: Android keeps a grant on a folder that was renamed or picked
+  again elsewhere (ES-DE runs its setup again when a picked folder is gone), so the place is found among the
+  app's other grants, or else as one reap can't name (below). Where the app holds more than one grant, reap
+  tells which grant is which place:
   - **a grant on the folder you set for the place's purpose** (or on your `data_folder`, for the data
     place) is that place, so the common case, you picked what `plan` told you to, needs no marker;
   - **otherwise the one grant holding the place's `marker`:** ES-DE's data folder holds
@@ -374,27 +403,92 @@ device name), so `plan` lists every bind before `apply` writes it.
 
 ## ES-DE and RetroArch's cores
 
-The per-system emulator and the per-core, per-folder and per-game files below aren't built yet: today the
-step writes each app's own-keys files only.
+Some apps keep a setting in a file they have one of per core, per content folder, per game or per system: a
+place with a `scope` ([scanning.md](scanning.md#places)). reap writes two kinds: a frontend's emulator for each
+enabled system (ES-DE's gamelists), and a core's and a system's settings in the files an app layers over its own
+(RetroArch's overrides). Each file is found like any other place, with its path's placeholders filled for one core,
+folder or system (`{library_name}`, `{content_folder}`, `{system}`), and goes by the file route ([The file
+route](#the-file-route)); one that isn't there is created ([Files that don't exist
+yet](#files-that-dont-exist-yet)). A place whose path holds a placeholder reap has no value for, `{game}`,
+`{game_id}` or `{controller}` (RetroArch's per-controller remaps), is never written. The step names no app: what
+follows comes from each app's places and mapping.
 
-- **ES-DE** takes its ROM folder from `folders.roms` (by its picker, which is built), and the emulator for
-  each enabled system from `systems.<system>.emulator` ([defaults.md](defaults.md#systems)). How ES-DE
-  stores the emulator isn't in its mapping yet.
-- **A core's options** (`cores.<core>.options`) and its own settings (`cores.<core>.settings`)
-  go into RetroArch's per-core files, under the folder named by the core's `library_name`
-  ([scanning.md](scanning.md#places)). They're places with `scope: core`.
-- **A system's settings** (`systems.<system>.settings`) go into the files for its content folder, the places
-  with `scope: content_folder`, where `{content_folder}` is the system's folder under `folders.roms`
-  ([settings.md](settings.md#folders)). They beat the core's file. An app with no file per folder can't
-  take them ([A setting an app can't express](#a-setting-an-app-cant-express)).
-- **Files for a folder or a game** override the core's file, so reap reads them even though nothing in
-  your config writes to them yet:
-  - **layered files** (`stack`, such as overrides): a folder's or game's file can set a key reap manages
-    for the core. `plan` names the file and the games it affects;
-  - **most-specific files** (`first`, such as remaps): a folder's or game's file replaces the core's file
-    for those games entirely. `plan` names it;
-  - **switched off:** where a key stops the app reading them (`auto_overrides_enable`,
-    `auto_remaps_enable`), `plan` says the core's settings won't take effect.
+### A frontend's emulator for each system
+
+ES-DE takes its ROM folder from `folders.roms`, by its picker, and the emulator for each enabled system from
+`systems.<system>.emulator`, with its `core` for RetroArch ([defaults.md](defaults.md#systems)). Its mapping's
+`emulator` block says where ES-DE keeps it ([scanning.md](scanning.md#appyaml-the-mapping)): as the label of one of
+the system's commands, `alternativeEmulator/label` in `gamelists/<system>/gamelist.xml` under its data folder. For
+each enabled system, whichever app runs it:
+
+- **The system** is ES-DE's system whose folder is the system's folder in the folder table
+  ([scanning.md](scanning.md#the-folder-table)). A system the table has no folder for gets a note, `esde: no folder
+  known for <system>; reap-scan folders import`, and one whose folder is none of ES-DE's systems, `esde: no system
+  of its own has the folder <folder> (<system>)`.
+- **The command** is chosen from that system's commands ([scanning.md](scanning.md#systems)), among the ones
+  that launch the system's emulator:
+  - for an app whose commands load a core (RetroArch), the ones on the system's core, or on one of the core's
+    build ids (`cores.<core>.builds`, such as `mupen64plus_next_gles3`);
+  - for any other app, the ones that name the app's package; of several, those that name it first, where any
+    do, since a command lists its packages in ES-DE's order of preference (its melonDS command names
+    WatermelonDS's package second, so `nintendo_ds` on WatermelonDS takes WatermelonDS's own command).
+
+  One: its label. Several: the mapping's `emulator.prefer.<app>` where it names one of them, else the first, with a
+  note, such as `esde: 3 commands of ps3 launch aps3e (aPS3e Game Serial (Standalone), aPS3e Directory
+  (Standalone), aPS3e ISO (Standalone)); writing the first; set esde's emulator.prefer.aps3e to choose`. None, or a
+  system with no commands: a note, such as `esde: no command of snes launches ppsspp`, and nothing is written for
+  that system.
+- **Compared** with the label in the gamelist. A gamelist with no label compares as ES-DE's default, the system's
+  first command, so a system on ES-DE's default emulator lists nothing on a fresh device, and its gamelist isn't
+  created. On the built-in defaults, the wanted command is ES-DE's default for 35 of the 49 systems.
+- **`LegacyGamelistFileLocation`:** reap always writes the data folder's gamelist. With ES-DE's
+  `LegacyGamelistFileLocation` on and a `gamelist.xml` in the system's ROM folder, ES-DE reads that one instead,
+  and the label reap wrote has no effect. reap reads and writes nothing beside the ROMs.
+
+### RetroArch's per-core and per-system files
+
+RetroArch layers its overrides over `retroarch.cfg`: a core's file, `<library_name>/<library_name>.cfg` in its
+config folder, then a content folder's, `<library_name>/<content folder>.cfg`, then a game's,
+`<library_name>/<game>.cfg`, each read over the one before ([scanning.md](scanning.md#places)). reap writes the
+first two, for each core of the enabled systems RetroArch runs. It does this for any app with a layered (`stack`)
+place of scope `core` that takes its keys from a file the mapping writes, and the systems' files where the app
+also has one of scope `content_folder`, as RetroArch's overrides are.
+
+- **The core's folder** is named by its `library_name`, from the core's stored facts
+  ([scanning.md](scanning.md#cores)). A core with none gets a note, `retroarch: no facts for core <core> yet
+  (reap-scan cores accept <core>); its settings aren't written`.
+- **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
+  each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
+  value. reap manages the file when the config sets any of the core's settings, or when the file is there
+  already. A key the file doesn't hold compares as `retroarch.cfg`'s wanted value, so only a key whose value for
+  the core differs is added; a key it holds is rewritten to the core's value, so one left from an override you've
+  since removed goes back to RetroArch's. So `cores.snes9x.settings.controls.layout: nintendo` writes the four face
+  binds swapped into `Snes9x/Snes9x.cfg`, and removing the line swaps them back on the next run. reap never removes
+  the file or a key.
+- **A system's file** holds `systems.<system>.settings`, for each enabled system on that core, named by the
+  system's folder in the folder table (`{content_folder}`). It's managed the same way, when the config sets the
+  system's settings or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
+  systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless its
+  settings are set or its file is there. A system the table has no folder for gets the note `retroarch: no
+  folder known for <system>; reap-scan folders import`.
+- **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
+  gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
+  `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
+- **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
+  writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
+  <cores and systems> won't take effect`, naming each core and system whose own settings the config sets; with
+  none set, there's no note.
+- **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
+  in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
+  the games it covers. One that sets a key reap manages for the core gets a note, `retroarch: <path> sets <key>
+  for the games it covers; reap leaves it`, and one reap can't read or parse, `retroarch: can't read <path> to see
+  what it sets: <why>`. A folder reap can't list gets `retroarch: can't list <folder>, so reap can't see the files
+  in it: <why>`, and its files are then managed only where the config sets their settings.
+- **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
+  systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
+- **A core's options** (`cores.<core>.options`) aren't built yet. They'd go into RetroArch's core options files;
+  reading each core's options from its source is the core options plan's, and until then validation refuses them
+  ([configuration.md](configuration.md#validation)).
 
 ## Moving files when a folder changes
 
@@ -467,19 +561,25 @@ isn't a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
 
-- **Format handlers** read a file, change named keys, and write it back. Three are built, for the files
+- **Format handlers** read a file, change named keys, and write it back. Four are built, for the files
   the shipped mappings write:
-  - `retroarch_cfg`, RetroArch's cfg;
+  - `retroarch_cfg`, RetroArch's cfg, its overrides included;
   - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, and the format of Dolphin's, Eden's, Flycast's,
     Azahar's and ARMSX2's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
-    its type.
+    its type;
+  - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
+    `alternativeEmulator/label`: the label in an `<alternativeEmulator>` element before the `<gameList>` root,
+    where ES-DE writes it, or inside it, on one line or three ([scanning.md](scanning.md#places)). Every other
+    line, each game's included, is kept unread. A label is rewritten where it is; a gamelist without one gets
+    the element before its `<gameList>` line; an empty one becomes what ES-DE writes for a system with no
+    games: the XML declaration, the element and an empty `<gameList />`. A gamelist with no `<gameList>`, which
+    ES-DE refuses, fails when it's written.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),
-  `es_gamelist_xml` (ES-DE's gamelist, which keeps the key in an element beside the `gameList` root,
-  [scanning.md](scanning.md#places)), `yaml` (Vita3K, aPS3e and ARMSX3), `toml` (Xendroid) and `json`.
-  `preferences` is never written: adb can't reach private storage.
+  `yaml` (Vita3K, aPS3e and ARMSX3), `toml` (Xendroid) and `json`. `preferences` is never written: adb can't
+  reach private storage.
 - **Encoders** turn a value into the form one app writes. For example, a button can be written as the
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
   The step itself knows nothing about any particular setting, which is what keeps a new setting free of
@@ -531,11 +631,12 @@ recorded.
 
 These add to the rules in [install.md](install.md#safety-rules):
 
-- reap writes only the keys it manages, and keeps every file's original;
+- reap writes only the keys it manages, and keeps the original of every file it changes;
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
   into the file), and the files it moves with `--move-files`, never over a file already there and never
   from a folder that holds anything but the moving place. It writes into an app's file rather than replacing
-  it, so the file keeps the app's owner and mode;
+  it, so the file keeps the app's owner and mode; a file of a core, a folder or a system that it creates is
+  the shell user's ([The file route](#the-file-route));
 - it never writes a `bios` or `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;

@@ -1,9 +1,10 @@
 # RetroArch
 
-This doc covers installing **cores**. RetroArch's settings, each core's options among them, are
-declared and written like every app's ([settings.md](settings.md), [writing.md](writing.md)). Its
-mapping names the files ([scanning.md](scanning.md#cores)). Shaders come with the planned display
-settings.
+This doc covers installing **cores**. RetroArch's settings are declared and written like every app's
+([settings.md](settings.md), [writing.md](writing.md)), a core's and a system's into its per-core and
+per-folder override files ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), named by each
+core's `library_name` ([scanning.md](scanning.md#cores)). Each core's options aren't written yet. Shaders come
+with the planned display settings.
 
 ## Which RetroArch
 
