@@ -1425,12 +1425,16 @@ def test_a_core_folder_that_cannot_be_listed_is_a_note_and_the_configs_core_file
     ] and plan.problems == []  # a_btn holds 97 already
 
 
-def test_a_core_without_stored_facts_is_noted(tmp_path, monkeypatch):  # Apps.core -> None
-    b = nova_bench(tmp_path, config=SNES_NINTENDO)
-    monkeypatch.setattr(b.step.apps, "core", lambda core: None)
-    plan = b.step.plan(b.run, b.earlier)
-    assert "retroarch: no facts for core snes9x yet (reap-scan cores accept snes9x); its settings aren't written" in plan.notes
-    assert not any("Snes9x" in l for l in plan.lines) and plan.problems == [] and len(set_lines(plan)) == 13
+def test_a_core_without_stored_facts_is_noted_only_when_its_settings_are_set(tmp_path, monkeypatch):  # Apps.core -> None
+    system = "systems: {nintendo_snes: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    for name, config, noted in (("core", SNES_NINTENDO, True), ("system", system, True), ("none", SNES, False)):
+        b = nova_bench(tmp_path / name, config=config)
+        monkeypatch.setattr(b.step.apps, "core", lambda core: None)
+        plan = b.step.plan(b.run, b.earlier)
+        assert [n for n in plan.notes if "no facts" in n] == (
+            ["retroarch: no facts for core snes9x; its settings aren't written"] if noted else []
+        ), name
+        assert not any("Snes9x" in l for l in plan.lines) and plan.problems == [] and len(set_lines(plan)) == 13, name
 
 
 def test_a_fresh_retroarch_gets_no_core_file_until_its_own_file_is_there(tmp_path):

@@ -123,7 +123,9 @@ reap validates each tier and each device's merged result before doing anything:
   `cores.<core>.settings` and `systems.<system>.settings` is checked against reap's settings
   ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
   a core's or a system's `settings`, because it applies to the whole handheld. The error says "device
-  applies to the whole handheld, so it has no per-app, per-core or per-system value".
+  applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
+  allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
+  settings or apps.<app>.settings".
 - **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
   naming it.
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan

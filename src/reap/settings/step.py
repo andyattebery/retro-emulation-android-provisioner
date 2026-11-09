@@ -639,10 +639,11 @@ class SettingsStep:
         """The cores' and systems' settings in a layered stack: for each core of the enabled systems the app runs, the
         file of its `core` place, then each of its systems' files of the `content_folder` place, both the `stack` places
         that take their keys from a file the mapping writes (RetroArch's overrides, over retroarch.cfg). A core with no
-        stored facts is a note. While a key switches the core's files off, none are written, and one note for the app
-        names the cores and systems whose settings won't take effect. A system with settings on an app with no such
-        file per folder is a note. Without `look` (the app's own files aren't there yet, so nothing scoped is written),
-        no core's folder is listed, and none of its files read."""
+        stored facts is a note when the config sets its settings or one of its systems'. While a key switches the
+        core's files off, none are written, and one note for the app names the cores and systems whose settings won't
+        take effect. A system with settings on an app with no such file per folder is a note. Without `look` (the
+        app's own files aren't there yet, so nothing scoped is written), no core's folder is listed, and none of its
+        files read."""
         key, facts = work.key, reads.facts
         written = _written(work.mapping)
         systems = _runs(run.values, key)
@@ -656,12 +657,12 @@ class SettingsStep:
         unused: list[str] = []  # the cores and systems whose settings won't take effect while it is
         for core in _cores(systems):
             stored = self.apps.core(core)
+            on_core = [(system, spec) for system, spec in systems if spec.get("core") == core]
             if stored is None:
-                got.append(Note(f"{key}: no facts for core {core} yet (reap-scan cores accept {core}); its settings"
-                                " aren't written"))
+                if _with_settings(run.values, self.settings, key, core, on_core):  # only what the config sets is lost
+                    got.append(Note(f"{key}: no facts for core {core}; its settings aren't written"))
                 continue
             located = reads.located(core_place, Scoped(library_name=stored.library_name))
-            on_core = [(system, spec) for system, spec in systems if spec.get("core") == core]
             if located.path is None and located.how == "unknown" and off is not None:
                 unused += _with_settings(run.values, self.settings, key, core, on_core)
                 continue

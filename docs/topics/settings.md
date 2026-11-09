@@ -192,14 +192,16 @@ apps:
 ## Overrides for one app, core or system
 
 `apps.<app>.settings`, `cores.<core>.settings` and `systems.<system>.settings` take the same keys as
-`settings:`, apart from `device`. They apply to that app, that core, or that system, only.
+`settings:`, apart from `device`. They apply to that app, that core, or that system, only. A `folders.*` setting
+applies to an app or to every app, never to one core or system, and validation says so.
 
 - **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
   RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.
 - **Where a core's and a system's settings go:** into RetroArch's override files, layered over
   `retroarch.cfg`, for the systems you enable and their cores: a core's into the file for that core, and a
-  system's into the file for its content folder, its folder under `folders.roms`. reap adds a key to one
-  only where the core's or the system's value differs from the level below
+  system's into the file for its content folder, its folder under `folders.roms`. RetroArch picks that file by the
+  folder the game itself is in, so a game in a subfolder of the system's folder doesn't take the system's
+  settings. reap adds a key to one only where the core's or the system's value differs from the level below
   ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)). An app with no file per folder can't
   take a system's settings, and `plan` says so.
 - **Example:**

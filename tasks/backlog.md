@@ -154,6 +154,10 @@ the item, and where the detail is.
   docs/architecture.md)
 - 2026-10-21 impl-08 Task 6 re-review → the guard compares paths as plain strings, so `/sdcard/X` never matches your
   folders under `/storage/emulated/0`. (src/reap/settings/step.py, `_inside`)
+- 2026-11-09 impl-09 final review → phase 6 on the Nova: an override reap creates in RetroArch's `Android/data` folder
+  is one RetroArch can't save over (it's the shell user's, as check 13's first try found for `retroarch.cfg`);
+  whether `plan` should note that waits on `docs/topics/devices.md` open checks 13 and 16. (docs/topics/writing.md
+  "The file route", step 4)
 
 ## Waits on a named plan
 
@@ -258,8 +262,42 @@ the item, and where the detail is.
   as one folder. (docs/topics/writing.md "Where a place is now")
 - 2026-10-21 impl-08 → Dolphin's mapping: `binds.device`, the key that ties an app's binds to the pad's name, isn't
   written by the step; no shipped mapping has one. (src/reap/settings/wanted.py, `_binds`)
+- 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
+  block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
+  sequence counts as a call under a macro. (src/reap/scan/cores.py)
+- 2026-11-09 impl-09 final review → the next plan that touches them, as its first commit: the "no folder known for
+  <system>" note's text is written twice and `_runs`/`_frontend` walk the systems in two loops; split step.py (about
+  1025 lines) into `settings/scoped.py` (lines 281-358 and `_scoped`, `_layered`, `_core_files`, `_listed`,
+  `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
+  package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
+  src/reap/appdata.py)
 
 ## Anyone, when passing
+
+- 2026-11-09 impl-09 final review: RetroArch's override could take `savefile_directory` per core, if anyone wants
+  per-core folders; validation refuses `folders.*` under `cores.<core>.settings` and `systems.<system>.settings`
+  today. (src/reap/config/validate.py, `_check_settings`; docs/topics/settings.md "Overrides for one app, core or
+  system")
+- 2026-11-09 impl-09 final review: `reap-scan folders import --frontend` naming an app with no stored scan passes
+  unchecked (`check_against_scan` gives `[]` with no scan). (src/reap/scan/folders.py)
+- 2026-11-09 impl-09 final review: a gamelist with `alternativeEmulator` in both places reads the inner one where
+  ES-DE reads the top one; three handler coverage gaps: the three-line form inside `gameList`, a CRLF rewrite, quote
+  entities. (src/reap/settings/formats.py)
+- 2026-11-09 impl-09 final review: an unfillable placeholder in a scoped path raises ValueError through `_files`, a
+  traceback, not a ReapError; latent. (src/reap/settings/places.py)
+- 2026-11-09 impl-09 final review: `rewrite` finds a scoped place's stored key with `find_key` on the place, where
+  `_files` uses `keys_in`; it matters only for a format whose `_add` needs `key_type`. (src/reap/settings/files.py)
+- 2026-11-09 impl-09 final review: the plan line's 24-wide file column overflows for 10 of the 24 core files and 9
+  of the 33 system files; display only. (src/reap/settings/step.py, `_lines`)
+- 2026-11-09 impl-09 final review: the several-commands note says "set <frontend>'s emulator.prefer.<app> to
+  choose" even when a `prefer` that matches none of them is set. (src/reap/settings/wanted.py)
+- 2026-11-09 impl-09 final review: a test pins CPython's TypeError text. (tests/test_appdata.py)
+- 2026-11-09 impl-09 final review: an app's package-or-`pack_id` is derived in `step._frontend` as well as in
+  `install.wanted._expected`. (src/reap/settings/step.py)
+- 2026-11-09 impl-09 final review: `_listed` and `_layers` catch a lost device as notes, so `plan` shows misleading
+  notes before the next command fails. (src/reap/settings/step.py)
+- 2026-11-09 impl-09 final review: the own-files guard in `_scoped` treats `below=None` as a change, where `_files`
+  compares it with the stored default. (src/reap/settings/step.py)
 
 Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 

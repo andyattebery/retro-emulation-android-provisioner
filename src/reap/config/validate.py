@@ -103,7 +103,7 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, app
         elif key in ENTRY_KEYS:
             _check_entries(key, value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
         elif key in ("device", "settings"):
-            _check_settings(value, path, problems, settings, device=key == "device", override=False)
+            _check_settings(value, path, problems, settings, device=key == "device", level=None)
         else:
             _check_profiles(value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
 
@@ -154,7 +154,7 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
             elif kind == "cores" and key == "builds":
                 _check_builds(val, f"{here}.builds", problems)
             elif key == "settings":
-                _check_settings(val, f"{here}.settings", problems, settings, device=False, override=True)
+                _check_settings(val, f"{here}.settings", problems, settings, device=False, level=kind)
             elif key == "raw":
                 _check_raw(val, here, name, problems, apps)
             elif key == "options":
@@ -179,9 +179,11 @@ def _check_builds(value, path, problems) -> None:
             problems.add(f"{here}.min_gles: expected a whole number")
 
 
-def _check_settings(value, path, problems, settings, *, device, override) -> None:
+def _check_settings(value, path, problems, settings, *, device, level) -> None:
     """`device:` (device=True: leaf -> value) or a `settings:` map (group -> leaf -> value), against the settings
-    list. Under an app's, a core's or a system's `settings` (override=True), a `device` group is refused."""
+    list. Under an app's, a core's or a system's `settings` (`level` the entry kind, `apps`, `cores` or `systems`;
+    None at the top level), a `device` group is refused; under a core's or a system's, a `folders` group too, since
+    a folder is an app's (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
     if not isinstance(value, dict):
         problems.add(f"{path}: expected a map")
         return
@@ -192,12 +194,17 @@ def _check_settings(value, path, problems, settings, *, device, override) -> Non
         groups = sorted({s.group for s in settings.values() if not s.device_wide})
         for group, leaves in value.items():
             here = f"{path}.{group}"
-            if override and group == "device":
+            if level is not None and group == "device":
                 problems.add(
                     f"{path}: device applies to the whole handheld, so it has no per-app, per-core or per-system value"
                 )
             elif group == "device":
                 problems.add(f"{path}: `device` goes at the top level, beside `settings`, not inside it")
+            elif level in ("cores", "systems") and group == "folders":
+                problems.add(
+                    f"{here}: a folder setting applies to an app or to every app; set it under settings or"
+                    " apps.<app>.settings"
+                )
             elif group not in groups:
                 problems.unknown(path, group, groups)
             elif not isinstance(leaves, dict):

@@ -223,6 +223,16 @@ def test_overrides_take_the_settings_but_never_device():
     assert "cores.snes9x.settings: expected a map" in message
 
 
+def test_a_folder_setting_is_an_apps_never_a_cores_or_a_systems():
+    validate_layer({"apps": {"ppsspp": {"settings": {"folders": {"saves": "Saves/PPSSPP"}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"cores": {"snes9x": {"settings": {"folders": {"saves": "Saves/Snes9x"}}}},
+                        "systems": {"nintendo_snes": {"settings": {"folders": {"roms": "SNES"}}}}})
+    told = "a folder setting applies to an app or to every app; set it under settings or apps.<app>.settings"
+    assert f"cores.snes9x.settings.folders: {told}" in message
+    assert f"systems.nintendo_snes.settings.folders: {told}" in message
+
+
 def test_device_inside_settings_says_where_it_goes():
     assert problems({"settings": {"device": {"storage": "/sdcard"}}}) == (
         "config.yaml:\n  settings: `device` goes at the top level, beside `settings`, not inside it"

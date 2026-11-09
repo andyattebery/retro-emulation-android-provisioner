@@ -123,7 +123,7 @@ Subagent-driven on a branch, as impl-02..08 ran (design decision 11). Memory not
   frontend)`, refuses on any problem, else `save_folders` and prints
   `folders: imported <n> systems from <path> (<label>, reviewed <release>)`.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_appdata.py`:
+- [x] **Step 1: Write the failing tests** in `tests/test_appdata.py`:
 
 ```python
 def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
@@ -184,10 +184,10 @@ def test_the_folder_table_covers_the_49_systems_with_esde_system_names():
     assert all(folder in systems and systems[folder].folder == folder for folder in folders.values())
 ```
 
-- [ ] **Step 2: Run them to verify they fail** (`uv run pytest tests/test_appdata.py tests/test_scan_cli.py tests/test_builtin_data.py -q -k folders`): ImportError / `folders` not a part.
-- [ ] **Step 3: Implement** `Folders`, `dump_folders`, `save_folders`, `load_folders`, `Apps.folders` in `appdata.py` (beside the controller facts' writer; `load_folders` follows `load_controller`'s refusals), `reap/scan/folders.py`, and the `folders` part in `cli.py` (`_folders(args, data_dir, out, err)` beside `_models`; `data` for tests as for `apps`).
-- [ ] **Step 4: Run the import on the real layout:** `uv run reap-scan folders import /Users/andy/Projects/retro-emulation-library-copy/layouts/esde.json` → `src/reap/data/folders.json`, 49 systems. Then the whole suite on both Pythons.
-- [ ] **Step 5: Commit:** `git add src/reap/appdata.py src/reap/scan/folders.py src/reap/scan/cli.py src/reap/data/folders.json tests/test_appdata.py tests/test_scan_cli.py tests/test_builtin_data.py tasks/<this task's file>` and commit `The folder table: reap-scan folders import, data/folders.json, Apps.folders`.
+- [x] **Step 2: Run them to verify they fail** (`uv run pytest tests/test_appdata.py tests/test_scan_cli.py tests/test_builtin_data.py -q -k folders`): ImportError / `folders` not a part.
+- [x] **Step 3: Implement** `Folders`, `dump_folders`, `save_folders`, `load_folders`, `Apps.folders` in `appdata.py` (beside the controller facts' writer; `load_folders` follows `load_controller`'s refusals), `reap/scan/folders.py`, and the `folders` part in `cli.py` (`_folders(args, data_dir, out, err)` beside `_models`; `data` for tests as for `apps`).
+- [x] **Step 4: Run the import on the real layout:** `uv run reap-scan folders import /Users/andy/Projects/retro-emulation-library-copy/layouts/esde.json` → `src/reap/data/folders.json`, 49 systems. Then the whole suite on both Pythons.
+- [x] **Step 5: Commit:** `git add src/reap/appdata.py src/reap/scan/folders.py src/reap/scan/cli.py src/reap/data/folders.json tests/test_appdata.py tests/test_scan_cli.py tests/test_builtin_data.py tasks/<this task's file>` and commit `The folder table: reap-scan folders import, data/folders.json, Apps.folders`.
 
 ### Task 2: the `es_gamelist_xml` format handler
 
@@ -216,7 +216,7 @@ def test_the_folder_table_covers_the_49_systems_with_esde_system_names():
     input bytes.
   - Parsing never fails: a gamelist holds games reap doesn't read; only the two shapes above are followed.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_settings_formats.py`:
+- [x] **Step 1: Write the failing tests** in `tests/test_settings_formats.py`:
 
 ```python
 GAMELIST = b'<?xml version="1.0"?>\n<alternativeEmulator>\n\t<label>Snes9x 2010</label>\n</alternativeEmulator>\n<gameList>\n\t<launchOnOtherScreen>false</launchOnOtherScreen>\n\t<game>\n\t\t<path>./a.sfc</path>\n\t\t<name>A &amp; B</name>\n\t</game>\n</gameList>\n'
@@ -257,10 +257,10 @@ def test_gamelist_refuses_another_key_and_a_file_without_gamelist():
 
 `test_every_other_format_has_no_handler` is parametrized over `FORMATS - FORMATS_HANDLED` and adapts.
 
-- [ ] **Step 2: Run to verify they fail:** `uv run pytest tests/test_settings_formats.py -q -k gamelist` → `no handler`.
-- [ ] **Step 3: Implement `_EsGamelistXml`** in `formats.py` over `_Lines` (not `_Handler`'s entry scan: the key's line depends on the enclosing element). Register it in `_HANDLERS`; add the format to `FORMATS_HANDLED`.
-- [ ] **Step 4: Run** `uv run pytest tests/test_settings_formats.py -q`; then both Pythons' suites.
-- [ ] **Step 5: Commit:** `es_gamelist_xml: ES-DE's gamelist, read in either place, created as ES-DE writes it`.
+- [x] **Step 2: Run to verify they fail:** `uv run pytest tests/test_settings_formats.py -q -k gamelist` → `no handler`.
+- [x] **Step 3: Implement `_EsGamelistXml`** in `formats.py` over `_Lines` (not `_Handler`'s entry scan: the key's line depends on the enclosing element). Register it in `_HANDLERS`; add the format to `FORMATS_HANDLED`.
+- [x] **Step 4: Run** `uv run pytest tests/test_settings_formats.py -q`; then both Pythons' suites.
+- [x] **Step 5: Commit:** `es_gamelist_xml: ES-DE's gamelist, read in either place, created as ES-DE writes it`.
 
 ### Task 3: scoped instances through places, files and the step
 
@@ -319,7 +319,7 @@ def test_gamelist_refuses_another_key_and_a_file_without_gamelist():
   `(file.place, file.scoped)`, and messages use `file.shown`. `_write_files`: a scoped file not present gets
   `mkdir -p` of its folder, the close, and `_write`; `_closes` counts a scoped file as a write whether present or not.
 
-- [ ] **Step 1: Write the failing tests.** In `tests/test_settings_wanted.py`:
+- [x] **Step 1: Write the failing tests.** In `tests/test_settings_wanted.py`:
 
 ```python
 def test_scoped_fills_every_placeholder_or_refuses():
@@ -384,10 +384,10 @@ def test_same_reads_an_absent_key_as_the_value_below():
 `key_of` moves to `line[59:89]`; every existing `set` line assertion that spells the 16-wide column
 (`"  set              retroarch      retroarch.cfg    input_enable_hotkey_btn"`) is widened to 24.
 
-- [ ] **Step 2: Run to verify they fail:** `uv run pytest tests/test_settings_wanted.py tests/test_settings_places.py tests/test_settings_step.py -q` → ImportError on `Scoped`, `TypeError` on `scoped=`.
-- [ ] **Step 3: Implement** in the order wanted → places → files → step. In `step._files`, the group key is `(file, scoped)`; `reads.located(file, scoped)`, `reads.document(file, scoped)`, `find_key(facts, place.keys_from if place.keys_from != "own" else file, key)` for the stored key of a scoped place that takes another file's keys; `same(..., below=change.below)`; `FileWork(file, path, format, kept, doc is not None, old, secret, scoped=scoped)`.
-- [ ] **Step 4: Run** the three test files, then both Pythons' suites (the column change touches many assertions; fix each by widening, never by loosening).
-- [ ] **Step 5: Commit:** `Scoped instances: a scoped place located, read, compared and written per scope value`.
+- [x] **Step 2: Run to verify they fail:** `uv run pytest tests/test_settings_wanted.py tests/test_settings_places.py tests/test_settings_step.py -q` → ImportError on `Scoped`, `TypeError` on `scoped=`.
+- [x] **Step 3: Implement** in the order wanted → places → files → step. In `step._files`, the group key is `(file, scoped)`; `reads.located(file, scoped)`, `reads.document(file, scoped)`, `find_key(facts, place.keys_from if place.keys_from != "own" else file, key)` for the stored key of a scoped place that takes another file's keys; `same(..., below=change.below)`; `FileWork(file, path, format, kept, doc is not None, old, secret, scoped=scoped)`.
+- [x] **Step 4: Run** the three test files, then both Pythons' suites (the column change touches many assertions; fix each by widening, never by loosening).
+- [x] **Step 5: Commit:** `Scoped instances: a scoped place located, read, compared and written per scope value`.
 
 ### Task 4: ES-DE's per-system emulator
 
@@ -442,7 +442,7 @@ def test_same_reads_an_absent_key_as_the_value_below():
   ROM-folder gamelist exists, ES-DE reads that one and reap's label has no effect. Task 8 says so in writing.md, and a
   backlog line carries the schema gap (a file-exists condition on an alternative) for when it matters.
 
-- [ ] **Step 1: Write the failing tests.** `tests/test_appdata.py`: `test_emulator_block_loads_and_uses_names_its_key` (a mapping text with the block → `mapping.emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))`, `("gamelist.xml", ("alternativeEmulator","label")) in mapping.uses()`); `test_check_mapping_refuses_an_emulator_block_on_an_unscoped_file_a_wrong_key_and_an_unknown_prefer_label` (three `pytest.raises(ConfigError, match=…)` on the shipped ES-DE scan with edited blocks); `test_the_shipped_esde_mapping_has_the_emulator_block` (`Apps().mapping("esde").emulator is not None`).
+- [x] **Step 1: Write the failing tests.** `tests/test_appdata.py`: `test_emulator_block_loads_and_uses_names_its_key` (a mapping text with the block → `mapping.emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))`, `("gamelist.xml", ("alternativeEmulator","label")) in mapping.uses()`); `test_check_mapping_refuses_an_emulator_block_on_an_unscoped_file_a_wrong_key_and_an_unknown_prefer_label` (three `pytest.raises(ConfigError, match=…)` on the shipped ES-DE scan with edited blocks); `test_the_shipped_esde_mapping_has_the_emulator_block` (`Apps().mapping("esde").emulator is not None`).
   `tests/test_settings_wanted.py`, on the shipped ES-DE scan and defaults (the design's case set):
 
 ```python
@@ -489,10 +489,10 @@ def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):  # Apps.f
 def test_a_fresh_esde_whose_first_run_is_pending_gets_no_gamelists(tmp_path):  # ES-DE installed this run, no es_settings.xml: the note "esde: its own files aren't there yet; its per-system files follow on a later run", no gamelist set line, nothing created by apply
 ```
 
-- [ ] **Step 2: Run to verify they fail:** `uv run pytest tests/test_appdata.py tests/test_settings_wanted.py tests/test_settings_step.py -q -k "emulator or gamelist or frontend"`.
-- [ ] **Step 3: Implement** `Emulator`, the block, the checks and `uses` in `appdata.py`; `frontend_changes` in `wanted.py`; `_scoped` in `step.py`; the block in `esde.yaml`.
-- [ ] **Step 4: Run** the three test files, then both Pythons' suites.
-- [ ] **Step 5: Commit:** `ES-DE's per-system emulator: the mapping's emulator block, the value rule, one gamelist per enabled system`.
+- [x] **Step 2: Run to verify they fail:** `uv run pytest tests/test_appdata.py tests/test_settings_wanted.py tests/test_settings_step.py -q -k "emulator or gamelist or frontend"`.
+- [x] **Step 3: Implement** `Emulator`, the block, the checks and `uses` in `appdata.py`; `frontend_changes` in `wanted.py`; `_scoped` in `step.py`; the block in `esde.yaml`.
+- [x] **Step 4: Run** the three test files, then both Pythons' suites.
+- [x] **Step 5: Commit:** `ES-DE's per-system emulator: the mapping's emulator block, the value rule, one gamelist per enabled system`.
 
 ### Task 5: core facts (`reap-scan cores`, `data/cores/<core>.scan.json`)
 
@@ -584,7 +584,7 @@ Task 6): a5200, blueMSX, FinalBurn Neo, Gambatte, Genesis Plus GX, Handy, MAME 2
 Fast, Beetle SuperGrafx, Beetle VB, Mesen, mGBA, Mupen64Plus-Next, NeoCD, PicoDrive, PokeMini, ProSystem, Snes9x,
 Stella, VICE x64sc, Virtual Jaguar. The two the earlier data lacked read as `Mesen-S` and `YabaSanshiro`.
 
-- [ ] **Step 1: Write the failing tests.** `tests/test_scan_cores.py` on `DictTree`s:
+- [x] **Step 1: Write the failing tests.** `tests/test_scan_cores.py` on `DictTree`s:
 
 ```python
 def test_a_quoted_library_name_is_read_after_retro_get_system_info():
@@ -623,10 +623,10 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
 `tests/test_scan_cli.py`: `test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_says_no_change`, on a `BranchCache` written for it (`branch(url, name)` → `f"{name}-head"`; `fetch` accepts `refs/heads/<name>` with that commit and refuses any other; `read(url, commit, path)` serves the files of the head's dict; `FakeCache`'s tag-based `fetch` and `read` refuse branch refs, so it isn't extended) and a fake `Spec` over a dict holding a `libretro.c` with a literal `"App"`: `run(..., "cores", "scan", "app")` → out holds `No stored facts yet: library_name "App"`, exit 0; `cores accept app` → `out.startswith("app: accepted master (")` and `load_core(tmp/"data"/"cores", "app").library_name == "App"`; scan again → `No change.`; `test_cores_scan_reports_a_changed_library_name` (a second dict renames it → `Changed (1):` and `library_name: "App" -> "App2"`, exit 0: a change isn't Broken).
 `tests/test_validate.py`: `test_core_options_are_refused_even_with_stored_core_facts` (an `Apps` whose `core` returns a `StoredCore` → the problem text holds `aren't read yet`).
 
-- [ ] **Step 2: Run to verify they fail.**
-- [ ] **Step 3: Implement** `StoredCore`, `CoreSource`, the writer and loader and `Apps.core` in `appdata.py`; `GitCache.branch`; `reap/scan/cores.py`; the `cores` part in `cli.py`; `_check_options`.
-- [ ] **Step 4: Run** the five test files, then both Pythons' suites.
-- [ ] **Step 5: Commit:** `Core facts: reap-scan cores scan and accept, the library_name reader, data/cores/<core>.scan.json`.
+- [x] **Step 2: Run to verify they fail.**
+- [x] **Step 3: Implement** `StoredCore`, `CoreSource`, the writer and loader and `Apps.core` in `appdata.py`; `GitCache.branch`; `reap/scan/cores.py`; the `cores` part in `cli.py`; `_check_options`.
+- [x] **Step 4: Run** the five test files, then both Pythons' suites.
+- [x] **Step 5: Commit:** `Core facts: reap-scan cores scan and accept, the library_name reader, data/cores/<core>.scan.json`.
 
 ### Task 6: the 24 stored core scans (network)
 
@@ -639,11 +639,11 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
 - Produces: 24 stored cores; `tests/test_builtin_data.py::test_every_core_has_stored_facts_with_a_library_name`
   (`builtin.apps.core(c).library_name` non-empty for each of the 24; the 24 names are distinct).
 
-- [ ] **Step 1: Write the failing shipped-data test** above.
-- [ ] **Step 2: Run** `uv run reap-scan cores scan` (every core). Each report that says `No stored facts yet` with the expected name is good; a scanner problem names its file: fix the `Spec` (the file path, the macro) and scan that core again, recording each correction in the task file with the line the scan pointed at. A name that differs from the expected table **stops the task**: report the core, the name read and its source line (`where`) to the controller, who rules before anything is accepted (a wrong `library_name` is a path RetroArch never reads, and nothing downstream would show it).
-- [ ] **Step 3: Accept each:** `uv run reap-scan cores accept <core>` × 24. `git status` shows 24 new files under `src/reap/data/cores/`.
-- [ ] **Step 4: Run** the suite on both Pythons; the shipped-data test passes.
-- [ ] **Step 5: Commit:** `The 24 cores' stored facts: library_name from each core's source` (the `Spec` fixes in the same commit, as scanning.md asks of an accept and its scanner change).
+- [x] **Step 1: Write the failing shipped-data test** above.
+- [x] **Step 2: Run** `uv run reap-scan cores scan` (every core). Each report that says `No stored facts yet` with the expected name is good; a scanner problem names its file: fix the `Spec` (the file path, the macro) and scan that core again, recording each correction in the task file with the line the scan pointed at. A name that differs from the expected table **stops the task**: report the core, the name read and its source line (`where`) to the controller, who rules before anything is accepted (a wrong `library_name` is a path RetroArch never reads, and nothing downstream would show it).
+- [x] **Step 3: Accept each:** `uv run reap-scan cores accept <core>` × 24. `git status` shows 24 new files under `src/reap/data/cores/`.
+- [x] **Step 4: Run** the suite on both Pythons; the shipped-data test passes.
+- [x] **Step 5: Commit:** `The 24 cores' stored facts: library_name from each core's source` (the `Spec` fixes in the same commit, as scanning.md asks of an accept and its scanner change).
 
 ### Task 7: RetroArch's per-core and per-system settings
 
@@ -689,7 +689,7 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch(): ...  # S
     `_files` handles the instances (Task 3). A scoped `KeyChange` carries no `folder`, so `_key_folders` and
     `_keeping` ignore it.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_settings_step.py`, on the `nova` fixture with RetroArch's data folder at `/storage/emulated/0/RetroArch` (path access; its `retroarch.cfg` holds `auto_overrides_enable = "true"` unless a test says otherwise) and a `snes9x` stored core in the test data (or the shipped one: `Apps()` reads `data/cores/`, so after Task 6 the shipped facts serve):
+- [x] **Step 1: Write the failing tests** in `tests/test_settings_step.py`, on the `nova` fixture with RetroArch's data folder at `/storage/emulated/0/RetroArch` (path access; its `retroarch.cfg` holds `auto_overrides_enable = "true"` unless a test says otherwise) and a `snes9x` stored core in the test data (or the shipped one: `Apps()` reads `data/cores/`, so after Task 6 the shipped facts serve):
 
 ```python
 SNES_NINTENDO = SNES + "cores: {snes9x: {settings: {controls: {layout: nintendo}}}}\n"
@@ -740,10 +740,10 @@ def test_system_settings_for_an_app_with_no_folder_file_are_noted(tmp_path):  # 
 def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_path):  # Review Focus 1: sega_genesis on genesis_plus_gx with cores.genesis_plus_gx.settings; the plan line holds "Genesis Plus GX/Genesis Plus GX.cfg"; every dev.commands entry naming it holds shlex.quote(...)
 ```
 
-- [ ] **Step 2: Run to verify they fail.**
-- [ ] **Step 3: Implement `_scoped`'s core and content-folder branches** in `step.py` as the Interfaces say, with `_names` reused for the listing.
-- [ ] **Step 4: Run** `tests/test_settings_step.py`, then both Pythons' suites.
-- [ ] **Step 5: Commit:** `RetroArch's per-core and per-system settings: override files per library_name and content folder`.
+- [x] **Step 2: Run to verify they fail.**
+- [x] **Step 3: Implement `_scoped`'s core and content-folder branches** in `step.py` as the Interfaces say, with `_names` reused for the listing.
+- [x] **Step 4: Run** `tests/test_settings_step.py`, then both Pythons' suites.
+- [x] **Step 5: Commit:** `RetroArch's per-core and per-system settings: override files per library_name and content folder`.
 
 ### Task 8: docs
 
@@ -772,10 +772,10 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
   and ES-DE save over a file reap created with `cp` (the shell user's))
 - Test: `tests/test_docs_terms.py` (runs as is; a new phrasing it refuses is fixed in the doc)
 
-- [ ] **Step 1: Read** the design's "Not in this plan" and "Decisions", and each doc section named above, end to end.
-- [ ] **Step 2: Edit the docs.** Every sentence that said "isn't built yet" for the per-system emulator or the scoped files goes, or says what is built: the promise and the code must point the same way (a reviewer checks the direction of every changed promise). The `first` bullet in writing.md's "ES-DE and RetroArch's cores" (remaps replacing the core's file) goes: zero cases (decision 7). Core options stay "not built", pointing at the core options plan.
-- [ ] **Step 3: Run** `uv run pytest tests/test_docs_terms.py tests/test_builtin_data.py -q`, then `grep -rn "isn't built yet\|not built yet\|aren't built yet" docs/` and check each hit is still true.
-- [ ] **Step 4: Commit:** `docs: per-core, per-system and gamelist files as built; reap-scan cores and folders; backlog`.
+- [x] **Step 1: Read** the design's "Not in this plan" and "Decisions", and each doc section named above, end to end.
+- [x] **Step 2: Edit the docs.** Every sentence that said "isn't built yet" for the per-system emulator or the scoped files goes, or says what is built: the promise and the code must point the same way (a reviewer checks the direction of every changed promise). The `first` bullet in writing.md's "ES-DE and RetroArch's cores" (remaps replacing the core's file) goes: zero cases (decision 7). Core options stay "not built", pointing at the core options plan.
+- [x] **Step 3: Run** `uv run pytest tests/test_docs_terms.py tests/test_builtin_data.py -q`, then `grep -rn "isn't built yet\|not built yet\|aren't built yet" docs/` and check each hit is still true.
+- [x] **Step 4: Commit:** `docs: per-core, per-system and gamelist files as built; reap-scan cores and folders; backlog`.
 
 ## Self-review
 

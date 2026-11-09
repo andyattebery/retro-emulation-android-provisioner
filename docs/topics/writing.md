@@ -224,10 +224,11 @@ whose wanted value differs from what applies without it. A file that needs no ke
 
 None is created before the app's own files are there. While one of the own files reap writes for the app isn't
 there, or can't be read (one in a folder you're still to pick aside), reap still works out the app's per-core and
-per-system changes, from the config without listing any core's folder, and then lists none of them. Where that
-work wants any change, `plan` gives one note in their place, `<app>: its own files aren't there yet; its per-core
-and per-system files follow on a later run`, and the other notes the work gave (a core with no facts, say) are
-dropped with the changes. Where it wants none, its notes are listed as usual.
+per-system changes, from the config without listing any core's folder or reading any per-core or per-system file or
+gamelist already there, and then lists none of them. Where that work wants any change, `plan` gives one note in
+their place, `<app>: its own files aren't there yet; its per-core and per-system files follow on a later run`, and
+the other notes the work gave (a core with no facts, say) are dropped with the changes. Where it wants none, its
+notes are listed as usual.
 
 ### Closing an app
 
@@ -462,9 +463,9 @@ place of scope `core` that takes its keys from a file the mapping writes, and th
 also has one of scope `content_folder`, as RetroArch's overrides are.
 
 - **The core's folder** is named by its `library_name`, from the core's stored facts
-  ([scanning.md](scanning.md#cores)). A core with none gets a note, `retroarch: no facts for core <core> yet
-  (reap-scan cores accept <core>); its settings aren't written`. That RetroArch reads the override there is open
-  check 17 in [devices.md](devices.md#open-checks).
+  ([scanning.md](scanning.md#cores)). A core with none, whose settings or whose systems' settings the config sets,
+  gets a note, `retroarch: no facts for core <core>; its settings aren't written`; with none set, there's no note.
+  That RetroArch reads the override there is open check 17 in [devices.md](devices.md#open-checks).
 - **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
   each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
   value. reap manages the file when the config sets any of the core's settings, or when the file is there
@@ -478,7 +479,9 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   system's settings or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
   systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless its
   settings are set or its file is there. A system the table has no folder for gets the note `retroarch: no
-  folder known for <system>; reap-scan folders import`.
+  folder known for <system>; reap-scan folders import`. RetroArch picks this file by the folder the game itself
+  is in, so a game in a subfolder of the system's folder, such as a multi-disc game kept in a folder of its own,
+  doesn't take the system's settings.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
