@@ -12,6 +12,9 @@ from reap.appdata import Input, Place, Scan, Key, StoredScan, dump_stored, input
 
 @dataclass
 class Report:
+    """A scan's report, in scanning.md's sections. `against` names what was stored, None when nothing was. The cores'
+    report (reap.scan.cores) words its header and its nothing-stored line in its own _against and _nothing_stored."""
+
     app: str
     release: str
     commit: str
@@ -29,9 +32,16 @@ class Report:
     def failed(self) -> bool:
         return bool(self.problems or self.broken)
 
+    def _against(self) -> str:
+        return f"the stored scan ({self.against})" if self.against else "no stored scan"
+
+    def _nothing_stored(self) -> str:
+        """The report's one line when nothing is stored yet and nothing is wrong."""
+        systems = f", with {_count(self.systems, 'system')}" if self.systems else ""
+        return f"No stored scan yet: {_count(self.keys, 'key')} in {_count(self.places, 'place')}{systems}. Accept to store them."
+
     def render(self) -> str:
-        against = f"the stored scan ({self.against})" if self.against else "no stored scan"
-        lines = [f"{self.app} {self.release} ({self.commit[:7]}) against {against}"]
+        lines = [f"{self.app} {self.release} ({self.commit[:7]}) against {self._against()}"]
         for title, items in (
             ("Scanner problem", self.problems),
             ("Broken", self.broken),
@@ -43,11 +53,7 @@ class Report:
                 lines.append(f"  {title} ({len(items)}):")
                 lines += [f"    {item}" for item in items]
         if len(lines) == 1:
-            if self.against is None:
-                systems = f", with {_count(self.systems, 'system')}" if self.systems else ""
-                lines.append(f"  No stored scan yet: {_count(self.keys, 'key')} in {_count(self.places, 'place')}{systems}. Accept to store them.")
-            else:
-                lines.append("  No change.")
+            lines.append(f"  {self._nothing_stored()}" if self.against is None else "  No change.")
         return "\n".join(lines)
 
 

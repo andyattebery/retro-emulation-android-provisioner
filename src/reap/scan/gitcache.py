@@ -1,4 +1,4 @@
-"""Bare, blob-less git caches of app sources under var/sources (docs/topics/scanning.md#the-app-scan).
+"""Bare, blob-less git caches of app and core sources under var/sources (docs/topics/scanning.md#the-app-scan).
 
 A commit is fetched shallow and without file contents. Git keeps the source as a promisor remote, so the
 first read of a file downloads that one file and nothing else; a scanner that sweeps fetches the commit's files
@@ -52,8 +52,17 @@ class GitCache:
                 tags.setdefault(name, sha)
         return tags
 
+    def branch(self, url: str, name: str) -> str:
+        """The commit the remote's branch `name` points at: a core's newest source is its branch's head."""
+        ref = f"refs/heads/{name}"
+        for line in self._git("ls-remote", "--heads", url, ref).splitlines():
+            sha, _, listed = line.partition("\t")
+            if listed == ref:  # ls-remote matches a pattern against any ref's tail; only the branch itself counts
+                return sha
+        raise ScanError(f"{url}: no branch {name}")
+
     def fetch(self, url: str, ref: str, commit: str) -> str:
-        """`commit`, which `ref` named when `tags` listed it, fetched shallow and without file contents.
+        """`commit`, which `ref` named when `tags` or `branch` listed it, fetched shallow and without file contents.
 
         A commit already in the cache isn't fetched again. A ref that names another commit by the time it's
         fetched has moved since it was listed, and is a ScanError.

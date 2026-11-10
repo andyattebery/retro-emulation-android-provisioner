@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "mesen",
+  "source": {"repository": "https://github.com/libretro/Mesen.git", "branch": "master", "commit": "0102910c39ad1a62bc3f784466f3f67ca9eae335"},
+  "library_name": "Mesen",
+  "options": null
+}

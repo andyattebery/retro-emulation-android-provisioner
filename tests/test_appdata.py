@@ -5,6 +5,8 @@ import pytest
 
 from reap.appdata import (
     BUTTONS,
+    CORE_FORMAT,
+    FOLDERS_FORMAT,
     FORMAT,
     SLOTS,
     Alternative,
@@ -13,8 +15,11 @@ from reap.appdata import (
     Build,
     Chords,
     Command,
+    CoreSource,
     DeviceKey,
+    Emulator,
     FirstRun,
+    Folders,
     Mover,
     Condition,
     Input,
@@ -29,22 +34,29 @@ from reap.appdata import (
     Signal,
     Key,
     Source,
+    StoredCore,
     StoredScan,
     System,
     check_mapping,
     check_raw_value,
     controller_from,
     data_dir,
+    dump_core,
+    dump_folders,
     dump_stored,
     find_key,
     key_json,
     load_controller,
+    load_core,
+    load_folders,
     load_mapping,
     load_settings,
     load_stored,
     place_item,
     place_json,
     save_controller,
+    save_core,
+    save_folders,
     save_reviewed,
     save_stored,
     key_item,
@@ -808,6 +820,8 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {c_stick_up: [a]}}\n", "binds: slot must be one of north, south, "),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {}}\n", "binds: slots lists at least one slot"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
+    ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
+    ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
 ])
 def test_a_malformed_mapping_block_is_refused_with_its_reason(tmp_path, body, message):
     with pytest.raises(ConfigError, match=re.escape(message)):
@@ -886,6 +900,70 @@ def test_a_mapping_names_a_list_key_as_stored(tmp_path):
     )
 
 
+EMULATOR = "emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}\n"
+
+
+def esde_mapping(tmp_path, body):
+    """ES-DE's shipped mapping with its emulator block replaced by `body`, loaded from `tmp_path`."""
+    shipped = (data_dir() / "apps" / "esde.yaml").read_text(encoding="utf-8").splitlines(keepends=True)
+    (tmp_path / "esde.yaml").write_text("".join(l for l in shipped if not l.startswith("emulator:")) + body, encoding="utf-8")
+    return load_mapping(tmp_path, "esde")
+
+
+def test_emulator_block_loads_and_uses_names_its_key(tmp_path):
+    mapping = esde_mapping(tmp_path, EMULATOR)
+    assert mapping.emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))
+    assert ("gamelist.xml", ("alternativeEmulator", "label")) in mapping.uses()
+    preferring = esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, label], prefer: {aps3e: 'aPS3e ISO (Standalone)'}}\n")
+    assert preferring.emulator.prefer == {"aps3e": "aPS3e ISO (Standalone)"}
+
+
+def test_check_mapping_refuses_an_emulator_block_on_an_unscoped_file_a_wrong_key_and_an_unknown_prefer_label(tmp_path):
+    stored = Apps().stored("esde")
+    check_mapping(esde_mapping(tmp_path, EMULATOR), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator: es_settings.xml isn't a file place with its own keys and scope system")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: es_settings.xml, key: [InputSwapButtons]}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator: gamelist.xml has no key alternativeEmulator/labels (did you mean `alternativeEmulator/label`?)")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, labels]}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError, match=re.escape("emulator.prefer.aps3e: no command of any system is labelled aPS3e (Standalone)")):
+        check_mapping(esde_mapping(tmp_path, "emulator: {file: gamelist.xml, key: [alternativeEmulator, label], prefer: {aps3e: 'aPS3e (Standalone)'}}\n"), stored, SETTINGS)
+
+
+def test_check_mapping_refuses_an_emulator_block_whose_key_takes_no_systems_and_one_in_a_by_hand_mapping(tmp_path):
+    places = {
+        "data": Place("folder", purpose="data", at=(Alternative("shared", "ES-DE"),)),
+        "gamelist.xml": PLACES["gamelist.xml"],
+    }
+    facts = Facts(FACTS.build, "1", places, None, (Key("gamelist.xml", ("alternativeEmulator", "label"), "string"),))
+    with pytest.raises(ConfigError) as info:
+        check_mapping(esde_mapping(tmp_path, EMULATOR), StoredScan("esde", Source("r", "v1", "abc"), facts), SETTINGS)
+    assert "emulator: this app lists no systems" in str(info.value)
+    assert "emulator: alternativeEmulator/label doesn't take its values from systems" in str(info.value)
+    (tmp_path / "esde.yaml").write_text("by_hand: {where: in the app}\n" + EMULATOR, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape("emulator: a by_hand mapping takes no emulator block")):
+        check_mapping(load_mapping(tmp_path, "esde"), None, SETTINGS)
+
+
+def test_a_route_or_the_binds_naming_a_per_system_file_is_refused(tmp_path):  # locate needs a scoped place's scope value
+    (tmp_path / "esde.yaml").write_text(
+        "settings:\n"
+        "  controls.layout: {route: file, file: gamelist.xml, key: [alternativeEmulator, label], encoder: text, values: {xbox: a, nintendo: b}}\n"
+        "binds: {file: gamelist.xml, encoder: text, slots: {south: [alternativeEmulator, label]}}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError) as info:
+        check_mapping(load_mapping(tmp_path, "esde"), Apps().stored("esde"), SETTINGS)
+    assert str(info.value) == (
+        "esde.yaml:\n"
+        "  binds: gamelist.xml is a per-system file; a route names an unscoped file\n"
+        "  settings.controls.layout: gamelist.xml is a per-system file; a route names an unscoped file"
+    )
+
+
+def test_the_shipped_esde_mapping_has_the_emulator_block():
+    assert Apps().mapping("esde").emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))
+
+
 def test_find_key_matches_a_list_key_by_number():
     facts = Facts(FACTS.build, "1", {"config.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "config.ini"),))}, None,
                   (Key("config.ini", ("General", "ISOPath{n}"), "path", list_=ListRule(0, ("General", "ISOPaths"))),))
@@ -921,7 +999,7 @@ def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
     write(tmp_path, "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: [nope], encoder: keycode}\n")
     apps = Apps(tmp_path, SETTINGS)
     assert apps.stored("retroarch") is apps.stored("retroarch")
-    assert apps.stored("ghost") is None and apps.mapping("ghost") is None and apps.core("snes9x") is None
+    assert apps.stored("ghost") is None and apps.mapping("ghost") is None
     with pytest.raises(ConfigError, match="retroarch.cfg has no key nope"):
         apps.mapping("retroarch")
 
@@ -983,3 +1061,131 @@ def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
     (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
     with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
         load_controller(tmp_path, "rp-nova")
+
+
+def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
+    f = Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes", "sony_playstation": "psx"})
+    save_folders(tmp_path, f)
+    assert load_folders(tmp_path) == f
+    text = (tmp_path / "folders.json").read_text()
+    assert text.index('"nintendo_snes"') < text.index('"sony_playstation"') and text.endswith("\n")
+    (tmp_path / "folders.json").write_text(text.replace('"snes"', '"sfc"'))
+    assert load_folders(tmp_path) == Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "sfc", "sony_playstation": "psx"})  # same form, loads
+    (tmp_path / "folders.json").write_text(text + "\n")
+    with pytest.raises(ConfigError, match="edited by hand"):
+        load_folders(tmp_path)
+
+
+def test_the_folder_table_is_laid_out_one_folder_per_line_sorted():
+    reviewed = {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}
+    assert FOLDERS_FORMAT == 1
+    assert dump_folders(Folders("esde", reviewed, {"sony_playstation": "psx", "nintendo_snes": "snes"})) == (
+        "{\n"
+        '  "format": 1,\n'
+        '  "source": {"layout": "esde", "reviewed": {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}},\n'
+        '  "folders": {\n'
+        '    "nintendo_snes": "snes",\n'
+        '    "sony_playstation": "psx"\n'
+        "  }\n"
+        "}\n"
+    )
+
+
+def test_folders_refuse_a_slash_and_an_empty_name():
+    with pytest.raises(ValueError):
+        Folders("esde", {}, {"nintendo_snes": "roms/snes"})
+    with pytest.raises(ValueError):
+        Folders("esde", {}, {"": "snes"})
+
+
+@pytest.mark.parametrize("args, message", [
+    (("", {}, {"nintendo_snes": "snes"}), "layout is non-empty text"),
+    (("esde", None, {"nintendo_snes": "snes"}), "reviewed: expected a map"),
+    (("esde", {}, ["nintendo_snes"]), "folders: expected a map"),
+    (("esde", {}, {"": "snes"}), "folders: a system id is non-empty text"),
+    (("esde", {}, {"nintendo_snes": ""}), "folders: nintendo_snes: the folder is non-empty text"),
+    (("esde", {}, {"nintendo_snes": 1}), "folders: nintendo_snes: the folder is non-empty text"),
+    (("esde", {}, {"nintendo_snes": "roms/snes"}), "folders: nintendo_snes: roms/snes is one folder, with no /"),
+])
+def test_folders_name_what_is_wrong(args, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        Folders(*args)
+
+
+@pytest.mark.parametrize("body, message", [
+    ('{"format": 1,', "folders.json: not readable JSON"),
+    ("[]", "folders.json: expected a map"),
+    ('{"format": 2, "source": {"layout": "esde", "reviewed": {}}, "folders": {}}', "folders.json: format 2 isn't 1; import the layout again"),
+    ('{"format": 1, "source": {"layout": "esde"}, "folders": {}}', "folders.json: source: needs reviewed"),
+    ('{"format": 1, "source": {"layout": "esde", "reviewed": {}}, "folders": {"nintendo_snes": "a/b"}}', "folders.json: folders: nintendo_snes: a/b is one folder"),
+], ids=["not-json", "not-a-map", "another-format", "no-reviewed", "a-slash"])
+def test_an_unreadable_folders_file_is_a_config_error_naming_it(tmp_path, body, message):
+    (tmp_path / "folders.json").write_text(body, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_folders(tmp_path)
+
+
+def test_apps_folders_is_empty_without_the_file(tmp_path):
+    (tmp_path / "apps").mkdir()
+    assert Apps(tmp_path / "apps").folders() == {}
+
+
+def test_apps_folders_reads_the_table_beside_apps_once(tmp_path):
+    save_folders(tmp_path, Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes"}))
+    apps = Apps(tmp_path / "apps")
+    assert apps.folders() == {"nintendo_snes": "snes"}
+    (tmp_path / "folders.json").unlink()
+    assert apps.folders() == {"nintendo_snes": "snes"}
+
+
+SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x")
+
+
+def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
+    save_core(tmp_path, SNES9X)
+    assert load_core(tmp_path, "snes9x") == SNES9X
+    text = (tmp_path / "snes9x.scan.json").read_text()
+    assert CORE_FORMAT == 1 and text == dump_core(SNES9X) == (
+        "{\n"
+        '  "format": 1,\n'
+        '  "core": "snes9x",\n'
+        '  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "0123456789abcdef"},\n'
+        '  "library_name": "Snes9x",\n'
+        '  "options": null\n'
+        "}\n"
+    )
+    (tmp_path / "snes9x.scan.json").write_text(text.replace('"Snes9x"', '"Snes9x Next"'))
+    assert load_core(tmp_path, "snes9x").library_name == "Snes9x Next"  # same form, loads
+    (tmp_path / "snes9x.scan.json").write_text(text.replace(", ", ","))
+    with pytest.raises(ConfigError, match="edited by hand; accept the core again"):
+        load_core(tmp_path, "snes9x")
+    with pytest.raises(ValueError, match="options"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=[])
+    with pytest.raises(ValueError, match="library_name is non-empty text"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "")
+
+
+def test_load_core_is_none_without_the_file(tmp_path):
+    assert load_core(tmp_path / "cores", "snes9x") is None
+
+
+@pytest.mark.parametrize("body, message", [
+    ('{"format": 1,', "snes9x.scan.json: not readable JSON"),
+    ('{"format": 2, "core": "snes9x"}', "snes9x.scan.json: format 2 isn't 1; accept the core again"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master"}, "library_name": "Snes9x", "options": null}', "snes9x.scan.json: source: needs commit"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "options": {}}', "snes9x.scan.json: options is null"),
+    ('{"format": 1, "core": "mgba", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "mGBA", "options": null}', "snes9x.scan.json: it holds mgba's facts, not snes9x's"),
+], ids=["not-json", "another-format", "no-commit", "options", "another-core"])
+def test_an_unreadable_core_file_is_a_config_error_naming_it(tmp_path, body, message):
+    (tmp_path / "snes9x.scan.json").write_text(body, encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_core(tmp_path, "snes9x")
+
+
+def test_apps_core_reads_data_cores(tmp_path):
+    save_core(tmp_path / "cores", SNES9X)
+    apps = Apps(tmp_path / "apps")
+    assert apps.core("snes9x").library_name == "Snes9x"
+    assert apps.core("mgba") is None
+    (tmp_path / "cores" / "snes9x.scan.json").unlink()
+    assert apps.core("snes9x") == SNES9X  # loaded once

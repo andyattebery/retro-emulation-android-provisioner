@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "gambatte",
+  "source": {"repository": "https://github.com/libretro/gambatte-libretro.git", "branch": "master", "commit": "77f2567d718b8973d02caa2daa8dce4953faf811"},
+  "library_name": "Gambatte",
+  "options": null
+}

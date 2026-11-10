@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "stella",
+  "source": {"repository": "https://github.com/stella-emu/stella.git", "branch": "master", "commit": "5d206d713251ad7481ad2322742553105195968e"},
+  "library_name": "Stella",
+  "options": null
+}

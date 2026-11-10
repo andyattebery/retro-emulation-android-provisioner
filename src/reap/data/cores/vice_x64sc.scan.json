@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "core": "vice_x64sc",
+  "source": {"repository": "https://github.com/libretro/vice-libretro.git", "branch": "master", "commit": "76cde0b2cc4e52106618f2cc5d9d1112d9205c89"},
+  "library_name": "VICE x64sc",
+  "options": null
+}

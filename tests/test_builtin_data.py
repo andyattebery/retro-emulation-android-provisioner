@@ -127,6 +127,22 @@ def test_the_default_scheme_is_the_one_defaults_md_tables():
     }
 
 
+def test_the_folder_table_covers_the_49_systems_with_esde_system_names():
+    builtin = load_builtin()
+    folders = builtin.apps.folders()
+    assert set(folders) == system_ids(builtin) and len(set(folders.values())) == 49
+    systems = builtin.apps.stored("esde").facts.systems
+    assert all(folder in systems and systems[folder].folder == folder for folder in folders.values())
+
+
+def test_every_core_has_stored_facts_with_a_library_name():
+    builtin = load_builtin()
+    cores = builtin.defaults["cores"]
+    facts = {core: builtin.apps.core(core) for core in cores}
+    assert [core for core, stored in facts.items() if stored is None or not stored.library_name] == []
+    assert len(cores) == 24 and len({stored.library_name for stored in facts.values()}) == 24
+
+
 def shipped_data(tmp_path):
     """A copy of the package's data, for a test to add a models file to."""
     data = tmp_path / "data"

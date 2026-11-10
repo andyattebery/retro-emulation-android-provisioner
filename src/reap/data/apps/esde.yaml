@@ -1,5 +1,6 @@
 # esde's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "v3.5.0", "commit": "50e4b600ae533d772bae3ff880d11a09b05dbe84", "version": "3.5.0"}
 first_run: {asks: pick, checked_on: "3.5.0"}
+emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}
 settings:
   controls.layout: {route: file, file: es_settings.xml, key: InputSwapButtons, encoder: text, values: {xbox: "false", nintendo: "true"}}

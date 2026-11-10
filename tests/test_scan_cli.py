@@ -1,14 +1,19 @@
 import io
+import json
 import re
 import shutil
 import types
 
 import pytest
 
-from reap.appdata import Alternative, Build, Facts, Place, Reviewed, Scan, Key, data_dir, load_controller, load_mapping, load_stored, place_item, key_item
+from reap.appdata import (
+    Alternative, Build, Facts, Place, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, load_controller, load_core, load_folders,
+    load_mapping, load_stored, place_item, key_item, save_stored,
+)
 from reap.errors import ScanError
 from reap.scan import models
 from reap.scan.cli import main
+from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
 from tests.fakes import FakeAdb, FakeDevice
 from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers
@@ -420,3 +425,188 @@ def test_models_probe_slots_presses_only_those_and_needs_stored_facts(tmp_path, 
     assert len(nova.dev.streams) == 4
     code, _out, err = run_models(tmp_path, "probe", "--slots", "r2,r9")
     assert code == 1 and "--slots: unknown slot r9; the slots are north, south," in err
+
+
+# --- reap-scan folders ---------------------------------------------------------------------------------
+
+
+LAYOUT = {"format": 6, "label": "ES-DE", "reviewed": {"release": "v3.5.0", "commits": {}}, "roms": "{dst}/ROMs/{dir}",
+          "systems": {"nintendo_snes": {"rom_dirs": ["snes"]}, "sony_playstation": {"rom_dirs": ["psx"]}}}
+
+
+def write_defaults(tmp_path, systems):
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    (data / "defaults.yaml").write_text("systems:\n" + "".join(f"  {s}: {{enabled: false}}\n" for s in systems), encoding="utf-8")
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+def store_frontend(tmp_path, app, folders):
+    """A stored scan for `app` listing a system for each of `folders`, or no systems when `folders` is None."""
+    systems = None if folders is None else {folder: System(folder) for folder in folders}
+    facts = Facts(Build("org.example.frontend", None, 30), "1.0", {}, None, (), systems)
+    save_stored(apps_dir(tmp_path), StoredScan(app, Source(URL, "v1", "v1-commit"), facts))
+
+
+def test_folders_import_writes_the_table(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"]); layout = write_json(tmp_path / "esde.json", LAYOUT)
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout))
+    assert code == 0 and out == f"folders: imported 2 systems from {layout} (ES-DE, reviewed v3.5.0)\n"
+    assert load_folders(tmp_path / "data").folders == {"nintendo_snes": "snes", "sony_playstation": "psx"}
+
+
+def test_folders_import_records_the_layout_and_its_reviewed(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"]); layout = write_json(tmp_path / "esde.json", LAYOUT)
+    run(tmp_path, FakeCache({}), "folders", "import", str(layout))
+    table = load_folders(tmp_path / "data")
+    assert (table.layout, table.reviewed) == ("esde", {"release": "v3.5.0", "commits": {}})
+
+
+def test_folders_import_refuses_a_system_set_that_differs(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation", "sega_cd"])
+    layout = write_json(tmp_path / "esde.json", {**LAYOUT, "systems": {**LAYOUT["systems"], "atari_2600": {"rom_dirs": ["atari2600"]}}})
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout))
+    assert code == 1 and "missing sega_cd" in err and "extra atari_2600" in err and not (tmp_path / "data" / "folders.json").exists()
+
+
+def test_folders_import_refuses_two_rom_dirs(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"])
+    layout = write_json(tmp_path / "esde.json", {**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": {"rom_dirs": ["snes", "sfc"]}}})
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout))
+    assert code == 1 and "systems.nintendo_snes: rom_dirs" in err and not (tmp_path / "data" / "folders.json").exists()
+
+
+@pytest.mark.parametrize("layout, message", [
+    ("{", "not readable JSON"),
+    ([], "expected a JSON object, not a list"),
+    ({k: v for k, v in LAYOUT.items() if k not in ("label", "reviewed")}, "needs label, reviewed"),
+    ({**LAYOUT, "label": ""}, "label: expected non-empty text, not ''"),
+    ({**LAYOUT, "reviewed": {"commits": {}}}, "reviewed: expected a map holding release as text"),
+    ({**LAYOUT, "systems": []}, "systems: expected a map, not []"),
+    ({**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": "snes"}}, "systems.nintendo_snes: expected a map, not 'snes'"),
+    ({**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": {"rom_dirs": "snes"}}}, "systems.nintendo_snes: rom_dirs is a list of one folder, not 'snes'"),
+    ({**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": {"rom_dirs": [1]}}}, "systems.nintendo_snes: rom_dirs is a list of one folder, not [1]"),
+    ({**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": {}}}, "systems.nintendo_snes: rom_dirs is a list of one folder, not None"),
+    ({**LAYOUT, "systems": {**LAYOUT["systems"], "nintendo_snes": {"rom_dirs": ["roms/snes"]}}}, "folders: nintendo_snes: roms/snes is one folder, with no /"),
+], ids=["not-json", "a-list", "no-label-or-reviewed", "empty-label", "no-release", "systems-a-list", "entry-not-a-map",
+        "rom-dirs-text", "rom-dirs-a-number", "no-rom-dirs", "a-slash"])
+def test_folders_import_refuses_a_layout_it_cant_read(tmp_path, layout, message):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"])
+    path = tmp_path / "esde.json"
+    path.write_text(layout if isinstance(layout, str) else json.dumps(layout), encoding="utf-8")
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(path))
+    assert code == 1 and f"reap-scan: error: {path}: {message}" in err and not (tmp_path / "data" / "folders.json").exists()
+
+
+def test_folders_import_refuses_a_folder_the_frontend_doesnt_list(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"]); layout = write_json(tmp_path / "esde.json", LAYOUT)
+    store_frontend(tmp_path, "esde", ["snes"])
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout))
+    assert code == 1 and "sony_playstation: psx isn't a system of esde" in err and "nintendo_snes" not in err
+    assert not (tmp_path / "data" / "folders.json").exists()
+
+
+def test_folders_import_checks_against_the_frontend_named(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"]); layout = write_json(tmp_path / "esde.json", LAYOUT)
+    store_frontend(tmp_path, "esde", ["snes"])
+    store_frontend(tmp_path, "pegasus", ["snes", "psx", "gb"])
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout), "--frontend", "pegasus")
+    assert (code, err) == (0, "") and load_folders(tmp_path / "data").folders == {"nintendo_snes": "snes", "sony_playstation": "psx"}
+
+
+def test_folders_import_refuses_a_frontend_whose_scan_lists_no_systems(tmp_path):
+    write_defaults(tmp_path, ["nintendo_snes", "sony_playstation"]); layout = write_json(tmp_path / "esde.json", LAYOUT)
+    store_frontend(tmp_path, "retroarch", None)
+    code, out, err = run(tmp_path, FakeCache({}), "folders", "import", str(layout), "--frontend", "retroarch")
+    assert code == 1 and "retroarch's stored scan lists no systems" in err and not (tmp_path / "data" / "folders.json").exists()
+
+
+# --- reap-scan cores -----------------------------------------------------------------------------------
+
+
+class BranchCache:
+    """A core's source at each branch's head, whose commit is "<branch>-head"; `heads` maps a branch to its files.
+    FakeCache's fetch and read take a tag's ref and commit, never a branch's, so the cores get a cache of their own."""
+
+    def __init__(self, heads):
+        self.heads = heads
+
+    def branch(self, url, name):
+        return f"{name}-head"
+
+    def fetch(self, url, ref, commit):
+        """Like GitCache.fetch for a branch: `commit` must be the head `branch` gave for `ref`."""
+        if not ref.startswith("refs/heads/") or commit != self.branch(url, ref.removeprefix("refs/heads/")):
+            raise ScanError(f"{ref} isn't a branch head this cache holds at {commit}")
+        return commit
+
+    def read(self, url, commit, path):
+        return self.heads[commit.removesuffix("-head")].get(path)
+
+
+CORE = Spec("https://example.invalid/app-libretro.git", "master", "libretro.c")
+
+
+def core_source(name):
+    return {"libretro.c": f'void retro_get_system_info(struct retro_system_info *info)\n{{\n   info->library_name = "{name}";\n}}\n'}
+
+
+def run_cores(tmp_path, cache, *argv):
+    out, err = io.StringIO(), io.StringIO()
+    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": CORE}, data=tmp_path / "data")
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_says_no_change(tmp_path):
+    cache = BranchCache({"master": core_source("App")})
+    code, out, _err = run_cores(tmp_path, cache, "scan", "app")
+    assert code == 0
+    assert out == 'app master (master-) against no stored facts\n  No stored facts yet: library_name "App". Accept to store it.\n'
+    code, out, _err = run_cores(tmp_path, cache, "accept", "app")
+    assert code == 0 and out.startswith("app: accepted master (")
+    assert out == 'app: accepted master (master-): library_name "App"\n'
+    stored = load_core(tmp_path / "data" / "cores", "app")
+    assert (stored.library_name, stored.source.repository, stored.source.branch, stored.source.commit) == (
+        "App", CORE.repository, "master", "master-head"
+    )
+    code, out, _err = run_cores(tmp_path, cache, "scan")
+    assert code == 0 and out.endswith("against the stored facts (master-)\n  No change.\n")
+
+
+def test_cores_scan_reports_a_changed_library_name(tmp_path):
+    run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    code, out, _err = run_cores(tmp_path, BranchCache({"master": core_source("App2")}), "scan")
+    assert code == 0  # a change isn't Broken
+    assert '  Changed (1):\n    library_name: "App" -> "App2" (libretro.c:3)' in out
+
+
+def test_cores_scan_reports_a_scanner_problem_and_fails(tmp_path):
+    code, out, _err = run_cores(tmp_path, BranchCache({"master": {"libretro.c": "int main(void) { return 0; }\n"}}), "scan")
+    assert code == 1
+    assert "app master (master-) against no stored facts\n  Scanner problem (1):\n    libretro.c: " in out
+    code, _out, err = run_cores(tmp_path, BranchCache({"master": {}}), "accept", "app")
+    assert code == 1 and "reap-scan: error: libretro.c isn't in" in err
+    assert not (tmp_path / "data" / "cores").exists()
+
+
+def test_cores_accept_replaces_a_hand_edited_file_and_scan_refuses_it(tmp_path):
+    run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    path = tmp_path / "data" / "cores" / "app.scan.json"
+    path.write_text(path.read_text(encoding="utf-8").replace(", ", ","), encoding="utf-8")
+    code, _out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "scan")
+    assert code == 1 and err.startswith("reap-scan: error: ") and "accept the core again" in err
+    code, out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    assert code == 0 and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
+    assert err.startswith("app: the stored facts can't be read, so they're replaced as if there were none: ") and "edited by hand" in err
+    _code, _out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
+    assert err == ""  # a readable file is replaced without a word
+
+
+def test_an_unknown_core_is_an_error(tmp_path):
+    code, _out, err = run_cores(tmp_path, BranchCache({}), "scan", "nope")
+    assert code == 1
+    assert "reap-scan: error: unknown core nope; Specs exist for: app" in err

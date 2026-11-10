@@ -132,8 +132,9 @@ attaches them to the model's built-in profile as its `controller:` block when it
 ## Open checks
 
 These are facts reap depends on that need confirming on the target models. Each is listed with how
-to check it and what changes if it fails. [Results](#results) says what each showed. Running them is
-the first implementation plan.
+to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
+result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
+ES-DE's gamelists, on the Nova.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -152,6 +153,9 @@ the first implementation plan.
 | 13 | An app reads, and later rewrites, a file reap wrote in its `Android/data` folder | Write RetroArch's `retroarch.cfg` the way reap writes ([writing.md](writing.md#the-file-route)), start RetroArch, change a setting, quit normally, and read the file back; its time changes, its owner stays RetroArch's and its mode stays 660. Then a second `apply` writes it with no failure (at 644 the shell's group couldn't write it, and reap's `cp` would fail). Check 9 showed only that adb can write there. | The file route can't own files in `Android/data`: those settings become by-hand settings. |
 | 14 | Writing an SD card by path | RetroArch (legacy storage) can read a folder on the SD card outside its own folder, but can't write it. An app with all-files access, ES-DE or ARMSX2, can write it ([install.md](install.md#by-volume)). | If all-files access can't write the card, its row in the By volume table changes to read only, and saves and states on the card need the picker. |
 | 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. PPSSPP takes a persistable read-and-write grant on the tree it picks (`DocumentResultProxyActivity.java`, v1.20.4), and never releases old ones. | Where `dumpsys` doesn't show a `kept: grant` place's grant, reap uses its marker, as for a private pick ([writing.md](writing.md#where-a-place-is-now)). Where it does, reap reads the place's folder from the grant table. |
+| 16 | An app saves over a file reap created in shared storage | With RetroArch's data folder in shared storage (path access) and ES-DE's data folder picked there, let `reap apply` create a core override (`config/Snes9x/Snes9x.cfg`) and a system's gamelist (`gamelists/<system>/gamelist.xml`) the way it creates them ([writing.md](writing.md#the-file-route)), so each is the adb shell user's. Then save a core override from RetroArch's menu and change that system's emulator in ES-DE's menu, and read each file back: its time changes and the app's change is in it. Check 13 asked the same of a file that was already there, in `Android/data`. | Creating a file with `cp` leaves the app unable to save its own: the step needs another way to create one, such as asking you to save it once in the app first. |
+| 17 | RetroArch reads an override at the stored `library_name` | With `cores.snes9x.settings.controls.layout: nintendo`, `reap apply` creates `config/Snes9x/Snes9x.cfg`. Load an SNES game and check A is on the east button, then a game on another core and check it isn't ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)). | The folder RetroArch reads isn't the stored `library_name`, or the override isn't read: the core's `Spec` or RetroArch's place facts are fixed from the source, and accepted again ([scanning.md](scanning.md#cores)). |
+| 18 | ES-DE accepts a gamelist reap created | Enable a system whose wanted emulator isn't ES-DE's default (`sony_playstation` on DuckStation), let `reap apply` create its gamelist, and start ES-DE: no `<INVALID>` dialog at start, and the system's alternative-emulator menu shows the label reap wrote ([writing.md](writing.md#a-frontends-emulator-for-each-system)). | The form reap creates ([writing.md](writing.md#encoders-and-formats)) or the label rule is wrong, and is fixed from ES-DE's source. |
 
 ### Results
 

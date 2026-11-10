@@ -2,7 +2,9 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored
+from reap.appdata import (
+    Alternative, Apps, Build, CoreSource, Facts, Key, ListRule, Mover, Place, Source, StoredCore, StoredScan, load_settings, save_core, save_stored,
+)
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
 from reap.errors import ConfigError
@@ -221,6 +223,16 @@ def test_overrides_take_the_settings_but_never_device():
     assert "cores.snes9x.settings: expected a map" in message
 
 
+def test_a_folder_setting_is_an_apps_never_a_cores_or_a_systems():
+    validate_layer({"apps": {"ppsspp": {"settings": {"folders": {"saves": "Saves/PPSSPP"}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
+    message = problems({"cores": {"snes9x": {"settings": {"folders": {"saves": "Saves/Snes9x"}}}},
+                        "systems": {"nintendo_snes": {"settings": {"folders": {"roms": "SNES"}}}}})
+    told = "a folder setting applies to an app or to every app; set it under settings or apps.<app>.settings"
+    assert f"cores.snes9x.settings.folders: {told}" in message
+    assert f"systems.nintendo_snes.settings.folders: {told}" in message
+
+
 def test_device_inside_settings_says_where_it_goes():
     assert problems({"settings": {"device": {"storage": "/sdcard"}}}) == (
         "config.yaml:\n  settings: `device` goes at the top level, beside `settings`, not inside it"
@@ -320,10 +332,18 @@ def test_the_shipped_ppsspp_mapping_refuses_a_psp_folder():
     assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in message
 
 
-def test_core_options_wait_for_core_scans(apps):
+def test_core_options_arent_read_yet(apps):
     message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
-    assert "cores.snes9x.options: no stored scan for core `snes9x` yet; core scans come with phase 3, so cores take no options yet" in message
+    assert "cores.snes9x.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet" in message
     assert "cores.snes9x.options: expected a map" in problems({"cores": {"snes9x": {"options": "x"}}}, apps=apps)
+
+
+def test_core_options_are_refused_even_with_stored_core_facts(tmp_path):
+    save_core(tmp_path / "cores", StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "abc"), "Snes9x"))
+    apps = Apps(tmp_path / "apps", load_settings())
+    assert apps.core("snes9x") is not None
+    message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
+    assert "cores.snes9x.options: core options aren't read yet" in message
 
 
 def test_data_folder_only_where_the_app_lets_it_move(apps):

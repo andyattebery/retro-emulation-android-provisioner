@@ -4,10 +4,12 @@ come from an apps plan and a grants plan, as the pipeline hands them over, and i
 import io
 import shlex
 import shutil
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
+from reap.access import LEGACY, Access
 from reap.apk.inspect import inspect_apk
 from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.commands.common import load_configs
@@ -23,7 +25,10 @@ from reap.install.wanted import Want
 from reap.pack.model import Pack
 from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings import step as step_module
-from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, SettingsStep
+from reap.settings.files import FileWork, Reads, rewrite, same
+from reap.settings.places import AppContext
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep
+from reap.settings.wanted import KeyChange, Scoped, app_wanted, rescope
 from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
@@ -111,7 +116,7 @@ def set_lines(plan):
 
 def key_of(line):
     """A set line's key, from its column (keys hold spaces)."""
-    return line[51:81].strip()
+    return line[59:89].strip()
 
 
 def original_of(b, package, path):
@@ -130,7 +135,7 @@ def nova(tmp_path):
 def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     plan = nova.step.plan(nova.run, nova.earlier)
     assert MODE_LINE in plan.lines
-    assert any(l.startswith("  set              retroarch      retroarch.cfg    input_enable_hotkey_btn") and l.endswith("(absent) -> '109'") for l in plan.lines)
+    assert any(l.startswith("  set              retroarch      retroarch.cfg            input_enable_hotkey_btn") and l.endswith("(absent) -> '109'") for l in plan.lines)
     assert any("input_player1_a_btn" in l and l.endswith("-> '96'") for l in plan.lines)
     assert any("savefile_directory" in l and l.endswith("'default' -> '/storage/emulated/0/Save Files'") for l in plan.lines)
     assert plan.changes and not plan.failed and any(l.startswith("  warning          writing settings closes retroarch:") for l in plan.lines)
@@ -522,12 +527,12 @@ PICK_PPSSPP = f"pick {EMULATORS_PPSSPP} as ppsspp's data folder"
 WAITS = "ppsspp: controls.ini waits for ppsspp's data folder to be picked; its settings follow on a later run"
 
 
-def ppsspp_bench(tmp_path):
+def ppsspp_bench(tmp_path, config=PSP):
     """PPSSPP, scoped storage (target 36), no grants; the controller mode already set."""
     dev = nova_device()
     dev.switch = "1"
     install(dev, PPSSPP, 36, "v1.20.4", uid=10123)
-    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=PSP)
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=config)
 
 
 def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
@@ -726,6 +731,18 @@ def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
     assert dev.reads == []
 
 
+def test_a_by_hand_apps_system_settings_are_noted_and_its_instructions_keep_the_apps_values(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "com.github.stenzek.duckstation", 35, "0.1")
+    config = "systems: {sony_playstation: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "duckstation", "com.github.stenzek.duckstation", target_sdk=35, permissions=())],
+              config=config)
+    plan = b.step.plan(b.run, b.earlier)
+    assert "duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it" in plan.notes
+    assert any(l.endswith("controls.layout = xbox, in DuckStation's settings") for l in plan.lines)
+
+
 def test_an_app_with_no_mapping_is_one_note(tmp_path):
     dev = nova_device()
     dev.switch = "1"
@@ -769,7 +786,7 @@ def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an ex
     assert b.earlier["grants"].data == []  # its all-files app op is already allowed
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [
-        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<16} {'InputSwapButtons':<30} 'false' -> 'true'",
+        f"  {'set':<16} {'esde':<14} {'es_settings.xml':<24} {'InputSwapButtons':<30} 'false' -> 'true'",
         f"  {'warning':<16} writing settings closes esde: save any game in progress first",
     ]  # its roms folder is the ROMs grant already, so no pick
     assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
@@ -1010,3 +1027,447 @@ def test_the_mode_alone_is_a_change_on_a_device_with_nothing_else(tmp_path):
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [MODE_LINE] and plan.changes and plan.notes == [] and not plan.failed
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "controller mode: system flip_button_layout = 1")]
+
+
+# Scoped files, through the pieces directly, through a core's settings in the config, or with `per_core` standing in
+# for a core's changes the config can't ask for alone (one bind on its own, another core's file). A stand-in's file
+# that is there is also managed from the config (design decision 4), so no test plans one again once it's written.
+
+SNES9X, GAMBATTE = Scoped(library_name="Snes9x"), Scoped(library_name="Gambatte")
+RA_CONFIG = f"{STORAGE}/RetroArch/config"  # RetroArch's config folder with legacy storage: under its shared data folder
+SNES9X_CFG, GAMBATTE_CFG = f"{RA_CONFIG}/Snes9x/Snes9x.cfg", f"{RA_CONFIG}/Gambatte/Gambatte.cfg"
+
+
+def core_file(scoped, present):
+    """A core_override instance that sets input_player1_a_btn to 97."""
+    path = f"{RA_CONFIG}/{scoped.library_name}/{scoped.library_name}.cfg"
+    change = KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=scoped)
+    return FileWork("core_override", path, "retroarch_cfg", [change], present=present, scoped=scoped)
+
+
+def per_core(monkeypatch, values, scoped=SNES9X):
+    """A core's changes, stood in for: each of RetroArch's wanted keys named in `values` wanted in core_override for
+    `scoped` at that value, with retroarch.cfg's wanted value below it."""
+
+    def wanted(app, *args, **kwargs):
+        got = app_wanted(app, *args, **kwargs)
+        changes = [item for item in got if isinstance(item, KeyChange)]
+        below = {(change.file, change.key): change.value for change in changes}
+        core = [replace(change, value=values[change.key[0]]) for change in changes if change.key[0] in values]
+        return got + rescope(core, Apps().stored(app).facts, "core", scoped, below)
+
+    monkeypatch.setattr(step_module, "app_wanted", wanted)
+
+
+def test_same_reads_an_absent_key_as_the_value_below():
+    assert same(None, "97", None, None, below="97") and not same(None, "97", None, None, below="96")
+    button = Key("retroarch.cfg", ("input_player1_a_btn",), "button")
+    assert same(None, "", button, "", below=None) and not same(None, "", button, "", below="96")  # below comes first
+    assert same("97", "97", None, None, below="96")  # a key the file holds is compared as it is
+
+
+def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
+    path = f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg"
+    file = FileWork("core_override", path, "retroarch_cfg", [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"))], present=False, scoped=Scoped(library_name="Snes9x"))
+    sent, read = len(nova.dev.commands), len(nova.dev.reads)
+    assert rewrite(nova.dev, file, Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert nova.dev.remote_files[path] == b'input_player1_a_btn = "97"\n' and not (tmp_path / "orig").exists()
+    assert nova.dev.commands[sent:] == [f"cp {path}.reap-tmp {path}", f"rm -f {path}.reap-tmp"]  # cp makes the file
+    assert nova.dev.reads[read:] == [path]  # the read-back only
+
+
+def test_rewrite_reads_a_scoped_file_that_appeared_since_it_was_planned(tmp_path, nova):  # closing the app made it
+    nova.dev.remote_files[SNES9X_CFG] = b'video_driver = "gl"\n'
+    assert rewrite(nova.dev, core_file(SNES9X, False), Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert nova.dev.remote_files[SNES9X_CFG] == b'video_driver = "gl"\ninput_player1_a_btn = "97"\n'
+    assert (tmp_path / "orig").read_bytes() == b'video_driver = "gl"\n'  # read like any file: its original kept
+
+
+def test_a_scoped_file_that_cant_be_read_fails_only_that_instance(nova):  # Review Focus 5
+    nova.dev.remote_dirs.add(GAMBATTE_CFG)  # there, but reading it fails, as for a file the shell can't read
+    facts = Apps().stored("retroarch").facts
+    reads = Reads(nova.dev, "retroarch", facts)
+    reads.ctx = AppContext("retroarch", RETROARCH, facts, Access(LEGACY, True, False), 33, None, {}, reads.read_key, [],
+                           reads.exists, {})
+    assert reads.document("core_override", GAMBATTE) is None and reads.document("core_override", SNES9X) is None
+    assert reads.problems == {"Gambatte/Gambatte.cfg": f"retroarch: Gambatte/Gambatte.cfg is at {GAMBATTE_CFG}, but reap can't read it"}
+    assert reads.located("core_override", SNES9X).path == SNES9X_CFG and reads.found() == {"retroarch.cfg": CFG_PATH}  # no instance
+    work = AppWork("retroarch", RETROARCH, Apps().mapping("retroarch"), files=[core_file(GAMBATTE, True), core_file(SNES9X, False)],
+                   instructions=[], folders=[], found={}, notes=[], problems=[], first_run=None, first_install_time=INSTALLED)
+    outcomes, lost = nova.step._write_files(nova.run, work, step_module._Closing(nova.dev, RETROARCH))
+    assert not lost and outcomes == [
+        Outcome(False, f"retroarch: Gambatte/Gambatte.cfg: FAKE1: {GAMBATTE_CFG} doesn't exist"),
+        Outcome(True, "retroarch: wrote 1 key in Snes9x/Snes9x.cfg"),
+    ]
+    assert nova.dev.remote_files[SNES9X_CFG] == b'input_player1_a_btn = "97"\n'
+    assert nova.dev.commands.index(f"mkdir -p {RA_CONFIG}/Snes9x") < nova.dev.commands.index(f"cp {SNES9X_CFG}.reap-tmp {SNES9X_CFG}")
+
+
+def test_a_scoped_file_is_listed_by_its_instance_created_by_apply_and_quiet_after(nova, tmp_path):
+    menu_east = SNES + "cores: {snes9x: {settings: {hotkeys: {menu: east}}}}\n"
+    b = bench(tmp_path / "core", nova.dev, nova.earlier["apps"].data, config=menu_east)
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l for l in set_lines(plan) if "Snes9x" in l] == [
+        f"  {'set':<16} {'retroarch':<14} {'Snes9x/Snes9x.cfg':<24} {'input_menu_toggle_btn':<30} (absent) -> '97'"
+    ]  # an absent key compares as the file below's: the core's other keys, retroarch.cfg's values, aren't added
+    assert len(set_lines(plan)) == 14 and plan.problems == [] and not any("first run" in note for note in plan.notes)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert [o.message for o in outcomes] == [
+        "controller mode: system flip_button_layout = 1", "retroarch: wrote 13 keys in retroarch.cfg",
+        "retroarch: wrote 1 key in Snes9x/Snes9x.cfg",
+    ] and all(o.ok and not o.pending for o in outcomes)
+    assert nova.dev.remote_files[SNES9X_CFG] == b'input_menu_toggle_btn = "97"\n'
+    cmds = nova.dev.commands
+    assert cmds.index(f"mkdir -p {RA_CONFIG}/Snes9x") < cmds.index(f"cp {SNES9X_CFG}.reap-tmp {SNES9X_CFG}")
+    assert cmds.count("input keyevent KEYCODE_HOME") == 1  # one close for both files
+    assert original_of(b, RETROARCH, CFG_PATH).exists() and not original_of(b, RETROARCH, SNES9X_CFG).exists()
+    assert b.step.plan(b.run, b.earlier).lines == []
+
+
+def test_a_scoped_file_whose_every_key_matches_the_file_below_is_never_created(nova, monkeypatch):
+    per_core(monkeypatch, {"input_player1_a_btn": "96"})  # retroarch.cfg's own value
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert not any("Snes9x" in l for l in plan.lines) and len(set_lines(plan)) == 13
+    nova.step.apply(nova.run, plan, nova.earlier)
+    assert not any("Snes9x" in path for path in [*nova.dev.remote_files, *nova.dev.remote_dirs])
+
+
+def test_a_scoped_file_that_isnt_there_closes_the_app(nova, monkeypatch):
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)  # the mode and retroarch.cfg settle
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert [key_of(l) for l in set_lines(plan)] == ["input_player1_a_btn"] and "Snes9x/Snes9x.cfg" in set_lines(plan)[0]
+    assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
+
+
+def test_apply_keeps_to_the_scoped_instances_the_plan_listed(nova, monkeypatch):
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)  # Snes9x's file
+    per_core(monkeypatch, {"input_player1_a_btn": "97"}, scoped=GAMBATTE)  # the same place, another core, by apply
+    outcomes = nova.step.apply(nova.run, plan, nova.earlier)
+    assert Outcome(False, "retroarch: Gambatte/Gambatte.cfg: not in the plan; run plan again") in outcomes
+    assert Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg") in outcomes and len(outcomes) == 3
+    assert GAMBATTE_CFG not in nova.dev.remote_files and SNES9X_CFG not in nova.dev.remote_files
+
+
+def test_a_scoped_instance_reap_cannot_place_is_a_problem_never_a_wait(nova, monkeypatch):
+    nova.dev.remote_files[CFG_PATH] = CFG + b'auto_overrides_enable = "false"\n'  # RetroArch reads no override
+    per_core(monkeypatch, {"input_player1_a_btn": "97"})
+    plan = nova.step.plan(nova.run, nova.earlier)
+    assert plan.problems == ["retroarch: core_override for Snes9x is nowhere reap can see"] and plan.failed
+    assert not any("Snes9x" in l for l in plan.lines) and not any("first run" in note for note in plan.notes)
+    assert len(set_lines(plan)) == 13  # retroarch.cfg's own keys still listed
+
+
+# ES-DE's emulator for each enabled system, in gamelists/<system>/gamelist.xml under its data folder.
+
+ESDE_SYSTEMS = (
+    "systems: {nintendo_snes: {enabled: true, emulator: retroarch, core: snes9x2010}, sony_playstation: {enabled: true}}\n"
+    "cores: {snes9x2010: {}}\n"  # a core ES-DE's scan lists that reap's defaults don't; its builds default to its key
+)
+GAMELISTS = f"{STORAGE}/ES-DE/gamelists"
+
+
+def esde_bench(tmp_path, config):
+    """ES-DE with its all-files op allowed, its ES-DE and ROMs folders picked, es_settings.xml written and the
+    controller mode already set; no gamelists folder yet."""
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    dev.grant_table = (
+        f"  * UID 10140 holds:\n    UriPermission{{1a2b {TREE}primary%3AES-DE [user 0]}}\n"
+        f"    UriPermission{{3c4d {TREE}primary%3AROMs [user 0]}}\n"
+    )
+    dev.remote_files.update({ES_SETTINGS: ES, f"{STORAGE}/ROMs/.nomedia": b""})
+    return bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))], config=config)
+
+
+@pytest.fixture
+def esde(tmp_path):
+    return esde_bench(tmp_path, ESDE_SYSTEMS)
+
+
+@pytest.fixture
+def esde_default(tmp_path):
+    return esde_bench(tmp_path, SNES)
+
+
+def gamelists(dev):
+    return [path for path in [*dev.remote_files, *dev.remote_dirs] if path.startswith(GAMELISTS)]
+
+
+def test_plan_lists_one_gamelist_label_per_enabled_system_and_apply_creates_the_files(esde):
+    plan = esde.step.plan(esde.run, esde.earlier)
+    lines = [l for l in set_lines(plan) if "gamelist.xml" in l]
+    assert any(l.startswith("  set              esde           snes/gamelist.xml        alternativeEmulator/label") and l.endswith("(absent) -> 'Snes9x 2010'") for l in lines)
+    assert any("psx/gamelist.xml" in l and l.endswith("(absent) -> 'DuckStation (Standalone)'") for l in lines) and len(lines) == 2
+    assert plan.problems == [] and plan.lines[-1] == "  warning          writing settings closes esde: save any game in progress first"
+    outcomes = esde.step.apply(esde.run, plan, esde.earlier)
+    assert esde.dev.remote_files[f"{STORAGE}/ES-DE/gamelists/snes/gamelist.xml"] == b'<?xml version="1.0"?>\n<alternativeEmulator>\n\t<label>Snes9x 2010</label>\n</alternativeEmulator>\n<gameList />\n'
+    assert [o.ok for o in outcomes if "gamelist" in o.message] == [True, True]
+    assert f"mkdir -p {GAMELISTS}/psx" in esde.dev.commands and esde.dev.commands.count(f"am force-stop {ESDE}") == 1
+    assert set_lines(esde.step.plan(esde.run, esde.earlier)) == []   # a second plan lists nothing
+
+
+def test_a_gamelist_that_is_there_gets_its_label_and_keeps_its_games(esde):
+    games = b'<?xml version="1.0"?>\n<gameList>\n\t<game>\n\t\t<path>./a.sfc</path>\n\t</game>\n</gameList>\n'
+    esde.dev.remote_files[f"{GAMELISTS}/snes/gamelist.xml"] = games
+    plan = esde.step.plan(esde.run, esde.earlier)
+    assert [l for l in set_lines(plan) if "snes/gamelist.xml" in l][0].endswith("(absent) -> 'Snes9x 2010'")
+    esde.step.apply(esde.run, plan, esde.earlier)
+    written = esde.dev.remote_files[f"{GAMELISTS}/snes/gamelist.xml"]
+    assert b"<label>Snes9x 2010</label>" in written and b"<path>./a.sfc</path>" in written
+    assert original_of(esde, ESDE, f"{GAMELISTS}/snes/gamelist.xml").read_bytes() == games
+
+
+def test_a_default_emulator_whose_gamelist_is_absent_isnt_listed(esde_default):  # snes9x: ES-DE's own default command
+    plan = esde_default.step.plan(esde_default.run, esde_default.earlier)
+    assert set_lines(plan) == [] and plan.problems == []
+    esde_default.step.apply(esde_default.run, plan, esde_default.earlier)
+    assert gamelists(esde_default.dev) == []
+
+
+def test_a_system_with_no_folder_known_gets_a_note(esde, monkeypatch):
+    monkeypatch.setattr(esde.step.apps, "folders", lambda: {})
+    plan = esde.step.plan(esde.run, esde.earlier)
+    assert "esde: no folder known for nintendo_snes; reap-scan folders import" in plan.notes
+    assert "esde: no folder known for sony_playstation; reap-scan folders import" in plan.notes
+    assert set_lines(plan) == [] and plan.problems == []
+
+
+def test_a_fresh_esde_whose_first_run_is_pending_gets_no_gamelists(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome="install", target_sdk=34, permissions=(MANAGE,))],
+              config=ESDE_SYSTEMS)
+    plan = b.step.plan(b.run, b.earlier)
+    assert "esde: its own files aren't there yet; its per-core and per-system files follow on a later run" in plan.notes
+    assert not any("gamelist.xml" in l for l in plan.lines)
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))  # the apps step installs it
+    b.run.installed = installed_packages(dev)
+    b.step.apply(b.run, plan, b.earlier)
+    assert gamelists(dev) == [] and not dev.pushed
+
+
+def test_a_fresh_esde_on_its_default_emulators_gets_no_note_and_no_gamelist(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome="install", target_sdk=34, permissions=(MANAGE,))],
+              config="systems: {nintendo_snes: {enabled: true}}\n")  # snes9x: ES-DE's default command, nothing to write
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("aren't there yet" in note for note in plan.notes)
+    assert not any("gamelist.xml" in l for l in plan.lines)
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))  # the apps step installs it
+    b.run.installed = installed_packages(dev)
+    b.step.apply(b.run, plan, b.earlier)
+    assert gamelists(dev) == [] and not dev.pushed
+
+
+def test_a_pending_data_folder_holds_back_the_gamelists_without_a_false_note(tmp_path):  # Task 4's leftover
+    b = esde_bench(tmp_path, ESDE_SYSTEMS + "apps: {esde: {data_folder: Emulators/ES-DE}}\n")
+    b.step = SettingsStep(move_files=True)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)  # the gamelists written, then moved with the folder
+    again = b.step.plan(b.run, b.earlier)  # before you pick: es_settings.xml is in the new folder, the grant on the old
+    assert "esde: data's files are in /storage/emulated/0/Emulators/ES-DE; pick it in the app before its settings can be written" in again.notes
+    assert not any("aren't there yet" in note for note in again.notes) and again.problems == [] and again.lines == []
+
+
+# RetroArch's per-core and per-system settings, in its override files under config/<library_name>/.
+
+SNES_NINTENDO = SNES + "cores: {snes9x: {settings: {controls: {layout: nintendo}}}}\n"
+CORE_CFG = f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg"
+OVERRIDES_ON = CFG + b'auto_overrides_enable = "true"\n'
+OVERRIDES_OFF = CFG + b'auto_overrides_enable = "false"\n'
+
+
+def nova_bench(tmp_path, config=SNES, cfg=OVERRIDES_ON):
+    """RetroArch on the Nova with legacy storage granted, so its data folder is /storage/emulated/0/RetroArch, with its
+    config folder; `cfg` is its retroarch.cfg, overrides on unless a test says otherwise."""
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files[CFG_PATH] = cfg
+    dev.remote_dirs.add(RA_CONFIG)
+    return bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)], config=config)
+
+
+def test_a_core_override_gets_the_four_face_binds_swapped_and_apply_creates_it(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)
+    plan = b.step.plan(b.run, b.earlier)
+    core = [l for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l]
+    assert len(core) == 4 and any(key_of(l) == "input_player1_a_btn" and l.endswith("(absent) -> '97'") for l in core)  # south takes east's keycode
+    assert not any("Snes9x/Snes9x.cfg" in l and key_of(l).startswith("input_enable_hotkey") for l in set_lines(plan))  # hotkeys equal retroarch.cfg's: not added
+    assert plan.problems == [] and len(set_lines(plan)) == 13 + 4
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[CORE_CFG] == b'input_player1_a_btn = "97"\ninput_player1_b_btn = "96"\ninput_player1_x_btn = "100"\ninput_player1_y_btn = "99"\n'
+    assert not any("Snes9x" in l for l in set_lines(b.step.plan(b.run, b.earlier)))
+
+
+def test_an_existing_core_file_is_managed_without_a_config_entry_and_a_stale_key_is_rewritten(tmp_path):  # decision 4
+    b = nova_bench(tmp_path, config=SNES)
+    b.dev.remote_files[CORE_CFG] = b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
+    plan = b.step.plan(b.run, b.earlier)
+    core = [l for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l]
+    assert [key_of(l) for l in core] == ["input_player1_a_btn"] and core[0].endswith("'97' -> '96'")
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[CORE_CFG] == b'input_player1_a_btn = "96"\nvideo_driver = "gl"\n'
+
+
+def test_two_systems_on_one_core_get_their_own_folder_files_and_no_core_file(tmp_path):  # Review Focus 4
+    config = (
+        "systems: {nintendo_game_boy: {enabled: true, settings: {controls: {layout: nintendo}}},"
+        " nintendo_game_boy_color: {enabled: true, settings: {hotkeys: {menu: north}}}}\n"
+    )
+    b = nova_bench(tmp_path, config=config)
+    plan = b.step.plan(b.run, b.earlier)
+    shown = {line[34:58].strip() for line in set_lines(plan)}
+    assert shown == {"retroarch.cfg", "Gambatte/gb.cfg", "Gambatte/gbc.cfg"}
+    assert [key_of(l) for l in set_lines(plan) if "gbc.cfg" in l] == ["input_menu_toggle_btn"]
+    assert len([l for l in set_lines(plan) if "Gambatte/gb.cfg" in l]) == 4
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[f"{RA_CONFIG}/Gambatte/gbc.cfg"] == b'input_menu_toggle_btn = "100"\n'
+    assert f"{RA_CONFIG}/Gambatte/Gambatte.cfg" not in b.dev.remote_files
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []  # both files found in the core's folder, each as wanted
+
+
+def test_overrides_switched_off_note_and_write_nothing_scoped(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO, cfg=OVERRIDES_OFF)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("Snes9x" in l for l in set_lines(plan))
+    assert "retroarch: auto_overrides_enable is false, so the settings for snes9x won't take effect" in plan.notes
+    assert plan.problems == [] and len(set_lines(plan)) == 13
+
+
+def test_overrides_switched_off_with_no_core_or_system_settings_is_no_note(tmp_path):
+    b = nova_bench(tmp_path, cfg=OVERRIDES_OFF)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("won't take effect" in note for note in plan.notes) and plan.problems == []
+
+
+def test_overrides_switched_off_name_every_core_and_system_with_settings_in_one_note(tmp_path):
+    config = (
+        "systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: north}}},"
+        " nintendo_game_boy: {enabled: true, settings: {controls: {layout: nintendo}}}, nintendo_game_boy_color: {enabled: true}}\n"
+        "cores: {snes9x: {settings: {controls: {layout: nintendo}}}}\n"
+    )
+    b = nova_bench(tmp_path, config=config, cfg=OVERRIDES_OFF)
+    plan = b.step.plan(b.run, b.earlier)
+    notes = [note for note in plan.notes if "won't take effect" in note]
+    assert notes == [  # by core (gambatte, snes9x), each core before its systems; gbc and gambatte set nothing
+        "retroarch: auto_overrides_enable is false, so the settings for nintendo_game_boy, snes9x and nintendo_snes"
+        " won't take effect"
+    ]
+    assert not any("Gambatte" in l or "Snes9x" in l for l in plan.lines) and plan.problems == []
+
+
+def test_an_existing_system_file_is_managed_without_its_settings_and_a_stale_key_takes_the_cores_value(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)  # the core swaps the face binds; the system sets nothing
+    folder_file = f"{RA_CONFIG}/Snes9x/snes.cfg"
+    b.dev.remote_files[folder_file] = b'input_player1_a_btn = "96"\nvideo_driver = "gl"\n'  # retroarch.cfg's, stale here
+    plan = b.step.plan(b.run, b.earlier)
+    assert [l for l in set_lines(plan) if "Snes9x/snes.cfg" in l] == [
+        f"  {'set':<16} {'retroarch':<14} {'Snes9x/snes.cfg':<24} {'input_player1_a_btn':<30} '96' -> '97'"
+    ]  # its other keys are absent: they compare as the core file's, so nothing else is added
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[folder_file] == b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_core_or_system_value_that_cannot_be_encoded_is_noted_at_its_level(tmp_path):
+    axis = "hotkeys.menu: up sends only an axis on this model; probe it with reap-scan models probe --slots up"
+    core = nova_bench(tmp_path / "core", config=SNES + "cores: {snes9x: {settings: {hotkeys: {menu: up}}}}\n")
+    core.dev.remote_files[f"{RA_CONFIG}/Snes9x/snes.cfg"] = b""  # the system's file: managed, its menu the core's
+    plan = core.step.plan(core.run, core.earlier)
+    assert [note for note in plan.notes if "sends only an axis" in note] == [f"retroarch (cores.snes9x) {axis}"]
+    assert not any("Snes9x" in l for l in set_lines(plan))  # the menu key isn't written for the core
+    system = nova_bench(tmp_path / "system", config="systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: up}}}}\n")
+    plan = system.step.plan(system.run, system.earlier)
+    assert [note for note in plan.notes if "sends only an axis" in note] == [f"retroarch (systems.nintendo_snes) {axis}"]
+    assert not any("Snes9x" in l for l in set_lines(plan))
+
+
+def test_a_game_override_that_sets_a_managed_key_is_noted_and_left(tmp_path):  # decision 7
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)
+    game = f"{STORAGE}/RetroArch/config/Snes9x/Super Mario World.cfg"
+    b.dev.remote_files[game] = b'input_player1_a_btn = "99"\n'
+    b.dev.remote_files[f"{RA_CONFIG}/Snes9x/Super Mario World.opt"] = b'input_player1_a_btn = "99"\n'  # core options: not read
+    b.dev.remote_files[f"{RA_CONFIG}/Snes9x/Zelda.cfg"] = b'savefile_directory = "/elsewhere"\n'  # a folder: the app's, not the core's
+    plan = b.step.plan(b.run, b.earlier)
+    assert any(key_of(l) == "savefile_directory" for l in set_lines(plan))  # reap writes it in retroarch.cfg
+    assert f"retroarch: {game} sets input_player1_a_btn for the games it covers; reap leaves it" in plan.notes
+    assert len([note for note in plan.notes if "for the games it covers" in note]) == 1 and plan.problems == []
+    assert f"{RA_CONFIG}/Snes9x/Super Mario World.opt" not in b.dev.reads
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[game] == b'input_player1_a_btn = "99"\n'
+
+
+def test_a_layered_file_reap_cannot_read_is_a_note_not_a_problem(tmp_path):  # decision 7
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)
+    odd = f"{RA_CONFIG}/Snes9x/Odd.cfg"
+    b.dev.remote_dirs.update({f"{RA_CONFIG}/Snes9x", odd})  # a folder named like a file: listed, but reading it fails
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"retroarch: can't read {odd} to see what it sets: FAKE1: {odd} doesn't exist" in plan.notes
+    assert plan.problems == [] and len([l for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l]) == 4
+
+
+def test_a_core_folder_that_cannot_be_listed_is_a_note_and_the_configs_core_file_is_still_written(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)
+    b.dev.remote_files[CORE_CFG] = b'input_player1_a_btn = "97"\n'
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on("ls -A1 ", refused)
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"retroarch: can't list {RA_CONFIG}/Snes9x, so reap can't see the files in it: {REFUSED}" in plan.notes
+    assert [key_of(l) for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l] == [
+        "input_player1_b_btn", "input_player1_x_btn", "input_player1_y_btn",
+    ] and plan.problems == []  # a_btn holds 97 already
+
+
+def test_a_core_without_stored_facts_is_noted_only_when_its_settings_are_set(tmp_path, monkeypatch):  # Apps.core -> None
+    system = "systems: {nintendo_snes: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    for name, config, noted in (("core", SNES_NINTENDO, True), ("system", system, True), ("none", SNES, False)):
+        b = nova_bench(tmp_path / name, config=config)
+        monkeypatch.setattr(b.step.apps, "core", lambda core: None)
+        plan = b.step.plan(b.run, b.earlier)
+        assert [n for n in plan.notes if "no facts" in n] == (
+            ["retroarch: no facts for core snes9x; its settings aren't written"] if noted else []
+        ), name
+        assert not any("Snes9x" in l for l in plan.lines) and plan.problems == [] and len(set_lines(plan)) == 13, name
+
+
+def test_a_fresh_retroarch_gets_no_core_file_until_its_own_file_is_there(tmp_path):
+    b = nova_bench(tmp_path, config=SNES_NINTENDO)
+    del b.dev.remote_files[CFG_PATH]  # its first run writes retroarch.cfg
+    game = f"{RA_CONFIG}/Snes9x/Super Mario World.cfg"
+    b.dev.remote_files[game] = b'input_player1_a_btn = "99"\n'
+    plan = b.step.plan(b.run, b.earlier)
+    assert "retroarch: its own files aren't there yet; its per-core and per-system files follow on a later run" in plan.notes
+    assert not any("Snes9x" in l for l in plan.lines) and plan.problems == []
+    assert not any(c.startswith("ls -A1 ") for c in b.dev.commands) and game not in b.dev.reads  # nothing looked at
+
+
+def test_system_settings_for_an_app_with_no_folder_file_are_noted(tmp_path):
+    config = PSP.replace("enabled: true}", "enabled: true, settings: {controls: {layout: nintendo}}}")
+    assert config != PSP
+    b = ppsspp_bench(tmp_path, config=config)
+    note = "ppsspp: has no file per folder, so systems.sony_playstation_portable.settings don't apply to it"
+    assert note in b.step.plan(b.run, b.earlier).notes
+    plain = ppsspp_bench(tmp_path / "plain")
+    assert note not in plain.step.plan(plain.run, plain.earlier).notes
+
+
+def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_path):  # Review Focus 1
+    config = "systems: {sega_genesis: {enabled: true}}\ncores: {genesis_plus_gx: {settings: {controls: {layout: nintendo}}}}\n"
+    b = nova_bench(tmp_path, config=config)
+    folder = f"{RA_CONFIG}/Genesis Plus GX"
+    path = f"{folder}/Genesis Plus GX.cfg"
+    b.dev.remote_dirs.add(folder)  # there already, so plan lists it
+    plan = b.step.plan(b.run, b.earlier)
+    assert len([l for l in set_lines(plan) if "Genesis Plus GX/Genesis Plus GX.cfg" in l]) == 4
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[path].startswith(b'input_player1_a_btn = "97"\n')
+    naming = [c for c in b.dev.commands if "Genesis Plus GX" in c]
+    quoted = [shlex.quote(p) for p in (folder, path, f"{path}.reap-tmp")]
+    assert f"ls -A1 {shlex.quote(folder)}" in naming and all(any(q in c for q in quoted) for c in naming)

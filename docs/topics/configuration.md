@@ -123,13 +123,16 @@ reap validates each tier and each device's merged result before doing anything:
   `cores.<core>.settings` and `systems.<system>.settings` is checked against reap's settings
   ([settings.md](settings.md#how-a-setting-is-defined)). `device` isn't allowed under an app's,
   a core's or a system's `settings`, because it applies to the whole handheld. The error says "device
-  applies to the whole handheld, so it has no per-app, per-core or per-system value".
+  applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
+  allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
+  settings or apps.<app>.settings".
 - **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
   naming it.
-- **An app's own keys:** `apps.<app>.raw` and `cores.<core>.options` are checked against that app's or
-  core's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key
-  suggested. An app with no stored scan takes no raw keys. A core with no stored scan takes no options; none
-  has one yet.
+- **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
+  ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
+  stored scan takes no raw keys. `cores.<core>.options` is refused: a core's stored facts hold no options
+  until the core options plan reads them from its source ([scanning.md](scanning.md#cores)), and the error
+  says `core options aren't read yet (the core's stored facts hold none), so cores take no options yet`.
   - A raw key names a file with its own keys and no per-core, per-folder, per-game or per-system scope, and
     nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
   - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.
@@ -186,7 +189,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |
-| `cores.<core>.options` | map: option, value | none | The core's options. |
+| `cores.<core>.options` | map: option, value | none | The core's options; refused for now ([Validation](#validation)). |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |

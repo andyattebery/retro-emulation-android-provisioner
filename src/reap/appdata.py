@@ -14,7 +14,9 @@ stored scan and checked mapping once.
 
 It also holds reap's settings list, reap/data/settings.json (docs/topics/settings.md#how-a-setting-is-defined),
 and the closed vocabularies the settings and the mappings use, and each model's controller facts in
-reap/data/models/<profile>.json (docs/topics/devices.md#controllers), a closed schema written like the stored scan."""
+reap/data/models/<profile>.json (docs/topics/devices.md#controllers), a closed schema written like the stored scan.
+The folder table in reap/data/folders.json, each system id's folder under the ROM folder, and each core's stored facts
+in reap/data/cores/<core>.scan.json, its library_name, are written and refused the same way."""
 
 from __future__ import annotations
 
@@ -67,6 +69,12 @@ ARRANGEMENTS = ("xbox", "retro")
 LABELS = ("nintendo", "xbox")
 SETTINGS_TABLES = ("system", "secure", "global")
 SIGNS = ("+", "-")
+
+# The folder table: each system id's folder under the ROM folder, in data/folders.json, imported from a layout file.
+FOLDERS_FORMAT = 1
+
+# A core's stored facts, in data/cores/<core>.scan.json: its library_name, read from its source by reap-scan cores.
+CORE_FORMAT = 1
 
 _PLACEHOLDERS = {
     "core": ("{library_name}",),
@@ -597,11 +605,32 @@ class ByHand:
 
 
 @dataclass(frozen=True)
+class Emulator:
+    """Where a frontend keeps each system's emulator: a file place with one file per system, and the key in it that
+    holds the label of the command the system launches with. `prefer` maps an app to the label to write where more
+    than one of a system's commands launches it."""
+
+    file: str
+    key: tuple[str, ...]
+    prefer: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.file, str) or not self.file:
+            raise ValueError(f"file is non-empty text, not {self.file!r}")
+        object.__setattr__(self, "key", _path(self.key))
+        if not isinstance(self.prefer, dict) or not all(
+            isinstance(app, str) and isinstance(label, str) for app, label in self.prefer.items()
+        ):
+            raise ValueError(f"prefer maps an app to a command's label, as text, not {self.prefer!r}")
+
+
+@dataclass(frozen=True)
 class Mapping:
     """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
     first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
     is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
-    `by_hand` says every setting is set in the app, in place of routes."""
+    `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
+    each system's emulator."""
 
     app: str
     reviewed: Reviewed | None
@@ -612,14 +641,18 @@ class Mapping:
     binds: Binds | None = None
     refusals: tuple[Refusal, ...] = ()
     by_hand: ByHand | None = None
+    emulator: Emulator | None = None
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes: each file route's, each bind slot's, and the device key."""
+        """(file, key) for every key the mapping writes: each file route's, each bind slot's, the device key, and the
+        emulator's."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
         if self.binds is not None:
             used |= {(self.binds.file, key) for key in self.binds.slots.values()}
             if self.binds.device is not None:
                 used.add((self.binds.file, self.binds.device.key))
+        if self.emulator is not None:
+            used.add((self.emulator.file, self.emulator.key))
         return used
 
 
@@ -891,6 +924,163 @@ def load_controller(models_dir: Path, profile: str) -> Controller | None:
     if dump_controller(controller) != text:
         raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept it again")
     return controller
+
+
+# --- the folder table --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Folders:
+    """The folder table: each system id's folder under the ROM folder, with the layout file it was imported from (its
+    stem: `esde`) and that layout's own `reviewed` record, kept as the layout wrote it. data/folders.json holds it;
+    `reap-scan folders import` writes it, and Apps.folders gives the table to the settings step."""
+
+    layout: str
+    reviewed: dict[str, Any]
+    folders: dict[str, str]
+
+    def __post_init__(self) -> None:
+        _text_field("layout", self.layout)
+        if not isinstance(self.reviewed, dict):
+            raise ValueError(f"reviewed: expected a map, not {self.reviewed!r}")
+        if not isinstance(self.folders, dict):
+            raise ValueError(f"folders: expected a map, not {self.folders!r}")
+        for system, folder in self.folders.items():
+            if not isinstance(system, str) or not system:
+                raise ValueError(f"folders: a system id is non-empty text, not {system!r}")
+            if not isinstance(folder, str) or not folder:
+                raise ValueError(f"folders: {system}: the folder is non-empty text, not {folder!r}")
+            if "/" in folder:
+                raise ValueError(f"folders: {system}: {folder} is one folder, with no /")
+
+
+def dump_folders(f: Folders) -> str:
+    """The table as data/folders.json holds it: format, source, then one folder per line sorted by system id, so that
+    a diff shows exactly what changed."""
+    folders = [f"{_json(system)}: {_json(folder)}" for system, folder in sorted(f.folders.items())]
+    lines = [
+        "{",
+        f'  "format": {FOLDERS_FORMAT},',
+        f'  "source": {_json({"layout": f.layout, "reviewed": f.reviewed})},',
+        '  "folders": {',
+        *_lines(folders),
+        "  }",
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_folders(data_dir: Path, f: Folders) -> None:
+    _write_atomic(Path(data_dir) / "folders.json", dump_folders(f))
+
+
+def load_folders(data_dir: Path) -> Folders | None:
+    """The table in <data_dir>/folders.json, or None when there's no such file. A file that isn't exactly what
+    dump_folders writes for its table is refused, as load_controller refuses a hand-edited models file."""
+    path = Path(data_dir) / "folders.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
+    try:
+        if not isinstance(data, dict):
+            raise ValueError(f"expected a map, not {data!r}")
+        if data.get("format") != FOLDERS_FORMAT:
+            raise ValueError(f"format {data.get('format')!r} isn't {FOLDERS_FORMAT}; import the layout again")
+        _record(data, "", ("format", "source", "folders"))
+        source = _record(data["source"], "source", ("layout", "reviewed"))
+        folders = Folders(source["layout"], source["reviewed"], data["folders"])
+    except ValueError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    if dump_folders(folders) != text:
+        raise ConfigError(f"{path}: not exactly what import writes, so it was edited by hand; import the layout again")
+    return folders
+
+
+# --- the core facts ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CoreSource:
+    """Where a core's facts were read: its repository, the branch the libretro buildbot builds it from (cores have no
+    releases), and the branch's head when it was read."""
+
+    repository: str
+    branch: str
+    commit: str
+
+    def __post_init__(self) -> None:
+        for name in ("repository", "branch", "commit"):
+            _text_field(f"source.{name}", getattr(self, name))
+
+
+@dataclass(frozen=True)
+class StoredCore:
+    """A core's stored facts: its library_name, which RetroArch names the core's config, remap and options folders
+    after, read from retro_get_system_info. `options` is reserved for the core's options, which aren't read yet, so it
+    is None: the plan that reads them bumps CORE_FORMAT and fills it. `reap-scan cores accept` writes it, and
+    Apps.core gives it to the settings step."""
+
+    core: str
+    source: CoreSource
+    library_name: str
+    options: None = None
+
+    def __post_init__(self) -> None:
+        _text_field("core", self.core)
+        _text_field("library_name", self.library_name)
+        if self.options is not None:
+            raise ValueError(f"options is null until core options are read, not {self.options!r}")
+
+
+def dump_core(s: StoredCore) -> str:
+    """The facts as data/cores/<core>.scan.json holds them: format, core, source, library_name, options."""
+    source = {"repository": s.source.repository, "branch": s.source.branch, "commit": s.source.commit}
+    lines = [
+        "{",
+        f'  "format": {CORE_FORMAT},',
+        f'  "core": {_json(s.core)},',
+        f'  "source": {_json(source)},',
+        f'  "library_name": {_json(s.library_name)},',
+        f'  "options": {_json(s.options)}',
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_core(cores_dir: Path, s: StoredCore) -> None:
+    _write_atomic(Path(cores_dir) / f"{s.core}.scan.json", dump_core(s))
+
+
+def load_core(cores_dir: Path, core: str) -> StoredCore | None:
+    """The facts in <cores_dir>/<core>.scan.json, or None when there's no such file. A file in another format, for
+    another core, or not exactly what dump_core writes for its facts is refused, as load_stored refuses a stored scan."""
+    path = Path(cores_dir) / f"{core}.scan.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
+    try:
+        if not isinstance(data, dict):
+            raise ValueError(f"expected a map, not {data!r}")
+        if data.get("format") != CORE_FORMAT:
+            raise ValueError(f"format {data.get('format')!r} isn't {CORE_FORMAT}; accept the core again")
+        _record(data, "", ("format", "core", "source", "library_name", "options"))
+        source = CoreSource(**_record(data["source"], "source", ("repository", "branch", "commit")))
+        stored = StoredCore(data["core"], source, data["library_name"], data["options"])
+    except ValueError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    if stored.core != core:
+        raise ConfigError(f"{path}: it holds {stored.core}'s facts, not {core}'s")
+    if dump_core(stored) != text:
+        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept the core again")
+    return stored
 
 
 def data_dir() -> Path:
@@ -1242,7 +1432,9 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
-_MAPPING_BLOCKS = ("reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "settings")
+_MAPPING_BLOCKS = (
+    "reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "emulator", "settings",
+)
 
 
 def _map(data: Any) -> dict[str, Any]:
@@ -1331,6 +1523,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         binds=block("binds", _binds_from),
         refusals=block("data_folder", _refusals_from) or (),
         by_hand=block("by_hand", lambda d: ByHand(**_map(d))),
+        emulator=block("emulator", lambda d: Emulator(**_map(d))),
     )
 
 
@@ -1415,7 +1608,7 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
 
 
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
-_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml")  # reap's handler keeps one key per line in each
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")  # reap's handler keeps one key per line in each
 
 
 def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
@@ -1458,6 +1651,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     names_more = bool(mapping.settings or mapping.binds is not None or mapping.unbound is not None)
     if mapping.by_hand is not None and names_more:
         problems.append("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")
+    if mapping.by_hand is not None and mapping.emulator is not None:
+        problems.append("emulator: a by_hand mapping takes no emulator block")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -1474,10 +1669,17 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             named = "/".join(key)
             return f"{file} has no key {named}{_hint(named, ['/'.join(k.key) for k in facts.keys if k.file == file])}"
 
+        def scoped_problem(file: str) -> str | None:
+            """A route names one file; a scoped place has a file per scope value, which locate needs to be told."""
+            scope = own[file].scope
+            return f"{file} is a per-{scope} file; a route names an unscoped file" if scope is not None else None
+
         if mapping.binds is not None:
             binds = mapping.binds
             if binds.file not in own:
                 problems.append(f"binds: {binds.file} isn't a file place with its own keys")
+            elif problem := scoped_problem(binds.file):
+                problems.append(f"binds: {problem}")
             else:
                 keys = [(f"binds.{slot}", key) for slot, key in binds.slots.items()]
                 if binds.device is not None:
@@ -1485,6 +1687,22 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
+        if mapping.emulator is not None:
+            emulator = mapping.emulator
+            named = "/".join(emulator.key)
+            if facts.systems is None:
+                problems.append("emulator: this app lists no systems")
+            if emulator.file not in own or own[emulator.file].scope != "system":
+                problems.append(f"emulator: {emulator.file} isn't a file place with its own keys and scope system")
+            elif problem := key_problem(emulator.file, emulator.key):
+                problems.append(f"emulator: {problem}")
+            elif find_key(facts, emulator.file, emulator.key).values_from != "systems":
+                problems.append(f"emulator: {named} doesn't take its values from systems")
+            # whether the command launches that app is the step's to check, where the app's package is known
+            labels = {command.label for system in (facts.systems or {}).values() for command in system.commands}
+            for app, label in emulator.prefer.items():
+                if label not in labels:
+                    problems.append(f"emulator.prefer.{app}: no command of any system is labelled {label}")
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"
@@ -1506,6 +1724,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if route.route == "file":
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
+                elif problem := scoped_problem(route.file):
+                    problems.append(f"{here}: {problem}")
                 elif problem := key_problem(route.file, route.key):
                     problems.append(f"{here}: {problem}")
                 if setting.type == "enum" and route.values is None:
@@ -1527,14 +1747,17 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
 
 class Apps:
     """Each app's stored scan and checked mapping, each loaded once, on first use, from `apps_dir` (the shipped
-    data/apps by default). A mapping is checked against the stored scan and `settings` (the shipped settings list
-    by default) when it is loaded; one that fails raises its ConfigError every time it is asked for."""
+    data/apps by default), and the folder table and each core's stored facts beside it. A mapping is checked against
+    the stored scan and `settings` (the shipped settings list by default) when it is loaded; one that fails raises its
+    ConfigError every time it is asked for."""
 
     def __init__(self, apps_dir: Path | None = None, settings: dict[str, Setting] | None = None):
         self.apps_dir = Path(apps_dir) if apps_dir is not None else data_dir() / "apps"
         self._settings = settings
         self._stored: dict[str, StoredScan | None] = {}
         self._mappings: dict[str, Mapping | None] = {}
+        self._folders: dict[str, str] | None = None
+        self._cores: dict[str, StoredCore | None] = {}
 
     @property
     def settings(self) -> dict[str, Setting]:
@@ -1556,6 +1779,15 @@ class Apps:
             self._mappings[app] = mapping
         return self._mappings[app]
 
-    def core(self, core: str) -> None:
-        """A core's stored scan: no core has one yet (core scans come with phase 3)."""
-        return None
+    def folders(self) -> dict[str, str]:
+        """Each system id's folder under the ROM folder, from folders.json beside `apps_dir`; empty when there's none."""
+        if self._folders is None:
+            table = load_folders(self.apps_dir.parent)
+            self._folders = table.folders if table is not None else {}
+        return self._folders
+
+    def core(self, core: str) -> StoredCore | None:
+        """A core's stored facts, from cores/<core>.scan.json beside `apps_dir`; None when it has none."""
+        if core not in self._cores:
+            self._cores[core] = load_core(self.apps_dir.parent / "cores", core)
+        return self._cores[core]

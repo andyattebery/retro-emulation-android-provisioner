@@ -85,6 +85,52 @@ def test_es_settings_xml_appends_an_element_named_by_the_key_type_and_needs_it()
         parse("es_settings_xml", ES).set(("Other",), "x")
 
 
+GAMELIST = b'<?xml version="1.0"?>\n<alternativeEmulator>\n\t<label>Snes9x 2010</label>\n</alternativeEmulator>\n<gameList>\n\t<launchOnOtherScreen>false</launchOnOtherScreen>\n\t<game>\n\t\t<path>./a.sfc</path>\n\t\t<name>A &amp; B</name>\n\t</game>\n</gameList>\n'
+LABEL = ("alternativeEmulator", "label")
+
+
+def test_gamelist_reads_the_label_and_rewrites_it_in_place():
+    doc = parse("es_gamelist_xml", GAMELIST)
+    assert doc.get(LABEL) == "Snes9x 2010" and doc.keys() == [LABEL] and doc.render() == GAMELIST
+    doc.set(LABEL, "bsnes")
+    assert doc.render() == GAMELIST.replace(b"<label>Snes9x 2010</label>", b"<label>bsnes</label>")
+
+
+def test_gamelist_reads_the_element_inside_gamelist_and_on_one_line():
+    inside = b'<?xml version="1.0"?>\n<gameList>\n\t<alternativeEmulator><label>Beetle PSX &amp; HW</label></alternativeEmulator>\n</gameList>\n'
+    doc = parse("es_gamelist_xml", inside)
+    assert doc.get(LABEL) == "Beetle PSX & HW"
+    doc.set(LABEL, "DuckStation (Standalone)")
+    assert doc.render() == inside.replace(b"Beetle PSX &amp; HW", b"DuckStation (Standalone)")
+
+
+def test_gamelist_adds_the_element_before_gamelist_with_the_files_ending():
+    data = b'<?xml version="1.0"?>\r\n<gameList>\r\n</gameList>\r\n'
+    doc = parse("es_gamelist_xml", data)
+    assert doc.get(LABEL) is None and doc.keys() == []
+    doc.set(LABEL, "Mesen-S")
+    assert doc.render() == b'<?xml version="1.0"?>\r\n<alternativeEmulator>\r\n\t<label>Mesen-S</label>\r\n</alternativeEmulator>\r\n<gameList>\r\n</gameList>\r\n'
+
+
+def test_gamelist_from_nothing_is_what_esde_writes():
+    doc = parse("es_gamelist_xml", b"")
+    assert doc.render() == b""
+    doc.set(LABEL, "a <b>")
+    assert doc.render() == b'<?xml version="1.0"?>\n<alternativeEmulator>\n\t<label>a &lt;b&gt;</label>\n</alternativeEmulator>\n<gameList />\n'
+
+
+def test_gamelist_refuses_another_key_and_a_file_without_gamelist():
+    with pytest.raises(FormatError, match="one key"):
+        parse("es_gamelist_xml", GAMELIST).set(("name",), "x")
+    with pytest.raises(FormatError, match="no <gameList>"):
+        parse("es_gamelist_xml", b"<?xml version=\"1.0\"?>\n<other />\n").set(LABEL, "x")
+
+
+def test_gamelist_reads_only_its_one_key():
+    doc = parse("es_gamelist_xml", GAMELIST)
+    assert doc.get(("name",)) is None and doc.get(("alternativeEmulator",)) is None
+
+
 def test_only_cr_and_lf_end_a_line():
     # str.splitlines would also end one at \v, \f, \x1c-\x1e, \x85 and the Unicode line and paragraph separators
     value = "a\x0b\x0c\x1c\x1d\x1e\x85\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}b"
@@ -95,7 +141,7 @@ def test_only_cr_and_lf_end_a_line():
 
 
 def test_set_refuses_a_value_with_a_line_break():
-    for format, data, key in (("retroarch_cfg", CFG, ("video_driver",)), ("ini", INI, ("General", "FirstRun")), ("es_settings_xml", ES, ("MediaDirectory",))):
+    for format, data, key in (("retroarch_cfg", CFG, ("video_driver",)), ("ini", INI, ("General", "FirstRun")), ("es_settings_xml", ES, ("MediaDirectory",)), ("es_gamelist_xml", GAMELIST, LABEL)):
         for value in ("a\nb", "a\rb"):
             with pytest.raises(FormatError, match=f"^{format}: .* can't hold a line break"):
                 parse(format, data).set(key, value)

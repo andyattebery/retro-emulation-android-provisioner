@@ -143,7 +143,9 @@ and where it keeps saves and save states. For each app and each purpose:
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
 - **`folders.roms` is laid out as ES-DE's system folders:** one folder per system under it, the layout
-  ES-DE scans. That's what makes a per-system file of RetroArch's a content-folder file
+  ES-DE scans, each named as ES-DE names it (`snes` for `nintendo_snes`; the folder table in
+  [scanning.md](scanning.md#the-folder-table) holds all 49). That's what makes a per-system file of
+  RetroArch's a content-folder file, and names ES-DE's system for each of reap's
   ([writing.md](writing.md#es-de-and-retroarchs-cores)).
 - **`device.storage`** is the storage the folders live on, `/storage/emulated/0` unless you say
   otherwise. Set it per device in a profile, for example to an SD card such as `/storage/1234-ABCD`.
@@ -190,13 +192,19 @@ apps:
 ## Overrides for one app, core or system
 
 `apps.<app>.settings`, `cores.<core>.settings` and `systems.<system>.settings` take the same keys as
-`settings:`, apart from `device`. They apply to that app, that core, or that system, only.
+`settings:`, apart from `device` (and, for a core or a system, `folders`). They apply to that app, that core, or
+that system, only. A `folders.*` setting applies to an app or to every app, never to one core or system, and
+validation says so.
 
 - **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
   RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.
-- **Where a system's settings go:** for RetroArch, into the files for the system's content folder, which
-  is its folder under `folders.roms` ([writing.md](writing.md#es-de-and-retroarchs-cores)). An app with
-  no file per folder can't take them, and `plan` says so.
+- **Where a core's and a system's settings go:** into RetroArch's override files, layered over
+  `retroarch.cfg`, for the systems you enable and their cores: a core's into the file for that core, and a
+  system's into the file for its content folder, its folder under `folders.roms`. RetroArch picks that file by the
+  folder the game itself is in, so a game in a subfolder of the system's folder doesn't take the system's
+  settings. reap adds a key to one only where the core's or the system's value differs from the level below
+  ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)). An app with no file per folder can't
+  take a system's settings, and `plan` says so.
 - **Example:**
 
   ```yaml
@@ -215,15 +223,16 @@ Anything the settings don't cover, you write in the app's or core's own terms:
 - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
   names for YAML, TOML and XML, and just the name for RetroArch's `retroarch.cfg`. The names are the ones
   in the app's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)).
-- **`cores.<core>.options`:** core option names and values, as the core defines them.
+- **`cores.<core>.options`:** core option names and values, as the core defines them; not built yet, so
+  refused ([configuration.md](configuration.md#validation)).
 
 Rules:
 
-- **Checked against the stored scan:** reap validates these against every key that app has, or every
-  option that core has. An unknown key is an error, with the closest known key suggested, as for every
-  other key ([configuration.md](configuration.md#validation)). A value is checked against the key's
-  type, and against its values when it's an enum. A core with no stored scan takes no options; none has one
-  yet.
+- **Checked against the stored scan:** reap validates a raw key against every key that app has, and a
+  core's options against every option that core has, once its stored facts hold them. An unknown key is an
+  error, with the closest known key suggested, as for every other key
+  ([configuration.md](configuration.md#validation)). A value is checked against the key's type, and against
+  its values when it's an enum.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
 - **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`

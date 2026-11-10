@@ -1,18 +1,21 @@
 # Scanning
 
-This doc is for the maintainer who keeps reap's facts about apps and models current with `reap-scan`,
-usually an agent. Users never run `reap-scan`. What the facts are used for is in [settings.md](settings.md) and
-[writing.md](writing.md).
+This doc is for the maintainer who keeps reap's facts about apps, cores, models and the systems' folders
+current with `reap-scan`, usually an agent. Users never run `reap-scan`. What the facts are used for is in
+[settings.md](settings.md) and [writing.md](writing.md).
 
-`reap-scan` has two parts:
+`reap-scan` has four parts:
 
 - **`reap-scan apps`:** reads each app's source at a release, with one scanner per app, and records
   every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
   says what else a scanner promises).
+- **`reap-scan cores`:** reads each RetroArch core's `library_name` from its source ([Cores](#cores)).
 - **`reap-scan models`:** probes a model's controller on a device you hold.
+- **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
+  table](#the-folder-table)).
 
-Both follow the same cycle. A new scan is compared with what's stored, and only `accept` changes the
-stored facts.
+The first three follow the same cycle. A new scan is compared with what's stored, and only `accept` changes the
+stored facts. The folder table is imported in one step, checked before anything is written.
 
 ## The two files for each app
 
@@ -209,10 +212,14 @@ files. Such a place has:
 - a path that holds the scope's name: `{library_name}`; `{content_folder}`, the name of the folder a game
   is in; `{game}`, the game's file name without its extension, or `{game_id}`, an ID the app reads from
   the game; or `{system}`, a frontend's system name, which is also its folder under the ROM folder. A
-  `{controller}` folder, the pad's name, is added where the app sorts files by controller;
+  `{controller}` folder, the pad's name, is added where the app sorts files by controller; nothing gives reap
+  that name. The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
+  or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
+  ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
+  own), its core options and every `game` place aren't written, whatever their paths hold;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
-  `cores` (the options in the cores' stored scans, for RetroArch's core options files), or the name of
-  the file place whose keys it takes;
+  `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
+  [Cores](#cores)), or the name of the file place whose keys it takes;
 - `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
   `retroarch.cfg`'s keys;
@@ -291,6 +298,11 @@ one, and that rule's Android `packages` in the frontend's order of preference; a
 RetroArch, the `core` the command loads. A key whose values are a system's labels says so with
 `values_from: systems`. An app that launches nothing has `systems: null`.
 
+One of reap's systems is the frontend's system whose `folder` is the system's folder in the folder table
+([The folder table](#the-folder-table)): `nintendo_snes` is ES-DE's `snes`. The mapping's `emulator` block names
+the key that takes a command's label ([The mapping](#appyaml-the-mapping)), and the settings step picks the
+command that launches each enabled system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)).
+
 ### `<app>.yaml`: the mapping
 
 People edit this file. It holds the release that was reviewed, the route each setting takes to reach the
@@ -321,9 +333,10 @@ settings:
 | `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
-| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
-| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds` or `unbound`; the one block a mapping with no stored scan may hold |
+| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; the one block a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
+| `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
 
 Each route:
@@ -350,12 +363,15 @@ Each route:
 A setting the app can't express has no line, and is skipped with a note
 ([writing.md](writing.md#a-setting-an-app-cant-express)). Folders need no line: how
 `settings.folders` and `data_folder` reach the app follows from its [places](#places). A line names a file
-with its own keys. The files that take their keys from another file, such as RetroArch's per-core, per-folder
-and per-game overrides and PPSSPP's per-game files, take no line: a setting's line names the file whose keys
-they take, and the settings step chooses the scoped file for a core's or a system's override.
+with its own keys and no `scope`, and so does `binds`: a scoped place has a file for each core, folder, game or
+system, and a line can't say which (`check_mapping` refuses one that names a scoped file, `<file> is a per-<scope>
+file; a route names an unscoped file`). The files that take their keys from another file, such as RetroArch's
+per-core, per-folder and per-game overrides and PPSSPP's per-game files, take no line: a setting's line names the
+file whose keys they take, and the settings step chooses the scoped file for a core's or a system's override
+([writing.md](writing.md#retroarchs-per-core-and-per-system-files)).
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
-file route's key, every bind slot's key, and the device key.
+file route's key, every bind slot's key, the device key, and the `emulator` block's key.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 
@@ -383,10 +399,58 @@ setting is set in the app ([Apps with no public source](#apps-with-no-public-sou
 
 ### Cores
 
-Each core gets the same pair, in `src/reap/data/cores/`. Its stored scan holds its `library_name` and its
-options, both read from its source. The options live in RetroArch's files, so a core's options name a
-place of RetroArch's, as `retroarch:<place>`. That's a place whose path holds `{library_name}`, such as
-its core options file ([writing.md](writing.md#es-de-and-retroarchs-cores)).
+Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, its stored facts, generated by
+`reap-scan cores accept`. There's no mapping per core: nothing about a core is a maintainer's decision.
+
+```json
+{
+  "format": 1,
+  "core": "snes9x",
+  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "fae2fea08f74180759ef540ee94259213f503480"},
+  "library_name": "Snes9x",
+  "options": null
+}
+```
+
+| field | holds |
+|---|---|
+| `format` | the schema version, `1`. Another is refused, with a message to accept the core again |
+| `core` | reap's key for the core; it must be the file's own name |
+| `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the name was read |
+| `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
+| `options` | `null`: the scanner doesn't read a core's options yet |
+
+It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
+
+**The scanner** is one reader for every core, driven by the core's `Spec` in `reap.scan.cores`: the repository,
+the branch, the file that holds `retro_get_system_info`, and where the name's value is when that file doesn't
+spell it out. In the file, the first `library_name = …;` from the line holding `retro_get_system_info` on, comments
+aside, is the assignment, and its right-hand side is read as:
+
+- literals and identifiers, joined as C joins adjacent literals (`"VICE " CORE_NAME` is `VICE x64sc`). An
+  identifier is the `Spec`'s `defines` value, a value the build passes with `-D` (VICE's Makefile passes
+  `CORE_NAME`, from the `EMUTYPE` libretro-super's Android recipe gives), else the file's own `#define <identifier>
+  "…"`, a whole line holding one literal. A name the file defines any other way, or to two values under `#if`s,
+  isn't read;
+- one identifier or a call (`stella.getCoreName()`): the `Spec`'s `macro` where it has one, a file and a regex
+  whose one group is the value, such as mGBA's `projectName` from `project(mGBA C)` in its `CMakeLists.txt`. It
+  beats a same-file `#define`, which FBNeo's `libretro.cpp` redefines for a subset build. With a `macro` in the
+  `Spec`, an identifier beside a literal isn't read: the macro gives a whole name.
+
+A right-hand side none of those reads, or a missing function, assignment, file or macro match, is a scanner
+problem naming the file and line, fixed in the `Spec`.
+
+**The branch** is the one libretro-super's Android recipe builds the core from: `master` for most,
+`develop` for `mupen64plus_next`, and `yabasanshiro` of `libretro/yabause` for `yabasanshiro`. `a5200` and
+`picodrive` aren't in that recipe, so theirs is the default branch, which their own CI builds for Android. Cores
+have no releases ([Release rules](#release-rules)): the newest source is the branch's head, read with `git
+ls-remote`, and a branch that isn't there fails the fetch.
+
+**The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
+`library_name` is Changed, with the file and line it was read at, and never Broken: reap writes the stored name
+until the new one is accepted. With no stored facts, it gives the name `accept` would store. There's no
+`--reviewed`: a branch's head isn't a release. `accept` stores the name at the branch's head, and replaces a
+stored file it can't read, saying so.
 
 ### Apps with no public source
 
@@ -614,6 +678,44 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
 | `switch` | the settings table, the key, and its value in each arrangement; `null` on a model with one arrangement | `system`, `secure` or `global`; a value for `xbox` and for `retro` |
 | `arrangements` | one for each of the switch's values, or one with no switch (the probe names it `xbox`), each with its `pad` (`name`, `vendor`, `product`, `descriptor`) and its 24 `slots` | `xbox` or `retro`; every slot, each `{key}` (a keycode), `{axis, sign}` (`+` or `-`), both, or `null` |
 
+## The folder table
+
+`src/reap/data/folders.json` holds the folder of each of reap's 49 systems under the ROM folder
+(`folders.roms`): `snes` for `nintendo_snes`, `psx` for `sony_playstation`. RetroArch's per-folder files are
+named by it (`{content_folder}`), and ES-DE's system for one of reap's is the one whose folder it is (`{system}`,
+[Systems](#systems); [writing.md](writing.md#es-de-and-retroarchs-cores)). Abridged:
+
+```json
+{
+  "format": 1,
+  "source": {"layout": "esde", "reviewed": {"commits": {"es-de/emulationstation-de": "50e4b600ae533d772bae3ff880d11a09b05dbe84"}, "release": "v3.5.0"}},
+  "folders": {
+    "arcade_finalburnneo": "fbneo",
+    "nintendo_snes": "snes"
+  }
+}
+```
+
+| field | holds |
+|---|---|
+| `format` | the schema version, `1`. Another is refused, with a message to import the layout again |
+| `source` | the layout's name (its file's stem, `esde`) and its `reviewed` record as the layout gives it: the frontend release and commits it was checked against |
+| `folders` | each system and its folder, one per line, sorted. A folder is non-empty and holds no `/` |
+
+**`reap-scan folders import <path>`** writes it from a library layout: copy-library's `layouts/esde.json`, which
+lays out the ROM folder as ES-DE scans it. reap reads the layout itself, with the checks it needs, rather than
+through copy-library, which isn't published and needs Python 3.12. It refuses, and writes nothing:
+
+- a file that isn't a JSON object holding `systems`, `label` and `reviewed` (with its `release`);
+- a layout whose systems aren't exactly reap's, those in `defaults.yaml`, naming the missing and the extra ones;
+- a system whose `rom_dirs` isn't one folder;
+- a folder that no system of the frontend's stored scan (`--frontend`, `esde` by default) has as its `folder`,
+  or a frontend's stored scan that lists no systems. With no stored scan for the frontend, the folders aren't
+  checked against one.
+
+The table is generated only, as a stored scan is: a file that isn't in the form the import writes is refused. A
+shipped-data test checks that every folder is an ES-DE system named for its own folder.
+
 ## Starting facts
 
 These are from the earlier project (`retro-emulation-scripts`, scanned 2026-09-22 to 09-25), unless
@@ -651,6 +753,9 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan apps scan [APP ...]` | scans the newest release of each app named, or of every app, and reports against its stored scan |
 | `reap-scan apps scan APP --reviewed` | scans the reviewed commit, which must reproduce the stored scan exactly |
 | `reap-scan apps accept APP` | stores the newest scan and records it as `reviewed` |
+| `reap-scan cores scan [CORE ...]` | reads the `library_name` at the head of each core's branch, of each core named or of every core with a `Spec`, and reports against its stored facts ([Cores](#cores)) |
+| `reap-scan cores accept CORE` | stores the `library_name` at the head of the core's branch in `data/cores/<CORE>.scan.json` |
+| `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
 | `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
 | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
 
@@ -673,13 +778,15 @@ number of keys, places and systems that `accept` would store.
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
 a refusal, adb failing, or you stopping it) or the stored facts can't be read; differences from them don't. `reap-scan models accept` exits
-1 when it refuses. Otherwise `reap-scan` exits 0.
+1 when it refuses, and so does `reap-scan folders import`. A core's changed `library_name` isn't Broken, so it
+doesn't make `reap-scan cores scan` exit 1. Otherwise `reap-scan` exits 0.
 
-An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit.
+An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit; so do an
+accepted core's stored facts and any change to its `Spec`.
 
-`reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags and
-files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API,
-through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
+`reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
+branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the
+GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
 already in the cache, fails, so the commit is fetched again on every run. Below 2.36, `git fetch --refetch`,
 which fetches a sweep's files in one go, fails too, and a scan that sweeps stops with `git`'s error.
 

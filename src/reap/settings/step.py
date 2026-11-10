@@ -4,12 +4,15 @@ them. Every app is data, its stored scan and its mapping: nothing here names an 
 
 from __future__ import annotations
 
+import posixpath
 import shlex
 import time
 from dataclasses import dataclass, field, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
-from reap.appdata import Apps, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
+from reap.appdata import (
+    Apps, Arrangement, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text,
+)
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -20,8 +23,8 @@ from reap.install.plan import AppPlan
 from reap.install.step import AppsPlan
 from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
-from reap.settings.files import FileWork, Reads, rewrite, same
-from reap.settings.formats import FormatError
+from reap.settings.files import FileWork, Reads, rewrite, same, shown_name
+from reap.settings.formats import FormatError, parse
 from reap.settings.places import (
     DATA_FOLDER,
     SYSTEM_PURPOSES,
@@ -32,10 +35,13 @@ from reap.settings.places import (
     is_volume_root,
     join_and,
     move,
+    switched_off,
     system_files,
     within,
 )
-from reap.settings.wanted import Instruction, KeyChange, Note, absolute, app_wanted, arrangement_for
+from reap.settings.wanted import (
+    Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, frontend_changes, rescope,
+)
 
 sleep = time.sleep  # the one wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
@@ -190,11 +196,15 @@ def _picked_before(
     )
 
 
+def _listing(dev: DeviceLike, folder: str) -> list[str]:
+    """What a folder holds, by name: each file and folder `ls -A1` lists, hidden ones too."""
+    return [name for name in dev.shell(f"ls -A1 {shlex.quote(folder)}").splitlines() if name]
+
+
 def _names(dev: DeviceLike, old: str, new: str) -> list[str]:
     """What a folder holds that a move takes, by name: everything but the entry the new folder is in, when the new
     folder is inside the old one."""
-    names = [name for name in dev.shell(f"ls -A1 {shlex.quote(old)}").splitlines() if name]
-    return [name for name in names if not f"{new}/".startswith(f"{old}/{name}/")]
+    return [name for name in _listing(dev, old) if not f"{new}/".startswith(f"{old}/{name}/")]
 
 
 def _move(dev: DeviceLike, app: str, folder: FolderMove) -> tuple[list[Outcome], bool, bool]:
@@ -238,9 +248,11 @@ def _move(dev: DeviceLike, app: str, folder: FolderMove) -> tuple[list[Outcome],
 
 
 def _closes(work: AppWork, moving: bool) -> bool:
-    """Whether apply closes the app: to write a file that's there, after the first run it launches, or, `moving`
-    (--move-files), to move its files. A file waiting for a first run that needs you closes nothing."""
-    writes = any(file.present for file in work.files) or (bool(work.files) and work.first_run == "launch")
+    """Whether apply closes the app: to write a file that's there or a scoped file (created when it isn't), after the
+    first run it launches, or, `moving` (--move-files), to move its files. A file waiting for a first run that needs
+    you closes nothing."""
+    writes = any(file.present or file.scoped is not None for file in work.files)
+    writes = writes or (bool(work.files) and work.first_run == "launch")
     return writes or (moving and bool(work.moves))
 
 
@@ -252,7 +264,7 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             was = "(absent)" if old is None else repr(old)
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
-            lines.append(f"  {'set':<16} {work.key:<14} {file.place:<16} {name:<30} {was} -> {now}")
+            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}")
     for folder in work.moves:
         if moving:
             lines.append(f"  {'move':<16} {work.key:<14} {_count(folder.count)} {folder.old} -> {folder.new}")
@@ -264,6 +276,86 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
     for instruction in work.instructions:
         lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {instruction.text}")
     return lines
+
+
+# A core's and a system's files in a layered stack (writing.md#es-de-and-retroarchs-cores): which ones, from the config
+# and the facts alone, with no device call.
+
+
+def _written(mapping: Mapping) -> set[str]:
+    """The files the mapping writes: its file routes' and its binds'."""
+    files = {route.file for route in mapping.settings.values() if route.route == "file"}
+    return files | ({mapping.binds.file} if mapping.binds is not None else set())
+
+
+def _stacked(facts: Facts, scope: str, written: set[str]) -> str | None:
+    """The app's layered (`stack`) place of `scope` that takes its keys from a file the mapping writes; None when it
+    has none."""
+    return next(
+        (
+            name for name, place in facts.places.items()
+            if place.scope == scope and place.layering == "stack" and place.keys_from in written
+        ),
+        None,
+    )
+
+
+def _runs(values: dict, app: str) -> list[tuple[str, dict]]:
+    """The enabled systems `app` runs, each with its config entry, in the config's order."""
+    return [
+        (system, spec) for system, spec in values["systems"].items()
+        if spec.get("enabled") and spec.get("emulator") == app
+    ]
+
+
+def _cores(systems: list[tuple[str, dict]]) -> list[str]:
+    """The cores these systems run on, each once, sorted."""
+    return sorted({spec["core"] for _system, spec in systems if spec.get("core")})
+
+
+def _below(changes: list, source: str) -> dict[tuple[str, tuple[str, ...]], str]:
+    """Each wanted value in `source`, an unscoped own-keys file, by `(file, key)`: what a key that a file layered on it
+    doesn't hold compares as (`rescope`'s `below`). A key move isn't one: folders are the app's, not a core's."""
+    return {
+        (change.file, change.key): change.value for change in changes
+        if isinstance(change, KeyChange) and change.file == source and change.scoped is None and change.folder is None
+    }
+
+
+def _sets(effects: dict, where: str) -> bool:
+    """Whether any setting in `effects` (effective's) takes its value from `where`, such as `cores.snes9x.settings`."""
+    return any(source == where for _value, source in effects.values())
+
+
+def _no_folder_notes(values: dict, settings: dict[str, Setting], app: str) -> list[Note]:
+    """For an app with no file per content folder, a note for each enabled system it runs whose own settings the
+    config sets: those settings don't reach it (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
+    return [
+        Note(f"{app}: has no file per folder, so systems.{system}.settings don't apply to it")
+        for system, _spec in _runs(values, app)
+        if _sets(effective(values, settings, app=app, system=system), f"systems.{system}.settings")
+    ]
+
+
+def _with_settings(
+    values: dict, settings: dict[str, Setting], app: str, core: str, systems: list[tuple[str, dict]]
+) -> list[str]:
+    """The core, then each of its systems, whose own settings the config sets: what a switched-off note names."""
+    got = [core] if _sets(effective(values, settings, app=app, core=core), f"cores.{core}.settings") else []
+    return got + [
+        system for system, _spec in systems
+        if _sets(effective(values, settings, app=app, core=core, system=system), f"systems.{system}.settings")
+    ]
+
+
+def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Note]:
+    """The notes `app_wanted` gave for a core's or a system's values (`level`, such as `cores.snes9x`) that the level
+    below didn't (`below`, its note texts), named by the level: `retroarch (cores.snes9x) hotkeys.menu: …`. Each
+    starts with the app's key, as every app_wanted note does."""
+    return [
+        Note(f"{app} ({level}){item.text.removeprefix(app)}")
+        for item in items if isinstance(item, Note) and item.text not in below
+    ]
 
 
 class SettingsStep:
@@ -352,12 +444,17 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += self._moves(reads, work, recorded, held, pending)
+            scoped = self._scoped(run, reads, work, wanted, arrangement, storage, pending)
+            work.notes += [item.text for item in scoped if isinstance(item, Note)]
+            wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
             keyed = _key_folders(work.files)  # a key's files move only when the key is written
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
             work.located = reads.found()
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
+        else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
+            work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
         if work.waits:
@@ -509,30 +606,196 @@ class SettingsStep:
                 return f"{work.key}'s {place}"
         return None
 
+    def _scoped(
+        self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note],
+        arrangement: Arrangement | None, storage: str, pending: dict[str, str],
+    ) -> list[KeyChange | Note]:
+        """The app's changes in the files of its scoped places, one file per scope value
+        (docs/topics/writing.md#es-de-and-retroarchs-cores): a frontend's emulator for each enabled system, and the
+        cores' and systems' settings in a layered stack. `wanted` is the app's own changes. While a file those are in
+        isn't there yet, none: a scoped file is created only once the app's first run has made its own files. Then a
+        change that would be written (one whose value differs from what applies without the file) gives one note in
+        place of the work, its notes included; with none such, the work's notes stand alone. An own file inside a
+        `pending` place isn't asked for: it's neither read nor written until you pick it."""
+        key, mapping, facts = work.key, work.mapping, reads.facts
+        own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
+        own = {file for file in own if not any(within(facts, file, place) for place in pending)}
+        missing = any(reads.document(file) is None for file in own)  # read first: then no scoped folder is looked at
+        got: list[KeyChange | Note] = []
+        if mapping.emulator is not None:
+            got += self._frontend(run, key, mapping)
+        got += self._layered(run, reads, work, wanted, arrangement, storage, look=not missing)
+        if not missing:
+            return got
+        if any(isinstance(item, KeyChange) and (item.below is None or item.value != item.below) for item in got):
+            return [Note(f"{key}: its own files aren't there yet; its per-core and per-system files follow on a later"
+                         " run")]
+        return [item for item in got if not isinstance(item, KeyChange)]
+
+    def _layered(
+        self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note],
+        arrangement: Arrangement | None, storage: str, look: bool,
+    ) -> list[KeyChange | Note]:
+        """The cores' and systems' settings in a layered stack: for each core of the enabled systems the app runs, the
+        file of its `core` place, then each of its systems' files of the `content_folder` place, both the `stack` places
+        that take their keys from a file the mapping writes (RetroArch's overrides, over retroarch.cfg). A core with no
+        stored facts is a note when the config sets its settings or one of its systems'. While a key switches the
+        core's files off, none are written, and one note for the app names the cores and systems whose settings won't
+        take effect. A system with settings on an app with no such file per folder is a note. Without `look` (the
+        app's own files aren't there yet, so nothing scoped is written), no core's folder is listed, and none of its
+        files read."""
+        key, facts = work.key, reads.facts
+        written = _written(work.mapping)
+        systems = _runs(run.values, key)
+        core_place, folder_place = _stacked(facts, "core", written), _stacked(facts, "content_folder", written)
+        got: list[KeyChange | Note] = []
+        if folder_place is None:
+            got += _no_folder_notes(run.values, self.settings, key)
+        if core_place is None:
+            return got
+        off = switched_off(reads.ctx, core_place)  # the key the place waits on, with its value here, when it's off
+        unused: list[str] = []  # the cores and systems whose settings won't take effect while it is
+        for core in _cores(systems):
+            stored = self.apps.core(core)
+            on_core = [(system, spec) for system, spec in systems if spec.get("core") == core]
+            if stored is None:
+                if _with_settings(run.values, self.settings, key, core, on_core):  # only what the config sets is lost
+                    got.append(Note(f"{key}: no facts for core {core}; its settings aren't written"))
+                continue
+            located = reads.located(core_place, Scoped(library_name=stored.library_name))
+            if located.path is None and located.how == "unknown" and off is not None:
+                unused += _with_settings(run.values, self.settings, key, core, on_core)
+                continue
+            folder = posixpath.dirname(located.path) if look and located.path is not None else None
+            listed, notes = self._listed(reads, key, folder)
+            got += notes
+            got += self._core_files(run, reads, work, core, located, listed, on_core, folder_place, wanted, arrangement,
+                                    storage)
+        if unused:
+            condition, value = off
+            got.append(Note(f"{key}: {'/'.join(condition.key)} is {value}, so the settings for {join_and(unused)} won't"
+                            " take effect"))
+        return got
+
+    def _core_files(
+        self, run: DeviceRun, reads: Reads, work: AppWork, core: str, located: Located, listed: list[str],
+        systems: list[tuple[str, dict]], folder_place: str | None, app_level: list[KeyChange | Instruction | Note],
+        arrangement: Arrangement | None, storage: str,
+    ) -> list[KeyChange | Note]:
+        """One core's files, `located` being its core file and `listed` what its folder holds: that file when the config
+        sets the core's settings or the file is listed (design decision 4), its absent keys comparing as the app's own
+        file's wanted values (in `app_level`, the app's own changes); then each of its `systems`' folder files the same
+        way, an absent key comparing as the core's wanted value, else the app's; then the layered-files check of what
+        else the folder holds. A note the core's or a system's values give that the level below doesn't (a value that
+        can't be encoded) is named by its level."""
+        key, facts, mapping, stored = work.key, reads.facts, work.mapping, self.apps.stored(work.key)
+        below = _below(app_level, facts.places[located.place].keys_from)
+        effects = effective(run.values, self.settings, app=key, core=core)
+        changes = app_wanted(key, mapping, stored, self.settings, effects, arrangement, storage=storage)
+        got: list[KeyChange | Note] = list(
+            _level_notes(key, f"cores.{core}", changes, {item.text for item in app_level if isinstance(item, Note)})
+        )
+        if _sets(effects, f"cores.{core}.settings") or located.path in listed:
+            got += rescope(changes, facts, "core", located.scoped, below)
+        ours = {located.path}
+        if folder_place is not None:
+            under = {**below, **_below(changes, facts.places[folder_place].keys_from)}
+            seen = {item.text for item in changes if isinstance(item, Note)}  # the core level's notes
+            folders = self.apps.folders()
+            for system, _spec in systems:
+                if system not in folders:
+                    got.append(Note(f"{key}: no folder known for {system}; reap-scan folders import"))
+                    continue
+                scoped = Scoped(library_name=located.scoped.library_name, content_folder=folders[system])
+                path = reads.located(folder_place, scoped).path
+                ours.add(path)
+                theirs = effective(run.values, self.settings, app=key, core=core, system=system)
+                if _sets(theirs, f"systems.{system}.settings") or path in listed:
+                    wanted = app_wanted(key, mapping, stored, self.settings, theirs, arrangement, storage=storage)
+                    got += _level_notes(key, f"systems.{system}", wanted, seen)
+                    got += rescope(wanted, facts, "content_folder", scoped, under)
+        return got + self._layers(reads, key, located, [path for path in listed if path not in ours], below)
+
+    def _listed(self, reads: Reads, key: str, folder: str | None) -> tuple[list[str], list[Note]]:
+        """The paths in a core's folder (None: not looked at), listed once when it is there. A folder reap can't list
+        lists nothing, with a note: what it was for is only what's in it (writing.md#errors)."""
+        if folder is None or not reads.exists(folder):
+            return [], []
+        try:
+            return [f"{folder}/{name}" for name in _listing(reads.dev, folder)], []
+        except DeviceError as exc:
+            return [], [Note(f"{key}: can't list {folder}, so reap can't see the files in it: {exc}")]
+
+    def _layers(
+        self, reads: Reads, key: str, located: Located, others: list[str], below: dict[tuple[str, tuple[str, ...]], str]
+    ) -> list[Note]:
+        """The layered-files check (design decision 7): each of `others`, the rest of the core's folder, that is of the
+        core file's kind (its extension: a folder's or a game's file) is read, and one that holds a key reap manages
+        for the core gets a note, since it beats the core's file for the games it covers; reap leaves it. One reap
+        can't read or parse is a note too."""
+        if not others:  # a core folder that isn't there, or can't be listed, has none
+            return []
+        place = reads.facts.places[located.place]
+        extension = posixpath.splitext(located.path)[1]
+        managed = [k for _file, k in below]
+        got = []
+        for path in [path for path in others if path.endswith(extension)]:
+            try:
+                doc = parse(place.format, reads.dev.read(path))
+            except (DeviceError, FormatError) as exc:
+                got.append(Note(f"{key}: can't read {path} to see what it sets: {exc}"))
+                continue
+            found = next((k for k in managed if doc.get(k) is not None), None)
+            if found is not None:
+                got.append(Note(f"{key}: {path} sets {'/'.join(found)} for the games it covers; reap leaves it"))
+        return got
+
+    def _frontend(self, run: DeviceRun, key: str, mapping: Mapping) -> list[KeyChange | Note]:
+        """A frontend's emulator for each enabled system (`frontend_changes`), from the config's systems, apps and
+        cores and the folder table."""
+        folders = self.apps.folders()
+        got: list[KeyChange | Note] = []
+        systems = []
+        for system_id, spec in run.values["systems"].items():
+            if not spec.get("enabled"):
+                continue
+            if system_id not in folders:
+                got.append(Note(f"{key}: no folder known for {system_id}; reap-scan folders import"))
+                continue
+            systems.append((system_id, folders[system_id], spec["emulator"], spec.get("core")))
+        packages = {app: entry.get("package") or entry.get("pack_id") for app, entry in run.values["apps"].items()}
+        builds = {core: tuple(build["id"] for build in entry["builds"]) for core, entry in run.values["cores"].items()}
+        return got + frontend_changes(key, mapping, self.apps.stored(key), systems, packages, builds)
+
     def _files(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool,
         pending: dict[str, str],
     ) -> None:
-        """The changes, by file: each key the file doesn't hold yet (every key, in a file that isn't there). `fresh`:
-        the app is installed this run, so a first run that needs you is still to come and makes its data folder. A
-        file inside a `pending` place is neither read nor written until you pick it."""
+        """The changes, by file, a scoped place's by each of its files: each key the file doesn't hold yet (every key,
+        in an own-keys file that isn't there, which the app's first run makes; each key that differs from the file
+        below or the default, in a scoped file that isn't there, which apply creates). `fresh`: the app is installed
+        this run, so a first run that needs you is still to come and makes its data folder. A file inside a `pending`
+        place is neither read nor written until you pick it."""
         key, facts, mapping = work.key, reads.facts, work.mapping
         data = data_place(facts)
         unknown = data is not None and reads.located(data).how == "unknown"
         picking = any(isinstance(item, Instruction) and item.label == DATA_FOLDER for item in wanted)
         picking = picking or DATA_FOLDER in run.state.listed(key)
         asks = mapping.first_run.asks if mapping.first_run is not None else None  # absent: a first run that needs you
-        groups: dict[str, list[KeyChange]] = {}
+        groups: dict[tuple[str, Scoped | None], list[KeyChange]] = {}
         for change in [item for item in wanted if isinstance(item, KeyChange)]:
-            groups.setdefault(change.file, []).append(change)
-        for file, group in groups.items():
+            groups.setdefault((change.file, change.scoped), []).append(change)
+        for (file, scoped), group in groups.items():
             if any(within(facts, file, place) for place in pending):  # its place's note says why
                 continue
-            located = reads.located(file)
+            located = reads.located(file, scoped)
             if located.note:
                 work.notes.append(located.note)
             if located.path is None:
-                if unknown and picking:  # the pick comes first
+                if scoped is not None:  # never a wait or a first run's: those are for the app's own files
+                    looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
+                    work.problems.append(f"{key}: {file} for {scoped.label()} is nowhere reap can see{looked}")
+                elif unknown and picking:  # the pick comes first
                     work.notes.append(f"{key}: {file} waits for {key}'s data folder to be picked; its settings follow"
                                       " on a later run")
                 elif located.how == "both":  # in two places, found by the place it's inside
@@ -550,26 +813,30 @@ class SettingsStep:
                     work.problems.append(f"{key}: {file} is nowhere reap can see{looked}; set apps.{key}.data_folder"
                                          " to where its data is")
                 continue
-            doc = reads.document(file)
-            if file in reads.problems:  # neither absent nor written
+            doc = reads.document(file, scoped)
+            shown = shown_name(file, located.path, scoped)
+            if shown in reads.problems:  # neither absent nor written
                 continue
             place, kept, old, secret = facts.places[file], [], {}, set()
+            keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
+            compared = doc is not None or scoped is not None  # an own-keys file that isn't there gets every key
             for change in group:
-                stored = find_key(facts, file, change.key)
+                stored = find_key(facts, keys_in, change.key)
                 current = doc.get(change.key) if doc is not None else None
-                if doc is not None and same(current, change.value, stored, mapping.unbound):
+                if compared and same(current, change.value, stored, mapping.unbound, below=change.below):
                     continue
                 kept.append(change)
                 old[change.key] = current
                 if stored is not None and stored.secret:
                     secret.add(change.key)
                 if stored is not None and not stored.saved and place.keeps_foreign is not True:
-                    work.notes.append(f"{key}: {'/'.join(change.key)} in {file} lasts only until {key} next saves its"
+                    work.notes.append(f"{key}: {'/'.join(change.key)} in {shown} lasts only until {key} next saves its"
                                       " settings; a later plan may list it again")
-            if not kept:
+            if not kept:  # a scoped file that isn't there and needs no key is never created
                 continue
-            work.files.append(FileWork(file, located.path, place.format, kept, doc is not None, old, frozenset(secret)))
-            if doc is None and work.first_run is None:
+            present = doc is not None
+            work.files.append(FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped))
+            if not present and scoped is None and work.first_run is None:
                 work.first_run = "launch" if asks == "nothing" else "pending"
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
@@ -616,9 +883,9 @@ class SettingsStep:
         outcomes = [Outcome(False, problem) for problem in now.problems]
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
-        files = {file.place for file in planned.files}
+        files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
-        unplanned = [file.place for file in now.files if file.place not in files]
+        unplanned = [file.shown for file in now.files if (file.place, file.scoped) not in files]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
         moves: list[FolderMove] = []
@@ -639,7 +906,7 @@ class SettingsStep:
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
         work = replace(
-            now, files=[file for file in now.files if file.place in files], instructions=instructions,
+            now, files=[file for file in now.files if (file.place, file.scoped) in files], instructions=instructions,
             folders=_folders(instructions),
         )
         keyed = _key_folders(work.files)
@@ -654,7 +921,7 @@ class SettingsStep:
         moved, lost = self._move_folders(run, work, first, close, held)  # before the keys that change the folders
         outcomes += moved
         if lost:
-            outcomes += [Outcome(False, f"{key}: {file.place}: {NOT_ATTEMPTED}") for file in work.files]
+            outcomes += [Outcome(False, f"{key}: {file.shown}: {NOT_ATTEMPTED}") for file in work.files]
         else:
             work = replace(work, files=_keeping(work.files, held))
             written, lost = self._write_files(run, work, close)
@@ -711,11 +978,12 @@ class SettingsStep:
 
     def _write_files(self, run: DeviceRun, work: AppWork, close: _Closing) -> tuple[list[Outcome], bool]:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
-        folder that isn't there), then the app closed, unless a move closed it. When the app's first run creates a
-        missing file with no taps, it is launched once, before anything is written, and closed. A DeviceError fails
-        that file; when adb has lost the device, the app's other files aren't attempted."""
+        folder that isn't there), or, for a scoped file that isn't there, the folder it is created in; then the app
+        closed, unless a move closed it. When the app's first run creates a missing own-keys file with no taps, it is
+        launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost the
+        device, the app's other files aren't attempted."""
         dev, key, package = run.device, work.key, work.package
-        launch = work.first_run == "launch" and any(not file.present for file in work.files)
+        launch = work.first_run == "launch" and any(not file.present and file.scoped is None for file in work.files)
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
@@ -725,8 +993,10 @@ class SettingsStep:
                     sleep(LAUNCH_WAIT)
                     _close(dev, package)
                     close.done = True
-                if not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
-                    message = f"{key}: {file.place} doesn't exist yet; open {key} once and leave it, then run again"
+                if file.scoped is not None and not file.present:  # created: rewrite starts it empty
+                    dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
+                elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
+                    message = f"{key}: {file.shown} doesn't exist yet; open {key} once and leave it, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
                 for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):
@@ -734,23 +1004,23 @@ class SettingsStep:
                 close()
                 outcomes.append(self._write(run, work, file))
             except DeviceError as exc:
-                outcomes.append(Outcome(False, f"{key}: {file.place}: {exc}"))
+                outcomes.append(Outcome(False, f"{key}: {file.shown}: {exc}"))
                 if _lost(dev):
                     rest = work.files[index + 1 :]
-                    outcomes += [Outcome(False, f"{key}: {other.place}: {NOT_ATTEMPTED}") for other in rest]
+                    outcomes += [Outcome(False, f"{key}: {other.shown}: {NOT_ATTEMPTED}") for other in rest]
                     return outcomes, True
         return outcomes, False
 
     def _write(self, run: DeviceRun, work: AppWork, file: FileWork) -> Outcome:
-        """One file rewritten (writing.md#the-file-route, "Write it"), its original kept under
-        var/devices/<serial>/originals/<package>/<path on the device>."""
+        """One file rewritten, or a scoped one created (writing.md#the-file-route, "Write it"), the original of one
+        that was there kept under var/devices/<serial>/originals/<package>/<path on the device>."""
         workspace = run.ctx.workspace
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         try:
             differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp")
         except (MissingFile, FormatError) as exc:  # this file fails; the device is still there
-            return Outcome(False, f"{work.key}: {file.place}: {exc}")
+            return Outcome(False, f"{work.key}: {file.shown}: {exc}")
         if differs is not None:
-            return Outcome(False, f"{work.key}: {file.place} read back differs after writing: {differs}")
+            return Outcome(False, f"{work.key}: {file.shown} read back differs after writing: {differs}")
         count = len(file.changes)
-        return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.place}")
+        return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
