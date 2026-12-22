@@ -257,12 +257,6 @@ the item, and where the detail is.
 - 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
-- 2026-11-09 impl-09 final review → the next plan that touches them, as its first commit: the "no folder known for
-  <system>" note's text is written twice and `_runs`/`_frontend` walk the systems in two loops; split step.py (about
-  1025 lines) into `settings/scoped.py` (lines 281-358 and `_scoped`, `_layered`, `_core_files`, `_listed`,
-  `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
-  package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
-  src/reap/appdata.py)
 - 2026-12-22 refactor-split → the next `preferences` app's scanner, what stays of the 2026-10-16 line now that
   `android.py` is generic: it reads no screen fragment's own code, and no scanner has a DataStore marker.
   (tasks/2026-12-22-refactor-split.md, 2026-10-16-scanner-coverage.md)
