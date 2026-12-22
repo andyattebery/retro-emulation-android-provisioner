@@ -316,7 +316,7 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
   reproduce with the constant-default change; `plan` run on a fake RP5. Found that ES-DE needs `ROMs/xbox` picked, not
   `ROMs`, and that this reaches melonDS, WatermelonDS and DuckStation as shipped. Note left for the sibling threads.
 - 2026-12-22 13:15 CST: design view written. Its JSON excerpt was compared with the prototype's scan line by line, and its
-  YAML run through the settings step on a fake RP5. Suites on 3.13+ and 3.11: 1208 passed, 1 skipped, each. Three
+  YAML run through the settings step on a fake RP5. Suites on 3.14 (what `uv run` picked here) and 3.11: 1208 passed, 1 skipped, each. Three
   backlog lines added.
 
 ## Open / blocked
