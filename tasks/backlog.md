@@ -454,3 +454,18 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
   from its model's. (tasks/2026-10-19-impl-06-model-probe.md)
+
+From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
+
+- 2026-12-22 dolphin design → waits on the user: decision 1, a ROM folder pick for each system (`ROMs/gc`) in place of
+  `ROMs`, for every app that picks; it changes what melonDS and WatermelonDS are asked for today.
+  (plans/2026-12-22-dolphin-scanner-design.md)
+- 2026-12-22 dolphin design: a stored scan can't say a BIOS file is optional, and Dolphin's `IPL.bin` is; it matters
+  once system files are placed. (tasks/2026-12-22-dolphin-research.md, section G)
+- 2026-12-22 dolphin design: Dolphin matches section and key names without case, reap's `ini` handler exactly; it
+  matters only for a file edited by hand. (src/reap/settings/formats.py, `_Ini`)
+- 2026-12-22 dolphin design: Wii has no binds; `WiimoteNew.ini`'s mappings aren't scanned, for a plan that takes Wii.
+  (plans/2026-12-22-dolphin-scanner-design.md, decision 7)
+- 2026-12-22 dolphin design: Dolphin's per-game files take the main files' keys under other section names
+  (`[Video_Settings]`), which `takes` can't say; for a plan that writes game files.
+  (tasks/2026-12-22-dolphin-research.md, section G)
