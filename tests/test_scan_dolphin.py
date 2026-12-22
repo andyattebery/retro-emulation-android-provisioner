@@ -568,6 +568,18 @@ def test_the_scanner_is_registered_and_takes_the_newest_monthly_tag():
     assert (release.name, release.ref, release.commit) == ("2609b", "refs/tags/2609b", "2609b-commit")
 
 
+def test_the_whole_commit_is_fetched_before_the_first_read():  # else each of some 1,900 files is a download of its own
+    fetches = []
+
+    class Recording(DictTree):
+        def fetch(self, paths):
+            fetches.append((list(paths), len(self.reads)))
+
+    recording = Recording(FILES)
+    dolphin.scan(recording)
+    assert fetches[0] == (recording.paths(), 0)
+
+
 # --- the settings C++ declares
 
 

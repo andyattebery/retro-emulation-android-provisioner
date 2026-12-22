@@ -498,8 +498,8 @@ For each app:
      which brings the directory trees and nothing else.
    - A file is downloaded when it's first read, unless the scanner names it to `tree.fetch` before that, which brings
      all the files it names in one go. The sweep ([Keeping up with releases](#keeping-up-with-releases)) names the
-     files it reads. The melonDS family's scanners name their whole commit, a few megabytes. Listing a commit's paths
-     downloads no file.
+     files it reads. The melonDS family's scanners name their whole commit, a few megabytes, and so does
+     Dolphin's, about 17 MB. Listing a commit's paths downloads no file.
    - Nothing is checked out, and neither a commit nor a file already in the cache is fetched again. If a one-go
      fetch leaves a file missing, the scan stops with an error rather than download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
@@ -857,7 +857,7 @@ and asks for no others, since an app's repository can hold hundreds of megabytes
 reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner
 problem, naming the file and line, when the scanner neither parses nor lists it and its C++ names a setting's
 system, or a settings file's path or folder, or the app's code reads or writes a setting. So is the app's code
-naming a hotkey, because the mapping says it has none. This sweep's fetch is about 17 MB.
+naming a hotkey, because the mapping says it has none.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

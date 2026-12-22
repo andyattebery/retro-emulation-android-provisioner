@@ -286,7 +286,7 @@ def is_secret(file: str, key: tuple[str, ...]) -> bool:
 
 
 def scan(tree: Tree) -> Scan:
-    tree.paths()  # the sweeps read every file: fetch them in one go, before the first read
+    tree.fetch(tree.paths())  # the sweeps read some 1,900 files: fetch the commit's in one go
     read = tree.read
     where: dict[str, str] = {}
     keys: list[Key] = []

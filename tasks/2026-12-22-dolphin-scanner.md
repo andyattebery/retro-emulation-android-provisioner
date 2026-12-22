@@ -1,9 +1,9 @@
 # Dolphin: research, design, and the scanner half (R2 and I4 of the GC/PS2 goal)
 
 ## Status: Done
-Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 15:04 CST
+Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 15:24 CST
 The scanner half is built, Tasks 1 to 4: the scanner, the stored scan at `2609b`, and the GameCube pad's mapping, each reviewed. Ready to
-merge; the device checks and the `Tree.fetch` line are what's left.
+merge, with ARMSX2 and PPSSPP 2.0.2 merged in; the device checks are what's left.
 
 ## Goal
 
@@ -180,8 +180,12 @@ The Status paragraph is not edited on this branch. The sentences it needs:
 
 - 2026-12-22 15:04 CST: the review of Task 4 back, its document points fixed. Both suites: 1442 passed, 1 skipped.
 
+- 2026-12-22 15:24 CST: `main` merged again (`99c6e76`: ARMSX2, PPSSPP 2.0.2), six conflicts, both sides' rows kept. ARMSX2
+  merged first, so the `Tree.fetch` change was made here, with a test that failed first. From an empty cache, one download
+  brings the commit's files (17 MB) and `--reviewed` reproduces at `2609b` in 51 seconds. Without it, a scan had made 251
+  single downloads of about 1,900 when I stopped it at 75 seconds. Both suites: 1566 passed, 1 skipped. The made-up RP5:
+  23 binds, one pick, and an empty second plan, as before.
+
 ## Open / blocked
 
-- **`Tree.fetch`:** when ARMSX2 merges, the first line of `dolphin.scan`, `tree.paths()`, becomes
-  `tree.fetch(tree.paths())`. That thread makes the change, since it merges second.
 - Six device checks, 25 to 30 in `docs/topics/devices.md`, for the RP5 run. Nothing here has been seen on a device.
