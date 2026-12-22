@@ -458,3 +458,5 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
   (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
   for on each volume. (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
+  takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)

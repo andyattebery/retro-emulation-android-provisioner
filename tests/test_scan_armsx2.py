@@ -1,0 +1,271 @@
+"""ARMSX2's scanner on a made-up tree in the shape of its source at 3.0.5."""
+
+import json
+
+import pytest
+
+from reap.appdata import Alternative, Build, Input, Key, Mover, Place, key_item, place_item
+from reap.errors import ScanError
+from reap.net import Http
+from reap.pack.fetch import PACK_API
+from reap.scan.apps import armsx2
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, PKG, PREFS, RELEASE_APK, RELEASE_TARGETS, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES, WORKFLOW
+from reap.scan.tree import DictTree
+from tests.fakenet import FakeWeb
+
+MAPPINGS_KT = '''package com.armsx2.input
+
+object ControllerMappings {
+    val actions = listOf(
+        Action("dpad_up", "D-Pad Up", KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP),
+        Action("cross", "Cross", KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_A),
+        // The DualShock2 Analog button.
+        Action("analog", "Analog (toggle)", 200, KeyEvent.KEYCODE_UNKNOWN),
+    )
+
+    private const val KEY_PREFIX = "pad.map."
+    fun physicalFor(action: Action, player: Int = 0): Int =
+        resolveInt(playerPrefix(player) + KEY_PREFIX + action.id, action.defaultPhysicalKeyCode)
+
+    enum class SysHotkey(val prefKey: String, val label: String) {
+        MENU("pad.menu.keycode", "Menu / Pause"),
+
+        // Bindable screenshot.
+        FAST_FORWARD_TOGGLE("pad.fastforwardtoggle.keycode", "Fast Forward (toggle)"),
+        SAVE_SLOT_0("pad.saveslot0.keycode", "Save State To Slot 0"),  // slot 0
+    }
+
+    private const val MOD_SUFFIX = ".mod"
+    private fun build() { put(physical, action.targetKeyCode) }
+    fun hotkeyCode(h: SysHotkey): Int =
+        MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)
+    fun hotkeyModCode(h: SysHotkey): Int =
+        MainActivityRuntime.prefs.getInt(h.prefKey + MOD_SUFFIX, KeyEvent.KEYCODE_UNKNOWN)
+}
+'''
+RUNTIME_KT = '''package com.armsx2.runtime
+
+        fun internalBiosDir(context: Context): File =
+            File(context.getExternalFilesDir(null) ?: context.dataDir, "bios")
+        private fun internalDataRoot(context: Context): String =
+            context.getExternalFilesDir(null)?.absolutePath ?: context.dataDir.absolutePath
+        private fun resolveDataRoot(context: Context): String {
+            val chosen = systemDirPosix() ?: return internalDataRoot(context)
+            return chosen
+        }
+        private fun applyRendererPrefs() {
+            resolved.applyTo()
+        }
+        prefs = applicationContext.getSharedPreferences("ARMSX2", MODE_PRIVATE)
+        systemDir.value = prefs.getString("systemDir", null)
+        bios.value = prefs.getString("bios", null)
+            val newJson = prefs.getString("romsDirs", null)
+'''
+SETUP_KT = '''    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::addGameFolder)
+    }
+    val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { u ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(u, FLAGS)
+            }
+            com.armsx2.runtime.MainActivityRuntime.resolveTreeUriToPosix(u.toString())
+                ?.let(viewModel::selectCustomStorage)
+        }
+    }
+'''
+MODEL_KT = '''    fun addGameFolder(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, FLAGS)
+        }
+        MainActivityRuntime.setRomsDirs(updated)
+    }
+                if (!MainActivityRuntime.prefs.edit().putString("systemDir", selected).commit()) {
+'''
+FILES = {
+    LAYOUT.settings: 'rootProject.name = "ARMSX2"\ninclude(":app")\n',
+    MAPPINGS: MAPPINGS_KT,
+    RUNTIME: RUNTIME_KT,
+    CONFIG: '''    private fun put(section: String, key: String, type: String, value: String) {
+        else NativeApp.setSetting(section, key, type, value)
+    }
+''',
+    SETUP: SETUP_KT,
+    SETUP_MODEL: MODEL_KT,
+    CARDS: '    private fun cardDirectory(): File = File(MainActivityRuntime.assetCopyRoot(getApplication()), "memcards")\n',
+    STATES: '            .flatMap { base -> listOf("sstates", "savestates").map { File(base, it) } }\n',
+    NATIVE: '''        Path::Combine(EmuFolders::DataRoot, "PCSX2-Android.ini");
+Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
+                                                 jstring p_section) {
+        Host::SetBaseStringSettingValue(section.c_str(), key.c_str(), value.c_str());
+}
+''',
+    CORE: '''	Savestates = LoadPathFromSettings(si, DataRoot, "Savestates", "sstates");
+	MemoryCards = LoadPathFromSettings(si, DataRoot, "MemoryCards", "memcards");
+''',
+    GRADLE: '''val armsx2ApplicationId = providers.gradleProperty("armsx2.applicationId").orElse("com.armsx2")
+        targetSdk = 37
+        create("github") {
+''',
+    RELEASE_APK: '"$GRADLE" -p "$ROOT_DIR" :app:assembleGithubRelease \\\n\t-Parmsx2.versionName="$VN" \\\n',
+    RELEASE_TARGETS: '\t\tVC="$VC" VN="$VN" "$HERE/build-release-apk.sh" "$out"\n',
+    WORKFLOW: '      VN: ${{ inputs.version }}\n            gh api "repos/x/git/refs" -f ref="refs/tags/$VN" -f sha="$GITHUB_SHA"\n          tools/build-release-targets.sh "${{ matrix.target }}"\n',
+}
+
+
+PUSH = "the push of the settings into the INI at a game start no longer has"
+
+
+def scanned(release="3.0.5", **changed):
+    return armsx2.scan(DictTree({**FILES, **changed.get("files", {})}, release))
+
+
+def edited(path, old, new):
+    assert FILES[path].count(old) == 1
+    return {"files": {path: FILES[path].replace(old, new)}}
+
+
+def test_the_hotkeys_and_binds_are_keys_of_the_private_file():
+    scan = scanned()
+    keys = {key.key[0]: key for key in scan.facts.keys}
+    assert set(keys) == {
+        "pad.menu.keycode", "pad.menu.keycode.mod", "pad.fastforwardtoggle.keycode", "pad.fastforwardtoggle.keycode.mod",
+        "pad.saveslot0.keycode", "pad.saveslot0.keycode.mod", "pad.map.dpad_up", "pad.map.cross", "pad.map.analog", "systemDir", "bios", "romsDirs",
+    }
+    assert keys["pad.menu.keycode.mod"] == Key(PREFS, ("pad.menu.keycode.mod",), "button", default="0", label="Menu / Pause")
+    assert (keys["pad.map.cross"].default, keys["pad.map.dpad_up"].default, keys["pad.map.analog"].default) == ("96", "19", "0")
+    assert (keys["systemDir"].type, keys["romsDirs"].type) == ("path", "string")
+    assert scan.where[key_item(PREFS, ("pad.menu.keycode",))] == f"{MAPPINGS}:16"
+
+
+def test_the_places_build_version_and_input():
+    facts = scanned().facts
+    grant = (Mover("picker", kept="grant"),)
+    assert facts.places == {
+        PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/ARMSX2.xml"),)),
+        "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),)),
+        "data": Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=grant, marker="PCSX2-Android.ini"),
+        "roms": Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=grant),
+        "saves": Place("folder", purpose="saves", at=(Alternative("data", "memcards"),)),
+        "states": Place("folder", purpose="states", at=(Alternative("data", "sstates"),)),
+    }
+    assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.5", Input("by_keycode", None), None)
+
+
+def test_every_item_says_where_it_was_found():
+    scan = scanned()
+    items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places} | {"build", "version", "input"}
+    assert set(scan.where) == items
+
+
+def test_a_scan_that_isnt_told_its_release_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="names no version, and the scan wasn't told its release"):
+        scanned(release=None)
+
+
+@pytest.mark.parametrize(
+    "old, new, message",
+    [
+        ('MENU("pad.menu.keycode", "Menu / Pause"),', 'MENU("pad.menu.keycode", R.string.menu),', r"ControllerMappings\.kt:16: not an entry of the hotkey list this scanner reads: MENU"),
+        ('Action("cross", "Cross", ', 'Action("cross", label = "Cross", ', r"ControllerMappings\.kt:6: not an entry of the bind list this scanner reads: Action"),
+        ('200, KeyEvent.KEYCODE_UNKNOWN),', '200, KeyEvent.KEYCODE_ASSIST),', r"ControllerMappings\.kt:8: analog's default is KEYCODE_ASSIST, whose number this scanner doesn't know"),
+        ('MOD_SUFFIX = ".mod"', 'MOD_SUFFIX = ".held"', r"ControllerMappings\.kt: the hotkey list no longer has"),
+        ('"Fast Forward (toggle)"', '"Fast Forward \\u0028toggle)"', r"ControllerMappings\.kt:19: not an entry of the hotkey list this scanner reads"),
+        ('"pad.saveslot0.keycode"', '"pad.menu.keycode"', r"ControllerMappings\.kt:20: pad\.menu\.keycode is listed twice, first at .*ControllerMappings\.kt:16"),
+        ('"cross", "Cross"', '"dpad_up", "Cross"', r"ControllerMappings\.kt:6: pad\.map\.dpad_up is listed twice, first at .*ControllerMappings\.kt:5"),
+        ("KEYCODE_UNKNOWN),\n    )\n", "KEYCODE_UNKNOWN),\n    )\n        .plus(moreActions)\n", r"ControllerMappings\.kt:9: the bind list goes on after its last entry"),
+        ('KEY_PREFIX = "pad.map."', 'KEY_PREFIX = "pad.bind."', r"ControllerMappings\.kt: the bind list no longer has"),
+    ],
+)
+def test_a_changed_hotkey_or_bind_list_is_a_scanner_problem(old, new, message):
+    with pytest.raises(ScanError, match=message):
+        scanned(**edited(MAPPINGS, old, new))
+
+
+def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
+    start, rest = MAPPINGS_KT.split("    enum class SysHotkey", 1)
+    header, body = rest.split("\n", 1)
+    _entries, after = body.split("\n    }\n", 1)
+    with pytest.raises(ScanError, match="the hotkey list is empty"):
+        scanned(files={MAPPINGS: f"{start}    enum class SysHotkey{header}\n    }}\n{after}"})
+    with pytest.raises(ScanError, match="the hotkey list never ends"):
+        scanned(files={MAPPINGS: f"{start}{after}\n    enum class SysHotkey{header}\n        // nothing after this\n"})
+
+
+@pytest.mark.parametrize(
+    "path, old, new, message",
+    [
+        (RUNTIME, "            resolved.applyTo()\n", "", PUSH),
+        (RUNTIME, "            resolved.applyTo()\n", "            // resolved.applyTo()\n", PUSH),
+        (RUNTIME, "            resolved.applyTo()\n        }\n", "        }\n        fun onExport() {\n            resolved.applyTo()\n        }\n", PUSH),
+        (CONFIG, "NativeApp.setSetting", "Store.set", PUSH),
+        (NATIVE, "Host::SetBaseStringSettingValue", "Host::Drop", PUSH),
+        (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
+        (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
+        (SETUP, "context.contentResolver.takePersistableUriPermission(u, FLAGS)", "keep(u)", "the data folder's picker no longer has"),
+        (SETUP_MODEL, "context.contentResolver.takePersistableUriPermission(uri, FLAGS)", "keep(uri)", "a ROM folder's pick no longer has"),
+        (CARDS, '"memcards"', '"cards"', "the memory card folder no longer has"),
+        (CORE, '"sstates"', '"states"', "the save state folder no longer has"),
+        (GRADLE, "targetSdk = 37", "targetSdk = libs.versions.target.get()", "no targetSdk this scanner reads"),
+        (GRADLE, 'create("github") {\n', 'create("github") {\n            targetSdk = 36\n', "targetSdk is set somewhere this scanner doesn't read"),
+        (GRADLE, 'create("github") {\n', 'create("github") {\n            applicationIdSuffix = ".gh"\n', "applicationIdSuffix is set somewhere this scanner doesn't read"),
+        (RELEASE_APK, ":app:assembleGithubRelease", ":app:assemblePlayRelease", "the release build no longer has"),
+        (WORKFLOW, 'ref="refs/tags/$VN"', 'ref="refs/tags/v$VN"', "the version name's way from the tag to the build no longer has"),
+        (RELEASE_TARGETS, 'VN="$VN"', 'VN="$VN-x"', "the version name's way from the tag to the build no longer has"),
+    ],
+)
+def test_a_fact_that_moved_is_a_scanner_problem(path, old, new, message):
+    with pytest.raises(ScanError, match=message):
+        scanned(**edited(path, old, new))
+
+
+def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
+    calls = []
+
+    class Recording(DictTree):
+        def fetch(self, paths):
+            calls.append((sorted(paths), len(self.reads)))
+
+    armsx2.scan(Recording(FILES, "3.0.5"))
+    assert calls[0] == (sorted(armsx2.FILES), 0) and len(calls) == 2  # then the sweep's own
+
+
+def test_newest_is_the_packs_github_pick(tmp_path):
+    def release(tag, date, prerelease=False):
+        assets = [{"name": f"ARMSX2-{tag}.apk", "browser_download_url": f"https://example.invalid/{tag}.apk"}]
+        return {"tag_name": tag, "name": tag, "published_at": date, "prerelease": prerelease, "draft": False, "assets": assets}
+
+    class Tags:
+        root = tmp_path
+
+        def tags(self, url):
+            return {name: f"{name}-commit" for name in ("3.0.4", "3.0.5", "3.0.6", "nightly-20261220")}  # 3.0.6: tagged, not released
+
+    entry = {"id": "com.armsx2", "name": "ARMSX2", "url": "https://github.com/ARMSX2/ARMSX2", "overrideSource": "GitHub",
+             "additionalSettings": json.dumps({"includePrereleases": False, "fallbackToOlderReleases": True, "sortMethodChoice": "date"})}
+    pack = "https://example.invalid/obtainium-emulation-pack-v9.0.0.json"
+    web = FakeWeb({
+        f"{PACK_API}/releases/latest": json.dumps({"tag_name": "v9.0.0", "assets": [{"name": "obtainium-emulation-pack-v9.0.0.json", "browser_download_url": pack}]}),
+        pack: json.dumps({"apps": [entry]}),
+        "https://api.github.com/repos/ARMSX2/ARMSX2/releases?per_page=100": json.dumps(
+            [release("3.0.5", "2026-12-22T16:53:39Z"), release("nightly-20261220", "2026-12-23T00:00:00Z", prerelease=True), release("3.0.4", "2026-12-18T03:38:11Z")]
+        ),
+    })
+    picked = armsx2.newest(Tags(), Http(transport=web), tmp_path / "packs")
+    assert (picked.name, picked.ref, picked.commit) == ("3.0.5", "refs/tags/3.0.5", "3.0.5-commit")
+
+
+def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
+    new = PKG + "ui/NewThing.kt"
+    with pytest.raises(ScanError, match=r"ui/NewThing\.kt:3 touches mainactivityruntime\.prefs, and the scanner neither parses it nor lists it as unread"):
+        scanned(files={new: 'package com.armsx2.ui\n\nval on = MainActivityRuntime.prefs.getBoolean("new.thing", true)\n'})
+    for line in ("import com.armsx2.runtime.MainActivityRuntime.Companion.prefs", "SharedPreferences own;", "MainActivityRuntime.Companion.getPrefs();", "RecentGamesAccess.prefs(this)"):
+        with pytest.raises(ScanError, match=r"ui/NewThing\.kt:1 touches "):
+            scanned(files={new: line + "\n"})
+    scanned(files={new: "package com.armsx2.ui\n\nval on = true\n"})
+    scanned(files={PKG.replace("/main/", "/play/") + "Play.kt": "MainActivityRuntime.prefs"})  # not in the release
+
+
+def test_the_unread_list_names_each_file_once():
+    paths = [entry.path for entry in SPEC.unread]
+    assert len(paths) == len(set(paths)) == 81 and MAPPINGS in paths and RUNTIME in paths
