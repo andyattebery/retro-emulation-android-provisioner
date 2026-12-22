@@ -465,3 +465,13 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin design: Dolphin's per-game files take the main files' keys under other section names
   (`[Video_Settings]`), which `takes` can't say; for a plan that writes game files.
   (tasks/2026-12-22-dolphin-research.md, section G)
+- 2026-12-22 dolphin plan → Dolphin's next release: its development branch has hotkeys on Android and a `u8` setting. Both
+  stop the scanner, on purpose. The hotkeys then change `BEYOND`, the mapping and scanning.md's Dolphin row.
+  (plans/2026-12-22-dolphin-scanner.md)
+- 2026-12-22 dolphin plan: the git cache starts two `git` processes for each file read, so Dolphin's sweep of 1,907 files
+  takes 46 seconds; one `cat-file --batch` for a sweep would cut most of it. (src/reap/scan/gitcache.py, `read`)
+- 2026-12-22 dolphin plan: `strip_comment` takes a C++ character `'"'` for the start of text, so a comment after it on the
+  line stays; no file read today has one. (src/reap/scan/apps/cpp.py)
+- 2026-12-22 dolphin plan: on Android 10 and lower, Dolphin uses `/sdcard/dolphin-emu` only if that folder is already
+  there and its own is empty; `path_access` can't say so, and reap would look in the wrong folder.
+  (src/reap/scan/apps/dolphin.py, `_folder_places`)

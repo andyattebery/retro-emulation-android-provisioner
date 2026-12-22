@@ -1,8 +1,8 @@
-# Dolphin: research and design view (R2 of the GC/PS2 goal)
+# Dolphin: research, design, and the scanner half (R2 and I4 of the GC/PS2 goal)
 
-## Status: Blocked
-Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 13:34 CST The research and the design view are written, the design
-revised after the orchestrator's cross-check. Implementation waits for the orchestrator to say the design is approved.
+## Status: In progress
+Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 14:24 CST
+The scanner half's plan is written, pre-flighted and fixed. Nothing is built: the orchestrator reads the plan first.
 
 ## Goal
 
@@ -11,6 +11,8 @@ R2 of `plans/2026-12-22-gc-ps2-rp5.md`: research Dolphin's source at the release
 the user: scanner, stored scan, mapping, and the three settings-step changes Dolphin needs (`binds.device`, a folder
 held by a list key, a settings file the app never creates). No code in this stage. The orchestrator cross-checks the
 four designs; the implementation starts only on its word.
+
+I4, the scanner half: the design's tasks 4 to 7, planned in `plans/2026-12-22-dolphin-scanner.md`.
 
 ## Decisions
 
@@ -47,6 +49,45 @@ four designs; the implementation starts only on its word.
 - **The version comes from `CMake/ScmRevGen.cmake`,** not from the tag. The first version of the design didn't say
   where it came from, and no file spells `2609b`. ARMSX2's design proposes telling a scanner its tag; Dolphin doesn't
   need that.
+- **The design is approved** (the user, 2026-12-22, through the orchestrator: "Approve as recommended"): every
+  decision takes its recommended answer. This thread builds the scanner half, the design's tasks 4 to 7; a new thread
+  (`claude/dolphin-step-cd06d4`) builds tasks 0 to 3 and merges first.
+- **The plan carries the code,** as the earlier scanners' plans do. It was built and run in a scratch copy first, so
+  the plan's blocks are files that passed, not sketches.
+- **One check past the design:** the scan stops if the Android app's code starts naming hotkeys, or a pad gets default
+  binds. The mapping rests on both being absent, and no other report would show either changing.
+- **The C++ sweep reads the sources and headers an Android build compiles,** not the desktop app's. The first version
+  left the headers out, and a setting declared `inline` in one would have gone missing. With them a scan reads 1,907
+  files and takes 46 seconds instead of 23, because the cache starts two `git` processes for each file.
+- **Fetching:** ARMSX2's plan (its Task 1) makes `tree.paths()` list only and adds `Tree.fetch(paths)`. This scanner
+  reads 1,907 files, so its first line then has to be `tree.fetch(tree.paths())`. Whichever branch merges second
+  makes that change. Agreed with the ARMSX2 thread, 2026-12-22.
+- **Floats and unsigned numbers are stored as Dolphin writes them** (`1.0`, `0x0a42`), read from its formatting code.
+  I haven't seen a real file, so the float form is from the format string alone.
+
+## The pre-flight
+
+An Opus subagent ran the plan's Tasks 1 to 3 as written in a fresh copy, checked the scan against its own readers of the
+source, changed the source 146 ways to see what the scan did, and tried Task 4 on the step half's plan (`78672cb`). Every
+key, enum value, default and pad key matched. What it found, and the ruling on each:
+
+- **The encoder test failed on the step half's real code,** whose `DOLPHIN_KEYS` leaves the stick clicks out. The test now
+  asks that every name the encoder writes is one the scanner checks.
+- **The two `saves` movers were wrong.** `GCIFolderAPath` moves slot A's cards, not `GC`; `NANDRootPath` moves the whole
+  NAND, not only the saves. reap would have written both on Android 9 and lower. No mover on either now, the two keys are
+  `string`, and the design is corrected.
+- **The scan could miss a setting without saying so:** one in a header or in a shape it doesn't know, one the app reads in
+  a new file, one under an `#if` in the folder and log files, one added to the pad in another form, and one in a block
+  comment, which it took for code. Each is now read right or stops the scan, with a test.
+- **Taken from the minor points:** a leading-zero number, `MemoryCardSize` (never loaded from `Dolphin.ini`),
+  `TimePlayed.ini` in what the scan leaves out, tokens in comments, default binds outside `#ifdef ANDROID`, a new region
+  folder, an enum turned unsigned, two enums with one last name, a path set twice, and a release build with its own package name.
+- **Not taken:** a key C++ drops stays in the scan while the app's Kotlin still names it, since the app still writes it.
+  A double quote as a C++ character (`'"'`) before a comment confuses `strip_comment`; no file read here has one, and it
+  is in the backlog.
+- After the fixes I ran the subagent's changed sources again: no crash. Those that still change nothing are right to:
+  the Kotlin case above, a longer spelling of a setting's system, which is now read, and three in code the scan doesn't
+  rest on.
 
 ## For `docs/spec.md`, written by the orchestrator at merge
 
@@ -75,8 +116,15 @@ The Status paragraph is not edited on this branch. The sentences it needs:
   tests that assert what changes: the shape of `binds.slots`, and the fixed 3-second wait. P2's `sweep` passes on
   Dolphin's real source unchanged. The prototype also showed that check 29 (was D5) couldn't fail as written, because
   reap lists a pick once whether or not it was made; it now looks at `Dolphin.ini`.
+- ~2026-12-22 13:50 CST: `main` merged into this branch (`ac26b61`), 1209 passed and 1 skipped on both Pythons. The
+  scanner, its tests and the mapping built in a scratch copy; the plan written from them.
+- 2026-12-22 14:24 CST: the pre-flight's findings ruled on and fixed. In scratch: 1282 passed, 1 skipped on both Pythons; the real
+  source through reap's own cache gives 904 keys and 16 places, and `--reviewed` reproduces; `2606a` reads as it is
+  (902 keys); `master` stops on its `u8` setting, as it should. Against the earlier project's 515 keys: 495 in both, 20
+  only there, 409 only here, 46 with another type, all explained in the plan. On the step half's code, the seven mapping
+  tests pass.
 
 ## Open / blocked
 
-- Waiting for the user's answers to the design's eight decisions, and the orchestrator's word to build.
+- The orchestrator reads the plan before anything is built. Task 4 also waits for the step half in `main`.
 - Six device checks, 25 to 30 in the design, for the RP5 run. Nothing here has been seen on a device.

@@ -70,7 +70,7 @@ reap-scan apps scan dolphin
            MainPresenter.kt, GameFileCache.kt, DirectoryInitialization.kt -> the pick, the list, the data folder
            app/build.gradle.kts                                       -> package and target SDK
            CMake/ScmRevGen.cmake                                      -> the version: 2609 and 2 are 2609b
-           sweeps: every C++ file for a Config::Info, every Kotlin file for SharedPreferences
+           sweeps: every C++ file and header for a setting; the app's code for a setting, a hotkey, SharedPreferences
 4 compare  against the stored scan, or counts only
 ```
 
@@ -80,6 +80,7 @@ reap-scan apps scan dolphin
 | writes a declaration in a shape the reader doesn't know, or adds a file that declares settings | a scanner problem naming the file and line |
 | renames `Button A`, or changes how `Axis 17+` or `Android/1/…` is built | a scanner problem, before reap writes a name Dolphin no longer knows |
 | adds a Kotlin file that uses SharedPreferences | a scanner problem naming it |
+| gives the Android app hotkeys, or a pad default binds | a scanner problem: the mapping says it has neither |
 
 **The version** isn't written as `2609b` anywhere in the source. Its CMake file has `2609` and `2`, and at each of the
 last eight releases the second number was the tag's letter (0 none, 1 `a`, 2 `b`). The APK takes its name from the
@@ -107,8 +108,8 @@ loader and place rules accept this excerpt as it stands.
     "bios_usa": {"kind": "folder", "purpose": "bios", "at": [{"base": "data", "path": "GC/USA", "when": "always"}], "moved_by": [], "holds": [{"name": "IPL.bin"}]},
     "data": {"kind": "folder", "purpose": "data", "at": [{"base": "shared", "path": "dolphin-emu", "when": "path_access"}, {"base": "app_external", "when": "always"}], "moved_by": []},
     "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "none", "when": "always"}], "moved_by": [{"by": "picker", "file": "Dolphin.ini", "key": ["General", "ISOPath{n}"], "kept": "key"}]},
-    "saves_gc": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "GC", "when": "always"}], "moved_by": [{"by": "key", "file": "Dolphin.ini", "key": ["Core", "GCIFolderAPath"]}]},
-    "saves_wii": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "Wii", "when": "always"}], "moved_by": [{"by": "key", "file": "Dolphin.ini", "key": ["General", "NANDRootPath"]}]},
+    "saves_gc": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "GC", "when": "always"}], "moved_by": []},
+    "saves_wii": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "Wii", "when": "always"}], "moved_by": []},
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "StateSaves", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "none", "modifier": null},
@@ -125,11 +126,11 @@ loader and place rules accept this excerpt as it stands.
 
 - **Files with keys: eight.** `Dolphin.ini`, `GFX.ini`, `RetroAchievements.ini`, `Logger.ini`, `WiimoteNew.ini` (its
   five `Source` keys), `DSUClient.ini`, `FreeLook.ini` and `GCPadNew.ini`.
-- **About 905 keys expected:** 533 from C++, 84 from Kotlin only, 288 for the pad (72 for each of 4 ports). The pad's
+- **904 keys:** 532 from C++, 84 from Kotlin only, 288 for the pad (72 for each of 4 ports). The pad's
   72 were counted by hand.
 - **Also in the file:** the other six files' places, and `bios_eur` and `bios_jap`, like `bios_usa`.
-- **The two `key` movers never apply on our devices.** Dolphin can't reach your `Save Files` folder by path there, so
-  reap's rule passes over them and `plan` says where the saves stay.
+- **Nothing moves the saves.** Dolphin has a key for slot A's cards and one for the whole Wii NAND, but neither moves
+  only the folder that is the place. So neither place has a mover, and `plan` says where the saves stay.
 
 ## The mapping
 

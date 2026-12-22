@@ -1,8 +1,8 @@
 # Dolphin source research, for the scanner and the settings-step design
 
 ## Status: Done
-Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 13:34 CST Source read once at the tag the pack's page offers.
-Nothing was run on a device; the device checks are in section M.
+Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 13:34 CST
+Source read once at the tag the pack's page offers. Nothing was run on a device; the device checks are in section M.
 
 - **Repository:** `https://github.com/dolphin-emu/dolphin.git`
 - **Tag:** `2609b` (annotated, tag object `847cc451c687f759f788d12f02a82e0c49252038`)
