@@ -402,16 +402,38 @@ def test_a_file_that_comes_with_one_system_meets_anothers_need(tmp_path):
     assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
 
 
-def test_two_of_your_files_that_want_one_place_and_differ_are_a_note(tmp_path):
+def left_as_it_is(theirs, yours):
+    return f"retroarch: {theirs} isn't the same file as {yours}; reap leaves it. Delete it to have yours copied"
+
+
+def comes_later(yours, first):
+    return f"retroarch: {yours} isn't copied: {first} goes to the same place, and comes first"
+
+
+def about_files(plan):
+    """The plan's notes on files that aren't copied."""
+    return [note for note in plan.notes if "same" in note or "copied" in note]
+
+
+def test_two_of_your_files_that_want_one_place_and_differ_are_a_note_on_every_run(tmp_path):
     arcade, geo = (f"{BIOS}/{system}/neogeo.zip" for system in ("arcade_finalburnneo", "snk_neo_geo"))
     for name, other in (("size", b"longer"), ("bytes", b"yyy")):
         b = retro_bench(tmp_path / name, enabled("arcade_finalburnneo", "snk_neo_geo"), {arcade: b"xxx", geo: other})
-        note = f"retroarch: {arcade} and {geo} go to one place and aren't the same file; reap uses the first"
         plan = b.step.plan(b.run, b.earlier)
-        assert note in plan.notes and of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
+        assert about_files(plan) == [comes_later(geo, arcade)]
+        assert of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
         b.step.apply(b.run, plan, b.earlier)
         again = b.step.plan(b.run, b.earlier)
-        assert not again.changes and not any("same file" in each for each in again.notes)
+        assert not again.changes and about_files(again) == [comes_later(geo, arcade)]
+
+
+def test_two_files_of_one_system_that_want_one_place_and_differ_are_a_note_on_every_run(tmp_path):
+    laid_out, loose = f"{GEO}/fbneo/neogeo.zip", f"{GEO}/neogeo.zip"
+    b = retro_bench(tmp_path, enabled("snk_neo_geo"), {laid_out: b"old"})
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    b.dev.remote_files[loose] = b"newer"  # added once the place was filled
+    plan = b.step.plan(b.run, b.earlier)
+    assert not plan.changes and about_files(plan) == [comes_later(loose, laid_out)]
 
 
 def test_a_wrong_file_from_one_system_does_not_take_the_place_of_anothers_good_one(tmp_path):
@@ -425,11 +447,17 @@ def test_a_wrong_file_from_one_system_does_not_take_the_place_of_anothers_good_o
     assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [wrong, warned("retroarch", lacks)]
 
 
-def test_the_app_holding_the_second_of_two_rivals_is_one_note(tmp_path):
+@pytest.mark.parametrize("theirs, first, second", [
+    (b"xxx", False, True),  # the first of yours
+    (b"yyy", True, False),  # the second
+    (b"zzz", True, True),  # neither
+])
+def test_which_of_two_rivals_the_app_holds_decides_the_notes(tmp_path, theirs, first, second):
     arcade, geo = (f"{BIOS}/{system}/neogeo.zip" for system in ("arcade_finalburnneo", "snk_neo_geo"))
-    b = retro_bench(tmp_path, enabled("arcade_finalburnneo", "snk_neo_geo"), {arcade: b"xxx", geo: b"yyy", f"{SYSTEM}/fbneo/neogeo.zip": b"yyy"})
-    assert [note for note in b.step.plan(b.run, b.earlier).notes if "same file" in note] == [
-        f"retroarch: {SYSTEM}/fbneo/neogeo.zip isn't the same file as {arcade}; reap leaves it. Delete it to have yours copied"]
+    there = f"{SYSTEM}/fbneo/neogeo.zip"
+    b = retro_bench(tmp_path, enabled("arcade_finalburnneo", "snk_neo_geo"), {arcade: b"xxx", geo: b"yyy", there: theirs})
+    assert about_files(b.step.plan(b.run, b.earlier)) == [
+        *([left_as_it_is(there, arcade)] if first else []), *([comes_later(geo, arcade)] if second else [])]
 
 
 def test_only_the_file_the_plan_listed_is_copied_to_its_place(tmp_path):
@@ -604,7 +632,8 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
     b = retro_bench(tmp_path / "ran", enabled("sega_cd"), {**files, f"{own}/readme": 1}, granted=())
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_cd", own, 1)]
-    assert f"retroarch: 1 file in {BIOS}/sega_cd not copied: only retroarch makes folders in {own}" in plan.notes
+    alone = "which isn't there, and only retroarch makes folders in its own storage"
+    assert f"retroarch: 1 file in {BIOS}/sega_cd not copied: it goes in {own}/sub, {alone}" in plan.notes
     b.step.apply(b.run, plan, b.earlier)
     assert f"{own}/bios_CD_U.bin" in b.dev.remote_files and not any(own in c for c in b.dev.commands if c.startswith("mkdir"))
     b = retro_bench(tmp_path / "fresh", enabled("sega_cd"), files, granted=())  # it hasn't made the folder yet
@@ -630,16 +659,59 @@ def test_a_copy_the_device_refuses_leaves_no_half_file_and_the_next_system_goes_
     assert not any("bios_CD_U" in path for path in b.dev.remote_files if path.startswith(SYSTEM))
 
 
-def test_a_copy_that_comes_out_another_size_fails(tmp_path):
-    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
+def test_a_copy_that_comes_out_another_size_never_gets_the_name_and_the_others_go_on(tmp_path):
+    cd = f"{BIOS}/sega_cd"
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/bios_CD_{region}.bin": 9 for region in "EJU"})
+    handlers = list(b.dev._handlers)
 
     def short(command):
-        b.dev.remote_files[f"{SYSTEM}/bios_CD_U.bin.reap-tmp"] = b"123"
-        return ""
+        b.dev.remote_files[f"{SYSTEM}/bios_CD_J.bin.reap-tmp"] = bytes(12)
+        return "12\n"
 
-    b.dev.on(f"cp {BIOS}/sega_cd/", short)
+    b.dev.on(f"cp {cd}/bios_CD_J.bin", short)
     outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    assert Outcome(False, f"retroarch: {SYSTEM}/bios_CD_U.bin isn't the size of yours after copying") in outcomes
+    assert outcomes[-2:] == [
+        Outcome(True, f"retroarch: copied 2 files from {cd} to {SYSTEM}"),
+        Outcome(False, f"retroarch: bios_CD_J.bin not copied to {SYSTEM}: it came out as 12 bytes, not 9")]
+    assert {f"{SYSTEM}/bios_CD_{region}.bin" for region in "EU"} == {path for path in b.dev.remote_files if path.startswith(SYSTEM)}
+    b.dev._handlers = handlers
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(cd, SYSTEM, 1)] and about_files(plan) == []  # listed again, nothing to delete
+
+
+def test_a_file_that_gets_the_name_while_yours_is_copied_is_not_written_over(tmp_path):
+    cd = f"{BIOS}/sega_cd"
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/bios_CD_E.bin": 9, f"{cd}/bios_CD_U.bin": 9})
+
+    def meanwhile(command):
+        b.dev.remote_files.update({f"{SYSTEM}/bios_CD_E.bin.reap-tmp": bytes(9), f"{SYSTEM}/bios_CD_E.bin": b"theirs"})
+        return "9\n"
+
+    b.dev.on(f"cp {cd}/bios_CD_E.bin", meanwhile)
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert outcomes[-2:] == [
+        Outcome(True, f"retroarch: copied 1 file from {cd} to {SYSTEM}"),
+        Outcome(False, f"retroarch: bios_CD_E.bin not copied to {SYSTEM}: already there")]
+    assert b.dev.remote_files[f"{SYSTEM}/bios_CD_E.bin"] == b"theirs"
+    assert not any(path.endswith(".reap-tmp") for path in b.dev.remote_files)
+
+
+def test_what_went_wrong_before_the_device_refused_a_file_is_still_said(tmp_path):
+    cd = f"{BIOS}/sega_cd"
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/bios_CD_E.bin": 9, f"{cd}/bios_CD_U.bin": 9})
+    b.dev.on(f"cp {cd}/bios_CD_E.bin", lambda command: "3\n")
+    b.dev.on(f"cp {cd}/bios_CD_U.bin", refuse)
+    assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)[-2:] == [
+        Outcome(False, f"retroarch: bios_CD_E.bin not copied to {SYSTEM}: it came out as 3 bytes, not 9"),
+        Outcome(False, f"retroarch: copying {cd} to {SYSTEM}: Permission denied; 0 files copied")]
+
+
+def test_each_folder_is_made_once(tmp_path):
+    files = [f"{BIOS}/{name}" for name in ("sega_cd/a.bin", "sega_cd/b.bin", "sega_cd/sub/c.bin", "sega_saturn/d.bin")]
+    b = retro_bench(tmp_path, enabled("sega_cd", "sega_saturn"), {path: 1 for path in files})
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    made = [command for command in b.dev.commands if command.startswith(f"mkdir -p {SYSTEM}")]
+    assert made == [f"mkdir -p {SYSTEM}", f"mkdir -p {SYSTEM}/sub"]
 
 
 def test_a_lost_device_while_copying_marks_the_rest_not_attempted(tmp_path):
@@ -678,3 +750,181 @@ def test_many_files_already_there_are_compared_a_few_dozen_at_a_time(tmp_path):
     assert len([c for c in b.dev.commands if c.startswith("cmp ")]) == 3
     assert [note for note in plan.notes if "same file" in note] == [
         f"retroarch: {SYSTEM}/77.bin isn't the same file as {BIOS}/nintendo_snes/77.bin; reap leaves it. Delete it to have yours copied"]
+
+
+# More than three files of one of your folders that aren't copied, for one reason, are one note.
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_many_files_that_differ_from_the_apps_are_one_note(tmp_path, n):
+    snes = f"{BIOS}/nintendo_snes"
+    files = {f"{folder}/{i}.bin": data for folder, data in ((snes, b"x"), (SYSTEM, b"y")) for i in range(n)}
+    b = retro_bench(tmp_path, enabled("nintendo_snes", "sega_cd"), {
+        **files, f"{BIOS}/sega_cd/bios_CD_U.bin": b"x", f"{SYSTEM}/bios_CD_U.bin": b"y"})  # each of your folders by itself
+    each = [left_as_it_is(f"{SYSTEM}/{i}.bin", f"{snes}/{i}.bin") for i in range(n)]
+    one = (f"retroarch: {n} files in {snes} aren't the same as those in {SYSTEM}, {SYSTEM}/0.bin for one; reap leaves them."
+           " Delete those to have yours copied")
+    cd = left_as_it_is(f"{SYSTEM}/bios_CD_U.bin", f"{BIOS}/sega_cd/bios_CD_U.bin")
+    assert about_files(b.step.plan(b.run, b.earlier)) == [*(each if n == 3 else [one]), cd]
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_many_files_that_come_after_others_of_yours_are_one_note(tmp_path, n):
+    files = {f"{GEO}/{folder}{i}.zip": data for folder, data in (("", b"x"), ("fbneo/", b"y")) for i in range(n)}
+    b = retro_bench(tmp_path, enabled("snk_neo_geo"), {**files, f"{SYSTEM}/fbneo/neogeo.zip": 1})
+    each = [comes_later(f"{GEO}/fbneo/{i}.zip", f"{GEO}/{i}.zip") for i in range(n)]
+    one = f"retroarch: {n} files in {GEO} aren't copied: {GEO}/0.zip and others go to the same places, and come first"
+    assert about_files(b.step.plan(b.run, b.earlier)) == (each if n == 3 else [one])
+
+
+# An empty file is no BIOS.
+
+
+def test_an_empty_file_is_not_copied_and_meets_no_need(tmp_path):
+    cd = f"{BIOS}/sega_cd"
+    empty = warned("retroarch", f"{cd}/bios_CD_U.bin is empty: not copied")
+    b = retro_bench(tmp_path / "alone", enabled("sega_cd"), {f"{cd}/bios_CD_U.bin": 0})
+    lacks = f"sega_cd may not work without bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin: yours in {cd} isn't copied"
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [empty, warned("retroarch", lacks)]
+    b = retro_bench(tmp_path / "beside", enabled("sega_cd"), {f"{cd}/bios_CD_U.bin": 0, f"{cd}/bios_CD_E.bin": 9})
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [copied(cd, SYSTEM, 1), empty]
+    b = retro_bench(tmp_path / "any", enabled("nintendo_snes"), {f"{BIOS}/nintendo_snes/notes.txt": 0})  # no core looks for it
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [warned("retroarch", f"{BIOS}/nintendo_snes/notes.txt is empty: not copied")]
+
+
+def test_an_empty_file_in_the_apps_folder_meets_no_need(tmp_path):
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{SYSTEM}/bios_CD_U.bin": 0})
+    lacks = f"sega_cd may not work without bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin: none in {BIOS}/sega_cd or {SYSTEM}"
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [warned("retroarch", lacks)]
+
+
+def test_an_empty_file_is_not_asked_for(tmp_path):
+    empty = warned("armsx2", f"{PS2_BIOS}/bios.bin is empty: not copied")
+    b = ps2_bench(tmp_path / "alone", {f"{PS2_BIOS}/bios.bin": 0})
+    lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {PS2_BIOS} or {OWN}"
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [empty, warned("armsx2", lacks)]
+    b = ps2_bench(tmp_path / "beside", {f"{PS2_BIOS}/bios.bin": 0, f"{PS2_BIOS}/good.bin": 4 * MIB})
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [ASKED, empty]
+    b.dev.remote_files[f"{OWN}/good.bin"] = bytes(4 * MIB)  # it has all it needs, so yours no longer matter
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == []
+    b = ps2_bench(tmp_path / "no need", {f"{PS2_BIOS}/bios.bin": 0}, block="system_files: {bios: {ask: in it, systems: {sony_playstation_2: {}}}}\n")
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [empty]
+
+
+# Files a core looks for only beside its games: MAME 2003-Plus's sets.
+
+MAME, ARCADE = f"{BIOS}/arcade_mame2003plus", f"{STORAGE}/ROMs/arcade"
+
+
+def beside_games(files, them="them"):
+    return (f"retroarch: {files} in {MAME} not copied: arcade_mame2003plus looks for {them} only beside its games;"
+            f" put {them} in {ARCADE}")
+
+
+def test_a_set_the_core_takes_only_from_beside_its_games_is_not_copied(tmp_path):
+    b = retro_bench(tmp_path, enabled("arcade_mame2003plus"), {f"{MAME}/neogeo.zip": 3, f"{MAME}/PGM.ZIP": 3})
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [] and about_files(plan) == [beside_games("2 files")]
+    b.dev.remote_files[f"{ARCADE}/neogeo.zip"] = bytes(3)
+    assert about_files(b.step.plan(b.run, b.earlier)) == [beside_games("1 file", "it")]
+    b.dev.remote_files[f"{ARCADE}/PGM.ZIP"] = bytes(3)
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [] and about_files(plan) == []
+
+
+def test_what_else_that_core_reads_goes_in_its_own_folder(tmp_path):
+    names = ["samples/x.zip", "artwork/y.zip", "hiscore.dat"]
+    b = retro_bench(tmp_path, enabled("arcade_mame2003plus"), {f"{MAME}/{name}": 3 for name in names})
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(MAME, SYSTEM, 3)] and about_files(plan) == []
+    b.step.apply(b.run, plan, b.earlier)
+    assert {f"{SYSTEM}/mame2003-plus/{name}" for name in names} == {path for path in b.dev.remote_files if path.startswith(SYSTEM)}
+
+
+def test_the_rom_folder_you_set_for_the_app_is_the_one_named(tmp_path):
+    config = enabled("arcade_mame2003plus") + "apps: {retroarch: {settings: {folders: {roms: Games}}}}\n"
+    b = retro_bench(tmp_path, config, {f"{MAME}/neogeo.zip": 3})
+    assert about_files(b.step.plan(b.run, b.earlier)) == [beside_games("1 file", "it").replace(ARCADE, f"{STORAGE}/Games")]
+    b.dev.remote_files[f"{STORAGE}/Games/arcade/neogeo.zip"] = bytes(3)
+    assert about_files(b.step.plan(b.run, b.earlier)) == []
+
+
+# Runs where the copies meet the rest of the step.
+
+
+def test_a_file_added_after_the_setup_is_a_change_by_itself_and_closes_nothing(tmp_path):
+    b = retro_bench(tmp_path, enabled("sega_cd"))
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert not b.step.plan(b.run, b.earlier).changes
+    b.dev.remote_files[f"{BIOS}/sega_cd/bios_CD_U.bin"] = bytes(9)
+    b.dev.commands.clear()
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.changes and plan.lines == [copied(f"{BIOS}/sega_cd", SYSTEM, 1)]
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, f"retroarch: copied 1 file from {BIOS}/sega_cd to {SYSTEM}")]
+    assert not any(command.startswith("am force-stop") for command in b.dev.commands)
+
+
+def test_an_app_with_nothing_but_a_copy_to_do_gets_it(tmp_path):  # no key, no pick, and no folder found to record
+    places = {"bios": Place("folder", purpose="bios", at=(Alternative("shared", "Fly/bios"),))}
+    block = "system_files: {bios: {systems: {sega_dreamcast: {}}}}\n"
+    source, target = f"{BIOS}/sega_dreamcast", f"{STORAGE}/Fly/bios"
+    b = system_bench(tmp_path, "flycast", places, block, enabled("sega_dreamcast"), {f"{source}/dc_boot.bin": 9})
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.changes and plan.lines == [copied(source, target, 1, app="flycast")]
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, f"flycast: copied 1 file from {source} to {target}")]
+
+
+def test_a_device_lost_before_the_copies_marks_each_not_attempted(tmp_path):
+    b = retro_bench(tmp_path, enabled("sega_cd", "sega_saturn"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 1, f"{BIOS}/sega_saturn/saturn_bios.bin": 1})
+    plan = b.step.plan(b.run, b.earlier)
+
+    def lost(command):
+        b.dev.on("true", refuse)
+        refuse(command)
+
+    b.dev.on(f"cp {CFG_PATH}.reap-tmp ", lost)
+    assert b.step.apply(b.run, plan, b.earlier)[-2:] == [
+        Outcome(False, f"retroarch: copying {BIOS}/{system} to {SYSTEM}: {NOT_ATTEMPTED}") for system in ("sega_cd", "sega_saturn")]
+
+
+def test_retroarch_with_no_settings_file_yet_gets_its_files_in_the_default_folder(tmp_path):
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
+    del b.dev.remote_files[CFG_PATH]
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_cd", SYSTEM, 1)] and about_files(plan) == []
+
+    def first_run(command):
+        b.dev.remote_files[CFG_PATH] = CFG
+        return ""
+
+    b.dev.on("monkey -p ", first_run)
+    b.step.apply(b.run, plan, b.earlier)
+    assert f"{SYSTEM}/bios_CD_U.bin" in b.dev.remote_files
+
+
+def test_your_folders_under_sdcard_are_the_ones_retroarchs_key_names_in_full(tmp_path):
+    config = enabled("snk_neo_geo", "sega_cd") + "settings: {folders: {system_files: /sdcard/BIOS}}\n"
+    b = retro_bench(tmp_path, config, {f"{GEO}/neogeo.zip": 3, f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
+    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{GEO}"\n'.encode()
+    exists, shell = b.dev.exists, b.dev.shell
+
+    def linked(command):  # /sdcard is another name for the primary volume, and find prints the name it was given
+        said = shell(command.replace("/sdcard/", f"{STORAGE}/"))
+        return said.replace(f"{STORAGE}/", "/sdcard/") if "/sdcard/" in command else said
+
+    b.dev.exists = lambda path: exists(path.replace("/sdcard/", f"{STORAGE}/"))
+    b.dev.shell = linked
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_cd", GEO, 1)]  # Neo Geo's isn't copied into itself
+    b.step.apply(b.run, plan, b.earlier)
+    assert not any("/fbneo" in path for path in b.dev.remote_files) and of(b.step.plan(b.run, b.earlier), "copy") == []
+
+
+def test_each_folder_only_the_app_makes_is_a_note(tmp_path):
+    own = f"{STORAGE}/Android/data/{RETROARCH}/files/system"
+    names = ("sub/x.bin", "sub/y.bin", "sub/deep/z.bin", "bios_CD_U.bin")
+    b = retro_bench(tmp_path, enabled("sega_cd"), {**{f"{BIOS}/sega_cd/{name}": 1 for name in names}, f"{own}/readme": 1}, granted=())
+    alone = "which isn't there, and only retroarch makes folders in its own storage"
+    assert sorted(about_files(b.step.plan(b.run, b.earlier))) == [
+        f"retroarch: 1 file in {BIOS}/sega_cd not copied: it goes in {own}/sub/deep, {alone}",
+        f"retroarch: 2 files in {BIOS}/sega_cd not copied: they go in {own}/sub, {alone}"]

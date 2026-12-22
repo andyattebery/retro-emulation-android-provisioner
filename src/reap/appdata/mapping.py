@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
-from reap.appdata.scan import StoredScan, data_folder_moves, find_key, own_files
+from reap.appdata.scan import Place, StoredScan, data_folder_moves, find_key, own_files
 from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
@@ -253,8 +253,8 @@ def _relative(value: Any) -> bool:
 @dataclass(frozen=True)
 class NeededFile:
     """A file that meets a system's need: its `name`, in which `*`, `?` and `[…]` are patterns (none: any name), and the
-    `sizes` in bytes the emulator takes, or the `range` of them (neither: any size). A name with no `/` is a file at the
-    folder's top. Case doesn't matter, as it doesn't in Android's shared storage."""
+    `sizes` in bytes the emulator takes, or the `range` of them (neither: any size but 0, since an empty file is no BIOS).
+    A name with no `/` is a file at the folder's top. Case doesn't matter, as it doesn't in Android's shared storage."""
 
     name: str = "*"
     sizes: tuple[int, ...] = ()
@@ -276,7 +276,7 @@ class NeededFile:
     def fits(self, size: int) -> bool:
         if self.range:
             return self.range[0] <= size <= self.range[1]
-        return not self.sizes or size in self.sizes
+        return size in self.sizes if self.sizes else size > 0
 
 
 def _subfolder(name: str, value: Any) -> None:
@@ -288,8 +288,8 @@ def _subfolder(name: str, value: Any) -> None:
 class SystemFeed:
     """What one system's files are to a place: `needs`, groups of files of which each must have one for the system's
     games to start, read at `source`; `hint`, where else to get them; `from_`, the subfolder of your folder for the
-    system they are in; `into`, the subfolder of the place they go in; and whether a file also works in the system's ROM
-    folder (`beside_rom`)."""
+    system they are in; `into`, the subfolder of the place they go in; whether a file also works in the system's ROM
+    folder (`beside_rom`); and `only_beside_rom`, the names, which may be patterns, of files that work nowhere else."""
 
     needs: tuple[tuple[NeededFile, ...], ...] = ()
     source: str | None = None
@@ -297,6 +297,7 @@ class SystemFeed:
     from_: str | None = None
     into: str | None = None
     beside_rom: bool = False
+    only_beside_rom: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         needs = tuple(tuple(group) for group in self.needs)
@@ -317,6 +318,11 @@ class SystemFeed:
             raise ValueError("beside_rom is true or false")
         if self.beside_rom and (not needs or any(set("*?[/") & set(item.name) for group in needs for item in group)):
             raise ValueError("beside_rom goes with needs that name their files, with no pattern and no /")
+        names = self.only_beside_rom
+        if names is not None:
+            if not isinstance(names, (list, tuple)) or not names or not all(_relative(name) and "/" not in name for name in names):
+                raise ValueError(f"only_beside_rom is a list of file names, each with no /, not {names!r}")
+            object.__setattr__(self, "only_beside_rom", tuple(names))
 
 
 @dataclass(frozen=True)
@@ -339,8 +345,9 @@ class SystemFiles:
                 raise ValueError(f"{name} is non-empty text, not {value!r}")
         if self.ask is not None:
             feeds = self.systems.values()
-            if self.also is not None or self.cores or any(feed.into or feed.beside_rom for feed in feeds):
-                raise ValueError("ask leaves the copying to the app, so it takes no also, cores, into or beside_rom")
+            if self.also is not None or self.cores or any(feed.into or feed.beside_rom or feed.only_beside_rom for feed in feeds):
+                raise ValueError("ask leaves the copying to the app, so it takes no also, cores, into, beside_rom or"
+                                 " only_beside_rom")
             for name in (item.name for feed in feeds for group in feed.needs for item in group):
                 if "/" in name:
                     raise ValueError("ask is for an app that takes the top of the folder you pick, so no name in needs"
@@ -578,6 +585,11 @@ def _hint(word: str, choices: Iterable[str]) -> str:
     return f" (did you mean `{close[0]}`?)" if close else ""
 
 
+def _you_pick(place: Place) -> bool:
+    """Whether a place has no folder until you pick one in Android's picker."""
+    return all(alternative.base == "none" for alternative in place.at) and any(mover.by == "picker" for mover in place.moved_by)
+
+
 def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
@@ -590,7 +602,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     if mapping.by_hand is not None:
         for name, files in mapping.system_files.items():
             feeds = files.systems.values()
-            unusable = any(feed.into or feed.beside_rom or not (feed.needs or feed.from_) for feed in feeds)
+            unusable = any(feed.into or feed.beside_rom or feed.only_beside_rom or not (feed.needs or feed.from_) for feed in feeds)
             if files.cores or files.ask or files.also or unusable:
                 problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs or from")
     if stored is None:
@@ -627,11 +639,16 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
-        for name in mapping.system_files:
+        for name, files in mapping.system_files.items():
             place = facts.places.get(name)
             if place is None or place.purpose != "bios":
                 named = [other for other, each in facts.places.items() if each.purpose == "bios"]
                 problems.append(f"system_files.{name}: not a bios place{_hint(name, named)}")
+            elif _you_pick(place) and any(
+                feed.only_beside_rom for systems in (files.systems, *files.cores.values()) for feed in systems.values()
+            ):
+                problems.append(f"system_files.{name}: only_beside_rom is for a folder reap copies into, and this one is a folder"
+                                " you pick")
         if mapping.emulator is not None:
             emulator = mapping.emulator
             named = "/".join(emulator.key)

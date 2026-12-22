@@ -854,7 +854,12 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("system_files: {bios: {systems: {s: {hint: x}}}}\n", "system_files: bios.systems.s: hint says where to get what a system needs, so it goes with needs"),
     ("system_files: {bios: {systems: {s: {}}, ask: x, also: y}}\n", "system_files: bios: ask leaves the copying to the app"),
     ("system_files: {bios: {systems: {s: {needs: [[{name: a}]], source: x, beside_rom: true}}, ask: x}}\n",
-     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into or beside_rom"),
+     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into, beside_rom or only_beside_rom"),
+    ("system_files: {bios: {systems: {s: {only_beside_rom: ['*.zip']}}, ask: x}}\n",
+     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into, beside_rom or only_beside_rom"),
+    *((f"system_files: {{bios: {{systems: {{s: {{only_beside_rom: {names}}}}}}}}}\n",
+       "system_files: bios.systems.s: only_beside_rom is a list of file names, each with no /")
+      for names in ("[]", "'*.zip'", "true", "[1]", "['']", "['.']", "[sub/a.zip]", "['*.zip', /a.zip]")),
     ("system_files: {bios: {systems: {s: {needs: [[{name: a}], [{name: sub/a}]], source: x}}, ask: x}}\n",
      "system_files: bios: ask is for an app that takes the top of the folder you pick, so no name in needs has a /, as 'sub/a' does"),
     ("system_files: {bios: {cores: {c: {s: {from: 1}}}}}\n", "system_files: bios.cores.c.s: from is a folder's path under another, not 1"),
@@ -885,10 +890,13 @@ def test_a_mapping_says_whose_system_files_each_place_takes(tmp_path):
     mapping = write(tmp_path,
         "system_files:\n  bios:\n    cores:\n"
         "      mesen: {fds: {needs: [[{name: disksys.rom, sizes: [8192]}, {name: FdsBios.bin}]], source: here, hint: there}}\n"
-        "      neocd: {ngcd: {from: cd, into: neocd}}\n")
+        "      neocd: {ngcd: {from: cd, into: neocd}}\n"
+        "      mame: {arcade: {only_beside_rom: ['*.zip', neogeo.7z]}}\n")
     files = mapping.system_files["bios"]
     fds = SystemFeed(needs=((NeededFile("disksys.rom", (8192,)), NeededFile("FdsBios.bin")),), source="here", hint="there")
-    assert files.cores == {"mesen": {"fds": fds}, "neocd": {"ngcd": SystemFeed(from_="cd", into="neocd")}} and files.systems == {}
+    assert files.cores == {
+        "mesen": {"fds": fds}, "neocd": {"ngcd": SystemFeed(from_="cd", into="neocd")},
+        "mame": {"arcade": SystemFeed(only_beside_rom=("*.zip", "neogeo.7z"))}} and files.systems == {}
     systems = [("fds", {"core": "mesen"}), ("nes", {"core": "mesen"}), ("ngcd", {"core": "neocd"}), ("snes", {"core": "snes9x"})]
     assert files.feeds(systems) == [("fds", fds), ("nes", SystemFeed()), ("ngcd", SystemFeed(from_="cd", into="neocd")), ("snes", SystemFeed())]
     one = SystemFiles(systems={"ps2": SystemFeed()})  # an app that loads no cores takes only the systems it names
@@ -902,6 +910,7 @@ def test_a_needed_file_is_found_by_its_name_and_its_size():
     assert NeededFile("COL/coleco.rom").named("COL/coleco.rom")
     assert [NeededFile(range=(4, 8)).fits(size) for size in (3, 4, 8, 9)] == [False, True, True, False]
     assert [NeededFile(sizes=(4, 8)).fits(size) for size in (4, 5, 8)] == [True, False, True] and NeededFile().fits(1)
+    assert not NeededFile().fits(0) and not NeededFile(range=(1, 8)).fits(0)  # an empty file is no BIOS
 
 
 def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
@@ -911,10 +920,15 @@ def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
         check_mapping(write(tmp_path, "system_files: {bios_ds: {systems: {s: {}}}, data: {systems: {s: {}}}}\n"), stored, SETTINGS)
     assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_ds: not a bios place (did you mean `bios_dsi`?)\n"
                                "  system_files.data: not a bios place")
+    with pytest.raises(ConfigError) as info:
+        check_mapping(write(tmp_path, "system_files: {bios_dsi: {systems: {s: {only_beside_rom: ['*.zip']}}}}\n"), stored, SETTINGS)
+    assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_dsi: only_beside_rom is for a folder reap copies into, and this"
+                               " one is a folder you pick")
     by_hand = "by_hand: {where: in its settings}\nsystem_files: {bios: {%s}}\n"
     check_mapping(write(tmp_path, by_hand % "systems: {s: {from: x}}"), None, SETTINGS)
     for body in ("cores: {c: {s: {from: x}}}", "systems: {s: {from: x}}, ask: x", "systems: {s: {from: x}}, also: x",
-                 "systems: {s: {from: x, into: x}}", "systems: {r: {from: x}, s: {}}"):
+                 "systems: {s: {from: x, into: x}}", "systems: {r: {from: x}, s: {}}",
+                 "systems: {s: {from: x, only_beside_rom: ['*.zip']}}"):
         with pytest.raises(ConfigError, match="system_files.bios: by_hand says where, so it takes systems, each with needs or from"):
             check_mapping(write(tmp_path, by_hand % body), None, SETTINGS)
 

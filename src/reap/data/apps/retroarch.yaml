@@ -26,6 +26,10 @@ system_files:  # each need read in the core's source; a core or a system without
         sega_cd:  # the game's region decides which; reap can't tell which a game wants
           needs: [[{name: bios_CD_U.bin}, {name: bios_CD_E.bin}, {name: bios_CD_J.bin}]]
           source: "core/loadrom.c:393-416, :728-734 at 51348f65"
+      mame2003_plus:
+        arcade_mame2003plus:  # it reads its sets, a BIOS's too, only beside the games: src/fileio.c:215-259 at 60b0504c
+          into: mame2003-plus
+          only_beside_rom: ["*.zip", "*.7z"]
       mednafen_pce_fast:
         nec_turbografx_cd:  # the one the core's "CD BIOS" option names unless you change it
           needs: [[{name: syscard3.pce}]]

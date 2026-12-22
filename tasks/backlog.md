@@ -594,3 +594,8 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
   (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files plan: a folder standing where a system file should go is listed again on every run.
   (plans/2026-12-22-system-files.md, "Known limits")
+- 2026-12-22 system-files Task 4: with RetroArch's `systemfiles_in_content_dir` on, a core gets the game's folder as its system
+  folder (`runloop.c:1935-1962` at v1.22.2), and reap still copies to `system_directory`; nor does it look at
+  `savefiles_in_content_dir` and `savestates_in_content_dir`. All three are off by default. (src/reap/settings/system_files.py)
+- 2026-12-22 system-files Task 4: files at the top of `folders.system_files`, or in a folder there that is no system's id (`gba`,
+  say), are passed over without a word when the system needs none; a note could name them. (src/reap/settings/system_files.py)

@@ -653,16 +653,24 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names.
   - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
     its own (`into`: `fbneo`, `neocd`). A core or a system the mapping has no entry for gets its files too.
+  - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
+    them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
+    only beside its games; put it in <ROM folder>`.
   - A file already there is never written over. `plan` compares it with yours, byte by byte on the device, and notes one
-    that isn't the same: `<file> isn't the same file as <yours>; reap leaves it. Delete it to have yours copied`. When two
-    systems of one app supply different files for a place that is still empty, the first is used and a note names both.
+    that isn't the same: `<file> isn't the same file as <yours>; reap leaves it. Delete it to have yours copied`.
+  - When two of your files go to one place, two systems' or one's own, the first is the one copied: by the systems' order, then
+    by name. A second that isn't the same as what's there, or as the first while nothing is, gets a note on every run:
+    `<yours> isn't copied: <the first> goes to the same place, and comes first`.
+  - Up to three such files of one of your folders get a note each. More share one, which names one of them.
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
     [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
   - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
-    copied`. It would never work, and it would keep a good one out.
-  - `apply` copies each file beside its place, as `<file>.reap-tmp`, then renames it, so a copy that breaks off never has
-    the file's name. Afterwards it looks at the sizes again. A file the plan listed that can't be copied any more, since a
-    card was taken out or a file has got there since, say, fails with `run plan again`.
+    copied`. It would never work, and it would keep a good one out. The same goes for an empty file, whatever its name:
+    `<file> is empty: not copied`. An empty file in the app's folder meets no need either.
+  - `apply` copies each file beside its place, as `<file>.reap-tmp`, and looks at the copy's size. Only a copy of the right size
+    gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
+    <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. A file the plan listed that
+    can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan again`.
   - When `system_directory` names your own folder for a system, nothing is copied into it from itself. A core with a folder of its
     own gets a note to move the files there.
   - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
@@ -671,13 +679,15 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     the system's ROM folder (`beside_rom`). When all that would meet it is a file of yours that isn't copied, the warning says
     so: `<system> may not work without <file>: yours in <folder> isn't copied`.
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
-  made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note. When
-  the app's folder itself isn't there yet, the outcome is pending: `open <app> once and leave it, then run again`.
+  made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
+  such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
+  storage`. When the app's folder itself isn't there yet, the outcome is pending: `open <app> once and leave it, then run again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
   already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
-  folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead.
+  folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
+  yours gets the same warning as where reap copies.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
@@ -797,4 +807,5 @@ These add to the rules in [install.md](install.md#safety-rules):
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads
   them again, and the app stays closed until reap is done. A normal exit can rewrite the app's files:
-  RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit.
+  RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit. A system file reap copies in is new to
+  the app, so a copy alone closes nothing.

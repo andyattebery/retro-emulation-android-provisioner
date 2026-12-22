@@ -1,7 +1,7 @@
 # System files: the case set for reap's 41 systems
 
 ## Status: Done
-Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 13:29 CST
+Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 17:18 CST
 Every one of the 41 systems has a row below, each read from a source. Only DuckStation's (#41) rests on how the desktop
 emulator behaves, because its Android app has no public source.
 
@@ -19,7 +19,7 @@ design view (`plans/2026-12-22-system-files-design.md`) is built from this.
 | **info** | libretro core info files, `libretro/libretro-core-info`, `<core>_libretro.info`: `firmware_count`, `firmwareN_desc`, `firmwareN_path` (relative to RetroArch's system folder), `firmwareN_opt`, and hashes in `notes` as `(!) <path> (md5\|sha1): <hex>` | `949b1ff9db5ff6790e78c874c6a16dbe5cf3bb21` (2026-12-13) |
 | **dat** | libretro-database `dat/System.dat` (clrmamepro): 630 `rom` lines, each `name` (a path relative to the system folder), `size`, `crc`, `md5`, `sha1`, under a `comment` naming the system | `f6732281e42e95caf5020b216f0af47234945901` (2026-12-21) |
 | **docs** | libretro docs, `libretro/docs`, `docs/library/<core>.md`, the "BIOS" section's table ("Required" / "Optional" in free text) | `14354bb4086d874861731f47c4b79f00a2a26cb8` (2026-12-20) |
-| **source** | the core's own source, at the head of its branch, for every row where a wrong answer means a game that won't start or a file in the wrong place: Handy `bc55d462`, Genesis Plus GX `51348f65`, YabaSanshiro `848ad362`, Mesen `db07fcfc`, Mesen-S `9e4fdeb9`, Beetle PCE Fast `2e08e70f`, FBNeo `88e7f4a5`, blueMSX `75de53a3`, a5200 `40c6f2f1`, ProSystem `8a880142`, PokeMini `132111b7`, NeoCD (README) | heads on 2026-12-22 |
+| **source** | the core's own source, at the head of its branch, for every row where a wrong answer means a game that won't start or a file in the wrong place: Handy `bc55d462`, Genesis Plus GX `51348f65`, YabaSanshiro `848ad362`, Mesen `db07fcfc`, Mesen-S `9e4fdeb9`, Beetle PCE Fast `2e08e70f`, FBNeo `88e7f4a5`, blueMSX `75de53a3`, a5200 `40c6f2f1`, ProSystem `8a880142`, PokeMini `132111b7`, MAME 2003-Plus `60b0504c` (where it looks), NeoCD (README) | heads on 2026-12-22 |
 | **scan** | reap's stored scans, `src/reap/data/apps/*.scan.json` (format 5) | this branch's base, `9a34a4a` |
 | **R1** to **R4** | the four app threads' research, each at the app's release: ARMSX2 `3.0.5` (`c1bd6b2`), `tasks/2026-12-22-armsx2-research.md`; Dolphin `2609b` (`3a5b374`), `…-dolphin-research.md`; Flycast `v2.7` (`5aa091fd`), `…-flycast-research.md`; hakuX `v1.3.0` (`a90f01ee`), `…-hakux-research.md`. ARMSX2's setup and BIOS search, and Flycast's lookup and folder creation, were read again here at the same commits | branches `claude/armsx2-scanner-5d80e4`, `claude/dolphin-scanner-a1c630`, `claude/flycast-scanner-94e975`, `claude/hakux-scanner-6a392e` |
 | **upstream** | what the desktop emulator is known to do, where the Android app has no public source (#41 only) | not read here |
@@ -37,13 +37,13 @@ on), **none**. Where the app looks: RetroArch's `system/` is its `bios` place (s
 | # | system | app / core | needs | files (the names the emulator looks for) | where it looks | source |
 |---|---|---|---|---|---|---|
 | 1 | `arcade_finalburnneo` | RetroArch / `fbneo` | per game | a BIOS romset for games on a BIOS board (`neogeo.zip`, `pgm.zip`, `skns.zip`, …; 22 zips and `hiscore.dat` in info) | `system/fbneo/patched/` (with patched sets on), the romset's own folder, `system/fbneo/`, `system/` | info, docs (search order) |
-| 2 | `arcade_mame2003plus` | RetroArch / `mame2003_plus` | none in a system folder | BIOS romsets sit in the ROM folder unless the set is Full Non-Merged | the ROM folder | info notes, docs |
+| 2 | `arcade_mame2003plus` | RetroArch / `mame2003_plus` | none in a system folder | BIOS romsets sit in the ROM folder unless the set is Full Non-Merged. Optional: artwork, samples and the `.dat` files | ROM sets, BIOS sets among them: only the game's folder. The rest: `system/mame2003-plus/artwork/`, `system/mame2003-plus/samples/`, and `system/mame2003-plus/` for the `.dat` files | info notes, docs; **source**: `src/fileio.c:215-259` |
 | 3 | `atari_2600` | RetroArch / `stella` | none | — | — | info (no `firmware_count`), docs (no BIOS section) |
 | 4 | `atari_5200` | RetroArch / `a5200` | optional | `5200.rom` (2 KiB) | `system/` | **source**: `libretro.c:417-476` looks for the file by default and falls back to the built-in Altirra OS ("reduced compatibility") |
 | 5 | `atari_7800` | RetroArch / `prosystem` | optional | `7800 BIOS (U).rom`; `7800 BIOS (E).rom` for PAL games (not in info) | `system/` | **source**: `core/libretro.c:581-588`, "BIOS is optional" |
 | 6 | `atari_jaguar` | RetroArch / `virtualjaguar` | optional (boot ROM and CD BIOS embedded; files override) | `[BIOS] Atari Jaguar CD (World).j64`, `[BIOS] Atari Jaguar Developer CD (World).j64`, `jagboot_m.rom`, `jagboot.rom` | `system/` and its `Atari - Jaguar`, `Atari - Jaguar CD`, `jaguar`, `jaguarcd` subfolders; identified by checksum | info, docs |
 | 7 | `atari_lynx` | RetroArch / `handy` | optional | `lynxboot.img` | `system/` | **source**: `libretro.cpp:1231-1258` logs "BIOS file missing" and boots emulated (`useEmu = !bios_found`). docs say "Required"; info says optional |
-| 8 | `cbs_colecovision` | RetroArch / `bluemsx` | **required** | the `Machines/` and `Databases/` folders of a blueMSX install (302 files, 9 MB in the core's repository); a ColecoVision game uses `Machines/COL - ColecoVision/config.ini` and the `coleco.rom` beside it. Info names two other files as stand-ins for the folders | `system/Machines/`, `system/Databases/` | **source**: `libretro.c:190-191`, `:1190-1197`, and that `config.ini`'s `[Slots]`; info (`opt = "false"`), docs |
+| 8 | `cbs_colecovision` | RetroArch / `bluemsx` | **required** (`Machines/`) | the `Machines/` folder of a blueMSX install, and optionally `Databases/` (302 files in both, 9 MB in the core's repository); a ColecoVision game uses `Machines/COL - ColecoVision/config.ini` and the `coleco.rom` beside it. Info names two other files as stand-ins for the folders | `system/Machines/`, `system/Databases/` | **source**: `libretro.c:190-191`, `:1190-1197`, and that `config.ini`'s `[Slots]`; `Src/Media/MediaDb.cpp:1098-1121` loads `Databases/*.xml` if there are any and goes on without; info (`opt = "false"`), docs |
 | 9 | `commodore_64` | RetroArch / `vice_x64sc` | optional (all ROMs embedded) | `vice/JiffyDOS_C64.bin`, `vice/JiffyDOS_1541-II.bin`, `vice/JiffyDOS_1571_repl310654.bin`, `vice/JiffyDOS_1581.bin` | `system/vice/` | info, docs |
 | 10 | `microsoft_xbox` | hakuX | none: "No BIOS, MCPX ROM or hard disk image is needed". Three console dumps can be given to it, only to bring in saves from a real Xbox or from Xemu | (`mcpx.bin`, `bios.bin`, `eeprom.bin`) | (picked one at a time, or adopted from `Android/data/com.rfandango.haku_x/files/x1box/`) | R4. The goal's plan expected Xbox to need a BIOS; that is Xemu, whose core hakuX replaced at v1.0.0 |
 | 11 | `nec_supergrafx` | RetroArch / `mednafen_supergrafx` | none (HuCards; the syscards are for CD games) | (`syscard3.pce` etc. for CD games) | `system/` | info, docs |
@@ -163,6 +163,8 @@ No stored scan has a `firmware` place. DuckStation and NetherSX2 have no stored 
   40 hashes; the 37 above are each compared.
 - 2026-12-22 13:29 CST: the four app threads' results taken in, at the orchestrator's cross-check. Xbox went from required to none; PS2,
   NAOMI, Dreamcast and GameCube now say where the Android app looks.
+- 2026-12-22 17:18 CST: rows 2 and 8 corrected from source, after the review of copying (Task 4): MAME 2003-Plus takes every set from the
+  game's folder alone, and blueMSX goes on without `Databases/`.
 
 ## Open / blocked
 

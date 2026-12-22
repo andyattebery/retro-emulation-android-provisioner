@@ -30,8 +30,10 @@ class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
     `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
     (each file and folder in the folder, by name), the `find … stat` that lists each file under a folder with its size,
-    `cmp -s <a> <b> || echo <n>` for each of some pairs, and a `mv` of a file or folder onto a path that isn't there, which
-    act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
+    `cmp -s <a> <b> || echo <n>` for each of some pairs, a `mv` of a file or folder onto a path that isn't there, and a
+    `mv -n`, which moves nothing onto a file that is, which act on `remote_dirs` and `remote_files` as the device would,
+    each alone or followed by `&& stat -c %s <file>` (its size) or `&& if [ -e <path> ]; then echo <word>; fi`, and
+    `true`, which answers: the probe a step sends
     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
     handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
     test unless the test lets it. `deleted` lists each copy `rm -f` removed."""
@@ -78,31 +80,10 @@ class FakeDevice:
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
         if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ")):
-            words = shlex.split(command)
-            if words[0] == "mkdir" and len(words) == 3:
-                self.remote_dirs.add(words[2])
-                return ""
-            if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
-                self.remote_files[words[2]] = self.remote_files[words[1]]
-                return ""
-            if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
-                if self.remote_files.pop(words[2], None) is not None:
-                    self.deleted.append(words[2])
-                return ""
-            if words[0] == "ls" and len(words) == 3:
-                inside = words[2].rstrip("/") + "/"
-                paths = [*self.remote_files, *self.remote_dirs]
-                names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
-                return "".join(f"{name}\n" for name in sorted(names))
-            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
-                    and not self.exists(words[2]):
-                source, target = words[1:]
-                for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
-                    self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
-                for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
-                    self.remote_dirs.discard(path)
-                    self.remote_dirs.add(target + path[len(source) :])
-                return ""
+            words, _, then = command.partition(" && ")
+            said = [self._on_files(shlex.split(each)) for each in (words, then) if each]
+            if None not in said:
+                return "".join(said)
         if command.startswith("cmp -s "):
             words = shlex.split(command.replace("; cmp -s ", " ; cmp -s "))
             pairs = [words[at : at + 7] for at in range(0, len(words), 8)]
@@ -114,6 +95,40 @@ class FakeDevice:
             if words[2:] == ["-type", "f", "-exec", "stat", "-c", "%s %n", "{}", "+"]:
                 return "".join(f"{len(data)} {path}\n" for path, data in self.remote_files.items() if path.startswith(f"{words[1]}/"))
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
+
+    def _on_files(self, words: list[str]) -> str | None:
+        """What one command on files does and prints; None for a command this device doesn't know."""
+        if words[0] == "mkdir" and len(words) == 3:
+            self.remote_dirs.add(words[2])
+            return ""
+        if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
+            self.remote_files[words[2]] = self.remote_files[words[1]]
+            return ""
+        if words[:3] == ["stat", "-c", "%s"] and len(words) == 4:
+            return f"{len(self.remote_files[words[3]])}\n"
+        if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
+            if self.remote_files.pop(words[2], None) is not None:
+                self.deleted.append(words[2])
+            return ""
+        if words[0] == "ls" and len(words) == 3:
+            inside = words[2].rstrip("/") + "/"
+            paths = [*self.remote_files, *self.remote_dirs]
+            names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
+            return "".join(f"{name}\n" for name in sorted(names))
+        if words[:2] == ["mv", "-n"] and len(words) == 4:
+            return "" if words[3] in self.remote_files else self._on_files(["mv", *words[2:]])
+        if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
+                and not self.exists(words[2]):
+            source, target = words[1:]
+            for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
+                self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
+            for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
+                self.remote_dirs.discard(path)
+                self.remote_dirs.add(target + path[len(source) :])
+            return ""
+        if words[:3] == ["if", "[", "-e"] and words[4:7] == ["];", "then", "echo"] and words[8:] == ["fi"]:
+            return f"{words[7].removesuffix(';')}\n" if self.exists(words[3]) else ""
+        return None
 
     def stream(self, command: str, seconds: int):
         """A scripted command's output line by line; `streams` records each call with how many of its lines the reader
