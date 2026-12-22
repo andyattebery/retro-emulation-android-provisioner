@@ -271,6 +271,13 @@ the item, and where the detail is.
   `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
   package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
   src/reap/appdata.py)
+- 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
+  `src/reap/settings/` writes it, and spec.md's Status doesn't list that as not built. When it's built, a raw `true`
+  needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
+  would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
+- 2026-12-22 flycast design → Flycast's stage 2 plan: with `hotkeys.modifier: none`, a hotkey and a face bind can want
+  one button, and Flycast keeps only one of them; and reap doesn't look at Flycast's per-game and `_arcade` pad files,
+  which win over the one it writes. (plans/2026-12-22-flycast-scanner-design.md, "Known limits of stage 2")
 
 ## Anyone, when passing
 

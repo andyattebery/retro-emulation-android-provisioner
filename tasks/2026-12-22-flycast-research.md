@@ -1,0 +1,264 @@
+# Flycast source research, for the scanner design
+
+## Status: Done
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:15 CST
+Source read once at the tag the pack resolves; the design view is `plans/2026-12-22-flycast-scanner-design.md`.
+
+- **Repository:** `https://github.com/flyinghead/flycast.git`
+- **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
+  2026-08-19, asset `flycast-2.7.apk`.
+- **Cloned:** 2026-12-22 12:59 CST, `--depth 1`, no submodules, nothing built or run.
+- **Not read:** the APK. What only it can say is under "Device checks".
+
+Paths are Flycast's, at `v2.7`. `J/` is `shell/android-studio/flycast/src/main/java/com/flycast/emulator/`, `N/` is
+`shell/android-studio/flycast/src/main/jni/src/`. `reap:` is this repository. "Inferred" marks a conclusion the source
+doesn't state.
+
+## Goal
+
+Read Flycast's source once, at the release reap's pack resolves, into a factual report the design view is built from.
+No scanner is written here.
+
+## Decisions
+
+- **Which tag:** the one the pack's entry resolves to (A), not the highest tag by assumption. The two agree today.
+- **Counting by script, not by eye:** a scratch script evaluated `core/cfg/option.cpp`'s `#if`s as an Android arm64
+  build takes them and listed every declaration. Checked against the file: 153 lines declare an option by name; 10
+  aren't compiled (3 alternates of one key, 3 `VIDEO_ROUTING`, 2 `USE_OMX`, 1 `_WIN32`, 1 `USE_LUA`); 143 are, plus 2
+  declared through their own classes = 145.
+- **`USE_LUA` counted as off:** it needs `find_package(Lua)` to succeed (`CMakeLists.txt:566-569`), which a
+  cross-compile for Android doesn't have. Inferred; it decides one key, `LuaFileName`.
+- **reap's `ini` handler tried on made-up `emu.cfg` text** in the form `IniFile::save` writes: it reads, rewrites and
+  adds keys, starts from an empty file, and renders the rest byte for byte.
+
+## A. Release rule and version
+
+- **The pack's entry** (v9.0.0, `com.flycast.emulator`): GitHub source, no prereleases, `sortMethodChoice: date`,
+  `fallbackToOlderReleases: true`. It resolves to `v2.7`.
+- **The highest tag is not always a release with an APK:** `v2.3.2` ("iOS re-release", 2024-05-13) has no assets, so
+  the highest-tag rule would have scanned a version the pack never installs. Tags also include `V2.1`, `r6` and
+  `r7-rc1`.
+- **`versionName`** is `git describe --tags --always` at build time (`flycast/build.gradle.kts:5-9`, `:25`). At the
+  tag that's `v2.7`. The workflow builds on push and the release's APK is attached separately, so an APK built before
+  the tag was pushed would say `v2.6-<n>-g5aa091fd` instead: a check.
+- **`versionCode`:** 8 in source (`build.gradle.kts:24`), replaced by the CI run number
+  (`.github/workflows/android.yml:45`).
+
+## B. The Android build
+
+- Package `com.flycast.emulator`, `minSdk` 21, `targetSdk` 35 (`flycast/build.gradle.kts:21-23`), no product flavors.
+- The Gradle project's root is `shell/android-studio/`, not the repository's; it includes one module, `:flycast`, whose
+  source sets are `main`, `debug` and `androidTest`.
+- Defined on Android: `__ANDROID__`, `USE_OPENGL` (`core/rend/CMakeLists.txt:17`), `USE_RACHIEVEMENTS`
+  (`CMakeLists.txt:1059`). Not defined: `LIBRETRO`, `_WIN32`, `__APPLE__`, `TARGET_UWP`, `VIDEO_ROUTING`, `USE_OMX`.
+
+## C. Storage access
+
+- Asks for `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`, no `maxSdkVersion`, with the legacy flag; not for
+  `MANAGE_EXTERNAL_STORAGE` (`AndroidManifest.xml:12-20`, `:50`). At target SDK 35 that is **scoped storage** on every
+  target model (reap:docs/topics/install.md): Flycast reaches a shared folder only through Android's picker.
+- It asks for the storage permission only in legacy mode (`J/BaseGLActivity.java:112-131`), so not on Android 11+.
+
+## D. `emu.cfg`
+
+### The options
+
+`Option<T, PerGame = true>(name, default = T(), section = "config")` (`core/cfg/option.h:104-112`), one declaration per
+key in `core/cfg/option.cpp:27-250`. Two keys are declared by a class of their own: `aica.Volume`
+(`option.h:382-384`) and `pvr.rend` (`option.h:409-425`).
+
+| | count |
+|---|---|
+| keys on Android | 145 |
+| by section | `config` 93, `input` 23, `network` 20, `achievements` 5, `audio` 2, `log` 1, `validate` 1 |
+| by C++ type | `bool` 68, `int` 42, `std::string` 13, `MapleDeviceType` 12, `std::vector<std::string>` 6, `float` 2, `int64_t` 1, `RenderType` 1 |
+| default not a literal | 4: `rend.PixelBufferSize` (`512_MB`), `Debug.GDBPort` (`debugger::DEFAULT_PORT`, 3263), `Profiler.FrameWarningTime` (`1.0f / 55.0f`), `network.LocalPort` (a function) |
+| never per game (`PerGame = false`) | 19, the folder keys among them |
+
+- Enums: `RenderType` (`core/types.h:97-105`: OpenGL 0, OpenGL_OIT 3, Vulkan 4, Vulkan_OIT 5; the DirectX three aren't
+  built) and `MapleDeviceType` (`core/hw/maple/maple_cfg.h:6-29`, 0-19). Other enum-like `int`s (`Dreamcast.Region`,
+  `UITheme`) have their values only in comments and in the UI.
+- Secrets: `achievements.Token`, `achievements.UserName`. `network.ISPUsername` (default `flycast1`) is what a
+  Dreamcast game dials in with.
+
+### The file
+
+- **Name and place:** `emu.cfg` in the config folder (`core/cfg/cfg.cpp:36-38`), which is the home folder (E).
+- **Syntax** (`core/cfg/ini.cpp:180-237`): `[section]`, `name = value`, `;` comments only (a `#` line is read as an
+  entry), one space after `=` dropped, a value starting with `"` unquoted. Keys hold dots: `rend.ShowFPS`.
+- **Written form** (`ini.cpp:253-273`): the whole file, sections and names sorted, `name = value`, a blank line after
+  each section. **Entries Flycast doesn't know are kept; comments are lost.**
+- **Values:** a bool is written `yes`/`no` (`ini.h:93-95`) and read true from `yes`, `true`, `on` or `1`
+  (`ini.cpp:57-69`); a float has 7 digits (`ini.h:97-104`); a list is one value joined by `;`, an item quoted when it
+  holds `;` or starts with `"` (`option.h:209-336`).
+- **Fits reap's `ini` handler.** Only the bool words need care: `true` is read, but Flycast writes back `yes`.
+- **When it's written:** created **empty** on the first start (`cfg.cpp:45-55`). `SaveSettings` then writes every
+  option: on leaving the settings screen (`core/ui/settings.cpp:251`), changing the state slot (`core/ui/gui.cpp:521`),
+  adding a game folder (`core/ui/settings_general.cpp:145-157`) and a RetroAchievements login or logout
+  (`core/achievements/achievements.cpp:447`, `:459`). **Nothing writes it on exit or on pause**, so a gentle close
+  loses nothing and adds nothing.
+
+### Keys outside the options
+
+- **Per-game settings are sections of the same file:** `[<game id>]` with keys `<section>.<name>`
+  (`option.h:119-152`). A game's value beats the global one.
+- **Ad hoc keys** (`config::load*`/`save*` calls): `[cheats] <game id>`, `[input] maple_<descriptor>`, `[log]` (one per
+  log type, `Verbosity`, `LogToFile`, `LogToConsole`), `[vgamepad]`, `[<audio backend>]`, `[naomi]`, `[window]`,
+  `[record]`, `[config] HideCdromDrives`, `[network] DCNetServer`.
+
+## E. The home folder, and the preference that holds it
+
+- **The preference** is `home_directory` (`J/config/Config.java:4`) in the default SharedPreferences,
+  `com.flycast.emulator_preferences.xml`: Flycast's only one.
+- **On every start** (`J/BaseGLActivity.java:87-101`, `:443-448`): empty means it's set to `getExternalFilesDir(null)`
+  (`Android/data/com.flycast.emulator/files`), or the private `getFilesDir()` where there is none. Native code takes it
+  as the config folder, and `<home>/data/` as the data folder, which it creates (`N/Android.cpp:142-161`).
+- **Nothing in v2.7 lets you change it on Android.** The case set, every caller of `set_user_config_dir` built for
+  Android: the start above; onboarding, which runs only with no config folder (`core/nullDC.cpp:91-97`,
+  `core/ui/gui.cpp:1083`), never the case on Android; and Android's backup restore (`N/Android.cpp:376-406`), which
+  uses `files` again. The settings' Home Folder row shows the path with **Import** and **Export**
+  (`core/ui/settings_general.cpp:318-345`), which copy a picked folder into, or out of, `getExternalFilesDir`
+  (`J/AndroidStorage.java:552-587`).
+- **So reap's docs are wrong here:** "a private preference can move its home folder" (reap:docs/topics/scanning.md) and
+  Flycast in the list of apps that take `data_folder` (reap:docs/topics/settings.md). The preference can only still
+  hold a folder an older version set. Which versions allowed that wasn't traced; a wiped device can't have one.
+- `NativeGLView.java:51` opens the preferences and reads nothing; `RetroAchievementsHostOverrideReceiver.java:79` reads
+  `home_directory` to find `emu.cfg`, where it writes `[achievements] HostUrl` for a broadcast from another app.
+
+## F. Places
+
+`<home>` is `Android/data/com.flycast.emulator/files`.
+
+| what | where | what moves it | source |
+|---|---|---|---|
+| config | `<home>/emu.cfg` | nothing | D |
+| pad maps | `<home>/mappings/` | `Dreamcast.MappingsPath` | `core/input/mapping.cpp:831-865`, `:917-938` |
+| BIOS, both systems | `<home>/data/` | `Dreamcast.BiosPath`, a list, through the picker | `core/oslib/oslib.cpp:118-196` |
+| Dreamcast saves (VMUs) | `<home>/data/<game id>_vmu_save_A1.bin` for the first VMU (`PerGameVmu`, on by default), `vmu_save_<port>.bin` for the rest | `Dreamcast.VMUPath` | `oslib.cpp:50-106` |
+| NAOMI saves | `<home>/data/<rom file>.nvmem`, `.card`, `-hopper.bin` | `Dreamcast.SavePath` | `oslib.cpp:108-116`, `core/hw/flashrom/nvmem.cpp:242-250` |
+| Dreamcast flash (clock, language) | `<home>/data/dc_nvmem.bin`, created by Flycast | nothing | `nvmem.cpp:256`, `:322` |
+| save states, both | `<home>/data/<rom>[_<slot>].state` | `Dreamcast.SavestatePath`, a list; the first is written | `oslib.cpp:198-255` |
+| games, both | none until you add a folder | `Dreamcast.ContentPath`, a list, through the picker | `settings_general.cpp:145-175` |
+
+- **The picker:** Android's folder picker, with a persisted grant, **read only** (`addStorage(true, false, …)`,
+  `settings_general.cpp:132`, `:170`; `J/AndroidStorage.java:72-100`, `:269-284`). On Android 10 and later it's always
+  used (`AndroidStorage.java:589-592`). The picked folder's `content://` URI becomes one item of the list in `emu.cfg`.
+- **The save, state and mapping folder keys have no UI on Android** (`settings_general.cpp:470-481`, `:488-503`), but
+  the code reads them. A VMU is written with `fopen` (`core/hw/maple/maple_devs.cpp:450-455`), so its key must be a
+  path, and scoped storage gives Flycast none outside its own folder. **No key moves saves or states into shared
+  storage on the target models.**
+- **BIOS is also looked for** in `<home>/`, in the game's own folder, and at the top of each game folder, in that order
+  after `<home>/data/` (`core/stdclass.cpp:103-125`, `oslib.cpp:143-154`).
+- **Game folders are scanned with their subfolders** (`core/ui/game_scanner.cpp:38-90`), so one pick of `ROMs` finds
+  both systems. A `.zip` or `.7z` is listed only when its name is an arcade set Flycast knows (`:75-83`).
+
+## G. What differs between Dreamcast and NAOMI
+
+| | Dreamcast | NAOMI |
+|---|---|---|
+| ROM folder (reap's folder table) | `dreamcast` | `naomi` |
+| ES-DE's commands | Flycast core, Flycast (Standalone) | the same |
+| BIOS | `dc_boot.bin`, else `dc_bios.bin`, 2 MiB (`nvmem.cpp:304`, `core/emulator.cpp:458`). **Optional:** without one Flycast uses its built-in replacement (`nvmem.cpp:311-314`) | **required:** `naomi.zip`, else `naomi.7z`, or the game's own archive (`core/hw/naomi/naomi_cart.cpp:76-78`, `:193-208`) |
+| saves | VMU files, by game ID | `.nvmem` and others, by ROM file name |
+| pad map | `….cfg` | `…_arcade.cfg`; with none, a copy of the Dreamcast one (`core/input/gamepad_device.cpp:594-595`, `:610-650`) |
+| settings of its own | | none apart from the pad map; NAOMI-only keys (`ForceFreePlay`, on by default) sit among the rest |
+
+The archives in Flycast's BIOS table (`core/hw/naomi/naomi_roms.cpp:27-245`): `naomi` (also for `naomidev`,
+`naomi-jp-d`, `naomi-ko-h`), `airlbios`, `f355bios`, `f355dlx`, `hod2bios`, `naomigd`, and for hardware reap has no
+system for, `naomi2`, `awbios` (Atomiswave), `segasp` (System SP). Files inside are found by CRC, then by name.
+
+`dc_flash.bin`, which other guides ask for, isn't a name v2.7 looks for.
+
+## H. Hotkeys and controller binds
+
+### The files
+
+- `<home>/mappings/Android_<pad name>.cfg`: the API name, `_`, `InputDevice.getName()`, with `/ \ : ? * | " < >`
+  turned into `-` (`gamepad_device.cpp:587-608`, `J/periph/InputDeviceManager.java:219`). **Per pad name**, so on the
+  RP5 `Android_Xbox Wireless Controller.cfg` in the `xbox` arrangement and `Android_Retroid Pocket Controller.cfg` in
+  `retro` (reap:src/reap/data/models/rp5.json).
+- **Lookup order** (`gamepad_device.cpp:610-650`): `<name>-<descriptor>` before `<name>`, each with `_<game id>` first
+  when a game runs. Flycast saves to the descriptor form only where it loaded one, so nothing creates it by itself.
+- **A pad exists for Flycast only after its first input.** `onInputDeviceAdded` is empty
+  (`InputDeviceManager.java:65`); `createDevice` runs from the first button or axis event (`:194-237`). It then loads
+  the map or builds the default one, and saves it when something changed (`N/android_gamepad.h:61-78`); each half-range
+  axis, such as an analog trigger, counts as a change. So the file appears **at the first press, not at launch**.
+- **The file replaces the default map**, it isn't laid over it.
+
+### The format, version 4
+
+An INI file whose keys are counters and whose values name the action (`mapping.cpp:445-588`, `:917-1037`):
+
+```ini
+[analog]
+bind0 = 0-:btn_analog_left
+[combo]
+bind0 = 109,99:btn_menu:1
+[digital]
+bind0 = 96:btn_a
+[emulator]
+mapping_name = Default
+triggers = 17,18
+version = 4
+```
+
+- `[digital]`: a keycode. `[analog]`: an axis with `+` or `-`. `[combo]`: two or more inputs, joined by `,`, then `:1`
+  when they must be pressed in that order. Inputs are Android's own numbers.
+- Reading stops at the first missing number, so the numbers can't have gaps.
+- `[combo]` is read from version 4 only (`:524`).
+- Names written: 46, the 38 of `button_list` and 8 of `axis_list` for the second and third sticks
+  (`mapping.cpp:26-128`, `:904-915`; an action in both lists is written by its first name, so the triggers are
+  `btn_trigger_left`/`right` even under `[analog]`).
+
+### The hotkeys
+
+| reap's setting | action | what it does (`gamepad_device.cpp:102-145`) |
+|---|---|---|
+| `hotkeys.menu` | `btn_menu` | opens Flycast's menu. Bound to Select by default (`android_gamepad.h:358`) |
+| `hotkeys.save_state` | `btn_quick_save` | saves the current slot |
+| `hotkeys.load_state` | `btn_jump_state` | loads the current slot |
+| `hotkeys.fast_forward` | `btn_fforward` | **toggles** fast-forward |
+| `hotkeys.exit` | `btn_escape` | quits Flycast at once (`N/Android.cpp:548-557`) |
+| `hotkeys.show_fps` | none | `rend.ShowFPS` is a switch in `emu.cfg`, with no action |
+| `hotkeys.modifier` | none | two-button chords instead |
+
+- **Chords:** the longest bind the held inputs end with wins (`mapping.cpp:667-699`), so Select then X fires the chord
+  and not X. No other bind is lost by adding one: only one with the same inputs is replaced (`:357-370`).
+- **An axis works** in a chord and alone (`gamepad_device.cpp:500-519`).
+- **The d-pad reaches Flycast as keys:** it turns the hat axes 15 and 16 into the d-pad keycodes 19-22
+  (`J/BaseGLActivity.java:299-327`), so a hat axis in a bind never fires.
+- **A trigger that sends a key and an axis** (Nova, Pocket DMG): both become inputs, so a chord on the keycode fails
+  whenever the axis arrives first. The axis is the safe one. Inferred from `:288-321`.
+
+### The default map
+
+Dreamcast A, B, X, Y on `BUTTON_A`, `B`, `X`, `Y` (`android_gamepad.h:333-336`). A Dreamcast pad has A south, B east, X
+west, Y north, so the default is right by position only where south sends 96:
+
+| model, arrangement | south sends | default map |
+|---|---|---|
+| RP5 `xbox`, Nova `xbox` | 96 | right |
+| RP5 `retro`, Nova `retro`, Thor (both), Pocket DMG | 97 | A and B swapped, X and Y swapped |
+
+## I. First run and exit
+
+First start: sets the preference, creates `<home>/data/` and an empty `emu.cfg`, asks nothing on Android 11+, and shows
+an empty game list with "Add Game Folder" (`core/ui/gui.cpp:1020-1041`). First press: writes the pad map. Exit: writes
+nothing.
+
+## Device checks
+
+Listed in the design view with what each decides.
+
+## Progress
+
+- 2026-12-22 12:59 CST: pack v9.0.0's entry read; the tag cloned.
+- 2026-12-22 13:03 CST: `emu.cfg`, the options, the home folder, the places and the mapping format read (A-F).
+- 2026-12-22 13:07 CST: options counted by script, build defines settled, hotkey actions read.
+- 2026-12-22 13:11 CST: pad registration, default map, picker and backup paths checked; report written.
+- 2026-12-22 13:15 CST: design view written; its JSON and YAML samples loaded through `reap.appdata` (stage 1 as is, stage 2
+  with the two new vocabulary names patched in). Suites: 1208 passed, 1 skipped, on 3.14 and 3.11.
+
+## Open / blocked
+
+- The design's decisions wait on the orchestrator's cross-check and the user. Leftovers are in `tasks/backlog.md`.
