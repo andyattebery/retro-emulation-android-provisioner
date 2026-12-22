@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, BiosFile, Build, Input, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Place, data_dir, data_folder_moves, key_item, load_controller, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -11,6 +11,8 @@ from reap.scan.apps import SCANNERS, flycast
 from reap.scan.apps.flycastoptions import OPTION_CPP, OPTION_H
 from tests.fakenet import FakeWeb
 from tests.flycast_tree import FILES, edit, line_of, tree
+from tests.test_settings_step import STORAGE, TREE, bench, install, nova_device, planned
+from tests.test_settings_wanted import eff, notes, wanted
 
 CFG = flycast.CFG
 PREFS = "com.flycast.emulator_preferences.xml"
@@ -295,3 +297,59 @@ def test_newest_is_the_packs_pick_not_the_highest_tag(tmp_path):
     }
     got = flycast.newest(Tags(["v2.3", "v2.3.2"]), Http(transport=FakeWeb(pages)), tmp_path)
     assert (got.name, got.ref, got.commit) == ("v2.3", "refs/tags/v2.3", "v2.3-commit")
+
+
+# --- the shipped stored scan and mapping ---------------------------------------------------------------
+
+
+def test_the_shipped_facts():
+    facts = Apps().stored("flycast").facts
+    assert (facts.version, facts.build) == ("v2.7", Build("com.flycast.emulator", None, 35))
+    assert [sum(key.file == file for key in facts.keys) for file in (CFG, PREFS)] == [145, 1]
+    assert set(facts.places) == {"arcade_saves", "bios", "data", "roms", "states", "vmus", CFG, PREFS}
+    assert [entry.name for entry in facts.places["bios"].holds] == ["dc_boot.bin", "dc_bios.bin", "airlbios.zip", "awbios.zip", "f355bios.zip", "f355dlx.zip", "hod2bios.zip", "naomi.zip", "naomi2.zip", "segasp.zip"]
+    assert not data_folder_moves(facts)  # so apps.flycast.data_folder is refused
+
+
+def test_the_shipped_mapping_lists_five_chords_and_the_layout_by_hand():
+    rp5 = load_controller(data_dir() / "models", "rp5").arrangements["xbox"]
+    got = wanted("flycast", eff(), rp5)
+    assert notes(got) == ["flycast hotkeys.show_fps: no key for it"]
+    menu = "Settings > Controls > Map, Dreamcast Controls: "
+    assert [item.text for item in got if item.text not in notes(got)] == [
+        f"hotkeys.menu: {menu}Menu = select + west",
+        f"hotkeys.save_state: {menu}Save State = select + r1",
+        f"hotkeys.load_state: {menu}Load State = select + l1",
+        f"hotkeys.fast_forward: {menu}Fast-forward = select + r2",
+        f"hotkeys.exit: {menu}Exit = select + start",
+        f"controls.layout: {menu}A, B, X, Y = A on the south button, B east, X west, Y north",
+    ]
+
+
+def test_the_release_s_own_version_name_isnt_newer_than_the_mapping(tmp_path):
+    def newer(name):
+        dev = nova_device()
+        dev.switch = "1"
+        install(dev, flycast.PACK_ID, 35, name)
+        b = bench(tmp_path / name, dev, [planned(tmp_path / name, "flycast", flycast.PACK_ID, target_sdk=35, permissions=())])
+        return [note for note in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in note]
+
+    assert newer("v2.7-1-g44e4c7b50") == []  # the v2.7 APK's, built one empty commit after the tag
+    assert newer("v2.8-1-g0123abc") == ["flycast: v2.8-1-g0123abc is newer than its mapping (v2.7); written anyway"]
+
+
+def test_dreamcast_and_naomi_each_get_their_own_folder_to_pick(tmp_path):
+    def picks(name, *picked):
+        dev = nova_device()
+        dev.switch = "1"
+        install(dev, flycast.PACK_ID, 35, "v2.7", uid=10200)
+        dev.grant_table = "  * UID 10200 holds:\n" + "".join(f"    UriPermission{{3f2a {TREE}primary%3AROMs%2F{system} [user 0]}}\n" for system in picked)
+        dev.remote_dirs |= {f"{STORAGE}/ROMs/{system}" for system in picked}
+        config = "systems: {sega_dreamcast: {enabled: true}, sega_naomi: {enabled: true}}\n"
+        b = bench(tmp_path / name, dev, [planned(tmp_path / name, "flycast", flycast.PACK_ID, target_sdk=35, permissions=())], config=config)
+        return [line.split("pick ", 2)[-1] for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
+
+    dreamcast, naomi = (f"{STORAGE}/ROMs/{system} as flycast's roms folder" for system in ("dreamcast", "naomi"))
+    assert picks("neither") == [dreamcast, naomi]
+    assert picks("one", "naomi") == [dreamcast]
+    assert picks("both", "dreamcast", "naomi") == []

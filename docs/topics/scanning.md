@@ -261,7 +261,11 @@ the app's own launcher passes.
   ([settings.md](settings.md#an-apps-own-keys));
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
-- Vita3K's moves by the key `pref-path`, Flycast's by a preference, ARMSX1–3's by a first-run pick;
+- Vita3K's moves by the key `pref-path`, ARMSX1–3's by a first-run pick;
+- Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
+  lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
+  follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
+  use; its save states' key is a list, so the place says nothing moves them;
 - melonDS has no data folder. Its ROM folder and its two BIOS folders (DS and DSi: one purpose, two places,
   each with its `holds`) are each picked in Android's folder picker and kept in the grant table; `nand.bin`
   marks the DSi folder, and nothing but file sizes tells the DS folder from it;
@@ -742,7 +746,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
-| Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
+| Flycast | `emu.cfg` in `Android/data`; a file for each pad, `mappings/Android_<pad name>.cfg`, with its hotkeys and binds | file | fixed home folder; scoped storage, so the game and BIOS folders are picked in Android's folder picker; `naomi.zip` needed for NAOMI, no BIOS for most Dreamcast games; two-button chords, no modifier; hotkeys and the face buttons by hand, since reap doesn't write the pad's file yet. Its APK's version name is a `git describe` that starts with the tag: `v2.7-1-g44e4c7b50`, one empty commit after `v2.7`. Scanned 2026-12-22 |
 | Vita3K | `config.yml` in `Android/data` | file | no hotkey keys |
 | Azahar | `config.ini` in the folder you pick during onboarding, plus private preferences | file, once you've declared the folder | has a hotkey modifier |
 | aPS3e | `config.yml`, `games.yml` in `Android/data`, plus private preferences | split | no hotkey keys |

@@ -171,7 +171,6 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 Some apps let you choose where they keep their own data:
 
 - ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in Android's folder picker;
-- Flycast's home folder, which is a preference;
 - Vita3K's `pref-path`, which is a key in its `config.yml`;
 - ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own.
 

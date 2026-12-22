@@ -1,10 +1,9 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:26 CST
-Research done, design approved (2026-12-22, "Approve as recommended"), stage 1's plan written:
-`plans/2026-12-22-flycast-scanner.md`. Building it waits for the orchestrator's read and ARMSX2's branch in `main` (for its
-Task 1); then `main` is merged here.
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:23 CST
+Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
+mapping and Flycast's rows in the docs. Next: the whole-branch review, then stage 2's plan.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -314,6 +313,11 @@ Listed in the design view with what each decides.
 - 2026-12-22 14:23 CST: the APK's version name, from the orchestrator, settled (A, and the plan's "The version"): the scanner reads the tag, the
   stored version stays `v2.7`, and the step's comparison needs no change. The scanner run at `44e4c7b50` gives the stored
   scan's facts, and the step's `plan` with the real name gives no "newer" note. Check 31 is answered; its number stays unused.
+- 2026-12-22 15:23 CST: `main` merged (`23abaaa`; ARMSX2, hakuX, Dolphin's step changes, WatermelonDS 0.8.1, PPSSPP 2.0.2), baseline 1471 passed.
+  Stage 1 built inline, one commit per task. Three rulings against the plan, each following what merged since: the sweep also
+  marks `datastore`, as hakuX's does; `android.Layout` gets only `settings`, now that its other fields have defaults; the
+  device checks go in number order. One test more than the plan: Dreamcast and NAOMI each get their own folder to pick.
+  `accept` stored the scan the plan was tested with, byte for byte, and `--reviewed` reproduces it.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -327,8 +331,8 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - **scanning.md's Starting facts count** doesn't change for Flycast: it stays a "file" app.
 - **scanning.md, "Release rules", the GitHub release row:** after WatermelonDS's rule, "and Flycast's, since a tag may have no
   APK (its `v2.3.2` had none)".
-- **scanning.md, "Running it":** "only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API"
-  gains Flycast.
+- **scanning.md, "Running it":** "only an app whose release rule is the pack's pick (WatermelonDS, hakuX, ARMSX2) reaches the
+  GitHub API" gains Flycast.
 - **architecture.md, "Modules", `scan/apps/`:** `flycast` joins the scanners; "`flycastoptions` reads Flycast's C++ options
   for `flycast`"; `flycast` joins the users of `cpp`'s readers and of `android`'s sweep.
 - **architecture.md, "Testing seams", app source:** "`tests/test_scan_flycast.py` and `tests/test_scan_flycastoptions.py`,
@@ -336,9 +340,8 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 
 ## Open / blocked
 
-- **Merging `main` into this branch is authorized,** when ARMSX2's work is in it. Asked in the orchestration session "May worker
-  threads merge `main` into their own branches whenever they need to?", the user answered "Yes, they may" (2026-12-22; read in
-  that session's transcript). It doesn't cover merging into `main`, pushing or rebasing. `tasks/backlog.md` conflicts: keep
-  both sides' lines.
-- **ARMSX2's branch in `main`,** for `Tree.release`, `Tree.fetch` and `DictTree(files, release)`.
-- Stage 2 waits for Dolphin's step changes. Leftovers are in `tasks/backlog.md`.
+- Stage 1's merge into `main` is the user's word. Merging `main` into this branch is allowed: the user, asked in the
+  orchestration session "May worker threads merge `main` into their own branches whenever they need to?", answered "Yes, they
+  may" (2026-12-22). `tasks/backlog.md` conflicts: keep both sides' new lines.
+- Stage 2 (reap writes the pad's file) is unblocked: Dolphin's step changes are in `main`. Its plan comes next.
+- Leftovers are in `tasks/backlog.md`.
