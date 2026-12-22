@@ -189,8 +189,9 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   (for a hotkey on an app that takes chords, `<modifier> + <button>`), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
-  `<setting> = <value>, <where>`, and records it as for a by-hand route. A wanted emulator (an app a system
-  names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
+  `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
+  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)). A wanted emulator (an app a
+  system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
   settings`. Any other app with no mapping, such as Obtainium, gets none.
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
@@ -273,7 +274,9 @@ through the pick, on either volume. The app's own folders always are.
 - **Moved by a key reap can read:** that key's value; a relative one is under the data folder. A key that
   is empty, at its stored `default`, or RetroArch's `default` leaves the place to its other movers and its
   `at`.
-- **Moved by the picker, with the pick in a key reap can read:** the URI, decoded.
+- **Moved by the picker, with the pick in a key reap can read:** the URI, decoded. Where the key is a list, each pick
+  adding an entry (Dolphin's `ISOPath{n}`), the place is your folder when one of the entries is exactly that folder, in
+  any order. reap reads such a list and never writes it: an entry without the pick behind it gives the app nothing.
 - **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
   A grant whose folder isn't there is ignored: Android keeps a grant on a folder that was renamed or picked
@@ -288,10 +291,9 @@ through the pick, on either volume. The app's own folders always are.
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
     Unless that finds your folder, the pick is listed as an instruction, once for each text, and recorded.
 
-  Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap treats it as
-  one folder for now: the grant on your folder is it. Listing every other grant as a candidate ROM folder,
-  which would include a picked folder reap doesn't track (WatermelonDS's DLDI SD card, shader, screenshot
-  and WFC settings folders), isn't built.
+  Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
+  folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
+  places reap doesn't track.
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
   can't read the pick. Where one of the place's `at` alternatives holds here, the place is there. Otherwise
   reap looks for evidence: the place's `marker`, in the folders reap knows about:
@@ -326,7 +328,7 @@ needs nothing:
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. reap creates the folder first. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
-| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table it reads the pick back on the next run | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
+| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table or in a key it can read, it reads the pick back on the next run | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
 | `preference` | an instruction: `set <app>'s <preference> to <folder> in the app` | always |
 | `first_run` | an instruction for the app's first run: `when <app> first runs, choose <folder> as its <purpose> folder` | only while reap finds the place nowhere, which means the app hasn't run. Once it finds the place, `plan` notes that the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |
@@ -339,10 +341,41 @@ A place that nothing can move on this device stays put:
   expects them: `<app> expects its system files in <folder>`, or `in a folder you pick in the app`;
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
-With `--move-files`, the place's contents move too ([Moving files when a folder
+A ROM folder that moves by the picker is asked for system by system ([The ROM folder an app is asked
+for](#the-rom-folder-an-app-is-asked-for)).
+
+With `--move-files`, the place's contents move too, unless they are ROMs ([Moving files when a folder
 changes](#moving-files-when-a-folder-changes)). For a place moved by hand, the marker moves with the files
 before you've made the change. If the app then recreates its files in the old folder, the next run finds
 both and reports it.
+
+### The ROM folder an app is asked for
+
+An app that takes its ROM folder from Android's picker (a `roms` place whose first mover is the picker), or by hand (a
+mapping's `by_hand` block), is asked for one folder for each enabled system it runs: `folders.roms`, then the system's
+folder in the folder table ([scanning.md](scanning.md#the-folder-table)). Each pick is an instruction of its own; a
+by-hand app gets one line naming them all:
+
+```
+  pick             dolphin        pick /storage/emulated/0/ROMs/gc as dolphin's roms folder
+  pick             dolphin        pick /storage/emulated/0/ROMs/wii as dolphin's roms folder
+  by hand          duckstation    folders.roms = /storage/emulated/0/ROMs/psx, in DuckStation's settings
+```
+
+- **An app that runs no enabled system** is asked for `folders.roms` itself, which covers a frontend such as ES-DE.
+- **A `folders.roms` you set for one app** (`apps.<app>.settings`) is used as you wrote it.
+- **A system the folder table has no folder for** gets the note `<app>: no folder known for <system>; reap-scan folders
+  import`, as for any app that runs it, and the app's other systems are still asked for; with no other, the app is
+  asked for `folders.roms`.
+- **ROMs are never moved,** whatever changes the ROM folder: `--move-files` leaves them where they are. When
+  `folders.roms` changes and a frontend leaves a folder that holds anything, `plan` still warns that it won't see
+  what's in it. An app asked for its systems' own folders gets no such warning: reap doesn't know which other folders
+  were picked in it.
+
+*Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
+guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
+`folders.roms`, an app can also list other systems' discs as its own, and one that doesn't look in subfolders lists
+nothing. That a pick of the system's folder is what ES-DE needs hasn't been checked on a device.
 
 ## Hotkeys
 
@@ -510,7 +543,13 @@ Pointing an app at a new folder doesn't move what's in the old one: the saves, s
 they were, and the app stops seeing them. This applies to any folder setting, a `folders.*` value or an
 app's `data_folder`, whose place moves by a key or a pick ([Moving a place to your
 folder](#moving-a-place-to-your-folder)), when the folder the app uses now is there and holds anything. A
-key's move counts only when the key is written in this run.
+key's move counts only when the key is written in this run. A ROM folder's items
+are never moved ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)), so its warning is the
+same with `--move-files` or without:
+
+```
+  warning          esde           2 items in /storage/emulated/0/ROMs won't be seen after the change; reap never moves ROMs
+```
 
 - **By default, reap warns.** `plan` names the old folder and how many items it holds (a file or a folder
   directly in it, each counting as one), and that the app won't see them after the change:
@@ -531,6 +570,13 @@ key's move counts only when the key is written in this run.
   moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
   the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
   count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+- **Nothing is moved out of a ROM folder,** nor is a folder that holds one: an app may keep its saves beside the games,
+  in `ROMs/snes`, and reap can't tell the two apart. The ROM folders reap knows are each app's `folders.roms`, with
+  everything in it (with a volume's root as `folders.roms`, everything on the volume), and the folder a frontend's
+  `roms` place is in now, such as the one ES-DE still has picked after `folders.roms` changed. A folder that only an
+  app asked system by system still has picked, from before `folders.roms` changed, isn't one it knows. In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the
+  ROM folder <folder>: reap doesn't count or move what's in it` (`holds the ROM folder`, for one around it). The
+  change is still made.
 - **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
   its warning:
 
@@ -608,8 +654,12 @@ isn't a failure, so the run's exit code doesn't change.
   instruction `apply` listed (a by-hand setting, a folder to pick, a preference to set):
   - `first_install_time`: the app's `firstInstallTime` when the records were made;
   - `listed.<setting>`: `text`, the instruction as `plan` printed it, and `at`, when it was listed. A
-    folder move is recorded under its purpose's setting (`folders.roms`, or `folders.<purpose>.<place>`
-    where the app has more than one place of that purpose), or `data_folder`.
+    folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
+    where the app has more than one place of that purpose), or `data_folder`. A ROM folder asked for a system adds
+    the system: `folders.roms.nintendo_gamecube`.
+
+  `folders.roms` and `folders.roms.<system>` ask for one place in two ways, so recording either drops the other: going
+  back to the first way lists its pick again.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
   so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. An app
@@ -619,7 +669,7 @@ isn't a failure, so the run's exit code doesn't change.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`) that reap found by its marker, a grant or a key:
   `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
-  search looks there next time.
+  search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
 

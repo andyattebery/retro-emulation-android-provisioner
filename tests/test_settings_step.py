@@ -1542,3 +1542,289 @@ def test_dolphins_pad_is_tied_to_this_models_and_written_whole(tmp_path):
     assert Outcome(True, "dolphin: wrote 23 keys in GCPadNew.ini") in outcomes
     assert b.dev.remote_files[GCPAD].startswith(b"[GCPad1]\nDevice = Android/1/Xbox Wireless Controller\nButtons/A = `Button A`\n")
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+# The ROM folder each app is asked for (writing.md#the-rom-folder-an-app-is-asked-for).
+
+ROMS = f"{STORAGE}/ROMs"
+
+
+def rom_lines(plan):
+    return [l for l in plan.lines if " roms folder" in l or "folders.roms" in l]
+
+
+def pick_line(app, folder):
+    return f"  {'pick':<16} {app:<14} pick {folder} as {app}'s roms folder"
+
+
+def by_hand_line(app, folder, where):
+    return f"  {'by hand':<16} {app:<14} folders.roms = {folder}, in {where}'s settings"
+
+
+def rom_bench(tmp_path, app, config, grants=()):
+    """`app` installed with scoped storage and `grants` picked, the controller mode already set: from its shipped facts,
+    or, for an app that ships none yet, a stand-in whose one place is a ROM folder kept in the grant table."""
+    apps = Apps()
+    if app == "dolphin":
+        apps = dolphin_apps(tmp_path)
+    elif apps.mapping(app) is None:
+        apps_dir = tmp_path / "data" / "apps"
+        apps_dir.mkdir(parents=True)
+        shutil.copy(data_dir() / "folders.json", apps_dir.parent / "folders.json")
+        roms = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
+        facts = Facts(Build(f"org.example.{app}", None, 34), "1.0", {"roms": roms}, None, ())
+        save_stored(apps_dir, StoredScan(app, Source("r", "v1", "c"), facts))
+        (apps_dir / f"{app}.yaml").write_text("reviewed: {release: v1, commit: c, version: '1.0'}\nsettings: {}\n")
+        apps = Apps(apps_dir)
+    dev = nova_device()
+    dev.switch = "1"
+    package = f"org.example.{app}"
+    install(dev, package, 34, "1.0", uid=10160)
+    held = "".join(f"    UriPermission{{1a2b {TREE}{grant} [user 0]}}\n" for grant in grants)
+    dev.grant_table = f"  * UID 10160 holds:\n{held}"
+    dev.remote_dirs.update({ROMS, *(f"{ROMS}/{name}" for name in ("nds", "gc", "wii", "naomi"))})
+    return bench(tmp_path, dev, [planned(tmp_path, app, package, target_sdk=34, permissions=())], config=config, step=SettingsStep(apps=apps))
+
+
+def enabled(*systems, **emulators):
+    entries = [f"{system}: {{enabled: true}}" for system in systems]
+    entries += [f"{system}: {{enabled: true, emulator: {emulator}}}" for system, emulator in emulators.items()]
+    return f"systems: {{{', '.join(entries)}}}\n"
+
+
+@pytest.mark.parametrize("app, config, lines", [
+    ("dolphin", enabled("nintendo_gamecube"), [pick_line("dolphin", f"{ROMS}/gc")]),
+    ("dolphin", enabled("nintendo_gamecube", "nintendo_wii"), [pick_line("dolphin", f"{ROMS}/gc"), pick_line("dolphin", f"{ROMS}/wii")]),
+    ("watermelonds", enabled("nintendo_ds"), [pick_line("watermelonds", f"{ROMS}/nds")]),
+    ("melonds", enabled(nintendo_ds="melonds"), [pick_line("melonds", f"{ROMS}/nds")]),
+    ("duckstation", enabled("sony_playstation"), [by_hand_line("duckstation", f"{ROMS}/psx", "DuckStation")]),
+    ("nethersx2", enabled(sony_playstation_2="nethersx2"), [by_hand_line("nethersx2", f"{ROMS}/ps2", "NetherSX2")]),
+    ("armsx2", enabled("sony_playstation_2"), [pick_line("armsx2", f"{ROMS}/ps2")]),
+    ("hakux", enabled("microsoft_xbox"), [pick_line("hakux", f"{ROMS}/xbox")]),
+    ("flycast", enabled("sega_dreamcast", "sega_naomi"), [pick_line("flycast", f"{ROMS}/dreamcast"), pick_line("flycast", f"{ROMS}/naomi")]),
+    ("esde", enabled("nintendo_gamecube"), []),  # it runs no system: ROMs, where it is by default
+    ("esde", enabled("nintendo_gamecube") + "settings: {folders: {roms: Games}}\n", [pick_line("esde", f"{STORAGE}/Games")]),
+])
+def test_each_app_is_asked_for_its_enabled_systems_own_rom_folders(tmp_path, app, config, lines):
+    b = rom_bench(tmp_path, app, config)
+    plan = b.step.plan(b.run, b.earlier)
+    assert sorted(rom_lines(plan)) == sorted(lines)
+    b.step.apply(b.run, plan, b.earlier)
+    assert all(f"mkdir -p {l.split('pick ')[-1].split(' as ')[0]}" in b.dev.commands for l in lines if "by hand" not in l)
+    assert rom_lines(b.step.plan(b.run, b.earlier)) == []  # each listed once
+
+
+def test_a_rom_folder_set_for_the_app_or_one_with_no_system_enabled_is_the_folder_as_written(tmp_path):
+    own = enabled("nintendo_ds") + "apps: {watermelonds: {settings: {folders: {roms: ROMs/ds}}}}\n"
+    for name, config, folder in (("own", own, f"{ROMS}/ds"), ("none", "apps: {watermelonds: {install: true}}\n", ROMS)):
+        b = rom_bench(tmp_path / name, "watermelonds", config)
+        plan = b.step.plan(b.run, b.earlier)
+        assert rom_lines(plan) == [pick_line("watermelonds", folder)], name
+        b.step.apply(b.run, plan, b.earlier)
+        assert "folders.roms" in b.run.state.listed("watermelonds"), name
+
+
+def test_a_cards_root_as_the_rom_folder_is_picked_system_by_system(tmp_path):  # the picker refuses the root itself
+    card = enabled("nintendo_ds") + "settings: {folders: {roms: /storage/1234-ABCD}}\n"
+    b = rom_bench(tmp_path, "watermelonds", card)
+    plan = b.step.plan(b.run, b.earlier)
+    assert rom_lines(plan) == [pick_line("watermelonds", "/storage/1234-ABCD/nds")]
+    assert not any("the picker refuses it" in note for note in plan.notes)
+
+
+def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_grant_settles_it(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=["primary%3AROMs"])
+    b.run.state.record_listed("watermelonds", "folders.roms", f"pick {ROMS} as watermelonds's roms folder", INSTALLED)
+    plan = b.step.plan(b.run, b.earlier)
+    assert rom_lines(plan) == [pick_line("watermelonds", f"{ROMS}/nds")]
+    assert not any("ROMs won't be seen" in l for l in plan.lines)
+    b.dev.grant_table += f"    UriPermission{{3c4d {TREE}primary%3AROMs%2Fnds [user 0]}}\n"  # you pick it: it adds a folder
+    assert rom_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_folder_in_dolphins_list_is_picked_and_the_other_systems_is_still_asked_for(tmp_path):
+    b = dolphin_bench(tmp_path, config=enabled("nintendo_gamecube", "nintendo_wii"))
+    b.dev.remote_files[DOLPHIN_INI] = f"[General]\nISOPaths = 2\nISOPath0 = {TREE}primary%3AMine\nISOPath1 = {TREE}primary%3AROMs%2Fgc\n".encode()
+    plan = b.step.plan(b.run, b.earlier)
+    assert rom_lines(plan) == [pick_line("dolphin", f"{ROMS}/wii")]
+    b.step.apply(b.run, plan, b.earlier)
+    assert list(b.run.state.listed("dolphin")) == ["folders.roms.nintendo_wii"]
+    assert DOLPHIN_INI not in [path.removesuffix(".reap-tmp") for path in b.dev.pushed]  # read, never written
+
+
+def roms_left(app, count, folder):
+    return f"  {'warning':<16} {app:<14} {count} in {folder} won't be seen after the change; reap never moves ROMs"
+
+
+def test_a_changed_rom_folder_warns_and_is_never_moved(tmp_path):
+    b = esde_bench(tmp_path, SNES + "settings: {folders: {roms: Games}}\n")
+    b.dev.remote_files[f"{ROMS}/snes/a.sfc"] = b"rom"
+    for step in (SettingsStep(), SettingsStep(move_files=True)):
+        plan = step.plan(b.run, b.earlier)
+        assert plan.lines == [roms_left("esde", "2 items", ROMS), pick_line("esde", f"{STORAGE}/Games")]  # .nomedia, snes
+    step.apply(b.run, plan, b.earlier)
+    again = step.plan(b.run, b.earlier)
+    assert again.lines == [roms_left("esde", "2 items", ROMS)] and not again.changes  # until you pick, and nothing to apply
+    assert step.apply(b.run, again, b.earlier) == []
+    assert f"{ROMS}/snes/a.sfc" in b.dev.remote_files
+    assert not any(c.startswith(("mv ", "am force-stop ")) for c in b.dev.commands)  # nothing moved, so nothing closed
+
+
+def test_a_rom_folder_that_cannot_be_listed_is_still_asked_for_with_move_files(tmp_path):
+    b = esde_bench(tmp_path, SNES + "settings: {folders: {roms: Games}}\n")
+
+    def refused(command):
+        raise DeviceError(REFUSED)
+
+    b.dev.on(f"ls -A1 {ROMS}", refused)
+    plan = SettingsStep(move_files=True).plan(b.run, b.earlier)
+    assert plan.lines == [pick_line("esde", f"{STORAGE}/Games")] and plan.problems == []
+    assert f"esde: can't list {ROMS}, so reap can't say what's left in it: {REFUSED}" in plan.notes
+
+
+def test_a_rom_folder_a_key_moves_warns_and_is_never_moved(tmp_path):  # no shipped app has one
+    apps_dir = tmp_path / "data" / "apps"
+    apps_dir.mkdir(parents=True)
+    places = {
+        "a.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.ini"),)),
+        "roms": Place("folder", purpose="roms", at=(Alternative("shared", "ROMs"),), moved_by=(Mover("key", file="a.ini", key=("Paths", "Roms")),)),
+    }
+    facts = Facts(Build(FAKEAPP, None, 28), "1.0", places, None, (Key("a.ini", ("Paths", "Roms"), "path"),))
+    save_stored(apps_dir, StoredScan("xendroid", Source("r", "v1", "c"), facts))
+    shutil.copy(data_dir() / "folders.json", apps_dir.parent / "folders.json")
+    (apps_dir / "xendroid.yaml").write_text("reviewed: {release: v1, commit: c, version: '1.0'}\nsettings: {}\n")
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, FAKEAPP, 28, "1.0", granted=(READ, WRITE))
+    dev.remote_files.update({f"{FAKE_FILES}/a.ini": b"[Paths]\nRoms =\n", f"{ROMS}/a.sfc": b"rom"})
+    config = enabled(microsoft_xbox_360="xendroid") + "settings: {folders: {roms: Games}}\n"  # it runs a system, by path
+    b = bench(tmp_path, dev, [planned(tmp_path, "xendroid", FAKEAPP)], config=config,
+              step=SettingsStep(apps=Apps(apps_dir), move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert roms_left("xendroid", "1 item", ROMS) in plan.lines
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "xendroid: wrote 1 key in a.ini")]
+    assert dev.remote_files[f"{FAKE_FILES}/a.ini"] == f"[Paths]\nRoms = {STORAGE}/Games\n".encode()
+    assert f"{ROMS}/a.sfc" in dev.remote_files and not any(c.startswith("mv ") for c in dev.commands)
+
+
+def test_a_folder_of_roms_is_never_moved_from_though_an_app_keeps_its_saves_there(nova, tmp_path):
+    games = f"{ROMS}/snes"
+    nova.dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{games}"'.encode())
+    nova.dev.remote_files.update({f"{games}/a.sfc": b"rom", f"{games}/a.srm": b"save"})
+    b = bench(tmp_path / "beside", nova.dev, nova.earlier["apps"].data, step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"retroarch's saves folder, {games}, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
+    assert any(key_of(l) == "savefile_directory" for l in set_lines(plan))  # the change is still made
+    b.step.apply(b.run, plan, b.earlier)
+    assert {f"{games}/a.sfc", f"{games}/a.srm"} <= set(b.dev.remote_files) and not any(c.startswith("mv ") for c in b.dev.commands)
+
+
+def saves_at(nova, tmp_path, folder, config, others=()):
+    """The plan with --move-files, and apply run, for RetroArch with its saves in `folder`, which holds two files."""
+    nova.dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{folder}"'.encode())
+    nova.dev.remote_files.update({f"{folder}/a.sfc": b"rom", f"{folder}/a.srm": b"save"})
+    apps = [*nova.earlier["apps"].data, *others]
+    b = bench(tmp_path / "saves", nova.dev, apps, config=SNES + config, step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    b.step.apply(b.run, plan, b.earlier)
+    return plan
+
+
+@pytest.mark.parametrize("folder, config, why", [
+    (f"{ROMS}/megadrive", "", f"is in the ROM folder {ROMS}"),  # a folder ES-DE scans and the folder table doesn't name
+    (f"{ROMS}/snes", "settings: {folders: {saves: ROMs}}\n", f"is in the ROM folder {ROMS}"),  # up, into the ROM folder
+    (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", f"holds the ROM folder {STORAGE}/Emu/RA/ROMs"),
+    (f"{STORAGE}/Mix/snes", "settings: {folders: {states: Mix}}\napps: {duckstation: {settings: {folders: {roms: Mix}}}}\n",
+     f"is in the ROM folder {STORAGE}/Mix"),  # one app's own, which is another of your folders too
+])
+def test_nothing_moves_out_of_a_rom_folder_or_takes_one_along(nova, tmp_path, folder, config, why):
+    plan = saves_at(nova, tmp_path, folder, config)
+    assert f"retroarch's saves folder, {folder}, {why}: reap doesn't count or move what's in it" in plan.notes
+    assert not any(c.startswith("mv ") for c in nova.dev.commands) and f"{folder}/a.sfc" in nova.dev.remote_files
+
+
+def test_a_folder_inside_the_one_it_leaves_may_hold_the_rom_folder(nova, tmp_path):  # that entry stays where it is
+    old = f"{STORAGE}/Emu"
+    saves_at(nova, tmp_path, old, "settings: {folders: {saves: Emu/all, roms: Emu/all/ROMs}}\n")
+    assert f"mv {old}/a.srm {old}/all/a.srm" in nova.dev.commands
+
+
+def esde_picked(dev, *folders):
+    """ES-DE on `dev`, all-files access, with `folders` picked."""
+    install(dev, ESDE, 34, "3.5.0", uid=10140, requested=(MANAGE,))
+    dev.allowed.add((ESDE, "MANAGE_EXTERNAL_STORAGE"))
+    grants = "".join(f"    UriPermission{{1a2b {TREE}primary%3A{folder} [user 0]}}\n" for folder in folders)
+    dev.grant_table = f"  * UID 10140 holds:\n{grants}"
+
+
+def test_the_rom_folder_a_frontend_still_has_is_never_moved_from_and_is_warned_about(nova, tmp_path):
+    esde_picked(nova.dev, "ES-DE", "ROMs")
+    nova.dev.remote_files.update({ES_SETTINGS: ES, f"{ROMS}/.nomedia": b""})
+    esde = planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))
+    plan = saves_at(nova, tmp_path, f"{ROMS}/snes", "settings: {folders: {roms: Games}}\n", others=[esde])
+    assert f"retroarch's saves folder, {ROMS}/snes, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
+    assert roms_left("esde", "2 items", ROMS) in plan.lines  # though the folder holds another app's saves
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+
+
+def test_a_data_folder_that_is_the_rom_folder_too_is_never_moved_from(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    esde_picked(dev, "ROMs")
+    dev.remote_files.update({f"{ROMS}/settings/es_settings.xml": ES, f"{ROMS}/.nomedia": b"", f"{ROMS}/snes/a.sfc": b"rom"})
+    config = SNES + "settings: {folders: {roms: New}}\napps: {esde: {data_folder: New}}\n"
+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))], config=config,
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"esde's data folder, {ROMS}, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert f"{ROMS}/snes/a.sfc" in dev.remote_files and not any(c.startswith("mv ") for c in dev.commands)
+
+
+def test_two_places_leaving_one_folder_for_one_other_both_move(tmp_path):
+    dev = nova_device()
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{SHARED}"'.encode()) + f'savestate_directory = "{SHARED}"\n'.encode()
+    dev.remote_files.update({f"{SHARED}/a.srm": b"save", f"{SHARED}/a.state": b"state"})
+    b = bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)], step=SettingsStep(move_files=True),
+              config=SNES + "settings: {folders: {saves: Kept, states: Kept}}\n")
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert {f"{STORAGE}/Kept/a.srm", f"{STORAGE}/Kept/a.state"} <= set(dev.remote_files)
+
+
+def test_a_new_rom_folder_with_a_marker_of_its_own_doesnt_hide_the_warning(tmp_path):
+    b = esde_bench(tmp_path, SNES + "settings: {folders: {roms: Games}}\n")
+    b.dev.remote_files[f"{STORAGE}/Games/.nomedia"] = b""
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    again = b.step.plan(b.run, b.earlier)  # listed, not picked yet
+    assert again.lines == [roms_left("esde", "1 item", ROMS)] and not any("pick it in the app before" in n for n in again.notes)
+
+
+def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_path):
+    b = esde_bench(tmp_path, enabled(nintendo_gamecube="esde"))  # a ROM folder reap can see, in an app that runs a system
+    b.dev.remote_files[f"{ROMS}/gc/a.iso"] = b"rom"
+    plan = b.step.plan(b.run, b.earlier)
+    assert rom_lines(plan) == [pick_line("esde", f"{ROMS}/gc")] and not any("won't be seen" in l for l in plan.lines)
+    b.step.apply(b.run, plan, b.earlier)
+    assert "roms" not in b.run.state.places_found("esde")
+
+
+def test_going_back_to_the_first_way_of_asking_lists_its_pick_again(tmp_path):
+    root = enabled(nintendo_ds="melonds") + "apps: {melonds: {settings: {folders: {roms: ROMs}}}}\n"
+    b = rom_bench(tmp_path / "a", "melonds", root)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    own = bench(tmp_path / "b", b.dev, b.earlier["apps"].data, config=enabled(nintendo_ds="melonds"))
+    own.run.state = b.run.state
+    for run, pick in ((own, f"{ROMS}/nds"), (b, ROMS), (own, f"{ROMS}/nds")):  # each listed again after the other
+        plan = run.step.plan(run.run, run.earlier)
+        assert rom_lines(plan) == [pick_line("melonds", pick)]
+        run.step.apply(run.run, plan, run.earlier)
+        assert rom_lines(run.step.plan(run.run, run.earlier)) == []
+
+
+def test_a_system_the_folder_table_lacks_is_a_note_and_the_others_are_asked_for(tmp_path, monkeypatch):
+    b = dolphin_bench(tmp_path, config=enabled("nintendo_gamecube", "nintendo_wii"))
+    monkeypatch.setattr(b.step.apps, "folders", lambda: {"nintendo_gamecube": "gc"})
+    plan = b.step.plan(b.run, b.earlier)
+    assert rom_lines(plan) == [pick_line("dolphin", f"{ROMS}/gc")]
+    assert "dolphin: no folder known for nintendo_wii; reap-scan folders import" in plan.notes

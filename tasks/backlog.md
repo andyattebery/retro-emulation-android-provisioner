@@ -75,8 +75,6 @@ the item, and where the detail is.
 - 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
   folder on another volume), or leave ES-DE's systems as bundled? (tasks/2026-10-13-app-configuration.md,
   2026-10-14-esde-research.md)
-- 2026-10-16 watermelonds-scanner: `writing.md:174-175` ends "you say which are ROM folders" without a mechanism
-  (`settings.folders.roms` takes one path); for phase 3's gate. (tasks/2026-10-16-watermelonds-scanner-run.md)
 - 2026-10-16 watermelonds-scanner: two parked reader rules: a typed `android:persistent="false"` element is dropped
   without looking for its writer; a list with no arrays is a `string` without the design view's class condition.
   (tasks/2026-10-16-watermelonds-scanner-run.md)
@@ -249,9 +247,6 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
   `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
   (src/reap/settings/places.py:25)
-- 2026-10-21 impl-08 → the WatermelonDS work (impl-09 didn't take it): writing.md's "set of folders" rule (every
-  grant that is no other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders
-  as one folder. (docs/topics/writing.md "Where a place is now")
 - 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
@@ -264,6 +259,10 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-22 dolphin-step Task 1: `--move-files` can still move ROMs in one setup: `folders.roms` changed, no frontend in
+  the run still has the old folder, and another app keeps its saves in a system's folder there (`ROMs/gc`) that only an
+  app asked system by system has picked. `_moves` locates such a folder on its own, so `_rom_roots` doesn't see it.
+  (src/reap/settings/moving.py)
 - 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
   for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
 - 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)

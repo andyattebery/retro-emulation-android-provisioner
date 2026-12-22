@@ -147,6 +147,10 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   [scanning.md](scanning.md#the-folder-table) holds all 49). That's what makes a per-system file of
   RetroArch's a content-folder file, and names ES-DE's system for each of reap's
   ([writing.md](writing.md#es-de-and-retroarchs-cores)).
+- **An app that takes its ROM folder by a pick, or by hand,** is asked for each enabled system's own folder under
+  `folders.roms`, such as `ROMs/gc` for Dolphin, not for `ROMs` itself
+  ([writing.md](writing.md#the-rom-folder-an-app-is-asked-for)). A `folders.roms` you set for that app is used as you
+  wrote it: `apps: {dolphin: {settings: {folders: {roms: ROMs}}}}` asks for `ROMs`.
 - **`device.storage`** is the storage the folders live on, `/storage/emulated/0` unless you say
   otherwise. Set it per device in a profile, for example to an SD card such as `/storage/1234-ABCD`.
   - The default is the path apps write themselves. `/sdcard` is a link to it, and writing another form
@@ -159,7 +163,7 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
   ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
   why instead of listing the pick.
-- **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`: see
+- **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which never moves ROMs: see
   [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
 ### An app's data folder

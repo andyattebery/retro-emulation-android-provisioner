@@ -20,7 +20,7 @@
 - Not edited: `tasks/2026-12-22-gc-ps2-rp5.md`, `docs/spec.md`'s Status paragraph, count sentences in shared docs.
 - Never `adb`. Never merge, push or rebase. Commits on `claude/dolphin-step-cd06d4`, a subject line only: no body, no trailers.
 - Every subagent runs on Opus.
-- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1246, 1253 and 1257 passed, 1 skipped each (Task 0's review added two tests).
+- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1259, 1266 and 1270 passed, 1 skipped each (the reviews of Tasks 0 and 1 added tests).
 
 ## Review Focus
 
@@ -35,7 +35,7 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 ## Where this plan differs from the design
 
 1. **`binds.device`'s encoder can only be `device_name`** (`DeviceKey` refuses another). The design left it open. The device key has no slot or value to encode, so any other encoder would raise a `ValueError` in the middle of `plan`.
-2. **No ROM pick makes a folder move, ES-DE's included.** The design says "a pick never moves files … `--move-files` never touches your ROMs" under the rule for every app. Today a changed `folders.roms` gives ES-DE a "won't be seen" warning, and `--move-files` moves the ROMs. Read as written, that stops. But the design's table also says ES-DE stays "the same", and this takes away something that works. **For the orchestrator to rule on.** The other reading keeps it for ES-DE alone: `moving._moves`' last `elif` tests `rom_system is None` instead of the purpose, `test_a_rom_pick_moves_no_files_and_warns_of_none` turns round, and the clauses in `writing.md`, `spec.md` and `cli.md` say "a system's own ROM folder".
+2. **No ROM folder is ever moved, ES-DE's included; ES-DE keeps its warning** (the orchestrator's ruling, after the plan was read). The warning no longer offers `--move-files`. Built as `FolderMove.stays` and `step._to_move`.
 3. **A system's own ROM folder isn't recorded under `places` in `state.json`.** That record holds one folder for a place, and only the marker search reads it; these places have no marker.
 4. **The rule's test for "the picker moves it" is the place's first mover.** Every `roms` place shipped or designed has the picker as its only mover. A place with a key first keeps `folders.roms`.
 5. **Two functions, not one:** `_system_folders(values, table, app, root)`, which the system-files piece calls with its own root, and `_rom_folders`, which adds the two exceptions (no system, a folder set for the app).
@@ -43,7 +43,7 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 7. **PPSSPP's newest tag is no longer `v1.20.4`.** `v2.0`, `v2.0.1` and `v2.0.2` are out (2.0.2 is of 2026-12-22), and the scanner stops on 2.0.2 (`Core/Config.cpp: the tables no longer has '#define SETTING(a, x) &a, &a.x'`). So `reap-scan apps accept ppsspp` can't be used here; Task 2 says what is.
 8. **`dolphin_expression` has no name for the stick clicks** (keycodes 106 and 107): the research doesn't give Dolphin's names, and its mapping binds neither. They get a note. The scanner thread can supply the names from `KEYCODE_NAMES`.
 9. **A fourth backlog line closes:** "2026-10-16 watermelonds-scanner", which asked how ROM folders are told apart.
-10. **`--move-files` never moves out of a system's folder of ROMs** (`moving._yours`), which the design doesn't mention. Today, with RetroArch's saves kept beside the games in `ROMs/snes`, or PPSSPP's memstick at `ROMs/psp`, it moves the games to the new folder too. The rule makes such a shared folder likelier, since it asks for exactly that folder, and `--move-files` "never touches your ROMs" would be untrue. The guard covers every system in the folder table, enabled or not.
+10. **`--move-files` never moves anything out of a ROM folder reap knows, or a folder that holds one** (`moving._rom_roots`, `_roms_in`), which the design doesn't mention. Before this, with RetroArch's saves kept beside the games in `ROMs/snes`, it moved the games too, and the rule makes such a shared folder likelier. The cost: saves in `ROMs/saves` aren't moved either, with a note.
 11. **A data folder's pick is listed before the ROM folder's** (`moving._moves`' order, Task 2). PPSSPP is the first app here to get both on a fresh device, and it asks for its data folder first.
 12. **Two docs outside the brief's list get one clause each,** `docs/topics/cli.md` (`--move-files`) and `spec.md` feature 12, because the changes would make their sentences untrue.
 13. **The device checks (25 to 30) aren't added to `devices.md` here.** They are Dolphin's, and the scanner thread's docs. So `writing.md` says that ES-DE's need is unchecked without linking check 28; the link can go in once that row exists.
@@ -664,15 +664,17 @@ git add src tests docs tasks && git commit -m "binds: the device key, slots with
 
 ### Task 1: The ROM folder rule
 
+**Built 2026-12-22,** with the ruling (difference 2) and its review's fixes on top of the diffs below, which are no longer the whole of it: the guard of difference 10, `DeviceState.record_listed` dropping the record of the same folder asked the other way, and a test for each. The code on the branch is the current one.
+
 **Interfaces:**
 - Consumes: Task 0's `dolphin_apps` and `dolphin_bench`.
 - Produces: `scoped._system_folders(values: dict, table: dict[str, str], app: str, root: str) -> dict[str, str]`, each enabled system `app` runs with `<root>/<its folder>`, in the config's order, a system the table lacks left out. The system-files piece calls it with its own root.
-- Produces: `scoped._rom_folders(values, effects, table, app, storage) -> dict[str, str]`, empty where `folders.roms` itself is the folder; `moving._moves(…, move_files, roms)`; `moving._yours(run, settings, table)`; `app_wanted(…, storage=…, roms: list[str] | None = None)`; instruction labels `folders.roms.<system>`.
+- Produces: `scoped._rom_folders(values, effects, table, app, storage) -> dict[str, str]`, empty where `folders.roms` itself is the folder; `moving._moves(…, move_files, roms)`; `moving._refusals(run, settings, apps, work, works)`; `app_wanted(…, storage=…, roms: list[str] | None = None)`; instruction labels `folders.roms.<system>`.
 - Produces, in `tests/test_settings_step.py`: `rom_bench`, `enabled`, `pick_line` and the table test that Task 2 adds PPSSPP's row to.
 
 What each app is asked for (the design's table) is `test_each_app_is_asked_for_its_enabled_systems_own_rom_folders`. ARMSX2, hakuX and Flycast run there on a stand-in holding only a ROM folder until their scans ship; then the same test reads the shipped ones.
 
-- [ ] **Step 1: The docs and the backlog.** Apply:
+- [x] **Step 1: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -897,7 +899,7 @@ diff --git a/tasks/backlog.md b/tasks/backlog.md
    sequence counts as a call under a macro. (src/reap/scan/cores.py)
 ````
 
-- [ ] **Step 2: The failing tests.** Apply:
+- [x] **Step 2: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_settings_places.py b/tests/test_settings_places.py
@@ -1151,12 +1153,12 @@ diff --git a/tests/test_settings_wanted.py b/tests/test_settings_wanted.py
      assert notes(got) == [  # the modifier can't be written, so neither are its hotkeys: one note for them
 ````
 
-- [ ] **Step 3: See them fail**
+- [x] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q --continue-on-collection-errors tests/test_settings_scoped.py tests/test_settings_wanted.py tests/test_settings_places.py tests/test_settings_step.py`
 Expected: 17 failed, 1 error (`test_settings_scoped.py` doesn't import). ES-DE's two rows and `test_a_rom_folder_set_for_the_app_…` pass already: they pin what stays as it is.
 
-- [ ] **Step 4: The code.** Apply:
+- [x] **Step 4: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/settings/moving.py b/src/reap/settings/moving.py
@@ -1483,7 +1485,7 @@ diff --git a/src/reap/settings/wanted.py b/src/reap/settings/wanted.py
      got: list[KeyChange | Instruction | Note] = []
 ````
 
-- [ ] **Step 5: Both suites green**
+- [x] **Step 5: Both suites green**
 
 ```bash
 uv run --isolated --python 3.13 pytest -q
@@ -1492,7 +1494,7 @@ uv run --isolated --python 3.13 pytest -q
 uv run --isolated --python 3.11 pytest -q
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src tests docs tasks && git commit -m "ROM folders: each app that picks, or is set by hand, is asked for its enabled systems' own"

@@ -97,14 +97,24 @@ def absolute(storage: str, folder: str) -> str:
     return folder if folder.startswith("/") else f"{storage.rstrip('/')}/{folder}"
 
 
-def _by_hand(by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str) -> list[Instruction]:
-    """Every setting's value once, with where the app sets them all."""
+def join_and(items: list[str]) -> str:
+    """`a`, `a and b`, `a, b and c`."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _by_hand(
+    by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str]
+) -> list[Instruction]:
+    """Every setting's value once, with where the app sets them all. `roms` are the folders `folders.roms` names for
+    the app, its systems' own; empty, the setting's value is the folder."""
     got = []
     for name, setting in settings.items():
         if setting.device_wide:
             continue
         value = text(effective[name][0])
         shown = absolute(storage, value) if setting.group == "folders" else value
+        if name == "folders.roms" and roms:
+            shown = join_and(roms)
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
     return got
 
@@ -227,12 +237,14 @@ def app_wanted(
     effective: _Effective,
     arrangement: Arrangement | None,
     storage: str = "/storage/emulated/0",
+    roms: list[str] | None = None,
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
     for each setting it has no route for (one for all its hotkeys when it routes none), then its binds. A mapping's
-    `by_hand` block gives one instruction per setting instead, its folders on `storage`."""
+    `by_hand` block gives one instruction per setting instead, its folders on `storage` and its ROM folder the ones in
+    `roms`, where there are any."""
     if mapping.by_hand is not None:
-        return _by_hand(mapping.by_hand, settings, effective, storage)
+        return _by_hand(mapping.by_hand, settings, effective, storage, roms or [])
     shape = _shape(mapping, stored)
     mod = text(effective["hotkeys.modifier"][0])
     got: list[KeyChange | Instruction | Note] = []

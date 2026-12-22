@@ -1,8 +1,8 @@
 # Dolphin's settings-step changes (I5): the device key, the ROM folder rule, the first run's files
 
 ## Status: In progress
-Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:14 CST
-Task 0 is built, reviewed and committed. Task 1 waits on the user's answer about ES-DE's ROM folder (Open).
+Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:30 CST
+Tasks 0 and 1 are built, reviewed and committed. Tasks 2 and 3 follow, then the whole-branch review.
 
 ## Goal
 Build tasks 0 to 3 of `plans/2026-12-22-dolphin-scanner-design.md` (on `claude/dolphin-scanner-a1c630`), piece I5 of
@@ -19,8 +19,8 @@ merge.
 - **The plan's diffs come from a prototype,** built and run in a scratch copy, so what the plan holds has passed the
   suites once; the pre-flight applies it again from the plan's text alone.
 - **Where the plan differs from the design** is a section of the plan, 13 items. The ones that change what a person
-  sees or what a mapping may say: no ROM pick moves files, ES-DE's included; `--move-files` never moves out of a
-  system's folder of ROMs; a data folder's pick is listed first; `binds.device` takes no encoder but `device_name`.
+  sees or what a mapping may say: no ROM folder is moved, ES-DE's included; `--move-files` moves nothing out of a ROM
+  folder it knows; a data folder's pick is listed first; `binds.device` takes no encoder but `device_name`.
 - **PPSSPP is accepted at `v1.20.4` by `reap-scan`'s own `accept`, run on a scanner whose `newest` is pinned to that
   tag** (`cli.main`'s `scanners` argument). A plain `accept` takes `v2.0.2` now. Not taken: building `accept
   --reviewed`, which is the user's backlog line, and editing the stored scan by hand.
@@ -45,12 +45,14 @@ merge.
   `tests/test_settings_step.py`. Task 0 built from the plan's diffs, then reviewed by a fresh subagent on Opus, which ran
   the design's mapping, as written, on all four models, in each arrangement and both layouts: 23 keys each time. Ready to
   commit, five Minor, all taken. 1224 passed, 1 skipped on 3.13 and 3.11.
+- 2026-12-22 14:30 CST — the orchestrator's ruling on difference 2 (the user declined to weigh it): no ROM folder is ever moved, a
+  frontend's included, and ES-DE keeps the warning without the flag as its remedy. Task 1 built. Its review said not
+  ready: ROMs still moved in six setups, the warning could be hidden, and going back to an earlier ROM folder listed no
+  pick. Fixed, each with a test that failed first; the re-review said ready. 1259 passed, 1 skipped on 3.13 and 3.11.
 
 ## Findings outside this piece
-- **`--move-files` can move your ROMs on `main` today.** With `savefile_directory` at `ROMs/snes` (saves kept beside the
-  games), it moves the games too: `_holds` looks for your folders inside the old one, never for the old one among your
-  ROM folders. First seen as outside this piece; the pre-flight showed the rule makes it likelier, so Task 1 closes it
-  for every system's folder in the folder table. A ROM folder under another name is still not known.
+- **`--move-files` can move your ROMs on `main` today,** with `savefile_directory` at `ROMs/snes` (saves kept beside the
+  games). Task 1 closes it for every ROM folder reap knows; what is left is a backlog line.
 - **PPSSPP 2.0, 2.0.1 and 2.0.2 are tagged** (2.0.2 on 2026-12-22). `reap-scan apps scan ppsspp` stops on a scanner
   problem: `Core/Config.cpp: the tables no longer has '#define SETTING(a, x) &a, &a.x'`. The pack may install 2.0.2 on
   the wiped RP5, where `plan` notes that it is newer than its mapping.
@@ -64,5 +66,4 @@ merge.
   enabled system". "moving a folder that a list key holds" stays not built.
 
 ## Open / blocked
-- With the user (the plan's difference 2), and Task 1 waits on it: whether ES-DE's ROM folder keeps its warning and `--move-files`. The design says
-  no ROM pick moves files, and also that ES-DE stays "the same". The plan takes the first.
+- Nothing blocks. The merge is the orchestrator's.

@@ -183,6 +183,17 @@ def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_gi
     assert all(i.folder is None for i in got)
 
 
+def test_a_by_hand_block_names_each_rom_folder_the_app_is_asked_for():
+    def roms(*folders):
+        got = app_wanted("nethersx2", apps.mapping("nethersx2"), None, settings, eff(), None, roms=list(folders))
+        assert len(got) == 12
+        return next(i.text for i in got if i.label == "folders.roms")
+
+    assert roms("/r/ps2") == "folders.roms = /r/ps2, in NetherSX2's settings"
+    assert roms("/r/a", "/r/b", "/r/c") == "folders.roms = /r/a, /r/b and /r/c, in NetherSX2's settings"
+    assert roms() == "folders.roms = /storage/emulated/0/ROMs, in NetherSX2's settings"
+
+
 def test_binds_without_controller_facts_are_one_note():
     got = wanted("retroarch")
     assert notes(got) == [  # the modifier can't be written, so neither are its hotkeys: one note for them
