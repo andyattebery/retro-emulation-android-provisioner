@@ -152,6 +152,11 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-22 display research → the display, shaders and core-options proposal: twelve decisions (screen facts stored or
+  read each run; shaders on by default; which Retro Game Corps recipe; `off`/`on` as an enum; RetroArch on Vulkan; where
+  the shader pack comes from; where whole-number scaling is on; pinning a 120 Hz panel; unmeasured resolution-scale
+  defaults; `systems.<system>.options`; which core options get a setting; the build order), and six designs of the
+  earlier project I'd like to reuse, none used. (tasks/2026-12-22-display-shaders-core-options-research.md, sections 7 and 8)
 
 ## Waits on a named plan
 
@@ -311,6 +316,23 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-22 display research → the display plan, before its shader piece: six device checks, none run: what
+  `video_shader_dir` reads as in `retroarch.cfg` and whether a preset reap writes can name the bundled pack; that the
+  first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
+  defaults on a 120 Hz panel; the Thor's bottom screen's and the DMG's modes; mupen64plus_next and yabasanshiro under
+  Vulkan. (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
+- 2026-12-22 display research → the display plan: two schema gaps, both general: a mapping line must give a value for
+  every value of an enum setting, so an app that takes some of them can't say so; and RetroArch's stored scan has no
+  place for a shader preset. Its scan also holds no values for `aspect_ratio_index` and no default for
+  `video_shader_enable`, `video_smooth` or `video_driver` (set under `#if`). (the same file, sections 2 and 6)
+- 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
+  `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
+  neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
+  folder's replaces its core's) and rewrites it with every option when the core closes; handy has 6 or 7 options by
+  one build flag. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
+- 2026-12-22 display research → the Nova, the Thor and the Pocket DMG, when each is at hand: `adb shell dumpsys display`
+  for the size as held, every mode's rate and the number of displays; reap holds no screen facts, and the Thor's
+  bottom screen's 120 Hz mode is in doubt. (the research file, section 1)
 
 ## Anyone, when passing
 
