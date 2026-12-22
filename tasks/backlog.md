@@ -254,6 +254,10 @@ the item, and where the detail is.
   all "optional" or "none" (6, 9, 14, 17-19, 23, 26, 29-31 and the four cores with no info entry). The docs were wrong for
   two of the cores read in source, so a system of these that won't start on the RP5 is first a question for its core's
   source. (tasks/2026-12-22-system-files-research.md)
+- 2026-12-22 system-files plan → Flycast's stage 2: once its `first_run` says `tap`, reap won't open a fresh Flycast for the folder
+  its BIOS goes in, so NAOMI's is copied on the `apply` after you've opened it. (plans/2026-12-22-system-files.md, "Known limits")
+- 2026-12-22 system-files plan → whoever updates a core: a `needs` entry in a mapping's `system_files` block can go stale, and
+  no scan compares it with the core's source. (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files design → a later plan, if `plan` should list every optional file a core knows: import the core info
   files (`libretro/libretro-core-info`) into the cores' facts, and `System.dat` for sizes. Left out because neither says what
   a system needs. (plans/2026-12-22-system-files-design.md, "Not in this design")
@@ -566,3 +570,9 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin run: Dolphin draws its on-screen buttons over a game by default even with a pad mapped
   (`[Android] ShowInputOverlay`); no setting of reap's covers it. (src/reap/data/apps/dolphin.scan.json)
 - 2026-12-22 dolphin run: `docs/topics/writing.md`'s list of apps with no `binds` doesn't name hakuX.
+- 2026-12-22 system-files plan: a DS set picked outside `folders.system_files` isn't known to be one, so `--move-files` can move it with
+  the folder it's in, as it can today. (plans/2026-12-22-system-files.md, "Known limits")
+- 2026-12-22 system-files plan: a file whose name has a line break in it isn't copied right; that system's copy fails.
+  (plans/2026-12-22-system-files.md, "Known limits")
+- 2026-12-22 system-files plan: a folder standing where a system file should go is listed again on every run.
+  (plans/2026-12-22-system-files.md, "Known limits")

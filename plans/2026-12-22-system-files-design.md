@@ -3,13 +3,14 @@
 Written 2026-12-22 from the case set in `tasks/2026-12-22-system-files-research.md` (41 systems; "#n" below is its row
 n), and revised the same day once the ARMSX2, Dolphin, Flycast and hakuX designs were in
 ([what changed](#what-the-app-designs-changed)). System files are the BIOS, firmware and disk images an emulator needs
-and reap never downloads. **Approved by the user on 2026-12-22, every decision as recommended;** decision 3 goes with
-`ps2` until copy-library's names are known. The implementation plan waits for Dolphin's and Flycast's step changes to merge.
+and reap never downloads. **Approved by the user on 2026-12-22, every decision as recommended.** Decision 3's fact is
+known since: copy-library names the folders by system id, so reap does too, and this view says so. The implementation plan is
+`plans/2026-12-22-system-files.md`, which lists what it changes from here.
 
 ## The design in short
 
-1. You put each system's files in one folder on the device: `BIOS/<system's folder>/`, such as `BIOS/ps2/`, next to
-   `ROMs/ps2/`. copy-library can fill it, or you copy them over USB.
+1. You put each system's files in one folder on the device: `BIOS/<system id>/`, such as `BIOS/sony_playstation_2/`.
+   copy-library fills it, or you copy them over USB.
 2. For each enabled system, reap gets those files to the emulator in the one way its app allows:
    - **copy** them into the folder the app reads;
    - **pick**: list the folder for you to pick in Android's picker;
@@ -39,15 +40,20 @@ The other 32 start without one: 17 use a file if it's there, 14 use none, and in
 
 | | where you put the files | for | against |
 |---|---|---|---|
-| **A. On the device (recommended)** | `<device.storage>/BIOS/<system's folder>/` | it's where copy-library would put them; ARMSX2 and WatermelonDS can only take files from a folder on the device; reap only reads it | the files have to be there before `apply`; until then `plan` warns |
-| B. On the computer | `system-files/<system's folder>/` in reap's workspace, pushed by `apply` | a wiped device needs only `reap apply` | reap becomes a second tool that copies your library, and A's folder is needed anyway for the apps you pick in |
+| **A. On the device (recommended)** | `BIOS/<system id>/` | it's where copy-library would put them; ARMSX2 and WatermelonDS can only take files from a folder on the device; reap only reads it | the files have to be there before `apply`; until then `plan` warns |
+| B. On the computer | `system-files/<system id>/` in reap's workspace, pushed by `apply` | a wiped device needs only `reap apply` | reap becomes a second tool that copies your library, and A's folder is needed anyway for the apps you pick in |
 
 B can be added on top of A later without changing anything here: it would only fill A's folder.
 
+**With an SD card,** copy-library puts `BIOS` and `ROMs` on the card, and nothing else. Give reap both full paths and leave
+`device.storage` alone, so saves and states stay on internal storage, where RetroArch can write them:
+`folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`. Everything here holds for a card: reap
+reads your files there, copies them to the app's folder on internal storage, and names the card's folder where you pick one.
+
 Inside a system's folder, the files keep the names the emulator looks for (the research file lists them). Subfolders
-are kept, so `BIOS/colecovision/Machines/…` stays a tree. Two systems use subfolders of their own: `BIOS/nds/dsi/`,
-because the DS and DSi sets share file names, and `BIOS/gc/USA/`, `EUR/` and `JAP/`, because every region's file is
-called `IPL.bin`. ARMSX2 looks only at the top of the folder you pick, so PS2's files go directly in `BIOS/ps2/`.
+are kept, so `BIOS/cbs_colecovision/Machines/…` stays a tree. Two systems use subfolders of their own: `BIOS/nintendo_ds/dsi/`,
+because the DS and DSi sets share file names, and `BIOS/nintendo_gamecube/USA/`, `EUR/` and `JAP/`, because every region's file is
+called `IPL.bin`. ARMSX2 looks only at the top of the folder you pick, so PS2's files go directly in `BIOS/sony_playstation_2/`.
 
 ## What reap does for each app
 
@@ -57,8 +63,8 @@ called `IPL.bin`. ARMSX2 looks only at the top of the folder you pick, so PS2's 
 | Flycast | Dreamcast, NAOMI | **copy** into its `data` folder | one folder serves both systems, and adb can write it. Picking instead would take two trips through its menus |
 | Dolphin | GameCube | **copy** into `GC/USA`, `GC/EUR` or `GC/JAP` | three fixed folders. Optional, so nothing happens unless you supply a file |
 | WatermelonDS, melonDS | DS | **pick**, one folder for the DS set and one for the DSi set | both take the folder only through Android's picker |
-| ARMSX2 | PS2 | **ask**: pick `BIOS/ps2` on the BIOS page of its setup | setup can't be finished without that pick, and it copies the files in itself. reap copying them too would save you nothing |
-| DuckStation | PS1 | **ask**, as for all its settings | no public source. reap already lists `folders.bios` for it by hand; the line would name `BIOS/psx` instead of `BIOS` |
+| ARMSX2 | PS2 | **ask**: pick `BIOS/sony_playstation_2` on the BIOS page of its setup | setup can't be finished without that pick, and it copies the files in itself. reap copying them too would save you nothing |
+| DuckStation | PS1 | **ask**, as for all its settings | no public source. reap already lists `folders.bios` for it by hand; the line would name `BIOS/sony_playstation` instead of `BIOS` |
 | hakuX, PPSSPP | Xbox, PSP | nothing | they need none |
 
 Rules for all of them:
@@ -75,7 +81,7 @@ Rules for all of them:
   BIOS is there, and then stops.
 - **melonDS's "Use custom BIOS" switch is private,** so reap can't read it. The pick is listed only when you supplied DS
   files, and its text says to turn the switch on.
-- **WatermelonDS's several DSi profiles:** reap lists one pick, for `BIOS/nds/dsi/`. Other profiles stay yours.
+- **WatermelonDS's several DSi profiles:** reap lists one pick, for `BIOS/nintendo_ds/dsi/`. Other profiles stay yours.
 
 ## Config
 
@@ -86,21 +92,22 @@ settings:
 
 - `folders.bios` becomes `folders.system_files`; its default stays `BIOS`. Validation refuses the old name and says what
   it's called now.
-- The subfolders are the names in reap's folder table (`ps2`, `segacd`, `psx`), the same as under `ROMs`.
+- The subfolders are the system ids in your config (`sony_playstation_2`, `sega_cd`), as copy-library names them. They
+  don't match the names under `ROMs`, which are ES-DE's.
 - `apps.<app>.settings.folders.system_files` keeps working, as for every folder.
 
 ## What `plan` shows
 
 ```
-  copy             retroarch      3 files /storage/emulated/0/BIOS/segacd -> /storage/emulated/0/RetroArch/system
-  copy             flycast        1 file /storage/emulated/0/BIOS/naomi -> /storage/emulated/0/Android/data/com.flycast.emulator/files/data
-  pick             armsx2         pick /storage/emulated/0/BIOS/ps2 on the BIOS page of ARMSX2's setup
-  pick             watermelonds   pick /storage/emulated/0/BIOS/nds as watermelonds's DS BIOS folder; turn on Use custom BIOS in the app
-  by hand          duckstation    folders.system_files = /storage/emulated/0/BIOS/psx, in DuckStation's settings
-  warning          armsx2         sony_playstation_2 needs a file of 4 to 8 MiB: none in /storage/emulated/0/BIOS/ps2
-  warning          retroarch      sega_saturn needs saturn_bios.bin, sega_101.bin or mpr-17933.bin: none in /storage/emulated/0/BIOS/saturn or /storage/emulated/0/RetroArch/system
-  warning          retroarch      /storage/emulated/0/BIOS/fds/disksys.rom is 8208 bytes, not 8192: not copied
-  note             retroarch: /storage/emulated/0/RetroArch/system/bios_CD_U.bin differs from yours in BIOS/segacd; reap leaves it. Delete it to have yours copied
+  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
+  copy             flycast        1 file /storage/emulated/0/BIOS/sega_naomi -> /storage/emulated/0/Android/data/com.flycast.emulator/files/data
+  pick             armsx2         pick /storage/emulated/0/BIOS/sony_playstation_2 on the BIOS page of ARMSX2's setup
+  pick             watermelonds   pick /storage/emulated/0/BIOS/nintendo_ds as watermelonds's DS BIOS folder; turn on Use custom BIOS in the app
+  by hand          duckstation    folders.system_files = /storage/emulated/0/BIOS/sony_playstation, in DuckStation's settings
+  warning          armsx2         sony_playstation_2 needs a file of 4 to 8 MiB: none in /storage/emulated/0/BIOS/sony_playstation_2
+  warning          retroarch      sega_saturn needs saturn_bios.bin, sega_101.bin or mpr-17933.bin: none in /storage/emulated/0/BIOS/sega_saturn or /storage/emulated/0/RetroArch/system
+  warning          retroarch      /storage/emulated/0/BIOS/nintendo_famicom_disk_system/disksys.rom is 8208 bytes, not 8192: not copied
+  note             retroarch: /storage/emulated/0/RetroArch/system/bios_CD_U.bin differs from yours in BIOS/sega_cd; reap leaves it. Delete it to have yours copied
 ```
 
 A run shows either ARMSX2's pick or its warning, never both: the pick needs a BIOS to point at.
@@ -247,9 +254,8 @@ applying.
 2. **The setting's name and default.** Recommended: **`folders.system_files`, default `BIOS`**. The setting takes your
    umbrella term; the folder keeps the name reap uses today, so nothing on a device moves. The alternative default is
    `System Files`, which matches `Save Files` and `Save States`.
-3. **What the subfolders are called: does copy-library use `ps2` or `sony_playstation_2`?** A note from October says it
-   stages BIOS under `BIOS/{system}`; I haven't checked which name that is. Recommended: **ES-DE's names (`ps2`)**, so
-   `BIOS` and `ROMs` match. If copy-library uses the other, reap should follow it; it's a one-line difference.
+3. **What the subfolders are called.** Answered: by **system id**, since that is what copy-library writes
+   (`tasks/2026-12-22-copy-library-facts.md` on `claude/copy-library-facts-4eea1a`), and reap follows it.
 4. **Copy, for RetroArch, Flycast and Dolphin?** You framed it as "point where it's supported, copy where it isn't". None
    of these apps has a key that can name one system's folder: RetroArch has one folder for 33 systems, Flycast takes only
    picked folders, and Dolphin's are fixed. ARMSX2 has a key, and undoes it at every start. So nothing is pointed.
@@ -263,7 +269,7 @@ applying.
    nothing would notice. PS1's can't be read in source, since DuckStation's Android app has none.
 8. **ColecoVision's files.** blueMSX needs its `Machines` and `Databases` folders (302 files), which RetroArch's own Core
    System Files Downloader installs. In the core's repository they include the ColecoVision BIOS, so reap doesn't fetch
-   them. Recommended: **`plan` says to use that downloader**, or to put the folders in `BIOS/colecovision/`.
+   them. Recommended: **`plan` says to use that downloader**, or to put the folders in `BIOS/cbs_colecovision/`.
 
 ## What the app designs changed
 
@@ -359,15 +365,15 @@ and the settings list in `test_appdata.py`. `FakeDevice` learns the listing and 
 | 46 | `find`, `stat` and `cmp` work over adb on the RP5 | list with `ls -l`, and compare sizes only |
 | 47 | A Sega CD and a Saturn game start with files reap copied into RetroArch's system folder | the copy needs another way in |
 | 48 | A NAOMI game starts with the `naomi.zip` reap copied into Flycast's `data` folder, and Flycast still saves there | Flycast's becomes a pick |
-| 49 | ARMSX2's setup takes `BIOS/ps2`, a BIOS shows up in `Android/data/com.armsx2/files/bios`, the next `plan` stops asking, and a game starts | the instruction is recorded like any other pick |
-| 50 | WatermelonDS takes `BIOS/nds` in the picker and starts a game with the custom BIOS on | the DS set stays by hand |
+| 49 | ARMSX2's setup takes `BIOS/sony_playstation_2`, a BIOS shows up in `Android/data/com.armsx2/files/bios`, the next `plan` stops asking, and a game starts | the instruction is recorded like any other pick |
+| 50 | WatermelonDS takes `BIOS/nintendo_ds` in the picker and starts a game with the custom BIOS on | the DS set stays by hand |
 | 51 | Where DuckStation's BIOS setting is, and whether it takes a folder | its line names the folder and no more |
 
 Check 13's results already show that an app can read a file adb created in its `Android/data` folder.
 
 ## Tasks
 
-Sizes are lines of code without tests: S is under 80, M is 80 to 200.
+The implementation plan cuts these into nine and puts them in another order. Sizes are lines of code without tests: S is under 80, M is 80 to 200.
 
 | # | task | size | gives |
 |---|---|---|---|
@@ -377,11 +383,11 @@ Sizes are lines of code without tests: S is under 80, M is 80 to 200.
 | 4 | Picks, with `from` and `also`; WatermelonDS's and melonDS's blocks; DuckStation's line and block | S | DS's optional files; PS1's line names its folder |
 | 5 | Device checks 46 to 51, on the RP5 | | |
 
-Each task updates its docs first. Task 1 needs ARMSX2's stored scan and mapping merged, and Task 3 Flycast's and
-Dolphin's.
+Each task updates its docs first. ARMSX2's and Dolphin's stored scans and mappings are in `main`; Flycast's block waits for its
+own.
 
 **PS2 doesn't have to wait for this.** By its source, ARMSX2's setup asks for a BIOS folder by itself, so you can pick
-`BIOS/ps2` there today. Task 1 adds the reminder and the check.
+`BIOS/sony_playstation_2` there today. Task 1 adds the reminder and the check.
 
 ## Not in this design
 
