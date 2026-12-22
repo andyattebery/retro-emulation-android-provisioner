@@ -57,10 +57,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07, updated 2026-10-19 impl-06: split `reap.appdata` (about 1,540 lines: the stored scan, the
-  settings list, the mapping schema, `Apps`, and since impl-06 the controller facts) into a package with `scan.py`,
-  `settings.py`, `mapping.py`, `controller.py`; a package is one unit, so the layer table doesn't change. Recommended
-  by two whole-branch reviews.
 - 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
   passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
