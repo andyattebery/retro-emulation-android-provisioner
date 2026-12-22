@@ -458,7 +458,8 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 
 - 2026-12-22 dolphin design → waits on the user: decision 1, a ROM folder pick for each system (`ROMs/gc`) in place of
-  `ROMs`, for every app that picks; it changes what melonDS and WatermelonDS are asked for today.
+  `ROMs`, for every app that picks or is set by hand; it changes what melonDS, WatermelonDS and DuckStation say today,
+  and gives PPSSPP a pick it lacks.
   (plans/2026-12-22-dolphin-scanner-design.md)
 - 2026-12-22 dolphin design: a stored scan can't say a BIOS file is optional, and Dolphin's `IPL.bin` is; it matters
   once system files are placed. (tasks/2026-12-22-dolphin-research.md, section G)
