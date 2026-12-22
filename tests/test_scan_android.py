@@ -191,6 +191,109 @@ def test_a_long_literal_drops_its_suffix():
     assert android.literal("System.currentTimeMillis())") is None
 
 
+SETTINGS_KT = """\
+package me.magnum.melonds.impl
+
+class Settings(private val preferences: SharedPreferences) {
+    val theme get() = preferences.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM
+    val scale get() = preferences.getInt("scale", Core.DEFAULT_SCALE)
+    val offset get() = preferences.getLong("offset", OFFSET)
+    val shown get() = preferences.getBoolean("shown", SHOWN)
+    val mode get() = preferences.getString(
+        "mode",
+        MODE,
+    )
+    val filter get() = preferences.getString(
+        "filter",
+        "linear",
+    )
+    val folder get() = preferences.getString("folder", NONE)
+    val started get() = preferences.getLong("started", now())
+    val size get() = preferences.getInt("size", SIZE)
+    val title get() = preferences.getString("title", THEME_SYSTEM + "!")
+    val name get() = preferences.getString("name", NAME)
+    val network get() = preferences.getString("network", OFF)
+
+    companion object {
+        const val THEME_SYSTEM = "system" // as the phone's
+        // const val THEME_SYSTEM = "light"
+        private const val OFFSET: Long = -5L
+        const val SHOWN = true
+        const val MODE =
+            "auto"
+        val NONE = null
+        const val SIZE = 2 * 3
+        const val NAME = "$THEME_SYSTEM.name"
+        const val OFF = "off"
+    }
+    object Kai {
+        const val OFF = "disconnected"
+    }
+}
+"""
+CORE_KT = "package me.magnum.melonds.impl\n\nclass Core {\n    companion object {\n        const val DEFAULT_SCALE = 1\n        const val THEME_SYSTEM = \"core\"\n    }\n}\n"
+
+
+def test_a_default_given_by_a_constant_is_its_value():
+    settings, core = PKG + "impl/Settings.kt", PKG + "impl/Core.kt"
+    files = {settings: SETTINGS_KT, core: CORE_KT}
+    keys, _where = code_keys(files, (CodeFile(settings),), constants_from=((core, "Core"), (core, None)))
+    assert {key.key[0]: (key.type, key.default) for key in keys} == {
+        "theme": ("string", "system"),  # the file's own constant, not Core's of the same name, nor the commented-out one
+        "scale": ("int", "1"), "offset": ("int", "-5"), "shown": ("bool", "true"), "mode": ("string", "auto"), "filter": ("string", "linear"),
+        # none, never a wrong one: not a const val, a call, a sum, a sum with a constant, a template, two values for one name
+        "folder": ("string", None), "started": ("int", None), "size": ("int", None), "title": ("string", None), "name": ("string", None), "network": ("string", None),
+    }
+    keys, _where = code_keys(files, (CodeFile(settings),))  # a constant in a file this scanner wasn't told about
+    assert {key.key[0]: key.default for key in keys}["scale"] is None
+
+
+@pytest.mark.parametrize("named", ['"net_" + "peers"', '"${NET}_peers"', '"peers"\n        const val KEY = "other"'])
+def test_a_key_named_by_a_constant_the_source_doesnt_spell_out_is_a_scanner_problem(named):
+    settings = PKG + "impl/Settings.kt"
+    text = f'class Settings(private val preferences: SharedPreferences) {{\n    val peers get() = preferences.getString(KEY, "")\n    companion object {{\n        const val KEY = {named}\n    }}\n}}\n'
+    with pytest.raises(ScanError, match=r"Settings\.kt:2: the key is KEY, which isn't a string literal or constant this scanner reads"):
+        code_keys({settings: text}, (CodeFile(settings),))
+    keys, _where = code_keys({settings: text.replace(named, '"peers"  // the consoles\' addresses\n        // const val KEY = "old_peers"')}, (CodeFile(settings),))
+    assert keys == [Key(PREFS, ("peers",), "string", "")]
+
+
+OWN = "class Settings(private val preferences: SharedPreferences) {\n    val peers get() = preferences.getString(KEY, OFF)\n    companion object {\n        %s\n        %s\n    }\n}\n"
+
+
+@pytest.mark.parametrize("value", ['"a" + "b"', '"${NET}"', '"a" /* the consoles */', '"a"\n        const val {name} = "b"'])
+def test_a_files_own_constant_is_never_read_as_another_files_of_the_same_name(value):
+    settings, shared = PKG + "impl/Settings.kt", PKG + "impl/Constants.kt"
+    own = {name: f"const val {name} = " + value.replace("{name}", name) for name in ("KEY", "OFF")}
+    plain = {"KEY": 'const val KEY = "peers"', "OFF": 'const val OFF = "off"'}
+    other = 'const val KEY = "other_key"\nconst val OFF = "other_default"\n'
+
+    def read(key, off):
+        return code_keys({settings: OWN % (key, off), shared: other}, (CodeFile(settings),), constants_from=((shared, None),))[0]
+
+    assert read(plain["KEY"], plain["OFF"]) == [Key(PREFS, ("peers",), "string", "off")]  # its own, over the other file's
+    assert read(plain["KEY"], own["OFF"]) == [Key(PREFS, ("peers",), "string")]  # its own, not spelled out: no default
+    with pytest.raises(ScanError, match=r"Settings\.kt:2: the key is KEY, which isn't a string literal or constant this scanner reads"):
+        read(own["KEY"], plain["OFF"])
+
+
+def test_a_screen_key_with_no_default_takes_the_codes_constant():
+    settings = PKG + "impl/Settings.kt"
+    keys, where = [Key(PREFS, ("theme",), "string")], {}
+    android.code_keys(tree({settings: SETTINGS_KT}), spec((CodeFile(settings),)), {"default": PREFS}, [], {"theme": "string"}, keys, where)
+    assert keys[0] == Key(PREFS, ("theme",), "string", "system")
+
+
+def test_a_layout_names_only_what_its_app_has():
+    layout = android.Layout(settings="android/settings.gradle.kts")
+    assert (layout.java, layout.main_screen, layout.screen_dirs, layout.arrays, layout.strings, layout.values) == ("", "", (), "", "", ())
+    for unready in (layout, android.Layout(settings="s", main_screen="pref_main"), android.Layout(settings="s", screen_dirs=("res/xml/",))):
+        with pytest.raises(ScanError, match="this scanner's Layout names no main screen or no folder of preference screens"):
+            android.screens(tree({}), layout=unready)
+    with pytest.raises(TypeError):
+        android.Layout("android/settings.gradle.kts")  # by name only: two threads add layouts, and the fields are all text
+
+
 LIB = PKG + "impl/ShaderLibrary.kt"
 LIB_KT = """\
 package me.magnum.melonds.impl

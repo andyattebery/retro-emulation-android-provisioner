@@ -275,6 +275,9 @@ the app's own launcher passes.
 - melonDS keeps every key in private SharedPreferences, so its settings reach it by hand; its picks live in
   those keys as `picker_uri` and in the grant table;
 - Xemu has you pick its BIOS image, hard disk image and boot ROM, each a file place;
+- hakuX is a fork of Xemu's app with a core of its own, and needs no such file. Its games folders are picked in Android's
+  folder picker and kept in the grant table, one at its setup and more in its settings. Its saves and save states are
+  fixed in private storage (`base: private`), where reap can't see them;
 - RetroArch keeps core options in one file per core, unless its key `global_core_options` is on
   (`when: key`);
 - RetroArch's overrides sit in its config folder, in a folder named by the core's `library_name`: first
@@ -743,6 +746,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
+| hakuX | its settings in a private SharedPreferences file (`x1box_prefs.xml`), with one game's overrides in another; the button map, the on-screen controls and the GPU driver in use in private files of their own; the games folders are picked in Android's folder picker, kept in the grant table and in a key | private | a fork of Xemu's app that replaced xemu's core at 1.0.0: no BIOS, boot ROM or disk image needed (three console dumps are optional, to bring in saves); no storage permission; saves and save states in private storage; no hotkeys: its menu opens on Back or a Guide button. Scanned 2026-12-22 |
 | Pico8 | `settings.cfg` in private storage | private | |
 | ARMSX1 (PS1) | SharedPreferences and `settings.toml`, both private | private | |
 

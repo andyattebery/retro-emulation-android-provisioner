@@ -154,6 +154,18 @@ the item, and where the detail is.
   is one RetroArch can't save over (it's the shell user's, as check 13's first try found for `retroarch.cfg`);
   whether `plan` should note that waits on `docs/topics/devices.md` open checks 13 and 16. (docs/topics/writing.md
   "The file route", step 4)
+- 2026-12-22 hakux-research: reap tells you to pick `ROMs` as the ROM folder of melonDS, WatermelonDS and DuckStation,
+  as shipped, but ES-DE's `%ROMSAF%` launches need the system's own folder (`ROMs/nds`; ES-DE v3.5.0 `ANDROID.md:49`).
+  The general rule is decision 1 of `plans/2026-12-22-hakux-scanner-design.md`, for the Dolphin step thread to build if
+  the user approves; not seen on a device.
+  (tasks/2026-12-22-hakux-research.md)
+- 2026-12-22 hakux-research: PPSSPP's stored scan has no `roms` place, so `plan` says nothing about its games folder,
+  while ES-DE says to add it with PPSSPP's Browse button or no game launches (ES-DE v3.5.0 `ANDROID.md:648`). Goes with
+  the rule above. (tasks/2026-12-22-hakux-research.md)
+- 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
+  in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
+  passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
+  impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
 
 ## Waits on a named plan
 
@@ -263,6 +275,18 @@ the item, and where the detail is.
 - 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
   settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
   (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
+- 2026-12-22 hakux-research, for the system-files plan: hakuX needs no BIOS; three optional console dumps can reach it
+  through `Android/data/com.rfandango.haku_x/files/x1box/`, and `holds.sizes`, a list of exact sizes, can't state its
+  `bios.bin`'s range (256 KiB to 4 MiB). (tasks/2026-12-22-hakux-research.md)
+- 2026-12-22 hakux-plan → the next change to the Android readers: a scan doesn't notice a Gradle flavor in a second file
+  (`apply(from = …)`) or source added with `java.srcDir(…)`, and takes a `Bundle`'s `putBoolean`/`getInt` in a code
+  file for a preference's (it shows as New). (plans/2026-12-22-hakux-scanner.md, "What the scanner doesn't see")
+- 2026-12-22 hakux-run → the next change to the settings step: a by-hand line is recorded by its text alone, so changing
+  `device.controller_mode` later says nothing about an app that keeps a button map per pad (hakuX, melonDS): its map
+  for the new pad starts at the defaults. Found by the final review, which ran it. (tasks/2026-12-22-hakux-scanner-run.md)
+- 2026-12-22 hakux-run → the next change to the settings step: `plan` lists an app's by-hand lines before its pick, but
+  hakuX's first run asks for the pick before its settings can be opened (`first_run.asks: pick`).
+  (tasks/2026-12-22-hakux-scanner-run.md)
 
 ## Anyone, when passing
 
