@@ -525,7 +525,7 @@ For each app:
 | where the APK comes from | the newest release is |
 |---|---|
 | a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit |
-| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag |
+| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
 | the libretro buildbot: cores | the head of the branch the buildbot builds the core from, because cores come from its nightlies and have no releases |
@@ -812,6 +812,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
+| Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
+| Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
@@ -830,6 +832,12 @@ included module with no source set, or a source set the scanner names neither as
 `unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
 under a glob. The files of the release are fetched in one go for the sweep (a few megabytes) instead of one
 lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+
+**A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
+reads every C++ source and header an Android build compiles, and the app's own code. A file that names a
+setting's system, or reads or writes a setting, and that the scanner neither parses nor lists, is a scanner
+problem naming the file and line. So is the app's code naming a hotkey, because the mapping says it has none. This
+sweep's fetch is about 17 MB.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
