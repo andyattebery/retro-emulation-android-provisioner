@@ -6,6 +6,9 @@ lists the commit's files; and `BEYOND`, the storage it knows it leaves alone. A 
 line behind every item, for the report; the stored scan keeps none of it.
 """
 
-from reap.scan.apps import dolphin, esde, melonds, ppsspp, retroarch, watermelonds
+from reap.scan.apps import dolphin, esde, hakux, melonds, ppsspp, retroarch, watermelonds
 
-SCANNERS = {"retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds, "watermelonds": watermelonds, "dolphin": dolphin}
+SCANNERS = {
+    "retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds, "watermelonds": watermelonds, "hakux": hakux,
+    "dolphin": dolphin,
+}
