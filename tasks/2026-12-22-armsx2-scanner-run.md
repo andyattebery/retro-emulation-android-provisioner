@@ -52,6 +52,11 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
 - 2026-12-22 14:36 CST: Task 3: `accept` stored `3.0.5` (`c1bd6b2`), 124 keys in 6 places, byte for byte the design's excerpt, before the
   scanner's fixes; `--reviewed` reproduces it after them. Read end to end: 48 hotkeys with 2 keys each, 25 binds, 3 folder
   keys, no setting's value, nothing secret. 1303 passed, 1 skipped, both Pythons.
+- 2026-12-22 14:38 CST: merged `main` again (hakuX's scanner, WatermelonDS 0.8.1), on the same standing word. Three conflicts, each two
+  threads adding at one spot: `devices.md`'s checks, `scanning.md`'s sentence on a sweep's marks, and `SCANNERS`; both sides
+  kept. ARMSX2's `Layout` takes only `settings` now that the rest has defaults. 1370 passed, 1 skipped, both Pythons (1276 on
+  `main`, 94 from here). From empty caches, `armsx2 3.0.5`, `melonds 2.0.1`, `watermelonds 0.8.1` and `hakux v1.3.0`
+  reproduce their stored scans; after the commit itself they make 3, 1, 1 and 5 downloads.
 
 ## Open / blocked
 - Nothing.

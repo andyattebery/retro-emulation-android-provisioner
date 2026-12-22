@@ -77,8 +77,7 @@ _ACTION = re.compile(r'^Action\("(?P<id>\w+)", "(?P<label>[^"\\$]+)", [\w.]+, Ke
 _APP_ID = re.compile(r'gradleProperty\("armsx2\.applicationId"\)\.orElse\("([\w.]+)"\)')
 _TARGET = re.compile(r"^\s*targetSdk = (\d+)$")
 
-# The sweep reads only `settings`: ARMSX2 has no preference screens.
-LAYOUT = Layout(java=MAIN, main_screen="", screen_dirs=(), arrays="", strings="", values=(), settings=ROOT + "settings.gradle.kts")
+LAYOUT = Layout(settings=ROOT + "settings.gradle.kts")  # ARMSX2 has no preference screens
 
 
 def _unread(folder: str, *files: tuple[str, str]) -> tuple[Unread, ...]:
