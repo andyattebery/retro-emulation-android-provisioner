@@ -260,7 +260,8 @@ def test_frontend_changes_resolve_every_default_emulator_but_ps3():
     assert by["systems.nintendo_ds.emulator"].value == "WatermelonDS (Standalone)"      # first-package rule
     assert by["systems.nintendo_64.emulator"].value == "Mupen64Plus-Next"               # a build id
     assert by["systems.sony_playstation.emulator"].value == "DuckStation (Standalone)" and by["systems.sony_playstation.emulator"].scoped == Scoped(system="psx")
-    assert sum(c.value != c.below for c in changes) == 14
+    assert by["systems.microsoft_xbox.emulator"].value == "hakuX (Standalone)"            # ES-DE's second xbox command
+    assert sum(c.value != c.below for c in changes) == 15
     assert {(c.file, c.key) for c in changes} == {("gamelist.xml", ("alternativeEmulator", "label"))}
 
 

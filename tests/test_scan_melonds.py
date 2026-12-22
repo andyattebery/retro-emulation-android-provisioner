@@ -2,7 +2,7 @@ import pytest
 
 from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Place, key_item, place_item
 from reap.errors import ScanError
-from reap.scan.apps import SCANNERS, android, melonds
+from reap.scan.apps import SCANNERS, melonds, melondsfamily
 from reap.scan.tree import DictTree
 from tests.melonds_tree import (
     CODE_KEYS,
@@ -476,6 +476,6 @@ def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_pr
     for entry in melonds.SPEC.unread:
         assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
     files = dict(FILES)
-    files[android.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
+    files[melondsfamily.PKG + "impl/NewStore.kt"] = "class NewStore(private val preferences: SharedPreferences)\n"
     with pytest.raises(ScanError, match=r"impl/NewStore\.kt:1 touches sharedpreferences"):
         melonds.scan(tree(files))
