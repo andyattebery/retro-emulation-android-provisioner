@@ -22,7 +22,8 @@ for Dolphin's step changes; the one-pick-for-each-system rule (Dolphin's step th
 
 ## Before Task 1
 
-- [ ] **This branch has `main` merged in.** The user approves the merge; no agent does it on its own.
+- [ ] **Merge `main` into this branch,** once it holds ARMSX2's work (next line). The user has allowed it: "Yes, they may"
+  (2026-12-22, in the orchestration session). In `tasks/backlog.md`, keep both sides' lines.
 - [ ] **ARMSX2's scanner is in `main` first,** for Task 1 of `plans/2026-12-22-armsx2-scanner.md` (on its branch today).
   This plan uses three things from it, and was tested with that task's diffs applied:
   - `Tree.release: str | None`, the release's name. Flycast's source names no version, so it's the only place to get one;

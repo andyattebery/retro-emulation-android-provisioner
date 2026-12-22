@@ -1,10 +1,10 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:23 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:26 CST
 Research done, design approved (2026-12-22, "Approve as recommended"), stage 1's plan written:
-`plans/2026-12-22-flycast-scanner.md`. Building it waits for the orchestrator's read, ARMSX2's branch in `main` (for its
-Task 1), and the user's word to merge `main` here.
+`plans/2026-12-22-flycast-scanner.md`. Building it waits for the orchestrator's read and ARMSX2's branch in `main` (for its
+Task 1); then `main` is merged here.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -336,7 +336,9 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 
 ## Open / blocked
 
-- **The user's word to merge `main` into this branch.** The orchestrator asked for it; this repo's rule needs the user's own
-  yes. Planning didn't need it: the plan was built and tested in scratch copies of `main`.
+- **Merging `main` into this branch is authorized,** when ARMSX2's work is in it. Asked in the orchestration session "May worker
+  threads merge `main` into their own branches whenever they need to?", the user answered "Yes, they may" (2026-12-22; read in
+  that session's transcript). It doesn't cover merging into `main`, pushing or rebasing. `tasks/backlog.md` conflicts: keep
+  both sides' lines.
 - **ARMSX2's branch in `main`,** for `Tree.release`, `Tree.fetch` and `DictTree(files, release)`.
 - Stage 2 waits for Dolphin's step changes. Leftovers are in `tasks/backlog.md`.
