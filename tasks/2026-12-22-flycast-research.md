@@ -1,7 +1,7 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:20 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:23 CST
 Research done, design approved (2026-12-22, "Approve as recommended"), stage 1's plan written:
 `plans/2026-12-22-flycast-scanner.md`. Building it waits for the orchestrator's read, ARMSX2's branch in `main` (for its
 Task 1), and the user's word to merge `main` here.
@@ -10,7 +10,7 @@ Task 1), and the user's word to merge `main` here.
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
   2026-08-19, asset `flycast-2.7.apk`.
 - **Cloned:** 2026-12-22 12:59 CST, `--depth 1`, no submodules, nothing built or run.
-- **Not read:** the APK. What only it can say is under "Device checks".
+- **Not read here:** the APK. Its version name and code came from the orchestrator's `reap plan` (A).
 
 Paths are Flycast's, at `v2.7`. `J/` is `shell/android-studio/flycast/src/main/java/com/flycast/emulator/`, `N/` is
 `shell/android-studio/flycast/src/main/jni/src/`. `reap:` is this repository. "Inferred" marks a conclusion the source
@@ -41,10 +41,11 @@ No scanner is written here.
   the highest-tag rule would have scanned a version the pack never installs. Tags also include `V2.1`, `r6` and
   `r7-rc1`.
 - **`versionName`** is `git describe --tags --always` at build time (`flycast/build.gradle.kts:5-9`, `:25`). At the
-  tag that's `v2.7`. The workflow builds on push and the release's APK is attached separately, so an APK built before
-  the tag was pushed would say `v2.6-<n>-g5aa091fd` instead: a check.
+  tag that's `v2.7`. The release's APK says `v2.7-1-g44e4c7b50` (read by `reap plan` against the RP5, 2026-12-22): it was
+  built from `44e4c7b50`, an empty commit ("empty commit to trigger CI builds") pushed 9 minutes after the release was
+  published. That commit's tree is the tag's, `6384bacac6a2be89164a923372052a7ad1dff05a`, so the tag is the right commit to read.
 - **`versionCode`:** 8 in source (`build.gradle.kts:24`), replaced by the CI run number
-  (`.github/workflows/android.yml:45`).
+  (`.github/workflows/android.yml:45`). The APK's is 3302, the run of `44e4c7b50`.
 
 ## B. The Android build
 
@@ -310,6 +311,9 @@ Listed in the design view with what each decides.
   `#if` in the settings screen's file. Then the plan was applied once more by a script, block by block: 1254, 1321 and 1323
   passed on 3.14, 1323 on 3.11, from a baseline of 1213 (`main` at `7d39458` with ARMSX2's Task 1). v2.7 reproduces, and
   `master` gives 146 keys.
+- 2026-12-22 14:23 CST: the APK's version name, from the orchestrator, settled (A, and the plan's "The version"): the scanner reads the tag, the
+  stored version stays `v2.7`, and the step's comparison needs no change. The scanner run at `44e4c7b50` gives the stored
+  scan's facts, and the step's `plan` with the real name gives no "newer" note. Check 31 is answered; its number stays unused.
 
 ## Sentences for the orchestrator to write at merge
 

@@ -1688,7 +1688,8 @@ def _build(gradle: list[str]) -> tuple[Build, str]:
 
 
 def _version(gradle: list[str], release: str | None) -> tuple[str, str]:
-    """The release's tag, which `git describe --tags` gives a build of that commit."""
+    """The release's tag, which `git describe --tags` gives a build of that commit. The APK's own name starts with it and may
+    say more: v2.7's was built from an empty commit after the tag, so it's v2.7-1-g44e4c7b50, from the same source."""
     find(gradle, 'commandLine("git", "describe", "--tags", "--always")', GRADLE, "the version's command")
     line = find(gradle, "versionName = gitVersionName()", GRADLE, "the version name")
     if not release:
@@ -1866,7 +1867,7 @@ git commit -m "flycast scanner: keys, places, build, the release's tag as versio
 **Files:**
 - Create: `src/reap/data/apps/flycast.scan.json` (generated), `src/reap/data/apps/flycast.yaml`
 - Modify: `docs/topics/scanning.md` (the places case and Flycast's Starting-facts row), `docs/topics/settings.md`
-  (Flycast's line in "An app's data folder"), `docs/topics/devices.md` (open checks 31, 32, 36, 37),
+  (Flycast's line in "An app's data folder"), `docs/topics/devices.md` (open checks 32, 36, 37),
   `tests/test_scan_flycast.py`, `tasks/2026-12-22-flycast-research.md`, `tasks/backlog.md`
 
 **Interfaces:**
@@ -1896,7 +1897,7 @@ git commit -m "flycast scanner: keys, places, build, the release's tag as versio
   with
 
 ```markdown
-| Flycast | `emu.cfg` in `Android/data`; a file for each pad, `mappings/Android_<pad name>.cfg`, with its hotkeys and binds | file | fixed home folder; scoped storage, so the game and BIOS folders are picked in Android's folder picker; `naomi.zip` needed for NAOMI, no BIOS for most Dreamcast games; two-button chords, no modifier; hotkeys and the face buttons by hand, since reap doesn't write the pad's file yet. Scanned 2026-12-22 |
+| Flycast | `emu.cfg` in `Android/data`; a file for each pad, `mappings/Android_<pad name>.cfg`, with its hotkeys and binds | file | fixed home folder; scoped storage, so the game and BIOS folders are picked in Android's folder picker; `naomi.zip` needed for NAOMI, no BIOS for most Dreamcast games; two-button chords, no modifier; hotkeys and the face buttons by hand, since reap doesn't write the pad's file yet. Its APK's version name is a `git describe` that starts with the tag: `v2.7-1-g44e4c7b50`, one empty commit after `v2.7`. Scanned 2026-12-22 |
 ```
 
 - [ ] **Step 3:** In `docs/topics/settings.md`, "An app's data folder", delete the line
@@ -1906,13 +1907,13 @@ git commit -m "flycast scanner: keys, places, build, the release's tag as versio
 - [ ] **Step 4:** In `docs/topics/devices.md`, add to the end of the "Open checks" table, in number order:
 
 ```markdown
-| 31 | Flycast's version name is its release's tag | After the install, `dumpsys package com.flycast.emulator` shows `versionName=v2.7`. Its build names itself with `git describe`, so one built before the tag was pushed would say `v2.6-<n>-g<commit>`. | `plan` says Flycast is newer than its mapping on every run, and the scanner has to take the version from somewhere else. |
 | 32 | Flycast's first launch asks nothing | Launch it once after the install, with no taps: no dialog, and `Android/data/com.flycast.emulator/files/` holds an empty `emu.cfg` and a `data` folder. | `first_run.asks` in its mapping becomes `tap`. |
 | 36 | Flycast's picked game folders show in the grant table | Pick each system's folder (`ROMs/dreamcast`, `ROMs/naomi`) with Add Game Folder. `dumpsys activity permissions` lists both under Flycast's uid, and its game list shows both systems' games. | The `roms` place's pick is read from `Dreamcast.ContentPath` in `emu.cfg`, which holds every picked folder's URI. |
 | 37 | ES-DE starts Flycast's games | With each system's folder picked, start a Dreamcast and a NAOMI game from ES-DE. Then with only `ROMs` picked: ES-DE's guide says neither starts. | If `ROMs` alone works, one pick is enough for Flycast. If neither works, ES-DE's link needs another command. |
 ```
 
-  Checks 33, 34, 35, 38 and 39 belong to stage 2 and are added with it.
+  Checks 33, 34, 35, 38 and 39 belong to stage 2 and are added with it. Check 31, the APK's version name, is answered (see
+  "The version" below), so the number stays unused.
 
 - [ ] **Step 5: Accept the scan** (needs the network; about 15 seconds)
 
@@ -1946,7 +1947,8 @@ settings:
 
 - [ ] **Step 7: Add the shipped-data tests** to the end of `tests/test_scan_flycast.py`. The `reap.appdata` import gains
   `Apps`, `data_dir`, `data_folder_moves` and `load_controller`, and
-  `from tests.test_settings_wanted import eff, notes, wanted` joins the `tests` imports:
+  these join the `tests` imports: `from tests.test_settings_step import bench, install, nova_device, planned` and
+  `from tests.test_settings_wanted import eff, notes, wanted`:
 
 ````python
 # --- the shipped stored scan and mapping ---------------------------------------------------------------
@@ -1974,6 +1976,18 @@ def test_the_shipped_mapping_lists_five_chords_and_the_layout_by_hand():
         f"hotkeys.exit: {menu}Exit = select + start",
         f"controls.layout: {menu}A, B, X, Y = A on the south button, B east, X west, Y north",
     ]
+
+
+def test_the_release_s_own_version_name_isnt_newer_than_the_mapping(tmp_path):
+    def newer(name):
+        dev = nova_device()
+        dev.switch = "1"
+        install(dev, flycast.PACK_ID, 35, name)
+        b = bench(tmp_path / name, dev, [planned(tmp_path / name, "flycast", flycast.PACK_ID, target_sdk=35, permissions=())])
+        return [note for note in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in note]
+
+    assert newer("v2.7-1-g44e4c7b50") == []  # the v2.7 APK's, built one empty commit after the tag
+    assert newer("v2.8-1-g0123abc") == ["flycast: v2.8-1-g0123abc is newer than its mapping (v2.7); written anyway"]
 ````
 
 - [ ] **Step 8: Check that the stored scan reproduces, then run both suites**
@@ -1983,7 +1997,7 @@ uv run reap-scan apps scan flycast --reviewed
 uv run reap-scan apps scan flycast
 ```
 
-Expected: `flycast v2.7: reproduces the stored scan`, then `No change.` Then both suites: `main`'s count plus 110 passed,
+Expected: `flycast v2.7: reproduces the stored scan`, then `No change.` Then both suites: `main`'s count plus 111 passed,
 1 skipped.
 
 - [ ] **Step 9: Update the task file and the backlog.** In `tasks/2026-12-22-flycast-research.md`: the stamps, a Progress
@@ -2005,7 +2019,23 @@ git commit -m "flycast: the stored scan at v2.7, the by-hand mapping, and its ro
 
 - A whole-branch review by one fresh Opus subagent, then fixes.
 - Report to the orchestrator: ready to merge, with the sentences in the task file. The merge is the user's word.
-- On the RP5, checks 31, 32, 36 and 37. Until the rule for one pick per system is in `main`, `plan` asks for `ROMs`.
+- On the RP5, checks 32, 36 and 37. Until the rule for one pick per system is in `main`, `plan` asks for `ROMs`.
+
+## The version
+
+`reap plan` against the wiped RP5 (2026-12-22) read `versionCode` 3302 and version name `v2.7-1-g44e4c7b50` from the APK the
+pack resolves. That settles what the scanner reads and what's stored:
+
+- **Which commit: the tag's,** `5aa091fd`. The APK was built one commit later, from `44e4c7b50`, and that commit is empty:
+  "empty commit to trigger CI builds", pushed 9 minutes after the release was published. Its tree is the tag's
+  (`6384baca…`), 3302 is its CI run's number, and the scanner gives the same facts at both.
+- **What's stored: the tag,** `v2.7`. The release rule finds it, and the APK's name can't be had from source.
+- **The "newer than its mapping" note: no change.** The comparison asks whether the installed name starts with the reviewed
+  one, and `v2.7-1-g44e4c7b50` does. Task 3's last test runs the step's `plan` with that name.
+- **What this leaves:**
+  - a development build, such as `v2.7-124-g…`, also starts with `v2.7`, so it gets no note. The pack never installs one;
+  - an APK built before its tag was pushed would be named after the release before, and every `plan` would call it newer.
+    v2.7's wasn't. `reap plan` shows the name whenever a release is accepted.
 
 ## Changes from the design
 
@@ -2019,5 +2049,5 @@ git commit -m "flycast: the stored scan at v2.7, the by-hand mapping, and its ro
 | 4 defaults that aren't literals | 1 stays without a default, `LocalPort` | the other three are arithmetic or a constant the scanner can read |
 | `holds` abridged to three files | 10: the boot ROM's two names, and the 8 sets a game asks for | `naomigd` is left out by the scanner, since no game names it. `.7z` twins aren't listed |
 | an option key's `path` type was assumed | the four strings the settings screen shows as one folder | read from `manageSinglePath`, not from the key's name |
-| all nine device checks | 31, 32, 36 and 37 now | the other five describe stage 2 |
+| all nine device checks | 32, 36 and 37 now | 31 is answered; the other five describe stage 2 |
 | rows in `architecture.md`, a clause in the release-rule row | in the task file, for the orchestrator | those rows aren't Flycast's own, and four threads would edit them |

@@ -374,7 +374,7 @@ Numbered for `docs/topics/devices.md`.
 
 | # | check | decides |
 |---|---|---|
-| 31 | the installed APK's version name is `v2.7`, not `v2.6-<n>-g…` (`reap plan` reads it from the APK) | whether every plan says "newer than its mapping" |
+| 31 | **answered 2026-12-22:** the APK's version name is `v2.7-1-g44e4c7b50`, one empty commit after the tag. It starts with `v2.7`, so no plan says "newer than its mapping" | nothing left |
 | 32 | the first launch asks nothing and leaves an empty `emu.cfg` | `first_run` in stage 1 |
 | 33 | after one press, `mappings/Android_Xbox Wireless Controller.cfg` exists, with `triggers = 17,18` | stage 2's file name |
 | 34 | after `apply`: Select+X opens the menu, Select alone doesn't, X still works in a game; Select+R2 fast-forwards | chords, an axis in a chord |
