@@ -131,6 +131,123 @@ def test_gamelist_reads_only_its_one_key():
     assert doc.get(("name",)) is None and doc.get(("alternativeEmulator",)) is None
 
 
+PAD_MAP = b"""\
+[analog]
+bind0 = 0-:btn_analog_left
+bind1 = 18+:btn_trigger_right
+
+[combo]
+bind0 = 109,102:btn_jump_state:0
+
+[digital]
+bind0 = 96:btn_a
+bind1 = 97:btn_b
+bind2 = 109:btn_menu
+bind3 = 99:btn_x
+bind4 = 96:btn_a1
+
+[emulator]
+dead_zone = 10
+mapping_name = Default
+triggers = 17,18
+version = 4
+
+"""
+
+
+def pad_map(**changes):
+    """The pad's file after each action in `changes` is set, read back as Flycast would: {action: its inputs}."""
+    doc = parse("flycast_mapping", PAD_MAP)
+    for action, value in changes.items():
+        doc.set((action,), value)
+    back = parse("flycast_mapping", doc.render())
+    assert back.render() == doc.render()
+    return doc.render().decode(), {key[0]: back.get(key) for key in back.keys()}
+
+
+def test_a_pads_file_is_read_by_action_and_kept_byte_for_byte():
+    text, binds = pad_map()
+    assert text.encode() == PAD_MAP and pad_map(btn_menu="109", btn_jump_state="109,102")[0] == text
+    assert binds == {
+        "btn_a": "96", "btn_b": "97", "btn_menu": "109", "btn_x": "99", "btn_a1": "96",  # btn_a1: the second player's A
+        "btn_analog_left": "0-", "btn_trigger_right": "18+", "btn_jump_state": "109,102",
+    }
+    assert parse("flycast_mapping", PAD_MAP).get(("btn_escape",)) is None
+
+
+def test_a_value_goes_to_the_section_of_its_form_and_no_number_is_missing():
+    text, binds = pad_map(btn_menu="109,99", btn_fforward="22+", btn_x="100")
+    assert "[digital]\nbind0 = 96:btn_a\nbind1 = 97:btn_b\nbind2 = 96:btn_a1\nbind3 = 100:btn_x\n\n[emulator]\n" in text
+    assert "[combo]\nbind0 = 109,102:btn_jump_state:0\nbind1 = 109,99:btn_menu:1\n" in text  # 1: pressed in that order
+    assert "bind1 = 18+:btn_trigger_right\nbind2 = 22+:btn_fforward\n" in text
+    assert (binds["btn_menu"], binds["btn_fforward"], binds["btn_x"]) == ("109,99", "22+", "100")
+    assert text.endswith("dead_zone = 10\nmapping_name = Default\ntriggers = 17,18\nversion = 4\n\n")
+
+
+def test_a_written_bind_comes_last_in_its_section():  # of two binds on one input, Flycast keeps the later
+    assert pad_map(btn_menu="99")[0].index("99:btn_x") < pad_map(btn_menu="99")[0].index("99:btn_menu")
+    assert "bind3 = 97:btn_a\nbind4 = 96:btn_b\n" in pad_map(btn_a="97", btn_b="96")[0]
+
+
+def test_a_combo_keeps_whether_its_order_counts():
+    assert "bind0 = 109,103:btn_jump_state:0\n" in pad_map(btn_jump_state="109,103")[0]
+
+
+def test_an_action_is_unbound_by_taking_its_binds_out():
+    text, binds = pad_map(btn_menu="", btn_jump_state="", btn_escape="")
+    assert "btn_menu" not in binds and "btn_jump_state" not in binds and "btn_escape" not in text
+    assert "bind2 = 99:btn_x\nbind3 = 96:btn_a1\n" in text and "[combo]\n\n" in text
+
+
+def test_a_section_the_pads_file_lacks_is_added():
+    doc = parse("flycast_mapping", b"[emulator]\nversion = 4\n")
+    doc.set(("btn_menu",), "109,99")
+    assert doc.render() == b"[emulator]\nversion = 4\n\n[combo]\nbind0 = 109,99:btn_menu:1\n"
+
+
+def test_an_action_bound_twice_reads_as_both_and_is_written_once():
+    twice = PAD_MAP.replace(b"bind1 = 18+:btn_trigger_right", b"bind1 = 18+:btn_menu")
+    doc = parse("flycast_mapping", twice)
+    assert doc.get(("btn_menu",)) == "109 and 18+"
+    doc.set(("btn_menu",), "109")
+    assert doc.get(("btn_menu",)) == "109" and b"18+" not in doc.render()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        (b"version = 4", b"version = 3", "the file is version 3; reap follows version 4"),
+        (b"version = 4", b"", "the file is version unknown; reap follows version 4"),
+        (b"bind1 = 97:btn_b\n", b"", r"the numbers in \[digital\] have a gap, and Flycast reads no further"),
+        (b"bind1 = 97:btn_b", b"bind0 = 97:btn_b", "can't follow line 10: bind0 = 97:btn_b"),
+        (b"bind1 = 97:btn_b", b"bind1 = A:btn_b", "can't follow line 10: bind1 = A:btn_b"),
+        (b"bind1 = 97:btn_b", b"other = 97:btn_b", "can't follow line 10: other = 97:btn_b"),
+        (b"bind1 = 97:btn_b", b"bind1 =", "can't follow line 10: bind1 ="),
+        # what Flycast itself reads another way, or not at all
+        (b"bind1 = 97:btn_b", b"bind01 = 97:btn_b", "can't follow line 10: bind01 = 97:btn_b"),
+        (b"bind1 = 97:btn_b", b"\x0bbind1 = 97:btn_b", "can't follow line 10: \x0bbind1 = 97:btn_b"),
+        (b"bind1 = 97:btn_b", b"bind1 = 97:btn_b:1", "can't follow line 10: bind1 = 97:btn_b:1"),
+        (b"bind1 = 97:btn_b", b"bind1 = 109,99:btn_menu", "can't follow line 10: bind1 = 109,99:btn_menu"),
+        (b"bind1 = 97:btn_b", b"bind1 = 18+:btn_b", r"can't follow line 10: bind1 = 18\+:btn_b"),
+        (b"bind1 = 18+:btn_trigger_right", b"bind1 = 109:btn_menu", "can't follow line 3: bind1 = 109:btn_menu"),
+        (b"bind0 = 109,102:btn_jump_state:0", b"bind0 = 109:btn_jump_state:0", "can't follow line 6: bind0 = 109:btn_jump_state:0"),
+        (b"bind0 = 109,102:btn_jump_state:0", b"bind0 = 109,109:btn_jump_state:0", "can't follow line 6: bind0 = 109,109:btn_jump_state:0"),
+        (b"[combo]", b"[combo] ; mine", r"can't follow line 5: \[combo\] ; mine"),
+        (b"\n", b"\r\n", "the file has carriage returns, and Flycast takes them for part of a name"),
+        (b"[analog]", b"\xef\xbb\xbf[analog]", "the file starts with a byte order mark, and Flycast loses the section after it"),
+    ],
+)
+def test_a_pads_file_reap_cant_follow_is_refused(old, new, why):
+    with pytest.raises(FormatError, match=f"^flycast_mapping: {why}$"):
+        parse("flycast_mapping", PAD_MAP.replace(old, new))
+
+
+def test_only_inputs_are_written_to_a_pads_file():
+    for value in ("Button A", "109,", "109:btn_menu", "+"):
+        with pytest.raises(FormatError, match="isn't an input, or inputs joined by commas$"):
+            parse("flycast_mapping", PAD_MAP).set(("btn_a",), value)
+
+
 def test_only_cr_and_lf_end_a_line():
     # str.splitlines would also end one at \v, \f, \x1c-\x1e, \x85 and the Unicode line and paragraph separators
     value = "a\x0b\x0c\x1c\x1d\x1e\x85\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}b"
@@ -141,7 +258,7 @@ def test_only_cr_and_lf_end_a_line():
 
 
 def test_set_refuses_a_value_with_a_line_break():
-    for format, data, key in (("retroarch_cfg", CFG, ("video_driver",)), ("ini", INI, ("General", "FirstRun")), ("es_settings_xml", ES, ("MediaDirectory",)), ("es_gamelist_xml", GAMELIST, LABEL)):
+    for format, data, key in (("retroarch_cfg", CFG, ("video_driver",)), ("ini", INI, ("General", "FirstRun")), ("es_settings_xml", ES, ("MediaDirectory",)), ("es_gamelist_xml", GAMELIST, LABEL), ("flycast_mapping", PAD_MAP, ("btn_a",))):
         for value in ("a\nb", "a\rb"):
             with pytest.raises(FormatError, match=f"^{format}: .* can't hold a line break"):
                 parse(format, data).set(key, value)

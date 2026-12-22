@@ -632,11 +632,11 @@ isn't a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
 
-- **Format handlers** read a file, change named keys, and write it back. Four are built, for the files
+- **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Flycast's,
-    Azahar's and ARMSX2's files;
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Azahar's and
+    ARMSX2's files and of Flycast's `emu.cfg`;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
   - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
@@ -646,7 +646,13 @@ isn't a failure, so the run's exit code doesn't change.
     the element before its `<gameList>` line; an empty one becomes what ES-DE writes for a system with no
     games, less the `launchOnOtherScreen` ES-DE adds on its next save: the XML declaration, the element and an
     empty `<gameList />`. A gamelist with neither a label nor a `<gameList>`, which ES-DE refuses, fails when
-    it's written.
+    it's written;
+  - `flycast_mapping`, Flycast's file for one pad, an INI file whose keys only count: `bind0 = 109,99:btn_menu:1`. reap
+    reads it by action. A value goes to the section its form belongs to, `[digital]` for a keycode, `[analog]` for an
+    axis, `[combo]` for a chord; it goes last there, since Flycast gives an input two binds want to the later one, and
+    the section is numbered again from 0, since Flycast reads no further than a missing number. An action with no bind
+    is unbound. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
+    reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),

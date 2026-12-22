@@ -151,8 +151,9 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
 DataStore file; the encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key
-named after its type, with `name` and `value` attributes and no root element) or `es_gamelist_xml` (ES-DE's
-gamelist: an element beside the `gameList` root), and `keys_from`, which is `own` unless the file takes keys
+named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
+gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
+only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
 those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
 with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
