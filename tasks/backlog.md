@@ -260,9 +260,15 @@ the item, and where the detail is.
 - 2026-12-22 refactor-split → the next `preferences` app's scanner, what stays of the 2026-10-16 line now that
   `android.py` is generic: it reads no screen fragment's own code, and no scanner has a DataStore marker.
   (tasks/2026-12-22-refactor-split.md, 2026-10-16-scanner-coverage.md)
+- 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
+  settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
+  (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
 
 ## Anyone, when passing
 
+- 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
+  for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
+- 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)
 - 2026-11-09 impl-09 final review: RetroArch's override could take `savefile_directory` per core, if anyone wants
   per-core folders; validation refuses `folders.*` under `cores.<core>.settings` and `systems.<system>.settings`
   today. (src/reap/config/validate.py, `_check_settings`; docs/topics/settings.md "Overrides for one app, core or
