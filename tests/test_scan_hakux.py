@@ -318,15 +318,25 @@ OTHERWISE = r"\w+ opens preferences in a way this scanner doesn't read"
     ("PreferenceManager.getDefaultSharedPreferences(context)", OTHERWISE),
     ("getPreferences(Context.MODE_PRIVATE)", OTHERWISE),
     ('EncryptedSharedPreferences.create(context, "secure", key)', OTHERWISE),
+    ('DataStoreFactory.create(serializer)', OTHERWISE),
 ])
 def test_a_second_preferences_file_in_a_code_file_is_a_scanner_problem(path, after, line, opened, problem):
     with pytest.raises(ScanError, match=rf"^{path}:{line}: {problem}"):
         scan(replaced(path, after, f"{after}    val other = {opened}\n"))
 
 
-def test_an_import_of_the_type_is_not_a_second_file():
-    changes = replaced(hakux.CORE, "class NativeCoreActivity", "import android.content.SharedPreferences\n\nclass NativeCoreActivity")
-    assert len(scan(changes).facts.keys) == 7
+def test_a_delegate_to_a_store_is_a_second_file_too():
+    with pytest.raises(ScanError, match=rf"^{hakux.PREFS}:3: preferencesDataStore opens preferences in a way this scanner doesn't read$"):
+        scan(replaced(hakux.PREFS, "class AppPrefs(", 'val Context.net by preferencesDataStore(name = "network")\nclass AppPrefs('))
+
+
+@pytest.mark.parametrize("path, old, new", [
+    (hakux.CORE, "class NativeCoreActivity", "import android.content.SharedPreferences\n\nclass NativeCoreActivity"),
+    (hakux.PREFS, "private val sp = ", "private val sp: SharedPreferences = "),
+    (hakux.PREFS, "class AppPrefs(", "/**\n * The SharedPreferences (not a DataStore) both processes read.\n */\nclass AppPrefs("),
+])
+def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
+    assert len(scan(replaced(path, old, new)).facts.keys) == 7
 
 
 def test_a_preferences_file_whose_name_isnt_spelled_out_is_a_scanner_problem():

@@ -58,6 +58,7 @@ SPEC = Spec(
         "overlay_layout.json, the on-screen controls",
         "mod_choices.json, each game's mods and cheats",
         "per_game_settings, one game's overrides",
+        "gpu_driver/, the GPU driver in use, unpacked, with its package's name",
     ),
 )
 BEYOND = SPEC.beyond
@@ -84,7 +85,9 @@ _TARGET = re.compile(r"^\s*targetSdk = (\d+)\s*$")
 _VERSION = re.compile(r'^\s*versionName = "([^"]+)"\s*$')
 _SUFFIX = re.compile(r'^\s*applicationIdSuffix = "\.debug"\s*$')
 _OPENED = re.compile(r"\bgetSharedPreferences\(\s*([^,]+?)\s*,")
-_OTHER_WAY = re.compile(r"^(?!\s*import\b).*?(\w*sharedpreferences\w*|\bgetPreferences\()", re.IGNORECASE | re.MULTILINE)
+# A call that opens or reaches preferences some other way, or any use of a DataStore; not an import, a comment, or the
+# type alone (`private val sp: SharedPreferences = …`).
+_OTHER_WAY = re.compile(r"^(?!\s*(?:import\b|//|/?\*)).*?(?:(\w*sharedpreferences\w*|\bgetPreferences)(?:\.\w+)*\s*\(|(\w*datastore\w*))", re.IGNORECASE | re.MULTILINE)
 
 
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
@@ -131,8 +134,8 @@ def only_file(text: str, prefs: str, path: str, read: android.Reader) -> None:
     names = {**android.constants(text), **{f"AppPrefs.{name}": value for name, value in android.constants(read(PREFS)).items()}}
     other = _OTHER_WAY.search(_OPENED.sub(lambda match: "\n" * match[0].count("\n"), text))
     if other:
-        number = other.string.count("\n", 0, other.start(1)) + 1
-        raise ScanError(f"{path}:{number}: {other[1].rstrip('(')} opens preferences in a way this scanner doesn't read")
+        number = other.string.count("\n", 0, other.start(other.lastindex)) + 1
+        raise ScanError(f"{path}:{number}: {other[other.lastindex]} opens preferences in a way this scanner doesn't read")
     for match in _OPENED.finditer(text):  # over the whole text: a call may run over several lines
         name = match[1]
         opened = name.strip('"') if name.startswith('"') else names.get(name)

@@ -733,7 +733,7 @@ def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
     install(dev, HAKUX, 36, "1.3.0", uid=10140)
     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % layout)
     plan = b.step.plan(b.run, b.earlier)
-    where = "Settings > Physical controllers > your controller; tap Swap A/B and X/Y if it isn't already"
+    where = "Settings > Physical controllers > your controller (check with Test, change with Swap A/B and X/Y)"
     assert plan.lines == [
         f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}",
         f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",

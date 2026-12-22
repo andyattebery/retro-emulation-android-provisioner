@@ -8,8 +8,8 @@ the R.xml reference of each fragment an element opens (android:fragment or app:f
 ms_includedPrefScreen, a screen in an earlier screen folder replacing a later one's of the same name; type each
 element from its class (Android's own, the master-switch library's, or a custom class read for its persist call or
 for the class it extends); read the keys the code names, per getter or setter call, with their defaults where a
-literal or a constant gives them; place the preferences files; and sweep the build's source files for one that touches the storage mechanism and that
-the scanner neither parses nor lists. A fragment that names no screen, opened from an element that stores its own
+literal or a constant gives them; place the preferences files; and sweep the build's source files for one that
+touches the storage mechanism and that the scanner neither parses nor lists. A fragment that names no screen, opened from an element that stores its own
 key, is that key's editor and is read as a code file if it makes a getter or setter call. The melonDS family's
 layout, build and places are in reap.scan.apps.melondsfamily.
 
@@ -72,6 +72,7 @@ _KEY_PARAMETER = re.compile(r"\bkey: String\b")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
 _CONST = re.compile(r'^[ \t]*(?:[\w@]+[ \t]+)*const val (\w+)(?:\s*:\s*\w+)?\s*=\s*(?:"([^"\\$]*)"|(true|false)|(-?\d+)L?)[ \t]*(?://.*)?$', re.MULTILINE)  # a const val whose value the source spells out: only modifiers before it, so never a commented-out one; no sum, and no string with an escape or a $template
+_DECLARED = re.compile(r"\bconst val (\w+)")  # any const val, whatever its value
 _NAMED = re.compile(r"^([A-Za-z_][\w.]*)\s*,?\s*\)")  # a call's last argument that is a name alone: a constant, or Class.CONSTANT
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*,?\s*\)')  # a Kotlin long's L is not part of the number; a comma may follow the last argument
 # A string set the code reads is a string_set unless a screen declares the key a pick, which compatible allows.
@@ -413,7 +414,8 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     """The keys the code reads or writes by name, in the Spec's code files and each key's editor fragment (which
     writes the default file). Those no screen declares join the keys, with their type from the getter or setter
     and their first default that is a literal or a constant the Spec's files hold; those a screen declares must agree
-    with it in type. A screen key's default comes from the screen, or from the code's where the screen gives none. Every getter or setter call is
+    with it in type. A screen key's default comes from the screen, or from the code where the screen gives none. A
+    constant the code file declares is its own, never another file's of the same name. Every getter or setter call is
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
     or a constant, or one for a Float, is a scanner problem; a getString of a string resource (R.string.x) is not a
     preference read and is passed over. A function whose parameters take a key and whose body reads a preference
@@ -438,8 +440,9 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     sources = tuple(spec.code_files) + tuple(CodeFile(editor) for editor in editors)
     for code in sources:
         text = read(code.path)
-        names = {**shared, **constants(text)}
-        values = {**shared_values, **constant_values(text)}
+        own = set(_DECLARED.findall(text))  # a name this file declares is never another file's, even where its value isn't spelled out
+        names = {**{name: value for name, value in shared.items() if name not in own}, **constants(text)}
+        values = {**{name: value for name, value in shared_values.items() if name not in own}, **constant_values(text)}
         lines = text.splitlines()
         skipped: set[str] = set()
         defined: set[str] = set()  # the known helpers this file defines with their token

@@ -232,3 +232,7 @@ text, no labels, no per-game overrides. The release rule is the pack's. The impl
 - **Task 1 reads constants more strictly** for keys and file names too, not only for defaults: one that is commented out,
   built from others or set to two values doesn't count. melonDS and WatermelonDS still reproduce.
 - **The shipped-data tests need no change.** They find a new app by themselves.
+
+**Changed in the final review:** the by-hand text for `controls.layout`. "Tap Swap if it isn't already" gave no way to tell,
+and hakuX's button list shows keycode letters, which read wrong on the Nova. It now says `Settings > Physical
+controllers > your controller (check with Test, change with Swap A/B and X/Y)`. Decision 2 stands.

@@ -3,7 +3,7 @@
 ## Status: Done
 Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:07 CST
 Research, the approved design (`plans/2026-12-22-hakux-scanner-design.md`) and the implementation plan
-(`plans/2026-12-22-hakux-scanner.md`) are written. Nothing is built on this branch yet.
+(`plans/2026-12-22-hakux-scanner.md`), which is built: `tasks/2026-12-22-hakux-scanner-run.md`.
 
 - **Repository:** `https://github.com/rfandango/hakuX.git`, a GitHub fork of `izzy2lost/xemu`. v1.0.0 replaced
   the xemu core: "A new core replaces xemu's QEMU-based one" (`CHANGELOG.md:83`; `README.md:5-8`: a FEX JIT, a
@@ -344,8 +344,7 @@ In `devices.md` they take 40 to 45, in the design view's order: 2, 1, 4, 5, 3 an
 
 ## Open / blocked
 
-- The implementation plan, `plans/2026-12-22-hakux-scanner.md`, waits for the orchestrator to read it.
-- Merging `main` into this branch waits for the user's own words (the plan's Task 0).
+- Nothing here. The build's record is `tasks/2026-12-22-hakux-scanner-run.md`.
 - Decision 1 (the ROM-folder rule) rests on ES-DE's guide and hakuX's source; no device has shown it (K.2).
 
 ## For the merge
@@ -356,6 +355,7 @@ Wording for the shared sentences, which the orchestrator writes. This thread edi
   mappings have their routes" counts one more. After the sentence on DuckStation's and NetherSX2's mappings: "hakuX's
   settings are private, so its mapping has one by-hand line, `controls.layout`, and its ROM folder is a pick."
 - **`docs/topics/scanning.md`, Starting facts count:** one more app, one more private. Xemu keeps its row.
+- **`docs/topics/settings.md`, An app's data folder:** "That's 8 of the 20 apps in scanning.md" counts one more app; the 8 stay.
 - **`docs/topics/devices.md`, the sentence above the table of open checks:** "Checks 40 to 45 wait on the end-to-end run
   on the Retroid Pocket 5."
 - **`docs/topics/scanning.md`, the paragraph on what `reap-scan` needs:** "only an app whose release rule is the pack's

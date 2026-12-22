@@ -281,6 +281,12 @@ the item, and where the detail is.
 - 2026-12-22 hakux-plan → the next change to the Android readers: a scan doesn't notice a Gradle flavor in a second file
   (`apply(from = …)`) or source added with `java.srcDir(…)`, and takes a `Bundle`'s `putBoolean`/`getInt` in a code
   file for a preference's (it shows as New). (plans/2026-12-22-hakux-scanner.md, "What the scanner doesn't see")
+- 2026-12-22 hakux-run → the next change to the settings step: a by-hand line is recorded by its text alone, so changing
+  `device.controller_mode` later says nothing about an app that keeps a button map per pad (hakuX, melonDS): its map
+  for the new pad starts at the defaults. Found by the final review, which ran it. (tasks/2026-12-22-hakux-scanner-run.md)
+- 2026-12-22 hakux-run → the next change to the settings step: `plan` lists an app's by-hand lines before its pick, but
+  hakuX's first run asks for the pick before its settings can be opened (`first_run.asks: pick`).
+  (tasks/2026-12-22-hakux-scanner-run.md)
 
 ## Anyone, when passing
 

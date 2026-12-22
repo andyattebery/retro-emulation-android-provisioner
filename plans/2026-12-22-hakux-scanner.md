@@ -7,6 +7,9 @@
 >   that saw only this file and the source, corrected from its report, and run again. A `diff` block goes in with `git
 >   apply` (save it to a file first); a whole file is written as it stands. Where a hunk no longer applies because
 >   another thread's merge moved the text, make the same change by hand and say so in the task file.
+> - **Built on 2026-12-22.** The code below differs from what is on the branch where the final review changed it: a file's
+>   own constant is never read as another file's, DataStore counts in the two code files, naming the type alone doesn't,
+>   and the by-hand text names hakuX's Test. The record is `tasks/2026-12-22-hakux-scanner-run.md`.
 > - **Tasks 1 and 3 need the network:** `reap-scan` fetches from GitHub into this worktree's own `var/sources/`.
 > - **Nothing here touches a device.**
 

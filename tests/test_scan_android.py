@@ -258,6 +258,25 @@ def test_a_key_named_by_a_constant_the_source_doesnt_spell_out_is_a_scanner_prob
     assert keys == [Key(PREFS, ("peers",), "string", "")]
 
 
+OWN = "class Settings(private val preferences: SharedPreferences) {\n    val peers get() = preferences.getString(KEY, OFF)\n    companion object {\n        %s\n        %s\n    }\n}\n"
+
+
+@pytest.mark.parametrize("value", ['"a" + "b"', '"${NET}"', '"a" /* the consoles */', '"a"\n        const val {name} = "b"'])
+def test_a_files_own_constant_is_never_read_as_another_files_of_the_same_name(value):
+    settings, shared = PKG + "impl/Settings.kt", PKG + "impl/Constants.kt"
+    own = {name: f"const val {name} = " + value.replace("{name}", name) for name in ("KEY", "OFF")}
+    plain = {"KEY": 'const val KEY = "peers"', "OFF": 'const val OFF = "off"'}
+    other = 'const val KEY = "other_key"\nconst val OFF = "other_default"\n'
+
+    def read(key, off):
+        return code_keys({settings: OWN % (key, off), shared: other}, (CodeFile(settings),), constants_from=((shared, None),))[0]
+
+    assert read(plain["KEY"], plain["OFF"]) == [Key(PREFS, ("peers",), "string", "off")]  # its own, over the other file's
+    assert read(plain["KEY"], own["OFF"]) == [Key(PREFS, ("peers",), "string")]  # its own, not spelled out: no default
+    with pytest.raises(ScanError, match=r"Settings\.kt:2: the key is KEY, which isn't a string literal or constant this scanner reads"):
+        read(own["KEY"], plain["OFF"])
+
+
 def test_a_screen_key_with_no_default_takes_the_codes_constant():
     settings = PKG + "impl/Settings.kt"
     keys, where = [Key(PREFS, ("theme",), "string")], {}
