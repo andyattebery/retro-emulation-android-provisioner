@@ -829,6 +829,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
+| Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
+| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
@@ -852,8 +854,8 @@ lazy download each. A mechanism with no mark in source can't be swept; the scann
 
 **A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
 reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner problem,
-naming the file and line, when the scanner neither parses nor lists it and it names a setting's system, opens a
-settings file by its path, or reads or writes a setting from the app. So is the app's code naming a hotkey, because
+naming the file and line, when the scanner neither parses nor lists it and it names a setting's system, names a
+settings file's path or folder, or reads or writes a setting from the app. So is the app's code naming a hotkey, because
 the mapping says it has none. This sweep's fetch is about 17 MB.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file

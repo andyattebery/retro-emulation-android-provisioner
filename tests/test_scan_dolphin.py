@@ -681,7 +681,9 @@ def test_a_setting_declared_in_another_file_is_a_scanner_problem():
 def test_a_file_that_opens_a_settings_file_itself_is_a_scanner_problem():  # past the config system, as USB_KBD.cpp does
     text = '  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));\n  ini.GetOrCreateSection("Core")->Get("New", &m_new, false);\n'
     for path in (f"{dolphin.CORE}Core/HW/New.cpp", f"{dolphin.JNI}New.cpp"):
-        problem(tree(**{path: text}), rf"a file this scanner doesn't read: {path}:1$")
+        problem(tree(**{path: text}), rf"^a settings file is opened in a file this scanner doesn't know: {path}:1$")
+    named = f"{dolphin.CORE}Core/New.cpp"  # by its folder and its own name, as TimePlayed.cpp does
+    problem(tree(**{named: 'New::New() : m_ini_path(File::GetUserPath(D_CONFIG_IDX) + "New.ini")\n'}), rf"doesn't know: {named}:1$")
     settings = f"{dolphin.CORE}Core/Config/UISettings.cpp"
     problem(tree(**{settings: FILES[settings] + text}), r"UISettings\.cpp:6$")
 
@@ -801,6 +803,9 @@ def test_a_control_renamed_is_a_scanner_problem():
     problem(edit(dolphin.ANDROID_INPUT, "AndroidInput(ConstructKeyName(keycode))", 'AndroidInput("Key " + ConstructKeyName(keycode))'), r"Android\.cpp: the control names no longer has")
     problem(edit(dolphin.ANDROID_INPUT, "GetJString(env, j_name);", "Trim(GetJString(env, j_name));"), r"Android\.cpp: a pad's name no longer has")
     problem(edit(dolphin.CONTROLLER_INTERFACE, "*preferred_id", "*preferred_id - 1"), r"ControllerInterface\.cpp: a pad's number no longer has")
+    problem(edit(dolphin.EXPRESSIONS, "'`'", "'\"'"), r"ExpressionParser\.cpp: a control's name no longer has")
+    for old, new in (('SOURCE = "Android"', 'SOURCE = "Pad"'), ("negative ? '-' : '+'", "negative ? 'n' : 'p'"), ("m_controller_number != 0 ?", "false ?")):
+        problem(edit(dolphin.ANDROID_INPUT, old, new), r"Android\.cpp: the control names no longer has")
 
 
 def test_default_binds_or_hotkeys_on_android_are_scanner_problems():
@@ -842,10 +847,16 @@ def test_a_folder_that_moves_is_read_from_its_name():
 @pytest.mark.parametrize("path, old", [
     (dolphin.BASE_LOADER, "inis[system.first].Load("), (dolphin.PRESENTER, "ACTION_OPEN_DOCUMENT_TREE"),
     (dolphin.GAME_CACHE, "setIsoPaths("), (dolphin.DIRECTORIES, "getExternalFilesDir"), (dolphin.MAIN_SETTINGS, "DIR_SEP GC_IPL"),
+    (dolphin.PRESENTER, "takePersistableUriPermission"), (dolphin.PRESENTER, "uri.toString()"), (dolphin.DIRECTORIES, "preferLegacyUserDirectory"),
+    (dolphin.MAIN_SETTINGS, "/Card {}"), (dolphin.MAIN_SETTINGS, "Legacy ? JAP_DIR : JPN_DIR"),
     (dolphin.MAIN_SETTINGS_H, "= RegionDirectoryStyle::Legacy"), (dolphin.BASE_LOADER, "s_setting_disallowed"),
 ])
 def test_a_place_whose_rule_has_gone_is_a_scanner_problem(path, old):
     problem(edit(path, old, "gone"), rf"{path.rpartition('/')[2]}: .* no longer has")
+
+
+def test_saves_on_a_card_file_are_a_scanner_problem():  # the default card is a folder of save files, which the GC place holds
+    problem(edit(dolphin.MAIN_SETTINGS, "EXIDeviceType::MemoryCardFolder};", "EXIDeviceType::None};"), r"MainSettings\.cpp: the GameCube's saves no longer has")
 
 
 def test_a_path_set_twice_is_a_scanner_problem():

@@ -38,10 +38,11 @@ from reap.scan.tree import Tree
 SOURCE = "https://github.com/dolphin-emu/dolphin.git"
 BEYOND = (
     "the Wii Remotes' binds in WiimoteNew.ini, and GCKeyNew.ini, GBA.ini and FreeLookController.ini",
-    "Hotkeys.ini, which nothing on Android reads",
+    "Hotkeys.ini, which Dolphin loads on Android and nothing there acts on",
     "the controller profiles under Config/Profiles/",
     "Dolphin.ini's [USB Keyboard] Layout and its [<shader>-options] sections, which their own code reads from the file",
     "Config/TimePlayed.ini, the hours each game was played",
+    "the graphics mods' files under Config/GraphicMods/",
     "SYSCONF, a binary file in the Wii NAND",
     "the per-game files in GameSettings/, which take these keys under other section names",
 )
@@ -75,13 +76,21 @@ NAME_SYSTEMS = (
     f"{CORE}Core/ConfigLoaders/GameConfigLoader.cpp",
     f"{CORE}Core/ConfigLoaders/IsSettingSaveable.cpp",
 )
-# The C++ files that name a settings file's path: those that build, load or delete it, and two whose keys BEYOND names.
+# The C++ files that name a settings file's path or the folder those files are in: they build, load or delete one, or keep
+# something BEYOND names. BTBase.cpp's is a backup of the Wii's pairings, and UICommon.cpp makes the folder.
 NAME_FILES = (
+    f"{CORE}Common/CommonPaths.h",
     f"{CORE}Common/FileUtil.cpp",
     f"{CORE}Common/FileUtil.h",
     f"{CORE}Core/ConfigLoaders/BaseConfigLoader.cpp",
+    f"{CORE}Core/ConfigLoaders/GameConfigLoader.cpp",
     f"{CORE}Core/ConfigManager.cpp",
+    f"{CORE}Core/IOS/USB/Bluetooth/BTBase.cpp",
     f"{CORE}Core/IOS/USB/USB_KBD.cpp",
+    f"{CORE}Core/TimePlayed.cpp",
+    f"{CORE}InputCommon/InputConfig.cpp",
+    f"{CORE}UICommon/UICommon.cpp",
+    f"{CORE}VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp",
     f"{CORE}VideoCommon/PostProcessing.cpp",
 )
 UNBUILT = tuple(f"{CORE}{name}/" for name in ("DolphinQt", "DolphinNoGUI", "DolphinTool", "MacUpdater", "UpdaterCommon", "WinUpdater"))
@@ -119,7 +128,6 @@ SCM = "CMake/ScmRevGen.cmake"
 REGIONS = "const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle style)"
 
 DOLPHIN = "Dolphin.ini"
-PADS = "GCPadNew.ini"
 NO_FILE = frozenset({"SYSCONF", "Session", "GameSettingsOnly"})  # settings the config system keeps in no INI file
 SECRETS = frozenset({
     ("RetroAchievements.ini", "Achievements", "Username"),
@@ -200,7 +208,7 @@ _DEFINED = re.compile(r"defined\s*\(\s*(\w+)\s*\)|\b([A-Za-z_]\w*)\b")
 _LOCATION = re.compile(r"\{\s*(?:\w*::)*System::(\w+)\s*,")
 _DECLARED = re.compile(r"\bSystem::\w+|\bInfo<[^;(){}]*[({]\s*\{")
 _INFO = re.compile(r"\bInfo<([\w:]+)>\s*(\w*)\s*\{\s*(?=\{\s*(?:\w*::)*System::)")
-_FILE_PATH = re.compile(r"\bF_\w+CONFIG_IDX\b")
+_FILE_PATH = re.compile(r"\b(?:F_\w+CONFIG|D_CONFIG)_IDX\b")
 _TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _CONSTANT = re.compile(r"\bconstexpr (?:bool|u16|u32) (\w+) = (\w+);")
 _DEFINE = re.compile(r'^#define (\w+) ((?:"[^"]*"|DIR_SEP)(?: (?:"[^"]*"|DIR_SEP))*)\s*$')
@@ -582,19 +590,20 @@ def _log_types(source: _Source, file: str, keys: list[Key], where: dict[str, str
 
 def _sweep_infos(tree: Tree) -> None:
     """Every C++ file an Android build compiles that names a setting's system, as a declaration does, is one of
-    INFO_FILES or one known to declare none; and every one that names a settings file's path, to read or write it past
-    the config system, is one of NAME_FILES."""
-    found = []
+    INFO_FILES or one known to declare none; and every one that names a settings file's path or folder, to read or write
+    one past the config system, is one of NAME_FILES."""
+    declared, opened = [], []
     for path in tree.paths(CORE) + tree.paths(JNI):
         if not path.endswith((".cpp", ".h")) or path.startswith(UNBUILT):
             continue
         text = tree.read(path)
-        match = _LOCATION.search(text) if path not in INFO_FILES + NAME_SYSTEMS else None
-        match = match or (_FILE_PATH.search(text) if path not in NAME_FILES else None)
-        if match:
-            found.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
-    if found:
-        raise ScanError("a setting is declared in a file this scanner doesn't read: " + ", ".join(found))
+        for pattern, known, found in ((_LOCATION, INFO_FILES + NAME_SYSTEMS, declared), (_FILE_PATH, NAME_FILES, opened)):
+            if path not in known and (match := pattern.search(text)):
+                found.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+    if declared:
+        raise ScanError("a setting is declared in a file this scanner doesn't read: " + ", ".join(declared))
+    if opened:
+        raise ScanError("a settings file is opened in a file this scanner doesn't know: " + ", ".join(opened))
 
 
 # --- the settings only the Android app declares ------------------------------------------------------
