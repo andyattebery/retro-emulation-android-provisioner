@@ -1,7 +1,7 @@
 # Display, shaders and core options: the research run
 
 ## Status: Done
-Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:14 CST
+Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:23 CST
 The findings and the proposal are in `tasks/2026-12-22-display-shaders-core-options-research.md`, the cores' detail in
 `tasks/2026-12-22-core-options-read.md`; both committed on `claude/display-research-6a517d`. No code, no doc under
 `docs/`, nothing written to a device. Twelve decisions and six designs wait on the user.
@@ -54,6 +54,9 @@ written: a system-files thread is changing `src/reap/settings/`.
 - 2026-12-22 17:14 CST: wrote the findings file, then checked its citations against each source: 14 corrected (line
   ranges, the updater's `frontend` line, the options total, which had been 798 for 778), and three cells that claimed
   more than their source. Added five lines to `tasks/backlog.md`.
+- 2026-12-22 17:23 CST: the user asked whether the shaders are really in the APK. Three more checks (the buildbot's file
+  size, no cores in the APK, a Nova's backed-up `retroarch.cfg` in the earlier project); written into the findings
+  file's section 2. Still unseen: a preset loading from the bundled folder.
 
 ## Open / blocked
 

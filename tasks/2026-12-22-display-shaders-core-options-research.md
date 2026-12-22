@@ -1,7 +1,7 @@
 # Display, shaders and core options: research and proposal
 
 ## Status: Done
-Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:14 CST
+Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:23 CST
 Research and a proposal for the user to react to. Nothing is built, no doc under `docs/` is changed, and nothing was
 written to a device. Twelve decisions wait on the user (section 7), and six facts wait on a device (section 9).
 
@@ -202,6 +202,26 @@ What a 120 Hz panel then does with RetroArch at its defaults wasn't seen; it's a
   (`APK:` its file list). On its first start RetroArch unpacks the APK's assets into its private data folder
   (`RA: pkg/android/phoenix-common/src/com/retroarch/browser/preferences/util/UserPreferences.java:124-150`,
   `menu/menu_driver.c:3799-3820`), which is where `video_shader_dir` points by default.
+- **How sure that is** (asked by the user, 2026-12-22: "are you sure the shaders are in the apk and dont' need to be
+  downloaded like the cores?"):
+  - *That they're in the APK: certain for the file listed.* It is 183,956,821 bytes, sha256 `7bd5d208…20ad213`, and
+    `https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk` is 183,956,821 bytes, last modified
+    2025-11-20 (a `HEAD` request, 2026-12-22); its versionCode, 1763607214, is that day as a Unix time. Sizes match; the
+    hashes weren't compared. The same APK holds no core at all (no `*_libretro_android.so`; its `lib/` has only
+    `libretroarch-activity.so`), which is why cores are downloaded and shaders needn't be.
+  - *That RetroArch unpacks them on the device: its source, and a real Nova's config.* The earlier project's backups of
+    that Nova's `retroarch.cfg` hold `bundle_assets_src_path = "…/base.apk"`, `bundle_assets_dst_path =
+    "/data/user/0/com.retroarch.aarch64"`, `bundle_assets_dst_path_subdir = "assets"` and
+    `bundle_assets_extract_version_current = "1763607214"` in the first (`old: var/backups/nova/20260914-183155/`), and
+    `bundle_assets_extract_last_version = "1763607214"` once RetroArch had run (`…/20260920-181806/`): the extraction
+    recorded as done. Entries under `assets/` are written to the destination with that prefix dropped
+    (`RA: tasks/task_decompress.c:37-54`), so the packs land in `/data/user/0/com.retroarch.aarch64/shaders/`.
+  - *That a preset can use them there: not seen by anyone.* adb can't list that folder. The earlier project never tried
+    it: it set `video_shader_dir` to a folder on the SD card before RetroArch had saved its first config (every backup
+    from `20260914-214103` on has that value), and that folder was empty, which is why it then had to download the
+    pack and why "without it" nothing loaded (`old: src/handheld/provisioning/shaders.py:98-100`).
+  - reap needn't read `video_shader_dir` to find the folder: `bundle_assets_dst_path` in `retroarch.cfg` names it, and
+    so does `dataDir` in `dumpsys package`.
 - **The updater fetches the same packs.** Online Updater > Update Slang Shaders downloads `shaders_slang.zip`
   (`shaders_glsl.zip` for GLSL) from `<core_updater_buildbot_assets_url>frontend/`, by default
   `http://buildbot.libretro.com/assets/`, and unpacks it into `<video_shader_dir>/shaders_slang`
@@ -664,9 +684,10 @@ two Android settings that pin a panel's rate; the CRT preset's real name.
 
 None was run. Each is one look on a device with RetroArch installed and started once.
 
-1. **What `video_shader_dir` reads as in `retroarch.cfg`,** and whether a preset in the config folder that names
-   `<video_shader_dir>/shaders_slang/crt/crt-gdv-mini-ultra-trinitron.slangp` loads. If not, the pack is unpacked from
-   the APK (section 6).
+1. **Whether a preset in the config folder that names the bundled pack loads:** one line,
+   `#reference "<bundle_assets_dst_path>/shaders/shaders_slang/crt/crt-gdv-mini-ultra-trinitron.slangp"`, with
+   `video_shader_enable` true and the Vulkan driver. This is the one thing between "nothing to download" and the
+   fallback of unpacking the pack from the APK (section 6). Also what `video_shader_dir` reads as on a fresh install.
 2. **That RetroArch's first start unpacks both packs,** as its source says: the preset in check 1 loading shows it.
 3. **Whether RetroArch can save over a preset or an options file reap created** in the config folder. The same
    question as check 16 in docs/topics/devices.md, for two more kinds of file.
@@ -681,6 +702,9 @@ None was run. Each is one look on a device with RetroArch installed and started 
 - 2026-12-22 17:14 CST: written and its citations checked against each source, from the RP5's display, RetroArch's source, the APK's file list, the stored scans,
   the earlier project, and three subagents' reports (the cores' options, the vendors' screen specs, the Retro Game
   Corps pages).
+- 2026-12-22 17:23 CST: the user asked whether the shaders really are in the APK. Checked the APK's size against the
+  buildbot's, that it holds no cores, and the earlier project's backups of a Nova's `retroarch.cfg`; section 2 says how
+  sure each part is, and check 1 is reworded.
 
 ## Open / blocked
 
