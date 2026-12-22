@@ -454,3 +454,9 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
   from its model's. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say ARMSX1–3's data
+  folder moves by a first-run pick; ARMSX2's is the folder picker with a grant, and its setup can be reopened. ARMSX1 and
+  ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
+  at every save, so reap could read its private settings there, though not write them.
+  (tasks/2026-12-22-armsx2-research.md)
