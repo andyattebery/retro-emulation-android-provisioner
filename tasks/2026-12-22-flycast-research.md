@@ -1,9 +1,10 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:33 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:43 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
-mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Next: stage 2's plan.
+mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
+is written and in its pre-flight; nothing of it is built here.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -327,6 +328,11 @@ Listed in the design view with what each decides.
   `main` merged again (`a03358d`): 1589 passed, 1 skipped, on 3.14 and 3.11; `--reviewed` reproduces.
   Dolphin's scanner isn't in `main` yet, so its branch (`7a6e8f0`) was merged with this one in a scratch copy: two conflicts,
   both a line from each side (below), and 1684 passed, 1 skipped, on both Pythons.
+- 2026-12-22 15:43 CST: stage 2's plan written, `plans/2026-12-22-flycast-pad-file.md`. Its code was built first in a scratch copy of this
+  branch merged with Dolphin's scanner, then replayed task by task (each task's tests failed first), and the plan's diffs,
+  applied in order, rebuild that tree: 1725 passed, 1 skipped, on 3.14 and 3.11. On made-up devices (RP5 in both
+  arrangements, Nova, Thor) a second `plan` lists no key. Found on the way: `Dreamcast.MappingsPath` comes before the home
+  folder, and Android hides its row, so the scanner stops if a release shows it. Nothing here was seen on a device.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -364,5 +370,6 @@ Whichever goes second meets two conflicts. Keep both sides:
 - Stage 1's merge into `main` is the user's word. Merging `main` into this branch is allowed: the user, asked in the
   orchestration session "May worker threads merge `main` into their own branches whenever they need to?", answered "Yes, they
   may" (2026-12-22). `tasks/backlog.md` conflicts: keep both sides' new lines.
-- Stage 2 (reap writes the pad's file) is unblocked: Dolphin's step changes are in `main`. Its plan comes next.
+- Stage 2 (reap writes the pad's file) waits for its plan's pre-flight, then the orchestrator's read. It builds on `main` with
+  this branch and Dolphin's scanner merged.
 - Leftovers are in `tasks/backlog.md`.

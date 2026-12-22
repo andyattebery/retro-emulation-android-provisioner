@@ -365,7 +365,8 @@ system_files:
 - A pad's file is found by name, so a real Xbox pad paired with the RP5 shares the built-in pad's file.
 - Per-game and `_arcade` pad files win for their games. reap doesn't look at them.
 - With `hotkeys.modifier: none`, a hotkey and a face button can want the same button. Flycast keeps one of the two, so
-  `plan` could list the other again. The plan has to settle this.
+  `plan` could list the other again. Settled in `plans/2026-12-22-flycast-pad-file.md`: reap leaves the face button out,
+  with a note.
 - After you switch the arrangement, the pad has a new name and needs one press again.
 
 ## Device checks
