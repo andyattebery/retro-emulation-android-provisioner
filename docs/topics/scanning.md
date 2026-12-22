@@ -268,6 +268,9 @@ the app's own launcher passes.
 - WatermelonDS picks its DSi BIOS folder from a DSi-profiles dialog: the picked folder is kept in the grant table
   and as a profile's `directoryUri` inside the `dsi_profiles` JSON string, so the place is the same as melonDS's
   (`kept: grant`, marked by `nand.bin`) and the pick is set in the app;
+- WatermelonDS opens a game that a frontend launches only when the game is under one of its ROM folders and Android
+  still holds that folder's grant; it refuses any other. Its saves follow the same rule as for a game started in the
+  app, except that with "Save next to ROM file" off and no saves folder picked it refuses the launch;
 - melonDS saves beside a ROM it found under its ROM folder (`beside_rom`, `when: in_roms`) and in
   `Android/data/<pkg>/files/saves` for a ROM launched from elsewhere; a picked saves folder takes effect
   once "Save next to ROM file" is off (a `picker` mover with `needs`); save states follow the saves folder
@@ -275,6 +278,9 @@ the app's own launcher passes.
 - melonDS keeps every key in private SharedPreferences, so its settings reach it by hand; its picks live in
   those keys as `picker_uri` and in the grant table;
 - Xemu has you pick its BIOS image, hard disk image and boot ROM, each a file place;
+- hakuX is a fork of Xemu's app with a core of its own, and needs no such file. Its games folders are picked in Android's
+  folder picker and kept in the grant table, one at its setup and more in its settings. Its saves and save states are
+  fixed in private storage (`base: private`), where reap can't see them;
 - RetroArch keeps core options in one file per core, unless its key `global_core_options` is on
   (`when: key`);
 - RetroArch's overrides sit in its config folder, in a folder named by the core's `library_name`: first
@@ -333,7 +339,7 @@ settings:
 | `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
-| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
 | `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; the one block a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
@@ -371,7 +377,7 @@ file whose keys they take, and the settings step chooses the scoped file for a c
 ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)).
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
-file route's key, every bind slot's key, the device key, and the `emulator` block's key.
+file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 
@@ -382,14 +388,20 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
 - **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
   model, as a number; a position that sends only an axis there gets a note naming
-  `reap-scan models probe --slots`), `device_name` (the pad's name on this model) and `ppsspp_binding`
+  `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
-  axis direction; a hotkey with a modifier is the two joined by `:`). `keycode` and `ppsspp_binding` write a
-  button set to `none` as the line's `values` entry for `none` where it has one, else as the mapping's
-  `unbound`. An encoder that writes one button (`text`, `keycode`, `device_name`) refuses a two-button chord
-  with a note rather than writing the button alone. Each name has one handler in
-  `reap.settings.encoders`, which a test checks. The list is grown by phase 3, one name per form, as an
-  app's mapping needs a form of its own, such as Dolphin's bind expressions.
+  axis direction; a hotkey with a modifier is the two joined by `:`) and `dolphin_expression` (Dolphin's bind
+  expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
+  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note).
+  - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
+    writes the axis, since a key can't say how far a trigger is pressed; `keycode` and `ppsspp_binding` write the key.
+  - **A button set to `none`:** `keycode`, `ppsspp_binding` and `dolphin_expression` write the line's `values` entry
+    for `none` where it has one, else the mapping's `unbound`.
+  - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,
+    `dolphin_expression`) refuses it with a note rather than writing the button alone.
+
+  Each name has one handler in `reap.settings.encoders`, which a test checks. The list grows by one name per form, as
+  an app's mapping needs a form of its own.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
@@ -728,7 +740,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
 | Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
-| PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS and no ROM folder. Scanned 2026-10-15 |
+| PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-10-15, its ROM folder 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
 | Vita3K | `config.yml` in `Android/data` | file | no hotkey keys |
@@ -739,10 +751,11 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
-| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-10-18 |
+| WatermelonDS | five private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`, `watermelon_multiplayer.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-12-22 |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
+| hakuX | its settings in a private SharedPreferences file (`x1box_prefs.xml`), with one game's overrides in another; the button map, the on-screen controls and the GPU driver in use in private files of their own; the games folders are picked in Android's folder picker, kept in the grant table and in a key | private | a fork of Xemu's app that replaced xemu's core at 1.0.0: no BIOS, boot ROM or disk image needed (three console dumps are optional, to bring in saves); no storage permission; saves and save states in private storage; no hotkeys: its menu opens on Back or a Guide button. Scanned 2026-12-22 |
 | Pico8 | `settings.cfg` in private storage | private | |
 | ARMSX1 (PS1) | SharedPreferences and `settings.toml`, both private | private | |
 
@@ -818,8 +831,9 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
 accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
-scanner for such an app lists the source sets its flavor and build type include and the rest, and reads every
-Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
+scanner may add a mark of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
+screen's values somewhere else. A scanner for such an app lists the source sets its flavor and build type
+include and the rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
 parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
 or setter in a file the scanner reads only for the call that opens its preferences file, listed or not. The
 sweep reports every such file in one go, each with the line of its first mark or its first getter or setter.

@@ -41,7 +41,7 @@ systems:
   atari_lynx: {enabled: false, emulator: retroarch, core: handy}
   cbs_colecovision: {enabled: false, emulator: retroarch, core: bluemsx}
   commodore_64: {enabled: false, emulator: retroarch, core: vice_x64sc}
-  microsoft_xbox: {enabled: false, emulator: xemu}
+  microsoft_xbox: {enabled: false, emulator: hakux}
   microsoft_xbox_360: {enabled: false, emulator: xendroid}
   nec_supergrafx: {enabled: false, emulator: retroarch, core: mednafen_supergrafx}
   nec_turbografx_16: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
@@ -97,6 +97,7 @@ apps:
   eden: {pack_id: dev.eden.eden_emulator, install: false, hold: false}
   flycast: {pack_id: com.flycast.emulator, install: false, hold: false}
   xemu: {pack_id: com.izzy2lost.x1box, install: false, hold: false}
+  hakux: {pack_id: com.rfandango.haku_x, install: false, hold: false}
   xendroid: {pack_id: xendroid.compose, install: false, hold: false}
   pico8: {pack_id: io.wip.pico8, install: false, hold: false}
   armsx1: {pack_id: com.nanodata.armsx, install: false, hold: false}

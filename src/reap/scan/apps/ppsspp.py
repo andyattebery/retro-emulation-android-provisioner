@@ -22,6 +22,8 @@ At the release's commit it reads:
 - UI/NativeApp.cpp, android/jni/app-android.cpp, PpssppActivity.java, DocumentResultProxyActivity.java,
   Core/Util/MemStick.cpp and UI/MemStickScreen.cpp: the memstick's default per storage mode, the SDK
   threshold, the picker with its persisted grant, the private memstick_dir.txt, and the "Skip for now" choice;
+- UI/GameBrowser.cpp and android/jni/app-android.cpp: the ROM folder, picked with the game browser's Browse button in
+  the same folder picker, whose grant the app keeps;
 - Core/Util/PathUtil.cpp and Core/Util/RecentFiles.cpp: the folders under the memstick, the PSP folder-name
   rule, the per-game file, the recent-files keys;
 - android/build.gradle.kts and README.md: the build, and the version. The tree holds no version string; the
@@ -66,6 +68,7 @@ ACTIVITY = "android/src/org/ppsspp/ppsspp/PpssppActivity.java"
 PROXY = "android/src/org/ppsspp/ppsspp/DocumentResultProxyActivity.java"
 MEMSTICK = "Core/Util/MemStick.cpp"
 MEMSTICK_SCREEN = "UI/MemStickScreen.cpp"
+GAME_BROWSER = "UI/GameBrowser.cpp"
 GRADLE = "android/build.gradle.kts"
 README = "README.md"
 INI = "ppsspp.ini"
@@ -183,6 +186,7 @@ def scan(tree: Tree) -> Scan:
         places,
         where,
     )
+    _roms(read(GAME_BROWSER).splitlines(), read(APP_ANDROID).splitlines(), places, where)
     _files(config, path_util, places, where)
     build, where["build"] = _build(read(GRADLE).splitlines())
     version, where["version"] = _version(read(README).splitlines())
@@ -759,6 +763,32 @@ def _memstick(native_app: list[str], app_android: list[str], activity: list[str]
     where[place_item("saves")] = f"{PATH_UTIL}:{saves}"
     places["states"] = Place("folder", purpose="states", at=(Alternative("data", "PSP/PPSSPP_STATE"),))
     where[place_item("states")] = f"{PATH_UTIL}:{states}"
+
+
+def _android_lines(lines: list[str], file: str) -> list[str]:
+    """`lines` as an Android build compiles them, each at its own number: empty where a #if leaves it out, and without
+    its comment."""
+    kept = dict(compiled_lines(lines, 0, len(lines) - 1, _condition_in(file), file))
+    return [strip_comment(kept.get(number, "")) for number in range(1, len(lines) + 1)]
+
+
+def _roms(source: list[str], app_android: list[str], places: dict[str, Place], where: dict[str, str]) -> None:
+    """The ROM folder: the game browser's Browse button, which Android's build has and shows, asks for a folder and opens
+    it, and on Android that request is the `browse_folder` command, the picker whose grant `_memstick` checks the app
+    keeps. Nothing is picked at first."""
+    browser = _android_lines(source, GAME_BROWSER)  # other platforms have a Browse button of their own
+    shown = "if ((browseFlags_ & BrowseFlags::BROWSE) && System_GetPropertyBool(SYSPROP_HAS_FOLDER_BROWSER)) {"
+    button = find(browser, shown, GAME_BROWSER, "the Browse button")
+    find(browser[button - 1 : button + 5], "&GameBrowser::BrowseClick", GAME_BROWSER, "the Browse button")
+    has = find(app_android, "case SYSPROP_HAS_FOLDER_BROWSER:", APP_ANDROID, "the folder browser")
+    find(app_android[has : has + 5], "return (androidVersion >= 21)", APP_ANDROID, "the folder browser")
+    click = find(browser, "void GameBrowser::BrowseClick(", GAME_BROWSER, "the Browse button")
+    line = click - 1 + find(browser[click - 1 : click + 4], "System_BrowseForFolder(", GAME_BROWSER, "BrowseClick")
+    find(browser[line - 1 : line + 2], "SetPath(Path(filename));", GAME_BROWSER, "BrowseClick")
+    request = find(app_android, "case SystemRequestType::BROWSE_FOR_FOLDER:", APP_ANDROID, "the folder request")
+    find(app_android[request - 1 : request + 2], '"browse_folder"', APP_ANDROID, "the folder request")
+    places["roms"] = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
+    where[place_item("roms")] = f"{GAME_BROWSER}:{line}"
 
 
 def _files(config: list[str], path_util: list[str], places: dict[str, Place], where: dict[str, str]) -> None:

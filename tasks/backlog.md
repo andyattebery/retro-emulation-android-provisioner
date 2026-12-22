@@ -57,12 +57,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07, updated 2026-10-19 impl-06: split `reap.appdata` (about 1,540 lines: the stored scan, the
-  settings list, the mapping schema, `Apps`, and since impl-06 the controller facts) into a package with `scan.py`,
-  `settings.py`, `mapping.py`, `controller.py`; a package is one unit, so the layer table doesn't change. Recommended
-  by two whole-branch reviews.
-- 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
-  passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
   `kona` or `PocketDMG`. (tasks/2026-10-12-impl-01-run.md)
 - 2026-10-12 spec-installation: whether the name `reap` is free on PyPI; it matters only when publishing.
@@ -79,8 +73,6 @@ the item, and where the detail is.
 - 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
   folder on another volume), or leave ES-DE's systems as bundled? (tasks/2026-10-13-app-configuration.md,
   2026-10-14-esde-research.md)
-- 2026-10-16 watermelonds-scanner: `writing.md:174-175` ends "you say which are ROM folders" without a mechanism
-  (`settings.folders.roms` takes one path); for phase 3's gate. (tasks/2026-10-16-watermelonds-scanner-run.md)
 - 2026-10-16 watermelonds-scanner: two parked reader rules: a typed `android:persistent="false"` element is dropped
   without looking for its writer; a list with no arrays is a `string` without the design view's class condition.
   (tasks/2026-10-16-watermelonds-scanner-run.md)
@@ -115,8 +107,6 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → phase 6 on the Nova: the folder picker's refusal set in `places.py` (a volume root, `Download`
   itself, `Android/data`, `Android/obb` and everything under them, Android 11+) is from the controller's knowledge,
   not a device. (src/reap/settings/places.py:28-31)
-- 2026-10-21 impl-08 → phase 6 on the Nova: whether the first-run launch's 3 s (`LAUNCH_WAIT`) is enough for an app
-  whose first run needs no taps to write its files. (src/reap/settings/step.py:41)
 - 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
   adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
   (src/reap/device/adb.py, `read`)
@@ -161,6 +151,10 @@ the item, and where the detail is.
 - 2026-12-22 system-files design → where DuckStation's BIOS setting is in the app, and whether it takes a folder: no public
   source, so it takes a look on the device. Until then its instruction can only name the folder to use.
   (plans/2026-12-22-system-files-design.md, device check 51)
+- 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
+  in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
+  passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
+  impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
 
 ## Waits on a named plan
 
@@ -213,10 +207,6 @@ the item, and where the detail is.
 - 2026-10-14 impl-05, updated 2026-11-09 impl-09 → the core options plan: `--reviewed` re-checks a tag release only;
   a scanner whose release is a branch needs a hook. `reap-scan cores` offers no `--reviewed`, so nothing re-checks
   that a core's stored commit still reads as its stored facts. (tasks/2026-10-14-impl-05-run.md)
-- 2026-10-16 watermelonds-scanner → the next `preferences` app's scanner (Azahar, Flycast, Xemu, ARMSX1): `android.py`
-  is a melonDS-family module (paths, flavors, helpers at module level), so the generic readers split out first;
-  reading screen fragments and a DataStore marker wait for it too. (tasks/2026-10-16-watermelonds-scanner-run.md,
-  2026-10-16-scanner-coverage.md)
 - 2026-10-16 melonds-scanner → melonDS's and WatermelonDS's next accept: pin which preferences file each code class
   is wired to (`RAModule.kt`, `MelonModule.kt`, `MigrationModule.kt`, `GitHubProdModule.kt`), and refuse
   `sharedPreferencesName` or `preferenceDataStore` in the fragments read. (tasks/2026-10-16-melonds-scanner-run.md,
@@ -260,20 +250,9 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
   `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
   (src/reap/settings/places.py:25)
-- 2026-10-21 impl-08 → the WatermelonDS work (impl-09 didn't take it): writing.md's "set of folders" rule (every
-  grant that is no other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders
-  as one folder. (docs/topics/writing.md "Where a place is now")
-- 2026-10-21 impl-08 → Dolphin's mapping: `binds.device`, the key that ties an app's binds to the pad's name, isn't
-  written by the step; no shipped mapping has one. (src/reap/settings/wanted.py, `_binds`)
 - 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
-- 2026-11-09 impl-09 final review → the next plan that touches them, as its first commit: the "no folder known for
-  <system>" note's text is written twice and `_runs`/`_frontend` walk the systems in two loops; split step.py (about
-  1025 lines) into `settings/scoped.py` (lines 281-358 and `_scoped`, `_layered`, `_core_files`, `_listed`,
-  `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
-  package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
-  src/reap/appdata.py)
 - 2026-12-22 system-files design → its implementation: the case set's rows that rest on libretro's info files and docs alone,
   all "optional" or "none" (6, 9, 14, 17-19, 23, 26, 29-31 and the four cores with no info entry). The docs were wrong for
   two of the cores read in source, so a system of these that won't start on the RP5 is first a question for its core's
@@ -281,9 +260,57 @@ the item, and where the detail is.
 - 2026-12-22 system-files design → a later plan, if `plan` should list every optional file a core knows: import the core info
   files (`libretro/libretro-core-info`) into the cores' facts, and `System.dat` for sizes. Left out because neither says what
   a system needs. (plans/2026-12-22-system-files-design.md, "Not in this design")
+- 2026-12-22 refactor-split → the next `preferences` app's scanner, what stays of the 2026-10-16 line now that
+  `android.py` is generic: it reads no screen fragment's own code, and no scanner has a DataStore marker.
+  (tasks/2026-12-22-refactor-split.md, 2026-10-16-scanner-coverage.md)
+- 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
+  settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
+  (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
+- 2026-12-22 hakux-research, for the system-files plan: hakuX needs no BIOS; three optional console dumps can reach it
+  through `Android/data/com.rfandango.haku_x/files/x1box/`, and `holds.sizes`, a list of exact sizes, can't state its
+  `bios.bin`'s range (256 KiB to 4 MiB). (tasks/2026-12-22-hakux-research.md)
+- 2026-12-22 hakux-plan → the next change to the Android readers: a scan doesn't notice a Gradle flavor in a second file
+  (`apply(from = …)`) or source added with `java.srcDir(…)`, and takes a `Bundle`'s `putBoolean`/`getInt` in a code
+  file for a preference's (it shows as New). (plans/2026-12-22-hakux-scanner.md, "What the scanner doesn't see")
+- 2026-12-22 hakux-run → the next change to the settings step: a by-hand line is recorded by its text alone, so changing
+  `device.controller_mode` later says nothing about an app that keeps a button map per pad (hakuX, melonDS): its map
+  for the new pad starts at the defaults. Found by the final review, which ran it. (tasks/2026-12-22-hakux-scanner-run.md)
+- 2026-12-22 hakux-run → the next change to the settings step: `plan` lists an app's by-hand lines before its pick, but
+  hakuX's first run asks for the pick before its settings can be opened (`first_run.asks: pick`).
+  (tasks/2026-12-22-hakux-scanner-run.md)
+- 2026-12-22 watermelonds-0-8-1 → the RP5 run and phase 6, on a device with WatermelonDS 0.8.1: a DS game launched from
+  ES-DE opens with the ROM folder picked, and is refused ("could not verify the file in a configured, accessible ROM
+  folder") without the pick; which picks satisfy it (`ROMs/nds`, and by the source `ROMs` too); its save lands beside
+  the game. (tasks/2026-12-22-watermelonds-0-8-1.md)
+- 2026-12-22 watermelonds-0-8-1 → WatermelonDS's next accept, what stays of the 2026-10-16 wiring line and the
+  2026-10-18 rc3 line: no pin of which preferences file each class is given (`MelonModule.kt`, `MigrationModule.kt`,
+  `RAModule.kt`), and no refusal of `sharedPreferencesName` in a parsed or listed fragment. Done for WatermelonDS: the
+  sweep marks `preferencedatastore`; `BiosPick`'s ValueError and the missing profile getter have tests; the repeated
+  sweep test is gone. (tasks/2026-12-22-watermelonds-0-8-1.md)
+- 2026-12-22 watermelonds-0-8-1 → the Android readers' next change: a `persistent="false"` element whose key the code
+  stores itself (`ra_loss_alerts`, the first real case of the 2026-10-16 parked rule) has its key, type and default in
+  the scan but not its screen's label. In a file with `receivers`, an `.edit` on something unrouted is a scanner problem
+  now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
 
 ## Anyone, when passing
 
+- 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
+  folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
+  and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
+  as its ROM folder. (src/reap/config/validate.py:294)
+- 2026-12-22 dolphin-step Task 2 review: with one folder set as PPSSPP's `data_folder` and as its own `folders.roms`,
+  "Skip for now" chosen in the app and only the ROM pick made, reap takes that folder as its data folder too, by the
+  "grant on your folder" rule, while PPSSPP uses `Android/data`. (src/reap/settings/places.py, `_grant`)
+- 2026-12-22 dolphin-step: `--move-files` can still move ROMs out of a former ROM folder that no frontend in the run
+  still has and that has no system's name: an app's saves kept in the old `ROMs` itself, or in `ROMs/megadrive`, once
+  `folders.roms` or `device.storage` has changed. Past ROM folders kept in `state.json` would close it.
+  (src/reap/settings/moving.py, `_rom_roots`, `_roms_in`)
+- 2026-12-22 dolphin-step branch review: with no `data_folder` for PPSSPP, a second `plan` before you have opened it
+  says `controls.ini is nowhere reap can see`, a problem, where the first said its settings follow on the next run: the
+  first run counts as still to come only in the run that installs the app. (src/reap/settings/step.py, `_files`)
+- 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
+  for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
+- 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)
 - 2026-11-09 impl-09 final review: RetroArch's override could take `savefile_directory` per core, if anyone wants
   per-core folders; validation refuses `folders.*` under `cores.<core>.settings` and `systems.<system>.settings`
   today. (src/reap/config/validate.py, `_check_settings`; docs/topics/settings.md "Overrides for one app, core or
