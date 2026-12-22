@@ -1,0 +1,30 @@
+# dolphin's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
+reviewed: {"release": "2609b", "commit": "3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3", "version": "2609b"}
+first_run: {asks: nothing, checked_on: "2609b"}
+# Port 1 is the handheld's own pad. A trigger has two keys: the full press and the light one.
+binds:
+  file: GCPadNew.ini
+  encoder: dolphin_expression
+  device: {key: [GCPad1, Device], encoder: device_name, written_as: "Android/1/{name}"}
+  slots:
+    south: [GCPad1, Buttons/A]
+    east: [GCPad1, Buttons/B]
+    west: [GCPad1, Buttons/X]
+    north: [GCPad1, Buttons/Y]
+    r1: [GCPad1, Buttons/Z]
+    start: [GCPad1, Buttons/Start]
+    l2: [[GCPad1, Triggers/L], [GCPad1, Triggers/L-Analog]]
+    r2: [[GCPad1, Triggers/R], [GCPad1, Triggers/R-Analog]]
+    up: [GCPad1, D-Pad/Up]
+    down: [GCPad1, D-Pad/Down]
+    left: [GCPad1, D-Pad/Left]
+    right: [GCPad1, D-Pad/Right]
+    left_stick_up: [GCPad1, Main Stick/Up]
+    left_stick_down: [GCPad1, Main Stick/Down]
+    left_stick_left: [GCPad1, Main Stick/Left]
+    left_stick_right: [GCPad1, Main Stick/Right]
+    right_stick_up: [GCPad1, C-Stick/Up]
+    right_stick_down: [GCPad1, C-Stick/Down]
+    right_stick_left: [GCPad1, C-Stick/Left]
+    right_stick_right: [GCPad1, C-Stick/Right]
+settings: {}

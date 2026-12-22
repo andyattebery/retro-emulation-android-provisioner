@@ -247,7 +247,10 @@ the app's own launcher passes.
 **The cases behind it:**
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
   otherwise (`path_access`), while its saves folder is the key `savefile_directory` (`key`);
-- Dolphin uses `/sdcard/dolphin-emu` only with path access;
+- Dolphin uses `/sdcard/dolphin-emu` only with path access. Its ROM folders are a list in `Dolphin.ini`,
+  `ISOPath{n}`, each entry the address of a folder you pick (a `picker` mover, `kept: key`, on a `list` key), and it
+  drops an entry it can't open. It has two `saves` places, `GC` and `Wii`, and three `bios` places, one per region,
+  which it runs without;
 - PPSSPP's memstick is the root of shared storage with path access (`PSP/` beneath it) and has no default
   from SDK 30 (`none`, with an `sdk` range); it moves by Android's folder picker, kept in the grant table,
   or by the first-run choice "Skip for now", which fixes it to `Android/data/<pkg>/files` (`first_run`
@@ -495,8 +498,8 @@ For each app:
      which brings the directory trees and nothing else.
    - A file is downloaded when it's first read, unless the scanner names it to `tree.fetch` before that, which brings
      all the files it names in one go. The sweep ([Keeping up with releases](#keeping-up-with-releases)) names the
-     files it reads. The melonDS family's scanners name their whole commit, a few megabytes. Listing a commit's paths
-     downloads no file.
+     files it reads. The melonDS family's scanners name their whole commit, a few megabytes, and so does
+     Dolphin's, about 17 MB. Listing a commit's paths downloads no file.
    - Nothing is checked out, and neither a commit nor a file already in the cache is fetched again. If a one-go
      fetch leaves a file missing, the scan stops with an error rather than download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
@@ -537,7 +540,7 @@ For each app:
 | where the APK comes from | the newest release is |
 |---|---|
 | a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. ARMSX2's rule is the pack's pick too: its workflow tags a commit before it builds, and leaves a draft for a person to publish |
-| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag |
+| a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
 | the libretro buildbot: cores | the head of the branch the buildbot builds the core from, because cores come from its nightlies and have no releases |
@@ -739,7 +742,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
-| Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
+| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
@@ -824,6 +827,10 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
+| Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
+| Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
+| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
+| Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
@@ -845,6 +852,12 @@ included module with no source set, or a source set the scanner names neither as
 `unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
 under a glob. The sweep fetches the files it reads (the built sets' source files it doesn't already know) in one go,
 and asks for no others, since an app's repository can hold hundreds of megabytes: ARMSX2's is 408 MB. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+
+**A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
+reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner
+problem, naming the file and line, when the scanner neither parses nor lists it and its C++ names a setting's
+system, or a settings file's path or folder, or the app's code reads or writes a setting. So is the app's code
+naming a hotkey, because the mapping says it has none.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

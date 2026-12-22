@@ -7,8 +7,9 @@ release's name; and `BEYOND`, the storage it knows it leaves alone. A Scan's `wh
 line behind every item, for the report; the stored scan keeps none of it.
 """
 
-from reap.scan.apps import armsx2, esde, hakux, melonds, ppsspp, retroarch, watermelonds
+from reap.scan.apps import armsx2, dolphin, esde, hakux, melonds, ppsspp, retroarch, watermelonds
 
 SCANNERS = {
     "retroarch": retroarch, "esde": esde, "ppsspp": ppsspp, "melonds": melonds, "watermelonds": watermelonds, "hakux": hakux, "armsx2": armsx2,
+    "dolphin": dolphin,
 }
