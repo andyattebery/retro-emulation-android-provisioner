@@ -6,7 +6,7 @@ from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Pl
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
-from reap.scan.apps import SCANNERS, android, melonds, watermelonds
+from reap.scan.apps import SCANNERS, melonds, melondsfamily, watermelonds
 from reap.scan.tree import DictTree
 from tests import melonds_tree as base
 from tests.fakenet import FakeWeb
@@ -1031,7 +1031,7 @@ FILES = {
     melonds.APP_CONFIG: APP_CONFIG_KT,
     melonds.GRADLE: GRADLE_KTS,
     melonds.WORKFLOW: WORKFLOW,
-    android.SETTINGS: SETTINGS_KTS,
+    melondsfamily.SETTINGS: SETTINGS_KTS,
     XML + "pref_main.xml": PREF_MAIN,
     XML + "pref_video.xml": PREF_VIDEO,
     XML + "pref_input.xml": PREF_INPUT,
@@ -1374,7 +1374,7 @@ def test_the_sweep_is_quiet_on_rc3s_four_new_files():
 
 def test_a_new_class_touching_preferences_is_a_scanner_problem():
     files = dict(FILES)
-    files[android.PKG + "impl/NewStore.kt"] = MARKED
+    files[melondsfamily.PKG + "impl/NewStore.kt"] = MARKED
     with pytest.raises(ScanError, match=r"impl/NewStore\.kt:3 touches sharedpreferences"):
         watermelonds.scan(tree(files))
     files = dict(FILES)
