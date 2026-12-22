@@ -14,7 +14,7 @@ from tests.flycast_tree import FILES, edit, line_of, tree
 from tests.test_settings_step import STORAGE, TREE, bench, install, nova_device, planned
 from tests.test_settings_wanted import eff, notes, wanted
 
-CFG = flycast.CFG
+CFG, PAD = flycast.CFG, flycast.PAD
 PREFS = "com.flycast.emulator_preferences.xml"
 HOME = (Alternative("data", "data"),)
 
@@ -193,6 +193,53 @@ def test_saves_move_by_a_key_and_states_dont():
         flycast.scan(tree(**gone))
 
 
+def test_a_pads_file_and_the_actions_flycast_writes_in_it():
+    scan = flycast.scan(tree())
+    assert scan.facts.places[PAD] == Place(
+        "file", format="flycast_mapping", keys_from="own", keeps_foreign=False, at=(Alternative("data", "mappings/Android_{controller}.cfg"),),
+    )
+    # axis_trigger_left, axis_right_x and axis_btn_a are later names of inputs that have one: Flycast never writes them
+    assert {key: (k.type, k.default) for key, k in keys_of(scan, PAD).items()} == {
+        ("btn_a",): ("binding", None), ("btn_menu",): ("binding", None), ("btn_trigger_left",): ("binding", None), ("axis2_left",): ("binding", None),
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "old", "new", "message"),
+    [
+        (flycast.MAPPING_CPP, '"btn_menu" },', '"btn_menu", true },', None),
+        (flycast.MAPPING_CPP, '{ EMU_BTN_MENU, "emulator", "btn_menu" }', '{ EMU_BTN_MENU, SECTION, "btn_menu" }', r"mapping\.cpp:7: a row of button_list isn't an input, a section and a name"),
+        (flycast.MAPPING_CPP, '"btn_a" },', '"btn_a" }, { DC_BTN_C, "dreamcast", "btn_c" },', r"mapping\.cpp:7: a row of button_list isn't"),
+        (flycast.MAPPING_CPP, '\t{ EMU_BTN_MENU, "emulator", "btn_menu" },', '/*\n\t{ EMU_BTN_MENU, "emulator", "btn_menu" },\n*/', r"mapping\.cpp:7: a row of button_list isn't"),
+        (flycast.MAPPING_CPP, '{ DC_AXIS2_LEFT, "", "axis2_left"', '{ DC_AXIS2_LEFT, "", AXIS2_LEFT', r"mapping\.cpp:19: a row of axis_list isn't"),
+        # the row is hidden on Android; shown, its folder would be read before the home folder's
+        (flycast.SETTINGS_UI, 'managePathList(T("Controller Mapping Folders")', '#endif\n#if defined(__ANDROID__)\n    managePathList(T("Controller Mapping Folders")', r"settings_general\.cpp:\d+: shows the folder a pad's file is in"),
+        (flycast.NULLDC, "\t\tif (!config::open())", "\t\tconfig::MappingsPath.get().push_back(path);\n\t\tif (!config::open())", r"nullDC\.cpp:1: names MappingsPath"),
+        (flycast.GAMEPAD, '\tmapping_file += ".cfg";', '\tmapping_file += "_v5";\n\tmapping_file += ".cfg";', r"gamepad_device\.cpp: builds a pad's file name in 16 lines, not 15"),
+    ],
+)
+def test_a_pads_file_that_changed_is_a_scanner_problem(path, old, new, message):
+    if message is None:  # a longer row still says its input and its name
+        assert len(keys_of(flycast.scan(edit(path, old, new)), PAD)) == 4
+        return
+    with pytest.raises(ScanError, match=message):
+        flycast.scan(edit(path, old, new))
+
+
+def test_an_action_android_doesnt_have_is_no_key():
+    changed = edit(flycast.MAPPING_CPP, '\t{ EMU_BTN_MENU, "emulator", "btn_menu" },', '#ifndef __ANDROID__\n\t{ EMU_BTN_MENU, "emulator", "btn_menu" },\n#endif')
+    assert set(keys_of(flycast.scan(changed), PAD)) == {("btn_a",), ("btn_trigger_left",), ("axis2_left",)}
+
+
+@pytest.mark.parametrize(("path", "signature", "token"), [(path, signature, token) for path, signature, tokens in flycast.PAD_LINES for token in tokens])
+def test_every_line_a_pads_file_rests_on_is_needed(path, signature, token):
+    text = FILES[path]
+    at = text.index(token, text.index(signature) if signature else 0)  # some are in two functions: this one's
+    for gone in ("gone", f"// {token}"):
+        with pytest.raises(ScanError, match=re.escape(path)):
+            flycast.scan(tree(**{path: text[:at] + gone + text[at + len(token):]}))
+
+
 def test_build_version_and_input():
     scan = flycast.scan(tree())
     assert scan.facts.build == Build("com.flycast.emulator", None, 35)
@@ -245,7 +292,8 @@ def test_where_covers_every_fact():
     scan = flycast.scan(tree())
     expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
     assert set(scan.where) == expected
-    assert len(scan.facts.places) == 8
+    assert len(scan.facts.places) == 9
+    assert scan.where[key_item(PAD, ("btn_menu",))] == line_of(flycast.MAPPING_CPP, '"btn_menu"')
     assert scan.where[key_item(CFG, ("config", "aica.Volume"))] == line_of(OPTION_H, '"aica.Volume"')
     assert scan.where["input"] == line_of(flycast.ANDROID_PAD, "DC_BTN_X")  # the Dreamcast's map, not the arcade one
     assert scan.where[place_item("data")] == line_of(flycast.ACTIVITY, "getExternalFilesDir")
@@ -262,7 +310,6 @@ def test_where_covers_every_fact():
         (flycast.INI_H, "ss.precision(7);"),
         (flycast.INI_CPP, "set(curSection, entry, value);"),
         (flycast.STDCLASS, "return get_writable_data_path(settings.content.fileName);"),
-        (flycast.GAMEPAD, 'api_name() + "_" + name()'),
         (flycast.ANDROID_PAD, "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);"),
         (flycast.NULLDC, "if (!config::open())"),
         (flycast.ANDROID_CPP, 'std::string data_path = path + "data/";'),
@@ -317,8 +364,8 @@ def test_newest_is_the_packs_pick_not_the_highest_tag(tmp_path):
 def test_the_shipped_facts():
     facts = Apps().stored("flycast").facts
     assert (facts.version, facts.build) == ("v2.7", Build("com.flycast.emulator", None, 35))
-    assert [sum(key.file == file for key in facts.keys) for file in (CFG, PREFS)] == [145, 1]
-    assert set(facts.places) == {"arcade_saves", "bios", "data", "roms", "states", "vmus", CFG, PREFS}
+    assert [sum(key.file == file for key in facts.keys) for file in (CFG, PREFS, PAD)] == [145, 1, 46]
+    assert set(facts.places) == {"arcade_saves", "bios", "data", "roms", "states", "vmus", CFG, PREFS, PAD}
     assert [entry.name for entry in facts.places["bios"].holds] == ["dc_boot.bin", "dc_bios.bin", "airlbios.zip", "awbios.zip", "f355bios.zip", "f355dlx.zip", "hod2bios.zip", "naomi.zip", "naomi2.zip", "segasp.zip"]
     assert not data_folder_moves(facts)  # so apps.flycast.data_folder is refused
 

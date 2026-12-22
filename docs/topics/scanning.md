@@ -213,8 +213,8 @@ files. Such a place has:
 - a path that holds the scope's name: `{library_name}`; `{content_folder}`, the name of the folder a game
   is in; `{game}`, the game's file name without its extension, or `{game_id}`, an ID the app reads from
   the game; or `{system}`, a frontend's system name, which is also its folder under the ROM folder. A
-  `{controller}` folder, the pad's name, is added where the app sorts files by controller; nothing gives reap
-  that name. The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
+  `{controller}` folder, the pad's name, is added where the app sorts files by controller; the settings step fills
+  it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
   own), its core options and every `game` place aren't written, whatever their paths hold;
@@ -383,6 +383,10 @@ file; a route names an unscoped file`). The files that take their keys from anot
 per-core, per-folder and per-game overrides and PPSSPP's per-game files, take no line: a setting's line names the
 file whose keys they take, and the settings step chooses the scoped file for a core's or a system's override
 ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)).
+
+**A file for each pad.** Flycast keeps a pad's hotkeys and binds in a file named after it. Such a place has no `scope`,
+and `{controller}` in its path, `mappings/Android_{controller}.cfg`: the settings step fills in the pad's name in the
+arrangement `device.controller_mode` sets ([The facts](#the-facts)), so it's one file on each device.
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
 file route's key, every key of every bind slot, the device key, and the `emulator` block's key.

@@ -29,6 +29,7 @@ from reap.scan.tree import Tree
 SOURCE = "https://github.com/flyinghead/flycast.git"
 PACK_ID = "com.flycast.emulator"
 CFG = "emu.cfg"
+PAD = "pad_map"  # a pad's own file, named after it
 
 CFG_CPP = "core/cfg/cfg.cpp"
 INI_H = "core/cfg/ini.h"
@@ -45,6 +46,8 @@ GUI = "core/ui/gui.cpp"
 GUI_H = "core/ui/gui.h"
 NULLDC = "core/nullDC.cpp"
 GAMEPAD = "core/input/gamepad_device.cpp"
+MAPPING_CPP = "core/input/mapping.cpp"
+MAPPING_H = "core/input/mapping.h"
 STUDIO = "shell/android-studio/"
 JAVA = STUDIO + "flycast/src/main/java/com/flycast/emulator/"
 NATIVE = STUDIO + "flycast/src/main/jni/src/"
@@ -56,7 +59,7 @@ ANDROID_CPP = NATIVE + "Android.cpp"
 ANDROID_PAD = NATIVE + "android_gamepad.h"
 GRADLE = STUDIO + "flycast/build.gradle.kts"
 FILES = (
-    CFG_CPP, INI_H, INI_CPP, OSLIB, STDCLASS, NVMEM, EMULATOR_CPP, NAOMI_ROMS, NAOMI_CART, SETTINGS_UI, GUI, NULLDC, GAMEPAD,
+    CFG_CPP, INI_H, INI_CPP, OSLIB, STDCLASS, NVMEM, EMULATOR_CPP, NAOMI_ROMS, NAOMI_CART, SETTINGS_UI, GUI, NULLDC, GAMEPAD, MAPPING_CPP, MAPPING_H,
     CONFIG_JAVA, ACTIVITY, APPLICATION, STORAGE, ANDROID_CPP, ANDROID_PAD, GRADLE,
 )
 
@@ -76,8 +79,41 @@ _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|a
 BEYOND = (
     "emu.cfg's per-game sections, [<game id>] with keys <section>.<name>: a game's value beats the global one",
     "emu.cfg's keys outside the options: [cheats], [input] maple_<pad>, [log], [vgamepad], the audio backends' sections, [naomi], [window], [record], HideCdromDrives, DCNetServer, vkPipelineCache",
-    "mappings/Android_<pad name>.cfg, the hotkeys and binds of each pad, with its per-game and _arcade variants",
+    "a pad's other files in mappings/: Android_<pad name>-<descriptor>.cfg, _<game id>.cfg and _arcade.cfg, each read in place of the pad's own",
 )
+
+PAD_NAME = "std::string GamepadDevice::make_mapping_filename("
+_PORT = "if (key[key.size() - 1] >= '1' && key[key.size() - 1] <= '3')"
+PAD_LINES = (  # (file, a function's start or None for the whole file, the lines it has to have)
+    (GAMEPAD, PAD_NAME, (
+        'std::string mapping_file = api_name() + "_" + name();', "if (instance)", "if (perGame && !settings.content.gameId.empty())",
+        "if (system != DC_PLATFORM_DREAMCAST)", 'mapping_file += ".cfg";',
+    )),
+    (ANDROID_PAD, None, ('GamepadDevice(maple_port, "Android")', "_name = name;")),
+    (MAPPING_H, None, ("CURRENT_FILE_VERSION = 4;",)),
+    (MAPPING_CPP, "std::shared_ptr<InputMapping> InputMapping::LoadMapping(", ('path = get_readonly_config_path(std::string("mappings/") + name);',)),
+    (MAPPING_CPP, "void InputMapping::load(hostfs::File* fp)", (
+        "int bindIndex = 0;", 'mf.get("digital", "bind" + std::to_string(bindIndex++), "");', _PORT,
+        'mf.get("analog", "bind" + std::to_string(bindIndex++), "");', "bool positive = s[colon - 1] == '+';",
+        "if (version >= 4)", "strSplit(codeStr, ',')", 'mf.get("combo", "bind" + std::to_string(bindIndex++), "");',
+        "set_button(port, id, ButtonCombo{inputs, sequential});",
+    )),
+    (MAPPING_CPP, "const char* InputMapping::InputDef::get_suffix() const", ('return "+";', 'return "-";')),
+    (MAPPING_CPP, "std::string InputMapping::InputDef::to_str() const", ("return std::to_string(code) + std::string(get_suffix());",)),
+    (MAPPING_CPP, "bool InputMapping::set_button(", ("if (combo.intersects(iter->first))",)),  # the later of two binds on an input wins
+    (MAPPING_CPP, "bool InputMapping::save(const std::string& name)", (
+        'path = get_writable_config_path(std::string("mappings/") + name);', "int bindIndex = 0;", "option = keyName + std::to_string(port);",
+        'mf.set("digital", "bind" + std::to_string(bindIndex), pair.first.inputs.begin()->to_str() + ":" + option);',
+        'mf.set("analog", "bind" + std::to_string(bindIndex),',
+        'std::to_string(pair.first.first) + (pair.first.second ? "+" : "-") + ":" + option);',
+        '"combo",', 'codes += ",";', "codes += inputDef.to_str();", 'codes + ":" + option + ":" + std::to_string(pair.first.sequential ? 1 : 0));',
+    )),
+    (ACTIVITY, None, (  # a hat axis reaches the binds as the d-pad's keycodes (FLYCAST_HATS)
+        "if (range.getAxis() == MotionEvent.AXIS_HAT_X) {", "else if (range.getAxis() == MotionEvent.AXIS_HAT_Y) {",
+        *(f"rc |= deviceManager.buttonEvent(event.getDeviceId(), KeyEvent.KEYCODE_DPAD_{way}, true);" for way in ("LEFT", "RIGHT", "UP", "DOWN")),
+    )),
+)
+MAPPINGS_PATH = frozenset({OPTION_CPP, OPTION_H, MAPPING_CPP, SETTINGS_UI})  # the files that name it; the last hides it on Android
 
 UNASKED = frozenset({"naomidev", "naomigd"})  # in the BIOS table, and asked for by no game
 
@@ -97,6 +133,7 @@ SPEC = android.Spec(
 )
 LAYOUT = android.Layout(settings=STUDIO + "settings.gradle.kts")
 
+_ACTION = re.compile(r'^\s*\{ (\w+),\s*"\w*",\s*"(\w+)"')  # a row of button_list or axis_list: its input, a section, its name
 _SINGLE_FOLDER = re.compile(r"\bmanageSinglePath\(.*\bconfig::(\w+),")
 # A getter or a setter of any receiver, its name on the next line too; a resource (getString(R.string.x)) isn't one.
 _PREFERENCE_CALL = re.compile(r"\.(get|put)(?:String|Boolean|Int|Long|Float|StringSet)\(\s*(?!(?:\w+\.)*R\.\w+\.)([^,)]+)")
@@ -137,7 +174,7 @@ def scan(tree: Tree) -> Scan:
     _config_file(lines, places, where)
     _picked(lines, places, where)
     _saves_and_states(lines, options, places, where)
-    find(lines[GAMEPAD], 'std::string mapping_file = api_name() + "_" + name();', GAMEPAD, "a pad's file")
+    keys += _pad_map(lines, places, where)
     pad = find(lines[ANDROID_PAD], "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);", ANDROID_PAD, "the Dreamcast's default map")
     where["input"] = f"{ANDROID_PAD}:{pad}"
     _native(tree, native)
@@ -237,15 +274,52 @@ def _home(lines: dict[str, list[str]], package: str, places: dict[str, Place], w
     return Key(prefs, (declared[0],), "path")
 
 
+def _pad_map(lines: dict[str, list[str]], places: dict[str, Place], where: dict[str, str]) -> list[Key]:
+    """The file Flycast keeps for one pad, and its keys: the action names Flycast writes there. It writes an action by the
+    first name it finds, in button_list and then in axis_list, so an action's later names aren't keys. PAD_LINES holds
+    the lines that say how the file is named, read and written, which reap's flycast_mapping handler and flycast_binding
+    encoder rest on."""
+    for file, signature, tokens in PAD_LINES:
+        context = "the d-pad's keys" if file == ACTIVITY else "a pad's file"
+        _need(_function(lines[file], signature, file) if signature else lines[file], tokens, file, context)
+    named = _function(lines[GAMEPAD], PAD_NAME, GAMEPAD)
+    count = sum(re.search(r"\bmapping_file\b", line) is not None for line in named)
+    if count != 15:  # the name, the four parts that may follow it, nine characters replaced, and the return
+        raise ScanError(f"{GAMEPAD}: builds a pad's file name in {count} lines, not 15")
+    for number, line in enumerate(compiled(lines[SETTINGS_UI], SETTINGS_UI, UI_DEFINED, UI_KNOWN), 1):
+        if "config::MappingsPath" in line:
+            raise ScanError(f"{SETTINGS_UI}:{number}: shows the folder a pad's file is in, so it may no longer be in the home folder")
+    places[PAD] = Place("file", format="flycast_mapping", keys_from="own", keeps_foreign=False, at=(Alternative("data", "mappings/Android_{controller}.cfg"),))
+    where[place_item(PAD)] = f"{GAMEPAD}:{find(lines[GAMEPAD], PAD_NAME, GAMEPAD, 'a pad file')}"
+    keys: list[Key] = []
+    seen: set[str] = set()
+    actions = compiled(lines[MAPPING_CPP], MAPPING_CPP, UI_DEFINED, UI_KNOWN)
+    for table in ("button_list[] =", "axis_list[] ="):
+        start = find(actions, table, MAPPING_CPP, "the actions")
+        end = next((n for n in range(start, len(actions)) if actions[n].startswith("};")), start)
+        rows = [(match, n) for n, line in enumerate(actions[start:end], start + 1) if (match := _ACTION.match(line))]
+        body = "\n".join(actions[start + 1 : end])
+        if not rows or len(rows) != body.count("{") or "/*" in body:
+            raise ScanError(f"{MAPPING_CPP}:{start}: a row of {table[:-4]} isn't an input, a section and a name, alone on its line")
+        for match, number in rows:
+            if match[1] not in seen:
+                seen.add(match[1])
+                keys.append(Key(PAD, (match[2],), "binding"))
+                where[key_item(PAD, (match[2],))] = f"{MAPPING_CPP}:{number}"
+    return keys
+
+
 def _native(tree: Tree, native: list[str]) -> None:
     """Every native file sets the home and data folders as often as SETTERS says, and only option.cpp defines an option, as
     far as one line shows either: a declaration split over two, or one through `auto`, isn't seen."""
     for path in native:
         found: list[int] = []
         for number, line in enumerate(tree.read(path).splitlines(), 1):
-            if not any(word in line for word in ("set_user_", "Option", "nboarding")):
+            if not any(word in line for word in ("set_user_", "Option", "nboarding", "MappingsPath")):
                 continue
             text = strip_comment(line)
+            if "MappingsPath" in text and path not in MAPPINGS_PATH:
+                raise ScanError(f"{path}:{number}: names MappingsPath, so a pad's file may no longer be in the home folder")
             found += [number] * len(_SETS_A_FOLDER.findall(text))
             defines = _DEFINES_AN_OPTION.search(text) or (path != OPTION_H and _OPTION_CLASS.search(text))
             if path != OPTION_CPP and defines:

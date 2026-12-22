@@ -441,6 +441,7 @@ void gui_settings_general()
     		T("Folder where VMU (.bin) saves are stored"));
     manageSinglePath(T("Game Save Folder"), T("Select the game save folder"), config::SavePath,
     		T("Folder for game save data (e.g. arcade NVRAM)"));
+    managePathList(T("Controller Mapping Folders"), T("Select a controller mapping folder"), config::MappingsPath.get(),
 #endif
 }
 """
@@ -478,6 +479,100 @@ GAMEPAD = """\
 std::string GamepadDevice::make_mapping_filename(bool instance, int system, bool perGame /* = false */)
 {
 	std::string mapping_file = api_name() + "_" + name();
+	if (instance)
+		mapping_file += "-" + _unique_id;
+	if (perGame && !settings.content.gameId.empty())
+		mapping_file += "_" + settings.content.gameId;
+	if (system != DC_PLATFORM_DREAMCAST)
+		mapping_file += "_arcade";
+"""  + "".join(f"\tstd::replace(mapping_file.begin(), mapping_file.end(), '{char}', '-');\n" for char in ("/", "\\\\", ":", "?", "*", "|", '"', "<", ">")) + """\
+	mapping_file += ".cfg";
+
+	return mapping_file;
+}
+"""
+
+MAPPING_H = """\
+	static constexpr const int CURRENT_FILE_VERSION = 4;
+	int version = CURRENT_FILE_VERSION;
+"""
+
+MAPPING_CPP = """\
+static struct
+{
+	DreamcastKey id;
+	std::string section;
+	std::string option;
+}
+button_list[] =
+{
+	{ DC_BTN_A, "dreamcast", "btn_a" },
+	{ EMU_BTN_MENU, "emulator", "btn_menu" },
+	{ DC_AXIS_LT, "compat", "btn_trigger_left" },
+};
+
+static struct
+{
+	DreamcastKey id;
+	std::string section_inverted;
+}
+axis_list[] =
+{
+	// v3
+	{ DC_AXIS2_LEFT, "", "axis2_left", "", "" },
+	{ DC_AXIS_LT, "dreamcast", "axis_trigger_left",  "compat", "axis_trigger_left_inverted" },
+
+	// legacy (v2)
+	{ DC_AXIS2_LEFT, "dreamcast", "axis_right_x", "compat", "axis_right_x_inverted" },
+	{ DC_BTN_A, "compat", "axis_btn_a", "compat", "axis_btn_a_inverted" },
+};
+
+const char* InputMapping::InputDef::get_suffix() const
+{
+		return "+";
+		return "-";
+}
+
+std::string InputMapping::InputDef::to_str() const
+{
+	return std::to_string(code) + std::string(get_suffix());
+}
+
+void InputMapping::load(hostfs::File* fp)
+{
+	int bindIndex = 0;
+		std::string s = mf.get("digital", "bind" + std::to_string(bindIndex++), "");
+		if (key[key.size() - 1] >= '1' && key[key.size() - 1] <= '3')
+		std::string s = mf.get("analog", "bind" + std::to_string(bindIndex++), "");
+		bool positive = s[colon - 1] == '+';
+	if (version >= 4)
+			std::string s = mf.get("combo", "bind" + std::to_string(bindIndex++), "");
+			for (const std::string& inputStr : strSplit(codeStr, ','))
+			set_button(port, id, ButtonCombo{inputs, sequential});
+}
+
+bool InputMapping::set_button(u32 port, DreamcastKey id, const InputMapping::ButtonCombo& combo)
+{
+		if (combo.intersects(iter->first))
+}
+
+std::shared_ptr<InputMapping> InputMapping::LoadMapping(const std::string& name)
+{
+		path = get_readonly_config_path(std::string("mappings/") + name);
+}
+
+bool InputMapping::save(const std::string& name)
+{
+		path = get_writable_config_path(std::string("mappings/") + name);
+	int bindIndex = 0;
+				option = keyName + std::to_string(port);
+			mf.set("digital", "bind" + std::to_string(bindIndex), pair.first.inputs.begin()->to_str() + ":" + option);
+			mf.set("analog", "bind" + std::to_string(bindIndex),
+				std::to_string(pair.first.first) + (pair.first.second ? "+" : "-") + ":" + option);
+					codes += ",";
+				codes += inputDef.to_str();
+				"combo",
+				codes + ":" + option + ":" + std::to_string(pair.first.sequential ? 1 : 0));
 }
 """
 
@@ -512,6 +607,17 @@ public abstract class BaseGLActivity extends Activity {
         return dir.getAbsolutePath();
     }
 }
+
+    public boolean onGenericMotionEvent(MotionEvent event) {
+                if (range.getAxis() == MotionEvent.AXIS_HAT_X) {
+                        rc |= deviceManager.buttonEvent(event.getDeviceId(), KeyEvent.KEYCODE_DPAD_LEFT, true);
+                        rc |= deviceManager.buttonEvent(event.getDeviceId(), KeyEvent.KEYCODE_DPAD_RIGHT, true);
+                }
+                else if (range.getAxis() == MotionEvent.AXIS_HAT_Y) {
+                        rc |= deviceManager.buttonEvent(event.getDeviceId(), KeyEvent.KEYCODE_DPAD_UP, true);
+                        rc |= deviceManager.buttonEvent(event.getDeviceId(), KeyEvent.KEYCODE_DPAD_DOWN, true);
+                }
+    }
 """
 
 APPLICATION = """\
@@ -554,6 +660,10 @@ ANDROID_CPP = """\
 """
 
 ANDROID_PAD = """\
+		: GamepadDevice(maple_port, "Android"), android_id(id),
+	{
+		_name = name;
+	}
 	if (Arcade)
 	{
 		set_button(DC_BTN_A, AKEYCODE_BUTTON_A);
@@ -614,6 +724,8 @@ FILES = {
     flycast.GUI_H: GUI_H,
     flycast.NULLDC: NULLDC,
     flycast.GAMEPAD: GAMEPAD,
+    flycast.MAPPING_CPP: MAPPING_CPP,
+    flycast.MAPPING_H: MAPPING_H,
     flycast.CONFIG_JAVA: CONFIG_JAVA,
     flycast.ACTIVITY: ACTIVITY,
     flycast.APPLICATION: APPLICATION,
