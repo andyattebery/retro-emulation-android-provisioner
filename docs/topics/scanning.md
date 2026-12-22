@@ -409,8 +409,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   Flycast turns the hat axes, 15 and 16, into the d-pad's keycodes, so for a d-pad on those it's the keycode).
   - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
     writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding` for a
-    button alone. In a chord, Flycast wants the two inputs one right after the other, and a trigger's key comes before
-    its axis ([devices.md](devices.md#controllers)), so `flycast_binding` writes the axis of a trigger held as the
+    button alone. In a chord, Flycast wants the two inputs one right after the other, and the Nova's triggers send
+    the key before the axis ([devices.md](devices.md#controllers)); reap takes the Pocket DMG's to do the same. So `flycast_binding` writes the axis of a trigger held as the
     modifier and the key of one pressed after it. `keycode` and `ppsspp_binding` write the key.
   - **A button set to `none`:** `keycode`, `ppsspp_binding`, `dolphin_expression` and `flycast_binding` write the
     line's `values` entry for `none` where it has one, else the mapping's `unbound`.

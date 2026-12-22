@@ -136,8 +136,8 @@ def _flycast_binding(
     value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
 ) -> str:
     """One slot, or the modifier and the slot in the order they're pressed, `109,99`. Flycast wants a chord's inputs one
-    right after the other. A trigger that sends both sends its key first, then its axis (devices.md, Trigger keycodes),
-    so one held as the modifier is written as its axis, and one pressed after the modifier as its key. Alone, it's the
+    right after the other. The Nova's triggers send a key first, then an axis (devices.md, Trigger keycodes), and
+    reap takes the DMG's to do the same, so one held as the modifier is written as its axis, and one pressed after the modifier as its key. Alone, it's the
     axis, which takes the place of the game's own bind on it."""
     if value == "none":
         return _unbound(values, unbound)

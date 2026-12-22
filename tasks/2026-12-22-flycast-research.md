@@ -1,7 +1,7 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:29 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:30 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
 is built on this branch too: reap writes the pad's hotkeys and face buttons. Nothing was seen on a device.
@@ -370,6 +370,8 @@ Listed in the design view with what each decides.
   written as its axis, one pressed after a modifier as its key, both ordered. 1,050 presses simulated in the recorded order:
   none dead, no other hotkey fired, also with another button already held. The DMG's order wasn't recorded: check 39.
   1780 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-22 16:30 CST: the reviewer's check of the ordered rule: it holds, by the captures and by their own port (3,360 chords, 47,040 with
+  another button already held). Two doc lines said of every such trigger what is recorded only for the Nova; corrected.
 
 ## Sentences for the orchestrator to write at merge
 
