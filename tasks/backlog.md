@@ -57,10 +57,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07, updated 2026-10-19 impl-06: split `reap.appdata` (about 1,540 lines: the stored scan, the
-  settings list, the mapping schema, `Apps`, and since impl-06 the controller facts) into a package with `scan.py`,
-  `settings.py`, `mapping.py`, `controller.py`; a package is one unit, so the layer table doesn't change. Recommended
-  by two whole-branch reviews.
 - 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
   passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
@@ -210,10 +206,6 @@ the item, and where the detail is.
 - 2026-10-14 impl-05, updated 2026-11-09 impl-09 → the core options plan: `--reviewed` re-checks a tag release only;
   a scanner whose release is a branch needs a hook. `reap-scan cores` offers no `--reviewed`, so nothing re-checks
   that a core's stored commit still reads as its stored facts. (tasks/2026-10-14-impl-05-run.md)
-- 2026-10-16 watermelonds-scanner → the next `preferences` app's scanner (Azahar, Flycast, Xemu, ARMSX1): `android.py`
-  is a melonDS-family module (paths, flavors, helpers at module level), so the generic readers split out first;
-  reading screen fragments and a DataStore marker wait for it too. (tasks/2026-10-16-watermelonds-scanner-run.md,
-  2026-10-16-scanner-coverage.md)
 - 2026-10-16 melonds-scanner → melonDS's and WatermelonDS's next accept: pin which preferences file each code class
   is wired to (`RAModule.kt`, `MelonModule.kt`, `MigrationModule.kt`, `GitHubProdModule.kt`), and refuse
   `sharedPreferencesName` or `preferenceDataStore` in the fragments read. (tasks/2026-10-16-melonds-scanner-run.md,
@@ -265,15 +257,18 @@ the item, and where the detail is.
 - 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
-- 2026-11-09 impl-09 final review → the next plan that touches them, as its first commit: the "no folder known for
-  <system>" note's text is written twice and `_runs`/`_frontend` walk the systems in two loops; split step.py (about
-  1025 lines) into `settings/scoped.py` (lines 281-358 and `_scoped`, `_layered`, `_core_files`, `_listed`,
-  `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
-  package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
-  src/reap/appdata.py)
+- 2026-12-22 refactor-split → the next `preferences` app's scanner, what stays of the 2026-10-16 line now that
+  `android.py` is generic: it reads no screen fragment's own code, and no scanner has a DataStore marker.
+  (tasks/2026-12-22-refactor-split.md, 2026-10-16-scanner-coverage.md)
+- 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
+  settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
+  (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
 
 ## Anyone, when passing
 
+- 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
+  for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
+- 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)
 - 2026-11-09 impl-09 final review: RetroArch's override could take `savefile_directory` per core, if anyone wants
   per-core folders; validation refuses `folders.*` under `cores.<core>.settings` and `systems.<system>.settings`
   today. (src/reap/config/validate.py, `_check_settings`; docs/topics/settings.md "Overrides for one app, core or
