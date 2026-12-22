@@ -32,7 +32,7 @@ For the system-files thread, which plans changes in the same two places:
 | `places.named_after_pad(place)` | new, public |
 | `SettingsStep._files` | one new branch: `unnamed` adds no problem, since the note says why |
 | `SettingsStep._write_files` | the "doesn't exist yet" text gains "press any button on the pad" for a file named after the pad, so for any app's missing file it now looks up the place in the stored facts. The launch, the wait and the folders aren't touched |
-| `wanted.app_wanted` | its result goes through the new `_one_action_each`, which changes nothing for a format outside `ONE_ACTION_FORMATS`. And in any app that takes chords, a hotkey on the modifier's own button is left out with a note: its key is written as `none` is, and a by-hand one is listed as `none`. Before, under `modifier: start`, PPSSPP is given `10-108:10-108` for Exit, WatermelonDS's instruction says `start + start`, and ARMSX2's is of the same kind; Task 2 has a test for each of the three |
+| `wanted.app_wanted` | its result goes through the new `_one_action_each`, which changes nothing for a format outside `ONE_ACTION_FORMATS`. And in any app that takes chords, a hotkey on the modifier's own button is left out with a note: its key is written as `none` is, and a by-hand one is listed as `none`. Before, under `modifier: start`, PPSSPP was given `10-108:10-108` for Exit, WatermelonDS's instruction said `start + start`, and ARMSX2's was of the same kind; Task 2 has a test for each of the three |
 | `formats`, `encoders` | `FORMATS_HANDLED`, `_HANDLERS` and `HANDLERS` each gain an entry; new `FLYCAST_HATS` |
 | `appdata` | `FORMATS`, `_LINE_FORMATS` and `ENCODERS` each gain a name; new `ONE_ACTION_FORMATS` |
 
@@ -51,9 +51,9 @@ For the system-files thread, which plans changes in the same two places:
 
 ## Changed by the reviews of the build
 
-The diffs below are the plan as run (`778e0e3` to `36aa2c5`). Two fresh reviews of it changed this, in one commit after them:
+The diffs below are the plan as run (`778e0e3` to `36aa2c5`). Two fresh reviews of it changed this afterwards:
 
-- **A chord on a trigger that sends a key and an axis** (the Nova's and the Pocket DMG's) holds both, `109,105,22+`, in any order. The design wrote the axis alone, since the axis can come first. But Flycast counts every input that is down and wants a chord's inputs last, so with either one alone the chord is dead in one of the two orders, and with a trigger as the modifier all five were. The design's rule still holds for a button alone. The RP5's and the Thor's triggers send an axis only, so nothing changes there.
+- **A chord on a trigger that sends a key and an axis** (the Nova's and the Pocket DMG's). The design wrote the axis, since the axis might come first. The Nova's recorded pulls (`var/probes/rp-nova-2026-10-20`, and the aborted run beside it) show the key first, five times of five. Flycast counts every input that is down and wants a chord's two one right after the other, so `109,22+` would never have fired there. Now a trigger held as the modifier is its axis, and one pressed after a modifier is its key: `109,105`, `23+,99`. Alone it's still the axis. A form with all three inputs in any order was built and dropped: with R2 held in a game, pressing Select turned fast-forward on.
 - **By hand, a hotkey on the modifier's own button** is listed as `none`. A note alone left an earlier `Exit game = start` in place, and it wasn't listed again later.
 - **The scanner needs the line that saves the pad's file** as the pad connects.
 

@@ -193,14 +193,6 @@ def test_a_combo_keeps_whether_its_order_counts():
     assert "bind0 = 109,103:btn_jump_state:0\n" in pad_map(btn_jump_state="109,103")[0]
 
 
-def test_a_combo_of_more_than_two_is_unordered():  # a trigger's key and its axis come in no fixed order
-    assert "bind1 = 109,105,22+:btn_fforward:0\n" in pad_map(btn_fforward="109,105,22+")[0]
-    doc = parse("flycast_mapping", PAD_MAP)
-    doc.set(("btn_menu",), "104,23+,99")
-    doc.set(("btn_menu",), "109,99")  # and one of two is ordered again
-    assert b"bind1 = 109,99:btn_menu:1\n" in doc.render()
-
-
 def test_a_section_with_no_change_keeps_its_lines_as_they_are():  # Flycast sorts them as text: bind10 before bind2
     swapped = PAD_MAP.replace(b"bind0 = 0-:btn_analog_left\nbind1 = 18+:btn_trigger_right", b"bind1 = 18+:btn_trigger_right\nbind0 = 0-:btn_analog_left")
     doc = parse("flycast_mapping", swapped)

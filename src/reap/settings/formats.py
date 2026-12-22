@@ -322,8 +322,8 @@ class _FlycastMapping:
 
     Writing an action takes its binds out and adds the new one last in its section, since Flycast gives an input two
     binds want to the later one; "" adds none. The section's binds are then numbered from 0, since Flycast reads no
-    further than a missing number. A combo of two ends in `:1`, pressed in that order, unless the action had one of two
-    that says otherwise; a longer one, which holds a trigger's key and axis, ends in `:0`, in any order. Every other line is kept. A form other than version 4 is refused, and so is a file edited by
+    further than a missing number. A combo ends in `:1`, its inputs pressed in that order, unless the action had one
+    that says otherwise. Every other line is kept. A form other than version 4 is refused, and so is a file edited by
     hand into something Flycast reads another way than this does."""
 
     format = "flycast_mapping"
@@ -376,16 +376,11 @@ class _FlycastMapping:
         for section, binds in self._binds.items():
             kept = [bind for bind in binds if bind[1] != action]
             if section == wanted:
-                kept.append((value, action, self._flag(value, action, binds) if section == "combo" else ""))
+                old = next((rest for _inputs, bound, rest in binds if bound == action), ":1" if section == "combo" else "")
+                kept.append((value, action, old))
             if kept != binds:
                 self._binds[section] = kept
                 self._changed.add(section)
-
-    def _flag(self, value: str, action: str, binds: list[tuple[str, str, str]]) -> str:
-        """What follows a combo's action: whether its inputs have to come in that order."""
-        if value.count(",") > 1:
-            return ":0"
-        return next((rest for inputs, bound, rest in binds if bound == action and inputs.count(",") == 1), ":1")
 
     def keys(self) -> list[tuple[str, ...]]:
         return list(dict.fromkeys((action,) for binds in self._binds.values() for _inputs, action, _rest in binds))

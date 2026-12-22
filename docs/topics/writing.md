@@ -671,8 +671,7 @@ isn't a failure, so the run's exit code doesn't change.
     reads it by action. A value goes to the section its form belongs to, `[digital]` for a keycode, `[analog]` for an
     axis, `[combo]` for a chord; it goes last there, since Flycast gives an input two binds want to the later one, and
     the section is numbered again from 0, since Flycast reads no further than a missing number. An action with no bind
-    is unbound. A chord of two is ordered, unless you unticked that in Flycast; a longer one, which a trigger that sends a
-    key and an axis makes, isn't. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
+    is unbound. A chord's inputs are pressed in order, unless you unticked that in Flycast. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
     reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence

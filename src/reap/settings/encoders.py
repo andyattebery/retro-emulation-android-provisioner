@@ -124,26 +124,28 @@ def _dolphin_expression(
     return f"`{DOLPHIN_KEYS[signal.key]}`"
 
 
-def _flycast_inputs(signal: Signal) -> list[str]:
-    """What Flycast sees when a slot is pressed: its keycode, its axis and the way it moves, `18+`, or both."""
-    seen = [str(signal.key)] if signal.key is not None else []
-    if signal.axis is not None:
-        hat = FLYCAST_HATS.get((signal.axis, signal.sign))
-        seen.append(str(hat) if hat is not None else f"{signal.axis}{signal.sign}")
-    return seen
+def _flycast_input(signal: Signal) -> str:
+    """One input as Flycast names it: an axis and the way it moves, `18+`, or a keycode."""
+    if signal.axis is None:
+        return str(signal.key)
+    hat = FLYCAST_HATS.get((signal.axis, signal.sign))
+    return str(hat) if hat is not None else f"{signal.axis}{signal.sign}"
 
 
 def _flycast_binding(
     value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
 ) -> str:
-    """One slot as one input, or the modifier and the slot as every input they send, `109,99`: Flycast counts them all,
-    so a chord on one of the two a trigger sends would fail whenever the other comes last."""
+    """One slot, or the modifier and the slot in the order they're pressed, `109,99`. Flycast wants a chord's inputs one
+    right after the other. A trigger that sends both sends its key first, then its axis (devices.md, Trigger keycodes),
+    so one held as the modifier is written as its axis, and one pressed after the modifier as its key. Alone, it's the
+    axis, which takes the place of the game's own bind on it."""
     if value == "none":
         return _unbound(values, unbound)
     if chord is None:
-        return _flycast_inputs(_axis_first(arrangement, value))[0]
-    both = _flycast_inputs(_signal(arrangement, chord)) + _flycast_inputs(_signal(arrangement, value))
-    return ",".join(dict.fromkeys(both))
+        return _flycast_input(_axis_first(arrangement, value))
+    signal = _signal(arrangement, value)
+    pressed = str(signal.key) if signal.key is not None else _flycast_input(signal)
+    return f"{_flycast_input(_axis_first(arrangement, chord))},{pressed}"
 
 
 def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:

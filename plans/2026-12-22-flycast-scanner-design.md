@@ -286,8 +286,8 @@ from Dolphin's step work: the rule in decision 3. Until it merges, `plan` names 
 - **The pad's name** is `arrangement.pad.name`, read there by both.
 - **A trigger that sends a key and an axis is written as the axis.** The rule is stated once, where the Dolphin thread
   puts it, and `flycast_binding` follows it. Flycast's own reason: the axis can arrive first, which breaks a chord on the key.
-  *Changed by the build's reviews:* the key can arrive first too, which breaks one on the axis, so in a chord it writes both
-  inputs, in any order (`plans/2026-12-22-flycast-pad-file.md`, "Changed by the reviews of the build").
+  *Changed by the build's reviews:* the Nova's recorded pulls send the key first, which breaks a chord on the axis, so a
+  trigger pressed after a modifier is written as its key (`plans/2026-12-22-flycast-pad-file.md`, "Changed by the reviews of the build").
 - **`flycast_binding` stays its own encoder.** It turns the hat axes 15 and 16 into the d-pad keycodes Flycast expects.
 
 **Shared doc rows:**

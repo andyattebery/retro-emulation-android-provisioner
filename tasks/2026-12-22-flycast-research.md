@@ -1,7 +1,7 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:23 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:29 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
 is built on this branch too: reap writes the pad's hotkeys and face buttons. Nothing was seen on a device.
@@ -363,6 +363,13 @@ Listed in the design view with what each decides.
   - the scanner didn't need the line that makes the pad's file. It does now;
   - docs: what `modifier: none` costs, check 39's fallback, one file for each arrangement.
   Left for the backlog: `plan` doesn't say that an app's first run is still to come. 1781 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-22 16:29 CST: the unordered chord replaced. The reviewer's check of it found that on the Nova and the DMG, with R2 held in a game,
+  pressing Select turned fast-forward on. Then the raw captures settled what the design, the reviews and I had each guessed at:
+  in the Nova's five recorded pulls (`var/probes/rp-nova-2026-10-20`, and the aborted run) the key comes first, in a report of
+  its own, then the axis. So the design's `109,22+` would never have fired there. A trigger held as the modifier is now
+  written as its axis, one pressed after a modifier as its key, both ordered. 1,050 presses simulated in the recorded order:
+  none dead, no other hotkey fired, also with another button already held. The DMG's order wasn't recorded: check 39.
+  1780 passed, 1 skipped, on 3.14 and 3.11.
 
 ## Sentences for the orchestrator to write at merge
 
