@@ -378,8 +378,8 @@ by-hand app gets one line naming them all:
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
 `folders.roms`, an app can also list other systems' discs as its own, and one that doesn't look in subfolders lists
-nothing. Whether a pick of the system's folder is what ES-DE needs is open check 40 in
-[devices.md](devices.md#open-checks).
+nothing. Whether a pick of the system's folder is what ES-DE needs is open check 28 for Dolphin
+and 40 for hakuX ([devices.md](devices.md#open-checks)).
 
 ## Hotkeys
 
