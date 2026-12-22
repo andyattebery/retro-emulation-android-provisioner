@@ -263,6 +263,18 @@ the item, and where the detail is.
 - 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
   settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
   (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
+- 2026-12-22 ppsspp-2-0-2 → the display settings (spec.md, Planned): PPSSPP 2.0's tables state what its settings screen
+  offers for about 40 `int` keys (`.Choices`, some starting at -1 or 1) and bounds for more (`.Range`). The scanner
+  reads past both: storing choices would turn those keys into `enum`s, and a raw value the app takes but doesn't offer
+  would then be refused. Decide when a setting needs them. (tasks/2026-12-22-ppsspp-2-0-2.md)
+- 2026-12-22 ppsspp-2-0-2 → PPSSPP's next accept: the minors left of the 16: no test for the portrait reader's
+  never-ends error; `_portrait_reset` and `_known_sections` read `Config.cpp` outside `compiled_lines`; the version's
+  `v`, the lists' first numbers and the written forms (`%f`, `0x%08x`) aren't pinned by tokens; `appdata`'s
+  `written_as` may name `{label}` where a value has none, and a mover's `to` may name a file place.
+  (tasks/2026-12-22-ppsspp-2-0-2.md)
+- 2026-12-22 ppsspp-2-0-2 → phase 6, on the RP5 with PPSSPP 2.0.2: after the first-run pick both ini files are there with no
+  further tap; Select+R1 saves a state without also pressing R; `plan` is empty after `apply` and after PPSSPP has saved
+  its files. (tasks/2026-12-22-ppsspp-2-0-2.md)
 
 ## Anyone, when passing
 
@@ -449,3 +461,8 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
   from its model's. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-12-22 ppsspp-2-0-2: a device on an older version than the mapping's gets the note `<app>: v1.20.4 is newer than its
+  mapping (v2.0.2)`: `step._build_notes` only tests that the two differ. (tasks/2026-12-22-ppsspp-2-0-2.md)
+- 2026-12-22 ppsspp-2-0-2: PPSSPP matches the folder name `PSP` with `strcasecmp` (`Core/Util/PathUtil.cpp`, v1.20.4 and
+  v2.0.2), so the `data_folder` refusal should ignore case: `Emulators/psp` passes today.
+  (tasks/2026-12-22-ppsspp-2-0-2.md)

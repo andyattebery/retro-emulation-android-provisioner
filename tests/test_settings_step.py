@@ -392,12 +392,12 @@ def refuse_push(dev, path):
 def with_ppsspp(nova, tmp_path):
     """The Nova's RetroArch, then PPSSPP with its data folder picked at Emulators/PPSSPP and its two files; the bench,
     and PPSSPP's SYSTEM folder."""
-    install(nova.dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    install(nova.dev, PPSSPP, 37, "v2.0.2", uid=10123)
     nova.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
     system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
     nova.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
     nova.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"
-    ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=36, permissions=())
+    ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=37, permissions=())
     config = SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
     return bench(tmp_path / "both", nova.dev, [*nova.earlier["apps"].data, ppsspp], config=config), system
 
@@ -528,11 +528,11 @@ WAITS = "ppsspp: controls.ini waits for ppsspp's data folder to be picked; its s
 
 
 def ppsspp_bench(tmp_path, config=PSP):
-    """PPSSPP, scoped storage (target 36), no grants; the controller mode already set."""
+    """PPSSPP, scoped storage (target 37), no grants; the controller mode already set."""
     dev = nova_device()
     dev.switch = "1"
-    install(dev, PPSSPP, 36, "v1.20.4", uid=10123)
-    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=config)
+    install(dev, PPSSPP, 37, "v2.0.2", uid=10123)
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=37, permissions=())], config=config)
 
 
 def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
@@ -546,12 +546,14 @@ def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
 
 
 def test_a_version_with_or_without_a_leading_v_is_the_reviewed_one(tmp_path):
-    b = ppsspp_bench(tmp_path)  # its mapping reviewed v1.20.4
-    for version in ("v1.20.4", "1.20.4"):
-        install(b.dev, PPSSPP, 36, version, uid=10123)
+    b = ppsspp_bench(tmp_path)
+    reviewed = Apps().mapping("ppsspp").reviewed.version
+    assert reviewed.startswith("v")
+    for version in (reviewed, reviewed[1:]):
+        install(b.dev, PPSSPP, 37, version, uid=10123)
         assert not [n for n in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in n]
-    install(b.dev, PPSSPP, 36, "1.21.0", uid=10123)
-    assert "ppsspp: 1.21.0 is newer than its mapping (v1.20.4); written anyway" in b.step.plan(b.run, b.earlier).notes
+    install(b.dev, PPSSPP, 37, "99.0", uid=10123)
+    assert f"ppsspp: 99.0 is newer than its mapping ({reviewed}); written anyway" in b.step.plan(b.run, b.earlier).notes
 
 
 FIRST_RUN ="ppsspp: its first run asks you to pick a folder; its settings follow on the next run"
@@ -561,7 +563,7 @@ def fresh_ppsspp(tmp_path, config):
     """PPSSPP planned for install, not on the device yet; the controller mode already set."""
     dev = nova_device()
     dev.switch = "1"
-    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, outcome="install", target_sdk=36, permissions=())], config=config)
+    return bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, outcome="install", target_sdk=37, permissions=())], config=config)
 
 
 def test_a_fresh_ppsspp_waits_for_its_first_run_instead_of_failing(tmp_path):
@@ -569,7 +571,7 @@ def test_a_fresh_ppsspp_waits_for_its_first_run_instead_of_failing(tmp_path):
     plan = b.step.plan(b.run, b.earlier)
     assert not plan.failed and plan.problems == [] and FIRST_RUN in plan.notes
     assert set_lines(plan) == [] and plan.lines == []
-    install(b.dev, PPSSPP, 36, "v1.20.4", uid=10123)  # the apps step installs it
+    install(b.dev, PPSSPP, 37, "v2.0.2", uid=10123)  # the apps step installs it
     b.run.installed = installed_packages(b.dev)
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, FIRST_RUN, pending=True)]
     assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
@@ -834,7 +836,7 @@ def test_a_folder_you_pick_gets_its_files_after_the_apps_files_are_written_and_w
 def test_a_memstick_that_holds_other_folders_is_never_moved_from(tmp_path):
     dev = nova_device()
     dev.switch = "1"
-    install(dev, PPSSPP, 36, "v1.20.4", uid=10123)
+    install(dev, PPSSPP, 37, "v2.0.2", uid=10123)
     emulation = f"{STORAGE}/Emulation"
     dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulation [user 0]}}\n"
     dev.remote_files.update({
@@ -843,7 +845,7 @@ def test_a_memstick_that_holds_other_folders_is_never_moved_from(tmp_path):
         f"{emulation}/roms/snes/a.sfc": b"rom", f"{emulation}/ES-DE/settings/es_settings.xml": ES,
     })
     config = PSP.replace("Emulators/PPSSPP", "Emulation/PPSSPP") + "settings: {folders: {roms: Emulation/roms}}\n"
-    b = bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=())], config=config,
+    b = bench(tmp_path, dev, [planned(tmp_path, "ppsspp", PPSSPP, target_sdk=37, permissions=())], config=config,
               step=SettingsStep(move_files=True))
     plan = b.step.plan(b.run, b.earlier)
     note = f"ppsspp's data folder, {emulation}, also holds folders.roms: reap doesn't count or move what's in it"
@@ -856,10 +858,10 @@ def test_a_memstick_that_holds_other_folders_is_never_moved_from(tmp_path):
 def test_a_place_at_a_volumes_root_is_never_moved_from(tmp_path):
     dev = nova_device()
     dev.switch = "1"
-    install(dev, PPSSPP, 36, "v1.20.4", uid=10123, requested=(MANAGE,))
+    install(dev, PPSSPP, 37, "v2.0.2", uid=10123, requested=(MANAGE,))
     dev.allowed.add((PPSSPP, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: its memstick is the volume's root
     dev.remote_files.update({f"{STORAGE}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{STORAGE}/notes.txt": b"mine"})
-    ppsspp = planned(tmp_path, "ppsspp", PPSSPP, target_sdk=36, permissions=(MANAGE,))
+    ppsspp = planned(tmp_path, "ppsspp", PPSSPP, target_sdk=37, permissions=(MANAGE,))
     b = bench(tmp_path, dev, [ppsspp], config=PSP, step=SettingsStep(move_files=True))
     plan = b.step.plan(b.run, b.earlier)
     assert f"ppsspp's data folder, {STORAGE}, is a volume's root: reap doesn't count or move what's in it" in plan.notes

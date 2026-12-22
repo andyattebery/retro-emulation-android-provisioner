@@ -3,17 +3,20 @@
 At the release's commit it reads:
 - Core/Config.cpp: every ppsspp.ini key, from the ConfigSetting tables under the #ifs an Android `normal` arm64
   build takes, with g_sectionMeta for each table's section(s); the never-saved and per-game flags; the file
-  names; that a save loads the file first (foreign lines stay); the numbered [Recent], [PinnedPaths] and
-  [PostShaderList] keys; the GraphicsBackend translator; that a block which resets itself reads its keys with
-  no per-setting default, and the members its reset sets apart for a .Portrait block, which have no default
+  names; that a save loads the file first (foreign lines stay); the numbered [Recent], [PinnedPaths],
+  [PostShaderList] and [Shortcuts] keys, and that it opens no section this scanner doesn't know; the
+  GraphicsBackend translator, and the plain functions that write an int setting; the names 2.0's tables give;
+  that a block which resets itself reads its keys with no per-setting default, and the members its reset sets apart for a .Portrait block, which have no default
   there; that the per-game file saves and loads the whole control map;
-- Core/ConfigSettings.h and .cpp: the flag values, the never-saved check, and that a touch position takes its
-  line's X and Y whenever its section is missing;
+- assets/lang/en_US.ini: the text PPSSPP shows for those names, where it isn't the one in the code;
+- Core/ConfigSettings.h and .cpp: the flag values, the never-saved check, the Label setter, and that a touch
+  position takes its line's X and Y whenever its section is missing;
 - UI/GamepadEmu.cpp: that InitPadLayout computes a touch position's scale from the screen, so its Scale key has
   no default;
 - Core/Config.h: each member's C++ type, which is the key's type, and the initializers the three block structs
   reset to, which are their keys' defaults;
-- Core/ConfigValues.h, Core/HLE/sceUtility.h and Common/Log.h: the named constants defaults use;
+- Core/ConfigValues.h, Core/HLE/sceUtility.h and Common/Log.h: the named constants defaults use, and the members of
+  the two structs one setting line writes as several keys;
 - Common/Log/LogManager.cpp: the [Log] keys;
 - Core/KeyMap.cpp and Common/Input/InputState.{h,cpp}: controls.ini's names under their #ifs, and the
   binding encoding;
@@ -26,6 +29,10 @@ At the release's commit it reads:
   rule, the per-game file, the recent-files keys;
 - android/build.gradle.kts and README.md: the build, and the version. The tree holds no version string; the
   README's "What's new in" heading names the release, and the APK's versionName keeps the tag's v.
+
+PPSSPP 2.0 reshaped the tables: they are constexpr, SETTING gives an offset, and each entry chains setters (Label,
+Choices, Range …) that say what the settings screen shows. The scanner reads both shapes. It takes the names from Label
+and leaves the rest: Choices and Range bound what the screen offers, not what the file may hold.
 
 Facts the code states are checked by their tokens, and a token that has gone is a ScanError naming the file
 (docs/topics/scanning.md#building-or-fixing-a-scanner).
@@ -44,7 +51,11 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://github.com/hrydgard/ppsspp.git"
-BEYOND = ("the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys",)
+BEYOND = (
+    "the per-game config and controls files' contents: they take ppsspp.ini's and controls.ini's keys",
+    "ppsspp.ini's free-keyed sections [PostShaderSetting], [HostAliases] and [PlayTime]",
+    "two private preferences files, from 2.0 on: shortcuts' addresses until the next start, and the achievements server override",
+)
 CONFIG = "Core/Config.cpp"
 CONFIG_H = "Core/Config.h"
 SETTINGS_H = "Core/ConfigSettings.h"
@@ -68,12 +79,17 @@ MEMSTICK = "Core/Util/MemStick.cpp"
 MEMSTICK_SCREEN = "UI/MemStickScreen.cpp"
 GRADLE = "android/build.gradle.kts"
 README = "README.md"
+ENGLISH = "assets/lang/en_US.ini"
 INI = "ppsspp.ini"
 CONTROLS = "controls.ini"
 GAME_CONFIG = "game_config"
 GAME_CONTROLS = "game_controls"
 FLAVOR = "normal"
-SECRETS = frozenset({"AchievementsToken", "AchievementsUserName", "InfrastructureUsername", "NickName"})
+SECRETS = frozenset({"AchievementsToken", "AchievementsUserName", "InfrastructureUsername", "NickName", "XmbLockPassword"})
+_SECRET_LIKE = re.compile(r"password|token|user_?name|secret", re.IGNORECASE)
+
+# The sections Config.cpp opens beside the tables' own: read below, or free-keyed (BEYOND). "" is the comment at the top.
+OTHER_SECTIONS = frozenset({"", "Recent", "PinnedPaths", "PostShaderList", "Shortcuts", "PostShaderSetting", "HostAliases", "PlayTime"})
 
 # What an Android `normal` arm64 build defines: which PPSSPP_PLATFORM(), PPSSPP_ARCH() and defined() names hold.
 # A name outside the known sets is a scanner problem.
@@ -85,10 +101,23 @@ ANDROID_DEFINED = frozenset({"MOBILE_DEVICE"})
 KNOWN_DEFINED = ANDROID_DEFINED | {"USING_WIN_UI", "USING_QT_UI", "SDL", "_WIN32", "GOLD", "OPENXR", "ANDROID_LEGACY"}
 
 _MACRO = re.compile(r"PPSSPP_(PLATFORM|ARCH)\s*\(\s*(\w+)\s*\)|defined\s*\(\s*(\w+)\s*\)")
-_TABLE = re.compile(r"^static const ConfigSetting (\w+)\[\] = \{\s*$")
+# SETTING and SETTING_IDX: 1.20's pointers, and 2.0's offsets.
+_SETTING_DEFINES = (
+    ("#define SETTING(a, x) &a, &a.x", "#define SETTING_IDX(a, x, i) &a, &a.x[i]"),
+    (
+        "#define SETTING(a, x) ConfigSettingOffset<decltype(CONFIG_BLOCK_TYPE(a)::x)>{ (uint32_t)offsetof(CONFIG_BLOCK_TYPE(a), x) }",
+        "#define SETTING_IDX(a, x, i) ConfigSettingOffset<std::remove_extent_t<decltype(CONFIG_BLOCK_TYPE(a)::x)>>{ (uint32_t)(offsetof(CONFIG_BLOCK_TYPE(a), x) + (i) * sizeof(std::remove_extent_t<decltype(CONFIG_BLOCK_TYPE(a)::x)>)) }",
+    ),
+)
+_TABLE = re.compile(r"^static (?:const|constexpr) ConfigSetting (\w+)\[\] = \{\s*$")
 _META_START = "static const ConfigSectionMeta g_sectionMeta[] = {"
 _META_ROW = re.compile(r'^\s*\{\s*&g_Config(?:\.\w+(?:\[\d+\])?)?,\s*(\w+),\s*ARRAY_SIZE\((\w+)\),\s*"([^"]+)"')
-_SETTING = re.compile(r"^\s*ConfigSetting\((.*)\),\s*$")
+_CALL = re.compile(r"(\w+)\(")
+_SETTERS = frozenset({"Label", "Choices", "Range", "Units", "OnChanged", "ZeroLabel", "NegativeLabel"})  # what the settings screen shows
+_LABEL_SETTER = "constexpr ConfigSetting Label(I18NCat cat, const char *label, const char *labelDefault = nullptr) const {"
+_CATEGORY = re.compile(r"^I18NCat::(\w+)$")
+_LITERAL = re.compile(r'^"([^"\\]*)"$')
+_SECTION_CALL = re.compile(r'\biniFile\.(?:GetOrCreate|Get|Has|Delete)Section\("([^"]*)"\)')
 _SETTING_MACRO = re.compile(r"^SETTING(?:_IDX)?\(\s*(g_Config(?:\.\w+(?:\[\d+\])?)?)\s*,\s*(\w+)(?:\[\d+\])?\s*(?:,\s*\d+\s*)?\)$")
 _BLOCK = re.compile(r"^g_Config(?:\.(\w+)(?:\[\d+\])?)?$")
 _FLAG = re.compile(r"^CfgFlag::(\w+)$")
@@ -103,18 +132,21 @@ _PAD_SCALE = "touch->scale = scale * extraScale;"
 _PORTRAIT = 'if (endsWith(blockName, ".Portrait")) {'
 _RESET_METHOD = re.compile(r"^bool (\w+)::ResetToDefault\(std::string_view blockName\) \{$")
 _ASSIGNMENT = re.compile(r"^(\w+) = [^;]+;$")
+_TEXT_CONSTANT = re.compile(r'^\s*static constexpr const char \*(\w+) = ("[^"\\]*");')
 _CONSTEXPR = re.compile(r"^constexpr int (\w+) = (-?\d+);")
 _DEFINE = re.compile(r"^#define\s+(\w+)\s+(-?\d+)\b")
-_ENUM = re.compile(r"^enum(?: class)?(?: (\w+))?(?:\s*:\s*\w+)?\s*\{")
+_ENUM = re.compile(r"^enum( class)?(?: (\w+))?(?:\s*:\s*\w+)?\s*\{(.*)$")
 _ENUMERATOR = re.compile(r"^\s*(\w+)(?:\s*=\s*(.+?))?\s*,?\s*$")
-_SHIFT = re.compile(r"^\(?\s*\d+\s*<<\s*\d+\s*\)?$")
+_SHIFT = re.compile(r"^(?:\d+\s*<<\s*\d+|\(\s*\d+\s*<<\s*\d+\s*\))$")
 _CAST = re.compile(r"^\((?:int|bool|float|uint32_t|uint64_t)\)\s*")
 _INT = re.compile(r"^-?\d+$")
 _FLOAT = re.compile(r"^-?\d+\.\d+f?$")
-_TOUCH_DEFAULT = re.compile(r"^static const ConfigTouchPos (\w+) = \{\s*([^,]+?),\s*([^,]+?),\s*([^,]+?),\s*(?:true|false)\s*\};")
+_TOUCH_DEFAULT = re.compile(r"^static (?:const|constexpr) ConfigTouchPos (\w+) = \{\s*([^,]+?),\s*([^,]+?),\s*([^,]+?),\s*(?:true|false)\s*\};")
 _TRANSLATOR = re.compile(r"^typedef ConfigTranslator<(\w+), \w+, \w+> (\w+);")
 _WRITTEN_AS_TOKEN = 'return StringFromInt(v) + " (" + FTo(T(v)) + ")";'
 _WRITTEN_AS = "{value} ({label})"
+# How a plain function writes an int setting: the body of its ...ToString, and the form that gives.
+_TRANSLATING = {"return StringFromInt(value);": "int", 'return value == 1 ? "True" : "False";': "bool"}
 _LOG_NAMES = "static const char * const g_logTypeNames[] = {"
 _QUOTED = re.compile(r'"([^"]*)"')
 _BUTTON_NAMES = "const KeyMap_IntStrPair psp_button_names[] = {"
@@ -137,11 +169,17 @@ _FORMS = {
 }
 _TOUCH_FORMS = ("float", "float", "float", "bool")  # X, Y, Scale, Show
 _BUTTON_FORMS = ("hex64", "int", "int", "bool", "bool")  # Mapping, Image, Shape, Toggle, Repeat
+_SPLIT_STRUCTS = {"ConfigTouchPos": _TOUCH_FORMS, "ConfigCustomButton": _BUTTON_FORMS}
 
 
 class _Member(NamedTuple):
     ctype: str
     init: str | None
+
+
+class _Constants(NamedTuple):
+    values: dict[str, int]
+    cut: set[str]  # the enums the reader stopped inside
 
 
 def newest(cache: GitCache) -> Release:
@@ -150,8 +188,8 @@ def newest(cache: GitCache) -> Release:
 
 
 def is_secret(name: str) -> bool:
-    """The RetroAchievements token and user name, the infrastructure user name, and the PSP nickname other
-    players see."""
+    """The RetroAchievements token and user name, the infrastructure user name, the PSP nickname other players see,
+    and the XMB's lock password."""
     return name in SECRETS
 
 
@@ -159,14 +197,17 @@ def scan(tree: Tree) -> Scan:
     read = tree.read
     config = read(CONFIG).splitlines()
     where: dict[str, str] = {}
-    constants = _constants((VALUES_H, read(VALUES_H).splitlines()), (UTILITY_H, read(UTILITY_H).splitlines()), (LOG_H, read(LOG_H).splitlines()))
+    values_h = read(VALUES_H).splitlines()
+    constants = _constants(values_h, read(UTILITY_H).splitlines(), read(LOG_H).splitlines())
+    _split_structs(values_h)
     structs, resets = _structs(read(CONFIG_H).splitlines())
     settings_cpp = read(SETTINGS_CPP).splitlines()
-    _flags_and_writer(read(SETTINGS_H).splitlines(), settings_cpp)
+    settings_h = read(SETTINGS_H).splitlines()
+    _flags_and_writer(settings_h, settings_cpp)
     _default_rules(config, settings_cpp, read(GAMEPAD_EMU).splitlines())
     keys: list[Key] = []
-    _table_keys(config, constants, structs, resets, keys, where)
-    _log_keys(read(LOG_MANAGER).splitlines(), config, constants, keys, where)
+    _table_keys(config, settings_h, _english(read(ENGLISH).splitlines()), constants, structs, resets, keys, where)
+    _log_keys(read(LOG_MANAGER).splitlines(), config, constants.values, keys, where)
     _numbered_keys(config, read(RECENT).splitlines(), keys, where)
     keymap = read(KEYMAP).splitlines()
     _control_keys(keymap, config, read(INPUT_STATE).splitlines(), read(INPUT_STATE_H).splitlines(), keys, where)
@@ -234,14 +275,16 @@ def _integer(expression: str, constants: dict[str, int]) -> int | None:
     return constants.get(expression)
 
 
-def _constants(*files: tuple[str, list[str]]) -> dict[str, int]:
-    """Every `constexpr int`, integer `#define` and enumerator in the headers, by name and, for an enum, by
-    `Enum::NAME` too. An enumerator the reader can't value (a macro inside the enum, an expression it doesn't
-    read, a line it can't read, such as two enumerators on one line) stops that enum there, so a default
-    naming a later one is a scanner problem rather than a guess."""
+def _constants(*files: list[str]) -> _Constants:
+    """Every `constexpr int`, integer `#define` and enumerator in the headers: a plain enum's by name and by
+    `Enum::NAME`, an enum class's by `Enum::NAME` alone, as C++ has it. An enumerator the reader can't value (a macro inside the enum, an expression it doesn't
+    read, a line it can't read, such as two enumerators on one line or one on the enum's own) stops that enum
+    there, so a default naming a later one is a scanner problem rather than a guess."""
     values: dict[str, int] = {}
-    for _file, lines in files:
+    cut: set[str] = set()
+    for lines in files:
         enum: str | None = None
+        scoped = False
         next_value, broken = 0, False
         for raw in lines:
             line = strip_comment(raw)
@@ -252,32 +295,65 @@ def _constants(*files: tuple[str, list[str]]) -> dict[str, int]:
                         values[match.group(1)] = int(match.group(2))
                 match = _ENUM.match(line)
                 if match:
-                    enum, next_value, broken = match.group(1) or "", 0, False
+                    name, rest = match.group(2) or "", match.group(3).strip()
+                    if rest:
+                        cut.add(name)
+                    if "}" not in rest:
+                        enum, scoped, next_value, broken = name, match.group(1) is not None, 0, bool(rest)
                 continue
             if line.strip() == "};":
                 enum = None
                 continue
-            if line.lstrip().startswith("#"):
-                broken = True
-                continue
             if not line.strip() or broken:
                 continue
-            match = _ENUMERATOR.match(line)
-            if match is None:
-                broken = True
-                continue
-            name, expression = match.group(1), match.group(2)
-            if expression is not None:
-                value = _integer(expression.strip(), values)
+            match = None if line.lstrip().startswith("#") else _ENUMERATOR.match(line)
+            value: int | None = next_value
+            if match is not None and match.group(2) is not None:
+                expression = match.group(2).strip()
+                value = _integer(expression, values)
                 if value is None:
-                    broken = True
-                    continue
-                next_value = value
-            values[name] = next_value
+                    value = values.get(f"{enum}::{expression}")
+            if match is None or value is None:
+                broken = True
+                cut.add(enum)
+                continue
+            name, next_value = match.group(1), value
+            if not scoped:
+                values[name] = next_value
             if enum:
                 values[f"{enum}::{name}"] = next_value
             next_value += 1
-    return values
+    return _Constants(values, cut)
+
+
+def _split_structs(values_h: list[str]) -> None:
+    """The members of the two structs a setting line writes as several keys, in order: their types are those keys'."""
+    for struct, forms in _SPLIT_STRUCTS.items():
+        start = find(values_h, f"struct {struct} {{", VALUES_H, "the setting structs")
+        found: list[str | None] = []
+        for raw in values_h[start:]:
+            line = strip_comment(raw)
+            if line.startswith("};"):
+                break
+            if line.strip():
+                match = _MEMBER.match(line)
+                found.append(_FORMS.get(match.group(1)) if match else None)
+        if tuple(found) != forms:
+            raise ScanError(f"{VALUES_H}: {struct}'s members are no longer {', '.join(forms)}")
+
+
+def _english(lines: list[str]) -> dict[tuple[str, str], str]:
+    """The text en_US.ini gives each name, by its category in capitals, as I18NCat spells it, and its key."""
+    texts: dict[tuple[str, str], str] = {}
+    category = ""
+    for line in lines:
+        line = line.strip().removeprefix("\ufeff")
+        if line.startswith("[") and line.endswith("]"):
+            category = line[1:-1].upper()
+        elif line and not line.startswith("#") and " = " in line:
+            key, text = line.split(" = ", 1)
+            texts[category, key.strip()] = text.strip()
+    return texts
 
 
 def _structs(config_h: list[str]) -> tuple[dict[str, dict[str, _Member]], set[str]]:
@@ -302,6 +378,10 @@ def _structs(config_h: list[str]) -> tuple[dict[str, dict[str, _Member]], set[st
             continue
         if _RESETS in line:
             resets.add(current)
+            continue
+        text = _TEXT_CONSTANT.match(line)
+        if text:
+            structs[current][text.group(1)] = _Member("const char *", text.group(2))
             continue
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "enum", "constexpr", "virtual", "static", "public:", "private:")) or "(" in stripped.split("=")[0]:
@@ -383,8 +463,8 @@ def _args(text: str, number: int) -> list[str]:
     """A C++ argument list split at its top-level commas, quotes, parentheses and braces respected."""
     args: list[str] = []
     current, depth, quoted = "", 0, False
-    for char in text:
-        if char == '"':
+    for index, char in enumerate(text):
+        if char == '"' and text[index - 1 : index] != "\\":
             quoted = not quoted
         elif not quoted:
             if char in "({[":
@@ -400,6 +480,87 @@ def _args(text: str, number: int) -> list[str]:
         raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
     args.append(current.strip())
     return args
+
+
+def _entries(config: list[str], start: int, end: int, condition: Callable[[str, int], bool]) -> list[tuple[int, str]]:
+    """Each entry of a table, with the line it starts on: a ConfigSetting(…), then any setters chained to it on
+    lines of their own, each starting with a dot, up to the comma that ends it. Any other line is a scanner problem."""
+    entries: list[tuple[int, str]] = []
+    first, text = 0, ""
+    for number, raw in compiled_lines(config, start, end, condition, CONFIG):
+        line = strip_comment(raw).strip()
+        if not line:
+            continue
+        if not line.startswith("." if text else "ConfigSetting("):
+            raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
+        first, text = first if text else number, text + line
+        if text.endswith(","):
+            entries.append((first, text[:-1]))
+            text = ""
+    if text:
+        raise ScanError(f"{CONFIG}:{first}: can't read this setting line")
+    return entries
+
+
+def _calls(text: str, number: int) -> list[tuple[str, str]]:
+    """An entry as its calls, each a name and its arguments: ConfigSetting(…), then each .Setter(…)."""
+    calls: list[tuple[str, str]] = []
+    index = 0
+    while index < len(text):
+        if calls and text[index] == ".":
+            index += 1
+        elif calls:
+            break
+        match = _CALL.match(text, index)
+        if match is None:
+            break
+        depth, quoted, end = 1, False, match.end()
+        while end < len(text) and depth:
+            char = text[end]
+            if char == '"' and text[end - 1] != "\\":
+                quoted = not quoted
+            elif not quoted:
+                depth += (char == "(") - (char == ")")
+            end += 1
+        if depth:
+            break
+        calls.append((match.group(1), text[match.end() : end - 1]))
+        index = end
+    if index < len(text) or not calls:
+        raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
+    return calls
+
+
+def _label(setters: list[tuple[str, str]], name: str, settings_h: list[str], english: dict[tuple[str, str], str], number: int) -> str | None:
+    """The name PPSSPP shows for a setting: en_US.ini's text for its Label, else the text in the code. The other
+    setters are what the settings screen offers; one the scanner doesn't know is a scanner problem."""
+    label = None
+    for setter, text in setters:
+        if setter not in _SETTERS:
+            raise ScanError(f"{CONFIG}:{number}: {name} has a setter this scanner doesn't know: {setter}")
+        if setter != "Label":
+            continue
+        find(settings_h, _LABEL_SETTER, SETTINGS_H, "the Label setter")
+        args = _args(text, number)
+        category = _CATEGORY.match(args[0])
+        texts = [_LITERAL.match(arg) for arg in args[1:]]
+        if label is not None or category is None or len(texts) not in (1, 2) or None in texts:
+            raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
+        key, code = texts[0].group(1), texts[-1].group(1)  # type: ignore[union-attr]
+        label = english.get((category.group(1), key), code)
+    return label
+
+
+def _translated(config: list[str], function: str, name: str, number: int) -> str:
+    """The form a plain translating function writes an int setting in, from its one-line body."""
+    signature = f"static std::string {function}(int value) {{"
+    start = next((i for i, line in enumerate(config) if line.rstrip() == signature), None)
+    form = None
+    if start is not None and config[start + 2 : start + 3] == ["}"]:
+        form = _TRANSLATING.get(config[start + 1].strip())
+    if form is None:
+        raise ScanError(f"{CONFIG}:{number}: {name} is written by {function}, which this scanner can't read")
+    return form
 
 
 def _tables(config: list[str]) -> dict[str, tuple[int, int]]:
@@ -443,6 +604,16 @@ def _sections(config: list[str], tables: dict[str, tuple[int, int]]) -> dict[str
         if not found:
             raise ScanError(f"{CONFIG}: the table {name} has no g_sectionMeta row")
     return sections
+
+
+def _known_sections(config: list[str], sections: dict[str, list[str]]) -> None:
+    """Every section Config.cpp opens by name is a table's or in OTHER_SECTIONS, so a release's new section is a
+    scanner problem rather than keys nobody sees."""
+    known = OTHER_SECTIONS | {section for names in sections.values() for section in names}
+    for number, raw in enumerate(config, 1):
+        for section in _SECTION_CALL.findall(strip_comment(raw)):
+            if section not in known:
+                raise ScanError(f"{CONFIG}:{number}: the section [{section}], which this scanner doesn't know")
 
 
 def _translators(config: list[str]) -> dict[str, str]:
@@ -494,7 +665,7 @@ def _resolve(expression: str, form: str, constants: dict[str, int], structs: dic
     if text.startswith("&") or text.endswith("()"):
         return None
     if text.startswith('"'):
-        if not text.endswith('"') or len(text) < 2:
+        if not _LITERAL.match(text):
             raise ScanError(f"{CONFIG}:{number}: can't read the string default {text!r}")
         return text[1:-1]
     if text in ("true", "false"):
@@ -503,8 +674,8 @@ def _resolve(expression: str, form: str, constants: dict[str, int], structs: dic
         return _written(form, int(text), number)
     if _FLOAT.match(text):
         return _written(form, float(text.rstrip("f")), number)
-    if text.startswith("g_Config."):
-        member = structs["Config"].get(text[len("g_Config.") :])
+    if text.startswith(("g_Config.", "Config::")):
+        member = structs["Config"].get(text.removeprefix("g_Config.").removeprefix("Config::"))
         if member is None or member.init is None:
             raise ScanError(f"{CONFIG}:{number}: {text} has no initializer in {CONFIG_H}")
         return _resolve(member.init, form, constants, structs, number)
@@ -536,21 +707,36 @@ def _block(expression: str, structs: dict[str, dict[str, _Member]], number: int)
     return member.ctype
 
 
-def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str, dict[str, _Member]], resets: set[str], keys: list[Key], where: dict[str, str]) -> None:
-    """Every key the ConfigSetting tables define in an Android build, with its section(s), type, default and
-    flags. A line the parser can't read, a type it doesn't map, a flag or constant it doesn't know, or a
+def _table_keys(
+    config: list[str],
+    settings_h: list[str],
+    english: dict[tuple[str, str], str],
+    known: _Constants,
+    structs: dict[str, dict[str, _Member]],
+    resets: set[str],
+    keys: list[Key],
+    where: dict[str, str],
+) -> None:
+    """Every key the ConfigSetting tables define in an Android build, with its section(s), type, default, flags and
+    name. A line the parser can't read, a type it doesn't map, a flag, setter or constant it doesn't know, or a
     table without a section, is a scanner problem."""
-    for token in ("#define SETTING(a, x) &a, &a.x", "#define SETTING_IDX(a, x, i) &a, &a.x[i]", "static const std::vector<std::string_view> emptyList;"):
-        find(config, token, CONFIG, "the tables")
+    constants = known.values
+    defines = {line.rstrip() for line in config if line.startswith("#define SETTING")}
+    if defines not in [set(pair) for pair in _SETTING_DEFINES]:
+        raise ScanError(f"{CONFIG}: the tables' SETTING and SETTING_IDX aren't a pair this scanner knows")
+    find(config, "static const std::vector<std::string_view> emptyList;", CONFIG, "the tables")
     translators = _translators(config)
     touch_defaults = _touch_defaults(config)
     portrait = _portrait_reset(config, structs)
     tables = _tables(config)
     sections = _sections(config, tables)
+    _known_sections(config, sections)
     condition = _condition_in(CONFIG)
     found: dict[tuple[str, str], int] = {}
 
-    def add(section: str, name: str, form: str, default: str | None, flags: set[str], number: int, values: tuple[tuple[str, str | None], ...] | None = None, written_as: str | None = None) -> None:
+    def add(section: str, name: str, form: str, default: str | None, flags: set[str], number: int, values: tuple[tuple[str, str | None], ...] | None = None, written_as: str | None = None, label: str | None = None) -> None:
+        if _SECRET_LIKE.search(name) and not is_secret(name):
+            raise ScanError(f"{CONFIG}:{number}: {name} looks like a secret, and SECRETS doesn't have it")
         if (section, name) in found:
             raise ScanError(f"{CONFIG}:{number}: {section}'s {name} is defined twice (first at line {found[section, name]})")
         found[section, name] = number
@@ -562,6 +748,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                 default,
                 values=values,
                 written_as=written_as,
+                label=label,
                 secret=is_secret(name),
                 saved="DONT_SAVE" not in flags,
                 per_game="PER_GAME" in flags,
@@ -570,14 +757,9 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
         where[key_item(INI, (section, name))] = f"{CONFIG}:{number}"
 
     for table, (start, end) in tables.items():
-        for number, raw in compiled_lines(config, start + 1, end - 1, condition, CONFIG):
-            line = strip_comment(raw).rstrip()
-            if not line.strip():
-                continue
-            match = _SETTING.match(line)
-            if match is None:  # the parser joins no lines, so any other line is a form it can't read
-                raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
-            args = _args(match.group(1), number)
+        for number, entry in _entries(config, start + 1, end - 1, condition):
+            (_, setting_args), *setters = _calls(entry, number)
+            args = _args(setting_args, number)
             index = next((i for i, arg in enumerate(args) if arg.startswith("SETTING")), None)
             if index is None or index == 0 or index == len(args) - 1:
                 raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
@@ -586,6 +768,9 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                 raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
             names = [name.strip('"') for name in names]
             flags = _flags(after[-1], names[0], number)
+            label = _label(setters, names[0], settings_h, english, number)
+            if label is not None and len(names) != 1:  # one name for several keys
+                raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
             middle = after[:-1]
             macro = _SETTING_MACRO.match(setting)
             if macro is None:
@@ -605,7 +790,7 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                         default = _written(form, touch_defaults[middle[0]][i], number) if i < 2 else None  # X and Y; Scale is computed
                         add(section, name, form, default, flags, number)
                 elif member.ctype == "ConfigCustomButton":
-                    if len(names) != 5 or len(middle) != 1 or not (middle[0].startswith("{") and middle[0].endswith("}")):
+                    if len(names) != 5 or "nullptr" in names or len(middle) != 1 or not (middle[0].startswith("{") and middle[0].endswith("}")):
                         raise ScanError(f"{CONFIG}:{number}: can't read this custom-button line")
                     parts = [part.strip() for part in middle[0][1:-1].split(",")]
                     if len(parts) != 5:
@@ -617,10 +802,14 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                     if len(names) != 1 or len(middle) not in (0, 1, 3):
                         raise ScanError(f"{CONFIG}:{number}: can't read this setting line")
                     values = written_as = None
-                    if len(middle) == 3:
-                        translator = middle[1].lstrip("&").split("::")[0]
+                    translator, _, method = middle[1].lstrip("&").partition("::") if len(middle) == 3 else ("", "", "")
+                    if translator and not method and form == "int":
+                        form = _translated(config, translator, names[0], number)
+                    elif translator:
                         if form != "int" or translator not in translators:
                             raise ScanError(f"{CONFIG}:{number}: {names[0]} uses a translator this scanner doesn't know: {translator}")
+                        if translators[translator] in known.cut:
+                            raise ScanError(f"{CONFIG}:{number}: {names[0]}'s enum {translators[translator]} can't be read whole in {VALUES_H}")
                         prefix = translators[translator] + "::"
                         values = tuple((str(value), full[len(prefix) :]) for full, value in sorted(constants.items(), key=lambda item: item[1]) if full.startswith(prefix))
                         if not values:
@@ -629,10 +818,15 @@ def _table_keys(config: list[str], constants: dict[str, int], structs: dict[str,
                     if section.endswith(".Portrait") and member_name in portrait.get(struct, ()):
                         default = None  # the .Portrait reset overrides the struct's initializer
                     elif not middle or struct in resets:  # a resetting struct ignores the line's literal
-                        default = _resolve(member.init, form, constants, structs, number) if member.init is not None else None
+                        if member.init is not None:
+                            default = _resolve(member.init, form, constants, structs, number)
+                        else:
+                            default = "" if form == "string" else None  # a std::string starts empty; the rest start undefined
+                    elif form == "bool" and member.ctype == "int":  # -1, a key the file lacks, is never written
+                        default = {"0": "False", "1": "True"}.get(_resolve(middle[0], "int", constants, structs, number) or "")
                     else:
                         default = _resolve(middle[0], form, constants, structs, number)
-                    add(section, names[0], form, default, flags, number, values, written_as)
+                    add(section, names[0], form, default, flags, number, values, written_as, label)
                 else:
                     raise ScanError(f"{CONFIG}:{number}: {names[0]}'s member {member_name} has the C++ type {member.ctype}, which this scanner doesn't map")
     if not found:
@@ -651,16 +845,16 @@ def _log_keys(log_manager: list[str], config: list[str], constants: dict[str, in
     if level is None:
         raise ScanError(f"{LOG_H}: no LogLevel::LERROR")
     start = find(log_manager, _LOG_NAMES, LOG_MANAGER, "the log type names")
-    names: list[tuple[str, int]] = []
-    for number, raw in enumerate(log_manager[start:], start + 1):
-        line = strip_comment(raw)
-        if "};" in line:
-            break
-        names += [(name, number) for name in _QUOTED.findall(line)]
-    else:
+    end = next((i for i in range(start, len(log_manager)) if "};" in strip_comment(log_manager[i])), None)
+    if end is None:
         raise ScanError(f"{LOG_MANAGER}: g_logTypeNames never ends")
+    lines = compiled_lines(log_manager, start, end - 1, _condition_in(LOG_MANAGER), LOG_MANAGER)
+    names = [(name, number) for number, raw in lines for name in _QUOTED.findall(strip_comment(raw))]
     if not names:
         raise ScanError(f"{LOG_MANAGER}: no log type names")
+    count = constants.get("Log::NUMBER_OF_LOGS")
+    if len(names) != count:
+        raise ScanError(f"{LOG_MANAGER}: g_logTypeNames has {len(names)} names, and the Log enum {count}")
     for name, number in names:
         for suffix, form, default in (("Enabled", "bool", "True"), ("Level", "int", str(level))):
             keys.append(Key(INI, ("Log", name + suffix), form, default))
@@ -668,7 +862,8 @@ def _log_keys(log_manager: list[str], config: list[str], constants: dict[str, in
 
 
 def _numbered_keys(config: list[str], recent: list[str], keys: list[Key], where: dict[str, str]) -> None:
-    """[Recent] MaxRecent and FileName{n}, [PinnedPaths] Path{n}, [PostShaderList] PostShader{n}."""
+    """[Recent] MaxRecent and FileName{n}, [PinnedPaths] Path{n}, [PostShaderList] PostShader{n}, and, from 2.0 on,
+    [Shortcuts] Uri{n}, the games the home screen's shortcuts open."""
     find(config, 'GetOrCreateSection("Recent")', CONFIG, "the recent list")
     find(config, "iMaxRecent = 60;", CONFIG, "the recent list")
     max_line = find(config, 'recent->Get("MaxRecent", &iMaxRecent);', CONFIG, "the recent list")
@@ -676,11 +871,16 @@ def _numbered_keys(config: list[str], recent: list[str], keys: list[Key], where:
     path_line = find(config, '"Path%d"', CONFIG, "the pinned paths")
     shader_line = find(config, '"PostShader%d"', CONFIG, "the post-shader chain")
     find(config, "(int)i+1", CONFIG, "the post-shader chain")
+    shortcuts: tuple[tuple[Key, str, int], ...] = ()
+    if any('Section("Shortcuts")' in line for line in config):
+        uri_line = find(config, '"Uri%d"', CONFIG, "the home screen shortcuts")
+        shortcuts = ((Key(INI, ("Shortcuts", "Uri{n}"), "string", list_=ListRule(0, None)), CONFIG, uri_line),)
     for key, file, line in (
         (Key(INI, ("Recent", "MaxRecent"), "int", "60"), CONFIG, max_line),
         (Key(INI, ("Recent", "FileName{n}"), "string", list_=ListRule(0, ("Recent", "MaxRecent"))), RECENT, file_line),
         (Key(INI, ("PinnedPaths", "Path{n}"), "string", list_=ListRule(0, None)), CONFIG, path_line),
         (Key(INI, ("PostShaderList", "PostShader{n}"), "string", per_game=True, list_=ListRule(1, None)), CONFIG, shader_line),
+        *shortcuts,
     ):
         keys.append(key)
         where[key_item(INI, key.key)] = f"{file}:{line}"
@@ -729,11 +929,12 @@ def _memstick(native_app: list[str], app_android: list[str], activity: list[str]
     for token in ("g_Config.memStickDirectory = Path(external_dir);", '"memstick_dir.txt"', "g_Config.SetSearchPath(GetSysDirectory(DIRECTORY_SYSTEM));", "MEMSTICK_SCREEN_INITIAL_SETUP"):
         find(native_app, token, NATIVE_APP, "NativeInit")
     case = find(app_android, "case SYSPROP_ANDROID_SCOPED_STORAGE:", APP_ANDROID, "the storage mode")
-    window = app_android[case : case + 20]
+    end = next((i for i in range(case, len(app_android)) if app_android[i].lstrip().startswith("case ")), len(app_android))
+    window = app_android[case:end]
     threshold = next((int(match.group(1)) for raw in window if (match := _THRESHOLD.search(raw))), None)
     if threshold is None:
         raise ScanError(f"{APP_ANDROID}: the storage mode no longer tests androidVersion")
-    find(window, "Android_IsExternalStoragePreservedLegacy()", APP_ANDROID, "the storage mode")
+    find(window, "return !Android_IsExternalStoragePreservedLegacy();", APP_ANDROID, "the storage mode")
     for token in ("Environment.getExternalStorageDirectory()", "this.getFilesDir()", "this.getExternalFilesDir(null)"):
         find(activity, token, ACTIVITY, "the activity's folders")
     browse = find(activity, '"browse_folder"', ACTIVITY, "the folder picker")

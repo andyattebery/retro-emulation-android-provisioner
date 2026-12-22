@@ -703,6 +703,15 @@ What's new in 1.20.4
 1.20.4 is an unusually big followup release.
 """
 
+ENGLISH_INI = """\
+[Controls]
+Combos = Combos
+
+[System]
+Enable Cheats = Enable cheats
+VersionCheck = Check for new versions of PPSSPP
+"""
+
 FILES = {
     ppsspp.CONFIG: CONFIG_CPP,
     ppsspp.CONFIG_H: CONFIG_H,
@@ -727,6 +736,108 @@ FILES = {
     ppsspp.GAMEPAD_EMU: GAMEPAD_EMU_CPP,
     ppsspp.GRADLE: GRADLE_KTS,
     ppsspp.README: README_MD,
+    ppsspp.ENGLISH: ENGLISH_INI,
+}
+
+
+# PPSSPP 2.0's shapes, as edits of the 1.20.4 tree: constexpr tables whose SETTING takes an offset, setters chained to
+# an entry on lines of their own, translators that are plain functions, a constant in Config, and [Shortcuts].
+V2_CONFIG_EDITS = (
+    ("#define SETTING(a, x) &a, &a.x\n", "#define SETTING(a, x) ConfigSettingOffset<decltype(CONFIG_BLOCK_TYPE(a)::x)>{ (uint32_t)offsetof(CONFIG_BLOCK_TYPE(a), x) }\n"),
+    (
+        "#define SETTING_IDX(a, x, i) &a, &a.x[i]\n",
+        "#define SETTING_IDX(a, x, i) ConfigSettingOffset<std::remove_extent_t<decltype(CONFIG_BLOCK_TYPE(a)::x)>>{ (uint32_t)(offsetof(CONFIG_BLOCK_TYPE(a), x) + (i) * sizeof(std::remove_extent_t<decltype(CONFIG_BLOCK_TYPE(a)::x)>)) }\n"
+        "\n"
+        "static int LegacyGridViewFromString(const std::string &value) {\n"
+        '\treturn equalsNoCase(value, "True") ? 1 : 0;\n'
+        "}\n"
+        "\n"
+        "static std::string LegacyGridViewToString(int value) {\n"
+        '\treturn value == 1 ? "True" : "False";\n'
+        "}\n"
+        "\n"
+        "static std::string AnalogGestureToString(int value) {\n"
+        "\treturn StringFromInt(value);\n"
+        "}\n",
+    ),
+    ("static const ConfigSetting ", "static constexpr ConfigSetting "),
+    ("static const ConfigTouchPos ", "static constexpr ConfigTouchPos "),
+    (
+        '\tConfigSetting("EnableCheats", SETTING(g_Config, bEnableCheats), false, CfgFlag::PER_GAME | CfgFlag::REPORT),\n',
+        '\tConfigSetting("EnableCheats", SETTING(g_Config, bEnableCheats), false, CfgFlag::PER_GAME | CfgFlag::REPORT)  // a comment, with a comma,\n'
+        '\t\t.Label(I18NCat::SYSTEM, "Enable Cheats"),\n'
+        '\tConfigSetting("CheckForNewVersion", SETTING(g_Config, bCheckForNewVersion), true, CfgFlag::DEFAULT)\n'
+        '\t\t.Label(I18NCat::SYSTEM, "VersionCheck", "Check for new versions").OnChanged(&OnCheckForNewVersionChanged),\n'
+        '\tConfigSetting("StateSlotCount", SETTING(g_Config, iSaveStateSlotCount), 5, CfgFlag::DEFAULT)\n'
+        '\t\t.Label(I18NCat::SYSTEM, "Slots (max: 30)").Range(1, 2 * SLOTS).Units("/ 1.0").ZeroLabel("Off").NegativeLabel("None"),\n'
+        '\tConfigSetting("GridView4", SETTING(g_Config, iLegacyGridView4), -1, &LegacyGridViewToString, &LegacyGridViewFromString, CfgFlag::DONT_SAVE),\n'
+        '\tConfigSetting("AdhocServerListUrl", SETTING(g_Config, sAdhocServerListUrl), Config::ADHOC_SERVER_LIST_URL, CfgFlag::DEFAULT),  // URL for the server list.\n'
+        '\tConfigSetting("XmbLockPassword", SETTING(g_Config, sXmbLockPassword), "0000", CfgFlag::DEFAULT),\n',
+    ),
+    (
+        '\tConfigSetting("DisplayOffsetX", SETTING(g_Config.displayLayoutLandscape, fDisplayOffsetX), CfgFlag::PER_GAME),\n',
+        '\tConfigSetting("DisplayOffsetX", SETTING(g_Config.displayLayoutLandscape, fDisplayOffsetX), CfgFlag::PER_GAME),\n'
+        '\tConfigSetting("Overlay", SETTING(g_Config.displayLayoutLandscape, sOverlay), "", CfgFlag::PER_GAME),\n'
+        '\tConfigSetting("ImmersiveMode", SETTING(g_Config.displayLayoutLandscape, bImmersiveMode), CfgFlag::PER_GAME)\n'
+        "#if PPSSPP_PLATFORM(IOS)\n"
+        '\t\t.Label(I18NCat::SYSTEM, "Hide status bar"),\n'
+        "#else\n"
+        '\t\t.Label(I18NCat::SYSTEM, "Hide navigation bar"),\n'
+        "#endif\n",
+    ),
+    (
+        '\tConfigSetting("SwipeSmoothing", SETTING(g_Config.gestureControls[0], fSwipeSmoothing), 0.3f, CfgFlag::PER_GAME),\n',
+        '\tConfigSetting("SwipeSmoothing", SETTING(g_Config.gestureControls[0], fSwipeSmoothing), 0.3f, CfgFlag::PER_GAME),\n'
+        '\tConfigSetting("AnalogGesture", SETTING(g_Config.gestureControls[0], iAnalogGesture), (int)AnalogGestureStick::OFF, &AnalogGestureToString, &AnalogGestureFromString, CfgFlag::PER_GAME),\n',
+    ),
+    ("&GPUBackendTranslator::From, CfgFlag::DEFAULT | CfgFlag::REPORT),\n", '&GPUBackendTranslator::From, CfgFlag::DEFAULT | CfgFlag::REPORT)\n\t\t.Label(I18NCat::GRAPHICS, "Backend").Choices(gpuBackendNames),\n'),
+    ("SETTING(g_Config, sQuickChat[0])", "SETTING_IDX(g_Config, sQuickChat, 0)"),
+    (
+        '\tSection *pinnedPaths = iniFile.GetOrCreateSection("PinnedPaths");\n',
+        '\tSection *shortcuts = iniFile.GetOrCreateSection("Shortcuts");\n'
+        "\tfor (size_t i = 0; i < vShortcutUris.size(); ++i) {\n"
+        '\t\tsnprintf(keyName, sizeof(keyName), "Uri%d", (int)i);\n'
+        "\t}\n"
+        '\tSection *pinnedPaths = iniFile.GetOrCreateSection("PinnedPaths");\n',
+    ),
+)
+V2_CONFIG_H_EDITS = (
+    ("\tbool bImmersiveMode = true;\n", "\tbool bImmersiveMode = true;\n\tstd::string sOverlay;  // Overlay (bezel) image id. Empty means off.\n"),
+    ("\tfloat fSwipeSmoothing = 0.5f;\n", "\tfloat fSwipeSmoothing = 0.5f;\n\tint iAnalogGesture = (int)AnalogGestureStick::OFF;\n"),
+    (
+        "\tbool bEnableCheats;\n",
+        "\tbool bEnableCheats;\n\tbool bCheckForNewVersion;\n\tint iSaveStateSlotCount;\n\tint iLegacyGridView4;\n\tstd::string sXmbLockPassword;\n"
+        '\tstatic constexpr const char *ADHOC_SERVER_LIST_URL = "https://report.ppsspp.org/api/v1/adhoc-servers";\n'
+        "\tstd::string sAdhocServerListUrl;\n",
+    ),
+)
+V2_SETTINGS_H = SETTINGS_H + """
+struct ConfigSetting {
+	constexpr ConfigSetting Label(I18NCat cat, const char *label, const char *labelDefault = nullptr) const {
+		return s;
+	}
+};
+"""
+V2_VALUES_H = VALUES_H + """
+enum class AnalogGestureStick : int {
+	OFF = 0,
+	LEFT = 1,
+};
+"""
+
+
+def edited(text, edits):
+    for old, new in edits:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+V2_FILES = {
+    ppsspp.CONFIG: edited(CONFIG_CPP, V2_CONFIG_EDITS),
+    ppsspp.CONFIG_H: edited(CONFIG_H, V2_CONFIG_H_EDITS),
+    ppsspp.SETTINGS_H: V2_SETTINGS_H,
+    ppsspp.VALUES_H: V2_VALUES_H,
 }
 
 
@@ -741,6 +852,13 @@ def edit(path, old, new):
     """The tree with one file's `old` text replaced by `new`; `old` must be there."""
     assert old in FILES[path], old
     return tree(**{path: FILES[path].replace(old, new)})
+
+
+def edit2(path, old, new):
+    """The 2.0 tree with one file's `old` text replaced by `new`; `old` must be there."""
+    text = {**FILES, **V2_FILES}[path]
+    assert old in text, old
+    return tree(**{**V2_FILES, path: text.replace(old, new)})
 
 
 def keys_of(scan, file=INI):
@@ -1198,3 +1316,152 @@ def test_where_covers_every_fact():
     assert set(scan.where) == expected
     assert len(scan.facts.keys) == 70
     assert scan.where[key_item(INI, ("General", "FirstRun"))] == f"{ppsspp.CONFIG}:31"
+
+
+# --- PPSSPP 2.0's shapes -------------------------------------------------------------------------------
+
+
+def test_the_2_0_tables_give_the_1_20_keys_and_the_new_ones():
+    old, new = keys_of(ppsspp.scan(tree())), keys_of(ppsspp.scan(tree(**V2_FILES)))
+    added = set(new) - set(old)
+    assert not set(old) - set(new)
+    assert added == {("General", name) for name in ("CheckForNewVersion", "StateSlotCount", "GridView4", "AdhocServerListUrl", "XmbLockPassword")} | {
+        (f"DisplayLayout.{way}", name) for way in ("Landscape", "Portrait") for name in ("Overlay", "ImmersiveMode")
+    } | {("GestureControls.Left", "AnalogGesture"), ("GestureControls.Right", "AnalogGesture"), ("Shortcuts", "Uri{n}")}
+    changed = {key for key in old if old[key] != new[key]}
+    assert changed == {("General", "EnableCheats"), ("Graphics", "GraphicsBackend")}  # their labels, below
+
+
+def test_a_label_is_the_english_string_else_the_code_s_text():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("General", "EnableCheats")] == Key(INI, ("General", "EnableCheats"), "bool", "False", per_game=True, label="Enable cheats")
+    assert keys[("General", "CheckForNewVersion")].label == "Check for new versions of PPSSPP"
+    assert keys[("General", "StateSlotCount")] == Key(INI, ("General", "StateSlotCount"), "int", "5", label="Slots (max: 30)")
+    assert keys[("Graphics", "GraphicsBackend")].label == "Backend"
+    assert keys[("General", "AutoRun")].label is None
+    read = edit2(ppsspp.ENGLISH, "VersionCheck = Check for new versions of PPSSPP\n", "")
+    assert keys_of(ppsspp.scan(read))[("General", "CheckForNewVersion")].label == "Check for new versions"
+
+
+def test_a_setter_under_an_if_is_the_android_build_s():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("DisplayLayout.Landscape", "ImmersiveMode")].label == "Hide navigation bar"
+    assert keys[("DisplayLayout.Portrait", "ImmersiveMode")] == Key(INI, ("DisplayLayout.Portrait", "ImmersiveMode"), "bool", None, per_game=True, label="Hide navigation bar")
+
+
+@pytest.mark.parametrize("old, new", [
+    ('.Label(I18NCat::SYSTEM, "Enable Cheats"),', '.Label(I18NCat::SYSTEM, "Enable Cheats").Hidden(),'),
+    ('.Label(I18NCat::SYSTEM, "Enable Cheats"),', '.Label(I18NCat::SYSTEM, "Enable Cheats").Label(I18NCat::SYSTEM, "Cheats"),'),
+    ('.Label(I18NCat::SYSTEM, "Enable Cheats"),', ".Label(I18NCat::SYSTEM, CHEATS_LABEL),"),
+    ('.Label(I18NCat::SYSTEM, "Enable Cheats"),', '.Label(I18NCat::SYSTEM, "Enable Cheats") + 1,'),
+    ('\t\t.Label(I18NCat::SYSTEM, "Enable Cheats"),\n', ""),
+    ('\t\t.Label(I18NCat::SYSTEM, "Enable Cheats"),\n', '\t\t.Label(I18NCat::SYSTEM, "Enable Cheats")\n\t\tHidden(),\n'),
+])
+def test_a_chain_the_scanner_cant_read_is_a_scanner_problem(old, new):
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: (can't read this setting line|EnableCheats has a setter this scanner doesn't know: Hidden)"):
+        ppsspp.scan(edit2(ppsspp.CONFIG, old, new))
+
+
+def test_a_changed_label_setter_is_a_scanner_problem():
+    read = edit2(ppsspp.SETTINGS_H, "Label(I18NCat cat, const char *label,", "Label(const char *label, I18NCat cat,")
+    with pytest.raises(ScanError, match=r"ConfigSettings\.h: the Label setter no longer has"):
+        ppsspp.scan(read)
+
+
+def test_a_mix_of_the_two_setting_macros_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, *V2_CONFIG_EDITS[0])
+    with pytest.raises(ScanError, match=r"Config\.cpp: the tables' SETTING and SETTING_IDX aren't a pair this scanner knows"):
+        ppsspp.scan(read)
+
+
+def test_a_translating_function_gives_the_form_it_writes():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("GestureControls.Left", "AnalogGesture")] == Key(INI, ("GestureControls.Left", "AnalogGesture"), "int", "0", per_game=True)
+    assert keys[("General", "GridView4")] == Key(INI, ("General", "GridView4"), "bool", None, saved=False)  # -1 says the key is missing
+    read = edit2(ppsspp.CONFIG, 'return value == 1 ? "True" : "False";', 'return value == 1 ? "Grid" : "List";')
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: GridView4 is written by LegacyGridViewToString, which this scanner can't read"):
+        ppsspp.scan(read)
+
+
+def test_a_default_named_in_config_is_its_text():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("General", "AdhocServerListUrl")].default == "https://report.ppsspp.org/api/v1/adhoc-servers"
+    read = edit2(ppsspp.CONFIG_H, "ADHOC_SERVER_LIST_URL =", "ADHOC_SERVER_LIST =")
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: Config::ADHOC_SERVER_LIST_URL has no initializer in Core/Config\.h"):
+        ppsspp.scan(read)
+
+
+def test_a_string_in_a_resetting_block_starts_empty():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("DisplayLayout.Landscape", "Overlay")] == Key(INI, ("DisplayLayout.Landscape", "Overlay"), "string", "", per_game=True)
+
+
+def test_the_shortcuts_list():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("Shortcuts", "Uri{n}")] == Key(INI, ("Shortcuts", "Uri{n}"), "string", list_=ListRule(0, None))
+    assert ("Shortcuts", "Uri{n}") not in keys_of(ppsspp.scan(tree()))
+    with pytest.raises(ScanError, match=r"Config\.cpp: the home screen shortcuts no longer has '\"Uri%d\"'"):
+        ppsspp.scan(edit2(ppsspp.CONFIG, '"Uri%d"', '"Shortcut%d"'))
+
+
+def test_a_section_the_scanner_doesnt_know_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, 'iniFile.GetOrCreateSection("PostShaderList")', 'iniFile.GetOrCreateSection("ShaderChain")')
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: the section \[ShaderChain\], which this scanner doesn't know"):
+        ppsspp.scan(read)
+
+
+def test_a_password_is_a_secret_and_a_new_one_is_a_scanner_problem():
+    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
+    assert keys[("General", "XmbLockPassword")].secret is True
+    read = edit2(ppsspp.CONFIG, '"XmbLockPassword"', '"ProxyPassword"')
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: ProxyPassword looks like a secret, and SECRETS doesn't have it"):
+        ppsspp.scan(read)
+
+
+# --- hardening ----------------------------------------------------------------------------------------
+
+
+def test_the_log_names_are_counted_against_the_log_enum():
+    read = edit(ppsspp.LOG_MANAGER, '\t"BOOT",\n', "")
+    with pytest.raises(ScanError, match=r"LogManager\.cpp: g_logTypeNames has 1 names, and the Log enum 2"):
+        ppsspp.scan(read)
+
+
+def test_a_custom_button_or_touch_struct_of_other_types_is_a_scanner_problem():
+    for old, new, struct in (("\tuint64_t key;", "\tuint32_t key;", "ConfigCustomButton"), ("\tfloat scale = 1.0f;\n", "", "ConfigTouchPos")):
+        with pytest.raises(ScanError, match=rf"ConfigValues\.h: {struct}'s members are no longer"):
+            ppsspp.scan(edit(ppsspp.VALUES_H, old, new))
+
+
+def test_a_custom_button_without_a_name_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't read this custom-button line"):
+        ppsspp.scan(edit(ppsspp.CONFIG, '"Custom0Repeat", SETTING_IDX', "nullptr, SETTING_IDX"))
+
+
+def test_the_storage_threshold_is_the_scoped_storage_case_s():
+    read = edit(ppsspp.APP_ANDROID, "\t\tif (androidVersion >= 30) {\n\t\t\treturn !Android_IsExternalStoragePreservedLegacy();\n\t\t} else {\n\t\t\treturn false;\n\t\t}\n", "\t\treturn true;\n")
+    text = read(ppsspp.APP_ANDROID).replace("\t\treturn true;\n\t}\n", "\t\tif (androidVersion >= 26) {\n\t\t\treturn !Android_IsExternalStoragePreservedLegacy();\n\t\t}\n\t}\n")
+    assert "androidVersion >= 26" in text
+    with pytest.raises(ScanError, match=r"app-android\.cpp: the storage mode no longer tests androidVersion"):
+        ppsspp.scan(tree(**{ppsspp.APP_ANDROID: text}))
+
+
+@pytest.mark.parametrize("old, new", [
+    ("enum class GPUBackend {\n\tOPENGL = 0,\n", "enum class GPUBackend { OPENGL = 0,\n"),
+    ("\tDIRECT3D11 = 2,\n", "\tDIRECT3D11 = 1 + 1,\n"),
+])
+def test_a_translated_enum_read_only_in_part_is_a_scanner_problem(old, new):
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: GraphicsBackend's enum GPUBackend can't be read whole in Core/ConfigValues\.h"):
+        ppsspp.scan(edit(ppsspp.VALUES_H, old, new))
+
+
+def test_an_enum_class_s_names_dont_stand_alone():
+    read = edit(ppsspp.CONFIG, "(int)ScreenEdgePosition::TOP_LEFT", "(int)TOP_LEFT")
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't resolve the default 'TOP_LEFT'"):
+        ppsspp.scan(read)
+
+
+def test_a_string_default_of_two_literals_is_a_scanner_problem():
+    read = edit(ppsspp.CONFIG, '"Quick Chat 1", CfgFlag', '"Quick " "Chat 1", CfgFlag')
+    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't read the string default"):
+        ppsspp.scan(read)
