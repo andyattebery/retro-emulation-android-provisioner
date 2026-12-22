@@ -496,12 +496,12 @@ For each app:
 2. **Fetch:** each repository has a bare git cache under `var/sources/<host>/<owner>/<repo>`.
    - A commit is fetched shallow (`--depth 1`) and without file contents (`--filter=blob:none`),
      which brings the directory trees and nothing else.
-   - Only the files a scanner reads are downloaded, each when it's first read; a scanner that sweeps the tree
-     ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files in one go instead (a few
-     megabytes).
-   - Nothing is checked out, and a commit already in the cache isn't fetched again, except that a scanner that
-     sweeps fetches its files once. If that fetch leaves a file missing, the scan stops with an error rather than
-     download each file on its own.
+   - A file is downloaded when it's first read, unless the scanner names it to `tree.fetch` before that, which brings
+     all the files it names in one go. The sweep ([Keeping up with releases](#keeping-up-with-releases)) names the
+     files it reads. The melonDS family's scanners name their whole commit, a few megabytes. Listing a commit's paths
+     downloads no file.
+   - Nothing is checked out, and neither a commit nor a file already in the cache is fetched again. If a one-go
+     fetch leaves a file missing, the scan stops with an error rather than download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
      fails rather than scan a different commit.
    - GitHub, GitLab and Forgejo are all handled the same way.
@@ -539,7 +539,7 @@ For each app:
 
 | where the APK comes from | the newest release is |
 |---|---|
-| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit |
+| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. ARMSX2's rule is the pack's pick too: its workflow tags a commit before it builds, and leaves a draft for a person to publish |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -743,7 +743,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
 | Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
-| PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-10-15, its ROM folder 2026-12-22 |
+| PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
 | Vita3K | `config.yml` in `Android/data` | file | no hotkey keys |
@@ -751,7 +751,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | aPS3e | `config.yml`, `games.yml` in `Android/data`, plus private preferences | split | no hotkey keys |
 | Cemu | `settings.xml`, `controller0.xml` in `Android/data`, plus a private `appSettings.json` | split | writes `settings.xml` on exit |
 | Xendroid | TOML files in `Android/data`, plus private DataStore preferences | split | no hotkey keys |
-| ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
+| ARMSX2 (PS2) | private preferences (`ARMSX2.xml`): the settings in one JSON string, the hotkeys and the controller binds. `PCSX2-Android.ini`, in the data folder, is an output: the app writes its settings over it at every game start | private | all-files access; the data folder is `Android/data/com.armsx2/files`, or a folder picked in Android's folder picker during setup, which can be reopened; setup also offers the SD card's own `Android/data/com.armsx2/files`, a choice reap can't see; the BIOS folder is `bios` in `Android/data/com.armsx2/files` either way, so `--move-files` never moves the default data folder, which holds it, and setup's own offer to copy the data is the way to take it along; setup isn't finished without a BIOS, picked by its folder, and a ROM folder, and is skipped when the app is started with a game and a BIOS is already in the BIOS folder; memory cards in `memcards` and save states in `sstates` under the data folder; each pick of a ROM folder adds one; each hotkey takes one button or two, with no shared modifier. Scanned 2026-12-22 |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
 | WatermelonDS | five private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`, `watermelon_multiplayer.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-12-22 |
@@ -801,10 +801,9 @@ An accepted scan's stored scan and mapping, and any change to its scanner, belon
 accepted core's stored facts and any change to its `Spec`.
 
 `reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
-branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the
+branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS, hakuX, ARMSX2) reaches the
 GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
-already in the cache, fails, so the commit is fetched again on every run. Below 2.36, `git fetch --refetch`,
-which fetches a sweep's files in one go, fails too, and a scan that sweeps stops with `git`'s error.
+already in the cache, fails, so the commit is fetched again on every run.
 
 ## Keeping up with releases
 
@@ -838,9 +837,11 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
 accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
-scanner may add a mark of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
-screen's values somewhere else. A scanner for such an app lists the source sets its flavor and build type
-include and the rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
+scanner may add marks of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
+screen's values somewhere else, and ARMSX2's also marks `MainActivityRuntime.prefs`, the accessor its app shares, which
+is all that most of the files touching its preferences name. A scanner for such an app lists the source sets its flavor
+and build type include and the rest, and reads every Kotlin and Java file in the built sets of every module the build
+includes. A marked file the scanner neither
 parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
 or setter in a file the scanner reads only for the call that opens its preferences file, listed or not. The
 sweep reports every such file in one go, each with the line of its first mark or its first getter or setter.
@@ -849,8 +850,8 @@ on its own before any file is checked: an `include` call in `settings.gradle.kts
 reads one module per `include(":module")` call), no `include` call, an `includeBuild` (a composite build), an
 included module with no source set, or a source set the scanner names neither as built nor as unbuilt. An
 `unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
-under a glob. The files of the release are fetched in one go for the sweep (a few megabytes) instead of one
-lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+under a glob. The sweep fetches the files it reads (the built sets' source files it doesn't already know) in one go,
+and asks for no others, since an app's repository can hold hundreds of megabytes: ARMSX2's is 408 MB. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
 reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner

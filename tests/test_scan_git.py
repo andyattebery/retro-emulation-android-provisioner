@@ -76,7 +76,7 @@ def test_reading_a_source_that_was_never_fetched_is_a_scan_error(tmp_path, upstr
     with pytest.raises(ScanError, match="hasn't been fetched"):
         GitCache(tmp_path / "cache").read(upstream.as_uri(), _git(upstream, "rev-parse", "v1.10.0"), "a.txt")
     with pytest.raises(ScanError, match="hasn't been fetched"):
-        GitCache(tmp_path / "cache").fetch_files(upstream.as_uri(), "refs/tags/v1.10.0", _git(upstream, "rev-parse", "v1.10.0"))
+        GitCache(tmp_path / "cache").fetch_files(upstream.as_uri(), _git(upstream, "rev-parse", "v1.10.0"), ["a.txt"])
 
 
 def test_a_commit_in_the_cache_is_not_fetched_again_and_a_moved_tag_is(tmp_path, upstream):
@@ -149,30 +149,59 @@ def test_paths_lists_the_files_under_a_prefix_at_a_commit(tmp_path, upstream):
     assert cache.paths(url, commit, "di") == ["dir/b.txt"]
 
 
-def test_fetch_files_brings_the_missing_blobs_once(tmp_path, upstream):
+def test_fetch_files_brings_only_the_files_named_and_once(tmp_path, upstream):
     url = upstream.as_uri()
     fetches = []
 
     def run(args, **kwargs):
-        if args[1:3] == ["fetch", "--quiet"]:
-            fetches.append(args)
+        if "fetch" in args:
+            fetches.append((args, kwargs.get("input")))
         return subprocess.run(args, **kwargs)
 
     cache = GitCache(tmp_path / "cache", run=run)
     commit = _git(upstream, "rev-parse", "v1.10.0")
     cache.fetch(url, "refs/tags/v1.10.0", commit)
     repo = cache.repo_dir(url)
-    assert _git(repo, "rev-list", "--objects", "--missing=print", commit).count("?") == 2  # a.txt and dir/b.txt
-    cache.fetch_files(url, "refs/tags/v1.10.0", commit)
-    assert "?" not in _git(repo, "rev-list", "--objects", "--missing=print", commit)
-    assert len(fetches) == 2 and "--refetch" in fetches[1]
-    cache.fetch_files(url, "refs/tags/v1.10.0", commit)
+    a, b = (_git(upstream, "rev-parse", f"v1.10.0:{path}") for path in ("a.txt", "dir/b.txt"))
+
+    def missing():
+        listed = _git(repo, "rev-list", "--objects", "--missing=print", commit)
+        return {line[1:] for line in listed.splitlines() if line.startswith("?")}
+
+    assert missing() == {a, b}
+    cache.fetch_files(url, commit, ["dir/b.txt", "dir", "no/such.txt"])  # a folder and an unknown path are ignored
+    assert missing() == {a} and len(fetches) == 2 and fetches[1][1] == f"{b}\n"
+    cache.fetch_files(url, commit, ["dir/b.txt"])
+    cache.fetch_files(url, commit, [])
     assert len(fetches) == 2  # nothing missing: no fetch
+    cache.fetch_files(url, commit, ["a.txt", "dir/b.txt"])
+    assert missing() == set() and fetches[2][1] == f"{a}\n"
+    assert cache.read(url, commit, "a.txt") == "two\n"
+
+
+def test_fetch_files_passes_over_a_submodule(tmp_path, upstream):
+    submodule = "1234567890" * 4  # a commit of another repository, which this one can't send
+    _git(upstream, "update-index", "--add", "--cacheinfo", f"160000,{submodule},vendored")
+    _git(upstream, "commit", "--quiet", "-m", "a submodule")
+    _git(upstream, "tag", "v1.11.0")
+    url, commit = upstream.as_uri(), _git(upstream, "rev-parse", "v1.11.0")
+    asked = []
+
+    def run(args, **kwargs):
+        asked.append(kwargs.get("input") or "")
+        return subprocess.run(args, **kwargs)
+
+    cache = GitCache(tmp_path / "cache", run=run)
+    cache.fetch(url, "refs/tags/v1.11.0", commit)
+    cache.fetch_files(url, commit, cache.paths(url, commit))  # paths lists it, as melonDS's submodules are
+    assert any(asked) and submodule not in "".join(asked)
+    assert cache.paths(url, commit) == ["a.txt", "dir/b.txt", "vendored"]
+    assert cache.read(url, commit, "vendored") is None and cache.read(url, commit, "a.txt") == "two\n"
 
 
 def test_fetch_files_that_bring_nothing_is_a_scan_error(tmp_path, upstream):
     def run(args, **kwargs):
-        if args[1:3] == ["fetch", "--quiet"] and "--refetch" in args:
+        if "--stdin" in args:
             return subprocess.CompletedProcess(args, 0, "", "")
         return subprocess.run(args, **kwargs)
 
@@ -181,7 +210,7 @@ def test_fetch_files_that_bring_nothing_is_a_scan_error(tmp_path, upstream):
     commit = _git(upstream, "rev-parse", "v1.10.0")
     cache.fetch(url, "refs/tags/v1.10.0", commit)
     with pytest.raises(ScanError, match=re.escape(f"{url}: the files of {commit[:7]} didn't arrive")):
-        cache.fetch_files(url, "refs/tags/v1.10.0", commit)
+        cache.fetch_files(url, commit, ["a.txt"])
 
 
 def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, upstream):

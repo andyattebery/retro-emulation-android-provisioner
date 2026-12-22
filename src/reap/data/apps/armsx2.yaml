@@ -1,0 +1,13 @@
+# armsx2's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
+reviewed: {"release": "3.0.5", "commit": "c1bd6b2a6f3f5d1f204aa04a06629ce9177d1fe1", "version": "3.0.5"}
+first_run: {asks: pick, checked_on: "3.0.5"}
+chords: {takes: true, checked_on: "3.0.5"}
+settings:
+  hotkeys.menu:         {route: by_hand, where: "Settings > Hotkeys: Menu / Pause"}
+  hotkeys.save_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Save State"}
+  hotkeys.load_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Load State"}
+  hotkeys.fast_forward: {route: by_hand, where: "Settings > Hotkeys: Fast Forward (toggle)"}
+  hotkeys.exit:         {route: by_hand, where: "Settings > Hotkeys: Close Game & Quit"}
+  hotkeys.show_fps:     {route: by_hand, where: "Settings > Hotkeys: Cycle Perf Stats (OSD)"}
+  controls.layout:      {route: by_hand, where: "Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle",
+                         values: {xbox: "Cross on the south button, Circle east, Square west, Triangle north", nintendo: "Cross on the east button, Circle south, Square north, Triangle west"}}

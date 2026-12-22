@@ -133,7 +133,7 @@ class Spec(android.Spec):
 
 def scan(spec: Spec, tree: Tree) -> Scan:
     if spec.markers:
-        tree.paths()  # a scanner that sweeps fetches the commit's files in one go, before its first read
+        tree.fetch(tree.paths())  # the whole commit in one go, before its first read: a few megabytes
     read = tree.read
     where: dict[str, str] = {}
     app_config = read(APP_CONFIG).splitlines()

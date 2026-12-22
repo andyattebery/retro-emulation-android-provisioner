@@ -690,11 +690,12 @@ def sweep(tree: Tree, spec: Spec, parsed: set[str], opened: set[str], *, layout:
     listed = {entry.path for entry in spec.unread}
     unlisted: list[tuple[str, int, str]] = []  # (path, its first marked line, the marker there)
     getters: list[tuple[str, int]] = []  # (path, the line of its first getter or setter)
-    for path in paths:
-        if not (path.startswith(folders) and path.endswith(_SOURCE)) or path in parsed:
-            continue
-        if path in listed and path not in opened:
-            continue
+    unknown = [
+        path for path in paths
+        if path.startswith(folders) and path.endswith(_SOURCE) and path not in parsed and (path not in listed or path in opened)
+    ]
+    tree.fetch(unknown)  # only what the loop reads, in one go: an app's repository can hold hundreds of megabytes
+    for path in unknown:
         lines = tree.read(path).splitlines()
         marked = next(((number, marker) for number, line in enumerate(lines, 1) for marker in spec.markers if marker in line.lower()), None)
         if marked is None:
