@@ -1,8 +1,8 @@
 # Run: hakuX's scanner and mapping
 
 ## Status: In progress
-Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:14 CST
-Tasks 0 and 1 of `plans/2026-12-22-hakux-scanner.md` done, inline on `claude/hakux-scanner-6a392e`; Task 2 next.
+Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:15 CST
+Tasks 0 to 2 of `plans/2026-12-22-hakux-scanner.md` done, inline on `claude/hakux-scanner-6a392e`; Task 3 next.
 
 ## Goal
 Build the plan's three tasks: the generic readers' constant defaults, hakuX's scanner, its stored scan and mapping. End
@@ -22,5 +22,6 @@ ready to merge: both suites pass, and hakuX, melonDS and WatermelonDS reproduce 
 - 2026-12-22 14:14 CST: Task 0: `main` (`ff90b3b`) merged as `5ed479c`; 1209 passed, 1 skipped on 3.14 and 3.11, the plan's B.
 - 2026-12-22 14:14 CST: Task 1: the six failures the plan expects, then 132 passed; 1215 passed, 1 skipped on both Pythons; melonDS 2.0.1
   and WatermelonDS 0.8.0.rc3 reproduce with `--reviewed`.
+- 2026-12-22 14:15 CST: Task 2: the import error the plan expects, then 42 passed; 1257 passed, 1 skipped on both Pythons.
 
 ## Open / blocked
