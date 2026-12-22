@@ -1,8 +1,8 @@
 # Dolphin's settings-step changes (I5): the device key, the ROM folder rule, the first run's files
 
 ## Status: In progress
-Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:30 CST
-Tasks 0 and 1 are built, reviewed and committed. Tasks 2 and 3 follow, then the whole-branch review.
+Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:36 CST
+Tasks 0 to 2 are built, reviewed and committed. Task 3 follows, then the whole-branch review.
 
 ## Goal
 Build tasks 0 to 3 of `plans/2026-12-22-dolphin-scanner-design.md` (on `claude/dolphin-scanner-a1c630`), piece I5 of
@@ -49,6 +49,10 @@ merge.
   frontend's included, and ES-DE keeps the warning without the flag as its remedy. Task 1 built. Its review said not
   ready: ROMs still moved in six setups, the warning could be hidden, and going back to an earlier ROM folder listed no
   pick. Fixed, each with a test that failed first; the re-review said ready. 1259 passed, 1 skipped on 3.13 and 3.11.
+- 2026-12-22 14:36 CST — Task 2 built: the pinned accept adds one line, `scan --reviewed` reproduces it. Its review said not ready: the
+  scanner ignored the `#if` around the Browse buttons, so Android's could go unnoticed, and a fresh PPSSPP's "pick a
+  folder" beside a ROM pick would have sent the ROM folder to the wrong prompt. Fixed, with tests; run on the real
+  source of v1.20.4 and v2.0.2, with Android's button and without. 1271 passed, 1 skipped on 3.13 and 3.11.
 
 ## Findings outside this piece
 - **`--move-files` can move your ROMs on `main` today,** with `savefile_directory` at `ROMs/snes` (saves kept beside the

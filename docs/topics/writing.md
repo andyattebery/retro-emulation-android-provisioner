@@ -214,8 +214,8 @@ What `apply` does follows the mapping's `first_run.asks`:
   and the outcome is pending and asks you to open the app once and leave it. Where the pick that comes
   first is the data folder's, `plan` lists the pick instead, and notes that the file's settings follow on a
   later run. Where the app is installed in this run and reap can't place its data folder yet (PPSSPP with
-  no `data_folder`), `plan` notes `<app>: its first run asks you to pick a folder; its settings follow on
-  the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
+  no `data_folder`), `plan` notes `<app>: its first run asks you to pick its data folder; its
+  settings follow on the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
   outcome is pending with the same text. In each case, they follow once the app has made the file.
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
@@ -322,8 +322,9 @@ an older install or another storage mode. reap never searches beyond the folders
 ### Moving a place to your folder
 
 reap takes the first of the place's `moved_by` that works on this device, for each place of a purpose
-you set a folder for, and for the data place when you set `data_folder`. A place already in your folder
-needs nothing:
+you set a folder for, and for the data place when you set `data_folder`. The data place's is listed
+first: a fresh PPSSPP without path access asks for its data folder before you can pick a ROM folder in it.
+A place already in your folder needs nothing:
 
 | `by` | what reap does | it works when |
 |---|---|---|

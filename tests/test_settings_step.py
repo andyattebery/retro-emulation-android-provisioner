@@ -408,6 +408,7 @@ REFUSED_CFG = [
     Outcome(True, "controller mode: system flip_button_layout = 1"),
     Outcome(False, f"retroarch: retroarch.cfg: {REFUSED}"),
     Outcome(True, "ppsspp: wrote 9 keys in controls.ini"),
+    Outcome(True, f"ppsspp: pick {STORAGE}/ROMs as ppsspp's roms folder", pending=True),  # no system enabled runs on it
 ]
 
 
@@ -526,6 +527,7 @@ PPSSPP = "org.ppsspp.ppsspp"
 EMULATORS_PPSSPP = f"{STORAGE}/Emulators/PPSSPP"
 PSP = "systems: {sony_playstation_portable: {enabled: true}}\napps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
 PICK_PPSSPP = f"pick {EMULATORS_PPSSPP} as ppsspp's data folder"
+PICK_PSP = f"pick {STORAGE}/ROMs/psp as ppsspp's roms folder"
 WAITS = "ppsspp: controls.ini waits for ppsspp's data folder to be picked; its settings follow on a later run"
 
 
@@ -556,7 +558,7 @@ def test_a_version_with_or_without_a_leading_v_is_the_reviewed_one(tmp_path):
     assert "ppsspp: 1.21.0 is newer than its mapping (v1.20.4); written anyway" in b.step.plan(b.run, b.earlier).notes
 
 
-FIRST_RUN ="ppsspp: its first run asks you to pick a folder; its settings follow on the next run"
+FIRST_RUN ="ppsspp: its first run asks you to pick its data folder; its settings follow on the next run"
 
 
 def fresh_ppsspp(tmp_path, config):
@@ -570,17 +572,17 @@ def test_a_fresh_ppsspp_waits_for_its_first_run_instead_of_failing(tmp_path):
     b = fresh_ppsspp(tmp_path, "systems: {sony_playstation_portable: {enabled: true}}\n")  # no data_folder
     plan = b.step.plan(b.run, b.earlier)
     assert not plan.failed and plan.problems == [] and FIRST_RUN in plan.notes
-    assert set_lines(plan) == [] and plan.lines == []
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PSP}"]
     install(b.dev, PPSSPP, 36, "v1.20.4", uid=10123)  # the apps step installs it
     b.run.installed = installed_packages(b.dev)
-    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, FIRST_RUN, pending=True)]
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, FIRST_RUN, pending=True), Outcome(True, f"ppsspp: {PICK_PSP}", pending=True)]
     assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
 
 
 def test_a_fresh_ppsspp_with_a_data_folder_lists_the_pick(tmp_path):
     b = fresh_ppsspp(tmp_path, PSP)
     plan = b.step.plan(b.run, b.earlier)
-    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {pick}" for pick in (PICK_PPSSPP, PICK_PSP)]
     assert WAITS in plan.notes and FIRST_RUN not in plan.notes and plan.problems == []
 
 
@@ -600,12 +602,12 @@ def test_a_data_folder_in_two_places_says_so(tmp_path):
 def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
     b = ppsspp_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
-    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+    assert plan.lines == [f"  {'pick':<16} {'ppsspp':<14} {pick}" for pick in (PICK_PPSSPP, PICK_PSP)]
     assert WAITS in plan.notes and plan.problems == [] and not plan.failed and plan.changes
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert f"mkdir -p {EMULATORS_PPSSPP}" in b.dev.commands
-    assert outcomes == [Outcome(True, f"ppsspp: {PICK_PPSSPP}", pending=True)]
-    assert b.run.state.listed("ppsspp") == {"data_folder": PICK_PPSSPP}
+    assert outcomes == [Outcome(True, f"ppsspp: {pick}", pending=True) for pick in (PICK_PPSSPP, PICK_PSP)]
+    assert b.run.state.listed("ppsspp") == {"folders.roms.sony_playstation_portable": PICK_PSP, "data_folder": PICK_PPSSPP}
     again = b.step.plan(b.run, b.earlier)
     assert again.lines == [] and not again.changes and WAITS in again.notes and again.problems == []
 
@@ -619,7 +621,7 @@ def test_a_file_waiting_for_a_first_run_that_needs_you_closes_nothing(tmp_path):
     assert not any(l.startswith("  warning ") for l in plan.lines)  # apply won't close PPSSPP
     outcomes = b.step.apply(b.run, plan, b.earlier)
     message = "ppsspp: controls.ini doesn't exist yet; open ppsspp once and leave it, then run again"
-    assert outcomes == [Outcome(True, message, pending=True)]
+    assert outcomes == [Outcome(True, message, pending=True), Outcome(True, f"ppsspp: {PICK_PSP}", pending=True)]
     assert not [c for c in b.dev.commands if c.startswith(("input keyevent ", "am force-stop ", "monkey -p "))]
 
 
@@ -632,7 +634,9 @@ def test_a_folder_that_cannot_be_made_fails_its_instruction_and_is_listed_again(
 
     b.dev.on("mkdir -p ", refused)
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes == [Outcome(False, f"ppsspp: {PICK_PPSSPP}: NOVA0001: `mkdir` failed: Permission denied")]
+    assert outcomes == [
+        Outcome(False, f"ppsspp: {pick}: NOVA0001: `mkdir` failed: Permission denied") for pick in (PICK_PPSSPP, PICK_PSP)
+    ]
     assert b.run.state.listed("ppsspp") == {} and b.step.plan(b.run, b.earlier).lines == plan.lines
 
 
@@ -647,9 +651,10 @@ def test_ppsspp_with_its_memstick_picked_writes_controls_ini(tmp_path):
         "Pause", "Load State", "Fast-forward", "Exit App", "Cross", "Circle", "Square", "Triangle",
     )]  # Save State already holds its chord
     assert set_lines(plan)[0].endswith("(absent) -> '10-109:10-99'")  # an absent Pause reads as "", the unbound word
-    assert not any(l.startswith(f"  {'pick':<16}") for l in plan.lines) and plan.problems == []
+    assert [l for l in plan.lines if l.startswith(f"  {'pick':<16}")] == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PSP}"]
+    assert plan.problems == []
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes == [Outcome(True, "ppsspp: wrote 8 keys in controls.ini")]
+    assert outcomes == [Outcome(True, "ppsspp: wrote 8 keys in controls.ini"), Outcome(True, f"ppsspp: {PICK_PSP}", pending=True)]
     assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
     assert b.run.state.places_found("ppsspp") == {"data": EMULATORS_PPSSPP}
 
@@ -1597,6 +1602,7 @@ def enabled(*systems, **emulators):
     ("dolphin", enabled("nintendo_gamecube", "nintendo_wii"), [pick_line("dolphin", f"{ROMS}/gc"), pick_line("dolphin", f"{ROMS}/wii")]),
     ("watermelonds", enabled("nintendo_ds"), [pick_line("watermelonds", f"{ROMS}/nds")]),
     ("melonds", enabled(nintendo_ds="melonds"), [pick_line("melonds", f"{ROMS}/nds")]),
+    ("ppsspp", enabled("sony_playstation_portable"), [pick_line("ppsspp", f"{ROMS}/psp")]),
     ("duckstation", enabled("sony_playstation"), [by_hand_line("duckstation", f"{ROMS}/psx", "DuckStation")]),
     ("nethersx2", enabled(sony_playstation_2="nethersx2"), [by_hand_line("nethersx2", f"{ROMS}/ps2", "NetherSX2")]),
     ("armsx2", enabled("sony_playstation_2"), [pick_line("armsx2", f"{ROMS}/ps2")]),

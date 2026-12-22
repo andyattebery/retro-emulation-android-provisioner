@@ -315,7 +315,7 @@ class SettingsStep:
                     work.problems.append(f"{key}: {file}: {where} is in {count} places ({join_and(found)}); reap changes"
                                          " neither")
                 elif unknown and fresh and asks != "nothing":  # writing.md#files-that-dont-exist-yet
-                    what = "pick a folder" if asks == "pick" else "tap through its setup"
+                    what = "pick its data folder" if asks == "pick" else "tap through its setup"
                     work.waits = f"{key}: its first run asks you to {what}; its settings follow on the next run"
                 else:
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""

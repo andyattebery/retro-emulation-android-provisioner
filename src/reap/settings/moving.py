@@ -97,7 +97,7 @@ def _moves(
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
     moves by the picker is asked for one by one, each its own instruction and none leaving anything behind."""
     ctx = reads.ctx
-    wanted = [*ctx.folders.items(), *([("data", ctx.data_folder)] if ctx.data_folder else [])]
+    wanted = [*([("data", ctx.data_folder)] if ctx.data_folder else []), *ctx.folders.items()]  # data: asked for first
     got: list[KeyChange | Instruction] = []
     system: list[Located] = []
     for purpose, folder in wanted:

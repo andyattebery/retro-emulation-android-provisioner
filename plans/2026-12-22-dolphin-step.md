@@ -20,7 +20,7 @@
 - Not edited: `tasks/2026-12-22-gc-ps2-rp5.md`, `docs/spec.md`'s Status paragraph, count sentences in shared docs.
 - Never `adb`. Never merge, push or rebase. Commits on `claude/dolphin-step-cd06d4`, a subject line only: no body, no trailers.
 - Every subagent runs on Opus.
-- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1259, 1266 and 1270 passed, 1 skipped each (the reviews of Tasks 0 and 1 added tests).
+- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1259, 1271 and 1275 passed, 1 skipped each (the reviews added tests).
 
 ## Review Focus
 
@@ -1504,13 +1504,15 @@ git add src tests docs tasks && git commit -m "ROM folders: each app that picks,
 
 ### Task 2: PPSSPP's `roms` place
 
+**Built 2026-12-22,** with its review's fixes on top of the diffs below: `_roms` reads only the lines Android's build compiles (`_android_lines`), so another platform's Browse button can't stand in for Android's, as it did on 2.0.2; and a first run's note says "pick its data folder", since a ROM pick is now listed beside it. The code on the branch is the current one.
+
 **Interfaces:**
 - Consumes: Task 1's rule and table test.
 - Produces: `ppsspp.scan.json` with `roms`, still `format` 5, release `v1.20.4`, commit `fa50bb1`.
 
 **How the stored scan is regenerated.** It is never edited by hand. `accept` stores the newest release, which is `v2.0.2` now, and there is no `accept --reviewed` (a backlog line, not built here). So `accept` runs as it is, through `cli.main`'s `scanners` argument, on a scanner whose `newest` is pinned to the reviewed tag. Then `scan --reviewed`, the ordinary command, shows that the shipped scanner reproduces the file.
 
-- [ ] **Step 1: The doc.** Apply:
+- [x] **Step 1: The doc.** Apply:
 
 ````diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
@@ -1541,7 +1543,7 @@ diff --git a/docs/topics/writing.md b/docs/topics/writing.md
  |---|---|---|
 ````
 
-- [ ] **Step 2: The failing scanner tests.** Apply:
+- [x] **Step 2: The failing scanner tests.** Apply:
 
 ````diff
 diff --git a/tests/test_scan_ppsspp.py b/tests/test_scan_ppsspp.py
@@ -1629,12 +1631,12 @@ diff --git a/tests/test_scan_ppsspp.py b/tests/test_scan_ppsspp.py
  def test_a_per_game_file_without_the_whole_control_map_is_a_scanner_problem():
 ````
 
-- [ ] **Step 3: See them fail**
+- [x] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_scan_ppsspp.py`
 Expected: an `AttributeError` at import, `GAME_BROWSER`.
 
-- [ ] **Step 4: The scanner.** Apply:
+- [x] **Step 4: The scanner.** Apply:
 
 ````diff
 diff --git a/src/reap/scan/apps/ppsspp.py b/src/reap/scan/apps/ppsspp.py
@@ -1690,7 +1692,7 @@ diff --git a/src/reap/scan/apps/ppsspp.py b/src/reap/scan/apps/ppsspp.py
 
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_scan_ppsspp.py`. Expected: all pass.
 
-- [ ] **Step 5: Accept again at `v1.20.4`**
+- [x] **Step 5: Accept again at `v1.20.4`**
 
 ```bash
 uv run python - <<'PY'
@@ -1705,7 +1707,7 @@ PY
 
 Expected: `ppsspp: accepted v1.20.4 (fa50bb1): 885 keys in 8 places`.
 
-- [ ] **Step 6: Show what changed, and that it reproduces**
+- [x] **Step 6: Show what changed, and that it reproduces**
 
 Run: `git diff --stat -- src/reap/data`
 Expected: one file, `ppsspp.scan.json`, one insertion and no deletion: the `roms` line. `ppsspp.yaml` is unchanged. Anything else: stop and report.
@@ -1713,7 +1715,7 @@ Expected: one file, `ppsspp.scan.json`, one insertion and no deletion: the `roms
 Run: `uv run reap-scan apps scan ppsspp --reviewed`
 Expected: `ppsspp v1.20.4: reproduces the stored scan`, exit 0.
 
-- [ ] **Step 7: The step's tests, which now list PPSSPP's ROM pick, after its data folder's.** Apply:
+- [x] **Step 7: The step's tests, which now list PPSSPP's ROM pick, after its data folder's.** Apply:
 
 ````diff
 diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
@@ -1817,7 +1819,7 @@ diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
 
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_settings_step.py`. Expected: the tests that list both picks fail on their order.
 
-- [ ] **Step 8: The order.** Apply:
+- [x] **Step 8: The order.** Apply:
 
 ````diff
 diff --git a/src/reap/settings/moving.py b/src/reap/settings/moving.py
@@ -1834,7 +1836,7 @@ diff --git a/src/reap/settings/moving.py b/src/reap/settings/moving.py
      for purpose, folder in wanted:
 ````
 
-- [ ] **Step 9: Both suites green**
+- [x] **Step 9: Both suites green**
 
 ```bash
 uv run --isolated --python 3.13 pytest -q
@@ -1843,7 +1845,7 @@ uv run --isolated --python 3.13 pytest -q
 uv run --isolated --python 3.11 pytest -q
 ```
 
-- [ ] **Step 10: Commit** the scanner and the stored scan together.
+- [x] **Step 10: Commit** the scanner and the stored scan together.
 
 ```bash
 git add src tests docs && git commit -m "ppsspp: its ROM folder, picked with the Browse button; accepted again at v1.20.4"

@@ -259,6 +259,13 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
+  folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4, which
+  answers the 2026-10-17 impl-07 line), and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
+  as its ROM folder. (src/reap/config/validate.py:294)
+- 2026-12-22 dolphin-step Task 2 review: with one folder set as PPSSPP's `data_folder` and as its own `folders.roms`,
+  "Skip for now" chosen in the app and only the ROM pick made, reap takes that folder as its data folder too, by the
+  "grant on your folder" rule, while PPSSPP uses `Android/data`. (src/reap/settings/places.py, `_grant`)
 - 2026-12-22 dolphin-step Task 1: `--move-files` can still move ROMs in one setup: `folders.roms` changed, no frontend in
   the run still has the old folder, and another app keeps its saves in a system's folder there (`ROMs/gc`) that only an
   app asked system by system has picked. `_moves` locates such a folder on its own, so `_rom_roots` doesn't see it.
