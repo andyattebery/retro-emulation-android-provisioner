@@ -6,10 +6,12 @@ controller facts in the arrangement device.controller_mode sets. Folders reach a
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
-from reap.appdata import Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text
+from reap.appdata import (
+    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text,
+)
 from reap.settings.encoders import Unencodable, encode
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
@@ -229,6 +231,31 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
     return got
 
 
+def _one_action_each(
+    app: str, mapping: Mapping, stored: StoredScan | None, items: list[KeyChange | Instruction | Note], modifier: str
+) -> list[KeyChange | Instruction | Note]:
+    """`items`, where the app gives an input one action (ONE_ACTION_FORMATS): the first that wants an input in such a
+    file gets it, a hotkey before a bind, and each other one is unbound, with a note. Were both written, the app would
+    drop one as it next saves, and a later plan would list it again; were the other left as it was, an earlier bind of
+    its would stay. Without a modifier a hotkey takes its button from the game, which one note says."""
+    places = stored.facts.places if stored is not None else {}
+    files = {name for name, place in places.items() if place.format in ONE_ACTION_FORMATS}
+    has: dict[tuple[str, str], str] = {}  # (file, input): what has it
+    got: list[KeyChange | Instruction | Note] = []
+    for item in items:
+        if isinstance(item, KeyChange) and item.file in files and item.value:
+            first = has.setdefault((item.file, item.value), item.label)
+            if first != item.label:
+                got.append(Note(f"{app} {item.label}: {first} has that button"))
+                if mapping.unbound is None:
+                    continue
+                item = replace(item, value=mapping.unbound)
+        got.append(item)
+    if modifier == "none" and any(_is_action(label) for label in has.values()):
+        got.append(Note(f"{app}: under hotkeys.modifier: none, a hotkey's button does nothing else in {app}"))
+    return got
+
+
 def app_wanted(
     app: str,
     mapping: Mapping,
@@ -265,10 +292,15 @@ def app_wanted(
                 cant_hold = True
             continue
         chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
+        if chord is not None and text(effective[name][0]) == chord:  # no chord: an app may read it as the button alone
+            got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
+            if route.route == "file":  # unbound, or what an earlier run or the app itself bound would stay
+                got.append(_route(app, name, route, "none", mapping, arrangement, None))
+            continue
         got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
     got += _no_key_notes(app, mapping, settings, shape)
     got += _binds(app, mapping, effective, arrangement)
-    return got
+    return _one_action_each(app, mapping, stored, got, mod)
 
 
 def rescope(

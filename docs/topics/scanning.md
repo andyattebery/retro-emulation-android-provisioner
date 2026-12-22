@@ -398,13 +398,17 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   model, as a number; a position that sends only an axis there gets a note naming
   `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
-  axis direction; a hotkey with a modifier is the two joined by `:`) and `dolphin_expression` (Dolphin's bind
+  axis direction; a hotkey with a modifier is the two joined by `:`), `dolphin_expression` (Dolphin's bind
   expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
-  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note).
+  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note) and `flycast_binding`
+  (Flycast's inputs: a keycode, `99`, or an axis direction, `18+`; a hotkey with a modifier is the two joined by `,`.
+  Flycast turns the hat axes, 15 and 16, into the d-pad's keycodes, so for a d-pad on those it's the keycode).
   - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
-    writes the axis, since a key can't say how far a trigger is pressed; `keycode` and `ppsspp_binding` write the key.
-  - **A button set to `none`:** `keycode`, `ppsspp_binding` and `dolphin_expression` write the line's `values` entry
-    for `none` where it has one, else the mapping's `unbound`.
+    writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding`, since Flycast
+    takes the two for two inputs and a chord on the key fails when the axis comes first; `keycode` and
+    `ppsspp_binding` write the key.
+  - **A button set to `none`:** `keycode`, `ppsspp_binding`, `dolphin_expression` and `flycast_binding` write the
+    line's `values` entry for `none` where it has one, else the mapping's `unbound`.
   - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,
     `dolphin_expression`) refuses it with a note rather than writing the button alone.
 

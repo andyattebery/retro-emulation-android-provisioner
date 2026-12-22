@@ -186,7 +186,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   through `uiautomator dump`, where the actions name what to look for. A setting reap can't see afterwards
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
-  (for a hotkey on an app that takes chords, `<modifier> + <button>`), and records that it did.
+  (for a hotkey on an app that takes chords, `<modifier> + <button>`; on the modifier's own button, [a
+  note](#hotkeys) instead), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
@@ -396,6 +397,15 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   an axis, where the encoder needs a keycode, or a model with no controller facts) gets one note, `<app>:
   <why>; its hotkeys aren't written without the modifier`, and none of the app's hotkeys are written: each
   action would fire on its button alone.
+- A hotkey on the modifier's own button, in an app that takes chords, is left out, with a note, `<app> <setting>:
+  <button> is the hotkey modifier itself`: a chord needs two buttons, and Flycast, for one, takes a button with itself
+  for that button alone.
+- **An app that gives an input one action,** as Flycast does, drops one of two that want the same input when it next
+  saves. The first in the mapping's order gets it, a hotkey before a bind, and the other is left out, with a note,
+  `<app> <setting>: <the first> has that button` (`<app> bind <slot>: …` for a bind). Under `hotkeys.modifier: none` that takes each
+  hotkey's button from the game, which one more note says.
+- A hotkey or a bind left out this way is unbound, as one set to `none` is: left as it was, a bind from an earlier run,
+  or one the app starts with, would still work.
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
@@ -445,6 +455,9 @@ How the step writes them:
   Dolphin's `Device`. reap writes it with the binds: the pad's name in the arrangement the mode sets, in the form the
   app has around it (`Android/1/Xbox Wireless Controller`). The app ignores every bind without that key, so where reap
   can't write it, it writes no bind, with a note.
+- **An app that keeps a file for each pad,** as Flycast does, has the pad's name in the file's path instead. On a model
+  with no controller facts, or a pad whose name holds a character no file name should, reap can't tell which file it is,
+  and says so in a note.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.

@@ -159,3 +159,28 @@ def test_dolphin_expression_writes_none_as_the_unbound_word_and_refuses_a_chord(
     assert dolphin("none", unbound="", chord="select") == ""
     with pytest.raises(Unencodable, match="^dolphin_expression can't write a two-button chord$"):
         dolphin("west", chord="select")
+
+
+def flycast(value, arrangement=RP5.arrangements["xbox"], **kwargs):
+    return encode("flycast_binding", value, **{"values": None, "unbound": "", "arrangement": arrangement, **kwargs})
+
+
+def test_flycast_binding_is_a_keycode_or_an_axis_and_the_modifier_comes_first():
+    assert flycast("south") == "96" and flycast("south", RP5.arrangements["retro"]) == "97" and flycast("r2") == "18+"
+    assert flycast("west", chord="select") == "109,99" and flycast("r2", chord="select") == "109,18+"
+    assert flycast("none", chord="select") == ""
+    with pytest.raises(Unencodable, match="no controller facts"):
+        flycast("west", None)
+
+
+def test_flycast_binding_writes_the_axis_of_a_trigger_that_sends_a_key_too():
+    assert flycast("r2", NOVA.arrangements["xbox"], chord="select") == "109,22+"
+    assert flycast("select", NOVA.arrangements["xbox"], chord="l2") == "23+,109"
+
+
+def test_flycast_binding_writes_a_hat_axis_as_the_dpad_key_flycast_turns_it_into():
+    slots = RP5.arrangements["xbox"].slots
+    assert [(slots[slot].axis, slots[slot].sign, flycast(slot)) for slot in ("up", "down", "left", "right")] == [
+        (16, "-", "19"), (16, "+", "20"), (15, "-", "21"), (15, "+", "22"),
+    ]
+    assert flycast("right_stick_right") == "11+"  # any other axis stays one
