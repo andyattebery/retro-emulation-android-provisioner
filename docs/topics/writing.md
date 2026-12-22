@@ -211,13 +211,13 @@ writes `settings.xml` on exit, not at first launch (from the earlier project).
 For one of an app's own files that isn't there, `plan` lists every managed key as `(absent) -> <value>`.
 What `apply` does follows the mapping's `first_run.asks`:
 
-- **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's
-  files (or, with none to write, before it copies [system files](#system-files) to a folder that isn't there), and looks once
-  a second for what it's waiting for, for up to 30 seconds: Dolphin copies thousands of files
-  before it makes its settings, while RetroArch makes `retroarch.cfg` as it starts. It then closes the app ([Closing an
-  app](#closing-an-app)) and checks for each file again, since an app may write one only as it closes, at the cost of
-  the full 30 seconds. `plan` notes that it will. If a file still isn't there, the outcome is pending and asks you to
-  open the app once and leave it.
+- **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's files, for the files
+  that aren't there and the folders its [system files](#system-files) wait for. It looks once a second for all of them, for up
+  to 30 seconds: Dolphin copies thousands of files before it makes its settings, while RetroArch makes `retroarch.cfg` as it
+  starts. It then closes the app ([Closing an app](#closing-an-app)) and checks for each again, since an app may make one only
+  as it closes, at the cost of the full 30 seconds. `plan` notes that it will. If a file or a folder still isn't there, the
+  outcome is pending and asks you to open the app once and leave it. When the device refuses the launch, or refuses to close
+  the app twice, that fails as `<app>: opening it once for its first run: <what the device said>`, and the rest goes on.
 - **The first run needs you,** such as PPSSPP's folder pick on Android 11+: nothing is launched or closed,
   and the outcome is pending and asks you to open the app once and leave it. Where the pick that comes
   first is the data folder's, `plan` lists the pick instead, and notes that the file's settings follow on a
@@ -247,7 +247,7 @@ notes are listed as usual.
 ### Closing an app
 
 In `apply`, before reap writes an app's files, or moves them with `--move-files`, it closes the app gently,
-once; an app whose first run needs no taps is launched once first, then closed the same way. A file waiting
+once; an app whose first run needs no taps is launched once first, then closed the same way. A file or a copy waiting
 for a first run that needs you closes nothing. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file
 again once the app is closed.
 
@@ -682,9 +682,11 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
-  storage`. When the app's folder itself isn't there yet, `apply` opens the app once for it, where its first run needs no taps
-  ([Files that don't exist yet](#files-that-dont-exist-yet)); otherwise, or when the folder still isn't there, the outcome is
-  pending: `open <app> once and leave it, then run again`.
+  storage`. When the app's folder itself isn't there yet, the app's first run makes it, where that needs no taps ([Files that
+  don't exist yet](#files-that-dont-exist-yet)) and the folder is where the app puts it by default, not one that a key names,
+  which may be on a card that is out or in another app's storage. Otherwise, `plan` notes `<app>: its system files are copied
+  once it has made <folder>`. While the folder isn't there, the outcome is pending: `open <app> once and leave it, then run
+  again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is

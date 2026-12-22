@@ -29,7 +29,7 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings import step as step_module
 from reap.settings.files import FileWork, Reads, rewrite, same
 from reap.settings.places import AppContext
-from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep, _wait_for
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep, _Closing, _open_once, _to_make, _wait_for
 from reap.settings.wanted import KeyChange, Scoped, app_wanted, rescope
 from reap.state import DeviceState
 from reap.workspace import Workspace
@@ -542,7 +542,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
-def test_a_device_lost_while_it_waits_fails_the_file_and_stops(tmp_path, monkeypatch):
+def test_a_device_lost_while_it_waits_fails_the_first_run_and_stops(tmp_path, monkeypatch):
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
@@ -557,7 +557,9 @@ def test_a_device_lost_while_it_waits_fails_the_file_and_stops(tmp_path, monkeyp
         return ""
 
     b.dev.on(f"monkey -p {RETROARCH}", launched)
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(False, f"retroarch: retroarch.cfg: {lost}")
+    assert b.step.apply(b.run, plan, b.earlier)[-2:] == [
+        Outcome(False, f"retroarch: opening it once for its first run: {lost}"),
+        Outcome(False, f"retroarch: retroarch.cfg: {NOT_ATTEMPTED}")]
     assert b.dev.commands[-1] == "true" and not b.dev.pushed and waits == []  # the first look failed, so no more
 
 
@@ -582,7 +584,9 @@ def first_run_of_two(tmp_path, monkeypatch, appears, refuse_look=None):
 
     monkeypatch.setattr(step_module, "sleep", second)
     monkeypatch.setattr(b.dev, "exists", look)
-    outcomes, lost = b.step._write_files(b.run, work, step_module._Closing(b.dev, DOLPHIN))
+    close = _Closing(b.dev, DOLPHIN)
+    _open_once(b.dev, DOLPHIN, _to_make(work), close)
+    outcomes, lost = b.step._write_files(b.run, work, close)
     assert not lost and b.dev.commands.count(f"am force-stop {DOLPHIN}") == 1
     return [outcome.message for outcome in outcomes], waits
 
@@ -613,6 +617,13 @@ def test_the_wait_takes_a_folder_as_well_as_files(monkeypatch):
     _wait_for(dev, ["/a/x.ini", "/a/bios"])
     _wait_for(dev, [])
     assert waits == [1]
+
+
+def test_an_app_a_move_closed_is_closed_again_after_its_first_run():
+    close = _Closing(dev := nova_device(), DOLPHIN)
+    close()
+    _open_once(dev, DOLPHIN, [], close)
+    assert [c.split()[0] for c in dev.commands] == ["input", "am", "monkey", "input", "am"] and close.done
 
 
 def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):

@@ -2,6 +2,7 @@
 about, on a made-up Retroid Pocket Nova whose files live in `remote_files`."""
 
 import shutil
+from dataclasses import replace
 
 import pytest
 
@@ -9,7 +10,8 @@ from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Mover, Place
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import Outcome
-from reap.settings.step import SettingsStep
+from reap.settings import step as step_module
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, SettingsStep
 from reap.settings.system_files import _tree
 from tests.test_settings_step import (
     CFG, CFG_PATH, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, by_hand_line, enabled, install, nova_device, planned,
@@ -84,6 +86,11 @@ def of(plan, *actions):
 
 def warned(app, text):
     return f"  {'warning':<16} {app:<14} {text}"
+
+
+def closes(plan):
+    """The apps the plan says it closes, in its words."""
+    return [line.split("closes ")[1].split(":")[0] for line in plan.lines if "writing settings closes " in line]
 
 
 def refuse(command):
@@ -969,7 +976,7 @@ def test_a_first_run_that_needs_no_taps_makes_the_folder_and_both_systems_are_co
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_dreamcast", DATA, 1, "flycast"), copied(f"{BIOS}/sega_naomi", DATA, 1, "flycast")]
     assert plan.changes  # copies alone are a change
-    assert plan.lines[-1] == "  warning          writing settings closes flycast: save any game in progress first"  # it's opened and closed
+    assert closes(plan) == ["flycast"]  # it's opened and closed
     assert "flycast: its files appear on its first run; apply opens it once and closes it" in plan.notes
     assert f"flycast: 1 file in {BIOS}/sega_dreamcast not copied: it goes in {DATA}/dc, which isn't there, and only flycast makes folders in its own storage" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
@@ -989,26 +996,8 @@ def test_an_app_that_does_not_make_the_folder_is_opened_once_and_you_are_asked(t
 def test_a_first_run_that_needs_you_is_not_opened(tmp_path):
     b = sega_bench(tmp_path, first_run="tap")
     plan = b.step.plan(b.run, b.earlier)
-    assert f"flycast: its system files are copied once it has made {DATA}" in plan.notes
+    assert f"flycast: its system files are copied once it has made {DATA}" in plan.notes and closes(plan) == []
     assert b.step.apply(b.run, plan, b.earlier)[0].pending and b.opens == []
-
-
-def test_an_app_opened_for_its_settings_files_is_not_opened_again_for_the_folder(tmp_path):
-    """RetroArch without its storage permission: its retroarch.cfg and its system folder are both still to come."""
-    own = f"{STORAGE}/Android/data/{RETROARCH}/files/system"
-    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 1}, granted=())
-    del b.dev.remote_files[CFG_PATH]
-    opens = []
-
-    def launch(command):
-        opens.append(command)
-        b.dev.remote_files[CFG_PATH] = CFG
-        return ""
-
-    b.dev.on(f"monkey -p {RETROARCH} ", launch)
-    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    assert len(opens) == 1
-    assert Outcome(True, f"retroarch: {own} isn't there yet; open retroarch once and leave it, then run again", pending=True) in outcomes
 
 
 def test_an_app_installed_in_this_run_is_planned_before_it_has_any_folder(tmp_path):
@@ -1029,15 +1018,158 @@ def test_a_size_the_apps_stored_scan_says_it_refuses_is_not_copied(tmp_path):
         warned("flycast", f"{BIOS}/sega_dreamcast/dc_boot.bin is 1 MiB, not 2 MiB: not copied")]
 
 
-def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
-    """Dolphin: a folder for each region, none of them needed, so its scan can't say they're optional."""
-    places = {f"bios_{region.lower()}": Place("folder", purpose="bios", at=(Alternative("app_external", f"GC/{region}"),)) for region in ("USA", "EUR", "JAP")}
+REGIONS = ("USA", "EUR", "JAP")
+GC = f"{STORAGE}/Android/data/org.example.dolphin/files/GC"
+
+
+def gamecube_bench(tmp_path, files=()):
+    """A stand-in for Dolphin: a folder for each region, none of them needed, so its scan can't say they're optional."""
+    places = {f"bios_{region.lower()}": Place("folder", purpose="bios", at=(Alternative("app_external", f"GC/{region}"),)) for region in REGIONS}
     block = "system_files:\n" + "".join(f"  {name}: {{systems: {{nintendo_gamecube: {{from: {name[5:].upper()}}}}}}}\n" for name in places)
-    b = system_bench(tmp_path, "dolphin", places, block, enabled("nintendo_gamecube"))
+    return system_bench(tmp_path, "dolphin", places, block, enabled("nintendo_gamecube"), files)
+
+
+def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
+    b = gamecube_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [] and not plan.changes and not any("system files" in note for note in plan.notes)
-    gc = f"{STORAGE}/Android/data/org.example.dolphin/files/GC"
-    b.dev.remote_dirs.update({f"{gc}/{region}" for region in ("USA", "EUR", "JAP")})
+    b.dev.remote_dirs.update({f"{GC}/{region}" for region in REGIONS})
     b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"USA", b"JAP")
+    assert (b.dev.remote_files[f"{GC}/USA/IPL.bin"], b.dev.remote_files[f"{GC}/JAP/IPL.bin"]) == (b"USA", b"JAP")
+
+
+# One first run, before anything is written, for all that waits for it.
+
+SCOPED = f"{STORAGE}/Android/data/{RETROARCH}/files/system"  # RetroArch's system folder without its storage permission
+CD = f"{BIOS}/sega_cd"
+OPENING = "opening it once for its first run: Permission denied"
+
+
+def scoped_retro(tmp_path, cfg=None):
+    """RetroArch without its storage permission and with no system folder yet, `cfg` its retroarch.cfg, if it has one."""
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{CD}/bios_CD_U.bin": 1}, granted=())
+    del b.dev.remote_files[CFG_PATH]
+    if cfg is not None:
+        b.dev.remote_files[CFG_PATH] = cfg
+    return b
+
+
+def first_run(b, monkeypatch, makes):
+    """The app's first run makes each folder, or retroarch.cfg, after its number of seconds. Returns each wait's seconds."""
+    waits = []
+
+    def second(seconds):
+        waits.append(seconds)
+        for path in [path for path, after in makes.items() if seconds == 1 and after == len(waits)]:
+            if path == CFG_PATH:
+                b.dev.remote_files[path] = CFG
+            else:
+                b.dev.remote_dirs.add(path)
+
+    monkeypatch.setattr(step_module, "sleep", second)
+    return waits
+
+
+def did(b, package):
+    """What `apply` did for the app, in order: opened it, closed it, wrote a file of its own, copied one of yours."""
+    names = {f"monkey -p {package} ": "open", f"am force-stop {package}": "close", f"cp {STORAGE}/Android/": "write", f"cp {BIOS}/": "copy"}
+    return [name for command in b.dev.commands for start, name in names.items() if command.startswith(start)]
+
+
+def refused(times):
+    """A handler that refuses a command's first `times`."""
+    left = [DeviceError("Permission denied")] * times
+
+    def handler(command):
+        if left:
+            raise left.pop()
+        return ""
+
+    return handler
+
+
+SYSTEM_WAITS = Outcome(True, f"retroarch: {SCOPED} isn't there yet; open retroarch once and leave it, then run again", pending=True)
+
+
+@pytest.mark.parametrize("comes, last", [(5, Outcome(True, f"retroarch: copied 1 file from {CD} to {SCOPED}")), (None, SYSTEM_WAITS)])
+def test_one_first_run_waits_for_the_settings_file_and_the_folder(tmp_path, monkeypatch, comes, last):
+    waits = first_run(b := scoped_retro(tmp_path), monkeypatch, {CFG_PATH: 1, SCOPED: comes})
+    plan = b.step.plan(b.run, b.earlier)
+    assert closes(plan) == ["retroarch"]
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert waits == [1] * (comes or LAUNCH_WAIT) + [CLOSE_WAIT] and outcomes[-1] == last
+    assert did(b, RETROARCH) == ["open", "close", "write", *(["copy"] if comes else [])]
+    assert b.step.plan(b.run, b.earlier).changes == (comes is None)
+
+
+def test_a_first_run_waits_for_each_of_an_apps_folders(tmp_path, monkeypatch):
+    b = gamecube_bench(tmp_path, {f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": 1 for region in REGIONS})
+    waits = first_run(b, monkeypatch, {f"{GC}/USA": 1, f"{GC}/EUR": 5, f"{GC}/JAP": 3})
+    plan = b.step.plan(b.run, b.earlier)
+    assert closes(plan) == ["dolphin"]
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert outcomes == [Outcome(True, f"dolphin: copied 1 file from {BIOS}/nintendo_gamecube/{region} to {GC}/{region}") for region in REGIONS]
+    assert waits == [1] * 5 + [CLOSE_WAIT] and did(b, "org.example.dolphin") == ["open", "close", "copy", "copy", "copy"]
+
+
+def test_an_app_with_its_settings_file_is_opened_for_a_folder_before_the_file_is_written(tmp_path, monkeypatch):
+    waits = first_run(b := scoped_retro(tmp_path, CFG), monkeypatch, {SCOPED: 2})
+    plan = b.step.plan(b.run, b.earlier)
+    assert closes(plan) == ["retroarch"] and of(plan, "set")
+    b.step.apply(b.run, plan, b.earlier)
+    assert did(b, RETROARCH) == ["open", "close", "write", "copy"] and waits == [1, 1, CLOSE_WAIT]
+
+
+def test_a_launch_the_device_refuses_is_said_once_and_the_rest_goes_on(tmp_path):
+    b = scoped_retro(tmp_path)
+    b.dev.on(f"monkey -p {RETROARCH} ", refuse)
+    plan = b.step.plan(b.run, b.earlier)
+    cfg = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
+    assert b.step.apply(b.run, plan, b.earlier) == [Outcome(False, f"retroarch: {OPENING}"), Outcome(True, cfg, pending=True), SYSTEM_WAITS]
+    assert did(b, RETROARCH) == ["open"]  # nothing to close
+
+
+@pytest.mark.parametrize("times, said", [(1, []), (2, [Outcome(False, f"flycast: {OPENING}")])])
+def test_an_app_opened_for_a_copy_that_would_not_close_is_asked_once_more(tmp_path, times, said):
+    b = sega_bench(tmp_path, opened=lambda dev: dev.remote_dirs.add(DATA))
+    b.dev.on("am force-stop org.example.flycast", refused(times))
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert outcomes == said + [Outcome(True, f"flycast: copied 1 file from {BIOS}/{system} to {DATA}") for system in ("sega_dreamcast", "sega_naomi")]
+    assert did(b, "org.example.flycast") == ["open", "close", "close", "copy", "copy"]
+
+
+def test_an_app_that_would_not_close_after_its_first_run_is_closed_before_its_file_is_written(tmp_path, monkeypatch):
+    first_run(b := scoped_retro(tmp_path), monkeypatch, {CFG_PATH: 1, SCOPED: 1})
+    b.dev.on(f"am force-stop {RETROARCH}", refused(2))
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert outcomes[0] == Outcome(False, f"retroarch: {OPENING}") and all(outcome.ok for outcome in outcomes[1:])
+    assert did(b, RETROARCH) == ["open", "close", "close", "close", "write", "copy"]
+
+
+def test_a_device_lost_during_a_first_run_for_a_folder_stops_the_app(tmp_path):
+    def lost(dev):
+        dev.exists = refuse
+        dev.on("true", refuse)
+
+    b = sega_bench(tmp_path, opened=lost)
+    assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier) == [Outcome(False, f"flycast: {OPENING}")] + [
+        Outcome(False, f"flycast: copying {BIOS}/{system} to {DATA}: {NOT_ATTEMPTED}") for system in ("sega_dreamcast", "sega_naomi")]
+
+
+@pytest.mark.parametrize("folder", [
+    f"/storage/1234-ABCD/Android/data/{RETROARCH}/files/system",  # on a card that is out
+    f"{STORAGE}/Android/data/com.retroarch/files/system",  # another build's
+])
+def test_an_app_is_never_opened_for_a_folder_a_key_names(tmp_path, folder):
+    b = scoped_retro(tmp_path, CFG + f'system_directory = "{folder}"\n'.encode())
+    for writes in (["close", "write"], []):  # its settings, on the first run alone
+        b.dev.commands.clear()
+        plan = b.step.plan(b.run, b.earlier)
+        assert closes(plan) == ["retroarch"] * bool(writes) and copied(CD, folder, 1) in plan.lines
+        assert f"retroarch: its system files are copied once it has made {folder}" in plan.notes
+        assert not any("opens it once" in note for note in plan.notes)
+        waits = Outcome(True, f"retroarch: {folder} isn't there yet; open retroarch once and leave it, then run again", pending=True)
+        assert b.step.apply(b.run, plan, b.earlier)[-1] == waits and did(b, RETROARCH) == writes
+    work = plan.data.apps[0]
+    assert step_module._to_make(replace(work, first_run="launch")) == []  # nor waited for, when it's opened for a file

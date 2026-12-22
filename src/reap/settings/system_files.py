@@ -132,6 +132,7 @@ class _Filling:
     path: str
     held: _Files
     own: bool  # in the app's own storage, where only the app makes folders
+    default: bool  # where the app puts it by default, so that its first run makes it
     known: list[NeededFile]  # the files looked for in it, by the stored scan or for a system you've enabled
     claimed: dict[str, str] = field(default_factory=dict)
     clashes: list[_Clash] = field(default_factory=list)
@@ -252,7 +253,7 @@ def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: lis
     if held is None:
         return None
     needed = [item for feed in feeds for group in feed.needs for item in group]
-    return _Filling(path, held, _own(path), [*_looked_for(reads, name), *needed])
+    return _Filling(path, held, _own(path), located.how == "at", [*_looked_for(reads, name), *needed])
 
 
 def _empty(source: str, name: str) -> str:
@@ -324,13 +325,13 @@ def _copied(
         work.notes.append(f"{work.key}: {_count_files(count)} in {source} not copied: {goes} in {parent}, which isn't there, and only"
                           f" {work.key} makes folders in its own storage")
     if files:
-        work.copies.append(Copies(system, source, place, tuple(files)))
-        if folder.own and not folder.has(dev, place):
-            first = work.mapping.first_run
-            if first is not None and first.asks == "nothing":
-                work.first_run = work.first_run or "launch"
-            else:
-                work.notes.append(f"{work.key}: its system files are copied once it has made {place}")
+        waits, first = folder.own and not folder.has(dev, place), work.mapping.first_run
+        to_make = waits and folder.default and first is not None and first.asks == "nothing"
+        work.copies.append(Copies(system, source, place, tuple(files), to_make))
+        if to_make:
+            work.first_run = "launch"
+        elif waits:
+            work.notes.append(f"{work.key}: its system files are copied once it has made {place}")
     return supplied
 
 
@@ -379,12 +380,11 @@ def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[
     return kept, more, gone
 
 
-def _copy(run: DeviceRun, work: AppWork, first_run: Callable[[str], None]) -> tuple[list[Outcome], bool]:
+def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
     """The copies made (`apply`): each file beside its place as `<file>.reap-tmp`, which gets the name once its size is
-    right, and only while nothing has it. A folder in the app's own storage that isn't there yet is made by the app's
-    first run: `first_run(folder)` opens the app for it, where that needs no taps, and otherwise you do. A file the device
-    refuses stops that system's. Returns the outcomes, and whether adb lost the device, when the
-    rest aren't attempted."""
+    right, and only while nothing has it. A folder in the app's own storage that still isn't there waits for you to open
+    the app. A file the device refuses stops that system's. Returns the outcomes, and whether adb lost the device, when
+    the rest aren't attempted."""
     dev, key = run.device, work.key
     outcomes: list[Outcome] = []
     made: set[str] = set()  # the folders copied into, each made once
@@ -395,8 +395,6 @@ def _copy(run: DeviceRun, work: AppWork, first_run: Callable[[str], None]) -> tu
         refused: DeviceError | None = None
         tmp = None
         try:
-            if _own(copies.target) and not dev.exists(copies.target):
-                first_run(copies.target)
             if _own(copies.target) and not dev.exists(copies.target):
                 message = f"{key}: {copies.target} isn't there yet; open {key} once and leave it, then run again"
                 outcomes.append(Outcome(True, message, pending=True))

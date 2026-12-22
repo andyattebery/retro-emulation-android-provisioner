@@ -48,25 +48,27 @@ class FileWork:
 @dataclass(frozen=True)
 class Copies:
     """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
-    under `source`, your folder for the system, its path under `target`, the app's folder, and its size."""
+    under `source`, your folder for the system, its path under `target`, the app's folder, and its size. `to_make`:
+    `target` isn't there yet, and the app makes it in its first run, which needs no taps."""
 
     system: str
     source: str
     target: str
     files: tuple[tuple[str, str, int], ...]
+    to_make: bool = False
 
 
 @dataclass
 class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
-    (recorded in apply); `first_run` is `launch` (a missing file the app's first run creates with no taps), `pending`
-    (a missing file whose first run needs you), or None. `waits` is what to do in an app installed this run whose
-    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`. `moves` are
-    the folders a place leaves that hold anything (writing.md#moving-files-when-a-folder-changes): `plan` warns about
-    them, and `apply --move-files` moves them. `located` maps each place reap located to its folder or file, and
-    `moving` each place a key or a pick moves to the folder it moves to: what tells a folder that holds only the
-    moving place from one another place shares. `copies` are the system files to copy to the app, and
-    `warnings` what `plan` warns about them."""
+    (recorded in apply); `first_run` is `launch` (a missing file, or a missing folder that copies go to, which the app's
+    first run makes with no taps), `pending` (a missing file whose first run needs you), or None. `waits` is what to do
+    in an app installed this run whose first run needs you before reap can place its files: a note in `plan`, a pending
+    outcome in `apply`. `moves` are the folders a place leaves that hold anything
+    (writing.md#moving-files-when-a-folder-changes): `plan` warns about them, and `apply --move-files` moves them.
+    `located` maps each place reap located to its folder or file, and `moving` each place a key or a pick moves to the
+    folder it moves to: what tells a folder that holds only the moving place from one another place shares. `copies` are
+    the system files to copy to the app, and `warnings` what `plan` warns about them."""
 
     key: str
     package: str
