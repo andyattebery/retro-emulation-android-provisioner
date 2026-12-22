@@ -471,6 +471,18 @@ def test_where_covers_every_fact():
     assert len(scan.facts.keys) == 27 and len(scan.facts.places) == 7
 
 
+def test_the_whole_commit_is_fetched_before_the_first_read():
+    fetches = []
+
+    class Recording(DictTree):
+        def fetch(self, paths):
+            fetches.append((list(paths), len(self.reads)))
+
+    recording = Recording(FILES)
+    melonds.scan(recording)
+    assert fetches[0] == (recording.paths(), 0)
+
+
 def test_the_sweep_is_quiet_and_a_new_class_touching_preferences_is_a_scanner_problem():
     melonds.scan(tree())
     for entry in melonds.SPEC.unread:

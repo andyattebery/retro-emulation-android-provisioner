@@ -1,19 +1,21 @@
 """What a scanner reads from: a file by path, the paths under a prefix, and the record of what it read
-(docs/topics/scanning.md#the-app-scan). The git-backed tree fetches a commit's files in one go the first time a
-scanner lists paths, because a sweep reads hundreds of files and the blob-less cache downloads one per read."""
+(docs/topics/scanning.md#the-app-scan). A scanner that reads many files names them to `fetch` first, because the
+blob-less cache otherwise downloads one per read."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from reap.errors import ScanError
 
 
 class Tree:
-    """A Tree is callable so the readers, which take a `read` function, accept it."""
+    """A Tree is callable so the readers, which take a `read` function, accept it. `release` is the name of the release
+    it holds, for an app whose source doesn't name its version; None where the source has no release (a core's)."""
 
-    def __init__(self) -> None:
+    def __init__(self, release: str | None = None) -> None:
+        self.release = release
         self.reads: set[str] = set()
 
     def read(self, path: str) -> str:
@@ -22,6 +24,9 @@ class Tree:
     def paths(self, prefix: str = "") -> list[str]:
         raise NotImplementedError
 
+    def fetch(self, paths: Iterable[str]) -> None:
+        """Fetch these files in one go, before they're read. Nothing to do where they're already here."""
+
     def __call__(self, path: str) -> str:
         return self.read(path)
 
@@ -29,8 +34,8 @@ class Tree:
 class DictTree(Tree):
     """A made-up tree for tests: a mapping of path to text."""
 
-    def __init__(self, files: Mapping[str, str]) -> None:
-        super().__init__()
+    def __init__(self, files: Mapping[str, str], release: str | None = None) -> None:
+        super().__init__(release)
         self._files = dict(files)
 
     def read(self, path: str) -> str:
@@ -44,14 +49,12 @@ class DictTree(Tree):
 
 
 class GitTree(Tree):
-    """A commit of a source repository in the git cache. Each file is read once; the first `paths` fetches
-    the commit's files in one go."""
+    """A commit of a source repository in the git cache. Each file is read once. Listing the paths fetches no file."""
 
-    def __init__(self, cache: Any, url: str, ref: str, commit: str) -> None:
-        super().__init__()
-        self._cache, self._url, self._ref, self._commit = cache, url, ref, commit
+    def __init__(self, cache: Any, url: str, commit: str, release: str | None = None) -> None:
+        super().__init__(release)
+        self._cache, self._url, self._commit = cache, url, commit
         self._texts: dict[str, str] = {}
-        self._fetched = False
 
     def read(self, path: str) -> str:
         if path not in self._texts:
@@ -63,7 +66,7 @@ class GitTree(Tree):
         return self._texts[path]
 
     def paths(self, prefix: str = "") -> list[str]:
-        if not self._fetched:
-            self._cache.fetch_files(self._url, self._ref, self._commit)
-            self._fetched = True
         return self._cache.paths(self._url, self._commit, prefix)
+
+    def fetch(self, paths: Iterable[str]) -> None:
+        self._cache.fetch_files(self._url, self._commit, paths)

@@ -481,3 +481,26 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
   from its model's. (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say ARMSX1–3's data
+  folder moves by a first-run pick; ARMSX2's is the folder picker with a grant, and its setup can be reopened. ARMSX1 and
+  ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
+  at every save, so reap could read its private settings there, though not write them.
+  (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
+  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
+  for on each volume. (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
+  takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 armsx2 run → `places.py`: a place whose app keeps its grant after moving back to its default folder reads as
+  the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
+  keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
+  the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 armsx2 run → the system files plan: the note `<app> expects its system files in <folder>` can mislead: a BIOS
+  put in ARMSX2's folder doesn't get you past setup's BIOS page when the app is opened from its icon, only when a frontend
+  starts a game. (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 armsx2 run: `apps.<app>.raw` is validated and then never written or mentioned by `plan`, for every app; a
+  private key's by-hand line (settings.md, "An app's own keys") isn't built either. (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 armsx2 run: two texts for every app: an installed version older than the mapping's is called "newer than its
+  mapping", and a hotkey set to `none` reads `= none` where the app says "Not set".
+  (tasks/2026-12-22-armsx2-scanner-run.md)

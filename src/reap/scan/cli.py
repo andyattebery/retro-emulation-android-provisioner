@@ -133,7 +133,7 @@ def _run_scanner(name: str, scanner: Any, cache: Any, release: Release, commit: 
     """The scanner's result. A value outside the schema is the scanner's bug, and a scan with no keys means the
     scanner no longer finds them, so both are reported as scanner problems, never as every key gone."""
     try:
-        scan = scanner.scan(GitTree(cache, scanner.SOURCE, release.ref, commit))
+        scan = scanner.scan(GitTree(cache, scanner.SOURCE, commit, release.name))
     except ValueError as exc:
         raise ScanError(f"{name}'s scanner built a value outside the schema: {exc}") from exc
     if not scan.facts.keys:
@@ -226,8 +226,8 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     return specs[core]
 
 
-def _read_core(spec: cores.Spec, cache: Any, release: Release, commit: str) -> tuple[str, str]:
-    return cores.library_name(GitTree(cache, spec.repository, release.ref, commit), spec)
+def _read_core(spec: cores.Spec, cache: Any, commit: str) -> tuple[str, str]:
+    return cores.library_name(GitTree(cache, spec.repository, commit), spec)
 
 
 def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
@@ -245,7 +245,7 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
             failed = True
             continue
         try:
-            name, where = _read_core(spec, cache, release, commit)
+            name, where = _read_core(spec, cache, commit)
         except ScanError as exc:
             report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
             report.problems.append(str(exc))
@@ -267,7 +267,7 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
         print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
-    name, _where = _read_core(spec, cache, release, commit)
+    name, _where = _read_core(spec, cache, commit)
     appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name))
     print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}", file=out)
     return 0
