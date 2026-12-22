@@ -4,7 +4,7 @@ import pytest
 
 from reap.access import LEGACY, SCOPED, Access
 from reap.appdata import Alternative, Apps, Build, Condition, Facts, Key, ListRule, Mover, Place, data_dir
-from reap.settings.places import AppContext, Located, absolute, locate, move, switched_off, system_files, volume_of
+from reap.settings.places import AppContext, Located, absolute, locate, move, named_after_pad, switched_off, system_files, volume_of
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped
 
 apps = Apps()
@@ -15,7 +15,7 @@ PPSSPP_MARKER = "PSP/SYSTEM/ppsspp.ini"
 
 
 def context(app, access=Access(SCOPED, False, False), *, facts=None, sdk=33, data_folder=None, folders=None,
-            read_key=None, grants=(), exists=(), last_found=None):
+            read_key=None, grants=(), exists=(), last_found=None, controller=None):
     """An AppContext for `app` on a made-up device: the shipped stored scan's facts unless `facts` is given; `exists`
     is the set of device paths that are there, and answers as FakeDevice.exists does: a path listed, or a folder
     holding one."""
@@ -25,7 +25,7 @@ def context(app, access=Access(SCOPED, False, False), *, facts=None, sdk=33, dat
         app=app, package=facts.build.package, facts=facts, access=access, device_sdk=sdk,
         data_folder=data_folder, folders=dict(folders or {}), read_key=read_key or (lambda file, key: None),
         grants=list(grants), exists=lambda path: path in there or any(p.startswith(path + "/") for p in there),
-        last_found=dict(last_found or {}),
+        last_found=dict(last_found or {}), controller=controller,
     )
 
 
@@ -277,6 +277,30 @@ def test_a_scoped_place_is_located_with_its_placeholders_filled():
     assert located.scoped == Scoped(library_name="Snes9x")
     with pytest.raises(ValueError):
         locate(ctx, "core_override")
+
+
+def test_a_file_named_after_the_pad_is_located_by_the_pads_name():
+    pads = made_up(
+        pad=Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "maps/Android_{controller}.cfg"),)),
+        cfg=Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "app.ini"),)),
+    )
+    assert [named_after_pad(pads.places[name]) for name in ("pad", "cfg")] == [True, False]
+    located = locate(context("example", facts=pads, controller="Xbox Wireless Controller"), "pad")
+    assert (located.path, located.how) == (f"{STORAGE}/Android/data/org.example.app/files/maps/Android_Xbox Wireless Controller.cfg", "at")
+    unknown = locate(context("example", facts=pads), "pad")
+    assert (unknown.path, unknown.how) == (None, "unnamed")
+    assert unknown.note == "example: pad is named after the pad, and there are no controller facts for this model"
+    for name in ("8BitDo/Pro", 'Pad "2"', "a:b"):  # each app puts a character of its own in these
+        odd = locate(context("example", facts=pads, controller=name), "pad")
+        assert (odd.path, odd.how) == (None, "unnamed") and odd.note.endswith("isn't a file name")
+    assert locate(context("example", facts=pads), "cfg").path is not None  # no pad in its name, none needed
+
+
+def test_a_scoped_place_never_takes_the_pads_name():  # RetroArch's remaps: still refused, so still never written
+    assert not named_after_pad(apps.stored("retroarch").facts.places["core_remap"])
+    ctx = retroarch_ctx(read_key=lambda file, key: "true", controller="Xbox Wireless Controller")
+    with pytest.raises(ValueError, match=r"no value for \{controller\}$"):
+        locate(ctx, "core_remap", scoped=Scoped(library_name="Snes9x"))
 
 
 def test_a_when_key_alternative_holds_on_the_stored_default_when_the_key_is_absent():  # Review Focus 2

@@ -22,7 +22,7 @@ from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
 ROUTES = ("file", "import", "automation", "by_hand")
-ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression")
+ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression", "flycast_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
 
 

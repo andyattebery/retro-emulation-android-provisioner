@@ -159,3 +159,41 @@ def test_dolphin_expression_writes_none_as_the_unbound_word_and_refuses_a_chord(
     assert dolphin("none", unbound="", chord="select") == ""
     with pytest.raises(Unencodable, match="^dolphin_expression can't write a two-button chord$"):
         dolphin("west", chord="select")
+
+
+def flycast(value, arrangement=RP5.arrangements["xbox"], **kwargs):
+    return encode("flycast_binding", value, **{"values": None, "unbound": "", "arrangement": arrangement, **kwargs})
+
+
+def test_flycast_binding_is_a_keycode_or_an_axis_and_the_modifier_comes_first():
+    assert flycast("south") == "96" and flycast("south", RP5.arrangements["retro"]) == "97" and flycast("r2") == "18+"
+    assert flycast("west", chord="select") == "109,99" and flycast("r2", chord="select") == "109,18+"
+    assert flycast("none", chord="select") == ""
+    with pytest.raises(Unencodable, match="no controller facts"):
+        flycast("west", None)
+
+
+def fires(chord, *pressed):
+    """Whether Flycast v2.7 takes what was pressed, in order, as the chord at any point: InputSet::ends_with in
+    core/input/mapping.cpp, which wants the chord's inputs last, and counts an input bound to nothing too."""
+    chord = chord.split(",")
+    return any(list(pressed[:n])[-len(chord):] == chord for n in range(1, len(pressed) + 1))
+
+
+def test_a_chord_on_a_trigger_that_sends_a_key_and_an_axis_follows_the_order_they_come_in():
+    nova = NOVA.arrangements["xbox"]
+    l2, r2 = ("104", "23+"), ("105", "22+")  # the key first, as in each recorded pull (devices.md, Trigger keycodes)
+    assert flycast("r2", nova, chord="select") == "109,105" and fires("109,105", "109", *r2)
+    assert flycast("west", nova, chord="l2") == "23+,99" and fires("23+,99", *l2, "99")
+    assert flycast("r2", nova, chord="l2") == "23+,105" and fires("23+,105", *l2, *r2)
+    assert not fires("109,22+", "109", *r2)  # the axis, which came last, with the key in between
+    assert not fires("109,105", *r2, "109", "99")  # R2 held in a game, then Select and X: the menu alone
+    assert flycast("r2", nova) == "22+"  # alone, the axis: the game's own bind, which the hotkey takes the place of
+
+
+def test_flycast_binding_writes_a_hat_axis_as_the_dpad_key_flycast_turns_it_into():
+    slots = RP5.arrangements["xbox"].slots
+    assert [(slots[slot].axis, slots[slot].sign, flycast(slot)) for slot in ("up", "down", "left", "right")] == [
+        (16, "-", "19"), (16, "+", "20"), (15, "-", "21"), (15, "+", "22"),
+    ]
+    assert flycast("right_stick_right") == "11+"  # any other axis stays one

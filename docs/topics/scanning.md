@@ -151,8 +151,9 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
 DataStore file; the encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key
-named after its type, with `name` and `value` attributes and no root element) or `es_gamelist_xml` (ES-DE's
-gamelist: an element beside the `gameList` root), and `keys_from`, which is `own` unless the file takes keys
+named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
+gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
+only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
 those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
 with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
@@ -212,8 +213,8 @@ files. Such a place has:
 - a path that holds the scope's name: `{library_name}`; `{content_folder}`, the name of the folder a game
   is in; `{game}`, the game's file name without its extension, or `{game_id}`, an ID the app reads from
   the game; or `{system}`, a frontend's system name, which is also its folder under the ROM folder. A
-  `{controller}` folder, the pad's name, is added where the app sorts files by controller; nothing gives reap
-  that name. The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
+  `{controller}` folder, the pad's name, is added where the app sorts files by controller; the settings step fills
+  it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
   own), its core options and every `game` place aren't written, whatever their paths hold;
@@ -264,7 +265,11 @@ the app's own launcher passes.
   ([settings.md](settings.md#an-apps-own-keys));
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
-- Vita3K's moves by the key `pref-path`, Flycast's by a preference, ARMSX1–3's by a first-run pick;
+- Vita3K's moves by the key `pref-path`, ARMSX1–3's by a first-run pick;
+- Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
+  lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
+  follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
+  use; its save states' key is a list, so the place says nothing moves them;
 - melonDS has no data folder. Its ROM folder and its two BIOS folders (DS and DSi: one purpose, two places,
   each with its `holds`) are each picked in Android's folder picker and kept in the grant table; `nand.bin`
   marks the DSi folder, and nothing but file sizes tells the DS folder from it;
@@ -339,7 +344,7 @@ settings:
 | field | holds | checked |
 |---|---|---|
 | `reviewed` | the release, its source commit, and the version name the source declares. A versionCode can't come from source: RetroArch's buildbot sets it to the build time. `accept` writes this line ([The app scan](#the-app-scan)) | text |
-| `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
+| `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` (anything you do in it but a pick; for Flycast, a press of any button on the pad) or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
 | `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
@@ -399,6 +404,10 @@ per-core, per-folder and per-game overrides and PPSSPP's per-game files, take no
 file whose keys they take, and the settings step chooses the scoped file for a core's or a system's override
 ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)).
 
+**A file for each pad.** Flycast keeps a pad's hotkeys and binds in a file named after it. Such a place has no `scope`,
+and `{controller}` in its path, `mappings/Android_{controller}.cfg`: the settings step fills in the pad's name in the
+arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model with two arrangements has a file for each.
+
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
 file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
 
@@ -413,13 +422,18 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   model, as a number; a position that sends only an axis there gets a note naming
   `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
-  axis direction; a hotkey with a modifier is the two joined by `:`) and `dolphin_expression` (Dolphin's bind
+  axis direction; a hotkey with a modifier is the two joined by `:`), `dolphin_expression` (Dolphin's bind
   expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
-  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note).
+  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note) and `flycast_binding`
+  (Flycast's inputs: a keycode, `99`, or an axis direction, `18+`; a hotkey with a modifier is the two joined by `,`.
+  Flycast turns the hat axes, 15 and 16, into the d-pad's keycodes, so for a d-pad on those it's the keycode).
   - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
-    writes the axis, since a key can't say how far a trigger is pressed; `keycode` and `ppsspp_binding` write the key.
-  - **A button set to `none`:** `keycode`, `ppsspp_binding` and `dolphin_expression` write the line's `values` entry
-    for `none` where it has one, else the mapping's `unbound`.
+    writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding` for a
+    button alone. In a chord, Flycast wants the two inputs one right after the other, and the Nova's triggers send
+    the key before the axis ([devices.md](devices.md#controllers)); reap takes the Pocket DMG's to do the same. So `flycast_binding` writes the axis of a trigger held as the
+    modifier and the key of one pressed after it. `keycode` and `ppsspp_binding` write the key.
+  - **A button set to `none`:** `keycode`, `ppsspp_binding`, `dolphin_expression` and `flycast_binding` write the
+    line's `values` entry for `none` where it has one, else the mapping's `unbound`.
   - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,
     `dolphin_expression`) refuses it with a note rather than writing the button alone.
 
@@ -765,7 +779,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
-| Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
+| Flycast | `emu.cfg` in `Android/data`; a file for each pad, `mappings/Android_<pad name>.cfg`, with its hotkeys and binds | file | fixed home folder; scoped storage, so the game and BIOS folders are picked in Android's folder picker; `naomi.zip` needed for NAOMI, no BIOS for most Dreamcast games; two-button chords, no modifier; the pad's file appears at the pad's first press in Flycast; its per-game, `_arcade` and descriptor variants win over it, and reap doesn't look at them. Its APK's version name is a `git describe` that starts with the tag: `v2.7-1-g44e4c7b50`, one empty commit after `v2.7`. Scanned 2026-12-22 |
 | Vita3K | `config.yml` in `Android/data` | file | no hotkey keys |
 | Azahar | `config.ini` in the folder you pick during onboarding, plus private preferences | file, once you've declared the folder | has a hotkey modifier |
 | aPS3e | `config.yml`, `games.yml` in `Android/data`, plus private preferences | split | no hotkey keys |

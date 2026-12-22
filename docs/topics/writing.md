@@ -187,7 +187,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   through `uiautomator dump`, where the actions name what to look for. A setting reap can't see afterwards
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
-  (for a hotkey on an app that takes chords, `<modifier> + <button>`), and records that it did.
+  (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
+  modifier's own button, [with a note](#hotkeys)), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
@@ -220,6 +221,11 @@ What `apply` does follows the mapping's `first_run.asks`:
   no `data_folder`), `plan` notes `<app>: its first run asks you to pick its data folder; its
   settings follow on the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
   outcome is pending with the same text. In each case, they follow once the app has made the file.
+- **The file is named after the pad** ([scanning.md](scanning.md#places)), such as Flycast's: the app makes it as it
+  first hears from the pad, not as it starts, so the outcome asks you to open the app once, press any button on the pad
+  and leave it. After you change `device.controller_mode` the pad has another name, and needs one press again. reap
+  doesn't make the file itself: the app replaces its own defaults with it, and may not be able to save over a file adb
+  made ([devices.md](devices.md#open-checks), check 13).
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
 (RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change
@@ -395,6 +401,17 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   an axis, where the encoder needs a keycode, or a model with no controller facts) gets one note, `<app>:
   <why>; its hotkeys aren't written without the modifier`, and none of the app's hotkeys are written: each
   action would fire on its button alone.
+- A hotkey on the modifier's own button, in an app that takes chords, is left out, with a note, `<app> <setting>:
+  <button> is the hotkey modifier itself`: a chord needs two buttons, and Flycast, for one, takes a button with itself
+  for that button alone.
+- **An app that gives an input one action,** as Flycast does, drops one of two that want the same input when it next
+  saves. The first in the mapping's order gets it, a hotkey before a bind, and the other is left out, with a note,
+  `<app> <setting>: <the first> has that button` (`<app> bind <slot>: …` for a bind). Under
+  `hotkeys.modifier: none` that takes each hotkey's button from the game, which one more note says. If you change
+  something on Flycast's controller screens meanwhile, it deletes those buttons' game binds; back under a modifier, reap
+  restores the face buttons, and Start, L1, R1 and R2 are yours to map again in Flycast.
+- A hotkey or a bind left out this way is unbound, as one set to `none` is, and a by-hand one is listed as `none`: left as it
+  was, a bind from an earlier run, or one the app starts with, would still work.
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
@@ -444,6 +461,9 @@ How the step writes them:
   Dolphin's `Device`. reap writes it with the binds: the pad's name in the arrangement the mode sets, in the form the
   app has around it (`Android/1/Xbox Wireless Controller`). The app ignores every bind without that key, so where reap
   can't write it, it writes no bind, with a note.
+- **An app that keeps a file for each pad,** as Flycast does, has the pad's name in the file's path instead. On a model
+  with no controller facts, or a pad whose name holds a character no file name should, reap can't tell which file it is,
+  and says so in a note.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.
@@ -657,11 +677,11 @@ isn't a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
 
-- **Format handlers** read a file, change named keys, and write it back. Four are built, for the files
+- **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Flycast's,
-    Azahar's and ARMSX2's files;
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Azahar's and
+    ARMSX2's files and of Flycast's `emu.cfg`;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
   - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
@@ -671,7 +691,13 @@ isn't a failure, so the run's exit code doesn't change.
     the element before its `<gameList>` line; an empty one becomes what ES-DE writes for a system with no
     games, less the `launchOnOtherScreen` ES-DE adds on its next save: the XML declaration, the element and an
     empty `<gameList />`. A gamelist with neither a label nor a `<gameList>`, which ES-DE refuses, fails when
-    it's written.
+    it's written;
+  - `flycast_mapping`, Flycast's file for one pad, an INI file whose keys only count: `bind0 = 109,99:btn_menu:1`. reap
+    reads it by action. A value goes to the section its form belongs to, `[digital]` for a keycode, `[analog]` for an
+    axis, `[combo]` for a chord; it goes last there, since Flycast gives an input two binds want to the later one, and
+    the section is numbered again from 0, since Flycast reads no further than a missing number. An action with no bind
+    is unbound. A chord's inputs are pressed in order, unless you unticked that in Flycast. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
+    reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),

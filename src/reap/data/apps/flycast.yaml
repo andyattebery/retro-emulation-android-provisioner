@@ -1,0 +1,16 @@
+# flycast's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
+# Its hotkeys and face buttons are in a file for each pad, which Flycast makes at the pad's first press.
+reviewed: {"release": "v2.7", "commit": "5aa091fde632fb332c8d8c34e280d62dc951954c", "version": "v2.7"}
+first_run: {asks: tap, checked_on: "v2.7"}
+chords: {takes: true, checked_on: "v2.7"}
+unbound: ""
+binds:
+  file: pad_map
+  encoder: flycast_binding
+  slots: {south: [btn_a], east: [btn_b], west: [btn_x], north: [btn_y]}
+settings:
+  hotkeys.menu:         {route: file, file: pad_map, key: [btn_menu], encoder: flycast_binding}
+  hotkeys.save_state:   {route: file, file: pad_map, key: [btn_quick_save], encoder: flycast_binding}
+  hotkeys.load_state:   {route: file, file: pad_map, key: [btn_jump_state], encoder: flycast_binding}
+  hotkeys.fast_forward: {route: file, file: pad_map, key: [btn_fforward], encoder: flycast_binding}
+  hotkeys.exit:         {route: file, file: pad_map, key: [btn_escape], encoder: flycast_binding}

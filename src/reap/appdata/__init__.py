@@ -66,6 +66,7 @@ from reap.appdata.scan import (
     KINDS,
     LAYERINGS,
     MOVED_BY,
+    ONE_ACTION_FORMATS,
     PURPOSES,
     SCOPES,
     TAKES,

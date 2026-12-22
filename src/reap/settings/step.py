@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
-from reap.appdata import Apps, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
+from reap.appdata import Apps, Arrangement, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -25,7 +25,7 @@ from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits
-from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, within
+from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
 from reap.settings.scoped import (
     _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
@@ -242,7 +242,7 @@ class SettingsStep:
         recorded = listed if same_install else {}
         held: dict[str, str] = {}  # a folder whose items can't be counted, with --move-files: its key or pick waits
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
-            reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
+            reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
             wanted += _system_files(run, reads, work, yours)
@@ -273,7 +273,7 @@ class SettingsStep:
 
     def _reads(
         self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], info: PackageInfo | None, predicted: bool,
-        facts: Facts, effects: dict, storage: str,
+        facts: Facts, effects: dict, storage: str, arrangement: Arrangement | None,
     ) -> Reads:
         """The app's Reads, holding its AppContext on this device."""
         key = app_plan.want.key
@@ -291,6 +291,7 @@ class SettingsStep:
             read_key=reads.read_key,
             grants=uri_grants(run.device, info.uid) if picks and info is not None and info.uid is not None else [],
             exists=reads.exists, last_found=run.state.places_found(key),
+            controller=arrangement.pad.name if arrangement is not None else None,
         )
         return reads
 
@@ -322,6 +323,8 @@ class SettingsStep:
                 if scoped is not None:  # never a wait or a first run's: those are for the app's own files
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
                     work.problems.append(f"{key}: {file} for {scoped.label()} is nowhere reap can see{looked}")
+                elif located.how == "unnamed":
+                    pass  # its note says why
                 elif unknown and picking:  # the pick comes first
                     work.notes.append(f"{key}: {file} waits for {key}'s data folder to be picked; its settings follow"
                                       " on a later run")
@@ -498,7 +501,9 @@ class SettingsStep:
                 if file.scoped is not None and not file.present:  # created: rewrite starts it empty
                     dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                 elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
-                    message = f"{key}: {file.shown} doesn't exist yet; open {key} once and leave it, then run again"
+                    place = self.apps.stored(key).facts.places[file.place]
+                    press = ", press any button on the pad" if named_after_pad(place) else ""
+                    message = f"{key}: {file.shown} doesn't exist yet; open {key} once{press} and leave it, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
                 for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):

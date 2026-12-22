@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape, unescape
 
 from reap.errors import ReapError
 
-FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")
+FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
 
 _BOM = "\ufeff"
 _LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
@@ -30,6 +30,10 @@ _GAMELIST_OPEN = re.compile(r"^\s*<alternativeEmulator>\s*$")
 _GAMELIST_LABEL = re.compile(r"^\s*<label>([^<]*)</label>\s*$")
 _GAMELIST_CLOSE = re.compile(r"^\s*</alternativeEmulator>\s*$")
 _GAMELIST_ROOT = re.compile(r"<gameList\b")
+_FLYCAST_FORMS = {  # what each section of a pad's file binds: a keycode, an axis and its way, several pressed together
+    "digital": re.compile(r"[0-9]+"), "analog": re.compile(r"[0-9]+[+-]"), "combo": re.compile(r"[0-9]+[+-]?(?:,[0-9]+[+-]?)+"),
+}
+_FLYCAST_BIND = re.compile(r"[ \t]*bind(0|[1-9]\d*)[ \t]*=[ \t]*([^:]*):(\w+)(:.*)?", re.ASCII)
 
 
 class FormatError(ReapError):
@@ -310,6 +314,88 @@ class _EsGamelistXml:
         return self._lines.render()
 
 
-_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml]] = {
-    handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml)
+class _FlycastMapping:
+    """flycast_mapping: Flycast's file for one pad, an INI file whose keys only count (`bind0 = 109,99:btn_menu:1`). A
+    key here is the action, `("btn_menu",)`, and its value the inputs bound to it: a keycode, `109`, in [digital]; an
+    axis and its way, `18+`, in [analog]; or several pressed together, `109,99`, in [combo]. An action bound twice
+    reads as both, joined by " and ", which no wanted value equals, so writing it leaves one.
+
+    Writing an action takes its binds out and adds the new one last in its section, since Flycast gives an input two
+    binds want to the later one; "" adds none. The section's binds are then numbered from 0, since Flycast reads no
+    further than a missing number. A combo ends in `:1`, its inputs pressed in that order, unless the action had one
+    that says otherwise. Every other line is kept. A form other than version 4 is refused, and so is a file edited by
+    hand into something Flycast reads another way than this does."""
+
+    format = "flycast_mapping"
+    _VERSION = "4"
+
+    def __init__(self, data: bytes):
+        self._ini = _Ini(data)
+        if b"\r" in data:
+            raise FormatError(f"{self.format}: the file has carriage returns, and Flycast takes them for part of a name")
+        if self._ini._lines.bom:
+            raise FormatError(f"{self.format}: the file starts with a byte order mark, and Flycast loses the section after it")
+        for number, (line, _ending) in enumerate(self._ini._lines.lines, 1):
+            if line.lstrip().startswith("[") and _INI_HEADER.match(line) is None:
+                raise FormatError(f"{self.format}: can't follow line {number}: {_shown(line)}")
+        version = self._ini.get(("emulator", "version"))
+        if version != self._VERSION:
+            raise FormatError(f"{self.format}: the file is version {version or 'unknown'}; reap follows version {self._VERSION}")
+        self._binds = {section: self._read(section) for section in _FLYCAST_FORMS}  # each (inputs, action, what follows)
+        self._changed: set[str] = set()
+
+    def _rows(self, section: str) -> list[int]:
+        """The lines of a section's binds."""
+        return [index for index, name, match in self._ini._rows() if match is not None and name == section]
+
+    def _read(self, section: str) -> list[tuple[str, str, str]]:
+        found: dict[int, tuple[str, str, str]] = {}
+        for index in self._rows(section):
+            line = self._ini._lines.lines[index][0]
+            bind = _FLYCAST_BIND.fullmatch(line)
+            follows = bind is not None and _FLYCAST_FORMS[section].fullmatch(bind[2]) and (section == "combo" or bind[4] is None)
+            if not follows or int(bind[1]) in found or len(set(bind[2].split(","))) != bind[2].count(",") + 1:
+                raise FormatError(f"{self.format}: can't follow line {index + 1}: {_shown(line)}")
+            found[int(bind[1])] = (bind[2], bind[3], bind[4] or "")
+        if set(found) != set(range(len(found))):
+            raise FormatError(f"{self.format}: the numbers in [{section}] have a gap, and Flycast reads no further")
+        return [found[number] for number in sorted(found)]
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        return " and ".join(inputs for binds in self._binds.values() for inputs, action, _rest in binds if (action,) == key) or None
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        if _LINE_END.search(value):
+            raise FormatError(f"{self.format}: the value for {'/'.join(key)} can't hold a line break")
+        wanted = next((section for section, form in _FLYCAST_FORMS.items() if form.fullmatch(value)), None)
+        if value and wanted is None:
+            raise FormatError(f"{self.format}: {_shown(value)} isn't an input, or inputs joined by commas")
+        if value == (self.get(key) or ""):
+            return
+        (action,) = key
+        for section, binds in self._binds.items():
+            kept = [bind for bind in binds if bind[1] != action]
+            if section == wanted:
+                old = next((rest for _inputs, bound, rest in binds if bound == action), ":1" if section == "combo" else "")
+                kept.append((value, action, old))
+            if kept != binds:
+                self._binds[section] = kept
+                self._changed.add(section)
+
+    def keys(self) -> list[tuple[str, ...]]:
+        return list(dict.fromkeys((action,) for binds in self._binds.values() for _inputs, action, _rest in binds))
+
+    def render(self) -> bytes:
+        for section in sorted(self._changed):
+            rows = self._rows(section)
+            for index in reversed(rows):
+                del self._ini._lines.lines[index]
+            for number, (inputs, action, rest) in enumerate(self._binds[section]):
+                self._ini.set((section, f"bind{number}"), f"{inputs}:{action}{rest}")
+        self._changed.clear()
+        return self._ini.render()
+
+
+_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml] | type[_FlycastMapping]] = {
+    handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml, _FlycastMapping)
 }

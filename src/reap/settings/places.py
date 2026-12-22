@@ -31,12 +31,16 @@ _VOLUME_ROOT = r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4}
 # Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
 _PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)(?:/.*)?)?")
 
+_CONTROLLER = "{controller}"  # in an unscoped file's path: the pad's name
+_NOT_IN_A_NAME = re.compile(r'[/\\:?*|"<>]')  # an app puts another character for one of these in a file's name, its own
+
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files, which reap.settings.system_files brings to each place
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "picker_refuses", "switched_off", "system_files", "volume_of", "within",
+    "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses", "switched_off", "system_files",
+    "volume_of", "within",
 ]
 
 
@@ -61,11 +65,11 @@ class FolderMove:
 class Located:
     """Where a place is now: its `path` (None when reap can't tell) and `volume`, and `how` reap knows: `at` (its
     default here), `key` (a key's value, or a picked URI kept in a key), `grant` (Android's grant table), `marker` (its
-    marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, or `private` (the app's own
-    storage, which adb can't reach). `note` is what `plan` says about it. `looked` holds the folders the marker search
-    looked in, and `found` the folders it found the marker in for `both`, for this place or the place it's inside, so
-    a place reap can't find can say where it looked or what it found. `scoped` names which of a scoped place's files
-    it is."""
+    marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, `private` (the app's own
+    storage, which adb can't reach) or `unnamed` (a file named after the pad, whose name reap can't use). `note` is
+    what `plan` says about it. `looked` holds the folders the marker search looked in, and `found` the folders it
+    found the marker in for `both`, for this place or the place it's inside, so a place reap can't find can say
+    where it looked or what it found. `scoped` names which of a scoped place's files it is."""
 
     place: str
     path: str | None
@@ -83,7 +87,8 @@ class AppContext:
     absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
     file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
     table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
-    folder where reap last found its marker (`state.json`)."""
+    folder where reap last found its marker (`state.json`). `controller` is the pad's name in the arrangement the binds
+    use, for a file named after it; None for a model with no controller facts."""
 
     app: str
     package: str
@@ -96,6 +101,7 @@ class AppContext:
     grants: list[str]
     exists: Callable[[str], bool]
     last_found: dict[str, str]
+    controller: str | None = None
 
 
 def volume_of(path: str) -> str:
@@ -150,9 +156,30 @@ def _under(base: str, path: str | None) -> str:
     return f"{base}/{path}" if path else base
 
 
-def _path(alternative: Alternative, scoped: Scoped | None) -> str | None:
-    """An alternative's path, with a scoped place's placeholders filled for one of its files."""
-    return scoped.fill(alternative.path) if scoped is not None and alternative.path else alternative.path
+def _path(ctx: AppContext, alternative: Alternative, scoped: Scoped | None) -> str | None:
+    """An alternative's path, with a scoped place's placeholders filled for one of its files, or the pad's name in an
+    unscoped one's."""
+    path = alternative.path
+    if path and scoped is not None:
+        return scoped.fill(path)
+    return path.replace(_CONTROLLER, ctx.controller) if path and ctx.controller is not None else path
+
+
+def named_after_pad(place: Place) -> bool:
+    """An unscoped file with the pad's name in its path (Flycast's `mappings/Android_{controller}.cfg`). The app makes
+    one as it first hears from the pad, not at its first start."""
+    return place.scope is None and any(_CONTROLLER in (alternative.path or "") for alternative in place.at)
+
+
+def _unnamed(ctx: AppContext, name: str, place: Place) -> str | None:
+    """Why reap can't name a file named after the pad, or None when it can or the file isn't."""
+    if not named_after_pad(place):
+        return None
+    if ctx.controller is None:
+        return f"{ctx.app}: {name} is named after the pad, and there are no controller facts for this model"
+    if _NOT_IN_A_NAME.search(ctx.controller):
+        return f"{ctx.app}: {name} is named after the pad, and {ctx.controller!r} isn't a file name"
+    return None
 
 
 def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None:
@@ -298,7 +325,7 @@ def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str], 
     for alternative in place.at:
         if _holds(ctx, alternative) or _unknowable(ctx, alternative):
             base, _ = _base(ctx, alternative.base, seen)
-            folders.append(_under(base, _path(alternative, scoped)) if base is not None else None)
+            folders.append(_under(base, _path(ctx, alternative, scoped)) if base is not None else None)
     folders += [_base(ctx, m.to, seen)[0] for m in place.moved_by if m.by == "first_run" and m.to is not None]
     folders.append(ctx.last_found.get(name))
     return list(dict.fromkeys(folder for folder in folders if folder is not None))
@@ -354,6 +381,9 @@ def locate(
 
 def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | None) -> Located:
     place = ctx.facts.places[name]
+    unnamed = _unnamed(ctx, name, place)
+    if unnamed is not None:
+        return Located(name, None, "primary", "unnamed", unnamed)
     seen = _seen | {name}
     for mover in place.moved_by:
         got = _read(ctx, place, mover, seen)
@@ -366,7 +396,7 @@ def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | 
             return Located(name, None, "primary", "private")
         base, inner = _base(ctx, alternative.base, seen)
         if base is not None:
-            path = _under(base, _path(alternative, scoped))
+            path = _under(base, _path(ctx, alternative, scoped))
             return Located(name, path, volume_of(path), "at")
     if _searches(ctx, place):
         return _search(ctx, name, place, seen, inner, scoped)

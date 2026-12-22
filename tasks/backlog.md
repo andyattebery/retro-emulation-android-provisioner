@@ -304,6 +304,27 @@ the item, and where the detail is.
   stores itself (`ra_loss_alerts`, the first real case of the 2026-10-16 parked rule) has its key, type and default in
   the scan but not its screen's label. In a file with `receivers`, an `.edit` on something unrouted is a scanner problem
   now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
+- 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
+  `src/reap/settings/` writes it, and spec.md's Status doesn't list that as not built. When it's built, a raw `true`
+  needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
+  would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
+- 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
+  and descriptor pad files, which win over the one it writes.
+  (plans/2026-12-22-flycast-pad-file.md, "Known limits")
+- 2026-12-22 flycast stage 2 review → whoever next works on what `plan` says of a first run: where an app's first run needs
+  you, `plan` lists the keys with no word that they wait; only `apply` says to open the app (for Flycast, to press a button).
+  And that line names reap's own name for the file, `pad_map`, not the file's. (src/reap/settings/step.py, `_work`,
+  `_write_files`)
+- 2026-12-22 flycast pad-file plan → whoever next works on RetroArch's hotkeys: with a hotkey on the modifier's own
+  button (`modifier: start`, Exit on Start), RetroArch is given one button for both; nobody has checked whether Start
+  alone then quits. (src/reap/settings/wanted.py, `app_wanted`)
+- 2026-12-22 flycast plan → once Flycast's and Dolphin's scanners are both in: each reads C++ enums, Flycast's in
+  `flycastoptions._enum`, Dolphin's in the reader its plan adds to `scan/apps/cpp.py`; one would do for both, and
+  PPSSPP's `_constants` is a third. So with the `#if` conditions (`flycastoptions._condition_in`, PPSSPP's and ES-DE's own),
+  and `flycast._function`, which overlaps `cpp.method`. (plans/2026-12-22-flycast-scanner.md; the branch's final review)
+- 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
+  line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
+  (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
 
 ## Anyone, when passing
 

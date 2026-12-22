@@ -18,6 +18,9 @@ DOLPHIN_KEYS = {
     96: "Button A", 97: "Button B", 99: "Button X", 100: "Button Y", 102: "Button L1", 103: "Button R1",
     104: "Button L2", 105: "Button R2", 106: "Button L3", 107: "Button R3", 108: "Start", 109: "Select",
 }
+# The keycodes Flycast turns the hat axes into before its binds see them, so a bind on the axis itself never fires:
+# onGenericMotionEvent in BaseGLActivity.java, at Flycast v2.7.
+FLYCAST_HATS = {(15, "-"): 21, (15, "+"): 22, (16, "-"): 19, (16, "+"): 20}
 
 _Values = tuple[tuple[str, str], ...] | None
 
@@ -121,6 +124,30 @@ def _dolphin_expression(
     return f"`{DOLPHIN_KEYS[signal.key]}`"
 
 
+def _flycast_input(signal: Signal) -> str:
+    """One input as Flycast names it: an axis and the way it moves, `18+`, or a keycode."""
+    if signal.axis is None:
+        return str(signal.key)
+    hat = FLYCAST_HATS.get((signal.axis, signal.sign))
+    return str(hat) if hat is not None else f"{signal.axis}{signal.sign}"
+
+
+def _flycast_binding(
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+) -> str:
+    """One slot, or the modifier and the slot in the order they're pressed, `109,99`. Flycast wants a chord's inputs one
+    right after the other. The Nova's triggers send a key first, then an axis (devices.md, Trigger keycodes), and
+    reap takes the DMG's to do the same, so one held as the modifier is written as its axis, and one pressed after the modifier as its key. Alone, it's the
+    axis, which takes the place of the game's own bind on it."""
+    if value == "none":
+        return _unbound(values, unbound)
+    if chord is None:
+        return _flycast_input(_axis_first(arrangement, value))
+    signal = _signal(arrangement, value)
+    pressed = str(signal.key) if signal.key is not None else _flycast_input(signal)
+    return f"{_flycast_input(_axis_first(arrangement, chord))},{pressed}"
+
+
 def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:
     _one_button("device_name", chord)
     if arrangement is None:
@@ -134,6 +161,7 @@ HANDLERS: dict[str, Callable[..., str]] = {
     "device_name": _device_name,
     "ppsspp_binding": _ppsspp_binding,
     "dolphin_expression": _dolphin_expression,
+    "flycast_binding": _flycast_binding,
 }
 
 
