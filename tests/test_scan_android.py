@@ -528,16 +528,21 @@ def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
 
 
 def test_the_sweep_fetches_only_the_files_it_reads():
-    fetched = []
+    events = []
 
     class Recording(DictTree):
         def fetch(self, paths):
-            fetched.append(sorted(paths))
+            events.append(sorted(paths))
 
-    listed = PKG + "other/Listed.kt"
-    files = {melondsfamily.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, COMMON: "object Util\n", PLAIN: PLAIN_KT, listed: OTHER_KT, DEBUG: OTHER_KT, "app/src/main/res/values/strings.xml": "<resources/>"}
-    melondsfamily.sweep(Recording(files), spec((CodeFile(REPO),), unread=(Unread(listed, "a test double"),), **SETS), {REPO}, set())
-    assert fetched == [[PLAIN, COMMON]]  # not the parsed file, the listed one, an unbuilt set's or a resource
+        def read(self, path):
+            events.append(path)
+            return super().read(path)
+
+    listed, opened = PKG + "other/Listed.kt", PKG + "other/Opened.kt"
+    files = {melondsfamily.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, COMMON: "object Util\n", PLAIN: PLAIN_KT, listed: OTHER_KT, opened: "val own: SharedPreferences\n", DEBUG: OTHER_KT, "app/src/main/res/values/strings.xml": "<resources/>"}
+    melondsfamily.sweep(Recording(files), spec((CodeFile(REPO),), unread=(Unread(listed, "a test double"), Unread(opened, "read for its opener")), **SETS), {REPO}, {opened})
+    # The fetch comes before the reads, and leaves out the parsed file, the listed one, an unbuilt set's and a resource.
+    assert events == [melondsfamily.SETTINGS, [opened, PLAIN, COMMON], opened, PLAIN, COMMON]
 
 
 def test_the_marker_matches_an_accessor_in_any_case():

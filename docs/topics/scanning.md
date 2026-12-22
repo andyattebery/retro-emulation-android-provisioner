@@ -481,9 +481,9 @@ For each app:
 2. **Fetch:** each repository has a bare git cache under `var/sources/<host>/<owner>/<repo>`.
    - A commit is fetched shallow (`--depth 1`) and without file contents (`--filter=blob:none`),
      which brings the directory trees and nothing else.
-   - Only the files a scanner reads are downloaded. Each comes when it's first read, unless the scanner names it to
-     `tree.fetch` before that: a scanner that reads many files, and the sweep
-     ([Keeping up with releases](#keeping-up-with-releases)), fetch theirs in one go. Listing a commit's paths
+   - A file is downloaded when it's first read, unless the scanner names it to `tree.fetch` before that, which brings
+     all the files it names in one go. The sweep ([Keeping up with releases](#keeping-up-with-releases)) names the
+     files it reads. The melonDS family's scanners name their whole commit, a few megabytes. Listing a commit's paths
      downloads no file.
    - Nothing is checked out, and neither a commit nor a file already in the cache is fetched again. If a one-go
      fetch leaves a file missing, the scan stops with an error rather than download each file on its own.
@@ -829,8 +829,8 @@ on its own before any file is checked: an `include` call in `settings.gradle.kts
 reads one module per `include(":module")` call), no `include` call, an `includeBuild` (a composite build), an
 included module with no source set, or a source set the scanner names neither as built nor as unbuilt. An
 `unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
-under a glob. The files the sweep reads (the built sets' source files it doesn't already know) are fetched in one go
-for it, and no others, since an app's repository can hold hundreds of megabytes: ARMSX2's is 408 MB. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+under a glob. The sweep fetches the files it reads (the built sets' source files it doesn't already know) in one go,
+and asks for no others, since an app's repository can hold hundreds of megabytes: ARMSX2's is 408 MB. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

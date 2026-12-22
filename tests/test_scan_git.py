@@ -180,13 +180,21 @@ def test_fetch_files_brings_only_the_files_named_and_once(tmp_path, upstream):
 
 
 def test_fetch_files_passes_over_a_submodule(tmp_path, upstream):
-    _git(upstream, "update-index", "--add", "--cacheinfo", f"160000,{_git(upstream, 'rev-parse', 'v1.10.0')},vendored")
+    submodule = "1234567890" * 4  # a commit of another repository, which this one can't send
+    _git(upstream, "update-index", "--add", "--cacheinfo", f"160000,{submodule},vendored")
     _git(upstream, "commit", "--quiet", "-m", "a submodule")
     _git(upstream, "tag", "v1.11.0")
     url, commit = upstream.as_uri(), _git(upstream, "rev-parse", "v1.11.0")
-    cache = GitCache(tmp_path / "cache")
+    asked = []
+
+    def run(args, **kwargs):
+        asked.append(kwargs.get("input") or "")
+        return subprocess.run(args, **kwargs)
+
+    cache = GitCache(tmp_path / "cache", run=run)
     cache.fetch(url, "refs/tags/v1.11.0", commit)
     cache.fetch_files(url, commit, cache.paths(url, commit))  # paths lists it, as melonDS's submodules are
+    assert any(asked) and submodule not in "".join(asked)
     assert cache.paths(url, commit) == ["a.txt", "dir/b.txt", "vendored"]
     assert cache.read(url, commit, "vendored") is None and cache.read(url, commit, "a.txt") == "two\n"
 
