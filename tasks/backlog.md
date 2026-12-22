@@ -278,6 +278,9 @@ the item, and where the detail is.
 - 2026-12-22 flycast design → Flycast's stage 2 plan: with `hotkeys.modifier: none`, a hotkey and a face bind can want
   one button, and Flycast keeps only one of them; and reap doesn't look at Flycast's per-game and `_arcade` pad files,
   which win over the one it writes. (plans/2026-12-22-flycast-scanner-design.md, "Known limits of stage 2")
+- 2026-12-22 flycast plan → once Flycast's and Dolphin's scanners are both in: each reads C++ enums, Flycast's in
+  `flycastoptions._enum`, Dolphin's in the reader its plan adds to `scan/apps/cpp.py`; one would do for both, and
+  PPSSPP's `_constants` is a third. (plans/2026-12-22-flycast-scanner.md, Task 1)
 
 ## Anyone, when passing
 

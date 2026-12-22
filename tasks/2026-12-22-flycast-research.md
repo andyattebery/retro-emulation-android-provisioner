@@ -1,8 +1,10 @@
-# Flycast source research, for the scanner design
+# Flycast: source research, the scanner's design and its plan
 
-## Status: Done
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:31 CST
-Source read once at the tag the pack resolves; the design view is `plans/2026-12-22-flycast-scanner-design.md`.
+## Status: In progress
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:20 CST
+Research done, design approved (2026-12-22, "Approve as recommended"), stage 1's plan written:
+`plans/2026-12-22-flycast-scanner.md`. Building it waits for the orchestrator's read, ARMSX2's branch in `main` (for its
+Task 1), and the user's word to merge `main` here.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -284,6 +286,30 @@ Listed in the design view with what each decides.
 - 2026-12-22 13:31 CST: `locate` and `move` run on the design's places: with no pick, `bios` is `files/data/`; with `BIOS` picked,
   it's `BIOS`; with the two system folders picked, `roms` still asks for `ROMs` until the shared rule is built. Suites:
   1208 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-22 13:51 CST: stage 1's plan written. The scanner was built first in a scratch export of `main` (`77bbbd1`) and run on the
+  real source: 145 `emu.cfg` keys and the preference, 8 places, the same counts as this report's; `accept`, then `--reviewed`
+  reproduces. On `master`'s head it finds one new key and no problem (wrong: see the last entry); on v2.6 and v2.5, whose files differ, it stops with a
+  scanner problem. `main`'s suite: 1209 passed; with the plan's code, 1278. Pre-flight subagent started.
+  - **Found on the way:** no file of Flycast's source names its version, so the scanner needs `Tree.release`, which the ARMSX2
+    thread is adding.
+- 2026-12-22 14:07 CST: the pre-flight (one Opus subagent, a fresh copy, the plan applied verbatim: 1244, 1276 and 1278 passed after each task)
+  found no wrong v2.7 fact, by its own parser and `clang -E`. It made about 50 edits to the real files, and many were misread
+  with no error. Rulings, each now in the plan with a test:
+  - adopted: every setter of the home folder or its preference is counted, in every native and Java file; an option defined in
+    any other native file; an `#include` among the options; the BIOS pick read under Android's `#if`s; a BIOS set no game asks
+    for; a wider pattern for names like a secret's; an unknown renderer; a comment that holds a needed line; a second build by
+    `versionNameSuffix`; a test for each line a fact rests on;
+  - done another way: the states' mover follows from the option's type, so a single-folder `SavestatePath` gets one by itself;
+  - left out: `LocalPort`'s default (a function returns a constant from another file; it costs two more files for one key), and
+    the BIOS lookup's order (nothing stores it).
+  With them, v2.7's stored scan is unchanged, byte for byte. The plan now builds on ARMSX2's Task 1 and was tested on it.
+- 2026-12-22 14:20 CST: the pre-flight's second pass on the revised plan: verbatim again, five changes, all adopted. The one that mattered:
+  `master`'s new option, `Option<bool> VblankPacing("")`, has no name, so it lives in memory only, and the scanner would have
+  stored it as a key. An earlier entry here called that scan clean; it wasn't. Also: the files that set the home folder may
+  not define an option either, a switch named like a secret (`aica.BypassDSP`) no longer stops the scan, nor does an ordinary
+  `#if` in the settings screen's file. Then the plan was applied once more by a script, block by block: 1254, 1321 and 1323
+  passed on 3.14, 1323 on 3.11, from a baseline of 1213 (`main` at `7d39458` with ARMSX2's Task 1). v2.7 reproduces, and
+  `master` gives 146 keys.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -295,7 +321,18 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - **settings.md, "An app's data folder", stage 1:** "That's 7 of the 20 apps in scanning.md. … For those 7, set
   `apps.<app>.data_folder`". Flycast's home folder can't be moved in v2.7.
 - **scanning.md's Starting facts count** doesn't change for Flycast: it stays a "file" app.
+- **scanning.md, "Release rules", the GitHub release row:** after WatermelonDS's rule, "and Flycast's, since a tag may have no
+  APK (its `v2.3.2` had none)".
+- **scanning.md, "Running it":** "only an app whose release rule is the pack's pick (WatermelonDS) reaches the GitHub API"
+  gains Flycast.
+- **architecture.md, "Modules", `scan/apps/`:** `flycast` joins the scanners; "`flycastoptions` reads Flycast's C++ options
+  for `flycast`"; `flycast` joins the users of `cpp`'s readers and of `android`'s sweep.
+- **architecture.md, "Testing seams", app source:** "`tests/test_scan_flycast.py` and `tests/test_scan_flycastoptions.py`,
+  whose tree lives in `tests/flycast_tree.py`".
 
 ## Open / blocked
 
-- The design's decisions wait on the orchestrator's cross-check and the user. Leftovers are in `tasks/backlog.md`.
+- **The user's word to merge `main` into this branch.** The orchestrator asked for it; this repo's rule needs the user's own
+  yes. Planning didn't need it: the plan was built and tested in scratch copies of `main`.
+- **ARMSX2's branch in `main`,** for `Tree.release`, `Tree.fetch` and `DictTree(files, release)`.
+- Stage 2 waits for Dolphin's step changes. Leftovers are in `tasks/backlog.md`.

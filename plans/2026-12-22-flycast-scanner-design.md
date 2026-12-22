@@ -3,7 +3,10 @@
 Written 2026-12-22, from `tasks/2026-12-22-flycast-research.md` (Flycast `v2.7`, commit `5aa091fd`), for
 `plans/2026-12-22-gc-ps2-rp5.md`. Flycast runs `sega_dreamcast` and `sega_naomi`. Revised the same day after the
 cross-check with the other designs: the game folders ([decision 3](#decisions-for-you)), the order of stage 2, and the
-[BIOS facts](#for-the-system-files-design). The implementation plan follows your answers.
+[BIOS facts](#for-the-system-files-design).
+
+**Approved 2026-12-22,** every decision as recommended. Stage 1's plan is `plans/2026-12-22-flycast-scanner.md`; its last
+section lists what it changed from this view, and the lines below are corrected to match.
 
 ## What you should know first
 
@@ -39,7 +42,7 @@ You see the difference on a fresh RP5:
 
 | piece | owns | stage |
 |---|---|---|
-| `reap.scan.apps.flycast` (new) | Flycast's facts, from about 25 named files | 1, extended in 2 |
+| `reap.scan.apps.flycast` and `flycastoptions` (new) | Flycast's facts, from 25 named files; every other native file is only searched for a new option or a new home folder | 1, extended in 2 |
 | `flycast.scan.json`, `flycast.yaml` (new) | the stored scan and the mapping | 1, extended in 2 |
 | `android.sweep` (exists, from P2) | that no other file touches SharedPreferences. Flycast gives it a `Layout` whose Gradle settings file is in a subfolder | 1 |
 | `reap.settings.formats` | `flycast_mapping`: the pad file, read and written by action | 2 |
@@ -52,7 +55,7 @@ You see the difference on a fresh RP5:
 ```
 reap-scan apps scan flycast
 1 newest(cache)   the release the pack resolves                        -> v2.7 (5aa091fd)   (decision 6)
-2 fetch           shallow, blob-less, then every file in one go, because the scan sweeps
+2 fetch           shallow, blob-less, then the files the scan reads, in one go
 3 scan(tree)      core/cfg/option.cpp, option.h              -> 145 emu.cfg keys under Android's #ifs
                   core/types.h, hw/maple/maple_cfg.h, debug/gdb_server.h -> the two enums, one default
                   core/cfg/cfg.cpp, ini.h, ini.cpp           -> the file's name, yes/no, foreign entries kept
@@ -64,6 +67,7 @@ reap-scan apps scan flycast
                   core/input/mapping.cpp, gamepad_device.cpp, android_gamepad.h -> by_keycode, no modifier;
                                                                                     stage 2: the pad file and its 46 actions
                   flycast/build.gradle.kts                   -> com.flycast.emulator, no flavor, 35
+                  the release's tag                          -> version v2.7: no file of the source says it
                   every built .java file                     -> no other file touches SharedPreferences
 4 compare         against the stored scan, or counts only
 ```
@@ -75,8 +79,8 @@ What happens when a release reshapes something:
 | a key added, renamed or given another default | New, Gone or Changed |
 | an `Option<…>` line that doesn't parse, an unknown C++ type, an `#if` on an unknown macro | **scanner problem** |
 | a third option class like `RendererOption` | **scanner problem** |
-| the home folder gains a mover: another caller of `set_user_config_dir` in the files read | **scanner problem** |
-| a BIOS name, a lookup order, the picker, the pad file's name or version | **scanner problem** |
+| the home folder gains a mover: anything new that sets it, or its preference, in any native or Java file | **scanner problem** |
+| a BIOS lookup, the picker, the pad file's name | **scanner problem**; a new BIOS name is Changed |
 | a new file using SharedPreferences | **scanner problem** (the sweep) |
 
 ## File formats
@@ -260,6 +264,7 @@ Adding a vocabulary value didn't bump `format` last time (`es_gamelist_xml`, `cb
 |---|---|
 | `android.sweep`, with `android.Layout` and `android.Spec` | as P2 left them (`tasks/2026-12-22-refactor-split.md`). A Gradle settings file in a subfolder is supported but has no test; Flycast or Dolphin adds it, whichever builds first |
 | `cpp.compiled_lines`, `find`, `strip_comment`; `release.pack_release` | as they are |
+| `Tree.release`, `Tree.fetch`, `DictTree(files, release)` | from the ARMSX2 thread's Task 1 |
 
 **`src/reap/settings/`:**
 
@@ -395,5 +400,5 @@ needed at all: Flycast's source and ES-DE's guide together say it is.
 | 6 | the 46 actions, the file routes, the docs | S |
 | | **stage 2 ready to merge; the device checks** | |
 
-Stage 1 needs P2 merged, and should reach the RP5 together with the rule in decision 3. Stage 2 needs Dolphin's step
+Stage 1 needs P2 and ARMSX2's `Tree.release`, `Tree.fetch` and `DictTree(files, release)` merged, and should reach the RP5 together with the rule in decision 3. Stage 2 needs Dolphin's step
 changes merged.
