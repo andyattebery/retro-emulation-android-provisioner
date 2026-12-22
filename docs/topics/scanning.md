@@ -742,7 +742,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
-| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
+| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-10-15, its ROM folder 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |
@@ -853,10 +853,10 @@ under a glob. The files of the release are fetched in one go for the sweep (a fe
 lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
-reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner problem,
-naming the file and line, when the scanner neither parses nor lists it and it names a setting's system, names a
-settings file's path or folder, or reads or writes a setting from the app. So is the app's code naming a hotkey, because
-the mapping says it has none. This sweep's fetch is about 17 MB.
+reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner
+problem, naming the file and line, when the scanner neither parses nor lists it and its C++ names a setting's
+system, or a settings file's path or folder, or the app's code reads or writes a setting. So is the app's code
+naming a hotkey, because the mapping says it has none. This sweep's fetch is about 17 MB.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

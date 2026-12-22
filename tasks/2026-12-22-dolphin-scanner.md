@@ -1,8 +1,9 @@
 # Dolphin: research, design, and the scanner half (R2 and I4 of the GC/PS2 goal)
 
-## Status: In progress
-Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 14:45 CST
-Tasks 1 to 3 of the scanner half are built: the scanner and Dolphin's stored scan at `2609b`. Task 4, the mapping, waits.
+## Status: Done
+Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 15:04 CST
+The scanner half is built, Tasks 1 to 4: the scanner, the stored scan at `2609b`, and the GameCube pad's mapping, each reviewed. Ready to
+merge; the device checks and the `Tree.fetch` line are what's left.
 
 ## Goal
 
@@ -105,6 +106,25 @@ ten tests failing first:
 - **Secrets:** `[BluetoothPassthrough] LinkKeys`, real pairing keys, is marked; a secret that is renamed stops the scan.
 - `architecture.md` no longer says the scanner uses `find`, and the test spells the control names out itself.
 
+## The branch review, after Task 3
+
+A second fresh Opus reviewer. One Important finding, about order: without the step half, Dolphin's facts alone make `plan`
+ask for `ROMs` instead of `ROMs/gc`. The step half was in `main` by then and is merged here (`1eb0796`), which settles it.
+Small ones fixed in `38c6c42`: a file that builds a settings file's path from its folder also stops the scan (seven more
+files listed), nine checks on names and places that no test held now have one, each seen to fail with its check removed,
+`Hotkeys.ini` is loaded on Android but not acted on, and three triage rows match the messages. The stored scan didn't change.
+
+## The review of Task 4
+
+A third fresh Opus reviewer: nothing Critical or Important. It read reap's written file back by Dolphin's own rules for all
+four models, both modes and both layouts, and every control landed where it should. Its five points were about documents:
+
+- **Rumble.** The approved decision 4 said that rumble goes off on a fresh install and that you can set it "as raw keys or
+  in Dolphin". Raw keys are validated and never written, for any app (a backlog line of hakuX's), so only Dolphin's own
+  settings work. The design and `writing.md` say so now. The mapping stands: writing rumble would undo your own setting.
+- **Wii Remotes:** `writing.md` now says that a Wii Remote's controls aren't mapped. `plan` doesn't, which is in the backlog.
+- Two sentences in `writing.md` and one in `scanning.md` that the mapping or the sweep had made untrue.
+
 ## For `docs/spec.md`, written by the orchestrator at merge
 
 The Status paragraph is not edited on this branch. The sentences it needs:
@@ -151,10 +171,17 @@ The Status paragraph is not edited on this branch. The sentences it needs:
 
 - 2026-12-22 14:45 CST: the review's findings fixed, and the scan accepted again: one line changes, the pairing keys' secret mark.
   `--reviewed` reproduces. Both suites: 1357 passed, 1 skipped.
+- ~2026-12-22 14:53 CST: `main` with the step half merged (`1eb0796`), one conflict in `scanning.md`'s Starting facts
+  (Dolphin's row from here, PPSSPP's from there): 1429 passed. The branch review's fixes (`38c6c42`): 1435 passed.
+- ~2026-12-22 14:56 CST: Task 4 (`691f900`) as planned, unchanged: 4 failed and 3 passed before the mapping, all after it.
+  On the made-up RP5, `plan` lists 23 binds in `GCPadNew.ini` and one pick, `ROMs/gc` (and `ROMs/wii` with Wii on); a
+  second plan lists nothing for Dolphin. Both suites: 1442 passed, 1 skipped. The scan says `No change.`
+- 2026-12-22 14:57 CST: `--reviewed` reproduces at `2609b` with the final code. `Tree.fetch` isn't in `main` yet.
+
+- 2026-12-22 15:04 CST: the review of Task 4 back, its document points fixed. Both suites: 1442 passed, 1 skipped.
 
 ## Open / blocked
 
-- Task 4 waits for the step half in `main`, and the orchestrator's word that it is.
-- For the step half: Dolphin's names for the stick clicks are `Button L3` (keycode 106) and `Button R3` (107), read from
-  `KEYCODE_NAMES` and checked by the scanner.
+- **`Tree.fetch`:** when ARMSX2 merges, the first line of `dolphin.scan`, `tree.paths()`, becomes
+  `tree.fetch(tree.paths())`. That thread makes the change, since it merges second.
 - Six device checks, 25 to 30 in `docs/topics/devices.md`, for the RP5 run. Nothing here has been seen on a device.

@@ -513,3 +513,12 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
   it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
 - 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.
+- 2026-12-22 dolphin run: every `plan` with Dolphin in it notes that it "expects its system files in" three `GC/` folders,
+  though it needs none. So the optional-BIOS line above is about something a person sees now, not only once system files
+  are placed. (src/reap/settings/, the note for a `bios` place)
+- 2026-12-22 dolphin run: with a Wii system on, `plan` lists the GameCube pad's binds and a `ROMs/wii` pick and doesn't
+  say that Wii Remote games have no controls; a note needs step code, or the plan that takes Wii. (docs/topics/writing.md,
+  "Controller binds")
+- 2026-12-22 dolphin run: Dolphin draws its on-screen buttons over a game by default even with a pad mapped
+  (`[Android] ShowInputOverlay`); no setting of reap's covers it. (src/reap/data/apps/dolphin.scan.json)
+- 2026-12-22 dolphin run: `docs/topics/writing.md`'s list of apps with no `binds` doesn't name hakuX.

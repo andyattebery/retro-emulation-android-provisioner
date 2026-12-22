@@ -307,11 +307,12 @@ apply, an app just installed whose first run needs no taps
 4. **Rumble and stick calibration.** Once reap writes the pad's section, Dolphin's default rumble no longer applies,
    so rumble is off. The sticks reach full tilt at about 79% of their travel, as they do when you map them in the app.
    Writing both would undo any calibration you make yourself, on every run. **Recommended: leave both out;** you can
-   set them as raw keys or in Dolphin.
+   set them in Dolphin. (Raw keys, which this first said would do too, aren't written for any app yet.)
 5. **Analytics.** Dolphin asks Yes or No on its first start. reap could answer it in the file. **Recommended: leave
    the answer to you.**
 6. **Secrets,** never printed: the achievements user name and token, the NetPlay nickname and index password, and the
-   analytics ID. **Recommended: these five.**
+   analytics ID. **Recommended: these five.** (A sixth since the build: the pairing keys of real
+   Wii Remotes.)
 7. **Wii.** This maps the GameCube pad only. Wii games that need a Wiimote stay unmapped, and Wii isn't in this goal.
    **Recommended: leave it for later.**
 8. **Flycast's two systems, if you say yes to 1: two picks, or one pick of `ROMs`?** **Recommended: two,** the same
