@@ -123,6 +123,10 @@ Every setting in `settings.json`:
 There are no `binds` and no `unbound`: both need a file reap can write. In the app you hold Select, then press the other
 button. Select also reaches the game.
 
+**Setup's third choice, the SD card,** moves the data folder to the card's own `Android/data/com.armsx2/files`. It uses no
+picker and leaves no grant, only a private key, so reap can't see it: `plan` would go on naming the internal folder for
+memory cards and save states. The scanner's `beyond` says so. Internal and Custom folder are both followed.
+
 ## Decisions for you
 
 1. **Set ARMSX2 by hand, or build an import?** ARMSX2 can restore a backup `.zip` that includes its private preferences.
@@ -149,9 +153,9 @@ button. Select also reaches the game.
 7. **Keep the sweep for new settings code?** reap promises that an Android scanner notices any new file that touches
    private preferences. The usual mark, the text `sharedpreferences`, is in only 17 of ARMSX2's files. The rest go through
    one accessor, `MainActivityRuntime.prefs`, and the sweep can look for that too. With both, and one small helper
-   (`RecentGamesAccess.prefs`), it catches 80 of the 341 files it reads at `3.0.5`, and a separate search found no file
+   (`RecentGamesAccess.prefs`), it catches 81 of the 503 source files in the release at `3.0.5`, and a separate search found no file
    that uses a `prefs` variable and escapes it.
-   **Recommended:** keep it. The cost is a list of about 80 files, each with a reason, and reading each new one a release
+   **Recommended:** keep it. The cost is a list of 81 files, each with a reason, and reading each new one a release
    adds: 10 in `3.0`, 3 more by `3.0.4`, none in `3.0.5`. The promise in `spec.md` stays as it is.
 
 ## Enforced by code, or convention
@@ -159,7 +163,7 @@ button. Select also reaches the game.
 | | |
 |---|---|
 | **Enforced** | every hotkey and bind line parses; a new file that touches private preferences stops the scan; the stored scan is generated and closed; the mapping fits the scan and the settings list; a rename or removal of a hotkey shows in the next scan's report |
-| **Not seen** | a new key in a file already listed; a file that reaches preferences through some new helper that carries none of the three marks. The scanner's `beyond` says both |
+| **Not seen** | a new key in a file already listed; a file that reaches preferences through some new helper that carries none of the marks, or by the accessor written another way. The scanner's `beyond` says both |
 | **Not enforced** | that a by-hand line's text matches the app: a renamed hotkey is reported as Changed or Gone, not Broken, and a person updates the text. `checked_on` says when someone last looked |
 | **Convention** | which hotkey stands for which setting; what is left out; the menu paths |
 
@@ -182,10 +186,9 @@ they take in `docs/topics/devices.md`.
 |---|---|---|
 | 1 | Docs first: ARMSX2's own rows, the sweep's fetch, device checks 19 to 24 | small |
 | 2 | Give a scanner its release's name; fetch only the files a sweep reads | small |
-| 3 | `armsx2.py`, with tests on a made-up source tree | medium |
-| 4 | Read the 80 swept files, and list each with its reason | medium |
-| 5 | Accept the scan; write the mapping; shipped-data tests | small |
-| 6 | Review, both test suites, backlog | small |
+| 3 | `armsx2.py`, with its list of 81 swept files and a reason for each, and tests on a made-up source tree | medium |
+| 4 | Accept the scan; write the mapping; shipped-data tests | small |
+| 5 | Review, both test suites, backlog | small |
 
 ## Shared changes
 
@@ -196,9 +199,9 @@ change. Format handlers and encoders: none.**
    says a stale `2.6.1`); the APK's version is the tag. `scanner.scan(tree)` isn't told the tag. Proposed: `Tree` gets a
    `release`, set where the CLI makes the `GitTree`. Other scanners ignore it. This thread owns it.
 2. **A sweep fetches only what it reads** (`android.sweep`, `scan/tree.py`, `scan/gitcache.py`). Today the first listing
-   fetches the whole commit: 408 MB for ARMSX2, a full PCSX2 tree, where the sweep reads 6.6 MB. Proposed: listing fetches
-   nothing, and the sweep asks for the files it is about to read, in one go. Tried with `git` on ARMSX2: 341 files in under
-   a second. The rule that a file missing afterwards stops the scan stays. It changes no result for melonDS or WatermelonDS,
+   fetches the whole commit: 408 MB for ARMSX2, a full PCSX2 tree, where a scan of it needs about 2 MB. Proposed: listing fetches
+   nothing, and the sweep asks for the files it is about to read, in one go. Tried on ARMSX2: the scan's
+   whole cache is 2.4 MB. The rule that a file missing afterwards stops the scan stays. It changes no result for melonDS or WatermelonDS,
    which their reviewed scans will show. **hakuX's design uses the sweep too.** This thread can own it.
 3. **`android.Layout`'s preference-screen fields get defaults.** ARMSX2 has no such screens; the sweep needs only
    `settings`. hakuX's design asks for the same, so whichever builds first adds it.

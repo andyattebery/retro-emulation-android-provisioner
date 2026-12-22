@@ -1,9 +1,9 @@
 # ARMSX2 source research and design view, for the scanner plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:30 CST
-The source is read at `3.0.5`; the design view is in `plans/2026-12-22-armsx2-scanner-design.md`. No code. It is
-cross-checked and revised, and waits for the user's review; the implementation plan comes after that, in this thread.
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:59 CST
+The design is approved and the implementation plan is written and pre-flighted (`plans/2026-12-22-armsx2-scanner.md`). It
+waits for the orchestrator's read, and for the user's word to merge `main` into this branch. Nothing is built here yet.
 
 - **Repository:** `https://github.com/ARMSX2/ARMSX2.git` (GPL-3.0, a PCSX2 fork)
 - **Tag:** `3.0.5`, lightweight, commit `c1bd6b2a6f3f5d1f204aa04a06629ce9177d1fe1` (committed 2026-12-22 08:42:51 -0800).
@@ -73,6 +73,9 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   (`main` and `github`). Three lower-case texts catch 80 of them: `sharedpreferences` 17, `mainactivityruntime.prefs` 69,
   `recentgamesaccess.prefs` 1, some with two. A search for any use of a `prefs` variable found no file outside the 80.
   The other source sets are not in the release (`play`, `test`, `testGithub`, `androidTest`).
+  - **Corrected 2026-12-22 by the first real run:** the release's source sets hold 503 such files, since `main` also holds
+    162 under `cpp/3rdparty/`, which the scratch checkout left out. One of those is marked too, SDL's sample Android
+    project, so the sweep catches 81.
   - Files newly marked, by the first two texts: 10 from `2.9.7` to `3.0`, 3 from `3.0` to `3.0.4`, 0 from `3.0.4` to `3.0.5`.
   - The commit's files are 408 MB in 13,737 files (GitHub's tree listing); the 341 are 6.6 MB. `GitCache.fetch_files`
     fetches the whole commit. `git fetch --stdin` with the 341 blob ids brought exactly those in 0.8 s, 2.5 MB on disk.
@@ -170,10 +173,39 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   outside the repo; everything in it is in the design view too.
 - 2026-12-22 13:30 CST: revised after the cross-check: the sweep stays (measured, above), the ROM folder rule goes to
   Dolphin's step thread, device checks take 19 to 24, shared-doc sentences listed below.
+- 2026-12-22 13:40 CST: the user approved the design ("Approve as recommended", relayed by the orchestrator). The merge of
+  `main` into this branch is left for the user's own word, as the repo's rules ask; the plan was written and run against
+  an exported copy of `main` at `77bbbd1` instead.
+- 2026-12-22 13:47 CST: the plan's code written and run in that copy: both suites 1236 passed, 1 skipped (1209 at the
+  base) before the last test was added; `accept` stored 124 keys in 6 places, byte for byte the design's excerpt;
+  `--reviewed` reproduces ARMSX2, melonDS and WatermelonDS from empty caches. Pre-flight subagent dispatched.
+- 2026-12-22 13:59 CST: the pre-flight's findings fixed, and the plan replayed from its own text on a fresh export of `main`
+  (`879818f`): 1213, 1248 and 1251 passed after Tasks 1, 2 and 3, 1 skipped, both Pythons at the end; ARMSX2, melonDS and
+  WatermelonDS reproduce, and the stored scan is unchanged.
+
+### The pre-flight's findings
+
+Nothing Critical, 3 Important, 10 Minor. Tasks 1 to 3 applied and ran as written.
+
+| # | finding | what became of it |
+|---|---|---|
+| 1 | The pin on the push into the INI passed with the call commented out or moved to another function | fixed: each token is looked for inside the function that pushes, and `//` comments never count; three tests |
+| 2 | Setup's SD card choice wasn't mentioned | recorded in `beyond`, the Starting facts row, the design and the backlog. No second mover: `first_run` would not let reap see the choice, and would change the approved scan for nothing |
+| 3 | 7 of 18 file reasons read were wrong or too narrow | fixed. The other 63 were then checked against the preference keys each file names, and 4 more widened |
+| 4 | Three other spellings of the accessor passed the sweep; none is in use | two marks added; `beyond` says the rest |
+| 5 | A repeated key blamed the scanner, with no line | fixed: names both lines |
+| 6 | "Caught by accepting" was wrong for a renamed hotkey | the plan says what happens: Changed, stored, then the suite fails |
+| 7 | The script between the workflow and the build wasn't read | read and pinned |
+| 8 | Escapes in labels, a second `targetSdk`, an id suffix, a call after the bind list | each is a scanner problem now, with a test |
+| 9, 10 | Shared docs that contradict ARMSX2's rows; three wordings | the sentences are below for the orchestrator; the wordings are fixed |
+| 11 | Error messages that read badly | reworded |
+| 12 | False alarms on harmless shapes | a trailing comment is accepted; the rest stay loud |
+| 13 | Five things no test covered | five tests: the release pick, the one-go fetch, two picker pins, and the stored scan's shape |
 
 ## Open / blocked
 
-- Waits on the user's review, then on P2's merge, before the implementation plan.
+- Waits on the orchestrator's read of the plan, and on the user's word for `git merge main` on this branch: Task 1's code
+  is written against the refactored files.
 - Device checks: listed in the design view.
 - `docs/topics/scanning.md`'s Starting facts row for ARMSX2 is wrong at `3.0.5`; the implementation corrects it.
 - Sentences for the orchestrator to write at the merge (the shared docs this thread doesn't edit):
@@ -184,6 +216,9 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   - `writing.md`: ARMSX2 leaves the `ini` handler's list; it joins the apps with no binds file reap can write.
   - `settings.md`, "An app's data folder": ARMSX2's setup offers internal storage, an SD card or a folder picked in
     Android's picker, and can be reopened.
-  - `architecture.md`: `armsx2` joins the `scan/apps/` row, and the sweep's users.
+  - `architecture.md`: `armsx2` joins the `scan/apps/` row and the sweep's users, and `tests/test_scan_armsx2.py` the "app
+    source" row of the testing seams.
+  - `scanning.md`, the triage table's "New or Changed" row: a label that changed may be named in a by-hand line's `where`,
+    which has to follow it.
 - `docs/topics/settings.md` and `scanning.md` say ARMSX1–3's data folder moves by a first-run pick. For ARMSX2 it is the
   folder picker, with a grant, and setup can be reopened. ARMSX1 and ARMSX3 weren't read.

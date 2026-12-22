@@ -460,3 +460,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
   at every save, so reap could read its private settings there, though not write them.
   (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
+  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
+  for on each volume. (tasks/2026-12-22-armsx2-research.md)
