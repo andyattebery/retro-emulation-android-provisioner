@@ -834,6 +834,50 @@ def test_an_instruction_the_plan_didnt_list_is_reported_not_listed(tmp_path):
     assert not [c for c in b.dev.commands if c.startswith("mkdir -p ")] and list(b.run.state.listed("melonds")) == ["controls.layout"]
 
 
+HAKUX = "com.rfandango.haku_x"
+XBOX = "systems: {microsoft_xbox: {enabled: true}}\napps: {hakux: {settings: {folders: {roms: ROMs/xbox}, controls: {layout: %s}}}}\n"
+
+
+@pytest.mark.parametrize("layout, faces", [
+    ("xbox", "A on the south button, B east, X west, Y north"), ("nintendo", "A on the east button, B south, X north, Y west"),
+])
+def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, HAKUX, 36, "1.3.0", uid=10140)
+    b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % layout)
+    plan = b.step.plan(b.run, b.earlier)
+    where = "Settings > Physical controllers > your controller (check with Test, change with Swap A/B and X/Y)"
+    assert plan.lines == [
+        f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}",
+        f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
+    ]
+    assert plan.notes == [
+        "hakux: no hotkey keys", "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
+    ]
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
+    assert "mkdir -p /storage/emulated/0/ROMs/xbox" in dev.commands and dev.reads == []  # nothing of hakuX's is read or written
+    assert not [c for c in dev.commands if c.startswith(("am force-stop ", "monkey -p "))]  # and it isn't closed or launched
+    assert b.step.plan(b.run, b.earlier).lines == []
+
+
+def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, HAKUX, 36, "1.3.0", uid=10140)
+    dev.remote_dirs.add(f"{STORAGE}/ROMs/xbox")
+    dev.grant_table = (  # the folder, and a game started from hakuX's library, whose own grant names no folder
+        f"  * UID 10140 holds:\n    UriPermission{{1 {TREE}primary%3AROMs%2Fxbox [user 0]}}\n"
+        f"    UriPermission{{2 {TREE}primary%3AROMs%2Fxbox/document/primary%3AROMs%2Fxbox%2FGame.iso [user 0]}}\n"
+    )
+    b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % "xbox")
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by"]
+    dev.grant_table = dev.grant_table.splitlines(True)[0] + dev.grant_table.splitlines(True)[2]  # the game's grant alone
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "pick"]
+    assert Apps().mapping("hakux").first_run.asks == "pick"
+
+
 def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
     dev = nova_device()
     dev.switch = "1"

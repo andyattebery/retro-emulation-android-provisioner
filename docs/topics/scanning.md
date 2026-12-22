@@ -268,6 +268,9 @@ the app's own launcher passes.
 - WatermelonDS picks its DSi BIOS folder from a DSi-profiles dialog: the picked folder is kept in the grant table
   and as a profile's `directoryUri` inside the `dsi_profiles` JSON string, so the place is the same as melonDS's
   (`kept: grant`, marked by `nand.bin`) and the pick is set in the app;
+- WatermelonDS opens a game that a frontend launches only when the game is under one of its ROM folders and Android
+  still holds that folder's grant; it refuses any other. Its saves follow the same rule as for a game started in the
+  app, except that with "Save next to ROM file" off and no saves folder picked it refuses the launch;
 - melonDS saves beside a ROM it found under its ROM folder (`beside_rom`, `when: in_roms`) and in
   `Android/data/<pkg>/files/saves` for a ROM launched from elsewhere; a picked saves folder takes effect
   once "Save next to ROM file" is off (a `picker` mover with `needs`); save states follow the saves folder
@@ -275,6 +278,9 @@ the app's own launcher passes.
 - melonDS keeps every key in private SharedPreferences, so its settings reach it by hand; its picks live in
   those keys as `picker_uri` and in the grant table;
 - Xemu has you pick its BIOS image, hard disk image and boot ROM, each a file place;
+- hakuX is a fork of Xemu's app with a core of its own, and needs no such file. Its games folders are picked in Android's
+  folder picker and kept in the grant table, one at its setup and more in its settings. Its saves and save states are
+  fixed in private storage (`base: private`), where reap can't see them;
 - RetroArch keeps core options in one file per core, unless its key `global_core_options` is on
   (`when: key`);
 - RetroArch's overrides sit in its config folder, in a folder named by the core's `library_name`: first
@@ -745,10 +751,11 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | ARMSX2 (PS2) | `PCSX2-Android.ini` in `Android/data`, plus private preferences | split | all-files access |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions in a private binds file, no modifier. Scanned 2026-10-16 |
-| WatermelonDS | four private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-10-18 |
+| WatermelonDS | five private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`, `watermelon_multiplayer.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions in a private binds file, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-12-22 |
 | NetherSX2 | private (Nova) | private | Transfer Data export and import, a candidate for the app-import route |
 | DuckStation | private: a `settings.ini` pushed to its folder was ignored (Nova, 2026-09-17) | private | |
 | Xemu (x1box) | SharedPreferences | private | |
+| hakuX | its settings in a private SharedPreferences file (`x1box_prefs.xml`), with one game's overrides in another; the button map, the on-screen controls and the GPU driver in use in private files of their own; the games folders are picked in Android's folder picker, kept in the grant table and in a key | private | a fork of Xemu's app that replaced xemu's core at 1.0.0: no BIOS, boot ROM or disk image needed (three console dumps are optional, to bring in saves); no storage permission; saves and save states in private storage; no hotkeys: its menu opens on Back or a Guide button. Scanned 2026-12-22 |
 | Pico8 | `settings.cfg` in private storage | private | |
 | ARMSX1 (PS1) | SharedPreferences and `settings.toml`, both private | private | |
 
@@ -824,8 +831,9 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
 accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
-scanner for such an app lists the source sets its flavor and build type include and the rest, and reads every
-Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
+scanner may add a mark of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
+screen's values somewhere else. A scanner for such an app lists the source sets its flavor and build type
+include and the rest, and reads every Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
 parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
 or setter in a file the scanner reads only for the call that opens its preferences file, listed or not. The
 sweep reports every such file in one go, each with the line of its first mark or its first getter or setter.

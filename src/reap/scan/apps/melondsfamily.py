@@ -119,13 +119,14 @@ class Spec(android.Spec):
 
     source: str  # the repository's clone URL
     flavor: str  # the Gradle variant the release workflow assembles
-    named_files: tuple[tuple[str, str], ...]  # (Kotlin file, role): each holds one getSharedPreferences("<name>" or a const val of it, Context.MODE_PRIVATE)
+    named_files: tuple[tuple[str, str], ...]  # (Kotlin file, role): each holds one getSharedPreferences("<name>" or a const val of it, Context.MODE_PRIVATE); files that share a role open the same one
     saves_tokens: tuple[str, ...]  # every token getSaveFileDirectory(rom) and its helpers rest on, in REPOSITORY
     rom_branch: str  # the saves token after which the next line must return the ROM's own folder
     states_tokens: tuple[str, ...]  # the save-state rule's tokens in REPOSITORY; the first reads save_state_location
     rom_tokens: tuple[tuple[str, str], ...]  # (token, context) in ROMS_REPOSITORY: a ROM opened by URI, a scanned ROM
     sram_tokens: tuple[tuple[str, str], ...]  # (token, context) in SRAM: the save file's name
     grant_tokens: tuple[tuple[str, str, str], ...]  # (file, token, context): every pick persists its grant
+    frontend_tokens: tuple[tuple[str, str, str], ...] = ()  # (file, token, context): how a fork finds a ROM a frontend launches, and where that ROM's saves go
     bios_places: tuple[BiosPick, ...]  # each console's BIOS folder: its place and where it is picked, on a screen or in code
     helpers: tuple[tuple[str, Helper], ...] = field(default_factory=lambda: tuple(KNOWN_HELPERS.items()))  # read from KNOWN_HELPERS when the Spec is made
 
@@ -143,7 +144,9 @@ def scan(spec: Spec, tree: Tree) -> Scan:
     files = {"default": prefs}
     android.default_preferences_file(read, APP_MODULE, prefs, places, where)
     for module, role in spec.named_files:
-        files[role] = android.named_preferences_file(read, module, places, where)
+        name = android.named_preferences_file(read, module, places, where)
+        if files.setdefault(role, name) != name:
+            raise ScanError(f"{module}: opens {name}, not {files[role]}, which this scanner reads its calls for")
     resources = Resources(read)
     keys: list[Key] = []
     found, editors = screens(read, spec.row_classes)
@@ -199,6 +202,8 @@ def saves_and_states(
     roms_repository = read(ROMS_REPOSITORY).splitlines()
     for token, context in spec.rom_tokens:
         find(roms_repository, token, ROMS_REPOSITORY, context)
+    for token_path, token, context in spec.frontend_tokens:
+        find(read(token_path).splitlines(), token, token_path, context)
     sram = read(SRAM).splitlines()
     for token, context in spec.sram_tokens:
         find(sram, token, SRAM, context)
