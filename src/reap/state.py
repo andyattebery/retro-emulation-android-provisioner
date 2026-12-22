@@ -79,10 +79,14 @@ class DeviceState:
         return (self.data["settings"].get(app) or {}).get("first_install_time")
 
     def record_listed(self, app: str, label: str, text: str, first_install_time: str | None) -> None:
-        """An instruction listed for the app, under its setting, beside the app's other records."""
+        """An instruction listed for the app, under its setting, beside the app's other records. A label and one under
+        it (`folders.roms`, `folders.roms.<system>`) ask for one place in two ways, so recording one drops the other."""
         entry = self.data["settings"].setdefault(app, {})
         entry["first_install_time"] = first_install_time
-        entry.setdefault("listed", {})[label] = {"text": text, "at": now()}
+        listed = entry.setdefault("listed", {})
+        for other in [other for other in listed if other.startswith(f"{label}.") or label.startswith(f"{other}.")]:
+            del listed[other]
+        listed[label] = {"text": text, "at": now()}
 
     def forget_settings(self, app: str) -> None:
         """Drop the app's records: it was reinstalled, so what reap listed is listed again."""

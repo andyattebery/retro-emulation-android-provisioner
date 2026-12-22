@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from reap.appdata import Alternative, Build, Input, Key, ListRule, Mover, Place, key_item, place_item
@@ -599,8 +601,60 @@ bool System_GetPropertyBool(SystemProperty prop) {
 		} else {
 			return false;
 		}
+	case SYSPROP_HAS_FOLDER_BROWSER:
+		// Uses OPEN_DOCUMENT_TREE to let you select a folder.
+		return (androidVersion >= 21) && (deviceType != DEVICE_TYPE_VR);
 	case SYSPROP_HAS_KEYBOARD:
 		return true;
+	case SYSPROP_SUPPORTS_SHARE_TEXT:
+	case SYSPROP_SUPPORTS_VIEW_FILE:
+		return (androidVersion >= 21);
+	}
+}
+
+bool System_MakeRequest(SystemRequestType type, int requestId) {
+	switch (type) {
+	case SystemRequestType::BROWSE_FOR_STATES:
+		PushCommand("browse_folder", StringFromFormat("%d", requestId));
+		return true;
+	case SystemRequestType::BROWSE_FOR_FOLDER:
+		PushCommand("browse_folder", StringFromFormat("%d", requestId));
+		return true;
+	}
+}
+"""
+
+GAME_BROWSER_CPP = """\
+void GameBrowser::StateClick(UI::EventParams &e) {
+	System_BrowseForFolder(token_, "States", path_.GetPath(), [this](const std::string &filename, int) {
+		SetPath(Path(filename));
+	});
+}
+
+void GameBrowser::BrowseClick(UI::EventParams &e) {
+	auto mm = GetI18NCategory(I18NCat::MAINMENU);
+	System_BrowseForFolder(token_, mm->T("Choose folder"), path_.GetPath(), [this](const std::string &filename, int) {
+		SetPath(Path(filename));
+	});
+}
+
+void GameBrowser::Refresh() {
+#if PPSSPP_PLATFORM(IOS_APP_STORE)
+	// Don't show a browse button.
+#elif PPSSPP_PLATFORM(IOS) || PPSSPP_PLATFORM(MAC)
+	if ((browseFlags_ & BrowseFlags::BROWSE) && System_GetPropertyBool(SYSPROP_HAS_FOLDER_BROWSER)) {
+		topBar->Add(new Choice(ImageID("I_FOLDER_OPEN")))->OnClick.Handle(this, &GameBrowser::BrowseClick);
+	}
+#else
+	if ((browseFlags_ & BrowseFlags::BROWSE) && System_GetPropertyBool(SYSPROP_HAS_FOLDER_BROWSER)) {
+		// Collapse the button title on very small screens (Retroid Pocket) or portrait mode.
+		std::string_view browseTitle = (g_display.dp_xres <= 550 || portrait_) ? "" : mm->T("Browse");
+		topBar->Add(new Choice(browseTitle, ImageID("I_FOLDER_OPEN")))->OnClick.Handle(this, &GameBrowser::BrowseClick);
+	}
+#endif
+	LinearLayout *column = Add(new LinearLayout(ORIENT_VERTICAL));
+	if (gameList_->IsEmpty()) {
+		column->Add(new Choice(mm->T("Choose folder")))->OnClick.Handle(this, &GameBrowser::BrowseClick);
 	}
 }
 """
@@ -733,6 +787,7 @@ FILES = {
     ppsspp.PROXY: PROXY_JAVA,
     ppsspp.MEMSTICK: MEMSTICK_CPP,
     ppsspp.MEMSTICK_SCREEN: MEMSTICK_SCREEN_CPP,
+    ppsspp.GAME_BROWSER: GAME_BROWSER_CPP,
     ppsspp.GAMEPAD_EMU: GAMEPAD_EMU_CPP,
     ppsspp.GRADLE: GRADLE_KTS,
     ppsspp.README: README_MD,
@@ -1230,6 +1285,35 @@ def test_a_pick_kept_without_a_grant_is_a_scanner_problem():
         ppsspp.scan(read)
 
 
+def test_the_rom_folder_is_picked_with_the_browse_button():
+    scan = ppsspp.scan(tree())
+    assert scan.facts.places["roms"] == Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
+    line = GAME_BROWSER_CPP.splitlines().index("\tauto mm = GetI18NCategory(I18NCat::MAINMENU);") + 2  # BrowseClick's request
+    assert scan.where[place_item("roms")] == f"{ppsspp.GAME_BROWSER}:{line}"
+
+
+ANDROIDS_IF = "#else\n\tif ((browseFlags_ & BrowseFlags::BROWSE) && System_GetPropertyBool(SYSPROP_HAS_FOLDER_BROWSER)) {"
+
+
+@pytest.mark.parametrize("path, old, new, message", [  # each edit is Android's own: the same text elsewhere stays
+    (ppsspp.GAME_BROWSER, "#if PPSSPP_PLATFORM(IOS_APP_STORE)", "#if PPSSPP_PLATFORM(IOS_APP_STORE) || PPSSPP_PLATFORM(ANDROID)", "the Browse button"),
+    (ppsspp.GAME_BROWSER, "#else\n", "#elif PPSSPP_PLATFORM(WINDOWS)\n", "the Browse button"),
+    (ppsspp.GAME_BROWSER, ANDROIDS_IF, ANDROIDS_IF.replace("\tif", "\t// if"), "the Browse button"),
+    (ppsspp.GAME_BROWSER, ANDROIDS_IF, ANDROIDS_IF.replace("&& System", "&& !System"), "the Browse button"),
+    (ppsspp.GAME_BROWSER, '(browseTitle, ImageID("I_FOLDER_OPEN")))->OnClick.Handle(this, &GameBrowser::BrowseClick)',
+     '(browseTitle, ImageID("I_FOLDER_OPEN")))->OnClick.Handle(this, &GameBrowser::HomeClick)', "the Browse button"),
+    (ppsspp.GAME_BROWSER, "void GameBrowser::BrowseClick(", "void GameBrowser::BrowseClicked(", "the Browse button"),
+    (ppsspp.GAME_BROWSER, 'System_BrowseForFolder(token_, mm->T("Choose folder")', 'System_BrowseForFile(token_, mm->T("Choose folder")', "BrowseClick"),
+    (ppsspp.GAME_BROWSER, "\t\tSetPath(Path(filename));\n\t});\n}\n\nvoid GameBrowser::Refresh", "\t\tAddPath(Path(filename));\n\t});\n}\n\nvoid GameBrowser::Refresh", "BrowseClick"),
+    (ppsspp.APP_ANDROID, 'BROWSE_FOR_FOLDER:\n\t\tPushCommand("browse_folder"', 'BROWSE_FOR_FOLDER:\n\t\tPushCommand("browse_dir"', "the folder request"),
+    (ppsspp.APP_ANDROID, "return (androidVersion >= 21) && (deviceType != DEVICE_TYPE_VR);", "return false;", "the folder browser"),
+])
+def test_a_reshaped_browse_button_is_a_scanner_problem(path, old, new, message):
+    assert FILES[path].count(old) == 1
+    with pytest.raises(ScanError, match=re.escape(f"{path}: {message} no longer has")):
+        ppsspp.scan(edit(path, old, new))
+
+
 def test_the_folders_and_the_psp_name_rule():
     scan = ppsspp.scan(tree())
     assert scan.facts.places["saves"] == Place("folder", purpose="saves", at=(Alternative("data", "PSP/SAVEDATA"),))
@@ -1246,7 +1330,7 @@ def test_the_files_and_the_per_game_places():
     game = Alternative("data", "PSP/SYSTEM/{game_id}_ppsspp.ini")
     assert places[ppsspp.GAME_CONFIG] == Place("file", format="ini", keys_from=INI, takes="per_game", scope="game", layering="stack", at=(game,))
     assert places[ppsspp.GAME_CONTROLS] == Place("file", format="ini", keys_from=CONTROLS, takes="all", scope="game", layering="first", at=(game,))
-    assert set(places) == {"data", "saves", "states", INI, CONTROLS, ppsspp.GAME_CONFIG, ppsspp.GAME_CONTROLS}
+    assert set(places) == {"data", "roms", "saves", "states", INI, CONTROLS, ppsspp.GAME_CONFIG, ppsspp.GAME_CONTROLS}
 
 
 def test_a_per_game_file_without_the_whole_control_map_is_a_scanner_problem():

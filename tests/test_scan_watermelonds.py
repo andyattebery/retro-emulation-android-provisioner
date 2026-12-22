@@ -16,6 +16,7 @@ PREFS = "me.magnum.melondualds_preferences.xml"
 GITHUB = "preferences-github.xml"
 DEBUG = "debug_command_state.xml"
 TRACKER = "hardcore_offline_loss_tracker.xml"
+MULTIPLAYER = "watermelon_multiplayer.xml"
 XML = base.XML
 GITHUB_XML = base.GITHUB_XML
 FRAGMENTS = base.FRAGMENTS
@@ -23,7 +24,7 @@ PREFERENCES = base.PREFERENCES
 
 # The fork's tree is melonDS's with these files replaced or added.
 
-APP_CONFIG_KT = base.APP_CONFIG_KT.replace('versionName = "2.0.1"', 'versionName = "0.8.0.rc3"')
+APP_CONFIG_KT = base.APP_CONFIG_KT.replace('versionName = "2.0.1"', 'versionName = "0.8.1"')
 GRADLE_KTS = base.GRADLE_KTS.replace('applicationId = "me.magnum.melonds"', 'applicationId = "me.magnum.melondualds"')
 WORKFLOW = base.WORKFLOW.replace("./gradlew :app:assembleGitHubProdRelease", "./gradlew :app:regenerateVulkanSpirv :app:assembleGitHubProdRelease")
 
@@ -143,6 +144,12 @@ PREF_RETROACHIEVEMENTS = base.HEAD + """\
         android:title="@string/ra_enabled"
         app:iconSpaceReserved="false"
         android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="ra_loss_alerts"
+        android:title="@string/ra_loss_alerts"
+        android:persistent="false"
+        app:iconSpaceReserved="false" />
 
     <SwitchPreference
         android:key="ra_hardcore_enabled"
@@ -703,10 +710,11 @@ SRAM_KT = """\
 package me.magnum.melonds.impl.emulator
 
 class SramProvider(private val settingsRepository: SettingsRepository) {
-    fun getSramForRom(rom: Rom): Uri {
+    fun getSramForRom(rom: Rom, saveDirectory: Uri? = null): Uri {
+        val rootDirUri = saveDirectory ?: settingsRepository.getSaveFileDirectory(rom)
         val romFileName = romDocument?.name ?: throw SramLoadException("Cannot determine SRAM file name")
-        val saveExtension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"
-        val sramFileName = romFileName.replaceAfterLast('.', saveExtension, "$romFileName.$saveExtension")
+        val extension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"
+        val sramFileName = romFileName.replaceAfterLast('.', extension, "$romFileName.$extension")
         return rootDocument.findFile(sramFileName)?.uri ?: throw SramLoadException("no save")
     }
 }
@@ -716,15 +724,41 @@ ROMS_REPOSITORY_KT = """\
 package me.magnum.melonds.impl
 
 class FileSystemRomsRepository : RomsRepository {
-    override fun getRomAtUri(uri: Uri): Rom? {
-        return romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null)
+    private suspend fun frontendLibrary(waitForScan: Boolean): FrontendLibrary {
+        val directories = settingsRepository.getRomSearchDirectories().filter { directory ->
+            hasPersistedReadPermission(directory) &&
+                runCatching { uriHandler.getUriTreeDocument(directory)?.canRead() == true }.getOrDefault(false)
+        }
+        return FrontendLibrary(directories, romSnapshot())
     }
 
-    private fun addUpdatedRoms(updatedFiles: List<DirectoryFileState>) {
+    private fun readRomInConfiguredTree(documentId: String, directories: List<Uri>): Rom? {
+        val directory = directories.firstOrNull { documentId.startsWith(it.rootId) } ?: return null
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(directory, parentId)
+        return romFileProcessorFactory.getFileRomProcessorForDocument(document)?.getRomFromUri(uri, parentUri)
+    }
+
+    override suspend fun getRomAtUri(uri: Uri): Rom? = withContext(Dispatchers.IO) {
+        romFileProcessorFactory.getFileRomProcessorForDocument(uri)
+            ?.getRomFromUri(uri, null)
+    }
+
+    private fun enqueueRomMetadata(rom: Rom): Deferred<Rom?>? {
+        return metadataLoader.request(rom.uri to version) {
+            romFileProcessorFactory.getFileRomProcessorForFileName(rom.fileName)
+                ?.getRomFromUri(rom.uri, rom.parentTreeUri)
+        }
+    }
+
+    private suspend fun processDirectory(directoryUri: Uri, collector: FlowCollector<Rom>) {
         for (fileState in updatedFiles) {
-            val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForFileName(fileState.name) ?: continue
-            val rom = fileRomProcessor.getRomFromUri(fileState.uri, fileState.parentUri) ?: continue
-            roms.add(rom)
+            val rom = Rom(
+                name = fileState.name.substringBeforeLast('.'),
+                uri = fileState.uri,
+                parentTreeUri = fileState.parentUri,
+                metadataPending = true,
+            )
+            collector.emit(rom)
         }
     }
 
@@ -736,6 +770,150 @@ class FileSystemRomsRepository : RomsRepository {
                 name = name,
             )
         )
+    }
+}
+"""
+
+VIEW_MODEL_KT = """\
+package me.magnum.melonds.ui.emulator
+
+class EmulatorViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
+    private fun launchEmulator(args: LaunchArgs) {
+        when (args) {
+            is LaunchArgs.RomUri -> loadFrontendRom { romsRepository.getFrontendRomAtUri(args.uri) }
+            is LaunchArgs.RomPath -> loadFrontendRom { romsRepository.getFrontendRomAtPath(args.path) }
+        }
+    }
+
+    private fun frontendRomLaunchState(lookup: FrontendRomLookup): EmulatorState {
+        val message = when (lookup) {
+            is FrontendRomLookup.Found -> {
+                val saveDirectory = if (settingsRepository.saveNextToRomFile()) {
+                    lookup.rom.parentTreeUri
+                } else {
+                    settingsRepository.getSaveFileDirectory()
+                }
+                if (saveDirectory != null) return EmulatorState.ValidatingRom(lookup.rom, saveDirectory)
+                context.getString(R.string.frontend_save_missing_directory)
+            }
+        }
+        return EmulatorState.FrontendSaveSelectionRequired(message)
+    }
+}
+"""
+
+# 0.8.1's new classes that keep preferences: the loss-alerts switch, the single-panel preset and the multiplayer room's.
+APPLICATION_KT = """\
+package me.magnum.melonds
+
+class MelonDSApplication : Application(), Configuration.Provider {
+    companion object {
+        const val LOSS_ALERTS_KEY = "ra_loss_alerts"
+    }
+
+    @Inject lateinit var preferences: SharedPreferences
+
+    override fun onCreate() {
+        if (!preferences.contains(LOSS_ALERTS_KEY)) {
+            preferences.edit().putBoolean(LOSS_ALERTS_KEY, previouslyAllowed).apply()
+        }
+    }
+
+    fun recoverUnexpectedHardcoreOfflineLossIfNeeded() {
+        if (!preferences.getBoolean(LOSS_ALERTS_KEY, false)) return
+    }
+}
+"""
+
+LOSS_ALERTS = """\
+        preferenceManager.sharedPreferences?.edit()?.putBoolean(MelonDSApplication.LOSS_ALERTS_KEY, enabled)?.apply()
+        lossAlerts.isChecked = preferenceManager.sharedPreferences?.getBoolean(MelonDSApplication.LOSS_ALERTS_KEY, false) == true
+"""
+
+PANEL_PRESET_KT = """\
+package me.magnum.melonds.impl.layout
+
+class SinglePanelPresetPreference @Inject constructor(
+    private val preferences: SharedPreferences,
+) {
+    internal fun edit() {
+        preferences.edit { putString(KEY, encoded.toString()) }
+    }
+
+    private fun read(): SinglePanelPresetState {
+        val stored = JSONObject(preferences.getString(KEY, "{}") ?: "{}")
+    }
+
+    private companion object {
+        const val KEY = "single_panel_screen_preset_options"
+    }
+}
+"""
+
+MP_SESSION_KT = """\
+package me.magnum.melonds.multiplayer
+
+object MultiplayerSession {
+    private fun mac(context: Context): ByteArray {
+        val preferences = context.getSharedPreferences("watermelon_multiplayer", Context.MODE_PRIVATE)
+        val stored = preferences.getString("mac", null)
+        check(preferences.edit().putString("mac", bytes.joinToString("")).commit())
+        return bytes
+    }
+}
+"""
+
+MP_ACTIVITY_KT = """\
+package me.magnum.melonds.multiplayer
+
+class MultiplayerActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val preferences = getSharedPreferences("watermelon_multiplayer", Context.MODE_PRIVATE)
+        val actions = MultiplayerActions(
+            permissionPrompted = { preferences.getBoolean("permission_prompted", false) },
+            markPermissionPrompted = { preferences.edit().putBoolean("permission_prompted", true).apply() },
+        )
+    }
+}
+"""
+
+MP_NETWORK_KT = """\
+package me.magnum.melonds.multiplayer
+
+object MultiplayerDirectNetwork {
+    suspend fun create(context: Context, code: String) {
+        val preferences = withContext(Dispatchers.IO) {
+            application.getSharedPreferences("watermelon_multiplayer", Context.MODE_PRIVATE)
+        }
+        val previousName = withContext(Dispatchers.IO) { preferences.getString("direct_network_name", null) }
+        check(preferences.edit().putString("direct_network_name", pending.name).commit()) {
+            "Could not remember the direct network"
+        }
+    }
+}
+"""
+
+MP_PROFILE_KT = """\
+package me.magnum.melonds.multiplayer
+
+data class MultiplayerProfile(val nickname: String, val symbol: String) {
+    companion object {
+        fun load(context: Context): MultiplayerProfile {
+            val preferences = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            return MultiplayerProfile(
+                nickname = preferences.getString("firmware_settings_nickname", "Player").orEmpty().take(NICKNAME_LENGTH),
+                symbol = context.applicationContext.getSharedPreferences("watermelon_multiplayer", Context.MODE_PRIVATE)
+                    .getString("symbol", "star").takeIf { it in SYMBOLS }.orEmpty(),
+            )
+        }
+
+        fun save(context: Context, profile: MultiplayerProfile): Boolean {
+            val saved = PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit()
+                .putString("firmware_settings_nickname", nickname)
+                .commit()
+            return saved && context.applicationContext.getSharedPreferences("watermelon_multiplayer", Context.MODE_PRIVATE)
+                .edit().putString("symbol", profile.symbol.takeIf { it in SYMBOLS }.orEmpty()).commit()
+        }
     }
 }
 """
@@ -869,18 +1047,10 @@ class SettingsBackupManager(private val context: Context, private val preference
         return preferences.getStringSet("rom_search_dirs", null)?.firstOrNull()?.toUri()
     }
 
-    fun restore(treeUri: Uri) {
+    suspend fun restore(treeUri: Uri) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return
         val settingsDoc = root.findFile("settings.json") ?: return
-        val json = JSONObject(settingsDoc.readText())
-        val editor = preferences.edit()
-        for (key in json.keys()) {
-            when (val value = json.get(key)) {
-                is Boolean -> editor.putBoolean(key, value)
-                is String -> editor.putString(key, value)
-            }
-        }
-        editor.apply()
+        restoreSettingsJson(JSONObject(settingsDoc.readText()))
     }
 
     private fun restoreSettingsJson(json: JSONObject) {
@@ -1045,7 +1215,7 @@ FILES = {
     GITHUB_XML + "pref_general_updates.xml": PREF_UPDATES_GITHUB,
     FRAGMENTS + "VideoPreferencesFragment.kt": base.fragment("VideoPreferencesFragment", "pref_video", LISTENER),
     FRAGMENTS + "InputPreferencesFragment.kt": base.fragment("InputPreferencesFragment", "pref_input", LISTENER),
-    FRAGMENTS + "RetroAchievementsPreferencesFragment.kt": base.fragment("RetroAchievementsPreferencesFragment", "pref_retroachievements"),
+    FRAGMENTS + "RetroAchievementsPreferencesFragment.kt": base.fragment("RetroAchievementsPreferencesFragment", "pref_retroachievements", LOSS_ALERTS),
     FRAGMENTS + "CustomFirmwarePreferencesFragment.kt": base.fragment("CustomFirmwarePreferencesFragment", "pref_custom_firmware", PROFILE_PICKER).replace(
         "    override fun onCreatePreferences", PICKER_FIELD + "    override fun onCreatePreferences"
     ),
@@ -1075,6 +1245,13 @@ FILES = {
     watermelonds.DEBUG_STATE: DEBUG_STATE_KT,
     watermelonds.TRACKER: TRACKER_KT,
     watermelonds.RECEIVER: RECEIVER_KT,
+    watermelonds.VIEW_MODEL: VIEW_MODEL_KT,
+    watermelonds.APPLICATION: APPLICATION_KT,
+    watermelonds.PANEL_PRESET: PANEL_PRESET_KT,
+    watermelonds.MP_SESSION: MP_SESSION_KT,
+    watermelonds.MP_ACTIVITY: MP_ACTIVITY_KT,
+    watermelonds.MP_NETWORK: MP_NETWORK_KT,
+    watermelonds.MP_PROFILE: MP_PROFILE_KT,
 }
 # Every file the fork's scanner lists as unread holds the marker; one the tree doesn't already hold is a stub.
 FILES.update({entry.path: MARKED for entry in watermelonds.SPEC.unread if entry.path not in FILES})
@@ -1093,10 +1270,12 @@ CODE_KEYS = base.CODE_KEYS | {
     "ra_endpoint_generation", "ra_offline_softcore_enabled", "ra_proxy_hardcore_restore_pending", "settings_mirror_fallback_uri",
     "video_vulkan_fastpath_enabled", "video_renderer_debug_tools_enabled", "frameskip_mode", "video_renderer_debug_latch_trace_enabled",
     "dsi_bios_dir", "dsi_profiles", "rtc_offset_minutes", "wfc_settings_file",
+    "ra_loss_alerts", "single_panel_screen_preset_options",
 }
 GITHUB_KEYS = {"github_updates_last_check", "github_updates_skip_version"}
 DEBUG_KEYS = {"last_rom_uri"}
 TRACKER_KEYS = {"user_id", "content_id", "game_title", "achievement_count", "leaderboard_count"}
+MULTIPLAYER_KEYS = {"mac", "symbol", "permission_prompted", "direct_network_name"}
 
 
 def tree(files=None):
@@ -1160,6 +1339,12 @@ def test_the_scanner_is_registered():
     assert watermelonds.PACK_ID == "me.magnum.melondualds"
 
 
+def test_newest_takes_a_final_release_over_the_candidates_before_it(tmp_path):
+    releases = [github_release("0.8.1", "2026-12-16T05:58:49Z"), github_release("0.8.0", "2026-11-27T07:57:22Z"), github_release("0.8.0.rc4", "2026-11-19T16:33:12Z"), github_release("0.8.0.rc3", "2026-10-17T02:18:41Z")]
+    release = watermelonds.newest(Tags(["0.8.0.rc3", "0.8.0.rc4", "0.8.0", "0.8.1"]), web(releases), tmp_path)
+    assert (release.name, release.commit) == ("0.8.1", "0.8.1-commit")
+
+
 def test_newest_is_the_packs_github_pick(tmp_path):
     releases = [github_release("0.7.0", "2026-06-01T00:00:00Z"), github_release("0.8.0.rc2", "2026-09-25T09:25:00Z"), github_release("0.7.0.rc5", "2026-05-01T00:00:00Z", prerelease=True)]
     release = watermelonds.newest(Tags(["0.7.0", "0.7.0.rc5", "0.8.0.rc2"]), web(releases), tmp_path)
@@ -1169,15 +1354,15 @@ def test_newest_is_the_packs_github_pick(tmp_path):
 # --- the scan on the made-up tree ----------------------------------------------------------------------
 
 
-def test_the_places_are_exactly_nine_and_there_is_no_data_place():
+def test_the_places_are_exactly_ten_and_there_is_no_data_place():
     scan = watermelonds.scan(tree())
-    assert set(scan.facts.places) == {"bios_ds", "bios_dsi", PREFS, GITHUB, DEBUG, TRACKER, "roms", "saves", "states"}
+    assert set(scan.facts.places) == {"bios_ds", "bios_dsi", PREFS, GITHUB, DEBUG, TRACKER, MULTIPLAYER, "roms", "saves", "states"}
     assert scan.facts.systems is None
 
 
-def test_the_four_preference_files_are_private_places():
+def test_the_five_preference_files_are_private_places():
     scan = watermelonds.scan(tree())
-    for name, module in ((PREFS, melonds.APP_MODULE), (GITHUB, melonds.GITHUB_MODULE), (DEBUG, watermelonds.DEBUG_STATE), (TRACKER, watermelonds.TRACKER)):
+    for name, module in ((PREFS, melonds.APP_MODULE), (GITHUB, melonds.GITHUB_MODULE), (DEBUG, watermelonds.DEBUG_STATE), (TRACKER, watermelonds.TRACKER), (MULTIPLAYER, watermelonds.MP_SESSION)):
         assert scan.facts.places[name] == Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{name}"),))
         assert scan.where[place_item(name)].startswith(f"{module}:")
     assert scan.where[place_item(DEBUG)] == f"{watermelonds.DEBUG_STATE}:9"
@@ -1190,7 +1375,25 @@ def test_screen_and_code_keys_land_in_their_files():
     assert names(scan, GITHUB) == GITHUB_KEYS
     assert names(scan, DEBUG) == DEBUG_KEYS
     assert names(scan, TRACKER) == TRACKER_KEYS
-    assert len(scan.facts.keys) == 71 and len(scan.facts.places) == 9
+    assert names(scan, MULTIPLAYER) == MULTIPLAYER_KEYS
+    assert len(scan.facts.keys) == 77 and len(scan.facts.places) == 10
+
+
+def test_0_8_1s_keys_land_with_their_types():
+    scan = watermelonds.scan(tree())
+    assert key(scan, "ra_loss_alerts") == Key(PREFS, ("ra_loss_alerts",), "bool", "false")  # its switch isn't persistent: the code keeps it
+    assert key(scan, "single_panel_screen_preset_options") == Key(PREFS, ("single_panel_screen_preset_options",), "string", "{}")
+    assert key(scan, "mac", MULTIPLAYER) == Key(MULTIPLAYER, ("mac",), "string")
+    assert key(scan, "symbol", MULTIPLAYER) == Key(MULTIPLAYER, ("symbol",), "string", "star")
+    assert key(scan, "permission_prompted", MULTIPLAYER) == Key(MULTIPLAYER, ("permission_prompted",), "bool", "false")
+    assert key(scan, "direct_network_name", MULTIPLAYER) == Key(MULTIPLAYER, ("direct_network_name",), "string")
+    assert "symbol" not in names(scan) and "firmware_settings_nickname" not in names(scan, MULTIPLAYER)
+
+
+def test_two_classes_that_open_different_multiplayer_files_are_a_scanner_problem():
+    files = edit(watermelonds.MP_NETWORK, '"watermelon_multiplayer"', '"watermelon_network"')
+    with pytest.raises(ScanError, match=r"MultiplayerDirectNetwork\.kt: opens watermelon_network\.xml, not watermelon_multiplayer\.xml"):
+        watermelonds.scan(tree(files))
 
 
 def test_rc3_keys_land_with_their_types():
@@ -1291,15 +1494,30 @@ def test_the_rom_saves_and_states_places_are_melonds_shapes():
 
 
 def test_the_forks_save_tokens_are_pinned():
-    files = edit(melonds.SRAM, 'val saveExtension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"', 'val saveExtension = settingsRepository.saveExtension()')
+    files = edit(melonds.SRAM, 'val extension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"', 'val extension = settingsRepository.saveExtension()')
     with pytest.raises(ScanError, match="the save file's extension no longer has"):
         watermelonds.scan(tree(files))
-    files = edit(melonds.ROMS_REPOSITORY, "fileRomProcessor.getRomFromUri(fileState.uri, fileState.parentUri)", "fileRomProcessor.getRomFromUri(fileState.uri, directory.uri)")
+    files = edit(melonds.ROMS_REPOSITORY, "parentTreeUri = fileState.parentUri", "parentTreeUri = directoryUri")
     with pytest.raises(ScanError, match="a scanned ROM no longer has"):
+        watermelonds.scan(tree(files))
+    files = edit(melonds.ROMS_REPOSITORY, "getRomFromUri(rom.uri, rom.parentTreeUri)", "getRomFromUri(rom.uri, null)")
+    with pytest.raises(ScanError, match="a scanned ROM's details no longer has"):
         watermelonds.scan(tree(files))
     files = edit(melonds.REPOSITORY, 'getEnumPreference("save_state_location", SaveStateLocation.SAVE_DIR)', 'getEnumPreference("save_state_location", SaveStateLocation.ROM_DIR)')
     with pytest.raises(ScanError, match="the states rule no longer has"):
         watermelonds.scan(tree(files))
+
+
+def test_a_frontends_launch_is_pinned_to_the_picked_folders_and_the_saves_rule():
+    for path, old, new, problem in (
+        (melonds.ROMS_REPOSITORY, "getRomFromUri(uri, parentUri)", "getRomFromUri(uri, uri)", "a ROM a frontend launches no longer has"),
+        (melonds.ROMS_REPOSITORY, "hasPersistedReadPermission(directory) &&", "", "a ROM a frontend launches no longer has"),
+        (watermelonds.VIEW_MODEL, "romsRepository.getFrontendRomAtUri(args.uri)", "romsRepository.getRomAtUri(args.uri)", "a frontend's launch no longer has"),
+        (watermelonds.VIEW_MODEL, "lookup.rom.parentTreeUri", "context.getExternalFilesDir(null)", "a frontend's saves no longer has"),
+        (melonds.SRAM, "saveDirectory ?: settingsRepository.getSaveFileDirectory(rom)", "saveDirectory", "the save folder no longer has"),
+    ):
+        with pytest.raises(ScanError, match=problem):
+            watermelonds.scan(tree(edit(path, old, new)))
 
 
 def test_the_two_bios_folders_are_melonds():
@@ -1339,10 +1557,18 @@ def test_a_profile_pick_without_its_launch_or_grant_is_a_scanner_problem():
         watermelonds.scan(tree(files))
 
 
+def test_the_dsi_profiles_getter_is_needed():
+    files = edit(melonds.REPOSITORY, 'preferences.getString("dsi_profiles", null)', "profiles()")
+    with pytest.raises(ScanError, match="the DSi profiles' getter no longer has"):
+        watermelonds.scan(tree(files))
+    with pytest.raises(ValueError, match="bios_dsi: a profile pick names its fragment and its key, or neither"):
+        melondsfamily.BiosPick("DSi", "bios_dsi", "dsi_bios_dir", profile="Fragment.kt")
+
+
 def test_build_version_and_input():
     scan = watermelonds.scan(tree())
     assert (scan.facts.build.package, scan.facts.build.flavor, scan.facts.build.target_sdk) == ("me.magnum.melondualds", "gitHubProd", 36)
-    assert scan.facts.version == "0.8.0.rc3"
+    assert scan.facts.version == "0.8.1"
     assert scan.facts.input == Input("by_keycode", None)
 
 
@@ -1365,11 +1591,11 @@ def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked(
         assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
 
 
-def test_the_sweep_is_quiet_on_rc3s_four_new_files():
-    watermelonds.scan(tree())
-    for path in (melonds.PKG + "impl/FreedrenoSettings.kt", FRAGMENTS + "FreedrenoRestartDialog.kt", FRAGMENTS + "FirmwarePreferencesFragment.kt", FRAGMENTS + "SystemPreferencesFragment.kt"):
-        assert any(entry.path == path for entry in watermelonds.SPEC.unread), path
-        assert "sharedpreferences" in FILES[path].lower(), path
+def test_a_class_that_keeps_settings_in_a_data_store_is_a_scanner_problem():
+    files = dict(FILES)
+    files[melondsfamily.PKG + "impl/NewStore.kt"] = "package me.magnum.melonds.impl\n\nclass NewStore : PreferenceDataStore() {\n}\n"
+    with pytest.raises(ScanError, match=r"impl/NewStore\.kt:3 touches preferencedatastore"):
+        watermelonds.scan(tree(files))
 
 
 def test_a_new_class_touching_preferences_is_a_scanner_problem():

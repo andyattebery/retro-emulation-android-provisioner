@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -790,7 +791,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
         "  hotkeys.save_state: {route: automation, actions: ['input keyevent 82'], check: Saved}\n")
     assert mapping.first_run == FirstRun("pick", "1.22.2") and mapping.chords == Chords(True, "1.22.2")
     assert mapping.unbound == "nul"
-    assert mapping.binds.slots == {"south": ("input_player1_b_btn",), "left_stick_up": ("input_player1_l_y_minus_axis",)}
+    assert mapping.binds.slots == {"south": (("input_player1_b_btn",),), "left_stick_up": (("input_player1_l_y_minus_axis",),)}
     assert mapping.binds.device == DeviceKey(("input_device_p1",), "device_name")
     assert mapping.refusals == (Refusal("PSP", "because"),)
     assert mapping.settings["controls.layout"].values == (("xbox", "false"), ("nintendo", "true"))
@@ -819,6 +820,15 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("unbound: [nul]\n", "unbound: what the app writes for a button bound to nothing is text, not ['nul']"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {c_stick_up: [a]}}\n", "binds: slot must be one of north, south, "),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {}}\n", "binds: slots lists at least one slot"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: []}}\n", "binds: l2: a key is a list of names, not []"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [[a], b]}}\n", "binds: l2: a slot takes one key path or a list of key paths, each a list of names, not [['a'], 'b']"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [[a, b], [a, b]]}}\n", "binds: l2: names one key twice, a/b"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: keycode}}\n",
+     "binds: device: encoder must be one of device_name, not 'keycode'"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: Android/1}}\n",
+     "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/1'"),
+    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
+     "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
     ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
     ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
@@ -826,6 +836,21 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
 def test_a_malformed_mapping_block_is_refused_with_its_reason(tmp_path, body, message):
     with pytest.raises(ConfigError, match=re.escape(message)):
         write(tmp_path, body)
+
+
+def test_a_bind_slot_takes_one_key_path_or_a_list_of_them(tmp_path):
+    mapping = write(tmp_path,
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: input_a, east: [Pad, B], l2: [[Pad, L], [Pad, L-Analog]]},\n"
+        "        device: {key: [Pad, Device], encoder: device_name, written_as: 'Android/1/{name}'}}\n")
+    assert mapping.binds.slots == {"south": (("input_a",),), "east": (("Pad", "B"),), "l2": (("Pad", "L"), ("Pad", "L-Analog"))}
+    assert mapping.binds.device == DeviceKey(("Pad", "Device"), "device_name", "Android/1/{name}")
+    assert replace(mapping.binds) == mapping.binds  # the slots it holds are slots it takes
+    assert mapping.uses() == {("retroarch.cfg", key) for key in (("input_a",), ("Pad", "B"), ("Pad", "L"), ("Pad", "L-Analog"), ("Pad", "Device"))}
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)
+    bad = write(tmp_path, "binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [[input_save_state_btn], [input_save_state_bt]]}}\n")
+    with pytest.raises(ConfigError) as info:  # each of a slot's keys is checked, the second as well as the first
+        check_mapping(bad, stored, SETTINGS)
+    assert str(info.value) == "retroarch.yaml:\n  binds.l2: retroarch.cfg has no key input_save_state_bt (did you mean `input_save_state_btn`?)"
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):

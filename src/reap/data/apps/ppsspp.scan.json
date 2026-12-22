@@ -10,6 +10,7 @@
     "game_config": {"kind": "file", "format": "ini", "keys_from": "ppsspp.ini", "takes": "per_game", "scope": "game", "layering": "stack", "at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},
     "game_controls": {"kind": "file", "format": "ini", "keys_from": "controls.ini", "takes": "all", "scope": "game", "layering": "first", "at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},
     "ppsspp.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "PSP/SYSTEM/ppsspp.ini", "when": "always"}], "moved_by": []},
+    "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "none", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}]},
     "saves": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "PSP/SAVEDATA", "when": "always"}], "moved_by": []},
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "PSP/PPSSPP_STATE", "when": "always"}], "moved_by": []}
   },

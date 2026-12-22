@@ -24,14 +24,14 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError
-from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
+from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, within
-from reap.settings.scoped import _no_folder_notes, _scoped
+from reap.settings.scoped import _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
-sleep = time.sleep  # the one wait; tests replace it
+sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
-LAUNCH_WAIT = 3  # seconds an app's first run gets to write its files
+LAUNCH_WAIT = 30  # the most seconds an app's first run gets to make its files, looked for once a second
 
 
 @dataclass
@@ -82,6 +82,15 @@ def _close(dev: DeviceLike, package: str) -> None:
     dev.shell(f"am force-stop {shlex.quote(package)}")
 
 
+def _wait_for(dev: DeviceLike, paths: list[str]) -> None:
+    """Until each of `paths`, files or folders, is there, looked for once a second for up to LAUNCH_WAIT seconds. What
+    isn't there by then is for the caller to look for again: an app may make its files only as it closes."""
+    for _second in range(LAUNCH_WAIT):
+        if all(dev.exists(path) for path in paths):
+            return
+        sleep(1)
+
+
 class _Closing:
     """The gentle close, once for an app in `apply`: before the first file reap moves or writes for it."""
 
@@ -99,13 +108,18 @@ def _folders(instructions: list[Instruction]) -> list[str]:
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
 
 
+def _to_move(work: AppWork, moving: bool) -> bool:
+    """Whether apply moves any of the app's files: with --move-files (`moving`), what a place leaves, ROMs aside."""
+    return moving and any(not folder.stays for folder in work.moves)
+
+
 def _closes(work: AppWork, moving: bool) -> bool:
     """Whether apply closes the app: to write a file that's there or a scoped file (created when it isn't), after the
     first run it launches, or, `moving` (--move-files), to move its files. A file waiting for a first run that needs
     you closes nothing."""
     writes = any(file.present or file.scoped is not None for file in work.files)
     writes = writes or (bool(work.files) and work.first_run == "launch")
-    return writes or (moving and bool(work.moves))
+    return writes or _to_move(work, moving)
 
 
 def _lines(work: AppWork, moving: bool) -> list[str]:
@@ -118,7 +132,12 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             name = "/".join(change.key)
             lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}")
     for folder in work.moves:
-        if moving:
+        if folder.stays:
+            lines.append(
+                f"  {'warning':<16} {work.key:<14} {_count(folder.count)} in {folder.old} won't be seen after the"
+                " change; reap never moves ROMs"
+            )
+        elif moving:
             lines.append(f"  {'move':<16} {work.key:<14} {_count(folder.count)} {folder.old} -> {folder.new}")
         else:
             lines.append(
@@ -168,9 +187,8 @@ class SettingsStep:
             works.append(work)
             notes += work.notes
             problems += work.problems
-        yours = _yours(run, self.settings)
         for work in works:  # once every app's places are located: a folder another place uses is never moved from
-            refused = _refusals(self.apps, work, works, yours)
+            refused = _refusals(run, self.settings, self.apps, work, works)
             work.moves = [folder for folder in work.moves if folder not in refused]
             notes += refused.values()
         lines = [mode_plan.line] if mode_plan.line else []
@@ -186,7 +204,7 @@ class SettingsStep:
             data=SettingsWork(mode_plan, works),
             lines=lines,
             changes=mode_plan.changes
-            or any(work.files or work.instructions or (moving and work.moves) for work in works),
+            or any(work.files or work.instructions or _to_move(work, moving) for work in works),
             failed=bool(problems),
             problems=problems,
             notes=list(dict.fromkeys(notes)),
@@ -206,7 +224,12 @@ class SettingsStep:
             first_install_time=info.first_install_time if info is not None else None,
         )
         arrangement = arrangement_for(*_controller(run))[0]
-        wanted = app_wanted(key, mapping, stored, self.settings, effects, arrangement, storage=storage)
+        table = self.apps.folders()
+        roms = _rom_folders(run.values, effects, table, key, storage)
+        wanted = app_wanted(
+            key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values())
+        )
+        wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
         listed = run.state.listed(key)
         same_install = work.first_install_time == run.state.settings_first_install(key)
@@ -215,7 +238,7 @@ class SettingsStep:
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
-            wanted += _moves(reads, work, recorded, held, pending, self._move_files)
+            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
@@ -301,7 +324,7 @@ class SettingsStep:
                     work.problems.append(f"{key}: {file}: {where} is in {count} places ({join_and(found)}); reap changes"
                                          " neither")
                 elif unknown and fresh and asks != "nothing":  # writing.md#files-that-dont-exist-yet
-                    what = "pick a folder" if asks == "pick" else "tap through its setup"
+                    what = "pick its data folder" if asks == "pick" else "tap through its setup"
                     work.waits = f"{key}: its first run asks you to {what}; its settings follow on the next run"
                 else:
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
@@ -339,7 +362,7 @@ class SettingsStep:
         moving = self._move_files
         todo = [
             app for app in work.apps
-            if app.files or app.instructions or app.found or app.waits or (moving and app.moves)
+            if app.files or app.instructions or app.found or app.waits or _to_move(app, moving)
         ]
         try:
             mode = apply_mode(run.device, work.mode)
@@ -387,8 +410,8 @@ class SettingsStep:
         if self._move_files:  # without it nothing moves, so there's nothing to keep to the plan
             listed = {(folder.place, folder.old, folder.new) for folder in planned.moves}
             others = [other for other in works if other.key != key]
-            refused = _refusals(self.apps, now, [now, *others], _yours(run, self.settings))
-            for folder in now.moves:
+            refused = _refusals(run, self.settings, self.apps, now, [now, *others])
+            for folder in [folder for folder in now.moves if not folder.stays]:
                 planned_it = (folder.place, folder.old, folder.new) in listed
                 if folder in refused:  # as in the plan, a note; planned, it now holds another place too
                     if planned_it:
@@ -444,17 +467,23 @@ class SettingsStep:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
         folder that isn't there), or, for a scoped file that isn't there, the folder it is created in; then the app
         closed, unless a move closed it. When the app's first run creates a missing own-keys file with no taps, it is
-        launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost the
-        device, the app's other files aren't attempted."""
+        launched once, before anything is written, and closed once the missing files are there or it has had long enough
+        (`_wait_for`). A DeviceError fails that file; when adb has lost the device, the app's other files aren't
+        attempted."""
         dev, key, package = run.device, work.key, work.package
-        launch = work.first_run == "launch" and any(not file.present and file.scoped is None for file in work.files)
+        missing = [file.path for file in work.files if not file.present and file.scoped is None]
+        launch = work.first_run == "launch" and bool(missing)
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
                 if launch:
                     launch = False  # once, even when it fails
                     dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-                    sleep(LAUNCH_WAIT)
+                    try:
+                        _wait_for(dev, missing)
+                    except DeviceError:  # one look refused: the app is still closed, and each file looked for again
+                        if _lost(dev):
+                            raise
                     _close(dev, package)
                     close.done = True
                 if file.scoped is not None and not file.present:  # created: rewrite starts it empty
