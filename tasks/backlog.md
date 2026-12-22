@@ -152,6 +152,13 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-22 old-project-survey → review the report: twelve concepts it recommends for a look, eleven it recommends
+  leaving, and an order for the next app scans (Vita3K, then Eden). Nothing in it is adopted until you say so.
+  (tasks/2026-12-22-old-project-survey.md, section 4 and 2.2)
+- 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
+  rather than per core (`Save Files/Snes9x/`), RetroArch's default and so reap's today: four `sort_…` keys in `retroarch.cfg`
+  that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
+  (tasks/2026-12-22-old-project-survey.md, 2.1d)
 
 ## Waits on a named plan
 
@@ -311,6 +318,26 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-22 old-project-survey → the RP5 run, before `devices.md` check 34, and the Thor: the 2026-10-20 probe-slots line has
+  evidence now. The earlier project's raw captures show both models' L2 and R2 sending key 104 or 105, then the axis. With the
+  axis-only facts reap has, RetroArch gets no `fast_forward: r2` there and Flycast gets `109,18+` instead of `109,105`;
+  `reap-scan models probe --slots l2,r2` settles it, and `devices.md`'s "Trigger keycodes" is corrected with it.
+  (tasks/2026-12-22-old-project-survey.md, 2.1a)
+- 2026-12-22 old-project-survey → `devices.md` check 14: RetroArch's buildbot build made folders on the SD card by path (Nova,
+  2026-09-25; no save file written), against check 14 and `install.md` "By volume", while `retroarch.md` "Which RetroArch" says
+  it can write anywhere. Run it with one save made in a game, then make the three agree. (tasks/2026-12-22-old-project-survey.md, 2.1c)
+- 2026-12-22 old-project-survey → `devices.md` checks 13 and 16: `chmod 666` on a file adb created (`777` on its folders) let
+  RetroArch save over it in `Android/data` (Nova, 2026-09-13); internal shared storage wasn't tried. Try it when check 16 fails.
+  (tasks/2026-12-22-old-project-survey.md, 2.1b)
+- 2026-12-22 old-project-survey → whoever next works on `uri_grants`: it skips `persisted=0x0` only on the address's own line, and
+  in a real capture that is two lines below, so a grant that isn't kept would count as a pick. By reading; none was seen.
+  (src/reap/device/facts.py:180; tasks/2026-12-22-old-project-survey.md, 2.1e)
+- 2026-12-22 old-project-survey → the RP5 run: PPSSPP wrote its generic map on the Nova (Cross on 96), not the Retroid one phase 3's
+  design expects, since the maker reads `Moorechip`. Read `controls.ini` on the RP5 before the first `apply`; that closes the two
+  "Retroid default map" lines. (tasks/2026-12-22-old-project-survey.md, 2.1f)
+- 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
+  process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
+  (tasks/2026-12-22-old-project-survey.md, 2.5)
 
 ## Anyone, when passing
 
