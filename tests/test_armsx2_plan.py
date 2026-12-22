@@ -10,11 +10,11 @@ STORAGE = "/storage/emulated/0"
 OWN = f"{STORAGE}/Android/data/com.armsx2/files"
 
 
-def armsx2_bench(tmp_path, app="install: true"):
+def armsx2_bench(tmp_path, app="install: true", config=None):
     dev = nova_device()
     dev.switch = "1"
     install(dev, ARMSX2, 37, "3.0.5", uid=10140)
-    return bench(tmp_path, dev, [planned(tmp_path, "armsx2", ARMSX2, target_sdk=37, permissions=(ALL_FILES,))], config=f"apps: {{armsx2: {{{app}}}}}\n")
+    return bench(tmp_path, dev, [planned(tmp_path, "armsx2", ARMSX2, target_sdk=37, permissions=(ALL_FILES,))], config=config or f"apps: {{armsx2: {{{app}}}}}\n")
 
 
 def test_a_first_plan_lists_each_hand_step_once(tmp_path):
@@ -38,6 +38,12 @@ def test_a_first_plan_lists_each_hand_step_once(tmp_path):
     assert not plan.failed and not plan.problems
     b.step.apply(b.run, plan, b.earlier)
     assert b.step.plan(b.run, b.earlier).lines == []
+
+
+def test_with_ps2_enabled_the_pick_is_its_own_folder(tmp_path):
+    b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n")
+    picks = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
+    assert len(picks) == 1 and f"pick {STORAGE}/ROMs/ps2 as armsx2's" in picks[0]
 
 
 def holding(b, *folders):

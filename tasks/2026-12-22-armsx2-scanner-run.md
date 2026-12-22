@@ -1,8 +1,8 @@
 # ARMSX2's scanner: the run of the implementation plan
 
-## Status: In progress
-Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:44 CST
-Tasks 1 to 3 are built, reviewed and fixed, and `main` is merged in as of `12dab2c`. The whole-branch review is running.
+## Status: Done
+Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:53 CST
+Built, reviewed task by task and as a whole, and fixed; `main` is merged in as of `4ea363f`. Ready to merge into `main`.
 
 ## Goal
 Run `plans/2026-12-22-armsx2-scanner.md` on `claude/armsx2-scanner-5d80e4`, a review after each task and a whole-branch
@@ -73,10 +73,13 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
   - **The version chain was over-built** (Task 2's review had asked for it). The workflow and the script between are no
     longer read: they protect one note in `plan`, and device check 24 covers the result.
   - **"A line of its own" didn't prove a call is made,** so that check is gone, and the docstring says what a pin can't tell.
-  - No test counts hotkeys or listed files any more: a release may add some. 67 checks deleted one at a time: all noticed.
+  - No test counts hotkeys or listed files any more: a release may add some. 66 checks deleted one at a time: all noticed.
   - Dolphin's scanner has to change `tree.paths()` to `tree.fetch(tree.paths())` when it merges, or it downloads 1,907
     files singly, with no conflict or test to show it. Its thread was told; it is in the report too.
   - The merge commits from `main` keep git's default body; not worth rewriting history for.
+- 2026-12-22 14:53 CST: merged `main` a third time (Dolphin's settings-step changes), no conflict. With PS2 enabled, `plan` says to pick
+  `ROMs/ps2`, tested here on the shipped facts. 1446 passed, 1 skipped, on Python 3.14 and 3.11. From empty caches, `armsx2
+  3.0.5`, `melonds 2.0.1`, `watermelonds 0.8.1`, `hakux v1.3.0` and `ppsspp v1.20.4` reproduce their stored scans.
 
 ## Sentences for the orchestrator to write at the merge
 | where | write |
