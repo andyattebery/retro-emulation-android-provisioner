@@ -122,16 +122,21 @@ def _asked(
     dev: DeviceLike, reads: Reads, work: AppWork, name: str, ask: str, system: str, feed: SystemFeed, source: str,
     mine: _Files,
 ) -> list[Instruction]:
-    """A place only the app can fill: where in it to pick your folder, while the app's own holds nothing that meets the
-    system's needs. The app takes what is at the top of the folder you pick."""
+    """A place only the app can fill: where in it to pick your folder, while the app's own doesn't meet the system's needs
+    and yours has the rest. The app takes what is at the top of the folder you pick."""
     place = reads.located(name).path
-    theirs = _held(dev, work, place) if feed.needs and place is not None else None
-    if theirs is not None and not _unmet(feed, theirs):
+    theirs = None
+    if feed.needs and place is not None:
+        theirs = _held(dev, work, place)
+        if theirs is None:  # its note is all reap can say
+            return []
+    missing = _unmet(feed, theirs or {})
+    if theirs is not None and not missing:
         return []
-    if unmet := _unmet(feed, mine):
+    if unmet := [group for group in _unmet(feed, mine) if group in missing]:  # each folder on its own: names can repeat
         work.warnings.append(_lacks(system, feed, unmet, [source, *([place] if place is not None else [])]))
         return []
     if not any("/" not in path for path in mine):
         return []
     text = f"pick {source} {ask}"
-    return [Instruction(f"folders.system_files.{system}", text, folder=source, repeats=theirs is not None)]
+    return [Instruction(f"folders.system_files.{system}.{name}", text, folder=source, repeats=theirs is not None)]

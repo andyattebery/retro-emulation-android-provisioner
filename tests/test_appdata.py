@@ -843,10 +843,20 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("system_files: {bios: {systems: {s: {needs: [[{range: [2, 1]}]], source: x}}}}\n", "system_files: bios.systems.s: range is the smallest size and the largest, not [2, 1]"),
     ("system_files: {bios: {systems: {s: {needs: [[{sizes: 1}]], source: x}}}}\n", "system_files: bios.systems.s: sizes is a list of byte counts, not 1"),
     ("system_files: {bios: {systems: {s: {needs: [[{range: [1, 2]}]], source: x, beside_rom: true}}}}\n", "system_files: bios.systems.s: beside_rom goes with needs that name their files"),
+    *((f"system_files: {{bios: {{systems: {{s: {{needs: [[{{name: '{name}'}}]], source: x, beside_rom: true}}}}}}}}\n",
+       "system_files: bios.systems.s: beside_rom goes with needs that name their files, with no pattern and no /")
+      for name in ("*.bin", "a?.bin", "[ab].bin", "sub/a.bin")),
+    *((f"system_files: {{bios: {{systems: {{s: {{needs: [[{{name: '{name}'}}]], source: x}}}}}}}}\n",
+       f"system_files: bios.systems.s: name is a file's path under a folder, not '{name}'")
+      for name in ("", "/a.bin", "a/", "a//b", "./a.bin", "sub/../a.bin")),
     ("system_files: {bios: {systems: {s: {from: ../x}}}}\n", "system_files: bios.systems.s: from is a folder's path under another, not '../x'"),
     ("system_files: {bios: {systems: {s: {into: /x}}}}\n", "system_files: bios.systems.s: into is a folder's path under another, not '/x'"),
     ("system_files: {bios: {systems: {s: {hint: x}}}}\n", "system_files: bios.systems.s: hint says where to get what a system needs, so it goes with needs"),
     ("system_files: {bios: {systems: {s: {}}, ask: x, also: y}}\n", "system_files: bios: ask leaves the copying to the app"),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}]], source: x, beside_rom: true}}, ask: x}}\n",
+     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into or beside_rom"),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}], [{name: sub/a}]], source: x}}, ask: x}}\n",
+     "system_files: bios: ask is for an app that takes the top of the folder you pick, so no name in needs has a /, as 'sub/a' does"),
     ("system_files: {bios: {cores: {c: {s: {from: 1}}}}}\n", "system_files: bios.cores.c.s: from is a folder's path under another, not 1"),
     ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
     ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
@@ -903,7 +913,8 @@ def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
                                "  system_files.data: not a bios place")
     by_hand = "by_hand: {where: in its settings}\nsystem_files: {bios: {%s}}\n"
     check_mapping(write(tmp_path, by_hand % "systems: {s: {from: x}}"), None, SETTINGS)
-    for body in ("cores: {c: {s: {}}}", "systems: {s: {}}, ask: x", "systems: {s: {}}, also: x", "systems: {s: {into: x}}"):
+    for body in ("cores: {c: {s: {from: x}}}", "systems: {s: {from: x}}, ask: x", "systems: {s: {from: x}}, also: x",
+                 "systems: {s: {from: x, into: x}}", "systems: {r: {from: x}, s: {}}"):
         with pytest.raises(ConfigError, match="system_files.bios: by_hand says where, so it takes systems, each with needs or from"):
             check_mapping(write(tmp_path, by_hand % body), None, SETTINGS)
 

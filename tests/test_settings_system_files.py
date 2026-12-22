@@ -5,12 +5,13 @@ import shutil
 
 import pytest
 
-from reap.appdata import Alternative, Apps, Build, Facts, Place, Source, StoredScan, data_dir, save_stored
+from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.errors import DeviceError
 from reap.run import Outcome
 from reap.settings.step import SettingsStep
+from reap.settings.system_files import _tree
 from tests.test_settings_step import (
-    STORAGE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
+    STORAGE, TREE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
 )
 
 BIOS = f"{STORAGE}/BIOS"
@@ -69,9 +70,9 @@ def system_bench(tmp_path, app, places, block, config, files=(), first_run="noth
     return bench(tmp_path, dev, [planned(tmp_path, app, package, outcome=outcome, target_sdk=34, permissions=())], config=config, step=step)
 
 
-def ps2_bench(tmp_path, files=(), config=PS2, **kwargs):
-    places = {"bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),))}
-    return system_bench(tmp_path, "armsx2", places, ASK, config, files, **kwargs)
+def ps2_bench(tmp_path, files=(), config=PS2, at=("app_external", "bios"), block=ASK, **kwargs):
+    places = {"bios": Place("folder", purpose="bios", at=(Alternative(*at),))}
+    return system_bench(tmp_path, "armsx2", places, block, config, files, **kwargs)
 
 
 def of(plan, *actions):
@@ -81,6 +82,10 @@ def of(plan, *actions):
 
 def warned(app, text):
     return f"  {'warning':<16} {app:<14} {text}"
+
+
+def refuse(command):
+    raise DeviceError("Permission denied")
 
 
 def test_a_place_only_the_app_fills_is_asked_for_on_every_run_until_a_file_is_there(tmp_path):
@@ -122,14 +127,89 @@ def test_a_system_that_is_not_enabled_is_not_mentioned(tmp_path):
 
 def test_a_folder_the_device_will_not_list_is_a_note(tmp_path):
     b = ps2_bench(tmp_path, {f"{PS2_BIOS}/bios.bin": 4 * MIB})
-
-    def refuse(command):
-        raise DeviceError("Permission denied")
-
     b.dev.on(f"find {BIOS} ", refuse)
     plan = b.step.plan(b.run, b.earlier)
     assert f"armsx2: can't list {BIOS}, so reap can't see the system files in it: Permission denied" in plan.notes
     assert of(plan, "pick", "warning") == [] and not plan.failed
+
+
+@pytest.mark.parametrize("yours", [{}, {f"{PS2_BIOS}/bios.bin": 4 * MIB}])
+def test_an_app_folder_the_device_will_not_list_is_a_note_and_no_more(tmp_path, yours):
+    b = ps2_bench(tmp_path, {**yours, f"{OWN}/bios.bin": 4 * MIB})  # reap can't tell the app has one
+    b.dev.on(f"find {OWN} ", refuse)
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"armsx2: can't list {OWN}, so reap can't see the system files in it: Permission denied" in plan.notes
+    assert of(plan, "pick", "warning") == [] and not plan.changes and not plan.failed
+
+
+# Two files needed, each of 2 bytes.
+BOTH = """system_files:
+  bios:
+    ask: on the BIOS page of its setup
+    systems: {sony_playstation_2: {needs: [[{name: a.bin, sizes: [2]}], [{name: b.bin, sizes: [2]}]], source: x}}
+"""
+
+
+@pytest.mark.parametrize("files", [
+    {f"{OWN}/a.bin": 2, f"{PS2_BIOS}/b.bin": 2},
+    {f"{OWN}/a.bin": 2, f"{PS2_BIOS}/a.bin": 1, f"{PS2_BIOS}/b.bin": 2},  # your bad copy of one the app has
+    {f"{OWN}/a.bin": 1, f"{PS2_BIOS}/a.bin": 2, f"{PS2_BIOS}/b.bin": 2},  # its bad copy of one you have
+])
+def test_a_need_met_by_the_app_and_you_together_is_a_pick_until_the_app_holds_it_all(tmp_path, files):
+    b = ps2_bench(tmp_path, files, block=BOTH)
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert of(plan, "pick", "warning") == [ASKED]
+        b.step.apply(b.run, plan, b.earlier)
+    b.dev.remote_files.update({f"{OWN}/a.bin": bytes(2), f"{OWN}/b.bin": bytes(2)})
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == []
+
+
+def test_only_what_neither_the_app_nor_you_have_is_warned_about(tmp_path):
+    b = ps2_bench(tmp_path, {f"{OWN}/a.bin": 2}, block=BOTH)
+    lacks = f"sony_playstation_2 may not work without b.bin of 2 bytes: none in {PS2_BIOS} or {OWN}"
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [warned("armsx2", lacks)]
+
+
+def test_a_warning_names_each_group_the_subfolder_and_the_hint(tmp_path):
+    needs = "[[{name: a.bin, sizes: [8208]}, {name: b.bin}], [{name: c.bin}]]"
+    entry = f"{{needs: {needs}, source: x, hint: its website has them, from: sub}}"
+    b = ps2_bench(tmp_path, {f"{PS2_BIOS}/c.bin": 1}, block=f"system_files: {{bios: {{ask: in it, systems: {{sony_playstation_2: {entry}}}}}}}\n")
+    lacks = (f"sony_playstation_2 may not work without a.bin of 8208 bytes or b.bin and c.bin: none in {PS2_BIOS}/sub or {OWN};"
+             " its website has them")
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [warned("armsx2", lacks)]
+
+
+def test_hidden_files_and_those_in_a_hidden_folder_are_passed_over(tmp_path):
+    names = ("a.bin", "sub/b.bin", ".nomedia", ".thumbnails/a.bin", "sub/.old/b.bin", "sub/.old/older/b.bin")
+    b = ps2_bench(tmp_path, {f"{PS2_BIOS}/{name}": 3 for name in names})
+    assert _tree(b.dev, PS2_BIOS) == {"a.bin": 3, "sub/b.bin": 3}
+
+
+def test_a_place_reap_can_not_see_is_asked_for_once(tmp_path):
+    b = ps2_bench(tmp_path, {f"{PS2_BIOS}/bios.bin": 4 * MIB}, at=("private", "bios"))
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "pick", "warning") == [ASKED]
+    b.step.apply(b.run, plan, b.earlier)
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == []
+
+
+def test_two_places_asked_for_one_system_are_each_listed_once(tmp_path):
+    places = {name: Place("folder", purpose="bios", at=(Alternative("app_external", name),)) for name in ("bios", "bios_more")}
+    block = "system_files:\n" + "".join(f"  {name}: {{ask: as its {name}, systems: {{sony_playstation_2: {{}}}}}}\n" for name in places)
+    b = system_bench(tmp_path, "armsx2", places, block, PS2, {f"{PS2_BIOS}/bios.bin": 1})
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "pick", "warning") == [f"  {'pick':<16} {'armsx2':<14} pick {PS2_BIOS} as its {name}" for name in places]
+    b.step.apply(b.run, plan, b.earlier)
+    assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == []
+
+
+def test_where_a_system_files_place_was_found_is_recorded(tmp_path):
+    picked = Place("folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), marker="nand.bin")
+    b = system_bench(tmp_path, "melonds", {"bios_dsi": picked}, "", PS2, {f"{STORAGE}/Mine/nand.bin": 1})
+    b.dev.grant_table = f"  * UID 10160 holds:\n    UriPermission{{1a2b {TREE}primary%3AMine [user 0]}}\n"
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert b.run.state.places_found("melonds") == {"bios_dsi": f"{STORAGE}/Mine"}
 
 
 def test_a_device_lost_while_reap_lists_your_files_stops_the_plan_and_fails_the_app(tmp_path):
@@ -154,7 +234,8 @@ def test_your_folder_for_a_system_is_found_in_any_case(tmp_path):
 def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
     b = rom_bench(tmp_path, "duckstation", enabled("sony_playstation"))
     folder = f"{BIOS}/sony_playstation"
-    lacks = f"sony_playstation may not work without a file of 512 KiB: none in {folder}"
+    lacks = f"sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in {folder}"
     assert warned("duckstation", lacks) in b.step.plan(b.run, b.earlier).lines
-    b.dev.remote_files[f"{folder}/SCPH1001.BIN"] = bytes(512 * 1024)
-    assert of(b.step.plan(b.run, b.earlier), "warning") == []
+    for size in (512 * 1024, 0x3E66F0, 4 * MIB):  # a PS1's, the PS3's, a PS2's
+        b.dev.remote_files[f"{folder}/bios.bin"] = bytes(size)
+        assert of(b.step.plan(b.run, b.earlier), "warning") == []

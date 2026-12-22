@@ -245,19 +245,24 @@ def _byte_counts(name: str, value: Any) -> tuple[int, ...]:
     return tuple(value)
 
 
+def _relative(value: Any) -> bool:
+    """Whether a value is a path under a folder: text with no empty, `.` or `..` part, so no leading `/` either."""
+    return isinstance(value, str) and all(part not in ("", ".", "..") for part in value.split("/"))
+
+
 @dataclass(frozen=True)
 class NeededFile:
-    """A file that meets a system's need: its `name`, which may be a pattern (none: any name), and the `sizes` in bytes
-    the emulator takes, or the `range` of them (neither: any size). A name with no `/` is a file at the folder's top. Case
-    doesn't matter, as it doesn't in Android's shared storage."""
+    """A file that meets a system's need: its `name`, in which `*`, `?` and `[…]` are patterns (none: any name), and the
+    `sizes` in bytes the emulator takes, or the `range` of them (neither: any size). A name with no `/` is a file at the
+    folder's top. Case doesn't matter, as it doesn't in Android's shared storage."""
 
     name: str = "*"
     sizes: tuple[int, ...] = ()
     range: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not self.name:
-            raise ValueError(f"name is non-empty text, not {self.name!r}")
+        if not _relative(self.name):
+            raise ValueError(f"name is a file's path under a folder, not {self.name!r}")
         object.__setattr__(self, "sizes", _byte_counts("sizes", self.sizes))
         object.__setattr__(self, "range", _byte_counts("range", self.range))
         if self.range and (len(self.range) != 2 or self.range[0] > self.range[1]):
@@ -275,7 +280,7 @@ class NeededFile:
 
 
 def _subfolder(name: str, value: Any) -> None:
-    if value is not None and (not isinstance(value, str) or not value or any(part in ("", ".", "..") for part in value.split("/"))):
+    if value is not None and not _relative(value):
         raise ValueError(f"{name} is a folder's path under another, not {value!r}")
 
 
@@ -310,8 +315,8 @@ class SystemFeed:
         _subfolder("into", self.into)
         if not isinstance(self.beside_rom, bool):
             raise ValueError("beside_rom is true or false")
-        if self.beside_rom and (not needs or any("*" in item.name for group in needs for item in group)):
-            raise ValueError("beside_rom goes with needs that name their files")
+        if self.beside_rom and (not needs or any(set("*?[/") & set(item.name) for group in needs for item in group)):
+            raise ValueError("beside_rom goes with needs that name their files, with no pattern and no /")
 
 
 @dataclass(frozen=True)
@@ -332,8 +337,14 @@ class SystemFiles:
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError(f"{name} is non-empty text, not {value!r}")
-        if self.ask is not None and (self.also is not None or self.cores or any(feed.into for feed in self.systems.values())):
-            raise ValueError("ask leaves the copying to the app, so it takes no also, cores or into")
+        if self.ask is not None:
+            feeds = self.systems.values()
+            if self.also is not None or self.cores or any(feed.into or feed.beside_rom for feed in feeds):
+                raise ValueError("ask leaves the copying to the app, so it takes no also, cores, into or beside_rom")
+            for name in (item.name for feed in feeds for group in feed.needs for item in group):
+                if "/" in name:
+                    raise ValueError("ask is for an app that takes the top of the folder you pick, so no name in needs"
+                                     f" has a /, as {name!r} does")
 
     def feeds(self, systems: list[tuple[str, dict]]) -> list[tuple[str, SystemFeed]]:
         """Each of `systems` (an id and its config entry) whose files the place takes: every one, for an app that loads
@@ -578,7 +589,9 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
         problems.append("emulator: a by_hand mapping takes no emulator block")
     if mapping.by_hand is not None:
         for name, files in mapping.system_files.items():
-            if files.cores or files.ask or files.also or any(f.into or f.beside_rom for f in files.systems.values()):
+            feeds = files.systems.values()
+            unusable = any(feed.into or feed.beside_rom or not (feed.needs or feed.from_) for feed in feeds)
+            if files.cores or files.ask or files.also or unusable:
                 problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs or from")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:

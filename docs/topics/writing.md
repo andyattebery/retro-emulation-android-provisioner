@@ -63,7 +63,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
-  warning          duckstation    sony_playstation may not work without a file of 512 KiB: none in /storage/emulated/0/BIOS/sony_playstation
+  warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
   note             esde: no hotkey keys
@@ -628,15 +628,16 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
   has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
-  <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
-  listed on every run until a file that meets the need is in there, and not at all when one is there already.
+  <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
+  app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
+  already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
   a folder you pick in the app`.
 - **A file is judged by its name and size,** never by a hash: an emulator takes more revisions of a BIOS than any list has,
   so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
-- **A folder the device won't list** is a note, and what depends on it is left alone.
+- **A folder the device won't list,** yours or the app's, is a note, and what depends on it is left alone.
 - **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places is never moved from ([Moving
   files when a folder changes](#moving-files-when-a-folder-changes)). The one it can't know is a DS set you picked outside
   `folders.system_files`: nothing in Android's grant table says what a picked folder is for.

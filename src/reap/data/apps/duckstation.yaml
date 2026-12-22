@@ -5,5 +5,5 @@ system_files:
   bios:
     systems:
       sony_playstation:
-        needs: [[{sizes: [524288]}]]
-        source: "not read: no public Android source; the desktop version starts nothing without a BIOS, 512 KiB"
+        needs: [[{sizes: [524288, 4089584, 4194304]}]]  # a PS1's BIOS, the PS3's ps1_rom.bin, a PS2's BIOS
+        source: "not read: no public Android source; the desktop version's src/core/bios.cpp:194 at a3ebf773"
