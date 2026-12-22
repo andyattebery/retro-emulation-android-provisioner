@@ -1,7 +1,7 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:44 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:58 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
 is written and in its pre-flight; nothing of it is built here.
@@ -336,6 +336,18 @@ Listed in the design view with what each decides.
 - 2026-12-22 15:44 CST: `main` merged again (`dc8fcb2`), now with Dolphin's scanner: the two conflicts of the trial, `SCANNERS` and the
   device checks, both sides kept. 1684 passed, 1 skipped, on 3.14 and 3.11; `--reviewed` reproduces at `v2.7`; the plan on a
   made-up RP5 is unchanged.
+- 2026-12-22 15:58 CST: stage 2's plan revised after its pre-flight (one Opus subagent, which applied it verbatim and wrote its own model of
+  Flycast's reader from the source). What it found and the plan now does:
+  - a hotkey on the modifier's own button was written `108,108`, which Flycast reads as Start alone, so Start would have quit
+    it. Now a note, for every app that takes chords: PPSSPP is given the same nonsense today;
+  - two hotkeys on one button never settled. The first gets the input, the other is a note;
+  - `modifier: none` takes Start and R2 from the game without a word. Now a note; whether reap should own those binds is the
+    plan's one question;
+  - seven kinds of hand-edited file read one way by reap and another by Flycast. Refused now;
+  - 14 edits to Flycast's source that change the file's name or form went unseen. The scanner now needs those lines.
+  Left out: a hand-edited bind that shadows one of reap's (a known limit; Flycast never writes one). Rebuilt task by task on
+  `633f0ab`: 1771 passed, 1 skipped, on 3.14 and 3.11. The reviewer's checks, run on the new code: 384 settings combinations
+  settle, also after a save by Flycast, and 20,000 files in Flycast's own form read as Flycast reads them.
 
 ## Sentences for the orchestrator to write at merge
 
