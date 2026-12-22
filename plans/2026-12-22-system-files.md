@@ -24,7 +24,7 @@
 | 8 | Flycast's block | **NAOMI**; Dreamcast's optional file | Flycast's scan and mapping are in `main` |
 | 9 | closing | `spec.md`, the device checks, the backlog | after Task 7; it doesn't need Task 8 |
 
-**Meeting Flycast's stage 2.** Stage 2 edits `places.AppContext`, `step._reads` and one outcome in `step._write_files`. This plan doesn't touch the first two. In `_write_files`, Task 5 replaces two pieces with calls: the `missing = …` line and the launch block, which end just above stage 2's outcome. No other task enters that function, so Tasks 1 to 4, 6 and 7 can't meet it; Task 6 comes after Task 5 only because Dolphin's folders are made at its first launch. In the docs, both edit `writing.md`'s "Files that don't exist yet".
+**Meeting Flycast's stage 2.** Stage 2 edits `places.AppContext`, `step._reads` and one outcome in `step._write_files`. This plan doesn't touch the first two, but for a line of `AppContext`'s docstring (Task 2). In `_write_files`, Task 5 replaces two pieces with calls: the `missing = …` line and the launch block, which end just above stage 2's outcome. No other task enters that function, so Tasks 1 to 4, 6 and 7 can't meet it; Task 6 comes after Task 5 only because Dolphin's folders are made at its first launch. In the docs, both edit `writing.md`'s "Files that don't exist yet".
 
 ## Global Constraints
 
@@ -54,7 +54,7 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 2. **The warning says "may not work without",** not "needs". A NAOMI or Neo Geo set can carry its own BIOS, and a Super Game Boy game does start without one.
 3. **A file that would need a new folder in the app's own storage isn't copied,** and a note says so. The design covered only the app's main folder. It also keeps out the 42 files in `sega_dreamcast/dc/`, which Flycast never looks at.
 4. **Names are matched without case,** folders too, and a file the app looks for is copied under the app's spelling.
-5. **Sizes count when copying too,** those in `holds` and those any system of the app needs. Flycast's stored scan says `dc_boot.bin` is 2 MiB, so a shorter one isn't copied. A short `SGB1.sfc` in the SNES folder can't keep Super Game Boy's good one out.
+5. **Sizes count when copying too,** those in `holds` and those any enabled system of the app needs. Flycast's stored scan says `dc_boot.bin` is 2 MiB, so a shorter one isn't copied. A short `SGB1.sfc` in the SNES folder can't keep Super Game Boy's good one out while both are enabled.
 6. **When the only thing that would meet a need is a file of yours that isn't copied, the warning says that,** in place of "none in".
 7. **Two systems of one app can want different files in one place** (FinalBurn Neo's and Neo Geo's `neogeo.zip`). While the place is empty the first is used, and a note names both. A file there already stays.
 8. **A pick of your own is left alone only where reap can see it:** the DSi set, by its `nand.bin`. A DS set picked elsewhere looks like any other folder, so reap asks for yours once.
@@ -75,6 +75,8 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 - A DS set you picked outside `folders.system_files` isn't known to be one, so `--move-files` can move it with the folder it's in, as it can today.
 - A file whose name has a line break in it isn't copied right: that system's copy fails.
 - A folder standing where a file should go is reported, and listed again on every run until you remove it.
+- When `system_directory` names your own folder for a system whose core has a folder of its own (`neocd`), the files aren't moved into it: a note says to.
+- A file that got to its place between `plan` and `apply` counts as a failure of that copy, whether or not it's the same as yours.
 - TurboGrafx-CD's need is the core's default, `syscard3.pce`. With another BIOS chosen in the core's option, the warning is wrong.
 
 ## Shared functions this changes
@@ -648,7 +650,7 @@ git commit -m "folders.system_files, in place of folders.bios: a folder for each
 
 ### Task 2: What a system needs: the mapping's block, the warnings, and asking in the app
 
-The `system_files` block, checked when a mapping loads. For each enabled system reap lists your folder and warns when nothing in it, or in the app's, meets the need. A place whose block says `ask` gets an instruction on every run until the app's folder holds what's needed. DuckStation's block is here.
+The `system_files` block, checked when a mapping loads. For each enabled system reap lists your folder and warns when nothing in it, or in the app's, meets the need. A place whose block says `ask` gets an instruction on every run until the app's folder holds what's needed. DuckStation's block is here. So are three small corrections from Task 1's review: a test row, a docstring in `places.py` and an import in `moving.py`.
 
 **Files:**
 
@@ -661,6 +663,8 @@ The `system_files` block, checked when a mapping loads. For each enabled system 
 - Modify: `src/reap/appdata/mapping.py`
 - Modify: `src/reap/data/apps/duckstation.yaml`
 - Modify: `src/reap/settings/files.py`
+- Modify: `src/reap/settings/moving.py`
+- Modify: `src/reap/settings/places.py`
 - Modify: `src/reap/settings/step.py`
 - Modify: `src/reap/settings/system_files.py`
 - Modify: `src/reap/settings/wanted.py`
@@ -1010,7 +1014,7 @@ index 71b27db..358ccd7 100644
      # a misspelt block would otherwise read as absent: here, as an app that takes no chords
      with pytest.raises(ConfigError, match=re.escape("retroarch.yaml: unknown key `chord` (did you mean `chords`?)")):
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index c103343..2b9cd96 100644
+index c103343..d3ead10 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
 @@ -1,9 +1,17 @@
@@ -1032,7 +1036,14 @@ index c103343..2b9cd96 100644
  
  BIOS = f"{STORAGE}/BIOS"
  
-@@ -22,3 +30,129 @@ def bios_line(app, folder, where):
+@@ -17,8 +25,136 @@ def bios_line(app, folder, where):
+     ("nethersx2", enabled(sony_playstation_2="nethersx2"), f"{BIOS}/sony_playstation_2", "NetherSX2"),
+     ("duckstation", enabled("sony_playstation") + "settings: {folders: {system_files: /storage/1234-ABCD/BIOS}}\n",
+      "/storage/1234-ABCD/BIOS/sony_playstation", "DuckStation"),  # a card, with saves left on internal storage
++    ("duckstation", enabled("sony_playstation") + "apps: {duckstation: {settings: {folders: {system_files: Mine}}}}\n",
++     f"{STORAGE}/Mine/sony_playstation", "DuckStation"),  # set for one app, it still has a folder for each system
+     ("duckstation", "apps: {duckstation: {install: true}}\n", BIOS, "DuckStation"),  # it runs no enabled system
+ ])
  def test_an_app_set_by_hand_names_its_systems_own_folder(tmp_path, app, config, folder, where):
      b = rom_bench(tmp_path, app, config)
      assert bios_line(app, folder, where) in b.step.plan(b.run, b.earlier).lines
@@ -1443,6 +1454,34 @@ index 4b3bca2..8efa012 100644
  
  
  def _lost(dev: DeviceLike) -> bool:
+diff --git a/src/reap/settings/moving.py b/src/reap/settings/moving.py
+index 39abefd..9838984 100644
+--- a/src/reap/settings/moving.py
++++ b/src/reap/settings/moving.py
+@@ -18,9 +18,7 @@ from reap.errors import DeviceError
+ from reap.install.apply import NOT_ATTEMPTED
+ from reap.run import DeviceRun, Outcome
+ from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
+-from reap.settings.places import (
+-    AppContext, FolderMove, Located, is_volume_root, locate, move, within,
+-)
++from reap.settings.places import AppContext, FolderMove, Located, is_volume_root, locate, move, within
+ from reap.settings.wanted import Instruction, KeyChange, Note, absolute
+ 
+ _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)
+diff --git a/src/reap/settings/places.py b/src/reap/settings/places.py
+index 96f7279..d6e08e9 100644
+--- a/src/reap/settings/places.py
++++ b/src/reap/settings/places.py
+@@ -79,7 +79,7 @@ class Located:
+ 
+ @dataclass
+ class AppContext:
+-    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
++    """What `locate` and `move` read for one app on one device. `folders` maps each `folders.*` setting to your folder,
+     absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
+     file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
+     table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
 index d07ad9c..46ebe58 100644
 --- a/src/reap/settings/step.py
@@ -1673,7 +1712,7 @@ index 1f0720c..b9847a7 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1600 passed, 1 skipped, on each.
+Expected: 1601 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -1766,7 +1805,7 @@ index cd11e20..f8cc8da 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 3 failed, 1598 passed, 1 skipped: the new test, and the two whose list of notes is now one short.
+Expected: 3 failed, 1599 passed, 1 skipped: the new test, and the two whose list of notes is now one short.
 
 - [ ] **Step 4: The code**
 
@@ -1795,7 +1834,7 @@ index fe2a9b9..3efca07 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1601 passed, 1 skipped, on each.
+Expected: 1602 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -1825,7 +1864,7 @@ A place that isn't asked for is copied into. `plan` lists one `copy` line for ea
 
 **Interfaces:**
 - Consumes: Task 2's `_tree`, `_held`, `_inside`, `_unmet`, `_lacks`, `SystemFiles.feeds`; `files._lost(dev) -> bool`.
-- Produces: `Copies(system, source, target, files)`; `AppWork.copies`; `_system_files(run, reads, work, root, rom_folders)`; `_Filling`; `_looked_for(reads, name) -> list[NeededFile]`; `_own(path) -> bool`; `_differ(dev, pairs)`; `_copied(…) -> set[str]`; `_still_needs(…)`; `_planned_copies(dev, now, planned) -> tuple[list[Copies], list[str], list[Outcome]]`; `_copy(run, work) -> tuple[list[Outcome], bool]`; in the tests, `retro_bench`, `copied`.
+- Produces: `Copies(system, source, target, files)`; `AppWork.copies`; `_system_files(run, reads, work, root, rom_folders)`; `_Filling`; `_looked_for(reads, name) -> list[NeededFile]`; `_own(path) -> bool`; `_differ(dev, pairs)`; `_copied(…) -> set[str]`; `_still_needs(…)`; `_planned_copies(now, planned) -> tuple[list[Copies], list[str], list[Outcome]]`; `_copy(run, work) -> tuple[list[Outcome], bool]`; in the tests, `retro_bench`, `copied`.
 
 - [ ] **Step 1: The docs**
 
@@ -1912,7 +1951,7 @@ index f24a2ab..3693936 100644
  
  What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 0a0731e..91cb854 100644
+index 0a0731e..896320b 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
 @@ -35,9 +35,10 @@ Within the step:
@@ -1945,7 +1984,7 @@ index 0a0731e..91cb854 100644
  - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
  - **`by hand`:** any other instruction.
  - **`warning`:** for an app, the items left in a folder a place leaves, and a system that needs a system file and has none
-@@ -627,6 +630,25 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
+@@ -627,6 +630,29 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
  - **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
    naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
    has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
@@ -1957,11 +1996,15 @@ index 0a0731e..91cb854 100644
 +    systems of one app supply different files for a place that is still empty, the first is used and a note names both.
 +  - Files and folders are matched without case, as Android's shared storage does (check 46 in
 +    [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
-+  - A file of a size that no system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not copied`. It
-+    would never work, and it would keep a good one out.
++  - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
++    copied`. It would never work, and it would keep a good one out.
 +  - `apply` copies each file beside its place, as `<file>.reap-tmp`, then renames it, so a copy that breaks off never has
 +    the file's name. Afterwards it looks at the sizes again. A file the plan listed that can't be copied any more, since a
-+    card was taken out, say, fails with `run plan again`.
++    card was taken out or a file has got there since, say, fails with `run plan again`.
++  - When `system_directory` names your own folder for a system, nothing is copied into it from itself. A core with a folder of its
++    own gets a note to move the files there.
++  - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
++    read, say.
 +  - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games, one in
 +    the system's ROM folder (`beside_rom`). When all that would meet it is a file of yours that isn't copied, the warning says
 +    so: `<system> may not work without <file>: yours in <folder> isn't copied`.
@@ -1971,7 +2014,7 @@ index 0a0731e..91cb854 100644
  - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
    <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
    listed on every run until a file that meets the need is in there, and not at all when one is there already.
-@@ -733,11 +755,12 @@ These add to the rules in [install.md](install.md#safety-rules):
+@@ -733,11 +759,12 @@ These add to the rules in [install.md](install.md#safety-rules):
  
  - reap writes only the keys it manages, and keeps the original of every file it changes;
  - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
@@ -2058,12 +2101,15 @@ index 0b98cbc..120d518 100644
      assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
  
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 2b9cd96..dfdfaf6 100644
+index d3ead10..2f128da 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -7,10 +7,11 @@ import pytest
+@@ -5,12 +5,13 @@ import shutil
  
- from reap.appdata import Alternative, Apps, Build, Facts, Place, Source, StoredScan, data_dir, save_stored
+ import pytest
+ 
+-from reap.appdata import Alternative, Apps, Build, Facts, Place, Source, StoredScan, data_dir, save_stored
++from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
  from reap.errors import DeviceError
 +from reap.install.apply import NOT_ATTEMPTED
  from reap.run import Outcome
@@ -2074,7 +2120,7 @@ index 2b9cd96..dfdfaf6 100644
  )
  
  BIOS = f"{STORAGE}/BIOS"
-@@ -156,3 +157,373 @@ def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
+@@ -158,3 +159,431 @@ def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
      assert warned("duckstation", lacks) in b.step.plan(b.run, b.earlier).lines
      b.dev.remote_files[f"{folder}/SCPH1001.BIN"] = bytes(512 * 1024)
      assert of(b.step.plan(b.run, b.earlier), "warning") == []
@@ -2270,20 +2316,77 @@ index 2b9cd96..dfdfaf6 100644
 +    assert f"{SYSTEM}/fbneo/neogeo.zip" not in b.dev.remote_files
 +
 +
-+def test_a_listed_file_that_is_in_place_by_then_is_no_failure(tmp_path):
++@pytest.mark.parametrize("theirs", [bytes(9), b"another"])
++def test_a_file_that_got_there_since_the_plan_is_left_and_said(tmp_path, theirs):
 +    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
 +    plan = b.step.plan(b.run, b.earlier)
-+    b.dev.remote_files[f"{SYSTEM}/bios_CD_U.bin"] = bytes(9)
-+    assert all(outcome.ok for outcome in b.step.apply(b.run, plan, b.earlier))
++    b.dev.remote_files[f"{SYSTEM}/bios_CD_U.bin"] = theirs
++    why = "1 file the plan listed can't be copied now, or needn't be; run plan again"
++    assert Outcome(False, f"retroarch: copying {BIOS}/sega_cd to {SYSTEM}: {why}") in b.step.apply(b.run, plan, b.earlier)
++    assert b.dev.remote_files[f"{SYSTEM}/bios_CD_U.bin"] == theirs
 +
 +
-+def test_a_core_that_looks_in_your_folder_itself_is_given_nothing_twice(tmp_path):
-+    geo = f"{BIOS}/snk_neo_geo"
-+    b = retro_bench(tmp_path, enabled("snk_neo_geo", "sega_cd"), {f"{geo}/neogeo.zip": 3, f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
-+    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{geo}"\n'.encode()
-+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
++GEO = f"{BIOS}/snk_neo_geo"
++
++
++@pytest.mark.parametrize("named", [GEO, f"{GEO}/", f"{BIOS}/SNK_Neo_Geo", GEO.replace(STORAGE, "/sdcard")])
++def test_a_core_that_looks_in_your_folder_itself_is_given_nothing_twice(tmp_path, named):
++    b = retro_bench(tmp_path, enabled("snk_neo_geo", "sega_cd"), {f"{GEO}/neogeo.zip": 3, f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
++    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{named}"\n'.encode()
++    plan = b.step.plan(b.run, b.earlier)
++    assert of(plan, "copy") == [copied(f"{BIOS}/sega_cd", named.rstrip("/").replace("/sdcard", STORAGE), 1)]
++    b.step.apply(b.run, plan, b.earlier)
 +    again = b.step.plan(b.run, b.earlier)
-+    assert of(again, "copy", "warning") == [] and f"{geo}/fbneo/bios_CD_U.bin" not in b.dev.remote_files
++    assert of(again, "copy") == [] and not any("/fbneo" in path for path in b.dev.remote_files)
++    assert not any("move its files" in note for note in plan.notes + again.notes)  # FinalBurn Neo has what it needs
++
++
++def test_your_own_folder_without_the_cores_subfolder_is_said(tmp_path):
++    own = f"{BIOS}/snk_neo_geo_cd"
++    b = retro_bench(tmp_path, enabled("snk_neo_geo_cd"), {f"{own}/neocd_z.rom": 3})
++    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{own}"\n'.encode()
++    said = f"retroarch: snk_neo_geo_cd's core looks in {own}/neocd, inside your own folder; move its files there"
++    plan = b.step.plan(b.run, b.earlier)
++    assert said in plan.notes and of(plan, "copy") == []
++    b.dev.remote_files[f"{own}/neocd/neocd_z.rom"] = b.dev.remote_files.pop(f"{own}/neocd_z.rom")
++    plan = b.step.plan(b.run, b.earlier)
++    assert said not in plan.notes and of(plan, "copy") == []
++
++
++@pytest.mark.parametrize("config, file, size", [
++    ("systems: {nintendo_famicom_disk_system: {enabled: true, core: nestopia}}\n"  # a core the mapping has no sizes for
++     "cores: {nestopia: {builds: [{id: nestopia}]}}\n", "nintendo_famicom_disk_system/disksys.rom", 8208),
++    (SNES, "nintendo_snes/SGB1.sfc", 512 * KIB),  # Super Game Boy, which takes 256 KiB, isn't enabled
++])
++def test_only_what_is_enabled_says_which_sizes_are_wrong(tmp_path, config, file, size):
++    b = retro_bench(tmp_path, config, {f"{BIOS}/{file}": size})
++    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [copied(f"{BIOS}/{file.partition('/')[0]}", SYSTEM, 1)]
++
++
++def test_nothing_is_copied_while_the_file_that_names_the_folder_cannot_be_read(tmp_path):
++    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
++    read = b.dev.read
++
++    def refused(path):
++        if path == CFG_PATH:
++            raise DeviceError("refused")
++        return read(path)
++
++    b.dev.read = refused
++    plan = b.step.plan(b.run, b.earlier)
++    assert plan.failed and of(plan, "copy", "warning") == []
++    assert "retroarch: reap can't tell where its bios folder is, so no system files are copied to it" in plan.notes
++
++
++def test_a_place_in_an_app_folder_found_twice_says_so(tmp_path):
++    data = Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"), Mover("first_run", to="shared")), marker="m.ini")
++    places = {"data": data, "bios": Place("folder", purpose="bios", at=(Alternative("data", "bios"),))}
++    both = f"{STORAGE}/Android/data/org.example.flycast/files", STORAGE
++    files = {f"{folder}/m.ini": 1 for folder in both} | {f"{BIOS}/sega_dreamcast/dc_boot.bin": 9}
++    b = system_bench(tmp_path, "flycast", places, "system_files: {bios: {systems: {sega_dreamcast: {}}}}\n", enabled("sega_dreamcast"), files)
++    plan = b.step.plan(b.run, b.earlier)
++    assert of(plan, "copy") == [] and f"flycast's data is in {both[0]} and {both[1]}: reap changes neither" in plan.notes
++    assert "flycast: reap can't tell where its bios folder is, so no system files are copied to it" in plan.notes
 +
 +
 +def test_files_on_a_card_are_copied_to_internal_storage(tmp_path):
@@ -2302,7 +2405,7 @@ index 2b9cd96..dfdfaf6 100644
 +    b = retro_bench(tmp_path, config, {f"{card}/sega_cd/bios_CD_U.bin": 9})
 +    plan = b.step.plan(b.run, b.earlier)
 +    del b.dev.remote_files[f"{card}/sega_cd/bios_CD_U.bin"]
-+    gone = f"retroarch: copying {card}/sega_cd to {SYSTEM}: 1 file the plan listed can't be copied now; run plan again"
++    gone = f"retroarch: copying {card}/sega_cd to {SYSTEM}: 1 file the plan listed can't be copied now, or needn't be; run plan again"
 +    assert Outcome(False, gone) in b.step.apply(b.run, plan, b.earlier)
 +
 +
@@ -2334,11 +2437,12 @@ index 2b9cd96..dfdfaf6 100644
 +
 +@pytest.mark.parametrize("volume", ["/storage/1234-ABCD", "/sdcard"])
 +def test_no_folder_is_made_in_the_apps_own_storage_on_any_volume(tmp_path, volume):
-+    own = f"{volume}/Android/data/{RETROARCH}/files/system"
++    own = f"Android/data/{RETROARCH}/files/system"
 +    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
-+    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{own}"\n'.encode()
++    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{volume}/{own}"\n'.encode()
 +    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-+    assert not any("mkdir" in command and own in command for command in b.dev.commands) and not b.dev.exists(own)
++    assert not any("mkdir" in command and own in command for command in b.dev.commands)
++    assert not any(own in path for path in [*b.dev.remote_files, *b.dev.remote_dirs])
 +
 +
 +@pytest.mark.parametrize("systems", [SNES, "apps: {retroarch: {install: true}}\n"])
@@ -2453,7 +2557,7 @@ index 2b9cd96..dfdfaf6 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 40 failed, 1608 passed, 1 skipped: no `copy` lines, and no RetroArch warnings.
+Expected: 51 failed, 1607 passed, 1 skipped: no `copy` lines, and no RetroArch warnings.
 
 - [ ] **Step 4: The code**
 
@@ -2552,7 +2656,7 @@ index 8efa012..b1bf7c3 100644
  
  
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index 46ebe58..f7f2802 100644
+index 46ebe58..097aa86 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -29,7 +29,7 @@ from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place
@@ -2626,7 +2730,7 @@ index 46ebe58..f7f2802 100644
                      held[folder.new] = _waits(folder)
                  else:
                      moves.append(folder)
-+        copies, more, gone = _planned_copies(run.device, now, planned)
++        copies, more, gone = _planned_copies(now, planned)
 +        unplanned += more
 +        outcomes += gone
          outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
@@ -2651,7 +2755,7 @@ index 46ebe58..f7f2802 100644
              if instruction.folder in held:  # not listed, so not recorded: listed again next time
                  outcomes.append(Outcome(False, f"{key}: {instruction.text}: {held[instruction.folder]}"))
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index 8cc575a..bdae5fd 100644
+index 8cc575a..92f06c5 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -1,23 +1,29 @@
@@ -2670,8 +2774,7 @@ index 8cc575a..bdae5fd 100644
 +from collections.abc import Callable
 +from dataclasses import dataclass, field, replace
  
--from reap.appdata import NeededFile, SystemFeed
-+from reap.appdata import NeededFile, SystemFeed, SystemFiles
+ from reap.appdata import NeededFile, SystemFeed
  from reap.device.adb import DeviceLike
  from reap.errors import DeviceError
 -from reap.run import DeviceRun
@@ -2680,7 +2783,8 @@ index 8cc575a..bdae5fd 100644
 +from reap.run import DeviceRun, Outcome
 +from reap.settings.files import AppWork, Copies, Reads, _lost
  from reap.settings.moving import _FOUND
- from reap.settings.places import SYSTEM_PURPOSES, system_files
+-from reap.settings.places import SYSTEM_PURPOSES, system_files
++from reap.settings.places import PRIMARY, SYSTEM_PURPOSES, system_files
  from reap.settings.scoped import _runs, _system_file_folders
  from reap.settings.wanted import Instruction, join_and, join_or
  
@@ -2706,7 +2810,7 @@ index 8cc575a..bdae5fd 100644
  def _unmet(feed: SystemFeed, files: _Files) -> list[tuple[NeededFile, ...]]:
      """The groups of a system's needs that none of `files` meets."""
      return [
-@@ -89,9 +105,44 @@ def _lacks(system: str, feed: SystemFeed, unmet: list[tuple[NeededFile, ...]], l
+@@ -89,10 +105,45 @@ def _lacks(system: str, feed: SystemFeed, unmet: list[tuple[NeededFile, ...]], l
      return f"{system} may not work without {what}: none in {join_or(list(dict.fromkeys(looked)))}{hint}"
  
  
@@ -2726,7 +2830,7 @@ index 8cc575a..bdae5fd 100644
 +    path: str
 +    held: _Files
 +    own: bool  # in the app's own storage, where only the app makes folders
-+    known: list[NeededFile]  # the files looked for in it, by the stored scan or for any of the mapping's systems
++    known: list[NeededFile]  # the files looked for in it, by the stored scan or for a system you've enabled
 +    claimed: dict[str, str] = field(default_factory=dict)
 +    same: list[tuple[str, str]] = field(default_factory=list)
 +    rivals: list[tuple[str, str]] = field(default_factory=list)
@@ -2748,11 +2852,13 @@ index 8cc575a..bdae5fd 100644
 +) -> list[Instruction]:
      """What the app's system-files places get, for the systems it runs, from your folder `root`: the instructions
 -    returned, and warnings and notes in `work`. `reads` is None for an app set by hand, which has no place reap knows."""
+-    dev, key, block = run.device, work.key, work.mapping.system_files
 +    returned, and copies, warnings and notes in `work`. `reads` is None for an app set by hand, which has no place reap
 +    knows. `rom_folders` gives where a system's ROMs may be."""
-     dev, key, block = run.device, work.key, work.mapping.system_files
++    dev, key, block, root = run.device, work.key, work.mapping.system_files, _plain(root)
      if reads is not None:  # each located, needed here or not: a folder that holds one is never moved from
          places = {name: reads.located(name) for name, place in reads.facts.places.items() if place.purpose in SYSTEM_PURPOSES}
+         work.found |= {name: each.path for name, each in places.items() if each.path is not None and each.how in _FOUND}
 @@ -107,6 +158,8 @@ def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str)
      if yours is None:
          return []
@@ -2762,13 +2868,13 @@ index 8cc575a..bdae5fd 100644
      for name, files, system, feed in feeds:
          source = f"{folders[system]}/{feed.from_}" if feed.from_ is not None else folders[system]
          mine = _under(yours, source.removeprefix(f"{root}/"))
-@@ -115,9 +168,200 @@ def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str)
+@@ -115,9 +168,211 @@ def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str)
                  work.warnings.append(_lacks(system, feed, unmet, [source]))
          elif files.ask is not None:
              got += _asked(dev, reads, work, name, files.ask, system, feed, source, mine)
 +        else:
 +            if name not in filling:
-+                filling[name] = _filling(dev, reads, work, name, files)
++                filling[name] = _filling(dev, reads, work, name, [each for other, _, _, each in feeds if other == name])
 +            folder = filling[name]
 +            if folder is not None:
 +                needs.append((folder, system, feed, source, _copied(dev, work, folder, system, feed, source, mine)))
@@ -2794,16 +2900,32 @@ index 8cc575a..bdae5fd 100644
 +    return "/android/data/" in f"{path}/".casefold()
 +
 +
-+def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, files: SystemFiles) -> _Filling | None:
-+    path = reads.located(name).path
-+    if path is None:
-+        work.notes.append(f"{work.key}: its {name} folder is nowhere reap can see, so no system files are copied to it")
++def _plain(folder: str) -> str:
++    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, or end in a slash."""
++    folder = folder.rstrip("/")
++    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
++
++
++def _unread(reads: Reads, file: str) -> bool:
++    """Whether a settings file is there and reap can't read it, which `plan` lists as a problem."""
++    path = reads.located(file).path
++    return path is not None and reads.document(file) is None and reads.exists(path)
++
++
++def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: list[SystemFeed]) -> _Filling | None:
++    """The app's folder for a place, and what the enabled systems it's for look for in it; None, with a note, when reap
++    can't tell where it is (the file whose key names it can't be read, say) or can't list it."""
++    located, movers = reads.located(name), reads.facts.places[name].moved_by
++    if located.note is not None:
++        work.notes.append(located.note)
++    if located.path is None or any(mover.by == "key" and _unread(reads, mover.file) for mover in movers):
++        work.notes.append(f"{work.key}: reap can't tell where its {name} folder is, so no system files are copied to it")
 +        return None
++    path = _plain(located.path)
 +    held = _held(dev, work, path)
 +    if held is None:
 +        return None
-+    systems = [*files.systems.values(), *(feed for core in files.cores.values() for feed in core.values())]
-+    needed = [item for feed in systems for group in feed.needs for item in group]
++    needed = [item for feed in feeds for group in feed.needs for item in group]
 +    return _Filling(path, held, _own(path), [*_looked_for(reads, name), *needed])
 +
 +
@@ -2812,11 +2934,13 @@ index 8cc575a..bdae5fd 100644
 +) -> set[str]:
 +    """A place reap copies into (writing.md#system-files): each of your files it doesn't hold goes in `work.copies`,
 +    under the feed's `into` where it has one, which a file already under a folder of that name isn't put in twice. A
-+    file of a size that no system here takes isn't copied, since it would then keep a good one out; nor is one that would
++    file of a size that no enabled system takes isn't copied, since it would then keep a good one out; nor is one that would
 +    need a folder made in the app's own storage. Returns the names of what you supplied, as the emulator looks for them."""
 +    place, into = folder.path, feed.into
 +    if place.casefold() == source.casefold():  # the app looks in your folder itself
-+        return set(mine)
++        if into is not None and mine and not _under(mine, into) and (not feed.needs or _unmet(feed, mine)):
++            work.notes.append(f"{work.key}: {system}'s core looks in {place}/{into}, inside your own folder; move its files there")
++        return set()
 +    if _inside(place, source) is not None:  # the app's folder is in yours: what it holds isn't yours to copy again
 +        mine = {name: size for name, size in mine.items() if _inside(f"{source}/{name}", place) is None}
 +    supplied: set[str] = set()
@@ -2827,9 +2951,9 @@ index 8cc575a..bdae5fd 100644
 +        plain = name if plain is None else plain
 +        plain = next((item.name for item in folder.known if item.name.casefold() == plain.casefold()), plain)  # as the app writes it
 +        supplied.add(plain)
-+        wants = [item for item in folder.known if item.name == plain and (item.sizes or item.range)]
++        wants = [item for item in folder.known if item.name == plain]
 +        if wants and not any(item.fits(size) for item in wants):
-+            right = join_or([_sizes(item) for item in wants])
++            right = join_or(list(dict.fromkeys(_sizes(item) for item in wants)))
 +            work.warnings.append(f"{source}/{name} is {_size(size)}, not {right}: not copied")
 +            continue
 +        target = f"{into}/{plain}" if into is not None else plain
@@ -2878,19 +3002,13 @@ index 8cc575a..bdae5fd 100644
 +        work.warnings.append(_lacks(system, feed, missing, looked))
 +
 +
-+def _planned_copies(dev: DeviceLike, now: AppWork, planned: AppWork) -> tuple[list[Copies], list[str], list[Outcome]]:
++def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[str], list[Outcome]]:
 +    """The copies worked out in `apply`, kept to the files the plan listed; what else there is now, in words; and an
-+    outcome for each system whose listed files aren't all to be copied now (a card taken out, a folder reap can't list),
-+    those already in place aside."""
++    outcome for each system whose listed files aren't all to be copied now (a card taken out, a folder reap can't list, a
++    file that has got there since)."""
 +
 +    def of(work: AppWork) -> set[tuple[str, str, str]]:
 +        return {(each.source, each.target, target) for each in work.copies for _name, target, _bytes in each.files}
-+
-+    def there(path: str) -> bool:
-+        try:
-+            return dev.exists(path)
-+        except DeviceError:
-+            return False
 +
 +    listed, wanted = of(planned), of(now)
 +    kept, more, gone = [], [], []
@@ -2900,10 +3018,9 @@ index 8cc575a..bdae5fd 100644
 +        if files:
 +            kept.append(replace(each, files=files))
 +    for each in planned.copies:
-+        missed = [target for _name, target, _bytes in each.files if (each.source, each.target, target) not in wanted]
-+        count = sum(not there(f"{each.target}/{target}") for target in missed)
++        count = sum((each.source, each.target, target) not in wanted for _name, target, _bytes in each.files)
 +        if count:
-+            why = f"{_count_files(count)} the plan listed can't be copied now; run plan again"
++            why = f"{_count_files(count)} the plan listed can't be copied now, or needn't be; run plan again"
 +            gone.append(Outcome(False, f"{now.key}: copying {each.source} to {each.target}: {why}"))
 +    return kept, more, gone
 +
@@ -2968,7 +3085,7 @@ index 8cc575a..bdae5fd 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1648 passed, 1 skipped, on each.
+Expected: 1658 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3013,7 +3130,7 @@ index dd42974..2878617 100644
  | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
  | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 91cb854..1ab2673 100644
+index 896320b..25fff57 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
 @@ -211,7 +211,8 @@ For one of an app's own files that isn't there, `plan` lists every managed key a
@@ -3026,7 +3143,7 @@ index 91cb854..1ab2673 100644
    before it makes its settings, while RetroArch makes `retroarch.cfg` as it starts. It then closes the app ([Closing an
    app](#closing-an-app)) and checks for each file again, since an app may write one only as it closes, at the cost of
    the full 30 seconds. `plan` notes that it will. If a file still isn't there, the outcome is pending and asks you to
-@@ -648,7 +649,9 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
+@@ -652,7 +653,9 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
      so: `<system> may not work without <file>: yours in <folder> isn't copied`.
  - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
    made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note. When
@@ -3044,14 +3161,14 @@ index 91cb854..1ab2673 100644
 <!-- diff 5-tests -->
 `````diff
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index dfdfaf6..8324275 100644
+index 2f128da..8b3388f 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
 @@ -5,13 +5,14 @@ import shutil
  
  import pytest
  
--from reap.appdata import Alternative, Apps, Build, Facts, Place, Source, StoredScan, data_dir, save_stored
+-from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
 +from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
  from reap.errors import DeviceError
  from reap.install.apply import NOT_ATTEMPTED
@@ -3064,7 +3181,7 @@ index dfdfaf6..8324275 100644
  )
  
  BIOS = f"{STORAGE}/BIOS"
-@@ -456,11 +457,6 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
+@@ -516,11 +517,6 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
      assert f"retroarch: 1 file in {BIOS}/sega_cd not copied: only retroarch makes folders in {own}" in plan.notes
      b.step.apply(b.run, plan, b.earlier)
      assert f"{own}/bios_CD_U.bin" in b.dev.remote_files and not any(own in c for c in b.dev.commands if c.startswith("mkdir"))
@@ -3076,7 +3193,7 @@ index dfdfaf6..8324275 100644
  
  
  def test_a_copy_the_device_refuses_leaves_no_half_file_and_the_next_system_goes_on(tmp_path):
-@@ -527,3 +523,112 @@ def test_many_files_already_there_are_compared_a_few_dozen_at_a_time(tmp_path):
+@@ -587,3 +583,112 @@ def test_many_files_already_there_are_compared_a_few_dozen_at_a_time(tmp_path):
      assert len([c for c in b.dev.commands if c.startswith("cmp ")]) == 3
      assert [note for note in plan.notes if "same file" in note] == [
          f"retroarch: {SYSTEM}/77.bin isn't the same file as {BIOS}/nintendo_snes/77.bin; reap leaves it. Delete it to have yours copied"]
@@ -3194,14 +3311,14 @@ index dfdfaf6..8324275 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 2 failed, 1654 passed, 1 skipped: the app is never opened.
+Expected: 2 failed, 1664 passed, 1 skipped: the app is never opened.
 
 - [ ] **Step 4: The code**
 
 <!-- diff 5-code -->
 `````diff
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index f7f2802..7cebb1e 100644
+index 097aa86..16c304f 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -106,6 +106,24 @@ class _Closing:
@@ -3285,10 +3402,10 @@ index f7f2802..7cebb1e 100644
                      dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                  elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index bdae5fd..dd45fd5 100644
+index 92f06c5..3b6b79b 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
-@@ -253,8 +253,12 @@ def _copied(
+@@ -271,8 +271,12 @@ def _copied(
          work.notes.append(f"{work.key}: {_count_files(left)} in {source} not copied: only {work.key} makes folders in {place}")
      if files:
          work.copies.append(Copies(system, source, place, tuple(files)))
@@ -3303,7 +3420,7 @@ index bdae5fd..dd45fd5 100644
      return supplied
  
  
-@@ -310,11 +314,12 @@ def _planned_copies(dev: DeviceLike, now: AppWork, planned: AppWork) -> tuple[li
+@@ -321,11 +325,12 @@ def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[
      return kept, more, gone
  
  
@@ -3319,7 +3436,7 @@ index bdae5fd..dd45fd5 100644
      dev, key = run.device, work.key
      outcomes: list[Outcome] = []
      for index, copies in enumerate(work.copies):
-@@ -322,6 +327,8 @@ def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
+@@ -333,6 +338,8 @@ def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
          taken: list[str] = []
          tmp = None
          try:
@@ -3333,7 +3450,7 @@ index bdae5fd..dd45fd5 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1656 passed, 1 skipped, on each.
+Expected: 1666 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3418,7 +3535,7 @@ index e841c8d..87cd51f 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 1 failed, 1656 passed, 1 skipped: `plan` notes where Dolphin expects its system files.
+Expected: 1 failed, 1666 passed, 1 skipped: `plan` notes where Dolphin expects its system files.
 
 - [ ] **Step 4: The code**
 
@@ -3442,7 +3559,7 @@ index 540476c..5300db0 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1657 passed, 1 skipped, on each.
+Expected: 1667 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3522,10 +3639,10 @@ index 2249337..58da889 100644
  
  RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 1ab2673..ebad6b6 100644
+index 25fff57..0badaaa 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
-@@ -655,6 +655,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
+@@ -659,6 +659,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
  - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
    <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
    listed on every run until a file that meets the need is in there, and not at all when one is there already.
@@ -3558,10 +3675,10 @@ index 120d518..9d7038d 100644
      assert plan.lines == MELON_LINES and plan.changes and not plan.failed
      b = melonds_bench(tmp_path / "none", MELON_NONE)
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 8324275..992e75d 100644
+index 8b3388f..626aa02 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -632,3 +632,86 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
+@@ -692,3 +692,86 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
      b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
      b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
      assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"USA", b"JAP")
@@ -3653,7 +3770,7 @@ index 8324275..992e75d 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 9 failed, 1658 passed, 1 skipped: no pick is listed.
+Expected: 9 failed, 1668 passed, 1 skipped: no pick is listed.
 
 - [ ] **Step 4: The code**
 
@@ -3696,7 +3813,7 @@ index 5e5bd63..56b1abd 100644
    hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}
    hotkeys.save_state:   {route: by_hand, where: "Settings > Input > Key mapping: Quick Save"}
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index dd45fd5..aa3c086 100644
+index 3b6b79b..ea09fb6 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -1,8 +1,8 @@
@@ -3714,16 +3831,16 @@ index dd45fd5..aa3c086 100644
  from collections.abc import Callable
  from dataclasses import dataclass, field, replace
  
--from reap.appdata import NeededFile, SystemFeed, SystemFiles
-+from reap.appdata import NeededFile, Place, SystemFeed, SystemFiles
+-from reap.appdata import NeededFile, SystemFeed
++from reap.appdata import NeededFile, Place, SystemFeed
  from reap.device.adb import DeviceLike
  from reap.errors import DeviceError
  from reap.install.apply import NOT_ATTEMPTED
  from reap.run import DeviceRun, Outcome
  from reap.settings.files import AppWork, Copies, Reads, _lost
  from reap.settings.moving import _FOUND
--from reap.settings.places import SYSTEM_PURPOSES, system_files
-+from reap.settings.places import SYSTEM_PURPOSES, _by, locate, system_files
+-from reap.settings.places import PRIMARY, SYSTEM_PURPOSES, system_files
++from reap.settings.places import PRIMARY, SYSTEM_PURPOSES, _by, locate, system_files
  from reap.settings.scoped import _runs, _system_file_folders
 -from reap.settings.wanted import Instruction, join_and, join_or
 +from reap.settings.wanted import Instruction, Note, join_and, join_or
@@ -3738,7 +3855,7 @@ index dd45fd5..aa3c086 100644
 +            got += _picks(reads, work, name, files.also, system, feed, source, mine)
          else:
              if name not in filling:
-                 filling[name] = _filling(dev, reads, work, name, files)
+                 filling[name] = _filling(dev, reads, work, name, [each for other, _, _, each in feeds if other == name])
 @@ -184,6 +186,39 @@ def _system_files(
      return got
  
@@ -3784,7 +3901,7 @@ index dd45fd5..aa3c086 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1667 passed, 1 skipped, on each.
+Expected: 1677 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3849,7 +3966,7 @@ system_files:
 - [ ] **Step 4: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: no failures. With Flycast's branch at `633f0ab` it was 1786 passed, 1 skipped, on each.
+Expected: no failures. With Flycast's branch at `633f0ab` it was 1796 passed, 1 skipped, on each.
 
 - [ ] **Step 5: Commit**
 
@@ -3976,7 +4093,7 @@ index eee4df3..11cef74 100644
 - [ ] **Step 3: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1667 passed, 1 skipped, on each (more once Task 8 is in).
+Expected: 1677 passed, 1 skipped, on each (more once Task 8 is in).
 
 - [ ] **Step 4: The task file's status and progress,** stamped from `date`.
 
