@@ -160,7 +160,7 @@ settings:
 ```
 
 **In stage 1** the five hotkeys and `controls.layout` are `by_hand` lines instead, worded as melonDS's are: `Settings >
-Controls > Map, Dreamcast Controls: Menu`. There is no `binds` or `unbound`, and `first_run.asks` is `nothing`.
+Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Menu`. There is no `binds` or `unbound`, and `first_run.asks` is `nothing`.
 
 Every setting in `settings.json`:
 

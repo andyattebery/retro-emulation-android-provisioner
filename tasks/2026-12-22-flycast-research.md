@@ -1,9 +1,9 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:23 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:33 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
-mapping and Flycast's rows in the docs. Next: the whole-branch review, then stage 2's plan.
+mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Next: stage 2's plan.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -318,6 +318,15 @@ Listed in the design view with what each decides.
   marks `datastore`, as hakuX's does; `android.Layout` gets only `settings`, now that its other fields have defaults; the
   device checks go in number order. One test more than the plan: Dreamcast and NAOMI each get their own folder to pick.
   `accept` stored the scan the plan was tested with, byte for byte, and `--reviewed` reproduces it.
+- 2026-12-22 15:33 CST: the whole-branch review (one fresh Opus subagent) found two things worth stopping for, both fixed (`7e73434`), each with a
+  test that failed first. The scanner didn't see the button Flycast 2.3 had for picking another home folder; it now counts
+  every opening of that screen, and the home preference and its writer in Java. And before the pad's first press, the only Map
+  button on the Controls page is the mouse's, so the by-hand lines name the controller's. Also fixed: an option defined in
+  `option.h` went unseen; check 36 now says where the second folder is added. Checked on the real v2.7 source: unchanged it
+  gives 146 keys in 8 places, and each of six edits that move the home folder or add such an option stops the scan.
+  `main` merged again (`a03358d`): 1589 passed, 1 skipped, on 3.14 and 3.11; `--reviewed` reproduces.
+  Dolphin's scanner isn't in `main` yet, so its branch (`7a6e8f0`) was merged with this one in a scratch copy: two conflicts,
+  both a line from each side (below), and 1684 passed, 1 skipped, on both Pythons.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -340,6 +349,15 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
   for `flycast`"; `flycast` joins the users of `cpp`'s readers and of `android`'s sweep.
 - **architecture.md, "Testing seams", app source:** "`tests/test_scan_flycast.py` and `tests/test_scan_flycastoptions.py`,
   whose tree lives in `tests/flycast_tree.py`".
+
+## Merging with Dolphin's scanner
+
+Whichever goes second meets two conflicts. Keep both sides:
+
+- `src/reap/scan/apps/__init__.py`: one import line with `dolphin` and `flycast`, and both entries in `SCANNERS`.
+- `docs/topics/devices.md`: rows 25 to 30 (Dolphin's), then 32, 36 and 37 (Flycast's).
+
+`scanning.md` and `tasks/backlog.md` merge by themselves.
 
 ## Open / blocked
 

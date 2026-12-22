@@ -33,6 +33,15 @@ for Dolphin's step changes; the one-pick-for-each-system rule (Dolphin's step th
   If it lands with another name or shape, `scan` in `flycast.py` and `tree` in `tests/flycast_tree.py` are the two places
   to change.
 
+## After the build
+
+Built 2026-12-22 as `faea125`, `1aecedb`, `1bfcb2a`, with the final review's fixes in `7e73434`. The code blocks below are the plan as
+run, except the by-hand lines, which name the controller's own Map button now. What the fixes changed since:
+
+- `SETTERS` also counts each line that opens the screen where a home folder is picked (Flycast 2.3 had a button for it), and
+  the Java sweep also looks for `pref_home` and `SaveAndroidSettings`.
+- An option defined in `option.h` stops the scan; only its option classes and `extern` lines are read there.
+
 ## Global Constraints
 
 - **Files this plan may touch:** `src/reap/scan/apps/flycast.py`, `src/reap/scan/apps/flycastoptions.py`,
@@ -1937,12 +1946,12 @@ reviewed: {"release": "v2.7", "commit": "5aa091fde632fb332c8d8c34e280d62dc951954
 first_run: {asks: nothing, checked_on: "v2.7"}
 chords: {takes: true, checked_on: "v2.7"}
 settings:
-  hotkeys.menu:         {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: Menu"}
-  hotkeys.save_state:   {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: Save State"}
-  hotkeys.load_state:   {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: Load State"}
-  hotkeys.fast_forward: {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: Fast-forward"}
-  hotkeys.exit:         {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: Exit"}
-  controls.layout:      {route: by_hand, where: "Settings > Controls > Map, Dreamcast Controls: A, B, X, Y",
+  hotkeys.menu:         {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Menu"}
+  hotkeys.save_state:   {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Save State"}
+  hotkeys.load_state:   {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Load State"}
+  hotkeys.fast_forward: {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Fast-forward"}
+  hotkeys.exit:         {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Exit"}
+  controls.layout:      {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: A, B, X, Y",
                          values: {xbox: "A on the south button, B east, X west, Y north", nintendo: "A on the east button, B south, X north, Y west"}}
 ````
 
@@ -1968,7 +1977,7 @@ def test_the_shipped_mapping_lists_five_chords_and_the_layout_by_hand():
     rp5 = load_controller(data_dir() / "models", "rp5").arrangements["xbox"]
     got = wanted("flycast", eff(), rp5)
     assert notes(got) == ["flycast hotkeys.show_fps: no key for it"]
-    menu = "Settings > Controls > Map, Dreamcast Controls: "
+    menu = "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: "
     assert [item.text for item in got if item.text not in notes(got)] == [
         f"hotkeys.menu: {menu}Menu = select + west",
         f"hotkeys.save_state: {menu}Save State = select + r1",
