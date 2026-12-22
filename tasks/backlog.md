@@ -299,7 +299,8 @@ the item, and where the detail is.
   which win over the one it writes. (plans/2026-12-22-flycast-scanner-design.md, "Known limits of stage 2")
 - 2026-12-22 flycast plan → once Flycast's and Dolphin's scanners are both in: each reads C++ enums, Flycast's in
   `flycastoptions._enum`, Dolphin's in the reader its plan adds to `scan/apps/cpp.py`; one would do for both, and
-  PPSSPP's `_constants` is a third. (plans/2026-12-22-flycast-scanner.md, Task 1)
+  PPSSPP's `_constants` is a third. So with the `#if` conditions (`flycastoptions._condition_in`, PPSSPP's and ES-DE's own),
+  and `flycast._function`, which overlaps `cpp.method`. (plans/2026-12-22-flycast-scanner.md; the branch's final review)
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)

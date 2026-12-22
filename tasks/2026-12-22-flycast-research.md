@@ -323,11 +323,14 @@ Listed in the design view with what each decides.
 
 Not edited on this branch: `docs/spec.md`'s Status and the counts.
 
-- **spec.md, Status, stage 1:** Flycast joins the built scanners and stored scans; and "Flycast's mapping says its hotkeys
+- **spec.md, Status, stage 1:** Flycast joins the built scanners and stored scans; "the five scanned apps' mappings have their
+  routes" counts every scanned app at the merge; and "Flycast's mapping says its hotkeys
   and face buttons are by hand."
 - **spec.md, Status, stage 2,** in its place: "reap writes Flycast's hotkeys and face buttons into its file for the pad."
 - **settings.md, "An app's data folder", stage 1:** "That's 7 of the 20 apps in scanning.md. … For those 7, set
   `apps.<app>.data_folder`". Flycast's home folder can't be moved in v2.7.
+  This has to land in the same merge: the branch already takes Flycast's line out of the list above that sentence.
+- **`scan/apps/cpp.py`'s docstring:** its C++ readers are used by `flycast` and `flycastoptions` too.
 - **scanning.md's Starting facts count** doesn't change for Flycast: it stays a "file" app.
 - **scanning.md, "Release rules", the GitHub release row:** after WatermelonDS's rule, "and Flycast's, since a tag may have no
   APK (its `v2.3.2` had none)".

@@ -81,12 +81,18 @@ def test_the_home_folder_is_fixed_and_its_preference_private():
 @pytest.mark.parametrize(
     ("path", "old", "new", "message"),
     [
-        (flycast.ANDROID_CPP, "\t\tset_user_config_dir(filesPath);\n", "\t\tset_user_config_dir(filesPath);\n\t\tset_user_config_dir(picked);\n", r"Android\.cpp: sets the home or data folder 5 times \(1, 4, 6, 9, 10\), not 4, so it may no longer be fixed"),
-        (flycast.GUI, "\tset_user_data_dir(data_path);\n", "\tset_user_data_dir(data_path);\n\tset_user_data_dir(other);\n", r"gui\.cpp: sets the home or data folder 3 times"),
-        (flycast.GUI, "\tset_user_config_dir(selection);\n", "", r"gui\.cpp: sets the home or data folder 1 times \(3\), not 2"),
+        (flycast.ANDROID_CPP, "\t\tset_user_config_dir(filesPath);\n", "\t\tset_user_config_dir(filesPath);\n\t\tset_user_config_dir(picked);\n", r"Android\.cpp: sets the home or data folder 5 times \(1, 4, 6, 9, 10\), not 4, counting each opening of the screen that picks one, so it may no longer be fixed"),
+        (flycast.GUI, "\tset_user_data_dir(data_path);\n", "\tset_user_data_dir(data_path);\n\tset_user_data_dir(other);\n", r"gui\.cpp: sets the home or data folder 6 times"),
+        (flycast.GUI, "\tset_user_config_dir(selection);\n", "", r"gui\.cpp: sets the home or data folder 4 times \(3, 8, 12, 13\), not 5"),
+        # v2.3 had a Change button in its settings that opened the first run's folder screen again
+        (flycast.SETTINGS_UI, "void addContentPath(bool start)\n{\n", "void addContentPath(bool start)\n{\n\tif (ImGui::Button(T(\"Change\"))) gui_setState(GuiState::Onboarding);\n", r"settings_general\.cpp: sets the home or data folder 1 times"),
+        (flycast.SETTINGS_UI, "void addContentPath(bool start)\n{\n", "void addContentPath(bool start)\n{\n\tif (ImGui::Button(T(\"Change\"))) gui_open_onboarding();\n", r"settings_general\.cpp: sets the home or data folder 1 times"),
+        (flycast.ACTIVITY, "            homeDir = getDefaultHomeDir();", "            homeDir = getDefaultHomeDir();\n            app.SaveAndroidSettings(picked);", r"BaseGLActivity\.java: names SaveAndroidSettings 1 times, not 0"),
+        (flycast.STORAGE, "            addStorageCallback(uri.toString());", "            addStorageCallback(uri.toString());\n        activity.prefs.edit().putString(Config.pref_home, uri.getPath()).apply();", r"AndroidStorage\.java:5 touches pref_home"),
+        (flycast.STORAGE, "            addStorageCallback(uri.toString());", "            addStorageCallback(uri.toString());\n        app.SaveAndroidSettings(uri.getPath());", r"AndroidStorage\.java:5 touches saveandroidsettings"),
         (flycast.STDCLASS, "std::string get_game_save_prefix()", "void move_home(const std::string& dir) { set_user_config_dir(dir); set_user_data_dir(dir); }\nstd::string get_game_save_prefix()", r"stdclass\.cpp: sets the home or data folder 4 times"),
         (flycast.SETTINGS_UI, "        g_currentPathList->push_back(selection);", "        set_user_config_dir(selection); g_currentPathList->push_back(selection);", r"settings_general\.cpp: sets the home or data folder 1 times \(3\), not 0"),
-        (flycast.NULLDC, "\t\t\tgui_open_onboarding();\n", "\t\t\tgui_open_onboarding();\n\t\tgui_open_onboarding();\n", r"nullDC\.cpp: opens onboarding, which picks a home folder, 2 times, not once"),
+        (flycast.NULLDC, "\t\t\tgui_open_onboarding();\n", "\t\t\tgui_open_onboarding();\n\t\tgui_open_onboarding();\n", r"nullDC\.cpp: sets the home or data folder 2 times \(3, 4\), not 1"),
         (flycast.ACTIVITY, "File dir = getExternalFilesDir(null);", "File dir = getExternalMediaDirs()[0];", r"BaseGLActivity\.java: the default home folder no longer has"),
         (flycast.CONFIG_JAVA, "pref_home", "pref_root", r"Config\.java: no pref_home"),
         (flycast.ACTIVITY, "            homeDir = getDefaultHomeDir();", '            homeDir = getDefaultHomeDir();\n            prefs.getBoolean("first_run", true);', r'BaseGLActivity\.java:11: reads or writes a preference this scanner doesn\'t know'),
@@ -117,6 +123,12 @@ def test_a_native_file_read_for_nothing_else_may_not_move_the_home_folder_or_def
 def test_a_file_that_sets_the_home_folder_may_not_define_an_option(path):
     with pytest.raises(ScanError, match=rf"{re.escape(path)}:\d+: defines an option"):
         flycast.scan(tree(**{path: FILES[path] + 'static config::Option<bool> Voice("DCNetVoice", true, "network");\n'}))
+
+
+def test_option_h_may_not_define_an_option():  # its own reader takes the option classes and the extern lines there
+    header = FILES[OPTION_H].replace("} // namespace config", 'inline Option<bool> Voice("DCNetVoice", true, "network");\n} // namespace config')
+    with pytest.raises(ScanError, match=r"option\.h:\d+: defines an option, and this scanner reads them in core/cfg/option\.cpp alone"):
+        flycast.scan(tree(**{OPTION_H: header}))
 
 
 def test_the_config_file_keeps_what_flycast_doesnt_know():
@@ -315,7 +327,7 @@ def test_the_shipped_mapping_lists_five_chords_and_the_layout_by_hand():
     rp5 = load_controller(data_dir() / "models", "rp5").arrangements["xbox"]
     got = wanted("flycast", eff(), rp5)
     assert notes(got) == ["flycast hotkeys.show_fps: no key for it"]
-    menu = "Settings > Controls > Map, Dreamcast Controls: "
+    menu = "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: "
     assert [item.text for item in got if item.text not in notes(got)] == [
         f"hotkeys.menu: {menu}Menu = select + west",
         f"hotkeys.save_state: {menu}Save State = select + r1",

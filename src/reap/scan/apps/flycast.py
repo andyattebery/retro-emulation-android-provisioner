@@ -2,9 +2,10 @@
 
 The options, emu.cfg's keys, are read by reap.scan.apps.flycastoptions. emu.cfg sits in the home folder,
 Android/data/<package>/files, which a private preference holds and nothing in the app moves: anything new that sets
-the folder or the preference, in any native or Java file the build has, is a scanner problem. The game and BIOS folders are picked in Android's folder
-picker, saves follow two keys that hold a path, and Dreamcast and NAOMI share every place. The BIOS files' names come
-from the flash loader and the table of NAOMI BIOS sets. The version is the release's tag: the build names itself with
+the folder or the preference, or opens the screen where a folder is picked, in any native or Java file the build has, is
+a scanner problem. The game and BIOS folders are picked in Android's folder picker, saves follow two keys that hold a
+path, and Dreamcast and NAOMI share every place. The BIOS files' names come from the flash loader and the table of
+NAOMI BIOS sets. The version is the release's tag: the build names itself with
 `git describe`, and no file of the source holds it. Its release is the one the pack installs, since a tag may have no
 APK (v2.3.2 had none).
 """
@@ -41,6 +42,7 @@ NAOMI_ROMS = "core/hw/naomi/naomi_roms.cpp"
 NAOMI_CART = "core/hw/naomi/naomi_cart.cpp"
 SETTINGS_UI = "core/ui/settings_general.cpp"
 GUI = "core/ui/gui.cpp"
+GUI_H = "core/ui/gui.h"
 NULLDC = "core/nullDC.cpp"
 GAMEPAD = "core/input/gamepad_device.cpp"
 STUDIO = "shell/android-studio/"
@@ -62,10 +64,11 @@ FILES = (
 UI_DEFINED = DEFINED | {"__linux__", "USE_RACHIEVEMENTS"}
 UI_KNOWN = UI_DEFINED | KNOWN | {"TARGET_IPHONE", "TARGET_MAC", "USE_DISCORD", "__SWITCH__"}
 
-# How often each native file sets the home folder or the data folder in it. Android.cpp: both on the start, home itself
-# where data/ can't be made, and a restored backup's home. gui.cpp: onboarding, which needs an empty home folder. The last
-# two define and declare the functions. Any other file: never.
-SETTERS = {ANDROID_CPP: 4, GUI: 2, STDCLASS: 2, STDCLASS_H: 2}
+# How often each native file sets the home folder or the data folder in it, or opens the screen where one is picked (Flycast
+# 2.3 had a button for that in its settings). Android.cpp: both on the start, home itself where data/ can't be made, and a
+# restored backup's home. gui.cpp: that screen, which opens only while there is no home folder, and what it sets.
+# nullDC.cpp: the start with none. The headers declare the functions, and stdclass.cpp defines two. Any other file: never.
+SETTERS = {ANDROID_CPP: 4, GUI: 5, GUI_H: 1, NULLDC: 1, STDCLASS: 2, STDCLASS_H: 2}
 
 SECRETS = frozenset({("achievements", "Token"), ("achievements", "UserName"), ("network", "ISPUsername")})
 _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|api_?key|stream_?key)|[Uu]ser")
@@ -84,7 +87,8 @@ SPEC = android.Spec(
     secrets=frozenset(),
     built=("main",),
     unbuilt=("debug", "androidTest", "test"),
-    markers=("sharedpreferences", "datastore"),  # the two ways an Android app keeps preferences
+    # The two ways an Android app keeps preferences, and the home folder's own preference and the method that writes it.
+    markers=("sharedpreferences", "datastore", "pref_home", "saveandroidsettings"),
     unread=(
         android.Unread(JAVA + "RetroAchievementsHostOverrideReceiver.java", "reads home_directory to find emu.cfg, and writes [achievements] HostUrl there, a key option.cpp declares"),
         android.Unread(JAVA + "emu/NativeGLView.java", "opens the default preferences and reads nothing from them"),
@@ -98,8 +102,9 @@ _SINGLE_FOLDER = re.compile(r"\bmanageSinglePath\(.*\bconfig::(\w+),")
 _PREFERENCE_CALL = re.compile(r"\.(get|put)(?:String|Boolean|Int|Long|Float|StringSet)\(\s*(?!(?:\w+\.)*R\.\w+\.)([^,)]+)")
 _NATIVE_SOURCE = (".cpp", ".h")
 _NOT_ANDROID = ("core/deps/", "core/windows/", "core/linux-dist/")
-_SETS_A_FOLDER = re.compile(r"\bset_user_(?:config|data)_dir\(")
-_DEFINES_AN_OPTION = re.compile(r"\bOption(?:String|<.+>)\s+\w+\s*[({]|: public (?:config::)?Option<")
+_SETS_A_FOLDER = re.compile(r"\bset_user_(?:config|data)_dir\(|\bgui_open_onboarding\(|\bGuiState::Onboarding\b")
+_DEFINES_AN_OPTION = re.compile(r"\bOption(?:String|<.+>)\s+\w+\s*[({]")
+_OPTION_CLASS = re.compile(r": public (?:config::)?Option<")  # option.h has two, which its reader takes
 
 
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
@@ -136,7 +141,7 @@ def scan(tree: Tree) -> Scan:
     pad = find(lines[ANDROID_PAD], "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);", ANDROID_PAD, "the Dreamcast's default map")
     where["input"] = f"{ANDROID_PAD}:{pad}"
     _native(tree, native)
-    android.sweep(tree, SPEC, {ACTIVITY, APPLICATION}, set(), layout=LAYOUT)
+    android.sweep(tree, SPEC, {ACTIVITY, APPLICATION, CONFIG_JAVA}, set(), layout=LAYOUT)
     return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
 
 
@@ -219,10 +224,10 @@ def _home(lines: dict[str, list[str]], package: str, places: dict[str, Place], w
     opened = _need(lines[ACTIVITY], ("prefs = PreferenceManager.getDefaultSharedPreferences(this);", 'prefs.getString(Config.pref_home, "");', "homeDir = getDefaultHomeDir();"), ACTIVITY, "the home folder")
     default = _need(lines[ACTIVITY], ("File dir = getExternalFilesDir(null);", "dir = getFilesDir();"), ACTIVITY, "the default home folder")
     _need(lines[ANDROID_CPP], ("set_user_config_dir(path);", 'std::string data_path = path + "data/";', "set_user_data_dir(data_path);"), ANDROID_CPP, "the home folder")
-    find(lines[NULLDC], "if (!config::open())", NULLDC, "onboarding's one case")
-    opens = sum("gui_open_onboarding();" in line for line in lines[NULLDC])
-    if opens != 1:
-        raise ScanError(f"{NULLDC}: opens onboarding, which picks a home folder, {opens} times, not once, so it may no longer be fixed")
+    saves = sum(line.count("SaveAndroidSettings(") for line in lines[ACTIVITY])
+    if saves:  # the method is Emulator.java's, and native code calls it with the folder it was started with
+        raise ScanError(f"{ACTIVITY}: names SaveAndroidSettings {saves} times, not 0, so the home folder may no longer be fixed")
+    find(lines[NULLDC], "if (!config::open())", NULLDC, "the one case that opens the screen where a home folder is picked")
     places["data"] = Place("folder", purpose="data", at=(Alternative("app_external"), Alternative("private", when="fallback")))
     where[place_item("data")] = f"{ACTIVITY}:{default}"
     prefs = f"{package}_preferences.xml"
@@ -233,21 +238,22 @@ def _home(lines: dict[str, list[str]], package: str, places: dict[str, Place], w
 
 
 def _native(tree: Tree, native: list[str]) -> None:
-    """Every native file sets the home and data folders as often as SETTERS says, and only the two option files define or
-    declare an option."""
+    """Every native file sets the home and data folders as often as SETTERS says, and only option.cpp defines an option, as
+    far as one line shows either: a declaration split over two, or one through `auto`, isn't seen."""
     for path in native:
         found: list[int] = []
         for number, line in enumerate(tree.read(path).splitlines(), 1):
-            if "set_user_" not in line and "Option" not in line:
+            if not any(word in line for word in ("set_user_", "Option", "nboarding")):
                 continue
             text = strip_comment(line)
             found += [number] * len(_SETS_A_FOLDER.findall(text))
-            if path not in (OPTION_CPP, OPTION_H) and _DEFINES_AN_OPTION.search(text):
+            defines = _DEFINES_AN_OPTION.search(text) or (path != OPTION_H and _OPTION_CLASS.search(text))
+            if path != OPTION_CPP and defines:
                 raise ScanError(f"{path}:{number}: defines an option, and this scanner reads them in {OPTION_CPP} alone")
         wanted = SETTERS.get(path, 0)
         if len(found) != wanted:
             at = ", ".join(map(str, found)) or "nowhere"
-            raise ScanError(f"{path}: sets the home or data folder {len(found)} times ({at}), not {wanted}, so it may no longer be fixed")
+            raise ScanError(f"{path}: sets the home or data folder {len(found)} times ({at}), not {wanted}, counting each opening of the screen that picks one, so it may no longer be fixed")
 
 
 def _config_file(lines: dict[str, list[str]], places: dict[str, Place], where: dict[str, str]) -> None:

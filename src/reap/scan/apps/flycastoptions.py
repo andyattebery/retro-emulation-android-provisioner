@@ -1,9 +1,9 @@
 """Reading Flycast's options from core/cfg/option.cpp and option.h, as an Android arm64 build takes them.
 
 Every option is one `Option<T, per game>(name, default, section)`, alone, in an array, or in a class of its own in
-option.h (the volume, the renderer). Both files are read whole: a statement of another shape, a type, a default or an
-#if this reader doesn't know is a scanner problem, and so is an #include among the options, and an option option.h
-declares and option.cpp doesn't define. Nothing is guessed and nothing is dropped silently.
+option.h (the volume, the renderer). option.cpp is read whole, and option.h for its option classes and its extern
+lines. A statement of another shape, a type, a default or an #if this reader doesn't know is a scanner problem, and so
+is an #include among the options, and an option option.h declares and option.cpp doesn't define.
 """
 
 from __future__ import annotations

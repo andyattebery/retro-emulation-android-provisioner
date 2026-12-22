@@ -451,6 +451,20 @@ static bool systemdir_selected_callback(bool cancelled, std::string selection)
 	set_user_config_dir(selection);
 	set_user_data_dir(data_path);
 }
+
+void gui_display_ui()
+{
+	case GuiState::Onboarding:
+		gui_display_onboarding();
+}
+
+void gui_open_onboarding() {
+	gui_setState(GuiState::Onboarding);
+}
+"""
+
+GUI_H = """\
+void gui_open_onboarding();
 """
 
 NULLDC = """\
@@ -597,6 +611,7 @@ FILES = {
     flycast.NAOMI_CART: NAOMI_CART,
     flycast.SETTINGS_UI: SETTINGS_UI,
     flycast.GUI: GUI,
+    flycast.GUI_H: GUI_H,
     flycast.NULLDC: NULLDC,
     flycast.GAMEPAD: GAMEPAD,
     flycast.CONFIG_JAVA: CONFIG_JAVA,
