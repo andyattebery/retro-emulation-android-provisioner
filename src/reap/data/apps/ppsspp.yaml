@@ -1,7 +1,7 @@
 # ppsspp's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
-reviewed: {"release": "v1.20.4", "commit": "fa50bb1976065c4f8b1b47af227d367fe9771555", "version": "v1.20.4"}
-first_run: {asks: pick, checked_on: "v1.20.4"}
-chords: {takes: true, checked_on: "v1.20.4"}
+reviewed: {"release": "v2.0.2", "commit": "facf1f401c5fe1cf56c66463352c80ec1f2f7419", "version": "v2.0.2"}
+first_run: {asks: pick, checked_on: "v2.0.2"}
+chords: {takes: true, checked_on: "v2.0.2"}
 unbound: ""
 binds:
   file: controls.ini

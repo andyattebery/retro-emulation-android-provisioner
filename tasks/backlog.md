@@ -212,9 +212,6 @@ the item, and where the detail is.
   them receiver-less getters (`_CALL` needs `.get`, `android.py:83`), the `.edit` lookback past property accessors, a
   one-line skipped body, `Spec.source` unread and `pack_release`'s untested branches; the lists are in the sources.
   (tasks/2026-10-16-melonds-scanner-run.md, 2026-10-16-watermelonds-scanner-run.md)
-- 2026-10-15 ppsspp-scanner → PPSSPP's next accept (hardening, no format bump): 16 deferred minors, among them the
-  hard-coded touch and button member types, `_log_keys`' count, the 20-line threshold window, `_ENUM`'s missing end
-  anchor and a `nullptr` custom-button key (`ppsspp.py:613-614`). (tasks/2026-10-15-ppsspp-scanner-run.md)
 - 2026-10-14 esde-scanner → ES-DE's next accept: 19 deferred scanner minors, among them `_ARITHMETIC` letting `()`
   through, a skip-list entry on the `};` line dropped, `/* */` comments read as live, `is_secret` without `Token`,
   and `Command` taking packages with no emulator. (tasks/2026-10-14-esde-scanner-run.md)
@@ -256,6 +253,18 @@ the item, and where the detail is.
 - 2026-12-22 refactor-split → the first new Android scanner: tests for the generic readers with a `Layout` whose Gradle
   settings file is in a subfolder and with a `Spec` that names no helpers; only a throwaway script has run either.
   (src/reap/scan/apps/android.py, `sweep` and `_helper_calls`; tasks/2026-12-22-refactor-split.md)
+- 2026-12-22 ppsspp-2-0-2 → the display settings (spec.md, Planned): PPSSPP 2.0's tables state what its settings screen
+  offers for about 40 `int` keys (`.Choices`, some starting at -1 or 1) and bounds for more (`.Range`). The scanner
+  reads past both: storing choices would turn those keys into `enum`s, and a raw value the app takes but doesn't offer
+  would then be refused. Decide when a setting needs them. (tasks/2026-12-22-ppsspp-2-0-2.md)
+- 2026-12-22 ppsspp-2-0-2 → PPSSPP's next accept: the minors left of the 16: no test for the portrait reader's
+  never-ends error; `_portrait_reset` and `_known_sections` read `Config.cpp` outside `compiled_lines`; the version's
+  `v`, the lists' first numbers and the written forms (`%f`, `0x%08x`) aren't pinned by tokens; `appdata`'s
+  `written_as` may name `{label}` where a value has none, and a mover's `to` may name a file place.
+  (tasks/2026-12-22-ppsspp-2-0-2.md)
+- 2026-12-22 ppsspp-2-0-2 → phase 6, on the RP5 with PPSSPP 2.0.2: after the first-run pick both ini files are there with no
+  further tap; Select+R1 saves a state without also pressing R; `plan` is empty after `apply` and after PPSSPP has saved
+  its files. (tasks/2026-12-22-ppsspp-2-0-2.md)
 - 2026-12-22 hakux-research, for the system-files plan: hakuX needs no BIOS; three optional console dumps can reach it
   through `Android/data/com.rfandango.haku_x/files/x1box/`, and `holds.sizes`, a list of exact sizes, can't state its
   `bios.bin`'s range (256 KiB to 4 MiB). (tasks/2026-12-22-hakux-research.md)
@@ -444,7 +453,7 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-10-15 pack-single-file: `obtainium.md:108-109`'s "the same sources and the same signers" isn't true for an
   extra APK with a pack app's package; `REAP_LIVE=1` hasn't resolved every catalog app at `v8.0.1` (rate limit).
   (tasks/2026-10-15-pack-single-file.md, 2026-10-15-pack-single-file-impl.md)
-- 2026-10-15 ppsspp-scanner: labels for PPSSPP's keys; `keeps_foreign` for ES-DE's and RetroArch's files (only
+- 2026-10-15 ppsspp-scanner: `keeps_foreign` for ES-DE's and RetroArch's files (only
   PPSSPP's stored scan states it). (tasks/2026-10-15-ppsspp-scanner.md, 2026-10-15-melonds-scanner.md)
 - 2026-10-16 scanner-sweep: `compare.py:43-44` indents only a problem's first line; `scanning.md:534` says "a source
   set" where the error names `<module>/src/`; `android.py`'s docstring omits the sweep and overstates when an editor
@@ -504,3 +513,5 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 run: two texts for every app: an installed version older than the mapping's is called "newer than its
   mapping", and a hotkey set to `none` reads `= none` where the app says "Not set".
   (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 ppsspp-2-0-2: a device on an older version than the mapping's gets the note `<app>: v1.20.4 is newer than its
+  mapping (v2.0.2)`: `step._build_notes` only tests that the two differ. (tasks/2026-12-22-ppsspp-2-0-2.md)
