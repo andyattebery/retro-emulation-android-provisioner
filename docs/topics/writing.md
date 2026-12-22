@@ -212,7 +212,8 @@ For one of an app's own files that isn't there, `plan` lists every managed key a
 What `apply` does follows the mapping's `first_run.asks`:
 
 - **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's
-  files, and looks once a second for the files it will write, for up to 30 seconds: Dolphin copies thousands of files
+  files (or, with none to write, before it copies [system files](#system-files) to a folder that isn't there), and looks once
+  a second for what it's waiting for, for up to 30 seconds: Dolphin copies thousands of files
   before it makes its settings, while RetroArch makes `retroarch.cfg` as it starts. It then closes the app ([Closing an
   app](#closing-an-app)) and checks for each file again, since an app may write one only as it closes, at the cost of
   the full 30 seconds. `plan` notes that it will. If a file still isn't there, the outcome is pending and asks you to
@@ -681,7 +682,9 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
-  storage`. When the app's folder itself isn't there yet, the outcome is pending: `open <app> once and leave it, then run again`.
+  storage`. When the app's folder itself isn't there yet, `apply` opens the app once for it, where its first run needs no taps
+  ([Files that don't exist yet](#files-that-dont-exist-yet)); otherwise, or when the folder still isn't there, the outcome is
+  pending: `open <app> once and leave it, then run again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is

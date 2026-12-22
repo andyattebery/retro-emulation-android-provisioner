@@ -79,7 +79,7 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ")):
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ", "if [ ! -e ")):
             words, _, then = command.partition(" && ")
             said = [self._on_files(shlex.split(each)) for each in (words, then) if each]
             if None not in said:
@@ -126,6 +126,8 @@ class FakeDevice:
                 self.remote_dirs.discard(path)
                 self.remote_dirs.add(target + path[len(source) :])
             return ""
+        if words[:4] == ["if", "[", "!", "-e"] and words[5:7] == ["];", "then"] and words[-1] == "fi":
+            return "" if self.exists(words[4]) else self._on_files([*words[7:-2], words[-2].removesuffix(";")])
         if words[:3] == ["if", "[", "-e"] and words[4:7] == ["];", "then", "echo"] and words[8:] == ["fi"]:
             return f"{words[7].removesuffix(';')}\n" if self.exists(words[3]) else ""
         return None

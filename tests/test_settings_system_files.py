@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
+from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import Outcome
@@ -636,11 +636,6 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
     assert f"retroarch: 1 file in {BIOS}/sega_cd not copied: it goes in {own}/sub, {alone}" in plan.notes
     b.step.apply(b.run, plan, b.earlier)
     assert f"{own}/bios_CD_U.bin" in b.dev.remote_files and not any(own in c for c in b.dev.commands if c.startswith("mkdir"))
-    b = retro_bench(tmp_path / "fresh", enabled("sega_cd"), files, granted=())  # it hasn't made the folder yet
-    plan = b.step.plan(b.run, b.earlier)
-    assert f"retroarch: its system files are copied once it has made {own}" in plan.notes
-    waits = Outcome(True, f"retroarch: {own} isn't there yet; open retroarch once and leave it, then run again", pending=True)
-    assert waits in b.step.apply(b.run, plan, b.earlier) and f"{own}/bios_CD_U.bin" not in b.dev.remote_files
 
 
 def test_a_copy_the_device_refuses_leaves_no_half_file_and_the_next_system_goes_on(tmp_path):
@@ -679,12 +674,13 @@ def test_a_copy_that_comes_out_another_size_never_gets_the_name_and_the_others_g
     assert of(plan, "copy", "warning") == [copied(cd, SYSTEM, 1)] and about_files(plan) == []  # listed again, nothing to delete
 
 
-def test_a_file_that_gets_the_name_while_yours_is_copied_is_not_written_over(tmp_path):
+@pytest.mark.parametrize("theirs", ["bios_CD_E.bin", "bios_CD_E.bin/inside.bin"])  # a file, or a folder of that name
+def test_what_gets_the_name_while_yours_is_copied_is_left_alone(tmp_path, theirs):
     cd = f"{BIOS}/sega_cd"
     b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/bios_CD_E.bin": 9, f"{cd}/bios_CD_U.bin": 9})
 
     def meanwhile(command):
-        b.dev.remote_files.update({f"{SYSTEM}/bios_CD_E.bin.reap-tmp": bytes(9), f"{SYSTEM}/bios_CD_E.bin": b"theirs"})
+        b.dev.remote_files.update({f"{SYSTEM}/bios_CD_E.bin.reap-tmp": bytes(9), f"{SYSTEM}/{theirs}": b"theirs"})
         return "9\n"
 
     b.dev.on(f"cp {cd}/bios_CD_E.bin", meanwhile)
@@ -692,7 +688,7 @@ def test_a_file_that_gets_the_name_while_yours_is_copied_is_not_written_over(tmp
     assert outcomes[-2:] == [
         Outcome(True, f"retroarch: copied 1 file from {cd} to {SYSTEM}"),
         Outcome(False, f"retroarch: bios_CD_E.bin not copied to {SYSTEM}: already there")]
-    assert b.dev.remote_files[f"{SYSTEM}/bios_CD_E.bin"] == b"theirs"
+    assert b.dev.remote_files[f"{SYSTEM}/{theirs}"] == b"theirs"
     assert not any(path.endswith(".reap-tmp") for path in b.dev.remote_files)
 
 
@@ -849,6 +845,14 @@ def test_the_rom_folder_you_set_for_the_app_is_the_one_named(tmp_path):
     assert about_files(b.step.plan(b.run, b.earlier)) == []
 
 
+def test_a_set_in_a_folder_named_as_the_cores_goes_beside_its_games_too(tmp_path):
+    b = retro_bench(tmp_path, enabled("arcade_mame2003plus"), {f"{MAME}/mame2003-plus/neogeo.zip": 3})
+    plan = b.step.plan(b.run, b.earlier)
+    assert about_files(plan) == [beside_games("1 file", "it")] and not of(plan, "copy")
+    b.dev.remote_files[f"{ARCADE}/neogeo.zip"] = bytes(3)
+    assert about_files(b.step.plan(b.run, b.earlier)) == []
+
+
 # Runs where the copies meet the rest of the step.
 
 
@@ -928,3 +932,112 @@ def test_each_folder_only_the_app_makes_is_a_note(tmp_path):
     assert sorted(about_files(b.step.plan(b.run, b.earlier))) == [
         f"retroarch: 1 file in {BIOS}/sega_cd not copied: it goes in {own}/sub/deep, {alone}",
         f"retroarch: 2 files in {BIOS}/sega_cd not copied: they go in {own}/sub, {alone}"]
+
+
+# An app's own storage, where its first run makes the folder: a stand-in for Flycast, whose two systems share one.
+
+DATA = f"{STORAGE}/Android/data/org.example.flycast/files/data"
+SEGA = enabled("sega_dreamcast", "sega_naomi")
+SEGA_FILES = {f"{BIOS}/sega_dreamcast/dc_boot.bin": 2 * MIB, f"{BIOS}/sega_dreamcast/dc/junk.bin": 1, f"{BIOS}/sega_naomi/naomi.zip": 1}
+FEEDS = """system_files:
+  bios:
+    systems:
+      sega_dreamcast: {}
+      sega_naomi: {needs: [[{name: naomi.zip}, {name: naomi.7z}]], source: "naomi_cart.cpp:193", beside_rom: true}
+"""
+
+
+def sega_bench(tmp_path, files=SEGA_FILES, opened=None, **kwargs):
+    """`opened` is what the app's first run does to the device's files and folders."""
+    holds = (BiosFile("dc_boot.bin", (2 * MIB,)), BiosFile("naomi.zip"))
+    bios = Place("folder", purpose="bios", at=(Alternative("app_external", "data"),), moved_by=(Mover("picker", kept="grant"),), holds=holds)
+    b = system_bench(tmp_path, "flycast", {"bios": bios}, FEEDS, SEGA, files, **kwargs)
+    b.opens = []
+
+    def launch(command):
+        b.opens.append(command)
+        if opened is not None:
+            opened(b.dev)
+        return ""
+
+    b.dev.on("monkey -p org.example.flycast ", launch)
+    return b
+
+
+def test_a_first_run_that_needs_no_taps_makes_the_folder_and_both_systems_are_copied(tmp_path):
+    b = sega_bench(tmp_path, opened=lambda dev: dev.remote_dirs.add(DATA))
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_dreamcast", DATA, 1, "flycast"), copied(f"{BIOS}/sega_naomi", DATA, 1, "flycast")]
+    assert plan.changes  # copies alone are a change
+    assert plan.lines[-1] == "  warning          writing settings closes flycast: save any game in progress first"  # it's opened and closed
+    assert "flycast: its files appear on its first run; apply opens it once and closes it" in plan.notes
+    assert f"flycast: 1 file in {BIOS}/sega_dreamcast not copied: it goes in {DATA}/dc, which isn't there, and only flycast makes folders in its own storage" in plan.notes
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert all(outcome.ok and not outcome.pending for outcome in outcomes) and len(b.opens) == 1
+    assert {f"{DATA}/dc_boot.bin", f"{DATA}/naomi.zip"} == {path for path in b.dev.remote_files if path.startswith(DATA)}
+    assert "am force-stop org.example.flycast" in b.dev.commands and not any(c.startswith("mkdir") for c in b.dev.commands)
+    assert not b.step.plan(b.run, b.earlier).changes
+
+
+def test_an_app_that_does_not_make_the_folder_is_opened_once_and_you_are_asked(tmp_path):
+    b = sega_bench(tmp_path)
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    waits = Outcome(True, f"flycast: {DATA} isn't there yet; open flycast once and leave it, then run again", pending=True)
+    assert outcomes == [waits, waits] and len(b.opens) == 1
+
+
+def test_a_first_run_that_needs_you_is_not_opened(tmp_path):
+    b = sega_bench(tmp_path, first_run="tap")
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"flycast: its system files are copied once it has made {DATA}" in plan.notes
+    assert b.step.apply(b.run, plan, b.earlier)[0].pending and b.opens == []
+
+
+def test_an_app_opened_for_its_settings_files_is_not_opened_again_for_the_folder(tmp_path):
+    """RetroArch without its storage permission: its retroarch.cfg and its system folder are both still to come."""
+    own = f"{STORAGE}/Android/data/{RETROARCH}/files/system"
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/sega_cd/bios_CD_U.bin": 1}, granted=())
+    del b.dev.remote_files[CFG_PATH]
+    opens = []
+
+    def launch(command):
+        opens.append(command)
+        b.dev.remote_files[CFG_PATH] = CFG
+        return ""
+
+    b.dev.on(f"monkey -p {RETROARCH} ", launch)
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert len(opens) == 1
+    assert Outcome(True, f"retroarch: {own} isn't there yet; open retroarch once and leave it, then run again", pending=True) in outcomes
+
+
+def test_an_app_installed_in_this_run_is_planned_before_it_has_any_folder(tmp_path):
+    plan = (b := sega_bench(tmp_path, outcome="install")).step.plan(b.run, b.earlier)
+    assert len(of(plan, "copy")) == 2 and of(plan, "warning") == []
+
+
+def test_a_folder_you_picked_in_the_app_is_not_where_reap_copies(tmp_path):  # Flycast looks in its list first, then in its own
+    b = sega_bench(tmp_path, {**SEGA_FILES, f"{DATA}/emu": 1})
+    b.dev.grant_table = f"  * UID 10160 holds:\n    UriPermission{{1a2b {TREE}primary%3ABIOS [user 0]}}\n"
+    assert {line.split(" -> ")[1] for line in of(b.step.plan(b.run, b.earlier), "copy")} == {DATA}
+
+
+def test_a_size_the_apps_stored_scan_says_it_refuses_is_not_copied(tmp_path):
+    b = sega_bench(tmp_path, {**SEGA_FILES, f"{BIOS}/sega_dreamcast/dc_boot.bin": MIB, f"{DATA}/emu": 1})
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [
+        copied(f"{BIOS}/sega_naomi", DATA, 1, "flycast"),
+        warned("flycast", f"{BIOS}/sega_dreamcast/dc_boot.bin is 1 MiB, not 2 MiB: not copied")]
+
+
+def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
+    """Dolphin: a folder for each region, none of them needed, so its scan can't say they're optional."""
+    places = {f"bios_{region.lower()}": Place("folder", purpose="bios", at=(Alternative("app_external", f"GC/{region}"),)) for region in ("USA", "EUR", "JAP")}
+    block = "system_files:\n" + "".join(f"  {name}: {{systems: {{nintendo_gamecube: {{from: {name[5:].upper()}}}}}}}\n" for name in places)
+    b = system_bench(tmp_path, "dolphin", places, block, enabled("nintendo_gamecube"))
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [] and not plan.changes and not any("system files" in note for note in plan.notes)
+    gc = f"{STORAGE}/Android/data/org.example.dolphin/files/GC"
+    b.dev.remote_dirs.update({f"{gc}/{region}" for region in ("USA", "EUR", "JAP")})
+    b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"USA", b"JAP")

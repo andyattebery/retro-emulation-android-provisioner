@@ -262,11 +262,12 @@ def _empty(source: str, name: str) -> str:
 def _beside_games(
     dev: DeviceLike, work: AppWork, system: str, feed: SystemFeed, source: str, mine: _Files, roms: list[str]
 ) -> _Files:
-    """Your files less those the core looks for only beside its games (`only_beside_rom`), with a note while any of those
-    isn't in one of the system's ROM folders, `roms`."""
+    """Your files less those the core looks for only beside its games (`only_beside_rom`), at the top of your folder or of
+    one in it named as the feed's `into`, with a note while any of those isn't in one of the system's ROM folders, `roms`."""
     only = [NeededFile(name) for name in feed.only_beside_rom or ()]
-    beside = [name for name, size in mine.items() if any(item.named(name) and item.fits(size) for item in only)]
-    if missing := sum(not any(dev.exists(f"{rom}/{name}") for rom in roms) for name in beside):
+    plain = {name: _inside(name, feed.into) or name if feed.into is not None else name for name in mine}
+    beside = [name for name, size in mine.items() if any(item.named(plain[name]) and item.fits(size) for item in only)]
+    if missing := sum(not any(dev.exists(f"{rom}/{plain[name]}") for rom in roms) for name in beside):
         them = "it" if missing == 1 else "them"
         work.notes.append(f"{work.key}: {_count_files(missing)} in {source} not copied: {system} looks for {them} only beside its"
                           f" games; put {them} in {roms[0]}")
@@ -324,8 +325,12 @@ def _copied(
                           f" {work.key} makes folders in its own storage")
     if files:
         work.copies.append(Copies(system, source, place, tuple(files)))
-        if folder.own and not dev.exists(place):
-            work.notes.append(f"{work.key}: its system files are copied once it has made {place}")
+        if folder.own and not folder.has(dev, place):
+            first = work.mapping.first_run
+            if first is not None and first.asks == "nothing":
+                work.first_run = work.first_run or "launch"
+            else:
+                work.notes.append(f"{work.key}: its system files are copied once it has made {place}")
     return supplied
 
 
@@ -374,10 +379,11 @@ def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[
     return kept, more, gone
 
 
-def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
+def _copy(run: DeviceRun, work: AppWork, first_run: Callable[[str], None]) -> tuple[list[Outcome], bool]:
     """The copies made (`apply`): each file beside its place as `<file>.reap-tmp`, which gets the name once its size is
-    right, and only while nothing has it. A folder in the app's own storage that isn't there yet waits for the app's first
-    run. A file the device refuses stops that system's. Returns the outcomes, and whether adb lost the device, when the
+    right, and only while nothing has it. A folder in the app's own storage that isn't there yet is made by the app's
+    first run: `first_run(folder)` opens the app for it, where that needs no taps, and otherwise you do. A file the device
+    refuses stops that system's. Returns the outcomes, and whether adb lost the device, when the
     rest aren't attempted."""
     dev, key = run.device, work.key
     outcomes: list[Outcome] = []
@@ -389,6 +395,8 @@ def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
         refused: DeviceError | None = None
         tmp = None
         try:
+            if _own(copies.target) and not dev.exists(copies.target):
+                first_run(copies.target)
             if _own(copies.target) and not dev.exists(copies.target):
                 message = f"{key}: {copies.target} isn't there yet; open {key} once and leave it, then run again"
                 outcomes.append(Outcome(True, message, pending=True))
@@ -403,12 +411,12 @@ def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
                     dev.shell(f"mkdir -p {shlex.quote(parent)}")
                     made.add(parent)
                 tmp = f"{path}.reap-tmp"
-                yours, copy = shlex.quote(f"{copies.source}/{name}"), shlex.quote(tmp)
+                yours, copy, free = shlex.quote(f"{copies.source}/{name}"), shlex.quote(tmp), shlex.quote(path)
                 came = dev.shell(f"cp {yours} {copy} && stat -c %s {copy}").strip()
                 if came != str(size):
                     wrong.append(f"{target} not copied to {copies.target}: it came out as {came} bytes, not {size}")
-                elif dev.shell(f"mv -n {copy} {shlex.quote(path)} && if [ -e {copy} ]; then echo kept; fi").strip():
-                    taken.append(target)  # something got the name since the look above
+                elif dev.shell(f"if [ ! -e {free} ]; then mv -n {copy} {free}; fi && if [ -e {copy} ]; then echo kept; fi").strip():
+                    taken.append(target)  # a file or a folder got the name since the look above
                 else:
                     put += 1
                     tmp = None

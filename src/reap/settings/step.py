@@ -106,6 +106,24 @@ class _Closing:
             self.done = True
 
 
+def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing) -> None:
+    """An app's first run, one that needs no taps: opened, then closed once `paths`, the files and folders it makes that
+    reap wants, are there or it has had long enough. Which of them came is for the caller to look for."""
+    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
+    try:
+        _wait_for(dev, paths)
+    except DeviceError:  # one look refused: the app is still closed, and each file looked for again
+        if _lost(dev):
+            raise
+    _close(dev, package)
+    close.done = True
+
+
+def _to_make(files: list[FileWork]) -> list[str]:
+    """The app's own files that aren't there, which only its first run makes."""
+    return [file.path for file in files if not file.present and file.scoped is None]
+
+
 def _folders(instructions: list[Instruction]) -> list[str]:
     """The folders to make before the instructions are listed, each once."""
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
@@ -118,10 +136,10 @@ def _to_move(work: AppWork, moving: bool) -> bool:
 
 def _closes(work: AppWork, moving: bool) -> bool:
     """Whether apply closes the app: to write a file that's there or a scoped file (created when it isn't), after the
-    first run it launches, or, `moving` (--move-files), to move its files. A file waiting for a first run that needs
-    you closes nothing."""
+    first run it launches for a file or a folder it makes, or, `moving` (--move-files), to move its files. A file
+    waiting for a first run that needs you closes nothing."""
     writes = any(file.present or file.scoped is not None for file in work.files)
-    writes = writes or (bool(work.files) and work.first_run == "launch")
+    writes = writes or (bool(work.files or work.copies) and work.first_run == "launch")
     return writes or _to_move(work, moving)
 
 
@@ -476,7 +494,15 @@ class SettingsStep:
         if lost:
             outcomes += [Outcome(False, f"{key}: copying {c.source} to {c.target}: {NOT_ATTEMPTED}") for c in work.copies]
         else:
-            copied, lost = _copy(run, work)
+            to_open = work.first_run == "launch" and not _to_make(work.files)  # else it was opened for its files
+
+            def first_run(folder: str) -> None:
+                nonlocal to_open
+                if to_open:
+                    to_open = False  # once, even when it fails
+                    _open_once(run.device, work.package, [folder], close)
+
+            copied, lost = _copy(run, work, first_run)
             outcomes += copied
         for instruction in work.instructions:
             if instruction.folder in held:  # not listed, so not recorded: listed again next time
@@ -499,21 +525,14 @@ class SettingsStep:
         (`_wait_for`). A DeviceError fails that file; when adb has lost the device, the app's other files aren't
         attempted."""
         dev, key, package = run.device, work.key, work.package
-        missing = [file.path for file in work.files if not file.present and file.scoped is None]
+        missing = _to_make(work.files)
         launch = work.first_run == "launch" and bool(missing)
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
                 if launch:
                     launch = False  # once, even when it fails
-                    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-                    try:
-                        _wait_for(dev, missing)
-                    except DeviceError:  # one look refused: the app is still closed, and each file looked for again
-                        if _lost(dev):
-                            raise
-                    _close(dev, package)
-                    close.done = True
+                    _open_once(dev, package, missing, close)
                 if file.scoped is not None and not file.present:  # created: rewrite starts it empty
                     dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                 elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
