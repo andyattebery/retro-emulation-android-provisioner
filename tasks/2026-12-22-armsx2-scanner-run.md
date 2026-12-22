@@ -29,6 +29,26 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
   file whose name starts with `:` can't be read by `GitCache.read`, as before; no scanned app has one (backlog).
 - 2026-12-22 14:22 CST: Task 2 applied: 1249 passed, 1 skipped, both Pythons (one more than the plan's 1248, from Task 1's fixes). The
   real source at `3.0.5`: 124 keys in 6 places, no scanner problem.
+- 2026-12-22 14:23 CST: two facts from the orchestrator's `reap plan` on the wiped RP5 (pack v9.0.0), checked against the source:
+  - **The APK is `ARMSX2-3.0.5-a11-armv8.2-sdk30.apk`, version name `3.0.5`.** The `sdk` in the name is the *minimum* SDK.
+    A release has four APKs, minimum 26, 30, 33 and 35 (`platforms/android/tools/build-release-targets.sh:73-82`), all
+    from one Gradle build whose target is a fixed 37 (`app/build.gradle.kts:149-150`); no script or manifest changes it.
+    So the scan's `target_sdk: 37` describes every variant, and storage access is the same for each. The APK's own
+    manifest wasn't read here. The version-name half of device check 24 holds.
+  - **reap grants all-files access before setup runs.** With it, "Custom folder" skips Android's settings screen and opens
+    the folder picker at once (`OnboardingScreen.kt:106-122`). It changes no default and answers no page: setup still wants
+    a BIOS folder and a ROM folder picked before it finishes (`OnboardingViewModel.kt:381-386`). `first_run: asks: pick` stands.
+- 2026-12-22 14:35 CST: Task 2's review: the stored facts are right; nothing Critical, 4 Important, 6 Minor. All ten taken:
+  - the pin on the settings push now follows every step from a game's start to the INI, each as a line of its own; the
+    package and version are pinned from the tag to the Gradle build, and every place that could change them is counted;
+  - `beyond` and the design name two more cases reap can't see: a data folder moved back to Internal (backlog), and the
+    INI's one read as input; the "undone" claim is limited to the keys the app pushes;
+  - the BIOS folder is pinned to what the core is given, the ROM picker to what it adds, and the hotkeys and binds to the
+    lists a game reads; a last entry with no comma is accepted; two file reasons widened;
+  - tests: each of 45 pinned pieces is commented out in turn. A script then deleted each of the scanner's 67 checks in a
+    scratch copy: 63 were noticed, and the 4 that weren't, each behind a second check, have a case now.
+  - Found on the way: ARMSX2 skips setup when a BIOS is in its folder and a game is started. It goes to the system-files
+    thread through the orchestrator (design, "For the system-files design").
 
 ## Open / blocked
 - Nothing.

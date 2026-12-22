@@ -65,6 +65,8 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   trace switches, with a few real settings (`EmuCore/SavestateCompressionType`, `Framerate/TurboScalar`).
 - **The INI's writer keeps other lines' keys:** `INISettingsInterface` loads the whole file into SimpleIni and saves all
   of it (`pcsx2/INISettingsInterface.cpp:78-148`).
+- **The INI is read once as input:** an install with no settings and no `armsx2-settings.json` takes its settings from the
+  data folder's INI (`ConfigStore.kt:666-673`). Hotkeys and binds aren't in it.
 - **First run:** the INI is created when the core starts, after setup is finished, and seeded only while empty
   (`N:568-660`). `[Folders] Bios` is overwritten at every start (`N:666-667`).
 - **No key list can be complete.** Many keys are built from parts (a player prefix, a game's serial). The hotkeys and the
@@ -135,7 +137,10 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   (`OnboardingViewModel.kt:351`, `MainActivityRuntime.kt:217`). Subfolders are scanned. The library takes any `.iso`,
   `.chd`, `.bin`, `.gz` and so on, and calls a disc it can't identify PS2 (`K/data/library/GameLibraryRepository.kt:29`,
   `:347`), so picking the whole ROM folder would list other systems' discs.
-- **Setup can't finish without a BIOS and at least one ROM folder** (`OnboardingViewModel.kt:381-386`).
+- **Setup can't finish without a BIOS and at least one ROM folder** (`OnboardingViewModel.kt:381-386`), but it can be
+  skipped: when a valid PS2 BIOS is already in the BIOS folder and the app is started with a game, `adoptPreparedSetup`
+  (`MainActivityRuntime.kt:2111-2134`) marks it as set up. It is meant for a launcher that prepares the install. Whether
+  the app can read a BIOS adb put there is device check 23.
 
 ## F. Ways in, other than by hand
 

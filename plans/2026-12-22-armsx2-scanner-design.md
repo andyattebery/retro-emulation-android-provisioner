@@ -125,7 +125,9 @@ button. Select also reaches the game.
 
 **Setup's third choice, the SD card,** moves the data folder to the card's own `Android/data/com.armsx2/files`. It uses no
 picker and leaves no grant, only a private key, so reap can't see it: `plan` would go on naming the internal folder for
-memory cards and save states. The scanner's `beyond` says so. Internal and Custom folder are both followed.
+memory cards and save states. The scanner's `beyond` says so. Internal and Custom folder are both
+followed, but not a move back: the app keeps its grant on the folder picked before, and its files stay there, so reap would
+go on naming that folder.
 
 ## Decisions for you
 
@@ -219,4 +221,6 @@ Changed or Gone, and nothing reap writes depends on it.
 **For the system-files design:** ARMSX2's BIOS folder is fixed at `Android/data/com.armsx2/files/bios`, wherever its data
 folder is. It accepts any file name, 4 to 8 MiB, checked by content, so the scan's `holds` (which needs names) can't
 describe it. Setup demands a BIOS folder picked by hand and copies from it, so pointing you at `folders.bios` may be the
-simplest route.
+simplest route. **There may be a better one:** when a valid BIOS is already in that folder and the app is started with a
+game, as a frontend does, ARMSX2 counts itself set up and skips the wizard (`adoptPreparedSetup`,
+`MainActivityRuntime.kt:2111-2134`). It was written for launchers that prepare the install. Device check 23 covers it.

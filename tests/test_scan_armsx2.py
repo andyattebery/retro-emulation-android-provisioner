@@ -9,7 +9,7 @@ from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, PKG, PREFS, RELEASE_APK, RELEASE_TARGETS, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES, WORKFLOW
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RELEASE_TARGETS, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES, WORKFLOW
 from reap.scan.tree import DictTree
 from tests.fakenet import FakeWeb
 
@@ -32,11 +32,19 @@ object ControllerMappings {
 
         // Bindable screenshot.
         FAST_FORWARD_TOGGLE("pad.fastforwardtoggle.keycode", "Fast Forward (toggle)"),
-        SAVE_SLOT_0("pad.saveslot0.keycode", "Save State To Slot 0"),  // slot 0
+        SAVE_SLOT_0("pad.saveslot0.keycode", "Save State To Slot 0")  // the last one, with no comma
     }
 
     private const val MOD_SUFFIX = ".mod"
-    private fun build() { put(physical, action.targetKeyCode) }
+    private fun buildRuntimeBindings(serial: String?): RuntimeBindings {
+        val targets = buildMap {
+            actions.forEach { action ->
+                put(physical, action.targetKeyCode)
+            }
+        }
+        val hotkeys = SysHotkey.values().map { action ->
+        }
+    }
     fun hotkeyCode(h: SysHotkey): Int =
         MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)
     fun hotkeyModCode(h: SysHotkey): Int =
@@ -53,6 +61,9 @@ RUNTIME_KT = '''package com.armsx2.runtime
             val chosen = systemDirPosix() ?: return internalDataRoot(context)
             return chosen
         }
+        fun start() {
+                    applyRendererPrefs()
+        }
         private fun applyRendererPrefs() {
             resolved.applyTo()
         }
@@ -60,6 +71,7 @@ RUNTIME_KT = '''package com.armsx2.runtime
         systemDir.value = prefs.getString("systemDir", null)
         bios.value = prefs.getString("bios", null)
             val newJson = prefs.getString("romsDirs", null)
+            val target = File(internalBiosDir(applicationContext).apply { mkdirs() }, src.name)
 '''
 SETUP_KT = '''    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::addGameFolder)
@@ -86,7 +98,10 @@ FILES = {
     LAYOUT.settings: 'rootProject.name = "ARMSX2"\ninclude(":app")\n',
     MAPPINGS: MAPPINGS_KT,
     RUNTIME: RUNTIME_KT,
-    CONFIG: '''    private fun put(section: String, key: String, type: String, value: String) {
+    CONFIG: '''    fun applyTo() {
+        put("EmuCore/Speedhacks", "EECycleRate", "int", cpu.eeCycleRate.toString())
+    }
+    private fun put(section: String, key: String, type: String, value: String) {
         else NativeApp.setSetting(section, key, type, value)
     }
 ''',
@@ -94,7 +109,9 @@ FILES = {
     SETUP_MODEL: MODEL_KT,
     CARDS: '    private fun cardDirectory(): File = File(MainActivityRuntime.assetCopyRoot(getApplication()), "memcards")\n',
     STATES: '            .flatMap { base -> listOf("sstates", "savestates").map { File(base, it) } }\n',
-    NATIVE: '''        Path::Combine(EmuFolders::DataRoot, "PCSX2-Android.ini");
+    NATIVE_APP: '\t\t\tbiosFolder = externalFilesDir.getAbsolutePath() + java.io.File.separator + "bios";\n',
+    NATIVE: '''    EmuFolders::DataRoot = _szPath;
+        Path::Combine(EmuFolders::DataRoot, "PCSX2-Android.ini");
 Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
                                                  jstring p_section) {
         Host::SetBaseStringSettingValue(section.c_str(), key.c_str(), value.c_str());
@@ -104,7 +121,9 @@ Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
 	MemoryCards = LoadPathFromSettings(si, DataRoot, "MemoryCards", "memcards");
 ''',
     GRADLE: '''val armsx2ApplicationId = providers.gradleProperty("armsx2.applicationId").orElse("com.armsx2")
+        applicationId = armsx2ApplicationId.get()
         targetSdk = 37
+        versionName = providers.gradleProperty("armsx2.versionName").orNull ?: "2.6.1"
         create("github") {
 ''',
     RELEASE_APK: '"$GRADLE" -p "$ROOT_DIR" :app:assembleGithubRelease \\\n\t-Parmsx2.versionName="$VN" \\\n',
@@ -133,6 +152,7 @@ def test_the_hotkeys_and_binds_are_keys_of_the_private_file():
         "pad.saveslot0.keycode", "pad.saveslot0.keycode.mod", "pad.map.dpad_up", "pad.map.cross", "pad.map.analog", "systemDir", "bios", "romsDirs",
     }
     assert keys["pad.menu.keycode.mod"] == Key(PREFS, ("pad.menu.keycode.mod",), "button", default="0", label="Menu / Pause")
+    assert keys["pad.map.cross"] == Key(PREFS, ("pad.map.cross",), "button", default="96", label="Cross")
     assert (keys["pad.map.cross"].default, keys["pad.map.dpad_up"].default, keys["pad.map.analog"].default) == ("96", "19", "0")
     assert (keys["systemDir"].type, keys["romsDirs"].type) == ("path", "string")
     assert scan.where[key_item(PREFS, ("pad.menu.keycode",))] == f"{MAPPINGS}:16"
@@ -173,6 +193,7 @@ def test_a_scan_that_isnt_told_its_release_is_a_scanner_problem():
         ('"Fast Forward (toggle)"', '"Fast Forward \\u0028toggle)"', r"ControllerMappings\.kt:19: not an entry of the hotkey list this scanner reads"),
         ('"pad.saveslot0.keycode"', '"pad.menu.keycode"', r"ControllerMappings\.kt:20: pad\.menu\.keycode is listed twice, first at .*ControllerMappings\.kt:16"),
         ('"cross", "Cross"', '"dpad_up", "Cross"', r"ControllerMappings\.kt:6: pad\.map\.dpad_up is listed twice, first at .*ControllerMappings\.kt:5"),
+        ('"Analog (toggle)"', '"Analog $x"', r"ControllerMappings\.kt:8: not an entry of the bind list this scanner reads"),
         ("KEYCODE_UNKNOWN),\n    )\n", "KEYCODE_UNKNOWN),\n    )\n        .plus(moreActions)\n", r"ControllerMappings\.kt:9: the bind list goes on after its last entry"),
         ('KEY_PREFIX = "pad.map."', 'KEY_PREFIX = "pad.bind."', r"ControllerMappings\.kt: the bind list no longer has"),
     ],
@@ -195,20 +216,25 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
 @pytest.mark.parametrize(
     "path, old, new, message",
     [
-        (RUNTIME, "            resolved.applyTo()\n", "", PUSH),
-        (RUNTIME, "            resolved.applyTo()\n", "            // resolved.applyTo()\n", PUSH),
+        (RUNTIME, "            resolved.applyTo()\n", "            if (first) resolved.applyTo()\n", PUSH),
+        (RUNTIME, "            resolved.applyTo()\n", "            /* resolved.applyTo() */\n", PUSH),
         (RUNTIME, "            resolved.applyTo()\n        }\n", "        }\n        fun onExport() {\n            resolved.applyTo()\n        }\n", PUSH),
-        (CONFIG, "NativeApp.setSetting", "Store.set", PUSH),
-        (NATIVE, "Host::SetBaseStringSettingValue", "Host::Drop", PUSH),
         (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
-        (SETUP, "context.contentResolver.takePersistableUriPermission(u, FLAGS)", "keep(u)", "the data folder's picker no longer has"),
-        (SETUP_MODEL, "context.contentResolver.takePersistableUriPermission(uri, FLAGS)", "keep(uri)", "a ROM folder's pick no longer has"),
+        (SETUP_MODEL, "        MainActivityRuntime.setRomsDirs(updated)\n    }\n", "        MainActivityRuntime.setRomsDirs(updated)\n", "a ROM folder's pick never ends"),
         (CARDS, '"memcards"', '"cards"', "the memory card folder no longer has"),
         (CORE, '"sstates"', '"states"', "the save state folder no longer has"),
         (GRADLE, "targetSdk = 37", "targetSdk = libs.versions.target.get()", "no targetSdk this scanner reads"),
         (GRADLE, 'create("github") {\n', 'create("github") {\n            targetSdk = 36\n', "targetSdk is set somewhere this scanner doesn't read"),
         (GRADLE, 'create("github") {\n', 'create("github") {\n            applicationIdSuffix = ".gh"\n', "applicationIdSuffix is set somewhere this scanner doesn't read"),
+        (GRADLE, 'create("github") {\n', 'create("github") {\n            applicationId = "com.armsx2.github"\n', "applicationId is set somewhere this scanner doesn't read"),
+        (GRADLE, 'create("github") {\n', 'create("github") {\n            versionNameSuffix = "-github"\n', "versionNameSuffix is set somewhere this scanner doesn't read"),
+        (RELEASE_APK, ":app:assembleGithubRelease", ':app:assembleGithubRelease -Parmsx2.applicationId="$ID"', "armsx2.applicationId is set somewhere this scanner doesn't read"),
+        (GRADLE, "applicationId = armsx2ApplicationId.get()", 'applicationId = "org.armsx2"', "the application id no longer has"),
+        (GRADLE, 'versionName = providers.gradleProperty("armsx2.versionName").orNull ?: "2.6.1"', 'versionName = "3.1"', "the version name's way from the tag to the build no longer has"),
+        (GRADLE, 'create("github") {\n', 'create("github") {\n            versionName = "3.1"\n', "versionName is set somewhere this scanner doesn't read"),
+        (RELEASE_TARGETS, 'VC="$VC"', 'EXTRA="-Parmsx2.applicationId=$ID" VC="$VC"', "armsx2.applicationId is set somewhere this scanner doesn't read"),
+        (WORKFLOW, "VN: ${{ inputs.version }}\n", "VN: ${{ inputs.version }}\n          VN: ${{ inputs.version }}-android\n", "a job's version isn't the one the workflow is given"),
         (RELEASE_APK, ":app:assembleGithubRelease", ":app:assemblePlayRelease", "the release build no longer has"),
         (WORKFLOW, 'ref="refs/tags/$VN"', 'ref="refs/tags/v$VN"', "the version name's way from the tag to the build no longer has"),
         (RELEASE_TARGETS, 'VN="$VN"', 'VN="$VN-x"', "the version name's way from the tag to the build no longer has"),
@@ -253,6 +279,65 @@ def test_newest_is_the_packs_github_pick(tmp_path):
     })
     picked = armsx2.newest(Tags(), Http(transport=web), tmp_path / "packs")
     assert (picked.name, picked.ref, picked.commit) == ("3.0.5", "refs/tags/3.0.5", "3.0.5-commit")
+    assert list((tmp_path / "packs").rglob("*.json")) and not (tmp_path.parent / "cache").exists()  # the pack is kept where it was told
+
+
+# Every piece of the source a fact rests on, one per line. Each is commented out in turn, which must stop the scan.
+PINNED = [
+    (MAPPINGS, 'private const val MOD_SUFFIX = ".mod"'),
+    (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)"),
+    (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey + MOD_SUFFIX, KeyEvent.KEYCODE_UNKNOWN)"),
+    (MAPPINGS, "val hotkeys = SysHotkey.values().map { action ->"),
+    (MAPPINGS, 'private const val KEY_PREFIX = "pad.map."'),
+    (MAPPINGS, "resolveInt(playerPrefix(player) + KEY_PREFIX + action.id, action.defaultPhysicalKeyCode)"),
+    (MAPPINGS, "actions.forEach { action ->"),
+    (MAPPINGS, "put(physical, action.targetKeyCode)"),
+    (RUNTIME, 'File(context.getExternalFilesDir(null) ?: context.dataDir, "bios")'),
+    (RUNTIME, "context.getExternalFilesDir(null)?.absolutePath ?: context.dataDir.absolutePath"),
+    (RUNTIME, "val chosen = systemDirPosix() ?: return internalDataRoot(context)"),
+    (RUNTIME, "                    applyRendererPrefs()\n"),
+    (RUNTIME, "resolved.applyTo()"),
+    (RUNTIME, 'prefs = applicationContext.getSharedPreferences("ARMSX2", MODE_PRIVATE)'),
+    (RUNTIME, 'systemDir.value = prefs.getString("systemDir", null)'),
+    (RUNTIME, 'bios.value = prefs.getString("bios", null)'),
+    (RUNTIME, 'val newJson = prefs.getString("romsDirs", null)'),
+    (RUNTIME, "val target = File(internalBiosDir(applicationContext).apply { mkdirs() }, src.name)"),
+    (CONFIG, 'put("EmuCore/Speedhacks", "EECycleRate"'),
+    (CONFIG, "else NativeApp.setSetting(section, key, type, value)"),
+    (SETUP, "uri?.let(viewModel::addGameFolder)"),
+    (SETUP, "context.contentResolver.takePersistableUriPermission(u, FLAGS)"),
+    (SETUP, "?.let(viewModel::selectCustomStorage)"),
+    (SETUP_MODEL, "context.contentResolver.takePersistableUriPermission(uri, FLAGS)"),
+    (SETUP_MODEL, "MainActivityRuntime.setRomsDirs(updated)"),
+    (SETUP_MODEL, "if (!MainActivityRuntime.prefs.edit()"),
+    (CARDS, "private fun cardDirectory()"),
+    (STATES, ".flatMap { base ->"),
+    (NATIVE_APP, "biosFolder = externalFilesDir"),
+    (NATIVE, "EmuFolders::DataRoot = _szPath;"),
+    (NATIVE, 'Path::Combine(EmuFolders::DataRoot, "PCSX2-Android.ini");'),
+    (NATIVE, "Host::SetBaseStringSettingValue("),
+    (CORE, "Savestates = "),
+    (CORE, "MemoryCards = "),
+    (GRADLE, "val armsx2ApplicationId"),
+    (GRADLE, "applicationId = armsx2ApplicationId.get()"),
+    (GRADLE, "targetSdk = 37"),
+    (GRADLE, "versionName = "),
+    (GRADLE, 'create("github") {'),
+    (RELEASE_APK, '"$GRADLE" -p "$ROOT_DIR" :app:assembleGithubRelease'),
+    (RELEASE_APK, '-Parmsx2.versionName="$VN"'),
+    (RELEASE_TARGETS, 'VC="$VC" VN="$VN"'),
+    (WORKFLOW, "VN: ${{ inputs.version }}"),
+    (WORKFLOW, 'gh api "repos/x/git/refs"'),
+    (WORKFLOW, 'tools/build-release-targets.sh'),
+]
+
+
+@pytest.mark.parametrize("path, piece", PINNED)
+def test_a_piece_commented_out_stops_the_scan(path, piece):
+    comment = "# " if path.endswith((".sh", ".yml")) else "// "
+    start = piece[: len(piece) - len(piece.lstrip())]
+    with pytest.raises(ScanError):
+        scanned(**edited(path, piece, start + comment + piece.lstrip()))
 
 
 def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
@@ -263,7 +348,10 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
         with pytest.raises(ScanError, match=r"ui/NewThing\.kt:1 touches "):
             scanned(files={new: line + "\n"})
     scanned(files={new: "package com.armsx2.ui\n\nval on = true\n"})
-    scanned(files={PKG.replace("/main/", "/play/") + "Play.kt": "MainActivityRuntime.prefs"})  # not in the release
+    with pytest.raises(ScanError, match=r"app/src/github/java/com/armsx2/Own\.kt:1 touches mainactivityruntime\.prefs"):
+        scanned(files={PKG.replace("/main/", "/github/") + "Own.kt": "MainActivityRuntime.prefs\n"})
+    for name in ("play", "test", "testGithub", "androidTest"):  # not in the release
+        scanned(files={PKG.replace("/main/", f"/{name}/") + "Own.kt": "MainActivityRuntime.prefs\n"})
 
 
 def test_the_unread_list_names_each_file_once():

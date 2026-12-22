@@ -460,3 +460,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   for on each volume. (tasks/2026-12-22-armsx2-research.md)
 - 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
   takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)
+- 2026-12-22 armsx2 run → `places.py`: a place whose app keeps its grant after moving back to its default folder reads as
+  the old folder, with no note (ARMSX2: Custom folder, then Internal). When the marker is in both the granted folder and
+  the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
