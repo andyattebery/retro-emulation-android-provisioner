@@ -1,8 +1,8 @@
 # S1: the system-files design view (worker thread of the gc-ps2-rp5 goal)
 
 ## Status: Blocked
-Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 13:32 CST
-The design is revised after the orchestrator's cross-check. Waits on the user's eight decisions. No code.
+Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 13:40 CST
+The design is approved. The plan isn't started: it waits for three merges, and for the orchestrator to say so.
 
 ## Goal
 
@@ -35,6 +35,9 @@ and hakuX designs. Implementation starts only when the orchestrator says the des
 - **The mapping holds the new facts, not the stored scan,** so nothing is re-accepted and no `format` is bumped.
 - **The first version was written without the four app designs,** as the brief had it. The revision reads them at `e983875`
   (ARMSX2), `7b37dce` (Dolphin), `cd65be0` (Flycast) and `2e020a6` (hakuX), and P2's map at `752d881`.
+- **Approved** (relayed by the orchestrator: the user answered "Approve as recommended" on 2026-12-22). Decisions 1, 2 and 4 to
+  8 take their recommended answers. Decision 3 asks what copy-library calls its subfolders, which the user hasn't said: go
+  with ES-DE's names (`ps2`) and keep it a one-line change.
 
 ## Progress
 
@@ -46,6 +49,7 @@ and hakuX designs. Implementation starts only when the orchestrator says the des
 - 2026-12-22 13:32 CST: revised after the cross-check. ARMSX2's setup and BIOS search, Flycast's lookup and folder creation, and
   Dolphin's folder creation (`UICommon.cpp:279-282`, called from `MainAndroid.cpp:517`) read in source at the apps' releases. The
   mapping samples parse as YAML. Nothing was run on a device.
+- 2026-12-22 13:40 CST: approval recorded. Nothing else done.
 
 ## For the merge
 
@@ -66,6 +70,10 @@ The sentences this thread wants in shared docs, for the orchestrator to write:
 
 ## Open / blocked
 
-- The user's eight decisions, in the design.
-- Two things it needs from the Dolphin step thread, in the design's "Shared changes": one function for an app's enabled
-  systems with their folders, and a first-run wait that takes the paths to wait for.
+- **Don't start the plan until the orchestrator says these are merged,** in this order: Dolphin's settings-step changes (I5,
+  branch `dolphin-step`), then Flycast's stage 2. Task 1 also needs ARMSX2's stored scan and mapping in `main`, and Task 3
+  Flycast's and Dolphin's.
+- I5's brief includes the two things this design needs: a function beside `scoped._runs` giving an app's enabled systems with
+  their folders under a root passed in, and a first-run wait that takes the paths to wait for. Check both in the merged code
+  before planning.
+- Decision 3's fact, copy-library's subfolder names: the orchestrator passes it on when the user gives it.

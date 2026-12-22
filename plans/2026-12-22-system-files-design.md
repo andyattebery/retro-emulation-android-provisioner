@@ -3,7 +3,8 @@
 Written 2026-12-22 from the case set in `tasks/2026-12-22-system-files-research.md` (41 systems; "#n" below is its row
 n), and revised the same day once the ARMSX2, Dolphin, Flycast and hakuX designs were in
 ([what changed](#what-the-app-designs-changed)). System files are the BIOS, firmware and disk images an emulator needs
-and reap never downloads. No code until this is approved.
+and reap never downloads. **Approved by the user on 2026-12-22, every decision as recommended;** decision 3 goes with
+`ps2` until copy-library's names are known. The implementation plan waits for Dolphin's and Flycast's step changes to merge.
 
 ## The design in short
 
