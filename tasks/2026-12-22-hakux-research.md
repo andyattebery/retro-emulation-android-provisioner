@@ -1,9 +1,9 @@
 # hakuX source research and scanner design
 
 ## Status: Done
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:28 CST
-Research and design view (`plans/2026-12-22-hakux-scanner-design.md`) written; the implementation plan waits for the
-orchestrator to say the design is approved.
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:07 CST
+Research, the approved design (`plans/2026-12-22-hakux-scanner-design.md`) and the implementation plan
+(`plans/2026-12-22-hakux-scanner.md`) are written. Nothing is built on this branch yet.
 
 - **Repository:** `https://github.com/rfandango/hakuX.git`, a GitHub fork of `izzy2lost/xemu`. v1.0.0 replaced
   the xemu core: "A new core replaces xemu's QEMU-based one" (`CHANGELOG.md:83`; `README.md:5-8`: a FEX JIT, a
@@ -292,8 +292,9 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
 
 In `devices.md` they take 40 to 45, in the design view's order: 2, 1, 4, 5, 3 and 6 below.
 
-1. The games-folder pick shows in `dumpsys activity permissions` under hakuX's uid as a tree grant. Games launched
-   from the library persist document URIs too (`LauncherActivity.kt:74`, `:79`), which `uri_to_path` drops.
+1. The games-folder pick shows in `dumpsys activity permissions` under hakuX's uid as a tree grant. hakuX also asks
+   to persist each game it launches (`LauncherActivity.kt:74`, `:79`); whether Android grants that is not known, and
+   `uri_to_path` drops such a URI.
 2. With `ROMs/xbox` picked, an Xbox game starts from ES-DE; with `ROMs` picked instead, it doesn't (E.2).
 3. An ES-DE launch before the setup opens the setup screen (G.2).
 4. On the RP5 in the Xbox arrangement, Settings › Physical controllers › the pad › Test shows A on the south button with
@@ -332,12 +333,20 @@ In `devices.md` they take 40 to 45, in the design view's order: 2, 1, 4, 5, 3 an
   backlog lines added.
 - 2026-12-22 13:28 CST: revised after the orchestrator's cross-check: the release rule switched to the pack's, the
   ROM-folder rule handed to the Dolphin step thread, device checks numbered 40 to 45, the shared docs' wording below.
+- 2026-12-22 13:40 CST: design approved by the user. The plan's code written and run in a scratch copy of `main`
+  (`77bbbd1`): real scan, `accept` and `--reviewed` through the CLI give 35 keys in 4 places.
+- 2026-12-22 ~13:59 CST: pre-flight by a subagent on Opus: the plan runs as written; 6 Important and 8 Minor findings, none
+  Critical. Taken: all six, and of the Minor ones all but the `Bundle` keys (backlog) and `newest`'s default folder (the
+  same line as WatermelonDS's). Of its 72 release mutations, 36 are now reported, up from 27, and no default is wrong.
+- 2026-12-22 14:07 CST: the corrected plan replayed from its own text on a clean `main`: every step gives what it says. 1260 passed, 1
+  skipped on 3.14 and 3.11; hakuX, melonDS and WatermelonDS reproduce; 26 ways of breaking the code are each caught by a
+  test.
 
 ## Open / blocked
 
-- The design's four decisions wait on the user. The cross-check is done.
+- The implementation plan, `plans/2026-12-22-hakux-scanner.md`, waits for the orchestrator to read it.
+- Merging `main` into this branch waits for the user's own words (the plan's Task 0).
 - Decision 1 (the ROM-folder rule) rests on ES-DE's guide and hakuX's source; no device has shown it (K.2).
-- The implementation waits on the refactor split and the catalog change being merged.
 
 ## For the merge
 
@@ -347,6 +356,14 @@ Wording for the shared sentences, which the orchestrator writes. This thread edi
   mappings have their routes" counts one more. After the sentence on DuckStation's and NetherSX2's mappings: "hakuX's
   settings are private, so its mapping has one by-hand line, `controls.layout`, and its ROM folder is a pick."
 - **`docs/topics/scanning.md`, Starting facts count:** one more app, one more private. Xemu keeps its row.
+- **`docs/topics/devices.md`, the sentence above the table of open checks:** "Checks 40 to 45 wait on the end-to-end run
+  on the Retroid Pocket 5."
+- **`docs/topics/scanning.md`, the paragraph on what `reap-scan` needs:** "only an app whose release rule is the pack's
+  pick (WatermelonDS) reaches the GitHub API" is false with a second such app. Wording that suits every thread: drop the
+  parenthesis.
+- **`tasks/backlog.md`:** two of the refactor's lines are done by this work, unless another thread merged first: the tests
+  for a `Layout` with its Gradle settings in a subfolder and a `Spec` with no helpers (`tests/test_scan_hakux.py`), and
+  "no scanner has a DataStore marker" (hakuX's has one).
 - **`docs/architecture.md`:** `hakux` in the `scan/apps/` row's list of scanners, as one that uses `android` directly and
   has no preference screens; `tests/test_scan_hakux.py` in the app-source row of Testing seams.
 - **`docs/topics/writing.md`, Hotkeys:** hakuX joins the apps with no hotkey keys: "its menu opens on Back or Guide, and

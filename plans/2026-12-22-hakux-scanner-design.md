@@ -183,7 +183,7 @@ What this design needs outside its own new files.
 | **Scanner registry** (`scan/apps/__init__.py`) | one line; each of the four designs adds one |
 | **Docs, this thread's own rows** | `scanning.md`: hakuX's row in Starting facts (Xemu's stays) and its line among the cases under Places. `devices.md`: checks 40 to 45 |
 | **Docs, sentences for the orchestrator** | `spec.md`'s Status, the Starting facts count, `architecture.md`'s `scan/apps/` and test rows, and two lists of apps in `writing.md`. The wording is in the research file, under "For the merge" |
-| **Tests** | the shipped-data tests that list the scanned apps |
+| **Tests** | three in `tests/test_settings_step.py`. The shipped-data tests find a new app by themselves |
 
 ## Enforced by code, or convention
 
@@ -218,3 +218,17 @@ They take numbers 40 to 45 in `devices.md`.
 | 4 | docs: this thread's own rows | small | 3 |
 
 Decision 1's rule isn't in this list. The RP5's end-to-end run needs both it and these four.
+
+## Decisions put to the user, and the answers
+
+The user, 2026-12-22, on this design with the four others: "Approve as recommended". So: (1) the general ROM-folder rule,
+built by the Dolphin step thread; (2) `controls.layout` by hand; (3) no `bios` place; (4) all 35 keys, fixed choices as
+text, no labels, no per-game overrides. The release rule is the pack's. The implementation plan is
+`plans/2026-12-22-hakux-scanner.md`.
+
+**Changed while planning,** none of it a decision above:
+- **The scan is stricter than "Enforced" says.** It also refuses a second preferences file in the settings class or the
+  core's activity, a line a place rests on that gained a fallback, and a new file that uses DataStore.
+- **Task 1 reads constants more strictly** for keys and file names too, not only for defaults: one that is commented out,
+  built from others or set to two values doesn't count. melonDS and WatermelonDS still reproduce.
+- **The shipped-data tests need no change.** They find a new app by themselves.
