@@ -333,7 +333,7 @@ settings:
 | `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
-| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`) for an app that ties its binds to the pad's name, such as Dolphin. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, and there is at least one; every key path, the device key's too, is one of that file's keys; the encoders are in the list below |
+| `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
 | `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; the one block a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
@@ -371,7 +371,7 @@ file whose keys they take, and the settings step chooses the scoped file for a c
 ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)).
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
-file route's key, every bind slot's key, the device key, and the `emulator` block's key.
+file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 
@@ -382,14 +382,20 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
 - **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
   model, as a number; a position that sends only an axis there gets a note naming
-  `reap-scan models probe --slots`), `device_name` (the pad's name on this model) and `ppsspp_binding`
+  `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
-  axis direction; a hotkey with a modifier is the two joined by `:`). `keycode` and `ppsspp_binding` write a
-  button set to `none` as the line's `values` entry for `none` where it has one, else as the mapping's
-  `unbound`. An encoder that writes one button (`text`, `keycode`, `device_name`) refuses a two-button chord
-  with a note rather than writing the button alone. Each name has one handler in
-  `reap.settings.encoders`, which a test checks. The list is grown by phase 3, one name per form, as an
-  app's mapping needs a form of its own, such as Dolphin's bind expressions.
+  axis direction; a hotkey with a modifier is the two joined by `:`) and `dolphin_expression` (Dolphin's bind
+  expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
+  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note).
+  - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
+    writes the axis, since a key can't say how far a trigger is pressed; `keycode` and `ppsspp_binding` write the key.
+  - **A button set to `none`:** `keycode`, `ppsspp_binding` and `dolphin_expression` write the line's `values` entry
+    for `none` where it has one, else the mapping's `unbound`.
+  - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,
+    `dolphin_expression`) refuses it with a note rather than writing the button alone.
+
+  Each name has one handler in `reap.settings.encoders`, which a test checks. The list grows by one name per form, as
+  an app's mapping needs a form of its own.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.

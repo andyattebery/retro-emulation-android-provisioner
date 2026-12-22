@@ -11,7 +11,9 @@ import pytest
 
 from reap.access import LEGACY, Access
 from reap.apk.inspect import inspect_apk
-from reap.appdata import Alternative, Apps, Build, Facts, Input, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
+from reap.appdata import (
+    Alternative, Apps, Build, Facts, Input, Key, ListRule, Mover, Place, Source, StoredScan, data_dir, save_stored,
+)
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
 from reap.context import Context
@@ -1471,3 +1473,72 @@ def test_a_library_name_with_spaces_is_quoted_in_commands_and_shown_plain(tmp_pa
     naming = [c for c in b.dev.commands if "Genesis Plus GX" in c]
     quoted = [shlex.quote(p) for p in (folder, path, f"{path}.reap-tmp")]
     assert f"ls -A1 {shlex.quote(folder)}" in naming and all(any(q in c for q in quoted) for c in naming)
+
+
+# A stand-in for Dolphin: the places and keys of its design's excerpt, with its mapping's binds, on the Nova, whose
+# triggers send a key and an axis.
+
+DOLPHIN = "org.dolphinemu.dolphinemu"
+DOLPHIN_CONFIG = f"{STORAGE}/Android/data/{DOLPHIN}/files/Config"
+DOLPHIN_INI, GCPAD = f"{DOLPHIN_CONFIG}/Dolphin.ini", f"{DOLPHIN_CONFIG}/GCPadNew.ini"
+GAMECUBE = "systems: {nintendo_gamecube: {enabled: true}}\n"
+PAD_SLOTS = {  # Dolphin's 20 slots; a trigger has two keys
+    "south": ["Buttons/A"], "east": ["Buttons/B"], "west": ["Buttons/X"], "north": ["Buttons/Y"], "r1": ["Buttons/Z"],
+    "start": ["Buttons/Start"], "l2": ["Triggers/L", "Triggers/L-Analog"], "r2": ["Triggers/R", "Triggers/R-Analog"],
+    **{way: [f"D-Pad/{way.title()}"] for way in ("up", "down", "left", "right")},
+    **{f"{stick}_stick_{way}": [f"{group}/{way.title()}"] for stick, group in (("left", "Main Stick"), ("right", "C-Stick"))
+       for way in ("up", "down", "left", "right")},
+}
+
+
+def dolphin_apps(tmp_path):
+    """The shipped folder table, and `dolphin`: Dolphin.ini with its ROM folder list, GCPadNew.ini with pad 1."""
+    apps_dir = tmp_path / "data" / "apps"
+    apps_dir.mkdir(parents=True)
+    shutil.copy(data_dir() / "folders.json", apps_dir.parent / "folders.json")
+    places = {
+        "Dolphin.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "Config/Dolphin.ini"),)),
+        "GCPadNew.ini": Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "Config/GCPadNew.ini"),)),
+        "data": Place("folder", purpose="data", at=(Alternative("shared", "dolphin-emu", when="path_access"), Alternative("app_external"))),
+        "roms": Place("folder", purpose="roms", at=(Alternative("none"),),
+                      moved_by=(Mover("picker", kept="key", file="Dolphin.ini", key=("General", "ISOPath{n}")),)),
+    }
+    keys = [Key("Dolphin.ini", ("General", "ISOPath{n}"), "picker_uri", default="", list_=ListRule(0, ("General", "ISOPaths")))]
+    keys += [Key("Dolphin.ini", ("General", "ISOPaths"), "int", default="0"), Key("GCPadNew.ini", ("GCPad1", "Device"), "string", default="")]
+    keys += [Key("GCPadNew.ini", ("GCPad1", name), "binding", default="") for names in PAD_SLOTS.values() for name in names]
+    facts = Facts(Build(DOLPHIN, None, 37), "2609b", places, Input("none", None), tuple(keys))
+    save_stored(apps_dir, StoredScan("dolphin", Source("r", "2609b", "c"), facts))
+    slots = "".join(f"    {slot}: [{', '.join(f'[GCPad1, {name}]' for name in names)}]\n" for slot, names in PAD_SLOTS.items())
+    (apps_dir / "dolphin.yaml").write_text(
+        "reviewed: {release: 2609b, commit: c, version: 2609b}\nfirst_run: {asks: nothing, checked_on: 2609b}\n"
+        "binds:\n  file: GCPadNew.ini\n  encoder: dolphin_expression\n"
+        "  device: {key: [GCPad1, Device], encoder: device_name, written_as: 'Android/1/{name}'}\n"
+        f"  slots:\n{slots}settings: {{}}\n"
+    )
+    return Apps(apps_dir)
+
+
+def dolphin_bench(tmp_path, config=GAMECUBE, outcome="unchanged"):
+    """Dolphin on the Nova, scoped storage; the controller mode already set. Installed with its files as its first run
+    leaves them, or, with `outcome="install"`, planned for install and not on the device yet."""
+    dev = nova_device()
+    dev.switch = "1"
+    if outcome == "unchanged":
+        install(dev, DOLPHIN, 37, "2609b", uid=10150)
+        dev.remote_files.update({DOLPHIN_INI: b"[Analytics]\nID = 1\n", GCPAD: b""})
+    apps = [planned(tmp_path, "dolphin", DOLPHIN, outcome=outcome, target_sdk=37, permissions=())]
+    return bench(tmp_path, dev, apps, config=config, step=SettingsStep(apps=dolphin_apps(tmp_path)))
+
+
+def test_dolphins_pad_is_tied_to_this_models_and_written_whole(tmp_path):
+    b = dolphin_bench(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    lines = {key_of(l): l.split(" -> ")[1] for l in set_lines(plan)}
+    assert len(set_lines(plan)) == len(lines) == 23 and plan.problems == []  # the device key, 20 slots, 2 of them with two keys
+    assert key_of(set_lines(plan)[0]) == "GCPad1/Device" and lines["GCPad1/Device"] == "'Android/1/Xbox Wireless Controller'"
+    assert lines["GCPad1/Buttons/A"] == "'`Button A`'" and lines["GCPad1/Main Stick/Left"] == "'`Axis 0-`'"
+    assert lines["GCPad1/Triggers/L"] == lines["GCPad1/Triggers/L-Analog"] == "'`Axis 23+`'"  # not key 104, which it sends too
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(True, "dolphin: wrote 23 keys in GCPadNew.ini") in outcomes
+    assert b.dev.remote_files[GCPAD].startswith(b"[GCPad1]\nDevice = Android/1/Xbox Wireless Controller\nButtons/A = `Button A`\n")
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []

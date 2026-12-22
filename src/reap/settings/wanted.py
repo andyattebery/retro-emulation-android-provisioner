@@ -191,8 +191,9 @@ def _no_key_notes(app: str, mapping: Mapping, settings: dict[str, Setting], shap
 
 
 def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arrangement | None) -> list[KeyChange | Note]:
-    """The mapping's bind slots, each as this arrangement's input for it; the four face slots swapped for
-    `controls.layout: nintendo` when the app has no key of its own for the layout."""
+    """The mapping's device key, then its bind slots, each as this arrangement's input for it in every key the slot
+    names; the four face slots swapped for `controls.layout: nintendo` when the app has no key of its own for the
+    layout. Without its device key the app ignores the binds, so where that can't be written none are, with a note."""
     binds = mapping.binds
     if binds is None:
         return []
@@ -200,14 +201,21 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
         return [Note(f"{app}: no controller facts for this model, so no binds")]
     swap = text(effective["controls.layout"][0]) == "nintendo" and "controls.layout" not in mapping.settings
     got: list[KeyChange | Note] = []
-    for slot, key in binds.slots.items():
+    if binds.device is not None:
+        try:
+            name = encode(binds.device.encoder, None, values=None, unbound=None, arrangement=arrangement)
+        except Unencodable as exc:
+            return [Note(f"{app}: {exc}, so no binds")]
+        form = binds.device.written_as or "{name}"
+        got.append(KeyChange(binds.file, binds.device.key, form.replace("{name}", name), "bind device"))
+    for slot, keys in binds.slots.items():
         source = SWAP.get(slot, slot) if swap else slot
         try:
             encoded = encode(binds.encoder, source, values=None, unbound=mapping.unbound, arrangement=arrangement)
         except Unencodable as exc:
             got.append(Note(f"{app} bind {slot}: {exc}"))
             continue
-        got.append(KeyChange(binds.file, key, encoded, f"bind {slot}"))
+        got += [KeyChange(binds.file, key, encoded, f"bind {slot}") for key in keys]
     return got
 
 

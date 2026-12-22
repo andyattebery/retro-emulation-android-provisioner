@@ -20,7 +20,7 @@
 - Not edited: `tasks/2026-12-22-gc-ps2-rp5.md`, `docs/spec.md`'s Status paragraph, count sentences in shared docs.
 - Never `adb`. Never merge, push or rebase. Commits on `claude/dolphin-step-cd06d4`, a subject line only: no body, no trailers.
 - Every subagent runs on Opus.
-- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1222, 1244, 1251 and 1255 passed, 1 skipped each.
+- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1246, 1253 and 1257 passed, 1 skipped each (Task 0's review added two tests).
 
 ## Review Focus
 
@@ -71,13 +71,15 @@ Each diff below applies with `git apply` on the commit before it. Tasks run in o
 
 ### Task 0: The device key, slots with several keys, `dolphin_expression`
 
+**Built 2026-12-22,** with its review's fixes on top of the diffs below: a slot that mixes a list and a name, or names a key twice, is refused with its own message (`_key_paths`); tests pin `_axis_first` itself and more of `DOLPHIN_KEYS`; two doc clauses. The code on the branch is the current one.
+
 **Interfaces:**
 - Produces, for the Dolphin scanner thread: a mapping whose `binds.slots.<slot>` is one key path or a list of them, `binds.device: {key, encoder: device_name, written_as: "Android/1/{name}"}`, and the encoder name `dolphin_expression`.
 - `_binds` skips every bind when the device key can't be encoded. With `device_name` that only happens where the model has no controller facts, which has its own note above it, so the `except` is a guard for the rule rather than a case that occurs; its test patches the handler.
 - Produces: `Binds.slots: dict[str, tuple[tuple[str, ...], ...]]` (always a tuple of key paths once loaded); `DeviceKey(key, encoder, written_as: str | None = None)`; `encoders._axis_first(arrangement: Arrangement | None, slot: str) -> Signal`, for Flycast's encoder; `encoders.DOLPHIN_KEYS: dict[int, str]`, for the scanner's test that the two tables agree.
 - Produces, in `tests/test_settings_step.py`: `dolphin_apps(tmp_path) -> Apps`, `dolphin_bench(tmp_path, config=GAMECUBE, outcome="unchanged")`, `DOLPHIN`, `DOLPHIN_INI`, `GCPAD`.
 
-- [ ] **Step 1: The docs and the backlog.** Apply:
+- [x] **Step 1: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -175,7 +177,7 @@ diff --git a/tasks/backlog.md b/tasks/backlog.md
    sequence counts as a call under a macro. (src/reap/scan/cores.py)
 ````
 
-- [ ] **Step 2: The failing tests.** Apply:
+- [x] **Step 2: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
@@ -430,12 +432,12 @@ diff --git a/tests/test_settings_wanted.py b/tests/test_settings_wanted.py
      got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
 ````
 
-- [ ] **Step 3: See them fail**
+- [x] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q --continue-on-collection-errors tests/test_appdata.py tests/test_settings_encoders.py tests/test_settings_wanted.py tests/test_settings_step.py`
 Expected: 6 failed, 2 errors. `test_settings_encoders.py` and `test_settings_wanted.py` don't import (`DOLPHIN_KEYS`, and `written_as` in the made-up pad). The two rows that refuse `l2: []` and `l2: [[a], b]` pass already: they pin that the list form lets neither in.
 
-- [ ] **Step 4: The code.** Apply:
+- [x] **Step 4: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/appdata/mapping.py b/src/reap/appdata/mapping.py
@@ -643,7 +645,7 @@ diff --git a/src/reap/settings/wanted.py b/src/reap/settings/wanted.py
  
 ````
 
-- [ ] **Step 5: Both suites green**
+- [x] **Step 5: Both suites green**
 
 ```bash
 uv run --isolated --python 3.13 pytest -q
@@ -652,7 +654,7 @@ uv run --isolated --python 3.13 pytest -q
 uv run --isolated --python 3.11 pytest -q
 ```
 
-- [ ] **Step 6: Commit, alone, and tell the orchestrator.** The scanner thread's mapping can't load without it.
+- [x] **Step 6: Commit, alone, and tell the orchestrator.** The scanner thread's mapping can't load without it.
 
 ```bash
 git add src tests docs tasks && git commit -m "binds: the device key, slots with several keys, dolphin_expression"

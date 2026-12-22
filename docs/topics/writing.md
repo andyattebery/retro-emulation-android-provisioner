@@ -394,15 +394,19 @@ How the step writes them:
 - **Each slot is encoded** from the model's controller facts, `controller.arrangements[mode].slots`: what
   the slot sends in the arrangement `device.controller_mode` sets ([scanning.md](scanning.md#the-facts)).
   A model with one arrangement uses that one, whatever the mode says. A slot the encoder can't write here
-  (one that sends nothing, or only an axis where the encoder needs a keycode) gets a note, `<app> bind
-  <slot>: <why>`, and the other slots are still written.
+  (one that sends nothing, only an axis where the encoder needs a keycode, or a keycode the encoder has no name
+  for) gets a note, `<app> bind <slot>: <why>`, and the other slots are still written.
 - **`controls.layout: nintendo`** goes through the app's own swap key when its mapping has a line for
   `controls.layout`. Otherwise the four face slots are swapped: south takes east's input and west takes
   north's, and the other way round.
 - **A bind that already holds its value isn't listed,** so an app already set costs nothing.
 - **A model with no controller facts** gives its apps no binds, with a note.
-- **`binds.device`,** the key that ties an app's binds to the pad's name (Dolphin), isn't written yet; no
-  shipped mapping has one.
+- **A slot with several keys** gets its input in each of them: a GameCube trigger has one key for the light press and
+  one for the full press.
+- **An app that ties its binds to one pad** names the pad in a key of its own, the mapping's `binds.device`, such as
+  Dolphin's `Device`. reap writes it with the binds: the pad's name in the arrangement the mode sets, in the form the
+  app has around it (`Android/1/Xbox Wireless Controller`). The app ignores every bind without that key, so where reap
+  can't write it, it writes no bind, with a note.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.

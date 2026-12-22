@@ -2,11 +2,12 @@ import dataclasses
 
 import pytest
 
-from reap.appdata import ENCODERS, data_dir, load_controller
-from reap.settings.encoders import HANDLERS, Unencodable, encode
+from reap.appdata import ENCODERS, Signal, data_dir, load_controller
+from reap.settings.encoders import DOLPHIN_KEYS, HANDLERS, Unencodable, _axis_first, encode
 
 NOVA = load_controller(data_dir() / "models", "rp-nova")
 THOR = load_controller(data_dir() / "models", "thor")
+RP5 = load_controller(data_dir() / "models", "rp5")
 DMG = load_controller(data_dir() / "models", "pocket-dmg")
 
 
@@ -115,3 +116,41 @@ def test_device_name_without_controller_facts_is_unencodable():
 def test_no_controller_facts_is_unencodable_for_a_keycode():
     with pytest.raises(Unencodable, match="no controller facts"):
         encode("keycode", "south", values=None, unbound="nul", arrangement=None)
+
+
+def dolphin(value, arrangement=RP5.arrangements["xbox"], **kwargs):
+    return encode("dolphin_expression", value, **{"values": None, "unbound": None, "arrangement": arrangement, **kwargs})
+
+
+def test_dolphin_expression_names_a_key_or_an_axis_between_backticks():
+    assert dolphin("south") == "`Button A`" and dolphin("south", RP5.arrangements["retro"]) == "`Button B`"
+    assert dolphin("west") == "`Button X`" and dolphin("north") == "`Button Y`" and dolphin("select") == "`Select`"
+    assert dolphin("start") == "`Start`" and dolphin("l1") == "`Button L1`" and dolphin("r1") == "`Button R1`"
+    assert dolphin("l2") == "`Axis 17+`" and dolphin("up") == "`Axis 16-`" and dolphin("right_stick_right") == "`Axis 11+`"
+
+
+def test_dolphin_expression_writes_the_axis_of_a_trigger_that_sends_a_key_too():  # keycode writes the key: 104
+    assert NOVA.arrangements["xbox"].slots["l2"].key == 104
+    assert dolphin("l2", NOVA.arrangements["xbox"]) == "`Axis 23+`" and dolphin("r2", DMG.arrangements["xbox"]) == "`Axis 22+`"
+
+
+def test_a_slot_that_sends_both_is_its_axis_alone_for_the_encoders_that_read_it_so():
+    nova = NOVA.arrangements["xbox"]
+    assert nova.slots["l2"] == Signal(key=104, axis=23, sign="+") and _axis_first(nova, "l2") == Signal(axis=23, sign="+")
+    assert _axis_first(nova, "south") == Signal(key=96) and _axis_first(nova, "up") == Signal(axis=16, sign="-")
+    with pytest.raises(Unencodable, match="no controller facts"):
+        _axis_first(None, "l2")
+
+
+def test_dolphin_expression_names_every_keycode_the_models_send_but_the_stick_clicks():
+    models = [load_controller(data_dir() / "models", path.stem) for path in sorted((data_dir() / "models").glob("*.json"))]
+    sent = {signal.key for model in models for arrangement in model.arrangements.values() for signal in arrangement.slots.values() if signal}
+    assert len(models) == 4 and sent - {None} - set(DOLPHIN_KEYS) == {106, 107}
+    with pytest.raises(Unencodable, match="^l3 sends keycode 106, which reap has no Dolphin name for$"):
+        dolphin("l3")
+
+
+def test_dolphin_expression_writes_none_as_the_unbound_word_and_refuses_a_chord():
+    assert dolphin("none", unbound="", chord="select") == ""
+    with pytest.raises(Unencodable, match="^dolphin_expression can't write a two-button chord$"):
+        dolphin("west", chord="select")

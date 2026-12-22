@@ -21,7 +21,7 @@ from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
 ROUTES = ("file", "import", "automation", "by_hand")
-ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding")
+ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression")
 FIRST_RUN = ("nothing", "tap", "pick")
 
 
@@ -134,24 +134,43 @@ class Chords:
 
 @dataclass(frozen=True)
 class DeviceKey:
-    """The key an app ties its binds to the pad's name with, and its encoder."""
+    """The key an app ties its binds to the pad's name with, and its encoder, `device_name`. `written_as` is the app's
+    own form around the name, a template over `{name}`, such as Dolphin's `Android/1/{name}`; None writes the name."""
 
     key: tuple[str, ...]
     encoder: str
+    written_as: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "key", _path(self.key))
-        _check("encoder", self.encoder, ENCODERS)
+        _check("encoder", self.encoder, ("device_name",))
+        form = self.written_as
+        if form is not None and (not isinstance(form, str) or re.findall(r"\{[^{}]*\}", form) != ["{name}"]):
+            raise ValueError(f"written_as is text holding {{name}} once and no other placeholder, not {form!r}")
+
+
+def _key_paths(given: Any) -> tuple[tuple[str, ...], ...]:
+    """A bind slot's key paths: one, as a route's `key` is written, or a list of them, each a list."""
+    if not isinstance(given, (list, tuple)) or not any(isinstance(path, (list, tuple)) for path in given):
+        return (_path(given),)
+    if not all(isinstance(path, (list, tuple)) for path in given):
+        raise ValueError(f"a slot takes one key path or a list of key paths, each a list of names, not {given!r}")
+    paths = tuple(_path(path) for path in given)
+    repeated = next((path for path in paths if paths.count(path) > 1), None)
+    if repeated is not None:  # one of the slot's keys pasted twice leaves the other unwritten
+        raise ValueError(f"names one key twice, {'/'.join(repeated)}")
+    return paths
 
 
 @dataclass(frozen=True)
 class Binds:
-    """Where reap writes the app's controller binds: one file, one encoder, the key path of each slot it binds, and
-    the device key where the app ties its binds to the pad's name."""
+    """Where reap writes the app's controller binds: one file, one encoder, the key paths of each slot it binds (a
+    slot is given one key path or a list of them, and holds a tuple of them), and the device key where the app ties
+    its binds to the pad's name."""
 
     file: str
     encoder: str
-    slots: dict[str, tuple[str, ...]]
+    slots: dict[str, tuple[tuple[str, ...], ...]]
     device: DeviceKey | None = None
 
     def __post_init__(self) -> None:
@@ -159,14 +178,14 @@ class Binds:
             raise ValueError(f"file is text, not {self.file!r}")
         _check("encoder", self.encoder, ENCODERS)
         if not isinstance(self.slots, dict):
-            raise ValueError(f"slots maps each slot to its key path, not {self.slots!r}")
+            raise ValueError(f"slots maps each slot to its key path or paths, not {self.slots!r}")
         if not self.slots:
             raise ValueError("slots lists at least one slot")
-        slots: dict[str, tuple[str, ...]] = {}
+        slots: dict[str, tuple[tuple[str, ...], ...]] = {}
         for slot, key in self.slots.items():
             _check("slot", slot, SLOTS)
             try:
-                slots[slot] = _path(key)
+                slots[slot] = _key_paths(key)
             except ValueError as exc:
                 raise ValueError(f"{slot}: {exc}") from None
         object.__setattr__(self, "slots", slots)
@@ -239,11 +258,11 @@ class Mapping:
     emulator: Emulator | None = None
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes: each file route's, each bind slot's, the device key, and the
-        emulator's."""
+        """(file, key) for every key the mapping writes: each file route's, each of a bind slot's, the device key, and
+        the emulator's."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
         if self.binds is not None:
-            used |= {(self.binds.file, key) for key in self.binds.slots.values()}
+            used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
             if self.binds.device is not None:
                 used.add((self.binds.file, self.binds.device.key))
         if self.emulator is not None:
@@ -446,7 +465,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             elif problem := scoped_problem(binds.file):
                 problems.append(f"binds: {problem}")
             else:
-                keys = [(f"binds.{slot}", key) for slot, key in binds.slots.items()]
+                keys = [(f"binds.{slot}", key) for slot, paths in binds.slots.items() for key in paths]
                 if binds.device is not None:
                     keys.append(("binds.device", binds.device.key))
                 problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))

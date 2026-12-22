@@ -6,11 +6,18 @@ Unencodable, whose message is the note `plan` prints for that setting."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from reap.appdata import SLOTS, Arrangement, Signal, text
 
 _NO_FACTS = "no controller facts for this model"
+# Dolphin's names for the keycodes the models' pads send, all but the stick clicks' (106 and 107), whose names the
+# research doesn't give: KEYCODE_NAMES in ControllerInterface/Android/Android.cpp, at Dolphin 2609b.
+DOLPHIN_KEYS = {
+    96: "Button A", 97: "Button B", 99: "Button X", 100: "Button Y", 102: "Button L1", 103: "Button R1",
+    104: "Button L2", 105: "Button R2", 108: "Start", 109: "Select",
+}
 
 _Values = tuple[tuple[str, str], ...] | None
 
@@ -44,6 +51,13 @@ def _signal(arrangement: Arrangement | None, slot: str) -> Signal:
     if signal is None:
         raise Unencodable(f"{slot} sends nothing on this model")
     return signal
+
+
+def _axis_first(arrangement: Arrangement | None, slot: str) -> Signal:
+    """What `slot` sends, as its axis alone where it sends both a key and an axis (the Nova's and the Pocket DMG's
+    triggers): for an app that reads how far a trigger is pressed, which a key can't say."""
+    signal = _signal(arrangement, slot)
+    return replace(signal, key=None) if signal.axis is not None else signal
 
 
 def _one_button(encoder: str, chord: str | None) -> None:
@@ -91,6 +105,22 @@ def _ppsspp_binding(
     return _binding_input(arrangement, value)
 
 
+def _dolphin_expression(
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+) -> str:
+    """One slot as Dolphin's bind expression: the control's name between backticks, `` `Button A` `` for a key,
+    `` `Axis 17+` `` for an axis and the way it moves."""
+    if value == "none":
+        return _unbound(values, unbound)
+    _one_button("dolphin_expression", chord)
+    signal = _axis_first(arrangement, value)
+    if signal.axis is not None:
+        return f"`Axis {signal.axis}{signal.sign}`"
+    if signal.key not in DOLPHIN_KEYS:
+        raise Unencodable(f"{value} sends keycode {signal.key}, which reap has no Dolphin name for")
+    return f"`{DOLPHIN_KEYS[signal.key]}`"
+
+
 def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:
     _one_button("device_name", chord)
     if arrangement is None:
@@ -103,6 +133,7 @@ HANDLERS: dict[str, Callable[..., str]] = {
     "keycode": _keycode,
     "device_name": _device_name,
     "ppsspp_binding": _ppsspp_binding,
+    "dolphin_expression": _dolphin_expression,
 }
 
 
