@@ -1,9 +1,9 @@
 # copy-library's Android layout: what reap should expect
 
 ## Status: Done
-Started: 2026-12-22 14:20 CST · Updated: 2026-12-22 14:33 CST
-Read and answered. C1, C2 and C4 are made and committed in copy-library, on the user's word. C1's Neo Geo CD side effect, C3 and
-the reap changes wait. Sections 1 to 5 describe copy-library at `f150957`, before those commits.
+Started: 2026-12-22 14:20 CST · Updated: 2026-12-22 15:26 CST
+Read and answered. C1, C2, C4 and C6 are made and committed in copy-library, on the user's word. **The RP5 has a 512 GB SD card**
+(the user), so R2 applies. The reap changes and C3 wait. Sections 1 to 5 describe copy-library at `f150957`, before those commits.
 
 ## Goal
 Piece C1 of `plans/2026-12-22-gc-ps2-rp5.md`: what copy-library puts on an Android device today, where, and in what shape, so
@@ -141,19 +141,25 @@ Not a change, but evidence: copy-library's record has the adb shell making folde
 
 ## What could change in copy-library
 The user, 2026-12-22: "Make C1, C2 and C4". Made: C1 `8dde03c`, C2 `3be0452`, C4 `450c6b0`. C3 wasn't asked for; C5 is not recommended.
+Then "Add it": C6 `aa693e5`. Then "the rp5 has a 512gb sd card": C2's preset takes the minimal PlayStation and GameCube sets,
+`acc3376`.
 
-**C1 has a side effect found while making it.** In five layouts (ES-DE, muOS, RetroDECK, ROCKNIX, Spruce) Neo Geo CD's BIOS goes
-loose into the shared BIOS folder, and the `neocd/` folder its core reads came only from TurboGrafx-CD's old source. A new
-card in those layouts no longer gets `neocd/`. The file is optional there, and existing cards keep theirs. On Android nothing
-is lost. One line would restore it, C6: `snk_neo_geo_cd: "NEC - PC Engine CD - TurboGrafx-CD"` in `bios_subdirs`. That folder's
-`neocd/` has every file of the present source by name and size, and more. Where a layout already names a `neocd` folder (Batocera,
-Knulli, Onion) the files land one level deeper, which NeoCD's README allows (the system-files research, #36). Not made: it
-changes a system the user didn't name.
+**C1 had a side effect, which C6 undoes.** In five layouts (ES-DE, muOS, RetroDECK, ROCKNIX, Spruce) Neo Geo CD's BIOS went loose
+into the shared BIOS folder, and the `neocd/` folder its core reads came only from TurboGrafx-CD's old source. C6 is
+`snk_neo_geo_cd: "NEC - PC Engine CD - TurboGrafx-CD"` in `bios_subdirs`: that folder's `neocd/` has every file of the old source by
+name and size, and more. Where the files land one level deeper, in `neocd/neocd/` (Batocera, Knulli, Onion, EmuDeck), the core
+still finds them: it lists its folder recursively (`libretro/neocd_libretro` `b1e04c7`, `src/libretro_bios.cpp:82`).
+
+**For the system-files plan:** Android's `BIOS/snk_neo_geo_cd/` now holds `neocd/`, not loose files. The design's `{into: neocd}` would
+give `system/neocd/neocd/`, which works for the same reason.
+
+**The preset's size is an estimate,** about 414 GB of the roughly 480 a 512 GB card holds: the `512gb` preset's measured 466.7 GB, less
+Wii's 61, plus 8 for the 14 systems added, whose artwork isn't counted. At default sets it would be about 520.
 
 | # | file | change | why | recommend |
 |---|---|---|---|---|
 | C1 | `config/source_config.yaml:48` | `nec_turbografx_cd: "NEC - PC Engine - TurboGrafx 16"` (now `"NEC - PC Engine CD - TurboGrafx-CD"`) | the CD system can't start a game without `syscard3.pce`, and gets Neo Geo CD files instead. Checked: the config loads with both systems naming one folder | **yes** |
-| C2 | `config/system_presets.yaml` | a preset `up-to-gamecube-ps2`: `extends: level-3`, plus `nintendo_gamecube`, `sony_playstation_2`, `microsoft_xbox`, `sega_naomi`, `nintendo_pokemon_mini`, `nintendo_virtual_boy`, the five Ataris, `cbs_colecovision`, `commodore_64`, `nec_supergrafx`, `nintendo_ds`, `nintendo_famicom_disk_system`, `sega_master_system`, `sega_sg_1000`, `snk_neo_geo`, `snk_neo_geo_pocket` | no preset is reap's 41. 18 of them are in no preset at all, 14 of those with games. `all` adds the 8 outside it, Switch, 3DS and Wii U among them. This one brings PICO-8 along, from `level-3`. Which smaller sets it takes depends on the card: the user's choice | **yes** |
+| C2 | `config/system_presets.yaml` | a preset `up-to-gamecube-ps2`: `extends: level-3`, plus `nintendo_gamecube`, `sony_playstation_2`, `microsoft_xbox`, `sega_naomi`, `nintendo_pokemon_mini`, `nintendo_virtual_boy`, the five Ataris, `cbs_colecovision`, `commodore_64`, `nec_supergrafx`, `nintendo_ds`, `nintendo_famicom_disk_system`, `sega_master_system`, `sega_sg_1000`, `snk_neo_geo`, `snk_neo_geo_pocket` | no preset is reap's 41. 18 of them are in no preset at all, 14 of those with games. `all` adds the 8 outside it, Switch, 3DS and Wii U among them. This one brings PICO-8 along, from `level-3`. Sized for the RP5's card since | **yes** |
 | C3 | `config/source_config.yaml`, `bios_subdirs` | seven lines: `atari_5200: "retroarch_system/Atari - 5200"`, and the same for `atari_7800`, `atari_lynx`, `nintendo_pokemon_mini`, `sega_master_system` ("Sega - Master System - Mark III"), `sega_game_gear`, `sega_genesis` ("Sega - Mega Drive - Genesis") | their optional files exist and never reach a card. Checked: a nested folder loads | optional; every one of these systems starts without it |
 | C4 | `docs/layouts.md:113-119` | one sentence: reap reads `BIOS/<system>/` and copies from there | the name becomes something two projects rely on, and nothing there says so | **yes**, after R1 |
 | C5 | `layouts/android.json:3` | BIOS by ES-DE's folder instead of the id | would match `ROMs`. It needs code too: a BIOS template can't use `{dir}` (`layouts.py:49-50`), and a device already filled would hold both trees | **no**; R1 instead |
@@ -169,8 +175,7 @@ changes a system the user didn't name.
 - The library's names were listed, though the brief names only the repository: a copy is verbatim, so the repository alone
   can't answer question 3. Listed from an already mounted volume, only in folders the config names. **copy-library's
   `CLAUDE.md` says to ask before reading network shares, and I hadn't read that line when I listed them.** Not read again since.
-- C2 takes every system at its default set and isn't measured: measuring connects to the source machine, which needs the
-  user's yes.
+- C2's size isn't measured: measuring connects to the source machine, which needs the user's yes.
 - Hostnames, mount paths and game titles are left out: this file is committed.
 
 ## Progress
@@ -182,9 +187,11 @@ changes a system the user didn't name.
 - 2026-12-22 14:27 CST — this file written. copy-library's tree is still clean.
 - 2026-12-22 14:33 CST — C1, C2 and C4 made in copy-library: 409 passed; the preset resolves to reap's 41 systems and PICO-8; a dry run
   into an empty folder plans 96 transfers and sends the system cards to `BIOS/nec_turbografx_cd/`. Nothing was copied.
+- 2026-12-22 15:26 CST — C6 made, and C2's preset sized for the RP5's 512 GB card: 409 passed after each; the dry run takes both minimal
+  sets. NeoCD's recursive lookup read in its source. Nothing was copied.
 
 ## Open / blocked
-- **Does the RP5 have an SD card in it?** R2 depends on it, and the baseline's record doesn't say. On the Thor and the Nova
-  ES-DE's ROM folder is on the card (`docs/topics/devices.md:176-177`).
-- C3 and C6 wait on the user. So does C2's size: which smaller sets it takes, once the card is known.
+- R2 needs the card's volume id, `/storage/<id>`, read from the RP5 at D1. copy-library then writes ROMs and BIOS to the card.
+- C3 waits on the user.
+- `copy-library sizes up-to-gamecube-ps2 --layout android`, before the copy: it connects to the source machine, so on the user's yes.
 - Flycast and an `.m3u` from ES-DE: unread. For D1, start a multi-disc Dreamcast game.

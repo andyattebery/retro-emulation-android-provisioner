@@ -7,12 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-22 copy-library-facts → copy-library: C6, one line that gives Neo Geo CD's core its `neocd/` folder back in five
-  layouts, which C1 took away; C3, seven optional BIOS entries; and the smaller sets `up-to-gamecube-ps2` takes, once the card's
-  size is known. (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
-- 2026-12-22 copy-library-facts → whether the RP5 has an SD card: copy-library then writes ROMs and BIOS to the card, and reap's
-  config has to name it in `folders.roms` and the system-files folder, not in `device.storage`, as settings.md suggests.
-  (tasks/2026-12-22-copy-library-facts.md, R2)
+- 2026-12-22 copy-library-facts → copy-library's C3, seven optional BIOS entries (Atari 5200, 7800 and Lynx, Pokémon Mini, Master
+  System, Game Gear, Genesis); and a yes to measure `up-to-gamecube-ps2` before the RP5's copy.
+  (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
@@ -163,6 +160,9 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
+  `folders.roms` and the system-files folder, not in `device.storage`, as settings.md suggests for a card; that doc needs the
+  fix too. (tasks/2026-12-22-copy-library-facts.md, R2)
 - 2026-12-22 copy-library-facts → the system-files plan: subfolders are system ids (`BIOS/sony_playstation_2/`,
   `BIOS/nintendo_ds/dsi/`), as copy-library writes them, not ES-DE's names. (tasks/2026-12-22-copy-library-facts.md, R1)
 - 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
