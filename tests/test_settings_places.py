@@ -3,7 +3,7 @@ import re
 import pytest
 
 from reap.access import LEGACY, SCOPED, Access
-from reap.appdata import Alternative, Apps, Build, Condition, Facts, Mover, Place, data_dir
+from reap.appdata import Alternative, Apps, Build, Condition, Facts, Key, ListRule, Mover, Place, data_dir
 from reap.settings.places import AppContext, Located, absolute, locate, move, switched_off, system_files, volume_of
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped
 
@@ -346,3 +346,35 @@ def test_a_grant_whose_folder_is_gone_is_ignored():  # design decision 9: a rena
     ctx = esde_ctx(data_folder=f"{STORAGE}/Old-ES-DE", grants=[f"{STORAGE}/Old-ES-DE", f"{STORAGE}/ES-DE"],
                    exists={f"{STORAGE}/ES-DE", f"{STORAGE}/ES-DE/settings/es_settings.xml"})
     assert locate(ctx, "data").path == f"{STORAGE}/ES-DE"
+
+
+def listing(count, held, wanted=f"{STORAGE}/ROMs/gc"):
+    """Where a ROM folder whose picks are kept in a list key is, for `held`, the list's file as `{name: value}`."""
+    path = ("General", "ISOPath{n}")
+    facts = Facts(
+        build=Build("org.example.app", None, None), version="1", input=None,
+        places={
+            "app.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "app.ini"),)),
+            "roms": Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="key", file="app.ini", key=path),)),
+        },
+        keys=(Key("app.ini", path, "picker_uri", default="", list_=ListRule(0, count)), Key("app.ini", ("General", "ISOPaths"), "int")),
+    )
+    ctx = context("example", facts=facts, folders={"roms": wanted}, read_key=lambda file, key: held.get(key[1]))
+    return locate(ctx, "roms")
+
+
+def test_a_pick_kept_in_a_list_is_found_among_its_entries():
+    tree = "content://com.android.externalstorage.documents/tree/"
+    gc, wii, card = f"{tree}primary%3AROMs%2Fgc", f"{tree}primary%3AROMs%2Fwii", f"{tree}1234-ABCD%3AROMs%2Fgc"
+    found, unknown = Located("roms", f"{STORAGE}/ROMs/gc", "primary", "key"), Located("roms", None, "primary", "unknown")
+    counted = ("General", "ISOPaths")
+    assert listing(counted, {"ISOPaths": "2", "ISOPath0": wii, "ISOPath1": gc}) == found  # in any order
+    assert listing(counted, {"ISOPaths": "2", "ISOPath1": gc}) == found  # past a number that isn't there
+    assert listing(counted, {"ISOPaths": "1", "ISOPath0": wii, "ISOPath1": gc}) == unknown  # past the count: not in the list
+    assert listing(counted, {"ISOPaths": "1", "ISOPath0": f"{tree}primary%3AROMs"}) == unknown  # the folder above isn't it
+    for held in ({}, {"ISOPath0": gc}, {"ISOPaths": "", "ISOPath0": gc}, {"ISOPaths": "-1", "ISOPath0": gc}, {"ISOPaths": "abc"}):
+        assert listing(counted, held) == unknown, held  # no count reap can read
+    assert listing(counted, {"ISOPaths": "1", "ISOPath0": card}, wanted="/storage/1234-ABCD/ROMs/gc").volume == "removable"
+    assert listing(2, {"ISOPath1": gc}) == found and listing(1, {"ISOPath1": gc}) == unknown  # a fixed number of them
+    assert listing(None, {"ISOPath0": wii, "ISOPath1": gc}) == found  # no count: up to the first that isn't there
+    assert listing(None, {"ISOPath1": gc}) == unknown

@@ -6,14 +6,16 @@ from __future__ import annotations
 
 import posixpath
 
-from reap.appdata import Apps, Arrangement, Facts, Mapping, Setting
+from reap.appdata import Apps, Arrangement, Facts, Mapping, Setting, text
 from reap.config.settings import effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, Reads, _listing
 from reap.settings.formats import FormatError, parse
 from reap.settings.places import Located, join_and, switched_off, within
-from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, app_wanted, frontend_changes, rescope
+from reap.settings.wanted import (
+    Instruction, KeyChange, Note, Scoped, absolute, app_wanted, frontend_changes, rescope,
+)
 
 # A core's and a system's files in a layered stack (writing.md#es-de-and-retroarchs-cores): which ones, from the config
 # and the facts alone, with no device call.
@@ -45,6 +47,22 @@ def _enabled(values: dict) -> list[tuple[str, dict]]:
 def _runs(values: dict, app: str) -> list[tuple[str, dict]]:
     """The enabled systems `app` runs, each with its config entry, in the config's order."""
     return [(system, spec) for system, spec in _enabled(values) if spec.get("emulator") == app]
+
+
+def _system_folders(values: dict, table: dict[str, str], app: str, root: str) -> dict[str, str]:
+    """The enabled systems `app` runs, in the config's order, each with its folder under `root`: the one the folder
+    table (`Apps.folders`) names. A system the table has no folder for is left out."""
+    return {system: f"{root}/{table[system]}" for system, _spec in _runs(values, app) if system in table}
+
+
+def _rom_folders(values: dict, effects: dict, table: dict[str, str], app: str, storage: str) -> dict[str, str]:
+    """The folder `app` is asked for as its ROM folder, for each enabled system it runs, where it takes the folder by a
+    pick or by hand (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for). Empty where `folders.roms` itself is
+    the one: for an app that runs no system, and where the config sets `folders.roms` for the app."""
+    value, where = effects["folders.roms"]
+    if where == f"apps.{app}.settings":
+        return {}
+    return _system_folders(values, table, app, absolute(storage, text(value)))
 
 
 def _cores(systems: list[tuple[str, dict]]) -> list[str]:

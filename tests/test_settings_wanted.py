@@ -4,9 +4,10 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import Apps, Binds, Mapping, Route, data_dir, load_controller, load_settings
+from reap.appdata import Apps, Binds, DeviceKey, Mapping, Route, data_dir, load_controller, load_settings
 from reap.config.builtin import load_builtin
 from reap.config.settings import effective
+from reap.settings.encoders import HANDLERS, Unencodable
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes, rescope,
 )
@@ -182,6 +183,17 @@ def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_gi
     assert all(i.folder is None for i in got)
 
 
+def test_a_by_hand_block_names_each_rom_folder_the_app_is_asked_for():
+    def roms(*folders):
+        got = app_wanted("nethersx2", apps.mapping("nethersx2"), None, settings, eff(), None, roms=list(folders))
+        assert len(got) == 12
+        return next(i.text for i in got if i.label == "folders.roms")
+
+    assert roms("/r/ps2") == "folders.roms = /r/ps2, in NetherSX2's settings"
+    assert roms("/r/a", "/r/b", "/r/c") == "folders.roms = /r/a, /r/b and /r/c, in NetherSX2's settings"
+    assert roms() == "folders.roms = /storage/emulated/0/ROMs, in NetherSX2's settings"
+
+
 def test_binds_without_controller_facts_are_one_note():
     got = wanted("retroarch")
     assert notes(got) == [  # the modifier can't be written, so neither are its hotkeys: one note for them
@@ -189,6 +201,42 @@ def test_binds_without_controller_facts_are_one_note():
         "retroarch: no controller facts for this model, so no binds",
     ]
     assert not [c for c in got if isinstance(c, KeyChange)]
+
+
+PAD = Binds(
+    "GCPadNew.ini", "dolphin_expression",
+    {"south": ["GCPad1", "Buttons/A"], "east": ["GCPad1", "Buttons/B"], "l2": [["GCPad1", "Triggers/L"], ["GCPad1", "Triggers/L-Analog"]]},
+    device=DeviceKey(("GCPad1", "Device"), "device_name", "Android/1/{name}"),
+)
+
+
+def pad_binds(arrangement, values=None, binds=PAD):
+    """The binds' changes and notes for a made-up app that binds a pad and nothing else."""
+    got = app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
+    return [item for item in got if item != Note("fakeapp: no hotkey keys")]
+
+
+def test_the_device_key_comes_first_and_a_slot_writes_each_of_its_keys():
+    assert [(c.label, c.key[1], c.value) for c in pad_binds(RP5.arrangements["xbox"])] == [
+        ("bind device", "Device", "Android/1/Xbox Wireless Controller"),
+        ("bind south", "Buttons/A", "`Button A`"), ("bind east", "Buttons/B", "`Button B`"),
+        ("bind l2", "Triggers/L", "`Axis 17+`"), ("bind l2", "Triggers/L-Analog", "`Axis 17+`"),
+    ]
+    retro = pad_binds(RP5.arrangements["retro"], eff(**{"controls.layout": "nintendo"}))  # another name, the faces swapped
+    assert [c.value for c in retro][:3] == ["Android/1/Retroid Pocket Controller", "`Button A`", "`Button B`"]
+    plain = pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=DeviceKey(("GCPad1", "Device"), "device_name")))
+    assert plain[0].value == "Xbox Wireless Controller"  # no written_as: the name alone
+
+
+def test_no_bind_is_written_without_the_device_key(monkeypatch):
+    assert pad_binds(None) == [Note("fakeapp: no controller facts for this model, so no binds")]
+
+    def refuses(value, **_):
+        raise Unencodable("the pad has no name here")
+
+    monkeypatch.setitem(HANDLERS, "device_name", refuses)
+    assert pad_binds(RP5.arrangements["xbox"]) == [Note("fakeapp: the pad has no name here, so no binds")]
+    assert len(pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=None))) == 4  # an app with no device key
 
 
 def test_a_route_that_isnt_built_is_a_note():

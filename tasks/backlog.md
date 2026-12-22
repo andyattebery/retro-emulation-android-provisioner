@@ -57,8 +57,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
-  passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
   `kona` or `PocketDMG`. (tasks/2026-10-12-impl-01-run.md)
 - 2026-10-12 spec-installation: whether the name `reap` is free on PyPI; it matters only when publishing.
@@ -75,8 +73,6 @@ the item, and where the detail is.
 - 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
   folder on another volume), or leave ES-DE's systems as bundled? (tasks/2026-10-13-app-configuration.md,
   2026-10-14-esde-research.md)
-- 2026-10-16 watermelonds-scanner: `writing.md:174-175` ends "you say which are ROM folders" without a mechanism
-  (`settings.folders.roms` takes one path); for phase 3's gate. (tasks/2026-10-16-watermelonds-scanner-run.md)
 - 2026-10-16 watermelonds-scanner: two parked reader rules: a typed `android:persistent="false"` element is dropped
   without looking for its writer; a list with no arrays is a `string` without the design view's class condition.
   (tasks/2026-10-16-watermelonds-scanner-run.md)
@@ -111,8 +107,6 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → phase 6 on the Nova: the folder picker's refusal set in `places.py` (a volume root, `Download`
   itself, `Android/data`, `Android/obb` and everything under them, Android 11+) is from the controller's knowledge,
   not a device. (src/reap/settings/places.py:28-31)
-- 2026-10-21 impl-08 → phase 6 on the Nova: whether the first-run launch's 3 s (`LAUNCH_WAIT`) is enough for an app
-  whose first run needs no taps to write its files. (src/reap/settings/step.py:41)
 - 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
   adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
   (src/reap/device/adb.py, `read`)
@@ -154,14 +148,6 @@ the item, and where the detail is.
   is one RetroArch can't save over (it's the shell user's, as check 13's first try found for `retroarch.cfg`);
   whether `plan` should note that waits on `docs/topics/devices.md` open checks 13 and 16. (docs/topics/writing.md
   "The file route", step 4)
-- 2026-12-22 hakux-research: reap tells you to pick `ROMs` as the ROM folder of melonDS, WatermelonDS and DuckStation,
-  as shipped, but ES-DE's `%ROMSAF%` launches need the system's own folder (`ROMs/nds`; ES-DE v3.5.0 `ANDROID.md:49`).
-  The general rule is decision 1 of `plans/2026-12-22-hakux-scanner-design.md`, for the Dolphin step thread to build if
-  the user approves; not seen on a device.
-  (tasks/2026-12-22-hakux-research.md)
-- 2026-12-22 hakux-research: PPSSPP's stored scan has no `roms` place, so `plan` says nothing about its games folder,
-  while ES-DE says to add it with PPSSPP's Browse button or no game launches (ES-DE v3.5.0 `ANDROID.md:648`). Goes with
-  the rule above. (tasks/2026-12-22-hakux-research.md)
 - 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
@@ -261,11 +247,6 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
   `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
   (src/reap/settings/places.py:25)
-- 2026-10-21 impl-08 → the WatermelonDS work (impl-09 didn't take it): writing.md's "set of folders" rule (every
-  grant that is no other place's is a candidate ROM folder) isn't built; the step treats WatermelonDS's ROM folders
-  as one folder. (docs/topics/writing.md "Where a place is now")
-- 2026-10-21 impl-08 → Dolphin's mapping: `binds.device`, the key that ties an app's binds to the pad's name, isn't
-  written by the step; no shipped mapping has one. (src/reap/settings/wanted.py, `_binds`)
 - 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
@@ -303,6 +284,20 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
+  folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
+  and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
+  as its ROM folder. (src/reap/config/validate.py:294)
+- 2026-12-22 dolphin-step Task 2 review: with one folder set as PPSSPP's `data_folder` and as its own `folders.roms`,
+  "Skip for now" chosen in the app and only the ROM pick made, reap takes that folder as its data folder too, by the
+  "grant on your folder" rule, while PPSSPP uses `Android/data`. (src/reap/settings/places.py, `_grant`)
+- 2026-12-22 dolphin-step: `--move-files` can still move ROMs out of a former ROM folder that no frontend in the run
+  still has and that has no system's name: an app's saves kept in the old `ROMs` itself, or in `ROMs/megadrive`, once
+  `folders.roms` or `device.storage` has changed. Past ROM folders kept in `state.json` would close it.
+  (src/reap/settings/moving.py, `_rom_roots`, `_roms_in`)
+- 2026-12-22 dolphin-step branch review: with no `data_folder` for PPSSPP, a second `plan` before you have opened it
+  says `controls.ini is nowhere reap can see`, a problem, where the first said its settings follow on the next run: the
+  first run counts as still to come only in the run that installs the app. (src/reap/settings/step.py, `_files`)
 - 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
   for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
 - 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)
