@@ -33,7 +33,6 @@ def test_a_first_plan_lists_each_hand_step_once(tmp_path):
     assert plan.notes == [
         f"armsx2 keeps its saves in {OWN}/memcards",
         f"armsx2 keeps its states in {OWN}/sstates",
-        f"armsx2 expects its system files in {OWN}/bios",
     ]
     assert not plan.failed and not plan.problems
     b.step.apply(b.run, plan, b.earlier)
@@ -68,7 +67,6 @@ def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_pa
     assert plan.notes == [
         f"armsx2 keeps its saves in {STORAGE}/Emulators/ARMSX2/memcards",
         f"armsx2 keeps its states in {STORAGE}/Emulators/ARMSX2/sstates",
-        f"armsx2 expects its system files in {OWN}/bios",
     ]
 
 
@@ -87,3 +85,20 @@ def test_the_layout_texts_follow_the_default_binds_and_the_swap(tmp_path):
     assert dict(load_mapping(apps, "armsx2").settings["controls.layout"].values) == {
         "xbox": text(places), "nintendo": text([(name, SWAP[place]) for name, place in places]),
     }
+
+
+def test_its_bios_is_asked_for_in_its_setup_until_one_is_there(tmp_path):
+    b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n")
+    yours, theirs = f"{STORAGE}/BIOS/sony_playstation_2", f"{OWN}/bios"
+
+    def said():
+        return [line for line in b.step.plan(b.run, b.earlier).lines if yours in line]
+
+    lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {yours} or {theirs}"
+    assert said() == [f"  {'warning':<16} {'armsx2':<14} {lacks}"]
+    b.dev.remote_files[f"{yours}/SCPH-90001.BIN"] = bytes(4 << 20)
+    for _run in range(2):  # reap can see it isn't done, so it's listed again
+        assert said() == [f"  {'pick':<16} {'armsx2':<14} pick {yours} on the BIOS page of ARMSX2's setup"]
+        b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    b.dev.remote_files[f"{theirs}/SCPH-90001.BIN"] = bytes(4 << 20)
+    assert said() == []

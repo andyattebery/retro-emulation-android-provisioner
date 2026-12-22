@@ -519,9 +519,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
   keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
   the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
-- 2026-12-22 armsx2 run → the system files plan: the note `<app> expects its system files in <folder>` can mislead: a BIOS
-  put in ARMSX2's folder doesn't get you past setup's BIOS page when the app is opened from its icon, only when a frontend
-  starts a game. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run: `apps.<app>.raw` is validated and then never written or mentioned by `plan`, for every app; a
   private key's by-hand line (settings.md, "An app's own keys") isn't built either. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run: two texts for every app: an installed version older than the mapping's is called "newer than its
