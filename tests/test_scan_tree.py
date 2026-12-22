@@ -17,13 +17,22 @@ def test_a_dict_tree_reads_lists_and_remembers():
         tree.read("app/src/main/D.kt")
 
 
+def test_a_tree_knows_its_release_when_told():
+    assert DictTree(FILES, "3.0.5").release == "3.0.5" and DictTree(FILES).release is None
+    assert GitTree(CountingCache(), URL, "abc", "v1").release == "v1" and GitTree(CountingCache(), URL, "abc").release is None
+    DictTree(FILES).fetch(["app/src/main/A.kt"])  # a tree whose files are here has nothing to fetch
+
+
+URL = "https://example.invalid/app.git"
+
+
 class CountingCache:
     def __init__(self):
-        self.fetches = 0
+        self.fetched = []
         self.reads = []
 
-    def fetch_files(self, url, ref, commit):
-        self.fetches += 1
+    def fetch_files(self, url, commit, paths):
+        self.fetched.append((url, commit, list(paths)))
 
     def paths(self, url, commit, prefix=""):
         return [path for path in sorted(FILES) if path.startswith(prefix)]
@@ -33,17 +42,18 @@ class CountingCache:
         return FILES.get(path)
 
 
-def test_a_git_tree_fetches_the_files_on_its_first_listing_only():
+def test_a_git_tree_fetches_the_files_it_is_told_and_listing_fetches_none():
     cache = CountingCache()
-    tree = GitTree(cache, "https://example.invalid/app.git", "refs/tags/v1", "abc")
-    assert tree.read("app/src/main/A.kt") == "class A" and cache.fetches == 0
-    assert tree.paths("common/") == ["common/src/main/C.kt"] and cache.fetches == 1
-    assert tree.paths() == sorted(FILES) and cache.fetches == 1
+    tree = GitTree(cache, URL, "abc")
+    assert tree.paths("common/") == ["common/src/main/C.kt"] and tree.paths() == sorted(FILES) and cache.fetched == []
+    tree.fetch(["app/src/main/A.kt", "common/src/main/C.kt"])
+    assert cache.fetched == [(URL, "abc", ["app/src/main/A.kt", "common/src/main/C.kt"])]
+    assert tree.reads == set()
 
 
 def test_a_git_tree_reads_each_file_once_and_names_a_missing_one():
     cache = CountingCache()
-    tree = GitTree(cache, "https://example.invalid/app.git", "refs/tags/v1", "abc")
+    tree = GitTree(cache, URL, "abc")
     assert tree.read("app/src/main/B.java") == tree.read("app/src/main/B.java")
     assert cache.reads == ["app/src/main/B.java"]
     with pytest.raises(ScanError, match=r"nope\.kt isn't in https://example\.invalid/app\.git at abc"):

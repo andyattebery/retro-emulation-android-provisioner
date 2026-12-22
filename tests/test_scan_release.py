@@ -30,6 +30,12 @@ def test_a_two_part_tag_above_every_three_part_one_wins():
     assert highest_tag(Tags(["v1.20.4", "v1.21"]), "https://example.invalid/app.git", PATTERN).name == "v1.21"
 
 
+def test_a_letter_after_the_number_comes_after_none():  # Dolphin's 2609, then its hotfixes 2609a and 2609b
+    tags = Tags(["2609b", "2609", "2609a", "2606c", "5.0"])
+    assert highest_tag(tags, "https://example.invalid/app.git", r"(\d{4})([a-z]?)").name == "2609b"
+    assert highest_tag(Tags(["2609b", "2612"]), "https://example.invalid/app.git", r"(\d{4})([a-z]?)").name == "2612"
+
+
 FORK = "https://github.com/SapphireRhodonite/WatermelonDS.git"
 RELEASES = "https://api.github.com/repos/SapphireRhodonite/WatermelonDS/releases?per_page=100"
 PACK_FILE = "https://example.invalid/obtainium-emulation-pack-v8.0.1.json"

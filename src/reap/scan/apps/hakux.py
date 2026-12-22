@@ -97,7 +97,7 @@ def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = No
 
 
 def scan(tree: Tree) -> Scan:
-    """The sweep goes first: it checks the build, and it fetches in one go files that the rest then reads."""
+    """The sweep goes first: it checks the build, and it fetches in one go most of the files a scan reads."""
     android.sweep(tree, SPEC, {code.path for code in SPEC.code_files}, set(), layout=LAYOUT)
     read = tree.read
     where: dict[str, str] = {}
