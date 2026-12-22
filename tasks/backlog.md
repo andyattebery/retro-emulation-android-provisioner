@@ -158,6 +158,9 @@ the item, and where the detail is.
   is one RetroArch can't save over (it's the shell user's, as check 13's first try found for `retroarch.cfg`);
   whether `plan` should note that waits on `docs/topics/devices.md` open checks 13 and 16. (docs/topics/writing.md
   "The file route", step 4)
+- 2026-12-22 system-files design → where DuckStation's BIOS setting is in the app, and whether it takes a folder: no public
+  source, so it takes a look on the device. Until then its instruction can only name the folder to use.
+  (plans/2026-12-22-system-files-design.md, "Device checks this adds")
 
 ## Waits on a named plan
 
@@ -271,6 +274,13 @@ the item, and where the detail is.
   `_layers`, `_frontend`) and `settings/moving.py` (the move helpers), and appdata.py (about 1800 lines) into a
   package with the controller facts and the folders/cores block moved out. (src/reap/settings/step.py,
   src/reap/appdata.py)
+- 2026-12-22 system-files design → its implementation: the case set's rows that rest on libretro's info files and docs alone,
+  all "optional" or "none" (6, 9, 14, 17-19, 23, 26, 29-31 and the four cores with no info entry). The docs were wrong for
+  two of the cores read in source, so a system of these that won't start on the RP5 is first a question for its core's
+  source. (tasks/2026-12-22-system-files-research.md)
+- 2026-12-22 system-files design → a later plan, if `plan` should list every optional file a core knows: import the core info
+  files (`libretro/libretro-core-info`) into the cores' facts, and `System.dat` for sizes. Left out because neither says what
+  a system needs. (plans/2026-12-22-system-files-design.md, "Not in this design")
 
 ## Anyone, when passing
 
