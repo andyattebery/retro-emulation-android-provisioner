@@ -512,3 +512,9 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin plan: on Android 10 and lower, Dolphin uses `/sdcard/dolphin-emu` only if that folder is already
   there and its own is empty; `path_access` can't say so, and reap would look in the wrong folder.
   (src/reap/scan/apps/dolphin.py, `_folder_places`)
+- 2026-12-22 dolphin run: a key Dolphin stops loading from `Dolphin.ini` (`s_setting_disallowed`) while the app's Kotlin
+  still names it would come back into the scan through the Kotlin reader; none does today.
+  (src/reap/scan/apps/dolphin.py, `_kotlin_keys`)
+- 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
+  it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
+- 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.

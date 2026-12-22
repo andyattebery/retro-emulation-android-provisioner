@@ -1,8 +1,8 @@
 # Dolphin: research, design, and the scanner half (R2 and I4 of the GC/PS2 goal)
 
 ## Status: In progress
-Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 14:24 CST
-The scanner half's plan is written, pre-flighted and fixed. Nothing is built: the orchestrator reads the plan first.
+Started: 2026-12-22 13:00 CST · Updated: 2026-12-22 14:45 CST
+Tasks 1 to 3 of the scanner half are built: the scanner and Dolphin's stored scan at `2609b`. Task 4, the mapping, waits.
 
 ## Goal
 
@@ -89,6 +89,22 @@ key, enum value, default and pad key matched. What it found, and the ruling on e
   the Kotlin case above, a longer spelling of a setting's system, which is now read, and three in code the scan doesn't
   rest on.
 
+## The review of Tasks 1 and 2
+
+A fresh Opus reviewer compared the scan with its own readers of the source: no key, type, default, enum number, path or
+control name was wrong. It found gaps in what the scan promises to notice. All seven findings are fixed (`7c34a86`),
+ten tests failing first:
+
+- **Settings read past the config system.** `USB_KBD.cpp` and `PostProcessing.cpp` open `Dolphin.ini` themselves, for
+  `[USB Keyboard] Layout` and `[<shader>-options]`. Both are now named in `BEYOND`, and another file that names a settings
+  file's path stops the scan. They aren't keys of the scan: the shader sections have no fixed names.
+- **The app's settings screen was exempt from the sweep,** and it is where a new setting of its own is likeliest. It may
+  now make only the two kinds it makes today.
+- **How a key is named, and a pad's name and number,** were half checked, and a change there means a dead pad.
+- **The pad's groups:** a new constructor argument, or a new key written on save, stops the scan.
+- **Secrets:** `[BluetoothPassthrough] LinkKeys`, real pairing keys, is marked; a secret that is renamed stops the scan.
+- `architecture.md` no longer says the scanner uses `find`, and the test spells the control names out itself.
+
 ## For `docs/spec.md`, written by the orchestrator at merge
 
 The Status paragraph is not edited on this branch. The sentences it needs:
@@ -123,8 +139,22 @@ The Status paragraph is not edited on this branch. The sentences it needs:
   (902 keys); `master` stops on its `u8` setting, as it should. Against the earlier project's 515 keys: 495 in both, 20
   only there, 409 only here, 46 with another type, all explained in the plan. On the step half's code, the seven mapping
   tests pass.
+- ~2026-12-22 14:29 CST: the orchestrator's word to build. `main` merged first (`014298e`), on the user's word: asked
+  "May worker threads merge main into their own branches whenever they need to?", they typed "Yes, they may" (14:12 CST,
+  the orchestration session; read there). 1209 passed, 1 skipped.
+- ~2026-12-22 14:32 CST: Task 1 (`bdde4c2`, 1212 passed) and Task 2 (`c2c2c15`, 1282 passed), each failing first as the
+  plan says. `main` merged again (`d843c41`: hakuX, WatermelonDS 0.8.1), one conflict, in `SCANNERS`: 1349 passed.
+- 2026-12-22 14:35 CST: Task 3. The scan over the network, `accept` and `--reviewed` gave the plan's lines exactly: 904 keys, 16
+  places, reproduces. The stored scan is byte for byte the scratch one. Against the earlier project's 515 keys: 495 in
+  both, 20 only there, 409 only here, 46 with another type, as the plan's table says. Both suites: 1349 passed, 1
+  skipped (Python 3.14 and 3.11).
+
+- 2026-12-22 14:45 CST: the review's findings fixed, and the scan accepted again: one line changes, the pairing keys' secret mark.
+  `--reviewed` reproduces. Both suites: 1357 passed, 1 skipped.
 
 ## Open / blocked
 
-- The orchestrator reads the plan before anything is built. Task 4 also waits for the step half in `main`.
-- Six device checks, 25 to 30 in the design, for the RP5 run. Nothing here has been seen on a device.
+- Task 4 waits for the step half in `main`, and the orchestrator's word that it is.
+- For the step half: Dolphin's names for the stick clicks are `Button L3` (keycode 106) and `Button R3` (107), read from
+  `KEYCODE_NAMES` and checked by the scanner.
+- Six device checks, 25 to 30 in `docs/topics/devices.md`, for the RP5 run. Nothing here has been seen on a device.

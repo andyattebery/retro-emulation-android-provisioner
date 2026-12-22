@@ -247,7 +247,10 @@ the app's own launcher passes.
 **The cases behind it:**
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
   otherwise (`path_access`), while its saves folder is the key `savefile_directory` (`key`);
-- Dolphin uses `/sdcard/dolphin-emu` only with path access;
+- Dolphin uses `/sdcard/dolphin-emu` only with path access. Its ROM folders are a list in `Dolphin.ini`,
+  `ISOPath{n}`, each entry the address of a folder you pick (a `picker` mover, `kept: key`, on a `list` key), and it
+  drops an entry it can't open. It has two `saves` places, `GC` and `Wii`, and three `bios` places, one per region,
+  which it runs without;
 - PPSSPP's memstick is the root of shared storage with path access (`PSP/` beneath it) and has no default
   from SDK 30 (`none`, with an `sdk` range); it moves by Android's folder picker, kept in the grant table,
   or by the first-run choice "Skip for now", which fixes it to `Android/data/<pkg>/files` (`first_run`
@@ -733,7 +736,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
-| Dolphin | 6 INI files in `Config/`; `Android/data`, or `/sdcard/dolphin-emu` under legacy storage | file | no hotkeys file after a run (Nova) |
+| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself; no hotkeys on Android; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-22 |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS and no ROM folder. Scanned 2026-10-15 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg`; `Android/data` or `/sdcard/flycast` | file | a private preference can move its home folder |

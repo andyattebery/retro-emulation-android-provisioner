@@ -63,6 +63,8 @@ What is most likely to go wrong at Dolphin's next release or on a person's devic
   both Pythons, and scanned the real source at `2609b` through reap's own git cache: 904 keys, 16 places, 46 seconds, and
   the reviewed scan reproduced. It also reads `2606a` as it is. Task 4's mapping and tests ran against the step half's
   code, from its plan (`78672cb`).
+- **What the build changed:** Tasks 1 to 3 ran as written, then a review added checks to Task 2's scanner and tests
+  (`7c34a86`), so the blocks under Task 2 are the first version. The task file says what changed.
 - **What the pre-flight changed** is in `tasks/2026-12-22-dolphin-scanner.md`, under "The pre-flight".
 - **Dolphin's next release will stop this scanner, by design.** Its development branch has a `u8` setting and hotkeys on
   Android. The hotkeys change `BEYOND`, the mapping and `scanning.md`, so they are work for that release and not for this
@@ -378,7 +380,7 @@ problem naming the file and line. So is the app's code naming a hotkey, because 
 sweep's fetch is about 17 MB.
 ```
 
-In `docs/topics/scanning.md`, before the paragraph that starts `| Broken | gives that setting another route in the mapping, or asks the user |.**`, add:
+In `docs/topics/scanning.md`, in the triage table, before the row that starts `| Broken |`, add:
 
 ```text
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
