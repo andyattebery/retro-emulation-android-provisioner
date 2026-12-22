@@ -1,9 +1,10 @@
 # Display, shaders and core options: research and proposal
 
 ## Status: Done
-Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:23 CST
-Research and a proposal for the user to react to. Nothing is built, no doc under `docs/` is changed, and nothing was
-written to a device. Twelve decisions wait on the user (section 7), and six facts wait on a device (section 9).
+Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:52 CST
+Research, a proposal, and the user's answers to it. Nothing is built, no doc under `docs/` is changed, and nothing was
+written to a device. The twelve decisions and the six designs are answered (sections 7, 8 and 10); six facts wait on
+a device (section 9).
 
 ## Goal
 
@@ -517,7 +518,7 @@ WatermelonDS can load a RetroArch Slang preset itself (`scan: video_filtering`, 
 
 ## 6. Proposal
 
-Short, for reaction. Nothing here is decided.
+Short, for reaction. Written before the user answered: where section 10 differs, section 10 stands.
 
 ### What a preset is
 
@@ -613,7 +614,8 @@ Two fallbacks if a device shows the bundled pack can't be named from a preset (s
 
 ## 7. Decisions for the user
 
-Each with my recommendation.
+Each with my recommendation, as first put. The answers follow the list, and five of them aren't what I recommended
+here (3, 4, 7, 9 and 11).
 
 1. **Screen facts: stored for each model, or read at each run?** Recommend stored, in the models files, read by the
    model probe; and at each run read only whether the rate is pinned. The built-in values are written by hand for
@@ -708,6 +710,25 @@ Asked one at a time, 2026-12-22. Each is the user's choice among the options put
        file has to say 120. It isn't combined with sub-frames (`RA: config.def.h:410-414`), so the two kinds of
        system take different keys, which a system's override file can hold.
 
+9. **Resolution scale for the 3D apps:** fit the panel, capped per chipset (2026-12-22 17:41 CST): the smallest multiple of the
+   system's native height that covers the panel, never above the chipset's ceiling. The ceilings start as the earlier
+   project's (865: 2, with Dolphin and ARMSX2 at 1; 8 Gen 2: 4, with ARMSX2 at 2), said to be unmeasured, and are
+   corrected as each is tried. It uses the stored screen facts and native sizes of decision 7, and is close to
+   design E.
+
+10. **Options for a system:** yes, `systems.<system>.options` (2026-12-22 17:42 CST). You write what differs; reap writes the folder's
+    options file as the core's options with the system's laid over them, each run.
+
+11. **reap's settings reaching a core's options:** a mapping per core (2026-12-22 17:43 CST): which of the core's options a setting
+    sets, and with which values, starting with the resolution scale of the three cores that have one (N64, Saturn,
+    Jaguar), so they follow decision 9's rule. A new kind of file: cores have no mapping today. My first
+    recommendation, no link, was the cheaper one and I said so when asking.
+
+12. **Build order:** shaders before core options (2026-12-22 17:50 CST). First device check 1, the preset loading from the bundled
+    pack; then screen facts per model; each system's native size; the `bool` type and the plain display settings with
+    the two rules; shaders, with composed presets; core options, with the reader, a system's options and the
+    per-core mapping; the built-in profiles' values. Each piece gets its own design view and plan.
+
 ## 8. Designs from the old repository I'd like to reuse
 
 None is used anywhere. Each needs your yes.
@@ -734,6 +755,9 @@ None is used anywhere. Each needs your yes.
   whole, kept apart from the defaults. I'd like it later, as the home for the video's recipe, if decision 3 keeps the
   written guide's as the default.
 
+**The user's answer** (2026-12-22 17:52 CST): A, B, C and F are approved. D was approved by decision 7, and E in the form of
+decision 9 (the panel's fit under a chipset's ceiling; not its `render_scale` above the panel).
+
 Not designs, so used as facts: reading the screen's size as held and not from `wm size`; `video_shader_enable`; the
 two Android settings that pin a panel's rate; the CRT preset's real name.
 
@@ -753,6 +777,70 @@ None was run. Each is one look on a device with RetroArch installed and started 
 5. **The Thor's bottom screen's modes,** and the DMG's: `dumpsys display` on each.
 6. **mupen64plus_next and yabasanshiro with `video_driver` set to `vulkan`:** whether each starts.
 
+## 10. Where it stands after the answers
+
+Decided by the user on 2026-12-22 (section 7, "The user's answers"; section 8). Still nothing built.
+
+### What reap gets
+
+- **Stored facts:** each model's screen (size as held, every mode's rate, how many screens), read by
+  `reap-scan models`; each system's native size and shape, cited to its source.
+- **A `bool` setting type,** and each app's spelling of true and false as one fact in its mapping.
+- **Settings:** `display.aspect`, `display.integer_scale`, `display.filter`, `display.backend`,
+  `display.resolution_scale`, `display.shader`.
+- **Two rules** over the stored facts: whole-number scaling on when the largest whole multiple uses a set share of the
+  panel (93% to start, a number a model profile can change); and a 3D app's resolution scale as the smallest
+  multiple of the native height that covers the panel, under the chipset's ceiling.
+- **A table of shader names:** each a preset in RetroArch's pack or several in order, with parameter values written
+  once and overridable by tier; every preset name and parameter id checked against the APK. Named looks you opt into
+  come later.
+- **Core options:** `cores.<core>.options`, `systems.<system>.options` (written as the core's with the system's laid
+  over), and a mapping per core so a reap setting can reach a core's option, starting with resolution scale on the
+  N64, Saturn and Jaguar cores.
+
+### The defaults
+
+| | value | tier |
+|---|---|---|
+| aspect, filter | core, nearest: RetroArch's own | built-in defaults |
+| RetroArch's driver | Vulkan | both chipset profiles; a device with no known chipset keeps RetroArch's |
+| shader, the ten 2D console and arcade systems | `crt/crt-gdv-mini-ultra-trinitron`, curvature 0, saturation 1.0 | built-in defaults |
+| the same, saturation on the Nova | 1.10 | the Nova's profile |
+| shader, Game Boy Advance, Game Boy Color, Game Boy | the video's stack for each (section 4) | built-in defaults |
+| shader, Game Gear, Neo Geo Pocket Color | `handheld/lcd-grid-v2` | built-in defaults |
+| shader, 3D systems | none | built-in defaults |
+| whole-number scaling | by rule, 93% | built-in defaults; the share by model |
+| resolution scale, 3D apps and cores | the panel's fit, under 2 on the Snapdragon 865 (Dolphin and ARMSX2 1) and 4 on the 8 Gen 2 (ARMSX2 2); unmeasured | the ceilings in the chipset profiles |
+| the shader pack | RetroArch's bundled copy, named in place; from the APK if device check 1 fails | |
+| 120 Hz | the beam-simulator recipe offered, off | a follow-up makes it the default, with the handheld systems on RetroArch's own black-frame insertion |
+
+### The order
+
+1. Device check 1: a preset reap could write, loading from the bundled pack.
+2. Screen facts for each model.
+3. Each system's native size and shape.
+4. The `bool` type, the plain settings and the two rules.
+5. Shaders, with composed presets.
+6. Core options: the reader, a system's options, the per-core mapping.
+7. The built-in profiles' values.
+
+Each from 2 on is a design view and a plan of its own.
+
+### What the answers leave for those design views
+
+Not asked, because each belongs to one piece's design:
+
+- **A rule and a plain value in one setting.** `display.integer_scale` is true, false, or worked out; a `bool` can't
+  say the third. The share and the ceilings are numbers, and the settings list has no number type.
+- **Where a native size lives,** and what an arcade system's is, since each game has its own.
+- **The stacks' parameter values are the Nova's.** The video set them on a Nova (`brighten_lcd`, the DCI colour
+  profile). By the saturation answer, the built-in default would be each shader's own value and the video's would sit
+  in the Nova's profile. To confirm in the shader design.
+- **A Slang shader on a device still on OpenGL.** The built-in default names Slang presets, and only the two chipset
+  profiles set Vulkan, so a device with no known chipset would get presets that never load. The shader design has to
+  say what `plan` does there.
+- **A raw bool key's spelling today:** lower-case for every app, unchecked against PPSSPP and Flycast.
+
 ## Progress
 
 - 2026-12-22 16:56 CST: started. The run's record is `tasks/2026-12-22-display-research-run.md`.
@@ -762,8 +850,12 @@ None was run. Each is one look on a device with RetroArch installed and started 
 - 2026-12-22 17:23 CST: the user asked whether the shaders really are in the APK. Checked the APK's size against the
   buildbot's, that it holds no cores, and the earlier project's backups of a Nova's `retroarch.cfg`; section 2 says how
   sure each part is, and check 1 is reworded.
+- 2026-12-22 17:52 CST: the user answered the twelve decisions one at a time, and the designs; recorded under sections 7 and 8, and
+  section 10 gives where it stands. Five answers aren't what I first recommended: the look (3), the `bool` type (4),
+  scaling by rule (7), resolution by the panel's fit (9) and the per-core mapping (11). For 4, 7, 9 and 11 I had
+  recommended the cheaper option.
 
 ## Open / blocked
 
-- The twelve decisions in section 7 and the six designs in section 8 wait on the user.
+- Nothing waits on the user. The next piece of work is a design view for the first pieces (section 10's order).
 - The six checks in section 9 wait on a device with RetroArch on it; three of the four models aren't connected.

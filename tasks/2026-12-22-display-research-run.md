@@ -1,10 +1,10 @@
 # Display, shaders and core options: the research run
 
 ## Status: Done
-Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:23 CST
+Started: 2026-12-22 16:56 CST · Updated: 2026-12-22 17:52 CST
 The findings and the proposal are in `tasks/2026-12-22-display-shaders-core-options-research.md`, the cores' detail in
 `tasks/2026-12-22-core-options-read.md`; both committed on `claude/display-research-6a517d`. No code, no doc under
-`docs/`, nothing written to a device. Twelve decisions and six designs wait on the user.
+`docs/`, nothing written to a device. The user has answered the twelve decisions and the six designs.
 
 ## Goal
 
@@ -57,10 +57,14 @@ written: a system-files thread is changing `src/reap/settings/`.
 - 2026-12-22 17:23 CST: the user asked whether the shaders are really in the APK. Three more checks (the buildbot's file
   size, no cores in the APK, a Nova's backed-up `retroarch.cfg` in the earlier project); written into the findings
   file's section 2. Still unseen: a preset loading from the bundled folder.
+- 2026-12-22 17:52 CST: went through the twelve decisions with the user, one at a time, then the designs; each answer recorded in
+  the findings file as it came, and section 10 added. The user's question at decision 4 ("are you recommending the
+  enum just because it doesn't need any more infrastructure") was right, and the same bias was in my recommendations
+  for 7 and 11, which I said when asking those.
 
 ## Open / blocked
 
-- Waits on the user: the twelve decisions and six designs (the findings file, sections 7 and 8).
+- Nothing waits on the user. Next: a design view for the first pieces (the findings file, section 10).
 - Waits on a device: six checks (section 9), and the screens of the Nova, the Thor and the Pocket DMG.
 - **Mistakes of this run, for whoever resumes:** three stamps in the task files were first written from memory, not
   from `date`, and were corrected to `~` values; and I ran three read-only device commands beyond the four the brief

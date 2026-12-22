@@ -152,11 +152,6 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-22 display research → the display, shaders and core-options proposal: twelve decisions (screen facts stored or
-  read each run; shaders on by default; which Retro Game Corps recipe; `off`/`on` as an enum; RetroArch on Vulkan; where
-  the shader pack comes from; where whole-number scaling is on; pinning a 120 Hz panel; unmeasured resolution-scale
-  defaults; `systems.<system>.options`; which core options get a setting; the build order), and six designs of the
-  earlier project I'd like to reuse, none used. (tasks/2026-12-22-display-shaders-core-options-research.md, sections 7 and 8)
 
 ## Waits on a named plan
 
@@ -338,6 +333,14 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
+- 2026-12-22 display research → the display plans' design views, five points the user's answers leave open: a rule and
+  a plain value in one setting (and no number type for the share and the ceilings); where a system's native size
+  lives, and an arcade system's; whether the video's stack parameters, set on a Nova, are the default or the Nova's;
+  what `plan` does with a Slang shader on a device still on OpenGL; each app's spelling of true and false.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
+- 2026-12-22 display research → the `bool` setting type's plan: reap writes a raw bool key as lower-case `true` or
+  `false` for every app (`appdata/common.py`, `text`), unchecked against PPSSPP's `True` and Flycast's `yes`.
+  (the same file, section 7, answer 4)
 
 ## Anyone, when passing
 
