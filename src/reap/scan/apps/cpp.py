@@ -1,6 +1,6 @@
-"""Source-reading helpers the scanners share: `find`, a token's line, for every scanner that needs it; and the
-C++ readers esde and ppsspp use: a method's body, a line without its comment, and the lines a build compiles
-under #if, #ifdef, #ifndef, #elif, #else and #endif. Each app's scanner decides which macros its build
+"""Source-reading helpers the scanners share: `find`, a token's line, and `strip_comment`, a line without its //
+comment, for every scanner that needs them; and the C++ readers esde and ppsspp use: a method's body, and the lines a
+build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif. Each app's scanner decides which macros its build
 defines; the walk is the same."""
 
 from __future__ import annotations

@@ -1,14 +1,18 @@
 """WatermelonDS's scanner: its keys and places, read from SapphireRhodonite/WatermelonDS's source with the readers
-in reap.scan.apps.android, which melonDS-android and this fork share.
+in reap.scan.apps.melondsfamily, which melonDS-android and this fork share, over the generic ones in
+reap.scan.apps.android.
 
 WatermelonDS is melonDS's fork for dual-screen handhelds, with its own releases. Besides melonDS's files it reads
 the RetroAchievements profile store and endpoint storage, the RetroArch shader library, the settings mirror's
-manager (its restore functions take their keys from the mirror or backup file and its cheats export reads a
-database cursor, and all three are skipped by name), the debug command state store and the hardcore offline loss
-tracker, each of the last two a small private preferences file. Its save-state rule goes through a
-getEnumPreference helper, its save file may be .srm, its ROM scan names a file state's parent. At 0.8.0.rc3 the DSi
-BIOS folder is picked from the DSi-profiles dialog, not on a screen, and kept in the grant table and as a profile's
-directoryUri in the dsi_profiles JSON string; the scanner reads that shape and rc2's screen picker. Its release is the
+manager (its restore takes its keys from the mirror or backup file and its cheats export reads a database cursor,
+and both are skipped by name), the application class and the RetroAchievements screen's fragment (the loss-alerts
+switch, which its screen doesn't store), the single-panel preset, and three small private preferences files: the
+debug command state store's, the hardcore offline loss tracker's and the multiplayer room's, which four classes open.
+Its save-state rule goes through a getEnumPreference helper, and its save file may be .srm. Its ROM scan lists a
+folder's files first, each with its parent folder, and reads each ROM's details later. A ROM a frontend launches is
+looked for in the picked ROM folders only, and its save folder is chosen by the same rule in the emulator's view model.
+The DSi BIOS folder is picked from the DSi-profiles dialog, not on a screen, and kept in the grant table and as a
+profile's directoryUri in the dsi_profiles JSON string. Its release is the
 one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0.rc3 (a release) from 0.7.0.rcN
 (prereleases), so the rule is the pack's pick through the GitHub API. The release receiver
 (debug.ReleaseStateCommandReceiver) is a code file: its writes and reads name keys by its own constants. The mirror
@@ -25,8 +29,9 @@ from pathlib import Path
 
 from reap.appdata import Scan
 from reap.net import Http
-from reap.scan.apps import android
-from reap.scan.apps.android import (
+from reap.scan.apps import melondsfamily
+from reap.scan.apps.android import CodeFile, Unread
+from reap.scan.apps.melondsfamily import (
     BACKUP_MANAGER,
     BIOS_PICKER,
     GITHUB_CONSTANTS,
@@ -41,11 +46,10 @@ from reap.scan.apps.android import (
     RA_REPOSITORY,
     REPOSITORY,
     ROM_LIST,
+    ROMS_REPOSITORY,
     UPDATES,
     BiosPick,
-    CodeFile,
     Spec,
-    Unread,
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
@@ -59,6 +63,14 @@ RA_ENDPOINT = PKG + "common/retroachievements/RetroAchievementsEndpointProvider.
 SHADER_LIBRARY = PKG + "impl/RetroArchShaderLibraryManager.kt"
 DEBUG_STATE = PKG + "debug/DebugCommandStateStore.kt"
 TRACKER = PKG + "impl/retroachievements/offline/HardcoreOfflineLossTracker.kt"
+APPLICATION = PKG + "MelonDSApplication.kt"
+RA_FRAGMENT = PKG + "ui/settings/fragments/RetroAchievementsPreferencesFragment.kt"
+PANEL_PRESET = PKG + "impl/layout/SinglePanelPresetPreference.kt"
+MP_SESSION = PKG + "multiplayer/MultiplayerSession.kt"
+MP_ACTIVITY = PKG + "multiplayer/MultiplayerActivity.kt"
+MP_NETWORK = PKG + "multiplayer/MultiplayerDirectNetwork.kt"
+MP_PROFILE = PKG + "multiplayer/MultiplayerProfile.kt"
+VIEW_MODEL = PKG + "ui/emulator/EmulatorViewModel.kt"
 RECEIVER = "app/src/release/java/me/magnum/melonds/debug/ReleaseStateCommandReceiver.kt"
 CUSTOM_FIRMWARE_FRAGMENT = PKG + "ui/settings/fragments/CustomFirmwarePreferencesFragment.kt"
 SECRETS = frozenset({"ra_token", "ra_username", "ra_profile_username", "firmware_settings_nickname", "user_id"})
@@ -66,7 +78,7 @@ SECRETS = frozenset({"ra_token", "ra_username", "ra_profile_username", "firmware
 SPEC = Spec(
     source=SOURCE,
     flavor=FLAVOR,
-    named_files=((GITHUB_MODULE, "github"), (DEBUG_STATE, "debug"), (TRACKER, "tracker")),
+    named_files=((GITHUB_MODULE, "github"), (DEBUG_STATE, "debug"), (TRACKER, "tracker"), (MP_ACTIVITY, "multiplayer"), (MP_NETWORK, "multiplayer"), (MP_SESSION, "multiplayer")),
     code_files=(
         CodeFile(REPOSITORY),
         CodeFile(RA_AUTH),
@@ -75,15 +87,23 @@ SPEC = Spec(
         CodeFile(RA_ENDPOINT),
         CodeFile(MIGRATOR),
         CodeFile(SHADER_LIBRARY),
-        # restore and restoreSettingsJson write whatever keys the mirror or backup file holds; createCheatsJson reads a database cursor.
-        CodeFile(BACKUP_MANAGER, skip=("restore", "restoreSettingsJson", "createCheatsJson")),
+        # restoreSettingsJson writes whatever keys the mirror or backup file holds; createCheatsJson reads a database cursor.
+        CodeFile(BACKUP_MANAGER, skip=("restoreSettingsJson", "createCheatsJson")),
+        CodeFile(APPLICATION),
+        CodeFile(RA_FRAGMENT),
+        CodeFile(PANEL_PRESET),
         CodeFile(DEBUG_STATE, "debug"),
         CodeFile(TRACKER, "tracker"),
+        CodeFile(MP_SESSION, "multiplayer"),
+        CodeFile(MP_ACTIVITY, "multiplayer"),
+        CodeFile(MP_NETWORK, "multiplayer"),
+        # the player's name, message, colour and birthday are the default file's firmware keys; the symbol is chained on the call that opens the multiplayer file
+        CodeFile(MP_PROFILE, receivers=(("preferences", "default"),)),
         CodeFile(UPDATES, receivers=(("settingsPreferences", "default"), ("statePreferences", "github"))),
         # the release receiver: its 13 writes on 12 keys and its 2 reads name keys by its own constants
         CodeFile(RECEIVER),
     ),
-    constants_from=((GITHUB_CONSTANTS, None), (SHADER_LIBRARY, "RetroArchShaderLibraryManager")),
+    constants_from=((GITHUB_CONSTANTS, None), (SHADER_LIBRARY, "RetroArchShaderLibraryManager"), (APPLICATION, "MelonDSApplication")),
     # The tokens the saves and states places rest on (docs/topics/scanning.md, melonDS's cases, kept by the fork).
     saves_tokens=(
         'preferences.getBoolean("use_rom_dir", true)',
@@ -101,12 +121,22 @@ SPEC = Spec(
     ),
     rom_tokens=(
         ("getRomFromUri(uri, null)", "a ROM opened by URI"),
-        ("fileRomProcessor.getRomFromUri(fileState.uri, fileState.parentUri)", "a scanned ROM"),
+        ("parentTreeUri = fileState.parentUri", "a scanned ROM"),
+        ("getRomFromUri(rom.uri, rom.parentTreeUri)", "a scanned ROM's details"),
         ("parentUri = currentDirectoryUri", "a scanned ROM's folder"),
     ),
+    # A frontend's launch: the ROM is looked for in the picked, still granted ROM folders, and saves by the saves rule.
+    frontend_tokens=(
+        (ROMS_REPOSITORY, "hasPersistedReadPermission(directory) &&", "a ROM a frontend launches"),
+        (ROMS_REPOSITORY, "getRomFromUri(uri, parentUri)", "a ROM a frontend launches"),
+        (VIEW_MODEL, "loadFrontendRom { romsRepository.getFrontendRomAtUri(args.uri) }", "a frontend's launch"),
+        (VIEW_MODEL, "val saveDirectory = if (settingsRepository.saveNextToRomFile()) {", "a frontend's saves"),
+        (VIEW_MODEL, "lookup.rom.parentTreeUri", "a frontend's saves"),
+    ),
     sram_tokens=(
-        ('val saveExtension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"', "the save file's extension"),
-        ("replaceAfterLast('.', saveExtension, \"$romFileName.$saveExtension\")", "the save file's name"),
+        ("saveDirectory ?: settingsRepository.getSaveFileDirectory(rom)", "the save folder"),
+        ('val extension = if (settingsRepository.useSrmExtensionForSaveFiles()) "srm" else "sav"', "the save file's extension"),
+        ("replaceAfterLast('.', extension, \"$romFileName.$extension\")", "the save file's name"),
     ),
     # Every pick goes through the picker and persists its grant: the readable copy of the pick (kept: grant).
     grant_tokens=(
@@ -118,7 +148,7 @@ SPEC = Spec(
         (ROM_LIST, "addRomSearchDirectory(", "the ROM list's pick"),
         (BIOS_PICKER, "persistPermissions = true", "the BIOS picker"),
     ),
-    # rc2 picks the DSi folder on the screen; rc3 from the DSi-profiles dialog, kept in the dsi_profiles JSON.
+    # The DSi folder is picked from the DSi-profiles dialog, kept in the dsi_profiles JSON.
     bios_places=(
         BiosPick("DS", "bios_ds", "bios_dir"),
         BiosPick("DSi", "bios_dsi", "dsi_bios_dir", profile=CUSTOM_FIRMWARE_FRAGMENT, profile_key="dsi_profiles"),
@@ -131,7 +161,7 @@ SPEC = Spec(
     ),
     built=("main", "gitHub", "prod", "gitHubProd", "release"),
     unbuilt=("androidTest", "debug", "gitHubNightly", "nightly", "playStore", "playStoreProd", "test"),
-    markers=("sharedpreferences",),
+    markers=("sharedpreferences", "preferencedatastore"),
     unread=(
         Unread(PKG + "debug/DebugCommandEntryPoint.kt", "hands the default file to the release receiver"),
         Unread(PKG + "di/MelonModule.kt", "wiring: which preferences file each class receives; a pin for later"),
@@ -148,7 +178,7 @@ SPEC = Spec(
         Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare, and ra_hardcore_enabled, a key another screen declares, and writes none"),
         Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it writes input_cycle_layout_ids, a key its screen declares, through the element, and reads by keys its screens declare"),
         Unread(PKG + "ui/settings/fragments/SystemPreferencesFragment.kt", "a screen fragment: it reads and writes rtc_offset_minutes, a key the repository reads, through its element's key, and reads ra_hardcore_enabled, a key another screen declares"),
-        Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare"),
+        Unread(PKG + "ui/settings/fragments/VideoPreferencesFragment.kt", "a screen fragment: it writes video_retroarch_shader_source, a key the repository reads, and keys its screens declare (the DS Lite presets set the shader's)"),
         Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),
     ),
     beyond=(
@@ -174,4 +204,4 @@ def is_secret(name: str) -> bool:
 
 
 def scan(tree: Tree) -> Scan:
-    return android.scan(SPEC, tree)
+    return melondsfamily.scan(SPEC, tree)

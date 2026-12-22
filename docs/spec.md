@@ -217,7 +217,7 @@ checked, and on which device.
     app fixes stay where it keeps them, and `plan` says where.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
-    `reap apply --move-files` moves them.
+    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
     own keys against its stored scan (feature 13).
 - **Why:**
@@ -274,7 +274,8 @@ checked, and on which device.
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file.
   - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
-    moves a place to first, before the pick or the key that moves it.
+    moves a place to first, before the pick or the key that moves it. An app that takes its ROM folder by a pick, or
+    by hand, is asked for each enabled system's own, such as `ROMs/gc`.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
