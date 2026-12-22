@@ -2,7 +2,7 @@
 the real source at 2.0.1, and one stub file in each other module the build includes, for the sweep. WatermelonDS's
 tests overlay it with the fork's files."""
 
-from reap.scan.apps import android, melonds
+from reap.scan.apps import melonds, melondsfamily
 
 PREFS = "me.magnum.melonds_preferences.xml"
 GITHUB = "preferences-github.xml"
@@ -907,7 +907,7 @@ FILES = {
     melonds.APP_CONFIG: APP_CONFIG_KT,
     melonds.GRADLE: GRADLE_KTS,
     melonds.WORKFLOW: WORKFLOW,
-    android.SETTINGS: SETTINGS_KTS,
+    melondsfamily.SETTINGS: SETTINGS_KTS,
     XML + "pref_main.xml": PREF_MAIN,
     XML + "pref_general.xml": PREF_GENERAL,
     XML + "pref_rewind.xml": PREF_REWIND,

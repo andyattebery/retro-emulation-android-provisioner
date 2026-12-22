@@ -1,0 +1,658 @@
+"""An app's stored scan, reap/data/apps/<app>.scan.json (docs/topics/scanning.md#the-two-files-for-each-app).
+
+The stored scan is a closed schema. Every vocabulary below is the one scanning.md lists, and a value
+outside it is refused when the object is built, so a scanner can't invent one. It is written in a fixed
+order, one place, one system and one key per line, and loading refuses a file that isn't byte for byte
+what dump_stored writes for its facts: a hand edit that breaks that form fails at once, and one that keeps
+it shows as a change in the next scan. It keeps no line numbers: a Scan carries them in `where`, for the
+report only."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from reap.appdata.common import _QUOTE_IT, _check, _drop_none, _json, _lines, _path, _write_atomic, text
+from reap.errors import ConfigError
+
+FORMAT = 5
+
+KINDS = ("folder", "file")
+PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml")
+BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
+WHENS = ("always", "path_access", "key", "in_roms", "fallback")
+VOLUMES = ("primary", "removable")
+MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
+KEPT = ("key", "private", "grant")
+SCOPES = ("core", "content_folder", "game", "system")
+LAYERINGS = ("stack", "first")
+KEYS_FROM = ("own", "cores")  # or the name of a file place
+TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
+TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
+AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
+VALUES_FROM = ("systems",)
+
+_PLACEHOLDERS = {
+    "core": ("{library_name}",),
+    "content_folder": ("{content_folder}",),
+    "game": ("{game}", "{game_id}"),
+    "system": ("{system}",),
+}
+
+
+@dataclass(frozen=True)
+class Condition:
+    """A key with a given value: one entry of an alternative's `if`."""
+
+    file: str
+    key: tuple[str, ...]
+    is_: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", _path(self.key))
+
+
+@dataclass(frozen=True)
+class Alternative:
+    """One of a place's defaults (docs/topics/scanning.md#places)."""
+
+    base: str
+    path: str | None = None
+    when: str = "always"
+    volume: str = "primary"
+    sdk: tuple[int | None, int | None] | None = None
+    if_: tuple[Condition, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check("when", self.when, WHENS)
+        _check("volume", self.volume, VOLUMES)
+        if (self.when == "key") != bool(self.if_):
+            raise ValueError("when: key needs its if conditions, and no other when takes them")
+        if self.when == "in_roms" and self.base != "beside_rom":
+            raise ValueError("when: in_roms is for a beside_rom alternative: the game is under the app's roms place")
+
+
+@dataclass(frozen=True)
+class Mover:
+    """How a place can be changed (docs/topics/scanning.md#places)."""
+
+    by: str
+    file: str | None = None
+    key: tuple[str, ...] | None = None
+    name: str | None = None
+    kept: str | None = None
+    to: str | None = None
+    needs: tuple[Condition, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check("by", self.by, MOVED_BY)
+        if self.by == "picker":
+            _check("kept", self.kept, KEPT)
+        elif self.kept is not None:
+            raise ValueError("only a picker mover has kept")
+        if self.to is not None and self.by != "first_run":
+            raise ValueError("only a first_run mover has to: the one base a fixed choice leads to")
+        if self.needs and self.by not in ("picker", "first_run"):
+            raise ValueError("only a picker or first_run mover needs a key's value first")
+        needs_key = self.by == "key" or self.kept == "key"
+        if (self.file is not None, self.key is not None) != (needs_key, needs_key):
+            raise ValueError(f"a {self.by} mover {'needs' if needs_key else 'takes no'} file and key")
+        needs_name = self.by in ("preference", "launcher")
+        if needs_name != (self.name is not None):
+            raise ValueError(f"a {self.by} mover {'needs' if needs_name else 'takes no'} name")
+        if self.key is not None:
+            object.__setattr__(self, "key", _path(self.key))
+        object.__setattr__(self, "needs", tuple(self.needs))
+
+
+@dataclass(frozen=True)
+class BiosFile:
+    """A file a bios folder must hold: its name, and the sizes in bytes the app accepts (None: any size)."""
+
+    name: str
+    sizes: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name:
+            raise ValueError("a bios file has a name")
+        if self.sizes is not None:
+            sizes = tuple(self.sizes)
+            if not sizes or any(not isinstance(size, int) or isinstance(size, bool) or size <= 0 for size in sizes):
+                raise ValueError(f"{self.name}: sizes are positive byte counts, not {self.sizes!r}")
+            object.__setattr__(self, "sizes", sizes)
+
+
+@dataclass(frozen=True)
+class Place:
+    """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places)."""
+
+    kind: str
+    purpose: str | None = None
+    format: str | None = None
+    keys_from: str | None = None
+    takes: str | None = None
+    keeps_foreign: bool | None = None
+    scope: str | None = None
+    layering: str | None = None
+    at: tuple[Alternative, ...] = ()
+    moved_by: tuple[Mover, ...] = ()
+    marker: str | None = None
+    holds: tuple[BiosFile, ...] | None = None
+
+    def __post_init__(self) -> None:
+        _check("kind", self.kind, KINDS)
+        for name, value, allowed in (
+            ("purpose", self.purpose, PURPOSES),
+            ("format", self.format, FORMATS),
+            ("takes", self.takes, TAKES),
+            ("scope", self.scope, SCOPES),
+            ("layering", self.layering, LAYERINGS),
+        ):
+            if value is not None:
+                _check(name, value, allowed)
+        if self.keeps_foreign is not None and not isinstance(self.keeps_foreign, bool):
+            raise ValueError(f"keeps_foreign must be true or false, not {self.keeps_foreign!r}")
+        if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering or self.keeps_foreign is not None):
+            raise ValueError("a folder has no format, keys, keeps_foreign, scope or layering")
+        if self.kind == "file" and self.purpose is not None:
+            raise ValueError("a file has no purpose")
+        if self.kind == "file" and (self.format is None) != (self.keys_from is None):
+            raise ValueError("a config file has a format and keys_from; a picked file has neither")
+        if (self.keys_from not in (None, "own")) != (self.takes is not None):
+            raise ValueError("a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does")
+        if self.takes == "per_game" and self.scope != "game":
+            raise ValueError("only a game place takes per_game keys")
+        if self.keeps_foreign is not None and self.format is None:
+            raise ValueError("only a config file says whether the app keeps lines it doesn't write (keeps_foreign)")
+        if (self.scope is None) != (self.layering is None):
+            raise ValueError("a scoped place has a layering, and only a scoped place does")
+        if self.scope is not None:
+            for alternative in self.at:
+                if not any(mark in (alternative.path or "") for mark in _PLACEHOLDERS[self.scope]):
+                    raise ValueError(f"a {self.scope} place's path holds {' or '.join(_PLACEHOLDERS[self.scope])}")
+        if self.holds is not None:
+            if self.kind != "folder" or self.purpose != "bios":
+                raise ValueError("only a bios folder says what it holds")
+            holds = tuple(self.holds)
+            if not holds:
+                raise ValueError("holds lists at least one file")
+            names = [entry.name for entry in holds]
+            if len(set(names)) != len(names):
+                raise ValueError(f"holds: a file is listed twice ({', '.join(sorted({name for name in names if names.count(name) > 1}))})")
+            object.__setattr__(self, "holds", holds)
+
+
+@dataclass(frozen=True)
+class ListRule:
+    """A key that repeats with a number: the first number, and how many (a number, the count key's path, or
+    None where the app writes as many as there are, numbered from `first` without gaps)."""
+
+    first: int
+    count: int | tuple[str, ...] | None
+
+    def __post_init__(self) -> None:
+        if self.count is not None and not isinstance(self.count, int):
+            object.__setattr__(self, "count", _path(self.count))
+
+
+@dataclass(frozen=True)
+class Key:
+    """One key an app has: its file place, its key path in that file, and what a value must be."""
+
+    file: str
+    key: tuple[str, ...]
+    type: str
+    default: str | None = None
+    values: tuple[tuple[str, str | None], ...] | None = None
+    values_from: str | None = None
+    written_as: str | None = None
+    label: str | None = None
+    secret: bool = False
+    saved: bool = True
+    per_game: bool = False
+    list_: ListRule | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", _path(self.key))
+        _check("type", self.type, TYPES)
+        if self.values_from is not None:
+            _check("values_from", self.values_from, VALUES_FROM)
+        if self.type == "enum":
+            if (self.values is None) == (self.values_from is None):
+                raise ValueError("an enum needs values or values_from, and only one of them")
+        elif self.values is not None or self.values_from is not None:
+            raise ValueError("only an enum has values or values_from")
+        if self.values is not None:
+            object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
+        if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
+            raise ValueError("written_as is a template over {value} and {label} for an enum with values")
+        if (self.list_ is not None) != any("{n}" in part for part in self.key):
+            raise ValueError("a list key holds {n}, and only a list key does")
+
+
+@dataclass(frozen=True)
+class Build:
+    package: str
+    flavor: str | None
+    target_sdk: int | None
+
+
+@dataclass(frozen=True)
+class Source:
+    repository: str
+    release: str
+    commit: str
+
+
+@dataclass(frozen=True)
+class Input:
+    autodetect: str
+    modifier: str | None
+
+    def __post_init__(self) -> None:
+        _check("autodetect", self.autodetect, AUTODETECT)
+
+
+@dataclass(frozen=True)
+class Command:
+    """One way a frontend launches a system: its label, the emulator rule it names, that rule's packages, and
+    the core file where the emulator is RetroArch."""
+
+    label: str
+    emulator: str | None = None
+    packages: tuple[str, ...] = ()
+    core: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "packages", tuple(self.packages))
+
+
+@dataclass(frozen=True)
+class System:
+    """A system a frontend launches: its folder under the ROM folder, and its commands in the frontend's order,
+    the first being the default."""
+
+    folder: str
+    commands: tuple[Command, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "commands", tuple(self.commands))
+        labels = [command.label for command in self.commands]
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"system {self.folder}: two commands share a label")
+
+
+def key_item(file: str, key: tuple[str, ...]) -> str:
+    """The `where` entry of a key."""
+    return f"key {file} {'/'.join(key)}"
+
+
+def place_item(name: str) -> str:
+    """The `where` entry of a place."""
+    return f"place {name}"
+
+
+def system_item(name: str) -> str:
+    """The `where` entry of a system."""
+    return f"system {name}"
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What a scan finds and what the stored scan keeps: the same fields."""
+
+    build: Build
+    version: str
+    places: dict[str, Place]
+    input: Input | None
+    keys: tuple[Key, ...]
+    systems: dict[str, System] | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
+        files = {name for name, place in self.places.items() if place.kind == "file"}
+        per_game_sources = {place.keys_from for place in self.places.values() if place.takes == "per_game"}
+        shared: dict[tuple[str, str | None], dict[str | None, str]] = {}
+        for name, place in self.places.items():
+            for alternative in place.at:
+                if alternative.base not in BASES and alternative.base not in self.places:
+                    raise ValueError(f"place {name}: base {alternative.base} isn't a place")
+                for condition in alternative.if_:
+                    if condition.file not in files:
+                        raise ValueError(f"place {name}: {condition.file} isn't a file place")
+                if alternative.when == "in_roms" and not any(other.purpose == "roms" for other in self.places.values()):
+                    raise ValueError(f"place {name}: when in_roms, but the app has no roms place")
+                if place.kind == "file" and alternative.base != "none":
+                    other = shared.setdefault((alternative.base, alternative.path), {}).setdefault(place.keys_from, name)
+                    if other != name:
+                        raise ValueError(f"place {name}: shares {alternative.base}/{alternative.path} with {other} and takes its keys from the same source")
+            for mover in place.moved_by:
+                if mover.file is not None and mover.file not in files:
+                    raise ValueError(f"place {name}: {mover.file} isn't a file place")
+                for condition in mover.needs:
+                    if condition.file not in files:
+                        raise ValueError(f"place {name}: the mover's needs name {condition.file}, which isn't a file place")
+                if mover.to is not None and mover.to not in BASES and mover.to not in self.places:
+                    raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't a base or a place")
+                if mover.to in (name, "none"):
+                    raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't another place or a base with a folder")
+            if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
+                raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
+        seen: set[tuple[str, tuple[str, ...]]] = set()
+        for key in self.keys:
+            item = key_item(key.file, key.key)
+            if key.file not in files:
+                raise ValueError(f"{item}: {key.file} isn't a file place")
+            if self.places[key.file].keys_from != "own":
+                raise ValueError(f"{item}: the stored scan takes {key.file}'s keys from {self.places[key.file].keys_from}")
+            if key.values_from == "systems" and self.systems is None:
+                raise ValueError(f"{item}: takes its values from systems, which this app has none of")
+            if key.per_game and key.file not in per_game_sources:
+                raise ValueError(f"{item}: per_game, but no game place takes per_game keys from {key.file}")
+            if (key.file, key.key) in seen:
+                raise ValueError(f"{item}: listed twice")
+            seen.add((key.file, key.key))
+        marked = {key.file for key in self.keys if key.per_game}
+        for name, place in self.places.items():
+            if place.takes == "per_game" and place.keys_from not in marked:
+                raise ValueError(f"place {name}: takes per_game keys from {place.keys_from}, which has none")
+
+
+@dataclass(frozen=True)
+class Scan:
+    """A scanner's result: the facts, plus where each item was found (`path:line`), for the report only."""
+
+    facts: Facts
+    where: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class StoredScan:
+    app: str
+    source: Source
+    facts: Facts
+
+
+# --- writing -----------------------------------------------------------------------------------------
+
+
+def _condition_json(c: Condition) -> dict[str, Any]:
+    return {"file": c.file, "key": list(c.key), "is": c.is_}
+
+
+def _alternative_json(a: Alternative) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("base", a.base),
+            ("path", a.path),
+            ("when", a.when),
+            ("if", [_condition_json(c) for c in a.if_] if a.if_ else None),
+            ("volume", a.volume if a.volume != "primary" else None),
+            ("sdk", list(a.sdk) if a.sdk else None),
+        ]
+    )
+
+
+def _mover_json(c: Mover) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("by", c.by),
+            ("file", c.file),
+            ("key", list(c.key) if c.key else None),
+            ("name", c.name),
+            ("kept", c.kept),
+            ("to", c.to),
+            ("needs", [_condition_json(n) for n in c.needs] if c.needs else None),
+        ]
+    )
+
+
+def _bios_file_json(h: BiosFile) -> dict[str, Any]:
+    return _drop_none([("name", h.name), ("sizes", list(h.sizes) if h.sizes is not None else None)])
+
+
+def place_json(p: Place) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("kind", p.kind),
+            ("purpose", p.purpose),
+            ("format", p.format),
+            ("keys_from", p.keys_from),
+            ("takes", p.takes),
+            ("keeps_foreign", p.keeps_foreign),
+            ("scope", p.scope),
+            ("layering", p.layering),
+            ("at", [_alternative_json(a) for a in p.at]),
+            ("moved_by", [_mover_json(c) for c in p.moved_by]),
+            ("marker", p.marker),
+            ("holds", [_bios_file_json(h) for h in p.holds] if p.holds is not None else None),
+        ]
+    )
+
+
+def key_json(k: Key) -> dict[str, Any]:
+    return _drop_none(
+        [
+            ("file", k.file),
+            ("key", list(k.key)),
+            ("type", k.type),
+            ("default", k.default),
+            ("values", [_drop_none([("value", v), ("label", label)]) for v, label in k.values] if k.values is not None else None),
+            ("values_from", k.values_from),
+            ("written_as", k.written_as),
+            ("label", k.label),
+            ("secret", True if k.secret else None),
+            ("saved", False if not k.saved else None),
+            ("per_game", True if k.per_game else None),
+            ("list", {"first": k.list_.first, "count": k.list_.count if isinstance(k.list_.count, int) or k.list_.count is None else list(k.list_.count)} if k.list_ else None),
+        ]
+    )
+
+
+def command_json(c: Command) -> dict[str, Any]:
+    return _drop_none([("label", c.label), ("emulator", c.emulator), ("packages", list(c.packages) if c.packages else None), ("core", c.core)])
+
+
+def system_json(s: System) -> dict[str, Any]:
+    return {"folder": s.folder, "commands": [command_json(c) for c in s.commands]}
+
+
+def input_json(i: Input) -> dict[str, Any]:
+    return {"autodetect": i.autodetect, "modifier": i.modifier}
+
+
+def dump_stored(stored: StoredScan) -> str:
+    """The stored scan as text, in a fixed order with one place, one system and one key per line, so that a
+    diff shows exactly what changed."""
+    facts = stored.facts
+    build = {"package": facts.build.package, "flavor": facts.build.flavor, "target_sdk": facts.build.target_sdk}
+    source = {"repository": stored.source.repository, "release": stored.source.release, "commit": stored.source.commit}
+    input = input_json(facts.input) if facts.input else None
+    places = [f"{_json(name)}: {_json(place_json(place))}" for name, place in sorted(facts.places.items())]
+    keys = [_json(key_json(k)) for k in sorted(facts.keys, key=lambda k: (k.file, k.key))]
+    if facts.systems is None:
+        systems = ['  "systems": null,']
+    else:
+        systems = ['  "systems": {', *_lines([f"{_json(name)}: {_json(system_json(system))}" for name, system in sorted(facts.systems.items())]), "  },"]
+    lines = [
+        "{",
+        f'  "format": {FORMAT},',
+        f'  "app": {_json(stored.app)},',
+        f'  "build": {_json(build)},',
+        f'  "source": {_json(source)},',
+        f'  "version": {_json(facts.version)},',
+        '  "places": {',
+        *_lines(places),
+        "  },",
+        f'  "input": {_json(input)},',
+        *systems,
+        '  "keys": [',
+        *_lines(keys),
+        "  ]",
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_stored(apps_dir: Path, stored: StoredScan) -> None:
+    _write_atomic(Path(apps_dir) / f"{stored.app}.scan.json", dump_stored(stored))
+
+
+# --- reading -----------------------------------------------------------------------------------------
+
+
+def _condition_from(data: dict[str, Any]) -> Condition:
+    return Condition(data["file"], tuple(data["key"]), data["is"])
+
+
+def _alternative_from(data: dict[str, Any]) -> Alternative:
+    data = dict(data)
+    conditions = tuple(_condition_from(c) for c in data.pop("if", []))
+    sdk = data.pop("sdk", None)
+    return Alternative(**data, sdk=tuple(sdk) if sdk else None, if_=conditions)
+
+
+def _mover_from(data: dict[str, Any]) -> Mover:
+    data = dict(data)
+    key = data.pop("key", None)
+    needs = tuple(_condition_from(c) for c in data.pop("needs", []))
+    return Mover(**data, key=tuple(key) if key else None, needs=needs)
+
+
+def _bios_file_from(data: dict[str, Any]) -> BiosFile:
+    return BiosFile(data["name"], tuple(data["sizes"]) if "sizes" in data else None)
+
+
+def _place_from(data: dict[str, Any]) -> Place:
+    data = dict(data)
+    at = tuple(_alternative_from(a) for a in data.pop("at", []))
+    moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
+    holds = data.pop("holds", None)
+    return Place(**data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None)
+
+
+def _key_from(data: dict[str, Any]) -> Key:
+    data = dict(data)
+    values = data.pop("values", None)
+    rule = data.pop("list", None)
+    count = rule["count"] if rule else None
+    return Key(
+        **{k: v for k, v in data.items() if k != "key"},
+        key=tuple(data["key"]),
+        values=tuple((v["value"], v.get("label")) for v in values) if values is not None else None,
+        list_=ListRule(rule["first"], count if isinstance(count, int) or count is None else tuple(count)) if rule else None,
+    )
+
+
+def _command_from(data: dict[str, Any]) -> Command:
+    return Command(data["label"], data.get("emulator"), tuple(data.get("packages", [])), data.get("core"))
+
+
+def _system_from(data: dict[str, Any]) -> System:
+    return System(data["folder"], tuple(_command_from(c) for c in data["commands"]))
+
+
+def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
+    """The stored scan, or None when the app has none. A file that isn't exactly what `accept` writes is refused."""
+    path = Path(apps_dir) / f"{app}.scan.json"
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+        if data.get("format") != FORMAT:
+            raise ConfigError(f"{path}: stored scan format {data.get('format')!r}, not {FORMAT}; accept the app again")
+        facts = Facts(
+            Build(**data["build"]),
+            data["version"],
+            {name: _place_from(place) for name, place in data["places"].items()},
+            Input(**data["input"]) if data["input"] is not None else None,
+            tuple(_key_from(k) for k in data["keys"]),
+            {name: _system_from(system) for name, system in data["systems"].items()} if data["systems"] is not None else None,
+        )
+        stored = StoredScan(data["app"], Source(**data["source"]), facts)
+    except ConfigError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ConfigError(f"{path}: not a readable stored scan ({exc})") from exc
+    if stored.app != app:
+        raise ConfigError(f"{path}: it is {stored.app}'s stored scan, not {app}'s")
+    if dump_stored(stored) != text:
+        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept the app again")
+    return stored
+
+
+# --- asking the facts --------------------------------------------------------------------------------
+
+
+def own_files(facts: Facts) -> dict[str, Place]:
+    """The file places that hold their own keys: the files a mapping line can name."""
+    return {name: place for name, place in facts.places.items() if place.kind == "file" and place.keys_from == "own"}
+
+
+def raw_files(facts: Facts) -> dict[str, Place]:
+    """The own-keys files with no per-core, per-folder, per-game or per-system scope: the files a raw key can name."""
+    return {name: place for name, place in own_files(facts).items() if place.scope is None}
+
+
+def data_folder_moves(facts: Facts) -> bool:
+    """Whether the app's data folder can be moved by something other than a launcher."""
+    return any(place.purpose == "data" and any(mover.by != "launcher" for mover in place.moved_by) for place in facts.places.values())
+
+
+def _numbered(part: str, given: Any) -> bool:
+    """Whether `given` is a list key's part with a number in place of its {n}."""
+    pattern = "[0-9]+".join(re.escape(piece) for piece in part.split("{n}"))
+    return isinstance(given, str) and re.fullmatch(pattern, given) is not None
+
+
+def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
+    """The stored key at `key` in `file`: the one with that key path, or else a list key whose {n} part has a
+    number there (General/ISOPath3 finds General/ISOPath{n})."""
+    key = tuple(key)
+    listed = None
+    for stored in facts.keys:
+        if stored.file != file or len(stored.key) != len(key):
+            continue
+        if stored.key == key:
+            return stored
+        if listed is None and stored.list_ is not None and all(
+            ours == given or ("{n}" in ours and _numbered(ours, given)) for ours, given in zip(stored.key, key)
+        ):
+            listed = stored
+    return listed
+
+
+_HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")  # reap's handler keeps one key per line in each
+
+
+def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
+    """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
+    a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
+    for a hex, a list of text for a string_set (empty allowed), and a scalar for every other type, which reap
+    writes as text. In a file whose `format` keeps one key per line, text holds no line break."""
+    if format in _LINE_FORMATS and isinstance(value, str) and ("\n" in value or "\r" in value):
+        return "a value on a line format can't hold a line break"
+    if key.type == "bool":
+        return None if isinstance(value, bool) else "expected true or false"
+    if key.type == "int":
+        return None if isinstance(value, int) and not isinstance(value, bool) else "expected a whole number"
+    if key.type == "float":
+        return None if isinstance(value, (int, float)) and not isinstance(value, bool) else "expected a number"
+    if key.type == "enum" and key.values is not None:
+        allowed = [v for v, _label in key.values]
+        if isinstance(value, (str, int, float)) and text(value) in allowed:
+            return None
+        return f"expected one of {', '.join(allowed)}, not {value!r}" + (_QUOTE_IT if isinstance(value, bool) else "")
+    if key.type == "hex":
+        if isinstance(value, str) and _HEX.fullmatch(value):
+            return None
+        return "expected hexadecimal digits" + (_QUOTE_IT if isinstance(value, int) and not isinstance(value, bool) else "")
+    if key.type == "string_set":
+        return None if isinstance(value, list) and all(isinstance(item, str) for item in value) else "expected a list of text"
+    return None if isinstance(value, (str, int, float)) else "expected text"

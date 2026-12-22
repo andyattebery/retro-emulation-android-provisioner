@@ -1,0 +1,106 @@
+"""reap's stored facts about each app, core and model, and its settings list (docs/architecture.md#modules).
+
+- `scan`: an app's stored scan, data/apps/<app>.scan.json, and what can be asked of its facts;
+- `settings`: the settings list, data/settings.json;
+- `mapping`: an app's mapping, data/apps/<app>.yaml, and its check against the stored scan and the settings list;
+- `controller`: a model's controller facts, data/models/<profile>.json;
+- `folders`: the folder table, data/folders.json;
+- `cores`: a core's stored facts, data/cores/<core>.scan.json;
+- `apps`: Apps, which loads each of an app's files once;
+- `common`: what those share.
+
+Import from `reap.appdata`: every name the rest of reap uses is here. A new public name is added to its module and here."""
+
+from __future__ import annotations
+
+from reap.appdata.apps import Apps
+from reap.appdata.common import BUTTONS, SLOTS, data_dir, text
+from reap.appdata.controller import (
+    ARRANGEMENTS,
+    CONTROLLER_FORMAT,
+    LABELS,
+    SETTINGS_TABLES,
+    SIGNS,
+    Arrangement,
+    Controller,
+    Pad,
+    Probed,
+    Signal,
+    Switch,
+    controller_from,
+    controller_json,
+    dump_controller,
+    load_controller,
+    save_controller,
+)
+from reap.appdata.cores import CORE_FORMAT, CoreSource, StoredCore, dump_core, load_core, save_core
+from reap.appdata.folders import FOLDERS_FORMAT, Folders, dump_folders, load_folders, save_folders
+from reap.appdata.mapping import (
+    ENCODERS,
+    FIRST_RUN,
+    ROUTES,
+    Binds,
+    ByHand,
+    Chords,
+    DeviceKey,
+    Emulator,
+    FirstRun,
+    Mapping,
+    Refusal,
+    Reviewed,
+    Route,
+    check_mapping,
+    load_mapping,
+    save_reviewed,
+)
+from reap.appdata.scan import (
+    AUTODETECT,
+    BASES,
+    FORMAT,
+    FORMATS,
+    KEPT,
+    KEYS_FROM,
+    KINDS,
+    LAYERINGS,
+    MOVED_BY,
+    PURPOSES,
+    SCOPES,
+    TAKES,
+    TYPES,
+    VALUES_FROM,
+    VOLUMES,
+    WHENS,
+    _LINE_FORMATS,  # tests/test_settings_formats.py compares it with the format handlers
+    Alternative,
+    BiosFile,
+    Build,
+    Command,
+    Condition,
+    Facts,
+    Input,
+    Key,
+    ListRule,
+    Mover,
+    Place,
+    Scan,
+    Source,
+    StoredScan,
+    System,
+    check_raw_value,
+    command_json,
+    data_folder_moves,
+    dump_stored,
+    find_key,
+    input_json,
+    key_item,
+    key_json,
+    load_stored,
+    own_files,
+    place_item,
+    place_json,
+    raw_files,
+    save_stored,
+    system_item,
+    system_json,
+)
+from reap.appdata.settings import SETTING_TYPES, Setting, load_settings

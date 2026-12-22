@@ -1,7 +1,8 @@
 """An app's files on the device (docs/topics/writing.md#the-file-route), for the settings step: each read and parsed once
 (`Reads`, which also answers where each place is and whether a path is there), whether a key holds its wanted value
 already (`same`), and a file rewritten with only its managed keys changed, or a scoped file created (`rewrite`). A
-scoped place's file is one instance per scope value, `(place, Scoped)`, wherever this module keys by place."""
+scoped place's file is one instance per scope value, `(place, Scoped)`, wherever this module keys by place. `AppWork`,
+one app's files and the rest of its work, is what the step, `scoped` and `moving` pass between them."""
 
 from __future__ import annotations
 
@@ -10,12 +11,12 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from reap.appdata import Facts, Key, find_key
+from reap.appdata import Facts, Key, Mapping, find_key
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.settings.formats import Document, FormatError, parse
-from reap.settings.places import AppContext, Located, locate
-from reap.settings.wanted import KeyChange, Scoped
+from reap.settings.places import AppContext, FolderMove, Located, locate
+from reap.settings.wanted import Instruction, KeyChange, Scoped
 
 
 def shown_name(place: str, path: str, scoped: Scoped | None) -> str:
@@ -42,6 +43,49 @@ class FileWork:
     @property
     def shown(self) -> str:
         return shown_name(self.place, self.path, self.scoped)
+
+
+@dataclass
+class AppWork:
+    """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
+    (recorded in apply); `first_run` is `launch` (a missing file the app's first run creates with no taps), `pending`
+    (a missing file whose first run needs you), or None. `waits` is what to do in an app installed this run whose
+    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`. `moves` are
+    the folders a place leaves that hold anything (writing.md#moving-files-when-a-folder-changes): `plan` warns about
+    them, and `apply --move-files` moves them. `located` maps each place reap located to its folder or file, and
+    `moving` each place a key or a pick moves to the folder it moves to: what tells a folder that holds only the
+    moving place from one another place shares."""
+
+    key: str
+    package: str
+    mapping: Mapping
+    files: list[FileWork]
+    instructions: list[Instruction]
+    folders: list[str]
+    found: dict[str, str]
+    notes: list[str]
+    problems: list[str]
+    first_run: str | None
+    first_install_time: str | None
+    waits: str | None = None
+    moves: list[FolderMove] = field(default_factory=list)
+    located: dict[str, str] = field(default_factory=dict)
+    moving: dict[str, str] = field(default_factory=dict)
+
+
+def _lost(dev: DeviceLike) -> bool:
+    """After a command failed: whether adb lost the device, which then fails `true` too. When the device still answers,
+    the failure was the command's own (the install step's probe, docs/topics/install.md#order-of-an-apply)."""
+    try:
+        dev.shell("true")
+    except DeviceError:
+        return True
+    return False
+
+
+def _listing(dev: DeviceLike, folder: str) -> list[str]:
+    """What a folder holds, by name: each file and folder `ls -A1` lists, hidden ones too."""
+    return [name for name in dev.shell(f"ls -A1 {shlex.quote(folder)}").splitlines() if name]
 
 
 class Reads:

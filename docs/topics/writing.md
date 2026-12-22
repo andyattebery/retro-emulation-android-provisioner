@@ -447,7 +447,7 @@ each enabled system, whichever app runs it:
   that system.
 - **Compared** with the label in the gamelist. A gamelist with no label compares as ES-DE's default, the system's
   first command, so a system on ES-DE's default emulator lists nothing on a fresh device, and its gamelist isn't
-  created. On the built-in defaults, the wanted command is ES-DE's default for 35 of the 49 systems. That ES-DE
+  created. On the built-in defaults, the wanted command is ES-DE's default for 34 of the 49 systems. That ES-DE
   accepts a gamelist reap created is open check 18 in [devices.md](devices.md#open-checks).
 - **`LegacyGamelistFileLocation`:** reap always writes the data folder's gamelist. With ES-DE's
   `LegacyGamelistFileLocation` on and a `gamelist.xml` in the system's ROM folder, ES-DE reads that one instead,
