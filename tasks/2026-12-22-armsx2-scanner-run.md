@@ -49,6 +49,9 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
     scratch copy: 63 were noticed, and the 4 that weren't, each behind a second check, have a case now.
   - Found on the way: ARMSX2 skips setup when a BIOS is in its folder and a game is started. It goes to the system-files
     thread through the orchestrator (design, "For the system-files design").
+- 2026-12-22 14:36 CST: Task 3: `accept` stored `3.0.5` (`c1bd6b2`), 124 keys in 6 places, byte for byte the design's excerpt, before the
+  scanner's fixes; `--reviewed` reproduces it after them. Read end to end: 48 hotkeys with 2 keys each, 25 binds, 3 folder
+  keys, no setting's value, nothing secret. 1303 passed, 1 skipped, both Pythons.
 
 ## Open / blocked
 - Nothing.

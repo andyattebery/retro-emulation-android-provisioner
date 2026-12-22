@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from reap.appdata import Alternative, Build, Input, Key, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, Build, Input, Key, Mover, Place, key_item, data_dir, load_mapping, load_stored, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -357,3 +357,16 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
 def test_the_unread_list_names_each_file_once():
     paths = [entry.path for entry in SPEC.unread]
     assert len(paths) == len(set(paths)) == 81 and MAPPINGS in paths and RUNTIME in paths
+
+
+def test_the_stored_scan_holds_what_the_mapping_names():
+    stored, mapping = load_stored(data_dir() / "apps", "armsx2"), load_mapping(data_dir() / "apps", "armsx2")
+    names = [key.key[0] for key in stored.facts.keys]
+    hotkeys = [name for name in names if name.endswith(".keycode")]
+    assert len(hotkeys) == 48 and {f"{name}.mod" for name in hotkeys} == {name for name in names if name.endswith(".mod")}
+    assert len([name for name in names if name.startswith("pad.map.")]) == 25 and len(names) == 48 * 2 + 25 + 3
+    labels = {key.label for key in stored.facts.keys}
+    named = [route.where.partition(": ")[2] for name, route in mapping.settings.items() if name.startswith("hotkeys.")]
+    assert len(named) == 6 and set(named) <= labels
+    assert {"Cross", "Circle", "Square", "Triangle"} <= labels
+    assert not mapping.uses()  # every route is by hand
