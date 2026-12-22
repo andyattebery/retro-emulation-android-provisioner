@@ -1,6 +1,7 @@
 # hakuX's scanner and mapping: design view before the plan
 
-Written 2026-12-22, from `tasks/2026-12-22-hakux-research.md` (hakuX `v1.3.0`, commit `a90f01ee`). hakuX is the default
+Written 2026-12-22 and revised the same day after the orchestrator's cross-check, from
+`tasks/2026-12-22-hakux-research.md` (hakuX `v1.3.0`, commit `a90f01ee`). hakuX is the default
 Xbox app. This view says what its scan holds, what reap can and can't set in it, and what you need to decide. The
 implementation plan follows your answers.
 
@@ -10,14 +11,14 @@ reaches past hakuX: reap tells you to pick the wrong ROM folder.
 
 ## Found on the way
 
-1. **reap asks for the wrong ROM folder, for hakuX and for apps already shipped.** `plan` says to pick `ROMs`. ES-DE can
-   then not start a game in the app, because it hands over a link that only works when you picked that system's own
-   folder, `ROMs/xbox`. ES-DE's guide says so (`ANDROID.md:49`), and hakuX opens the link as given. melonDS,
+1. **reap asks for the wrong ROM folder, for hakuX and for apps already shipped.** `plan` says to pick `ROMs`. By ES-DE's
+   guide, it then can't start a game in the app, because it hands over a link that only works when you picked that
+   system's own folder, `ROMs/xbox` (`ANDROID.md:49`). hakuX opens the link as given. No device has confirmed it yet. melonDS,
    WatermelonDS and DuckStation get the same wrong instruction today, and PPSSPP gets none where ES-DE says one is
    needed. This is decision 1.
 2. **hakuX needs no BIOS.** The goal's plan assumed Xbox can't start without one. That holds for xemu. hakuX replaced
    xemu's core at v1.0.0 and says "No BIOS, MCPX ROM or hard disk image is needed" (`README.md:26`). The system-files
-   design has one app fewer to serve. I left it a note.
+   design has one app fewer to serve.
 3. **Nothing about Xemu carries over.** hakuX shares only the name of its preferences file. `xemu.toml`, the three
    picked BIOS files and the disk image are gone.
 
@@ -35,7 +36,7 @@ apps/__init__.py   + one line
 | piece | owns |
 |---|---|
 | `reap.scan.apps.hakux` | where hakuX is, its release rule, which files it reads and which it leaves, its build, places and input |
-| `reap.scan.apps.android` | reading keys from Kotlin and sweeping for files nobody listed. It already reads hakuX; it gains one thing |
+| `reap.scan.apps.android` | reading keys from Kotlin and sweeping for files nobody listed. It already reads hakuX; it gains two small things |
 | `hakux.scan.json` | 35 keys and 4 places |
 | `hakux.yaml` | one route, what the first run asks, and the reviewed release |
 
@@ -43,7 +44,7 @@ apps/__init__.py   + one line
 
 ```
 reap-scan apps scan hakux
-1 newest     the highest vN.N.N tag                              -> v1.3.0 (a90f01ee)
+1 newest     the release the pack installs                       -> v1.3.0 (a90f01ee)
 2 fetch      that commit's files, in one go
 3 scan       android/app/build.gradle.kts                        -> package, target SDK 36, version 1.3.0; no flavor
              data/AppPrefs.kt, NativeCoreActivity.kt             -> 35 keys, with their types and defaults
@@ -61,7 +62,7 @@ from the game's ID), the one-time migration from 0.3.x, the old mods file, and S
 
 ## The stored scan
 
-This comes from a prototype run on the refactor thread's branch, not from my notes. It passes reap's own loader. Keys
+This comes from a prototype run on the refactor branch (`752d881`), not from my notes. It passes reap's own loader. Keys
 are abridged here; there are 35.
 
 ```json
@@ -136,23 +137,35 @@ After `apply`, a second `plan` lists nothing.
 ## Decisions for you
 
 1. **Which ROM folder an app is told to pick.** Today it's `folders.roms` itself, and ES-DE then can't start games in
-   apps that use Android's picker. **Recommended:** a general rule: an app that isn't a frontend is told to pick the
-   folder of each enabled system it runs (`ROMs/xbox` for hakuX, `ROMs/nds` for WatermelonDS, `ROMs/dreamcast` and
-   `ROMs/naomi` for Flycast). ES-DE keeps `ROMs`. A `folders.roms` you set for one app is used as you wrote it. It
-   should be its own small piece, because it changes what shipped apps say. The other way is a line in your config,
-   `apps: {hakux: {settings: {folders: {roms: ROMs/xbox}}}}`, which works today and has to be written for every app.
+   apps that use Android's picker. The rule proposed for every app: one pick for each enabled system the app runs, and
+   a frontend keeps the root. hakuX's stake is `ROMs/xbox`. **Recommended:** yes. The orchestrator found
+   Dolphin's and ARMSX2's designs asking for it too, and the Dolphin step thread builds it if you approve. This thread only checks the result.
+   - **Until it merges,** `plan` prints `pick /storage/emulated/0/ROMs as hakux's roms folder`. That is the wrong
+     folder: hakuX accepts it, but its library lists other systems' images as Xbox games and, by ES-DE's guide, ES-DE
+     can't start a game in it (check 40).
+   - **Meanwhile,** `apps: {hakux: {settings: {folders: {roms: ROMs/xbox}}}}` in your config makes `plan` print the right
+     folder.
+   - **After it merges,** `plan` lists the right pick once more for anyone who had picked `ROMs`. I checked that on the
+     fake RP5.
+   - So the rule has to be in before the end-to-end run on the RP5. It doesn't have to be in before hakuX's scanner.
 2. **`controls.layout` by hand, or no line?** **Recommended:** by hand. Without the line `plan` says hakuX can't take
    the setting, and on the Thor and the Pocket DMG the buttons are silently the other way round. The cost is one
    instruction on the RP5 for something that is already right.
 3. **Leave the BIOS out of hakuX's scan?** It can use three console dumps, only to bring in saves from a real Xbox or
    xemu. **Recommended:** leave them out. With a `bios` place, `plan` would say hakuX "expects its system files", which
-   is false. The facts, with a folder adb can use to supply them, are in the research and in the note to the
-   system-files thread.
+   is false. The facts, with a folder adb can use to supply them, are in the research (E.6).
 4. **The scan's details.** **Recommended:** all 35 keys, as the source types them. Settings with a fixed set of values
    (aspect ratio, network, language) stay text, because the source has no list of the values a scanner could trust. No
    labels, because the source ties none to a key. Per-game overrides are left out, as melonDS's are.
-5. **Release rule.** **Recommended:** the highest `vN.N.N` tag, read with git alone. It agrees with GitHub's newest
-   release today, and leaves out the old `1.1.3` tag, which is from X1 BOX.
+
+**Settled, not a question: the release rule.** The scan reads the release the pack installs (`release.pack_release`,
+entry `com.rfandango.haku_x`), as WatermelonDS's does and as ARMSX2's and Flycast's designs do. I first recommended the
+highest `vN.N.N` tag, because git alone can read it. Nothing about hakuX makes that rule the better one:
+- both rules pick `v1.3.0` today (run against pack v9.0.0), and all 10 of its tags have a release with an APK, so its
+  history doesn't choose between them;
+- the pack's rule reads what reap installs. A tag pushed before its APK, a prerelease or a withdrawn release would fool
+  the tag rule. Each of hakuX's `v` releases was published up to 37 minutes after its commit;
+- the cost is a request to GitHub's API and the pack file on each scan, which WatermelonDS's scan already makes.
 
 ## Shared changes
 
@@ -163,13 +176,13 @@ What this design needs outside its own new files.
 | **Stored-scan schema** | none. No `format` bump, nothing re-accepted |
 | **Mapping schema** | none |
 | **Generic Android readers** (`scan/apps/android.py`, after the split) | one: `code_keys` takes a getter's default from a constant (`getString(KEY_THEME, THEME_SYSTEM)`), `Int` constants included. Without it 8 of the 35 keys lose their default. Tried in scratch: melonDS (60 keys) and WatermelonDS (141) still reproduce their stored scans exactly |
-| | optional: `Layout`'s preference-screen fields get defaults, since an app without such screens has nothing to put there. hakuX can pass them empty |
-| **`src/reap/settings/`** | none for hakuX's own mapping. **Decision 1's rule is a change here** (`places.py`, the step's `_moves`, and `_by_hand` in `wanted.py` for DuckStation): your ROM folder becomes one or more folders per app, each with its own instruction and its own match in the grant table. No schema change. It touches the same code as Dolphin's step work, so the two need an order |
+| | two: `Layout`'s preference-screen fields (`java`, `main_screen`, `screen_dirs`, `arrays`, `strings`, `values`) get defaults, since an app without such screens has nothing to put there |
+| | `sweep` isn't touched. It already reads hakuX, whose Gradle project is under `android/`. The refactor's record says no test covers that case, so hakuX's scanner test will |
+| **`src/reap/settings/`** | none. Decision 1's rule changes this, and it belongs to the Dolphin step thread |
 | **Format handlers, encoders** | none |
 | **Scanner registry** (`scan/apps/__init__.py`) | one line; each of the four designs adds one |
-| **Docs: `scanning.md`** | Starting facts: a hakuX row (private; no BIOS), Xemu's row stays and the count of apps goes up by one; the cases under Places: one line for hakuX; Release rules: hakuX's tag rule |
-| **Docs: `writing.md`** | Hotkeys: hakuX joins the apps with no hotkey keys; Controller binds: hakuX joins the apps with no binds file reap can write |
-| **Docs: others** | `spec.md` Status; `architecture.md`'s `scan/apps/` and test rows; `devices.md`'s open checks. For decision 1: `settings.md` Folders and `writing.md` Moving a place |
+| **Docs, this thread's own rows** | `scanning.md`: hakuX's row in Starting facts (Xemu's stays) and its line among the cases under Places. `devices.md`: checks 40 to 45 |
+| **Docs, sentences for the orchestrator** | `spec.md`'s Status, the Starting facts count, `architecture.md`'s `scan/apps/` and test rows, and two lists of apps in `writing.md`. The wording is in the research file, under "For the merge" |
 | **Tests** | the shipped-data tests that list the scanned apps |
 
 ## Enforced by code, or convention
@@ -179,26 +192,29 @@ What this design needs outside its own new files.
 | **Enforced on every scan** | every key is named by a constant or a literal, or the scan stops; a new file that touches preferences stops it, and so does a new module or source set; each place and the keycode defaults rest on a line of source that has to be there; product flavors, or a version that isn't a literal, stop it |
 | **Enforced on every load** | the mapping names a real setting and gives a text for both layouts; the scan is in the form `accept` writes |
 | **Not seen** | the button map and the on-screen layout are plain private files with no mark to sweep for; the by-hand line names no key, so if a release renames the screen or the Swap action, the text goes stale until someone follows it |
-| **Convention** | the four unread files' reasons; `first_run`, read in the source and not yet on a device; that the release APK, which its author builds by hand, matches its tag |
+| **Convention** | the four unread files' reasons; the release rule's trust in GitHub's prerelease flag; `first_run`, read in the source and not yet on a device; that the release APK, which its author builds by hand, matches its tag |
 
 ## Device checks
 
-1. With `ROMs/xbox` picked, an Xbox game starts from ES-DE. With `ROMs` picked instead, it doesn't. This is the check
-   decision 1 rests on, and I haven't seen it on a device.
-2. Android's grant list shows hakuX's picked folder, so a second `plan` stops asking.
-3. On the RP5 in the Xbox arrangement, A is on the south button with nothing changed (Settings > Physical controllers >
-   the pad > Test).
-4. The first start on the wiped RP5 shows only the setup screen, then perhaps one dialog recommending a Turnip GPU
-   driver.
-5. Starting a game from ES-DE before hakuX's setup opens the setup instead of the game.
-6. The RP5's Back button opens hakuX's menu in a game.
+They take numbers 40 to 45 in `devices.md`.
+
+40. With `ROMs/xbox` picked, an Xbox game starts from ES-DE. With `ROMs` picked instead, it doesn't. This is the check
+    decision 1 rests on, and nobody has seen it on a device.
+41. Android's grant list shows hakuX's picked folder, so a second `plan` stops asking.
+42. On the RP5 in the Xbox arrangement, A is on the south button with nothing changed (Settings > Physical controllers >
+    the pad > Test).
+43. The first start on the wiped RP5 shows only the setup screen, then perhaps one dialog recommending a Turnip GPU
+    driver.
+44. Starting a game from ES-DE before hakuX's setup opens the setup instead of the game.
+45. The RP5's Back button opens hakuX's menu in a game.
 
 ## Tasks
 
 | # | task | size | waits on |
 |---|---|---|---|
-| 1 | `code_keys` reads a constant default, with its test; melonDS and WatermelonDS reproduce | small: about 20 lines | the refactor merged |
+| 1 | `code_keys` reads a constant default and `Layout`'s screen fields get defaults, with tests; melonDS and WatermelonDS reproduce | small: about 25 lines | the refactor merged |
 | 2 | `hakux.py` and its tests on a made-up tree | medium: about 120 lines, and as much again in tests | 1 |
 | 3 | `accept`, the mapping, the shipped-data tests, and a step test of what `plan` prints | small | 2, and the catalog change merged |
-| 4 | docs | small | 3 |
-| — | decision 1's ROM-folder rule, as its own piece | medium: the step, its tests, two docs | your answer, and an order with Dolphin's step work |
+| 4 | docs: this thread's own rows | small | 3 |
+
+Decision 1's rule isn't in this list. The RP5's end-to-end run needs both it and these four.

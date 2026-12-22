@@ -1,7 +1,7 @@
 # hakuX source research and scanner design
 
 ## Status: Done
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:15 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:28 CST
 Research and design view (`plans/2026-12-22-hakux-scanner-design.md`) written; the implementation plan waits for the
 orchestrator to say the design is approved.
 
@@ -40,8 +40,11 @@ orchestrator. No code in this stage.
 4. No `.github/workflows/` at the tag (the root holds `.clang-format` … `tools/`, no `.github`): the release APK is
    built by hand (`android/README.md:59-61`, `key.properties`). The melonDS readers' `build()` reads the release
    workflow and `AppConfig.kt`; hakuX has neither.
-5. Release rule: the newest GitHub release is the highest `vN.N.N` tag today. A bare `N.N.N` rule would also match
-   the parent's `1.1.3`; `v(\d+)\.(\d+)\.(\d+)` excludes it.
+5. Release rule. Both candidates were run (`pack_rule.py`: `release.highest_tag` with `v(\d+)\.(\d+)\.(\d+)`, and
+   `release.pack_release` for `com.rfandango.haku_x` against pack v9.0.0), and both give `v1.3.0` at `a90f01ee`. All 10
+   tags have a GitHub release, none a prerelease or a draft, each with one APK. Each `v` release was published up to 37
+   minutes after its commit. The APK's file name has changed twice (`app-debug.apk`, `app-release.apk`,
+   `hakuX-<version>.apk`).
 6. The app builds no native code; the core comes prebuilt from `native/` (`android/README.md:3-5`). The native
    core reads no config file: the activity passes every setting as a launch argument
    (`NativeCoreActivity.kt:222-264`, `scale=`, `aspect=`, `fxaa=`, `video=`, `lang=`, `net=` …). Its only other
@@ -174,7 +177,8 @@ over each marked file with a throw-away `Spec` (code file role `default`, `const
      each time `status()` runs: when the Hard disk screen loads (`ui/hdd/HddViewModel.kt:97`) and in the migration
      screen (`ui/setup/MigrateViewModel.kt:73`). adb can write that folder
      (`docs/topics/devices.md` check 9, passed on the Nova). It's a placement route for the system-files design, not a
-     need. An `hdd.img` there would start the 0.3.x migration (`data/PreviousVersion.kt:26-40`).
+     need. An `hdd.img` there would start the 0.3.x migration (`data/PreviousVersion.kt:26-40`). `holds.sizes` is a list of
+     exact sizes, so the stored scan couldn't state `bios.bin`'s range.
    - The dashboard (`xboxdash.xbe` and its folders) is also optional, the user's own zip unpacked into the C:
      partition folder (`data/hdd/Dashboard.kt:8-13`, :29-80), private.
 7. **GPU drivers:** `Android/data/<pkg>/files/gpu_drivers/` holds driver packages, and the driver screen lists every
@@ -255,7 +259,8 @@ scratch and run there, unchanged, by a prototype (`hakux_proto.py`).
 2. **Lacks one thing:** a getter's default given by a constant (D.3). Tried in a scratch copy: `code_keys` resolves the
    default through the constants it already reads, `Int` ones included. The 8 keys gain their defaults and nothing else
    in hakuX's scan changes. **melonDS (2.0.1, 60 keys) and WatermelonDS (0.8.0.rc3, 141 keys) still reproduce their
-   stored scans byte for byte** with it (`reproduce.py`, over a copy of the main checkout's caches).
+   stored scans byte for byte** with it (`reproduce.py`, over a copy of the main checkout's caches). Run again on the
+   branch's tip, `752d881`: the unpatched readers give the same scan, and `sweep` is unchanged.
 3. **`Layout` asks for preference-screen paths** (`main_screen`, `screen_dirs`, `arrays`, `strings`, `values`, `java`) an
    app with no such screens hasn't got; the prototype passes them empty. The readers it uses never look at them.
 4. **hakuX's own:** the build (literals in one Gradle file, no flavor, no workflow), the places and the input tokens.
@@ -271,7 +276,9 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
    second `plan` after `apply` lists nothing.
 2. That pick is the wrong folder (E.2). `apps.hakux.settings.folders.roms: ROMs/xbox` gives the right one today, and once
    the grant table holds it, `plan` stops listing it.
-3. **It isn't hakuX's alone.** By script over ES-DE's `es_systems.xml` at v3.5.0 and the catalog branch's defaults: of
+3. Someone who picked `ROMs` as told gets the right instruction once the wanted folder is `ROMs/xbox` (same device and
+   state, the grant on `ROMs` still there): the text differs from the recorded one, so `plan` lists it again.
+4. **It isn't hakuX's alone.** By script over ES-DE's `es_systems.xml` at v3.5.0 and the catalog branch's defaults: of
    the 16 systems whose default app isn't RetroArch, the command for that app uses `%ROMSAF%` in 13 (xbox, xbox360,
    n3ds, nds, gc, wii, wiiu, pico8, dreamcast, naomi, psx, ps2, psp) and in some of aPS3e's three for ps3. Eden's uses
    `%ROMPROVIDER%` and Vita3K's neither. As shipped today:
@@ -282,6 +289,8 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
      PPSSPP's Browse button "or you will not be able to launch any games from ES-DE" (`ANDROID.md:648`).
 
 ### K. Device checks (only a device shows these)
+
+In `devices.md` they take 40 to 45, in the design view's order: 2, 1, 4, 5, 3 and 6 below.
 
 1. The games-folder pick shows in `dumpsys activity permissions` under hakuX's uid as a tree grant. Games launched
    from the library persist document URIs too (`LauncherActivity.kt:74`, `:79`), which `uri_to_path` drops.
@@ -294,7 +303,10 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
 
 ## Decisions
 
-- **Which release:** the newest GitHub release, `v1.3.0`, which is also the highest `vN.N.N` tag.
+- **Which release:** the one the pack installs, `v1.3.0` (A.5). The design first took the highest `vN.N.N` tag because git
+  alone can read it. Changed after the cross-check: hakuX gives no reason of its own for a tag rule, the pack's rule
+  reads what reap installs, and three other apps use or propose it.
+- **Who builds the ROM-folder rule** (J.4, E.2): the Dolphin step thread, for every app, if the user approves. Not here.
 - **What was read:** the files cited above in full or in the ranges named; targeted greps elsewhere
   (`getExternalFilesDir|filesDir|cacheDir|OpenDocument…` over the app; `sharedpreferences` over every built file;
   `.ini|.toml|getenv|debug.hakux` over `native/` and `hw/`).
@@ -318,9 +330,25 @@ through the real settings step on a fake RP5 (`plan_hakux.py`: SDK 33, Xbox arra
 - 2026-12-22 13:15 CST: design view written. Its JSON excerpt was compared with the prototype's scan line by line, and its
   YAML run through the settings step on a fake RP5. Suites on 3.14 (what `uv run` picked here) and 3.11: 1208 passed, 1 skipped, each. Three
   backlog lines added.
+- 2026-12-22 13:28 CST: revised after the orchestrator's cross-check: the release rule switched to the pack's, the
+  ROM-folder rule handed to the Dolphin step thread, device checks numbered 40 to 45, the shared docs' wording below.
 
 ## Open / blocked
 
-- The design's five decisions wait on the user, after the orchestrator's cross-check.
+- The design's four decisions wait on the user. The cross-check is done.
 - Decision 1 (the ROM-folder rule) rests on ES-DE's guide and hakuX's source; no device has shown it (K.2).
 - The implementation waits on the refactor split and the catalog change being merged.
+
+## For the merge
+
+Wording for the shared sentences, which the orchestrator writes. This thread edits only hakuX's own rows.
+
+- **`docs/spec.md`, Status:** hakuX joins the scanners and stored scans that are built, and "the five scanned apps'
+  mappings have their routes" counts one more. After the sentence on DuckStation's and NetherSX2's mappings: "hakuX's
+  settings are private, so its mapping has one by-hand line, `controls.layout`, and its ROM folder is a pick."
+- **`docs/topics/scanning.md`, Starting facts count:** one more app, one more private. Xemu keeps its row.
+- **`docs/architecture.md`:** `hakux` in the `scan/apps/` row's list of scanners, as one that uses `android` directly and
+  has no preference screens; `tests/test_scan_hakux.py` in the app-source row of Testing seams.
+- **`docs/topics/writing.md`, Hotkeys:** hakuX joins the apps with no hotkey keys: "its menu opens on Back or Guide, and
+  saving, loading and leaving are in that menu". **Controller binds:** hakuX joins ES-DE, melonDS and WatermelonDS as an
+  app with no binds file reap can write.

@@ -160,7 +160,8 @@ the item, and where the detail is.
   "The file route", step 4)
 - 2026-12-22 hakux-research: reap tells you to pick `ROMs` as the ROM folder of melonDS, WatermelonDS and DuckStation,
   as shipped, but ES-DE's `%ROMSAF%` launches need the system's own folder (`ROMs/nds`; ES-DE v3.5.0 `ANDROID.md:49`).
-  The general rule is decision 1 of `plans/2026-12-22-hakux-scanner-design.md`; not seen on a device.
+  The general rule is decision 1 of `plans/2026-12-22-hakux-scanner-design.md`, for the Dolphin step thread to build if
+  the user approves; not seen on a device.
   (tasks/2026-12-22-hakux-research.md)
 - 2026-12-22 hakux-research: PPSSPP's stored scan has no `roms` place, so `plan` says nothing about its games folder,
   while ES-DE says to add it with PPSSPP's Browse button or no game launches (ES-DE v3.5.0 `ANDROID.md:648`). Goes with
