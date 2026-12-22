@@ -66,6 +66,8 @@ const std::array<Info<std::string>, 2> MAIN_GBA_ROM_PATHS{
 const Info<std::string> MAIN_THEME_NAME{{System::Main, "Interface", "ThemeName"},
                                         DEFAULT_THEME_DIR};
 const Info<std::string> MAIN_ANALYTICS_ID{{System::Main, "Analytics", "ID"}, ""};
+const Info<std::string> MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS{
+    {System::Main, "BluetoothPassthrough", "LinkKeys"}, ""};
 
 const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle style)
 {
@@ -103,6 +105,7 @@ NETPLAY_CPP = """\
 static constexpr u16 DEFAULT_LISTEN_PORT = 2626;
 const Info<u16> NETPLAY_HOST_PORT{{System::Main, "NetPlay", "HostPort"}, DEFAULT_LISTEN_PORT};
 const Info<std::string> NETPLAY_NICKNAME{{System::Main, "NetPlay", "Nickname"}, "Player"};
+const Info<std::string> NETPLAY_INDEX_PASSWORD{{System::Main, "NetPlay", "IndexPassword"}, ""};
 """
 
 UI_CPP = """\
@@ -115,6 +118,7 @@ const Info<bool> MAIN_USE_GAME_COVERS{{System::Main, "General", "UseGameCovers"}
 
 ACHIEVEMENTS_CPP = """\
 #ifdef USE_RETRO_ACHIEVEMENTS
+const Info<std::string> RA_USERNAME{{System::Achievements, "Achievements", "Username"}, ""};
 const Info<std::string> RA_API_TOKEN{{System::Achievements, "Achievements", "ApiToken"}, ""};
 #endif  // USE_RETRO_ACHIEVEMENTS
 """
@@ -355,15 +359,25 @@ constexpr auto CENTER_CONFIG_NAME = "Center";
   AddDeadzoneSetting(&m_deadzone_setting, 50);
     section->Set(group + modifier_input->name + "/Range", modifier_input->control_ref->range * 100,
                  50.0);
+  section->Set(group + CALIBRATION_CONFIG_NAME, Join(scaled_calibration), "");
+  section->Set(group + CENTER_CONFIG_NAME, center_data, fmt::format(center_format, 0.0, 0.0));
 """
 
-KEY_NAMES = [dolphin.CONTROL_NAMES.get(code, f"Key {code}") for code in range(112)]
+NAMED = {
+    19: "Up", 20: "Down", 21: "Left", 22: "Right", 96: "Button A", 97: "Button B", 99: "Button X", 100: "Button Y",
+    102: "Button L1", 103: "Button R1", 104: "Button L2", 105: "Button R2", 106: "Button L3", 107: "Button R3",
+    108: "Start", 109: "Select",
+}
+KEY_NAMES = [NAMED.get(code, f"Key {code}") for code in range(112)]
 ANDROID_CPP = (
     'std::string SOURCE = "Android";\n'
     "const std::array<std::string_view, MAX_KEYCODE + 1> KEYCODE_NAMES = {\n"
     + "".join(f'    "{name}",\n' for name in KEY_NAMES)
     + """\
 };
+  return std::string(KEYCODE_NAMES[keycode]);
+  explicit AndroidKey(int keycode) : AndroidInput(ConstructKeyName(keycode)), m_keycode(keycode) {}
+    m_name = GetJString(env, j_name);
   std::string GetName() const override { return m_name; }
 
   std::string GetSource() const override { return SOURCE; }
@@ -374,6 +388,17 @@ ANDROID_CPP = (
     return m_controller_number != 0 ? std::make_optional(m_controller_number) : std::nullopt;
 """
 )
+
+SETTINGS_PRESENTER_KT = """\
+        sl.add(
+            StringSingleChoiceSetting(
+                AdHocStringSetting(Settings.FILE_GAME_SETTINGS_ONLY, "Controls", profileKey, ""),
+            )
+        )
+            AdHocBooleanSetting(
+                Settings.FILE_LOGGER, Settings.SECTION_LOGGER_LOGS, logType.first, false
+            ).setBoolean(settings!!, value)
+"""
 
 BOOLEAN_KT = """\
 enum class BooleanSetting(
@@ -477,7 +502,8 @@ FILES = {
     dolphin.GCPAD_EMU_H: GCPAD_EMU_H,
     dolphin.INPUT_CONFIG: "bool InputConfig::LoadConfig()\n{\n  inifile.Load(ini_filename);\n}\n\nvoid InputConfig::SaveConfig()\n{\n"
     "  std::string ini_filename = Path();\n  inifile.Load(ini_filename);\n}\n",
-    dolphin.CONTROLLER_EMU: '  if (sec->Get("Device", &defdev, "") && !defdev.empty())\n',
+    dolphin.CONTROLLER_EMU: '  if (sec->Get("Device", &defdev, "") && !defdev.empty())\n'
+    '  sec->Set("Device", GetDefaultDevice().ToString(), "");\n',
     dolphin.CONTROLLER_EMU_H: CONTROLLER_EMU_H,
     dolphin.CONTROL_GROUP: CONTROL_GROUP_CPP,
     dolphin.ANALOG_STICK: ANALOG_STICK_CPP,
@@ -486,6 +512,8 @@ FILES = {
     dolphin.ANDROID_INPUT: ANDROID_CPP,
     dolphin.CORE_DEVICE: '    return fmt::format("{}/{}/{}", source, cid, name);\n'
     "  std::getline(ss, source, '/');\n  std::getline(ss, name, '/');\n  std::getline(ss, name);\n",
+    dolphin.CONTROLLER_INTERFACE: "      device->SetId(*preferred_id);\n",
+    f"{dolphin.CORE}Core/IOS/USB/USB_KBD.cpp": "  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));\n",
     dolphin.EXPRESSIONS: "    case '`':\n",
     dolphin.MAPPING_COMMON: "  HotkeyManagerEmu::GetConfig()->SaveConfig();\n",
     f"{dolphin.MODEL}BooleanSetting.kt": BOOLEAN_KT,
@@ -493,6 +521,8 @@ FILES = {
     f"{dolphin.MODEL}FloatSetting.kt": FLOAT_KT,
     f"{dolphin.MODEL}StringSetting.kt": STRING_KT,
     dolphin.SETTINGS_KT: SETTINGS_KT,
+    dolphin.LOG_SWITCH: "    AdHocBooleanSetting(\n        Settings.FILE_LOGGER,\n        Settings.SECTION_LOGGER_LOGS,\n        key,\n        false\n    ),\n",
+    dolphin.SETTINGS_PRESENTER: SETTINGS_PRESENTER_KT,
     dolphin.DIRECTORIES: '        return File(externalPath, "dolphin-emu")\n'
     "            preferLegacyUserDirectory(context) && PermissionsHandler.hasWriteAccess(context)\n"
     "            context.getExternalFilesDir(null)\n        val preferences: SharedPreferences\n",
@@ -610,8 +640,11 @@ def test_the_log_types_are_switches():  # the one under #ifdef _WIN32 isn't here
 def test_the_secrets():
     scan = dolphin.scan(tree())
     assert {(key.file, *key.key) for key in scan.facts.keys if key.secret} == {
-        ("Dolphin.ini", "Analytics", "ID"), ("Dolphin.ini", "NetPlay", "Nickname"), ("RetroAchievements.ini", "Achievements", "ApiToken"),
+        ("Dolphin.ini", "Analytics", "ID"), ("Dolphin.ini", "BluetoothPassthrough", "LinkKeys"), ("Dolphin.ini", "NetPlay", "IndexPassword"),
+        ("Dolphin.ini", "NetPlay", "Nickname"), ("RetroAchievements.ini", "Achievements", "ApiToken"), ("RetroAchievements.ini", "Achievements", "Username"),
     }
+    renamed = edit(f"{dolphin.CORE}Core/Config/AchievementSettings.cpp", '"ApiToken"', '"LoginToken"')
+    problem(renamed, r"^RetroAchievements\.ini Achievements/ApiToken is gone, and what replaced it may be a secret$")
 
 
 @pytest.mark.parametrize("old, new, message", [
@@ -643,6 +676,14 @@ def test_a_setting_declared_in_another_file_is_a_scanner_problem():
     for shape in ('inline const Info<bool> NEW{{System::Main, "Core", "New"}, false};', 'Info<bool> NEW({System::Main, "Core", "New"}, false);', 'Info<bool> NEW{Location{System::Main, "Core", "New"}, false};'):
         problem(tree(**{f"{dolphin.CORE}Core/HW/New.h": shape + "\n"}), r"Source/Core/Core/HW/New\.h:1$")
     dolphin.scan(tree(**{f"{dolphin.CORE}DolphinQt/New.cpp": text}))  # the desktop app isn't in an Android build
+
+
+def test_a_file_that_opens_a_settings_file_itself_is_a_scanner_problem():  # past the config system, as USB_KBD.cpp does
+    text = '  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));\n  ini.GetOrCreateSection("Core")->Get("New", &m_new, false);\n'
+    for path in (f"{dolphin.CORE}Core/HW/New.cpp", f"{dolphin.JNI}New.cpp"):
+        problem(tree(**{path: text}), rf"a file this scanner doesn't read: {path}:1$")
+    settings = f"{dolphin.CORE}Core/Config/UISettings.cpp"
+    problem(tree(**{settings: FILES[settings] + text}), r"UISettings\.cpp:6$")
 
 
 def test_a_feature_switched_off_is_a_scanner_problem():
@@ -679,6 +720,17 @@ def test_a_setting_the_app_reads_in_another_file_is_a_scanner_problem():
     problem(tree(**{f"{dolphin.PKG}ui/Lone.kt": 'val file = Settings.FILE_GFX\n'}), r"ui/Lone\.kt:1: a setting is read or written")
     ad_hoc = 'val hidden = AdHocBooleanSetting(Settings.FILE_DOLPHIN, "Core", "Hidden", false)\n'
     problem(tree(**{f"{dolphin.PKG}ui/New.kt": ad_hoc}), r"ui/New\.kt:1: a setting is read or written")
+
+
+@pytest.mark.parametrize("new", [
+    'AdHocBooleanSetting(Settings.FILE_DOLPHIN, "Core", "New", false)',
+    'AdHocBooleanSetting(Settings.FILE_LOGGER, Settings.SECTION_LOGGER_OPTIONS, "New", false)',
+    'NativeConfig.setBoolean(NativeConfig.LAYER_BASE, "Dolphin", "Core", "New", value)',
+    'Other(Settings.FILE_DOLPHIN, "Core", "New")',
+])
+def test_a_setting_the_settings_screen_makes_itself_is_a_scanner_problem(new):
+    for path in (dolphin.SETTINGS_PRESENTER, dolphin.LOG_SWITCH):
+        problem(tree(**{path: f"{new}\n{FILES[path]}"}), rf"^{path}:1: the app makes a setting this scanner doesn't know")
 
 
 # --- the GameCube pad
@@ -718,6 +770,9 @@ MOTOR = 'm_rumble->AddOutput(Translatability::Translate, _trans("Motor"));'
     (dolphin.CONTROL_GROUP, "0, 0, maximum_deadzone", "5, 0, maximum_deadzone", r"ControlGroup\.cpp: the pad's keys no longer has"),
     (dolphin.STICK_GATE, "{:.2f} {:.2f}", "{:.3f} {:.3f}", r"StickGate\.cpp: the pad's keys no longer has"),
     (dolphin.STICK_GATE, '"Calibration"', '"Shape"', r"StickGate\.cpp: the pad's keys no longer has"),
+    (dolphin.GCPAD_EMU, "ControlGroup(RUMBLE_GROUP)", "ControlGroup(RUMBLE_GROUP, GroupType::Other, DefaultValue::Enabled)", r"GCPadEmu\.cpp:30: the group Rumble is built in a way this scanner doesn't know"),
+    (dolphin.CONTROL_GROUP, '    sec->Set(group + c->name, expression, "");\n', '    sec->Set(group + c->name, expression, "");\n    sec->Set(group + "Enabled", enabled, true);\n', r"ControlGroup\.cpp: 3 calls write a key, and this scanner knows 2"),
+    (dolphin.CONTROLLER_EMU, '"Device", GetDefaultDevice().ToString(), "");\n', '"Device", GetDefaultDevice().ToString(), "");\n  sec->Set("Profile", m_profile, "");\n', r"ControllerEmu\.cpp: 2 calls write a key, and this scanner knows 1"),
     (dolphin.GCPAD, "i < 4", "i < 8", r"GCPad\.cpp: the pad's keys no longer has"),
 ])
 def test_a_pad_the_scanner_cant_follow_is_a_scanner_problem(path, old, new, message):
@@ -742,6 +797,10 @@ def test_a_control_renamed_is_a_scanner_problem():
     problem(edit(dolphin.CORE_DEVICE, "{}/{}/{}", "{}:{}:{}"), r"CoreDevice\.cpp: a pad's name no longer has")
     problem(edit(dolphin.CORE_DEVICE, "source, '/')", "source, ':')"), r"CoreDevice\.cpp: a pad's name no longer has")
     problem(edit(dolphin.ANDROID_INPUT, "return m_name;", 'return m_name + " pad";'), r"Android\.cpp: a pad's name no longer has")
+    problem(edit(dolphin.ANDROID_INPUT, "KEYCODE_NAMES[keycode])", "KEYCODE_NAMES[keycode] + 1)"), r"Android\.cpp: the control names no longer has")
+    problem(edit(dolphin.ANDROID_INPUT, "AndroidInput(ConstructKeyName(keycode))", 'AndroidInput("Key " + ConstructKeyName(keycode))'), r"Android\.cpp: the control names no longer has")
+    problem(edit(dolphin.ANDROID_INPUT, "GetJString(env, j_name);", "Trim(GetJString(env, j_name));"), r"Android\.cpp: a pad's name no longer has")
+    problem(edit(dolphin.CONTROLLER_INTERFACE, "*preferred_id", "*preferred_id - 1"), r"ControllerInterface\.cpp: a pad's number no longer has")
 
 
 def test_default_binds_or_hotkeys_on_android_are_scanner_problems():

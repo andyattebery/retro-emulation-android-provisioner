@@ -842,10 +842,10 @@ under a glob. The files of the release are fetched in one go for the sweep (a fe
 lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **A second sweep, for Dolphin.** Its settings are declared in C++, each as a `Config::Info`, so its scanner also
-reads every C++ source and header an Android build compiles, and the app's own code. A file that names a
-setting's system, or reads or writes a setting, and that the scanner neither parses nor lists, is a scanner
-problem naming the file and line. So is the app's code naming a hotkey, because the mapping says it has none. This
-sweep's fetch is about 17 MB.
+reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner problem,
+naming the file and line, when the scanner neither parses nor lists it and it names a setting's system, opens a
+settings file by its path, or reads or writes a setting from the app. So is the app's code naming a hotkey, because
+the mapping says it has none. This sweep's fetch is about 17 MB.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

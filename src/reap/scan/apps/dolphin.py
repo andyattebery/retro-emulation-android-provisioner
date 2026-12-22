@@ -1,9 +1,9 @@
 """Dolphin's scanner: its keys and places, read from Dolphin's source.
 
 At the release's commit it reads:
-- the files in INFO_FILES: every setting the C++ declares, a Config::Info with its system, section, key, type and
+- the files in INFO_FILES: the settings the C++ declares, each a Config::Info with its system, section, key, type and
   default, under the #ifs an Android build takes. A sweep of the C++ an Android build compiles finds any other file
-  that names a setting's system, whatever shape it declares it in;
+  that declares one, or that opens a settings file by its path instead (two do, and BEYOND names what they read);
 - the headers in ENUMS: each enum setting's numbers and names;
 - Core/ConfigLoaders/BaseConfigLoader.cpp, Common/FileUtil.cpp and Common/CommonPaths.h: which file each system's
   settings are in, and the folders under the user folder; that a save reads the file first, so foreign keys stay;
@@ -40,6 +40,7 @@ BEYOND = (
     "the Wii Remotes' binds in WiimoteNew.ini, and GCKeyNew.ini, GBA.ini and FreeLookController.ini",
     "Hotkeys.ini, which nothing on Android reads",
     "the controller profiles under Config/Profiles/",
+    "Dolphin.ini's [USB Keyboard] Layout and its [<shader>-options] sections, which their own code reads from the file",
     "Config/TimePlayed.ini, the hours each game was played",
     "SYSCONF, a binary file in the Wii NAND",
     "the per-game files in GameSettings/, which take these keys under other section names",
@@ -74,6 +75,15 @@ NAME_SYSTEMS = (
     f"{CORE}Core/ConfigLoaders/GameConfigLoader.cpp",
     f"{CORE}Core/ConfigLoaders/IsSettingSaveable.cpp",
 )
+# The C++ files that name a settings file's path: those that build, load or delete it, and two whose keys BEYOND names.
+NAME_FILES = (
+    f"{CORE}Common/FileUtil.cpp",
+    f"{CORE}Common/FileUtil.h",
+    f"{CORE}Core/ConfigLoaders/BaseConfigLoader.cpp",
+    f"{CORE}Core/ConfigManager.cpp",
+    f"{CORE}Core/IOS/USB/USB_KBD.cpp",
+    f"{CORE}VideoCommon/PostProcessing.cpp",
+)
 UNBUILT = tuple(f"{CORE}{name}/" for name in ("DolphinQt", "DolphinNoGUI", "DolphinTool", "MacUpdater", "UpdaterCommon", "WinUpdater"))
 BASE_LOADER = f"{CORE}Core/ConfigLoaders/BaseConfigLoader.cpp"
 FILE_UTIL = f"{CORE}Common/FileUtil.cpp"
@@ -93,10 +103,13 @@ STICK_GATE = f"{EMU}StickGate.cpp"
 BUTTONS = f"{EMU}ControlGroup/Buttons.cpp"
 ANDROID_INPUT = f"{CORE}InputCommon/ControllerInterface/Android/Android.cpp"
 CORE_DEVICE = f"{CORE}InputCommon/ControllerInterface/CoreDevice.cpp"
+CONTROLLER_INTERFACE = f"{CORE}InputCommon/ControllerInterface/ControllerInterface.cpp"
 EXPRESSIONS = f"{CORE}InputCommon/ControlReference/ExpressionParser.cpp"
 JNI = f"{APP}jni/"
 MAPPING_COMMON = f"{JNI}Input/MappingCommon.cpp"
 SETTINGS_KT = f"{MODEL}Settings.kt"
+LOG_SWITCH = f"{MODEL}view/LogSwitchSetting.kt"
+SETTINGS_PRESENTER = f"{PKG}features/settings/ui/SettingsFragmentPresenter.kt"
 DIRECTORIES = f"{PKG}utils/DirectoryInitialization.kt"
 PRESENTER = f"{PKG}ui/main/MainPresenter.kt"
 GAME_CACHE = f"{PKG}model/GameFileCache.kt"
@@ -114,6 +127,7 @@ SECRETS = frozenset({
     (DOLPHIN, "NetPlay", "Nickname"),
     (DOLPHIN, "NetPlay", "IndexPassword"),
     (DOLPHIN, "Analytics", "ID"),
+    (DOLPHIN, "BluetoothPassthrough", "LinkKeys"),
 })
 
 # What an Android build defines. A name outside the known set is a scanner problem.
@@ -154,8 +168,10 @@ KOTLIN_ENUMS = (("BooleanSetting", "bool"), ("IntSetting", "int"), ("FloatSettin
 # that make one of them, for a log type's switch (LogManager.cpp's) and a game's controller profile (a per-game file's).
 CONFIG_USERS = frozenset({
     *(f"{MODEL}{name}.kt" for name, _kind in KOTLIN_ENUMS), f"{MODEL}AdHocBooleanSetting.kt", f"{MODEL}AdHocStringSetting.kt",
-    f"{MODEL}view/LogSwitchSetting.kt", f"{PKG}features/settings/ui/SettingsFragmentPresenter.kt",
+    LOG_SWITCH, SETTINGS_PRESENTER,
 })
+
+KINDS = ("OctagonAnalogStick", "MixedTriggers", "Buttons", "ControlGroup")  # what a pad's groups are made of
 
 # Dolphin's name for each gamepad keycode, which the encoder dolphin_expression writes: checked against KEYCODE_NAMES.
 CONTROL_NAMES = {
@@ -184,6 +200,7 @@ _DEFINED = re.compile(r"defined\s*\(\s*(\w+)\s*\)|\b([A-Za-z_]\w*)\b")
 _LOCATION = re.compile(r"\{\s*(?:\w*::)*System::(\w+)\s*,")
 _DECLARED = re.compile(r"\bSystem::\w+|\bInfo<[^;(){}]*[({]\s*\{")
 _INFO = re.compile(r"\bInfo<([\w:]+)>\s*(\w*)\s*\{\s*(?=\{\s*(?:\w*::)*System::)")
+_FILE_PATH = re.compile(r"\bF_\w+CONFIG_IDX\b")
 _TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _CONSTANT = re.compile(r"\bconstexpr (?:bool|u16|u32) (\w+) = (\w+);")
 _DEFINE = re.compile(r'^#define (\w+) ((?:"[^"]*"|DIR_SEP)(?: (?:"[^"]*"|DIR_SEP))*)\s*$')
@@ -195,6 +212,7 @@ _NAME = re.compile(r"[\w:]+")
 _USER_PATH = re.compile(r"s_user_paths\[(\w+)\]\s*=\s*s_user_paths\[(\w+)\]\s*\+\s*([^;]+);")
 _NEVER_LOADED = re.compile(r"&Config::(\w+)\.GetLocation\(\)")
 _CONFIG_USE = re.compile(r"\bNativeConfig\.(?:get|set)[A-Z]\w*\(|\bAdHoc\w+Setting\(|\bSettings\.FILE_\w+")
+_AD_HOC = re.compile(r"\bAdHoc\w+Setting\(\s*Settings\.(?:FILE_LOGGER,\s*Settings\.SECTION_LOGGER_LOGS|FILE_GAME_SETTINGS_ONLY),")
 _REGION = re.compile(r"\b[A-Z]+_DIR\b")
 _LOADED = re.compile(r"\{Config::System::(\w+), (\w+)\},")
 _LOG_TYPE = re.compile(r'^\s*m_log\[LogType::\w+\] = \{"([^"]+)", "[^"]+"\};')
@@ -207,6 +225,7 @@ _PAD_RADIUS = re.compile(r"static constexpr ControlState (\w+) = ([\d.]+);")
 _DIRECTION = re.compile(r'^constexpr const char\* (DIRECTION_\w+) = _trans\("([^"]+)"\);')
 _DIRECTIONS = re.compile(r"named_directions\[\] = \{([^}]+)\};")
 _ADDS = re.compile(r"\bAdd\w*\(")
+_SETS = re.compile(r"\bSet\(")
 _GROUP = re.compile(r"groups\.emplace_back\((\w+) = new ControllerEmu::(\w+)(?=\()")
 _PAD_LOOP = re.compile(
     r"for \(const char\* (\w+) : (?:\{([^}]*)\}|(named_directions))\)\s*\{\s*(\w+)->AddInput\(Translatability::\w+, \1\);\s*\}"
@@ -253,7 +272,8 @@ def newest(cache: GitCache) -> Release:
 
 
 def is_secret(file: str, key: tuple[str, ...]) -> bool:
-    """The achievements login, the name other players see, the lobby's password, and the ID that names this install."""
+    """The achievements login, the name other players see, the lobby's password, the ID that names this install, and the
+    keys real Wii Remotes paired with."""
     return (file, *key) in SECRETS
 
 
@@ -276,6 +296,8 @@ def scan(tree: Tree) -> Scan:
     _kotlin_keys(read, set(files.values()), keys, where)
     _sweep_app(tree)
     _pad_keys(read, files["GCPad"], keys, where)
+    for file, *key in sorted(SECRETS - {(key.file, *key.key) for key in keys}):
+        raise ScanError(f"{file} {'/'.join(key)} is gone, and what replaced it may be a secret")
     _control_names(read)
     places: dict[str, Place] = {}
     _file_places(read, files, folders, folder_lines, keys, places, where)
@@ -559,14 +581,18 @@ def _log_types(source: _Source, file: str, keys: list[Key], where: dict[str, str
 
 
 def _sweep_infos(tree: Tree) -> None:
-    """Every C++ file an Android build compiles that names a setting's system, as every declaration does, is one of
-    INFO_FILES or one that is known to declare none."""
+    """Every C++ file an Android build compiles that names a setting's system, as a declaration does, is one of
+    INFO_FILES or one known to declare none; and every one that names a settings file's path, to read or write it past
+    the config system, is one of NAME_FILES."""
     found = []
     for path in tree.paths(CORE) + tree.paths(JNI):
-        if path.endswith((".cpp", ".h")) and path not in INFO_FILES + NAME_SYSTEMS and not path.startswith(UNBUILT):
-            text = tree.read(path)
-            if match := _LOCATION.search(text):
-                found.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+        if not path.endswith((".cpp", ".h")) or path.startswith(UNBUILT):
+            continue
+        text = tree.read(path)
+        match = _LOCATION.search(text) if path not in INFO_FILES + NAME_SYSTEMS else None
+        match = match or (_FILE_PATH.search(text) if path not in NAME_FILES else None)
+        if match:
+            found.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
     if found:
         raise ScanError("a setting is declared in a file this scanner doesn't read: " + ", ".join(found))
 
@@ -630,7 +656,14 @@ def _kotlin_key(arguments: list[str], kind: str, names: dict[str, str], files: s
 
 def _sweep_app(tree: Tree) -> None:
     """The rest of the app's code reads and writes no setting, and names no hotkey but where it saves their file: the
-    mapping says Dolphin has none on Android, and nothing else would show that changing."""
+    mapping says Dolphin has none on Android, and nothing else would show that changing. The two files that make a
+    setting from any key make only a log type's switch and a game's controller profile."""
+    for path in (LOG_SWITCH, SETTINGS_PRESENTER):
+        source = _plain(tree.read, path)
+        made = [match.span() for match in _AD_HOC.finditer(source.text)]
+        for match in _CONFIG_USE.finditer(source.text):
+            if not any(first <= match.start() < last for first, last in made):
+                raise ScanError(f"{path}:{source.line(match.start())}: the app makes a setting this scanner doesn't know")
     for path in tree.paths(JAVA) + tree.paths(JNI):
         if not path.endswith((".kt", ".java", ".cpp", ".h")):
             continue
@@ -678,6 +711,10 @@ def _pad_keys(read: Callable[[str], str], file: str, keys: list[Key], where: dic
         close = _closing(source, match.end())
         given = _arguments(source, match.end(), close)
         group = groups[variable] = named(given[0], number)
+        if kind not in KINDS:
+            raise ScanError(f"{GCPAD_EMU}:{number}: the group {group} is a {kind}, which this scanner doesn't know")
+        if len(given) != (3 if kind == "OctagonAnalogStick" else 1):
+            raise ScanError(f"{GCPAD_EMU}:{number}: the group {group} is built in a way this scanner doesn't know")
         spans.append((match.start(), close))
         if kind == "OctagonAnalogStick":
             if given[-1] not in radii:
@@ -689,8 +726,6 @@ def _pad_keys(read: Callable[[str], str], file: str, keys: list[Key], where: dic
             entries += [(f"{group}/Calibration", "string", "", number), (f"{group}/Center", "string", "0.00 0.00", number)]
         elif kind == "MixedTriggers":
             entries += [(f"{group}/Dead Zone", "float", "0.0", number), (f"{group}/Threshold", "float", "90.0", number)]
-        elif kind not in ("Buttons", "ControlGroup"):
-            raise ScanError(f"{GCPAD_EMU}:{number}: the group {group} is a {kind}, which this scanner doesn't know")
     if not groups:
         raise ScanError(f"{GCPAD_EMU}: the pad has no groups")
     for match in _PAD_LOOP.finditer(source.text, start, end):
@@ -739,24 +774,24 @@ def _named_directions(source: _Source) -> list[str]:
 
 
 def _pad_tokens(read: Callable[[str], str]) -> None:
-    """The rules the pad's keys rest on: how a key is named, the settings each kind of group adds, their defaults and how
-    many each adds, the four pads and their sections."""
-    for path, adds, tokens in (
-        (CONTROLLER_EMU, None, ('sec->Get("Device", &defdev, "")',)),
-        (CONTROL_GROUP, None, (
+    """The rules the pad's keys rest on: how a key is named, the settings each kind of group adds, their defaults, how
+    many each adds and how many keys each writes, the four pads and their sections."""
+    for path, adds, sets, tokens in (
+        (CONTROLLER_EMU, None, 1, ('sec->Get("Device", &defdev, "")',)),
+        (CONTROL_GROUP, None, 2, (
             'const std::string group(base + name + "/");', 'sec->Set(group + c->name, expression, "");',
             'group + c->name + "/Range", c->control_ref->range * 100.0, 100.0', '_trans("Dead Zone")', '_trans("Virtual Notches")',
             "0, 0, maximum_deadzone);", "0, 0, max_virtual_notch_deg);",
         )),
-        (ANALOG_STICK, 4, (
+        (ANALOG_STICK, 4, 0, (
             "for (auto& named_direction : named_directions)", 'AddInput(Translatability::Translate, _trans("Modifier"));',
             "AddVirtualNotchSetting(&m_virtual_notch_setting", '_trans("Gate Size")', "gate_radius * 100, 0.01, 100);",
         )),
-        (MIXED_TRIGGERS, 2, ("AddDeadzoneSetting(&m_deadzone_setting", '_trans("Threshold")', "90, 1, 100);")),
-        (STICK_GATE, 1, ("AddDeadzoneSetting(&m_deadzone_setting", 'CALIBRATION_CONFIG_NAME = "Calibration";', 'CENTER_CONFIG_NAME = "Center";', 'center_format[] = "{:.2f} {:.2f}";', "50.0);")),
-        (BUTTONS, 0, ()),
-        (GCPAD, None, ('s_config("GCPadNew"', "i < 4; ++i)")),
-        (GCPAD_EMU, None, ("return std::string(\"GCPad\") + char('1' + m_index);",)),
+        (MIXED_TRIGGERS, 2, 0, ("AddDeadzoneSetting(&m_deadzone_setting", '_trans("Threshold")', "90, 1, 100);")),
+        (STICK_GATE, 1, 3, ("AddDeadzoneSetting(&m_deadzone_setting", 'CALIBRATION_CONFIG_NAME = "Calibration";', 'CENTER_CONFIG_NAME = "Center";', 'center_format[] = "{:.2f} {:.2f}";', "50.0);")),
+        (BUTTONS, 0, 0, ()),
+        (GCPAD, None, 0, ('s_config("GCPadNew"', "i < 4; ++i)")),
+        (GCPAD_EMU, None, 0, ("return std::string(\"GCPad\") + char('1' + m_index);",)),
     ):
         source = _plain(read, path)
         for token in tokens:
@@ -764,6 +799,9 @@ def _pad_tokens(read: Callable[[str], str]) -> None:
         found = len(_ADDS.findall(source.text))
         if adds is not None and found != adds:
             raise ScanError(f"{path}: {found} calls add an input or a setting, and this scanner knows {adds}")
+        written = len(_SETS.findall(source.text))
+        if written != sets:
+            raise ScanError(f"{path}: {written} calls write a key, and this scanner knows {sets}")
 
 
 def _control_names(read: Callable[[str], str]) -> None:
@@ -778,15 +816,17 @@ def _control_names(read: Callable[[str], str]) -> None:
         if found != expected:
             raise ScanError(f"{ANDROID_INPUT}: the key {code} is named {found!r}, and reap writes {expected!r}")
     for token in (
-        'std::string SOURCE = "Android";', '{AINPUT_SOURCE_JOYSTICK, "Axis"}', 'return fmt::format("{} ", it->second);',
+        "return std::string(KEYCODE_NAMES[keycode]);", "AndroidInput(ConstructKeyName(keycode))", 'std::string SOURCE = "Android";', '{AINPUT_SOURCE_JOYSTICK, "Axis"}', 'return fmt::format("{} ", it->second);',
         "const char sign = negative ? '-' : '+';", 'return fmt::format("{}{}{}", ConstructAxisNamePrefix(source), axis, sign);',
         "return m_controller_number != 0 ? std::make_optional(m_controller_number) : std::nullopt;",
     ):
         source.at(token, "the control names")
+    source.at("m_name = GetJString(env, j_name);", "a pad's name")
     source.at("std::string GetName() const override { return m_name; }\n\n  std::string GetSource()", "a pad's name")
     device = _plain(read, CORE_DEVICE)
     for token in ('return fmt::format("{}/{}/{}", source, cid, name);', "std::getline(ss, source, '/');", "std::getline(ss, name);"):
         device.at(token, "a pad's name")
+    _plain(read, CONTROLLER_INTERFACE).at("device->SetId(*preferred_id);", "a pad's number")
     _plain(read, EXPRESSIONS).at("case '`':", "a control's name")
 
 
