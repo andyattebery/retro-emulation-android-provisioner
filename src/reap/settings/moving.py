@@ -6,6 +6,7 @@ themselves (`_move_folders`)."""
 
 from __future__ import annotations
 
+import posixpath
 import shlex
 from collections.abc import Callable
 from dataclasses import replace
@@ -201,11 +202,12 @@ def _refusals(
     `stays` is no move, so nothing refuses it."""
     got = {}
     yours, roots = _yours(run, settings), _rom_roots(run, settings, apps, works)
+    names = set(apps.folders().values())
     for folder in work.moves:
         if folder.stays:
             continue
         holds = _holds(apps, folder, works, yours)
-        why = f"also holds {holds}" if holds is not None else _roms_in(folder, roots)
+        why = f"also holds {holds}" if holds is not None else _roms_in(folder, roots, names)
         if why is not None:
             got[folder] = (
                 f"{work.key}'s {folder.place} folder, {folder.old}, {why}: reap doesn't count or move what's in it"
@@ -213,16 +215,17 @@ def _refusals(
     return got
 
 
-def _roms_in(folder: FolderMove, roots: list[str]) -> str | None:
-    """How the folder a place leaves has ROMs in it: it is in one of the ROM folders in `roots`, or holds one. One that
-    is in the folder it moves to, itself inside the old one, stays where it is."""
+def _roms_in(folder: FolderMove, roots: list[str], names: set[str]) -> str | None:
+    """How the folder a place leaves has ROMs in it: it is in one of the ROM folders in `roots`, or holds one, or has
+    one of `names`, the systems' folders', as a ROM folder from before `folders.roms` changed would. One that is in the
+    folder it moves to, itself inside the old one, stays where it is."""
     old, new = folder.old, folder.new
     for root in roots:
         if _inside(old, root):
             return f"is in the ROM folder {root}"
         if _inside(root, old) and not (_inside(new, old) and _inside(root, new)):
             return f"holds the ROM folder {root}"
-    return None
+    return "has the name of a system's ROM folder" if posixpath.basename(old) in names else None
 
 
 def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str, str]) -> str | None:

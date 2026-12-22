@@ -29,9 +29,9 @@ from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place
 from reap.settings.scoped import _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
-sleep = time.sleep  # the one wait; tests replace it
+sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
-LAUNCH_WAIT = 3  # seconds an app's first run gets to write its files
+LAUNCH_WAIT = 30  # the most seconds an app's first run gets to make its files, looked for once a second
 
 
 @dataclass
@@ -80,6 +80,15 @@ def _close(dev: DeviceLike, package: str) -> None:
     dev.shell("input keyevent KEYCODE_HOME")
     sleep(CLOSE_WAIT)
     dev.shell(f"am force-stop {shlex.quote(package)}")
+
+
+def _wait_for(dev: DeviceLike, paths: list[str]) -> None:
+    """Until each of `paths`, files or folders, is there, looked for once a second for up to LAUNCH_WAIT seconds. What
+    isn't there by then is for the caller to look for again: an app may make its files only as it closes."""
+    for _second in range(LAUNCH_WAIT):
+        if all(dev.exists(path) for path in paths):
+            return
+        sleep(1)
 
 
 class _Closing:
@@ -458,17 +467,23 @@ class SettingsStep:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
         folder that isn't there), or, for a scoped file that isn't there, the folder it is created in; then the app
         closed, unless a move closed it. When the app's first run creates a missing own-keys file with no taps, it is
-        launched once, before anything is written, and closed. A DeviceError fails that file; when adb has lost the
-        device, the app's other files aren't attempted."""
+        launched once, before anything is written, and closed once the missing files are there or it has had long enough
+        (`_wait_for`). A DeviceError fails that file; when adb has lost the device, the app's other files aren't
+        attempted."""
         dev, key, package = run.device, work.key, work.package
-        launch = work.first_run == "launch" and any(not file.present and file.scoped is None for file in work.files)
+        missing = [file.path for file in work.files if not file.present and file.scoped is None]
+        launch = work.first_run == "launch" and bool(missing)
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
                 if launch:
                     launch = False  # once, even when it fails
                     dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-                    sleep(LAUNCH_WAIT)
+                    try:
+                        _wait_for(dev, missing)
+                    except DeviceError:  # one look refused: the app is still closed, and each file looked for again
+                        if _lost(dev):
+                            raise
                     _close(dev, package)
                     close.done = True
                 if file.scoped is not None and not file.present:  # created: rewrite starts it empty

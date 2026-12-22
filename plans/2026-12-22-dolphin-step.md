@@ -15,12 +15,12 @@
 - Docs before code in each task; a doc sentence is never weakened to match code. `docs/` holds current facts only.
 - `src/reap/settings/` names no app: every rule comes from a place, a mapping or the config. The one app word it holds is an encoder's (`dolphin_expression`), as `ppsspp_binding` is.
 - No stored-scan `format` bump: it stays `5`. Stop and report if a step seems to need one.
-- `places.move`, `places._by`, `places._path` and `AppWork` don't change, and `_apply_app` only in what it passes `_yours`: Flycast's stage 2 and the system-files piece change them after this merges.
+- `places.move`, `places._by`, `places._path` and `AppWork` don't change, and `_apply_app` only in the call of `_refusals` and in leaving ROM folders out of the moves: Flycast's stage 2 and the system-files piece change them after this merges.
 - Not built: "a pick of `ROMs` counts as enough" (it waits on device check 28).
 - Not edited: `tasks/2026-12-22-gc-ps2-rp5.md`, `docs/spec.md`'s Status paragraph, count sentences in shared docs.
 - Never `adb`. Never merge, push or rebase. Commits on `claude/dolphin-step-cd06d4`, a subject line only: no body, no trailers.
 - Every subagent runs on Opus.
-- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1259, 1271 and 1275 passed, 1 skipped each (the reviews added tests).
+- Both suites are green at the end of each task, on 3.13 and 3.11. In a fresh worktree `uv run` may build its `.venv` on another Python (here 3.14), so name both: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They can run at the same time. The baseline is 1209 passed, 1 skipped; after Tasks 0 to 3: 1224, 1259, 1271 and 1281 passed, 1 skipped each (the reviews added tests).
 
 ## Review Focus
 
@@ -41,9 +41,9 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 5. **Two functions, not one:** `_system_folders(values, table, app, root)`, which the system-files piece calls with its own root, and `_rom_folders`, which adds the two exceptions (no system, a folder set for the app).
 6. **`join_and` moves from `places.py` to `wanted.py`,** since `_by_hand` needs it and `places` imports `wanted`. `places` still exports it.
 7. **PPSSPP's newest tag is no longer `v1.20.4`.** `v2.0`, `v2.0.1` and `v2.0.2` are out (2.0.2 is of 2026-12-22), and the scanner stops on 2.0.2 (`Core/Config.cpp: the tables no longer has '#define SETTING(a, x) &a, &a.x'`). So `reap-scan apps accept ppsspp` can't be used here; Task 2 says what is.
-8. **`dolphin_expression` has no name for the stick clicks** (keycodes 106 and 107): the research doesn't give Dolphin's names, and its mapping binds neither. They get a note. The scanner thread can supply the names from `KEYCODE_NAMES`.
+8. **The stick clicks' names,** `Button L3` and `Button R3` (keycodes 106 and 107), weren't in the research; the Dolphin scanner thread read them from the source, and `DOLPHIN_KEYS` has them.
 9. **A fourth backlog line closes:** "2026-10-16 watermelonds-scanner", which asked how ROM folders are told apart.
-10. **`--move-files` never moves anything out of a ROM folder reap knows, or a folder that holds one** (`moving._rom_roots`, `_roms_in`), which the design doesn't mention. Before this, with RetroArch's saves kept beside the games in `ROMs/snes`, it moved the games too, and the rule makes such a shared folder likelier. The cost: saves in `ROMs/saves` aren't moved either, with a note.
+10. **`--move-files` never moves anything out of a ROM folder reap knows, or a folder that holds one** (`moving._rom_roots`, `_roms_in`), which the design doesn't mention. It knows each app's `folders.roms`, where a frontend's ROM folder is now, and any folder with a system's name. Before this, with RetroArch's saves kept beside the games in `ROMs/snes`, it moved the games too, and the rule makes such a shared folder likelier. The cost: saves in `ROMs/saves` aren't moved either, with a note.
 11. **A data folder's pick is listed before the ROM folder's** (`moving._moves`' order, Task 2). PPSSPP is the first app here to get both on a fresh device, and it asks for its data folder first.
 12. **Two docs outside the brief's list get one clause each,** `docs/topics/cli.md` (`--move-files`) and `spec.md` feature 12, because the changes would make their sentences untrue.
 13. **The device checks (25 to 30) aren't added to `devices.md` here.** They are Dolphin's, and the scanner thread's docs. So `writing.md` says that ES-DE's need is unchecked without linking check 28; the link can go in once that row exists.
@@ -56,10 +56,12 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 | `src/reap/settings/encoders.py` | 0 | new `DOLPHIN_KEYS`, `_axis_first`, `_dolphin_expression`; `HANDLERS` |
 | `src/reap/settings/wanted.py` | 0, 1 | `_binds`; `_by_hand`, `app_wanted`, `join_and` (moved here) |
 | `src/reap/settings/scoped.py` | 1 | new `_system_folders`, `_rom_folders` |
-| `src/reap/settings/places.py` | 1 | new `_entries`; `_read` |
-| `src/reap/settings/moving.py` | 1, 2 | new `_asked`; `_moves`; `_yours` |
-| `src/reap/settings/step.py` | 1, 3 | `SettingsStep._work`; `plan` and `_apply_app`, only the argument they pass `_yours`; `LAUNCH_WAIT`, new `_wait_for`, `SettingsStep._write_files` |
-| `src/reap/scan/apps/ppsspp.py` | 2 | new `GAME_BROWSER`, `_roms`; `scan` |
+| `src/reap/settings/places.py` | 1 | new `_entries`; `_read`; `FolderMove.stays` |
+| `src/reap/settings/moving.py` | 1, 2 | new `_asked`, `_rom_roots`, `_roms_in`; `_moves`, `_left`, `_refusals` |
+| `src/reap/state.py` | 1 | `DeviceState.record_listed` |
+| `src/reap/commands/plan_apply.py` | 1 | `--move-files`' help text |
+| `src/reap/settings/step.py` | 1, 3 | `SettingsStep._work`; new `_to_move`; `_closes`, `_lines`, `plan`, `apply` and `_apply_app`, for ROM folders that stay; `LAUNCH_WAIT`, new `_wait_for`, `SettingsStep._write_files` |
+| `src/reap/scan/apps/ppsspp.py` | 2 | new `GAME_BROWSER`, `_android_lines`, `_roms`; `scan` |
 | `src/reap/data/apps/ppsspp.scan.json` | 2 | generated: one line, the `roms` place |
 | `tests/test_settings_scoped.py` | 1 | new |
 | `tests/test_appdata.py`, `test_settings_encoders.py`, `test_settings_wanted.py`, `test_settings_places.py`, `test_settings_step.py`, `test_scan_ppsspp.py` | 0–3 | tests |
@@ -1855,13 +1857,15 @@ git add src tests docs && git commit -m "ppsspp: its ROM folder, picked with the
 
 ### Task 3: The first run waits for its files
 
+**Built 2026-12-22,** with its review's fixes on top of the diffs below: a look the device refuses ends the wait but still closes the app, and a test has two missing files. The code on the branch is the current one.
+
 **Interfaces:**
 - Consumes: Task 0's `dolphin_bench`.
 - Produces: `step._wait_for(dev: DeviceLike, paths: list[str]) -> None`, which takes files or folders and returns early when all are there; `LAUNCH_WAIT = 30`, the most seconds. The system-files piece passes a folder.
 
 `_write_files` keeps its "doesn't exist yet" outcome as it is: Flycast's stage 2 rewords it.
 
-- [ ] **Step 1: The docs and the backlog.** Apply:
+- [x] **Step 1: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -1908,7 +1912,7 @@ diff --git a/tasks/backlog.md b/tasks/backlog.md
    (src/reap/device/adb.py, `read`)
 ````
 
-- [ ] **Step 2: The failing tests.** Apply:
+- [x] **Step 2: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
@@ -2005,12 +2009,12 @@ diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
  def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
 ````
 
-- [ ] **Step 3: See them fail**
+- [x] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_settings_step.py`
 Expected: an `ImportError`, `_wait_for`.
 
-- [ ] **Step 4: The code.** Apply:
+- [x] **Step 4: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
@@ -2069,7 +2073,7 @@ diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
                  if file.scoped is not None and not file.present:  # created: rewrite starts it empty
 ````
 
-- [ ] **Step 5: Both suites green**
+- [x] **Step 5: Both suites green**
 
 ```bash
 uv run --isolated --python 3.13 pytest -q
@@ -2078,7 +2082,7 @@ uv run --isolated --python 3.13 pytest -q
 uv run --isolated --python 3.11 pytest -q
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src tests docs tasks && git commit -m "First run: wait for the files reap will write, up to 30 seconds"

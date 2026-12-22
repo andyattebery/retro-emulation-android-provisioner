@@ -207,9 +207,11 @@ For one of an app's own files that isn't there, `plan` lists every managed key a
 What `apply` does follows the mapping's `first_run.asks`:
 
 - **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's
-  files, gives it a few seconds, closes it ([Closing an app](#closing-an-app)), and checks for the file.
-  `plan` notes that it will. If the file still isn't there, the outcome is pending and asks you to open the
-  app once and leave it.
+  files, and looks once a second for the files it will write, for up to 30 seconds: Dolphin copies thousands of files
+  before it makes its settings, while RetroArch makes `retroarch.cfg` as it starts. It then closes the app ([Closing an
+  app](#closing-an-app)) and checks for each file again, since an app may write one only as it closes, at the cost of
+  the full 30 seconds. `plan` notes that it will. If a file still isn't there, the outcome is pending and asks you to
+  open the app once and leave it.
 - **The first run needs you,** such as PPSSPP's folder pick on Android 11+: nothing is launched or closed,
   and the outcome is pending and asks you to open the app once and leave it. Where the pick that comes
   first is the data folder's, `plan` lists the pick instead, and notes that the file's settings follow on a
@@ -368,7 +370,7 @@ by-hand app gets one line naming them all:
 - **A system the folder table has no folder for** gets the note `<app>: no folder known for <system>; reap-scan folders
   import`, as for any app that runs it, and the app's other systems are still asked for; with no other, the app is
   asked for `folders.roms`.
-- **ROMs are never moved,** whatever changes the ROM folder: `--move-files` leaves them where they are. When
+- **A ROM folder is never moved,** whatever changes it: `--move-files` leaves the ROMs where they are. When
   `folders.roms` changes and a frontend leaves a folder that holds anything, `plan` still warns that it won't see
   what's in it. An app asked for its systems' own folders gets no such warning: reap doesn't know which other folders
   were picked in it.
@@ -571,13 +573,19 @@ same with `--move-files` or without:
   moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
   the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
   count or move what's in it` (`is a volume's root`, for a root). The change is still made.
-- **Nothing is moved out of a ROM folder,** nor is a folder that holds one: an app may keep its saves beside the games,
-  in `ROMs/snes`, and reap can't tell the two apart. The ROM folders reap knows are each app's `folders.roms`, with
-  everything in it (with a volume's root as `folders.roms`, everything on the volume), and the folder a frontend's
-  `roms` place is in now, such as the one ES-DE still has picked after `folders.roms` changed. A folder that only an
-  app asked system by system still has picked, from before `folders.roms` changed, isn't one it knows. In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the
-  ROM folder <folder>: reap doesn't count or move what's in it` (`holds the ROM folder`, for one around it). The
-  change is still made.
+- **Nothing is moved out of a ROM folder reap knows,** nor is a folder that holds one: an app may keep its saves
+  beside the games, in `ROMs/snes`, and reap can't tell the two apart. The ROM folders it knows are:
+  - each app's `folders.roms`, with everything in it (with a volume's root as `folders.roms`, everything on the
+    volume);
+  - the folder a frontend's `roms` place is in now, such as the one ES-DE still has picked after `folders.roms`
+    changed;
+  - any folder named as a system's is in the folder table, such as `snes`: it may be one from before `folders.roms`
+    or `device.storage` changed.
+
+  In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the ROM folder <folder>:
+  reap doesn't count or move what's in it` (`holds the ROM folder <folder>`, for one around it; `has the name of a
+  system's ROM folder`, for the last). The change is still made. A former ROM folder under any other name, which no
+  frontend in the run still has, isn't one reap knows.
 - **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
   its warning:
 

@@ -1,8 +1,8 @@
 # Dolphin's settings-step changes (I5): the device key, the ROM folder rule, the first run's files
 
 ## Status: In progress
-Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:36 CST
-Tasks 0 to 2 are built, reviewed and committed. Task 3 follows, then the whole-branch review.
+Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:45 CST
+All four tasks are built and reviewed, and so is the whole branch. `main` is still to be merged in.
 
 ## Goal
 Build tasks 0 to 3 of `plans/2026-12-22-dolphin-scanner-design.md` (on `claude/dolphin-scanner-a1c630`), piece I5 of
@@ -24,8 +24,8 @@ merge.
 - **PPSSPP is accepted at `v1.20.4` by `reap-scan`'s own `accept`, run on a scanner whose `newest` is pinned to that
   tag** (`cli.main`'s `scanners` argument). A plain `accept` takes `v2.0.2` now. Not taken: building `accept
   --reviewed`, which is the user's backlog line, and editing the stored scan by hand.
-- **Dolphin's names for the stick clicks (keycodes 106, 107) are left out,** not guessed: the research has no line for
-  them, and Dolphin's mapping binds neither.
+- **Dolphin's names for the stick clicks (keycodes 106, 107)** were left out at first, not guessed; the Dolphin scanner
+  thread read them from the source at `2609b`: `Button L3` and `Button R3`.
 
 ## Progress
 - 2026-12-22 13:40 CST — read the docs, the design, the research, the refactor map and the settings code. Baseline on
@@ -53,6 +53,10 @@ merge.
   scanner ignored the `#if` around the Browse buttons, so Android's could go unnoticed, and a fresh PPSSPP's "pick a
   folder" beside a ROM pick would have sent the ROM folder to the wrong prompt. Fixed, with tests; run on the real
   source of v1.20.4 and v2.0.2, with Android's button and without. 1271 passed, 1 skipped on 3.13 and 3.11.
+- 2026-12-22 14:45 CST — Task 3 built; its review said ready, three Minor, taken. The whole-branch review ran six apps on a fake wiped
+  RP5 (plan, apply, the picks, a changed `folders.roms`): the plans settle and nothing in them is wrong. One Important:
+  saves in a former `ROMs/snes` still took the games along with `--move-files`. A folder with a system's name is now
+  never moved from, and the docs say what reap doesn't know. 1281 passed, 1 skipped on 3.13 and 3.11.
 
 ## Findings outside this piece
 - **`--move-files` can move your ROMs on `main` today,** with `savefile_directory` at `ROMs/snes` (saves kept beside the
@@ -63,7 +67,7 @@ merge.
 
 ## For the orchestrator, at merge
 - For the Dolphin scanner thread: its test of the two name tables should ask that `DOLPHIN_KEYS` is part of the source's
-  names, not equal to them, while 106 and 107 are missing. And `writing.md`'s "an app that doesn't detect the pad takes
+  names, not equal to them: it holds only what the models' pads send. And `writing.md`'s "an app that doesn't detect the pad takes
   every slot" needs a clause when Dolphin's mapping ships: it binds 20 of the 24.
 - `docs/spec.md`'s Status: drop "the set-of-folders rule for an app with several ROM folders;" and "the `binds.device`
   key;" from "Not built yet", and say of the settings step that it is built for "each picked ROM folder, one for each

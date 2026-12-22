@@ -12,11 +12,11 @@ from typing import Any
 from reap.appdata import SLOTS, Arrangement, Signal, text
 
 _NO_FACTS = "no controller facts for this model"
-# Dolphin's names for the keycodes the models' pads send, all but the stick clicks' (106 and 107), whose names the
-# research doesn't give: KEYCODE_NAMES in ControllerInterface/Android/Android.cpp, at Dolphin 2609b.
+# Dolphin's names for the keycodes the models' pads send: KEYCODE_NAMES in ControllerInterface/Android/Android.cpp, at
+# Dolphin 2609b.
 DOLPHIN_KEYS = {
     96: "Button A", 97: "Button B", 99: "Button X", 100: "Button Y", 102: "Button L1", 103: "Button R1",
-    104: "Button L2", 105: "Button R2", 108: "Start", 109: "Select",
+    104: "Button L2", 105: "Button R2", 106: "Button L3", 107: "Button R3", 108: "Start", 109: "Select",
 }
 
 _Values = tuple[tuple[str, str], ...] | None

@@ -29,7 +29,7 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings import step as step_module
 from reap.settings.files import FileWork, Reads, rewrite, same
 from reap.settings.places import AppContext
-from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep, _wait_for
 from reap.settings.wanted import KeyChange, Scoped, app_wanted, rescope
 from reap.state import DeviceState
 from reap.workspace import Workspace
@@ -498,11 +498,118 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
-    assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [LAUNCH_WAIT, CLOSE_WAIT]
+    assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
+    waits.clear()
     b, plan = installed_this_run(tmp_path / "never", first_run_writes=False)
     outcomes = b.step.apply(b.run, plan, b.earlier)
     message = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
     assert outcomes[-1] == Outcome(True, message, pending=True) and not b.dev.pushed
+    assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT] and LAUNCH_WAIT == 30
+
+
+def test_a_first_run_is_closed_as_soon_as_its_files_are_there(tmp_path, monkeypatch):
+    waits = []
+    b = dolphin_bench(tmp_path, outcome="install")
+    plan = b.step.plan(b.run, b.earlier)
+    assert "dolphin: its files appear on its first run; apply opens it once and closes it" in plan.notes
+    install(b.dev, DOLPHIN, 37, "2609b", uid=10150)  # the apps step installs it
+    b.run.installed = installed_packages(b.dev)
+
+    def second(seconds):  # Dolphin.ini after 4 seconds, GCPadNew.ini, the one reap writes, after 5
+        waits.append(seconds)
+        if len(waits) == 4:
+            b.dev.remote_files[DOLPHIN_INI] = b"[Analytics]\nID = 1\n"
+        if len(waits) == 5:
+            b.dev.remote_files[GCPAD] = b""
+
+    monkeypatch.setattr(step_module, "sleep", second)
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert Outcome(True, "dolphin: wrote 23 keys in GCPadNew.ini") in outcomes and waits == [1] * 5 + [CLOSE_WAIT]
+    cmds = b.dev.commands
+    assert cmds.index(f"monkey -p {DOLPHIN} -c android.intent.category.LAUNCHER 1") < cmds.index("input keyevent KEYCODE_HOME")
+    assert cmds.count(f"am force-stop {DOLPHIN}") == 1
+
+
+def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr(step_module, "sleep", waits.append)
+    b, plan = installed_this_run(tmp_path, first_run_writes=False)
+    b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
+
+
+def test_a_device_lost_while_it_waits_fails_the_file_and_stops(tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr(step_module, "sleep", waits.append)
+    b, plan = installed_this_run(tmp_path, first_run_writes=False)
+    lost = "NOVA0001: `[ -e ]` failed: adb: device 'NOVA0001' not found"
+
+    def gone(*_args):
+        raise DeviceError(lost)
+
+    def launched(command):
+        b.dev.exists = gone
+        b.dev.on("true", gone)
+        return ""
+
+    b.dev.on(f"monkey -p {RETROARCH}", launched)
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(False, f"retroarch: retroarch.cfg: {lost}")
+    assert b.dev.commands[-1] == "true" and not b.dev.pushed and waits == []  # the first look failed, so no more
+
+
+def first_run_of_two(tmp_path, monkeypatch, appears, refuse_look=None):
+    """Dolphin's first run with both its files to write, each there after `appears[path]` waits; the `refuse_look`th look
+    is refused. The outcomes, and the waits."""
+    b, waits, looks = dolphin_bench(tmp_path), [], []
+    del b.dev.remote_files[DOLPHIN_INI], b.dev.remote_files[GCPAD]
+    work = b.step.plan(b.run, b.earlier).data.apps[0]
+    work.files.insert(0, FileWork("Dolphin.ini", DOLPHIN_INI, "ini", [KeyChange("Dolphin.ini", ("General", "ISOPaths"), "0", "x")], False))
+    exists = b.dev.exists
+
+    def second(seconds):
+        waits.append(seconds)
+        b.dev.remote_files.update({path: b"" for path, after in appears.items() if after == len(waits)})
+
+    def look(path):
+        looks.append(path)
+        if len(looks) == refuse_look:
+            raise DeviceError(REFUSED)
+        return exists(path)
+
+    monkeypatch.setattr(step_module, "sleep", second)
+    monkeypatch.setattr(b.dev, "exists", look)
+    outcomes, lost = b.step._write_files(b.run, work, step_module._Closing(b.dev, DOLPHIN))
+    assert not lost and b.dev.commands.count(f"am force-stop {DOLPHIN}") == 1
+    return [outcome.message for outcome in outcomes], waits
+
+
+@pytest.mark.parametrize("first, second", [(2, 5), (5, 2)])
+def test_a_first_run_waits_for_every_file_reap_will_write(tmp_path, monkeypatch, first, second):
+    messages, waits = first_run_of_two(tmp_path, monkeypatch, {DOLPHIN_INI: first, GCPAD: second})
+    assert messages == ["dolphin: wrote 1 key in Dolphin.ini", "dolphin: wrote 23 keys in GCPadNew.ini"]
+    assert waits == [1] * 5 + [CLOSE_WAIT]
+
+
+def test_a_look_the_device_refuses_ends_the_wait_and_the_app_is_still_closed(tmp_path, monkeypatch):
+    messages, waits = first_run_of_two(tmp_path, monkeypatch, {DOLPHIN_INI: 1, GCPAD: 2}, refuse_look=2)
+    assert waits == [1, CLOSE_WAIT] and messages == [  # Dolphin.ini and, as it closed, GCPadNew.ini
+        "dolphin: wrote 1 key in Dolphin.ini", "dolphin: wrote 23 keys in GCPadNew.ini",
+    ]
+
+
+def test_the_wait_takes_a_folder_as_well_as_files(monkeypatch):
+    dev, waits = FakeDevice(), []
+
+    def second(seconds):
+        waits.append(seconds)
+        dev.remote_dirs.add("/a/bios")
+
+    monkeypatch.setattr(step_module, "sleep", second)
+    dev.remote_files["/a/x.ini"] = b""
+    _wait_for(dev, ["/a/x.ini", "/a/bios"])
+    _wait_for(dev, [])
+    assert waits == [1]
 
 
 def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
@@ -1742,6 +1849,9 @@ def saves_at(nova, tmp_path, folder, config, others=()):
     (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", f"holds the ROM folder {STORAGE}/Emu/RA/ROMs"),
     (f"{STORAGE}/Mix/snes", "settings: {folders: {states: Mix}}\napps: {duckstation: {settings: {folders: {roms: Mix}}}}\n",
      f"is in the ROM folder {STORAGE}/Mix"),  # one app's own, which is another of your folders too
+    (f"{ROMS}/snes", "settings: {folders: {roms: Games}}\n", "has the name of a system's ROM folder"),  # a former one
+    (f"{ROMS}/snes", "device: {storage: /storage/1234-ABCD}\nsettings: {folders: {saves: /storage/emulated/0/Kept}}\n",
+     "has the name of a system's ROM folder"),
 ])
 def test_nothing_moves_out_of_a_rom_folder_or_takes_one_along(nova, tmp_path, folder, config, why):
     plan = saves_at(nova, tmp_path, folder, config)

@@ -57,8 +57,6 @@ the item, and where the detail is.
   ("in <app>'s settings"); the earlier project recorded no settings facts for either, so the screens that hold the
   hotkeys and the face-button layout are unknown until someone looks in the app and refines the text.
   (tasks/2026-10-20-by-hand-without-a-scan.md)
-- 2026-10-17 impl-07: PPSSPP's `PSP` data-folder refusal compares the last segment exactly, so `Emulators/psp`
-  passes. Whether PPSSPP matches case-insensitively is a fact in its source.
 - 2026-10-12 impl-01: `spec.md:27` gives `thor` as an example codename, but the Thor reports `kalama`; proposed
   `kona` or `PocketDMG`. (tasks/2026-10-12-impl-01-run.md)
 - 2026-10-12 spec-installation: whether the name `reap` is free on PyPI; it matters only when publishing.
@@ -109,8 +107,6 @@ the item, and where the detail is.
 - 2026-10-21 impl-08 → phase 6 on the Nova: the folder picker's refusal set in `places.py` (a volume root, `Download`
   itself, `Android/data`, `Android/obb` and everything under them, Android 11+) is from the controller's knowledge,
   not a device. (src/reap/settings/places.py:28-31)
-- 2026-10-21 impl-08 → phase 6 on the Nova: whether the first-run launch's 3 s (`LAUNCH_WAIT`) is enough for an app
-  whose first run needs no taps to write its files. (src/reap/settings/step.py:41)
 - 2026-10-21 impl-08 → phase 6 on the Nova: `[ -f ] && [ -r ]` on a file in an app's `Android/data` folder under the
   adb shell user on SDK 33+: a false `-r` would make a readable file "there, but reap can't read it".
   (src/reap/device/adb.py, `read`)
@@ -260,16 +256,19 @@ the item, and where the detail is.
 ## Anyone, when passing
 
 - 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
-  folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4, which
-  answers the 2026-10-17 impl-07 line), and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
+  folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
+  and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
   as its ROM folder. (src/reap/config/validate.py:294)
 - 2026-12-22 dolphin-step Task 2 review: with one folder set as PPSSPP's `data_folder` and as its own `folders.roms`,
   "Skip for now" chosen in the app and only the ROM pick made, reap takes that folder as its data folder too, by the
   "grant on your folder" rule, while PPSSPP uses `Android/data`. (src/reap/settings/places.py, `_grant`)
-- 2026-12-22 dolphin-step Task 1: `--move-files` can still move ROMs in one setup: `folders.roms` changed, no frontend in
-  the run still has the old folder, and another app keeps its saves in a system's folder there (`ROMs/gc`) that only an
-  app asked system by system has picked. `_moves` locates such a folder on its own, so `_rom_roots` doesn't see it.
-  (src/reap/settings/moving.py)
+- 2026-12-22 dolphin-step: `--move-files` can still move ROMs out of a former ROM folder that no frontend in the run
+  still has and that has no system's name: an app's saves kept in the old `ROMs` itself, or in `ROMs/megadrive`, once
+  `folders.roms` or `device.storage` has changed. Past ROM folders kept in `state.json` would close it.
+  (src/reap/settings/moving.py, `_rom_roots`, `_roms_in`)
+- 2026-12-22 dolphin-step branch review: with no `data_folder` for PPSSPP, a second `plan` before you have opened it
+  says `controls.ini is nowhere reap can see`, a problem, where the first said its settings follow on the next run: the
+  first run counts as still to come only in the run that installs the app. (src/reap/settings/step.py, `_files`)
 - 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
   for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
 - 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)

@@ -142,12 +142,17 @@ def test_a_slot_that_sends_both_is_its_axis_alone_for_the_encoders_that_read_it_
         _axis_first(None, "l2")
 
 
-def test_dolphin_expression_names_every_keycode_the_models_send_but_the_stick_clicks():
+def test_dolphin_expression_names_every_keycode_the_models_send():
     models = [load_controller(data_dir() / "models", path.stem) for path in sorted((data_dir() / "models").glob("*.json"))]
     sent = {signal.key for model in models for arrangement in model.arrangements.values() for signal in arrangement.slots.values() if signal}
-    assert len(models) == 4 and sent - {None} - set(DOLPHIN_KEYS) == {106, 107}
-    with pytest.raises(Unencodable, match="^l3 sends keycode 106, which reap has no Dolphin name for$"):
-        dolphin("l3")
+    assert len(models) == 4 and sent - {None} == set(DOLPHIN_KEYS)
+    assert dolphin("l3") == "`Button L3`" and dolphin("r3") == "`Button R3`"
+
+
+def test_a_keycode_with_no_dolphin_name_is_unencodable():
+    paddle = dataclasses.replace(RP5.arrangements["xbox"], slots={**RP5.arrangements["xbox"].slots, "l3": Signal(key=188)})
+    with pytest.raises(Unencodable, match="^l3 sends keycode 188, which reap has no Dolphin name for$"):
+        dolphin("l3", paddle)
 
 
 def test_dolphin_expression_writes_none_as_the_unbound_word_and_refuses_a_chord():
