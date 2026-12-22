@@ -69,13 +69,15 @@ class Helper:
 
 _FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)")  # a function's name and parameters; a modifier holds no space, so a line that isn't a function can't backtrack through every split of its spaces
 _KEY_PARAMETER = re.compile(r"\bkey: String\b")
-_EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
+_EDIT = re.compile(r"\??\.edit\b")
+_RECEIVER = re.compile(r"(\w+)\s*$")  # the variable a call or an .edit is on
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
 _STRING_CONST = re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')
 _LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
 # A string set the code reads is a string_set unless a screen declares the key a pick, which compatible allows.
 _KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "string_set"}
 _PREFS_NAME = re.compile(r'getSharedPreferences\((?:"([^"]+)"|([A-Z_][A-Z0-9_]*)), Context\.MODE_PRIVATE\)')
+_OPENED = re.compile(r'(?:\bgetDefaultSharedPreferences\([^()]*\)|\bgetSharedPreferences\((?:"([^"]+)"|([A-Z_][A-Z0-9_]*)), Context\.MODE_PRIVATE\))\s*$')  # the call that opens a preferences file, with the next call chained on it
 _INT = re.compile(r"^-?\d+$")
 
 
@@ -99,7 +101,9 @@ class CodeFile:
     "default" (the file named after the package) or a role the scanner names another file by (melonDS's
     Spec.named_files). A class that holds two
     preference files names them in `receivers`: (Kotlin variable, role) pairs; a getter's receiver is the name
-    before `.get…`, a setter's the name before the nearest preceding `.edit` in its own function. `skip` names
+    before `.get…`, a setter's the name before the nearest preceding `.edit` in its own function. Either may be
+    chained on the call that opens the file instead (`getSharedPreferences("<name>", …).getString(…)`), which names
+    the file itself. `skip` names
     functions whose bodies take their keys from data (a restore loop over a backup file), not from the source:
     they aren't read for keys, each must exist, and one that names a key by a string literal or a constant is a
     scanner problem."""
@@ -559,26 +563,43 @@ def _resolve(names: dict[str, str], quoted: str | None, identifier: str | None, 
 def _route(code: CodeFile, files: dict[str, str], lines: list[str], index: int, line: str, start: int, getter: bool) -> str:
     """The preferences file a call writes: the CodeFile's role, or, where it names receivers, the role of the
     variable the call is on (a getter's receiver precedes it; a setter's is the nearest preceding .edit in its
-    own function: the look back stops where its function, init block or constructor starts)."""
+    own function: the look back stops where its function, init block or constructor starts), or the file opened by
+    the call it is chained on, which may end on an earlier line."""
     if code.receivers is None:
         return files[code.role]
-    roles = dict(code.receivers)
     if getter:
-        before = re.search(r"(\w+)\s*$", line[:start])
-        receiver = before.group(1) if before else None
-        if receiver not in roles:
-            raise ScanError(f"{code.path}:{index + 1}: a preference read on {receiver}, which this scanner doesn't route to a file")
-        return files[roles[receiver]]
-    for text in [line[:start], *reversed(lines[:index])]:
-        edits = _EDIT_RECEIVER.findall(text)
+        return _receiver(code, files, lines, index, line[:start], "a preference read on {}, which this scanner doesn't route to a file", index)
+    text = line[:start]
+    for at in range(index, -1, -1):
+        if at < index:
+            text = lines[at]
+        edits = list(_EDIT.finditer(text))
         if edits:
-            receiver = edits[-1]
-            if receiver not in roles:
-                raise ScanError(f"{code.path}:{index + 1}: a preference write through {receiver}.edit, which this scanner doesn't route to a file")
-            return files[roles[receiver]]
+            return _receiver(code, files, lines, at, text[: edits[-1].start()], "a preference write through {}.edit, which this scanner doesn't route to a file", index)
         if _FUN_START.search(text):
             break
     raise ScanError(f"{code.path}:{index + 1}: a preference write with no .edit before it, which this scanner can't route to a file")
+
+
+def _receiver(code: CodeFile, files: dict[str, str], lines: list[str], at: int, before: str, problem: str, index: int) -> str:
+    """The preferences file of what a call or an .edit is on: `before` is the text before it on its line, `at`. With
+    nothing before it there, the line above is what it is chained on."""
+    if not before.strip() and at > 0:
+        before = lines[at - 1]
+    opened = _OPENED.search(before)
+    if opened:
+        text = "\n".join(lines)
+        name = opened.group(1) or constants(text).get(opened.group(2) or "")
+        file = f"{name}.xml" if opened.group(1) or opened.group(2) else files["default"]
+        if file not in files.values():
+            raise ScanError(f"{code.path}:{index + 1}: a preference call on {file}, which isn't a preferences file this scanner names")
+        return file
+    match = _RECEIVER.search(before)
+    receiver = match.group(1) if match else None
+    roles = dict(code.receivers or ())
+    if receiver not in roles:
+        raise ScanError(f"{code.path}:{index + 1}: {problem.format(receiver or 'something')}")
+    return files[roles[receiver]]
 
 
 def _record(found: dict, keys: list[Key], prefs: str, screen_kinds: dict[str, str], path: str, number: int, file: str, stored: str, key: str, default: str | None) -> None:

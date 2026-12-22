@@ -288,6 +288,56 @@ def test_a_class_holding_two_preference_files_is_routed_by_receiver():
     assert where[key_item(STATE, ("github_updates_skip_version",))] == f"{UPDATES}:11"
 
 
+PROFILE = "app/src/main/java/me/magnum/melonds/multiplayer/Profile.kt"
+PROFILE_KT = """\
+package me.magnum.melonds.multiplayer
+
+object Profile {
+    fun load(context: Context): Profile {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+        return Profile(
+            name = preferences.getString("nickname", "Player").orEmpty(),
+            symbol = context.applicationContext.getSharedPreferences("preferences-github", Context.MODE_PRIVATE)
+                .getString("symbol", "star").orEmpty(),
+        )
+    }
+
+    fun save(context: Context, name: String, symbol: String): Boolean {
+        val saved = PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit()
+            .putString("nickname", name)
+            .commit()
+        return saved && context.applicationContext.getSharedPreferences("preferences-github", Context.MODE_PRIVATE)
+            .edit().putString("symbol", symbol).commit()
+    }
+}
+"""
+CHAINED = CodeFile(PROFILE, receivers=(("preferences", "default"),))
+
+
+def test_a_call_chained_on_the_call_that_opens_a_file_goes_to_that_file():
+    keys, where = code_keys({PROFILE: PROFILE_KT}, (CHAINED,))
+    assert sorted(keys, key=lambda key: (key.file, key.key)) == [
+        Key(PREFS, ("nickname",), "string", "Player"),
+        Key(STATE, ("symbol",), "string", "star"),
+    ]
+    assert where[key_item(STATE, ("symbol",))] == f"{PROFILE}:9"
+    writes = PROFILE_KT[: PROFILE_KT.index("    fun load")] + PROFILE_KT[PROFILE_KT.index("    fun save") :]
+    keys, _where = code_keys({PROFILE: writes}, (CHAINED,))
+    assert {(key.file, key.key[0]) for key in keys} == {(PREFS, "nickname"), (STATE, "symbol")}
+
+
+def test_a_call_chained_on_an_opener_the_scanner_cant_place_is_a_scanner_problem():
+    files = {PROFILE: PROFILE_KT.replace('getSharedPreferences("preferences-github", Context.MODE_PRIVATE)\n                .get', 'getSharedPreferences("other", Context.MODE_PRIVATE)\n                .get')}
+    with pytest.raises(ScanError, match=r"Profile\.kt:9: a preference call on other\.xml, which isn't a preferences file this scanner names"):
+        code_keys(files, (CHAINED,))
+    files = {PROFILE: PROFILE_KT.replace('context.applicationContext.getSharedPreferences("preferences-github", Context.MODE_PRIVATE)\n            .edit()', "store(context)\n            .edit()")}
+    with pytest.raises(ScanError, match=r"Profile\.kt:18: a preference write through something\.edit, which this scanner doesn't route to a file"):
+        code_keys(files, (CHAINED,))
+    files = {PROFILE: PROFILE_KT.replace('context.applicationContext.getSharedPreferences("preferences-github", Context.MODE_PRIVATE)\n                .get', "store(context)\n                .get")}
+    with pytest.raises(ScanError, match=r"Profile\.kt:9: a preference read on something, which this scanner doesn't route to a file"):
+        code_keys(files, (CHAINED,))
+
+
 def test_an_unrouted_receiver_is_a_scanner_problem():
     files = {UPDATES: UPDATES_KT.replace('settingsPreferences.getBoolean("github_check_for_updates", true)', 'otherPreferences.getBoolean("github_check_for_updates", true)')}
     with pytest.raises(ScanError, match=r"Updates\.kt:16: a preference read on otherPreferences, which this scanner doesn't route to a file"):
