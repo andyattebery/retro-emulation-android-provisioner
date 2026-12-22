@@ -194,6 +194,15 @@ def test_a_place_reap_can_not_see_is_asked_for_once(tmp_path):
     assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == []
 
 
+def test_a_folder_the_picker_refuses_is_a_note_and_not_a_pick(tmp_path):
+    folder = f"{STORAGE}/Android/data/org.example.other/files/bios"  # another app's own, which adb can read
+    config = PS2 + f"settings: {{folders: {{system_files: {folder}}}}}\n"
+    b = ps2_bench(tmp_path, {f"{folder}/sony_playstation_2/bios.bin": 4 * MIB}, config)
+    plan = b.step.plan(b.run, b.earlier)
+    assert f"armsx2's bios folder can't be {folder}/sony_playstation_2: the picker refuses it" in plan.notes
+    assert of(plan, "pick", "warning") == [] and not plan.changes and not plan.failed
+
+
 def test_two_places_asked_for_one_system_are_each_listed_once(tmp_path):
     places = {name: Place("folder", purpose="bios", at=(Alternative("app_external", name),)) for name in ("bios", "bios_more")}
     block = "system_files:\n" + "".join(f"  {name}: {{ask: as its {name}, systems: {{sony_playstation_2: {{}}}}}}\n" for name in places)

@@ -8,7 +8,7 @@ system_files:
     systems:
       sony_playstation_2:
         needs: [[{range: [4194304, 8388608]}]]  # any name: it knows a BIOS by its contents
-        source: "ui/onboarding/OnboardingViewModel.kt:236-282, :381-386, pcsx2/ps2/BiosTools.cpp:18-19, :450-477 at c1bd6b2"
+        source: "platforms/android/app/src/main/java/com/armsx2/ui/onboarding/OnboardingViewModel.kt:236-282, :381-386, pcsx2/ps2/BiosTools.cpp:18-19, :450-477 at c1bd6b2"
 settings:
   hotkeys.menu:         {route: by_hand, where: "Settings > Hotkeys: Menu / Pause"}
   hotkeys.save_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Save State"}

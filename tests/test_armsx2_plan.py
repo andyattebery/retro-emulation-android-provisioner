@@ -59,8 +59,8 @@ def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):
 
 
 def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_path):
-    b = armsx2_bench(tmp_path)
-    holding(b, "BIOS", "ROMs", "Emulators/ARMSX2")
+    b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n")
+    holding(b, "BIOS/sony_playstation_2", "ROMs/ps2", "Emulators/ARMSX2")
     b.dev.remote_files[f"{STORAGE}/Emulators/ARMSX2/PCSX2-Android.ini"] = b"[Folders]\nBios = bios\n"
     plan = b.step.plan(b.run, b.earlier)
     assert not [line for line in plan.lines if line.startswith("  pick ")]
@@ -68,6 +68,8 @@ def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_pa
         f"armsx2 keeps its saves in {STORAGE}/Emulators/ARMSX2/memcards",
         f"armsx2 keeps its states in {STORAGE}/Emulators/ARMSX2/sstates",
     ]
+    lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {STORAGE}/BIOS/sony_playstation_2 or {OWN}/bios"
+    assert f"  {'warning':<16} {'armsx2':<14} {lacks}" in plan.lines
 
 
 def test_the_layout_texts_follow_the_default_binds_and_the_swap(tmp_path):

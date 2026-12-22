@@ -630,7 +630,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
-  already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once.
+  already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
+  folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in

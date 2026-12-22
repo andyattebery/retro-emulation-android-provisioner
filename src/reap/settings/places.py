@@ -36,7 +36,7 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "switched_off", "system_files", "volume_of", "within",
+    "is_volume_root", "join_and", "locate", "move", "picker_refuses", "switched_off", "system_files", "volume_of", "within",
 ]
 
 
@@ -384,6 +384,13 @@ def _label(ctx: AppContext, name: str, place: Place) -> str:
     return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
 
 
+def picker_refuses(app: str, what: str, folder: str) -> Note | None:
+    """What to say of a folder to pick as the app's `what` folder when Android's picker won't grant it; None when it will."""
+    if _PICKER_REFUSES.fullmatch(folder.rstrip("/")):
+        return Note(f"{app}'s {what} folder can't be {folder}: the picker refuses it")
+    return None
+
+
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
@@ -398,8 +405,8 @@ def _by(
             return Note(f"{ctx.app}'s {name} is a list key; adding to it isn't built")
         return KeyChange(mover.file, mover.key, wanted, label, folder=wanted)
     if mover.by == "picker":
-        if _PICKER_REFUSES.fullmatch(wanted.rstrip("/")):
-            return Note(f"{ctx.app}'s {what} folder can't be {wanted}: the picker refuses it")
+        if refused := picker_refuses(ctx.app, what, wanted):
+            return refused
         needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
         return Instruction(label, f"pick {wanted} as {ctx.app}'s {what} folder{first}", folder=wanted)

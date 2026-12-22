@@ -13,7 +13,7 @@ from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, Reads, _lost
 from reap.settings.moving import _FOUND
-from reap.settings.places import SYSTEM_PURPOSES, system_files
+from reap.settings.places import SYSTEM_PURPOSES, picker_refuses, system_files
 from reap.settings.scoped import _runs, _system_file_folders
 from reap.settings.wanted import Instruction, join_and, join_or
 
@@ -137,6 +137,9 @@ def _asked(
         work.warnings.append(_lacks(system, feed, unmet, [source, *([place] if place is not None else [])]))
         return []
     if not any("/" not in path for path in mine):
+        return []
+    if refused := picker_refuses(work.key, reads.facts.places[name].purpose or name, source):
+        work.notes.append(refused.text)
         return []
     text = f"pick {source} {ask}"
     return [Instruction(f"folders.system_files.{system}.{name}", text, folder=source, repeats=theirs is not None)]
