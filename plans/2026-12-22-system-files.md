@@ -111,6 +111,8 @@ python3 -I -c 'import re,sys; t=open(sys.argv[1]).read(); sys.stdout.write(re.se
 
 ### Task 1: The setting's new name, and each system's own folder
 
+**Built in `c1c426e`.**
+
 `folders.bios` becomes `folders.system_files`; the default stays `BIOS`. An app set by hand is told its systems' own folders under it. System-files places leave `_moves` for the new module, which so far only says where an app expects them, as `plan` does today.
 
 **Files:**
@@ -649,6 +651,8 @@ git commit -m "folders.system_files, in place of folders.bios: a folder for each
 ```
 
 ### Task 2: What a system needs: the mapping's block, the warnings, and asking in the app
+
+**Built in `3d3deb5`. What its review found is fixed in `508798c`.**
 
 The `system_files` block, checked when a mapping loads. For each enabled system reap lists your folder and warns when nothing in it, or in the app's, meets the need. A place whose block says `ask` gets an instruction on every run until the app's folder holds what's needed. DuckStation's block is here. So are three small corrections from Task 1's review: a test row, a docstring in `places.py` and an import in `moving.py`.
 
@@ -1740,10 +1744,10 @@ ARMSX2's setup can't be finished without a BIOS folder picked by hand, and it co
 <!-- diff 3-docs -->
 `````diff
 diff --git a/tasks/backlog.md b/tasks/backlog.md
-index 512350f..39f4afe 100644
+index c7b1a9c..0ed910e 100644
 --- a/tasks/backlog.md
 +++ b/tasks/backlog.md
-@@ -515,9 +515,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
+@@ -519,9 +519,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
    the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
    keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
    the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
@@ -1805,7 +1809,7 @@ index cd11e20..f8cc8da 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 3 failed, 1599 passed, 1 skipped: the new test, and the two whose list of notes is now one short.
+Expected: 3 failed, 1622 passed, 1 skipped: the new test, and the two whose list of notes is now one short.
 
 - [ ] **Step 4: The code**
 
@@ -1834,7 +1838,7 @@ index fe2a9b9..3efca07 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1602 passed, 1 skipped, on each.
+Expected: 1625 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -1915,12 +1919,12 @@ index 8fe8448..e1eaf13 100644
    - When a folder changes, `plan` warns about files left in the old folder, and
      `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 0188a82..2249337 100644
+index 3f9e2ea..df99f7c 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -359,9 +359,15 @@ A system's entry in `system_files`, all of it optional; `{}` is a system that st
  | `from`, `into` | the subfolder of your folder for the system the files are in; the subfolder of the place they go in |
- | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name |
+ | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name, with no pattern and no `/` |
  
 -DuckStation's, which has no public Android source to read:
 +RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
@@ -1951,7 +1955,7 @@ index f24a2ab..3693936 100644
  
  What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 0a0731e..896320b 100644
+index 6e67ac3..5ac56ce 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
 @@ -35,9 +35,10 @@ Within the step:
@@ -1973,7 +1977,7 @@ index 0a0731e..896320b 100644
    warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
    pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
 +  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
-   warning          duckstation    sony_playstation may not work without a file of 512 KiB: none in /storage/emulated/0/BIOS/sony_playstation
+   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
    by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
    warning          writing settings closes retroarch and esde: save any game in progress first
 @@ -77,6 +79,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
@@ -2012,9 +2016,9 @@ index 0a0731e..896320b 100644
 +  made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note. When
 +  the app's folder itself isn't there yet, the outcome is pending: `open <app> once and leave it, then run again`.
  - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
-   <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
-   listed on every run until a file that meets the need is in there, and not at all when one is there already.
-@@ -733,11 +759,12 @@ These add to the rules in [install.md](install.md#safety-rules):
+   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
+   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
+@@ -734,11 +760,12 @@ These add to the rules in [install.md](install.md#safety-rules):
  
  - reap writes only the keys it manages, and keeps the original of every file it changes;
  - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
@@ -2101,29 +2105,28 @@ index 0b98cbc..120d518 100644
      assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
  
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index d3ead10..2f128da 100644
+index fc660ac..f2a5036 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -5,12 +5,13 @@ import shutil
+@@ -7,11 +7,13 @@ import pytest
  
- import pytest
- 
--from reap.appdata import Alternative, Apps, Build, Facts, Place, Source, StoredScan, data_dir, save_stored
-+from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
+ from reap.appdata import Alternative, Apps, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
  from reap.errors import DeviceError
 +from reap.install.apply import NOT_ATTEMPTED
  from reap.run import Outcome
  from reap.settings.step import SettingsStep
+ from reap.settings.system_files import _tree
  from tests.test_settings_step import (
--    STORAGE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
-+    CFG, CFG_PATH, READ, RETROARCH, SNES, STORAGE, WRITE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
+-    STORAGE, TREE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
++    CFG, CFG_PATH, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, by_hand_line, enabled, install, nova_device, planned,
++    rom_bench,
  )
  
  BIOS = f"{STORAGE}/BIOS"
-@@ -158,3 +159,431 @@ def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
-     assert warned("duckstation", lacks) in b.step.plan(b.run, b.earlier).lines
-     b.dev.remote_files[f"{folder}/SCPH1001.BIN"] = bytes(512 * 1024)
-     assert of(b.step.plan(b.run, b.earlier), "warning") == []
+@@ -239,3 +241,431 @@ def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
+     for size in (512 * 1024, 0x3E66F0, 4 * MIB):  # a PS1's, the PS3's, a PS2's
+         b.dev.remote_files[f"{folder}/bios.bin"] = bytes(size)
+         assert of(b.step.plan(b.run, b.earlier), "warning") == []
 +
 +
 +# Copying: RetroArch, whose cores all look in one folder.
@@ -2557,7 +2560,7 @@ index d3ead10..2f128da 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 51 failed, 1607 passed, 1 skipped: no `copy` lines, and no RetroArch warnings.
+Expected: 51 failed, 1630 passed, 1 skipped: no `copy` lines, and no RetroArch warnings.
 
 - [ ] **Step 4: The code**
 
@@ -2755,7 +2758,7 @@ index 46ebe58..097aa86 100644
              if instruction.folder in held:  # not listed, so not recorded: listed again next time
                  outcomes.append(Outcome(False, f"{key}: {instruction.text}: {held[instruction.folder]}"))
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index 8cc575a..92f06c5 100644
+index fb4192b..f4832d1 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -1,23 +1,29 @@
@@ -3085,7 +3088,7 @@ index 8cc575a..92f06c5 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1658 passed, 1 skipped, on each.
+Expected: 1681 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3130,7 +3133,7 @@ index dd42974..2878617 100644
  | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
  | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 896320b..25fff57 100644
+index 5ac56ce..7339f04 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
 @@ -211,7 +211,8 @@ For one of an app's own files that isn't there, `plan` lists every managed key a
@@ -3152,8 +3155,8 @@ index 896320b..25fff57 100644
 +  don't exist yet](#files-that-dont-exist-yet)); otherwise, or when the folder still isn't there, the outcome is pending:
 +  `open <app> once and leave it, then run again`.
  - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
-   <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
-   listed on every run until a file that meets the need is in there, and not at all when one is there already.
+   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
+   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
 `````
 
 - [ ] **Step 2: The tests**
@@ -3161,10 +3164,10 @@ index 896320b..25fff57 100644
 <!-- diff 5-tests -->
 `````diff
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 2f128da..8b3388f 100644
+index f2a5036..e9a7d70 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -5,13 +5,14 @@ import shutil
+@@ -5,7 +5,7 @@ import shutil
  
  import pytest
  
@@ -3173,15 +3176,7 @@ index 2f128da..8b3388f 100644
  from reap.errors import DeviceError
  from reap.install.apply import NOT_ATTEMPTED
  from reap.run import Outcome
- from reap.settings.step import SettingsStep
- from tests.test_settings_step import (
--    CFG, CFG_PATH, READ, RETROARCH, SNES, STORAGE, WRITE, bench, by_hand_line, enabled, install, nova_device, planned, rom_bench,
-+    CFG, CFG_PATH, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, by_hand_line, enabled, install, nova_device, planned,
-+    rom_bench,
- )
- 
- BIOS = f"{STORAGE}/BIOS"
-@@ -516,11 +517,6 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
+@@ -598,11 +598,6 @@ def test_in_an_apps_own_storage_reap_makes_no_folder(tmp_path):
      assert f"retroarch: 1 file in {BIOS}/sega_cd not copied: only retroarch makes folders in {own}" in plan.notes
      b.step.apply(b.run, plan, b.earlier)
      assert f"{own}/bios_CD_U.bin" in b.dev.remote_files and not any(own in c for c in b.dev.commands if c.startswith("mkdir"))
@@ -3193,7 +3188,7 @@ index 2f128da..8b3388f 100644
  
  
  def test_a_copy_the_device_refuses_leaves_no_half_file_and_the_next_system_goes_on(tmp_path):
-@@ -587,3 +583,112 @@ def test_many_files_already_there_are_compared_a_few_dozen_at_a_time(tmp_path):
+@@ -669,3 +664,112 @@ def test_many_files_already_there_are_compared_a_few_dozen_at_a_time(tmp_path):
      assert len([c for c in b.dev.commands if c.startswith("cmp ")]) == 3
      assert [note for note in plan.notes if "same file" in note] == [
          f"retroarch: {SYSTEM}/77.bin isn't the same file as {BIOS}/nintendo_snes/77.bin; reap leaves it. Delete it to have yours copied"]
@@ -3311,7 +3306,7 @@ index 2f128da..8b3388f 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 2 failed, 1664 passed, 1 skipped: the app is never opened.
+Expected: 2 failed, 1687 passed, 1 skipped: the app is never opened.
 
 - [ ] **Step 4: The code**
 
@@ -3402,7 +3397,7 @@ index 097aa86..16c304f 100644
                      dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                  elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index 92f06c5..3b6b79b 100644
+index f4832d1..28145d3 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -271,8 +271,12 @@ def _copied(
@@ -3450,7 +3445,7 @@ index 92f06c5..3b6b79b 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1666 passed, 1 skipped, on each.
+Expected: 1689 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3478,10 +3473,10 @@ Dolphin needs none, and its stored scan can't say so. A block with no `needs` ke
 <!-- diff 6-docs -->
 `````diff
 diff --git a/tasks/backlog.md b/tasks/backlog.md
-index 39f4afe..eee4df3 100644
+index 0ed910e..0d55d68 100644
 --- a/tasks/backlog.md
 +++ b/tasks/backlog.md
-@@ -529,8 +529,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
+@@ -533,8 +533,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
    `ROMs`, for every app that picks or is set by hand; it changes what melonDS, WatermelonDS and DuckStation say today,
    and gives PPSSPP a pick it lacks.
    (plans/2026-12-22-dolphin-scanner-design.md)
@@ -3490,7 +3485,7 @@ index 39f4afe..eee4df3 100644
  - 2026-12-22 dolphin design: Dolphin matches section and key names without case, reap's `ini` handler exactly; it
    matters only for a file edited by hand. (src/reap/settings/formats.py, `_Ini`)
  - 2026-12-22 dolphin design: Wii has no binds; `WiimoteNew.ini`'s mappings aren't scanned, for a plan that takes Wii.
-@@ -554,9 +552,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
+@@ -558,9 +556,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
  - 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
    it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
  - 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.
@@ -3535,7 +3530,7 @@ index e841c8d..87cd51f 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 1 failed, 1666 passed, 1 skipped: `plan` notes where Dolphin expects its system files.
+Expected: 1 failed, 1689 passed, 1 skipped: `plan` notes where Dolphin expects its system files.
 
 - [ ] **Step 4: The code**
 
@@ -3559,7 +3554,7 @@ index 540476c..5300db0 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1667 passed, 1 skipped, on each.
+Expected: 1690 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3605,7 +3600,7 @@ index 2878617..91ad7da 100644
  | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
  | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 2249337..58da889 100644
+index df99f7c..e23e690 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -144,8 +144,7 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
@@ -3630,22 +3625,22 @@ index 2249337..58da889 100644
     512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
     `nand.bin`.
 @@ -356,7 +355,7 @@ A system's entry in `system_files`, all of it optional; `{}` is a system that st
- | `needs` | groups of files; the system's games don't start unless one of each group is there. A file has a `name`, which may be a pattern (absent: any name; a name with no `/` is at the folder's top; case doesn't matter), and `sizes`, the byte counts the emulator takes, or `range`, the smallest and the largest (absent: any size) |
+ | `needs` | groups of files; the system's games don't start unless one of each group is there. A file has a `name`, a path under the folder in which `*`, `?` and `[…]` are patterns (absent: any name; a name with no `/` is at the folder's top; case doesn't matter), and `sizes`, the byte counts the emulator takes, or `range`, the smallest and the largest (absent: any size) |
  | `source` | where `needs` was read, a file and line at a commit; required with it. No machine-readable source says what a system needs: libretro's core info files mark a file optional for the whole core, and its docs have been wrong. So a person reads it, and nothing notices when a release changes it |
  | `hint` | where else to get what's needed, added to the warning |
 -| `from`, `into` | the subfolder of your folder for the system the files are in; the subfolder of the place they go in |
 +| `from`, `into` | the subfolder of your folder for the system the files are in, such as WatermelonDS's `dsi`; the subfolder of the place they go in |
- | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name |
+ | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name, with no pattern and no `/` |
  
  RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 25fff57..0badaaa 100644
+index 7339f04..dab1b1b 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
-@@ -659,6 +659,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
- - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
-   <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
-   listed on every run until a file that meets the need is in there, and not at all when one is there already.
+@@ -660,6 +660,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
+   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
+   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
+   already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once.
 +- **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
 +  once your folder holds a file the app looks for: WatermelonDS and melonDS, one for the DS set in `nintendo_ds` and one for
 +  the DSi set in `nintendo_ds/dsi`, since the two share file names. The instruction says where in the app, and what to turn on
@@ -3675,10 +3670,10 @@ index 120d518..9d7038d 100644
      assert plan.lines == MELON_LINES and plan.changes and not plan.failed
      b = melonds_bench(tmp_path / "none", MELON_NONE)
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 8b3388f..626aa02 100644
+index e9a7d70..988f82b 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -692,3 +692,86 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
+@@ -773,3 +773,86 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
      b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
      b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
      assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"USA", b"JAP")
@@ -3770,7 +3765,7 @@ index 8b3388f..626aa02 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 9 failed, 1668 passed, 1 skipped: no pick is listed.
+Expected: 9 failed, 1691 passed, 1 skipped: no pick is listed.
 
 - [ ] **Step 4: The code**
 
@@ -3813,7 +3808,7 @@ index 5e5bd63..56b1abd 100644
    hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}
    hotkeys.save_state:   {route: by_hand, where: "Settings > Input > Key mapping: Quick Save"}
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index 3b6b79b..ea09fb6 100644
+index 28145d3..1fda06f 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -1,8 +1,8 @@
@@ -3901,7 +3896,7 @@ index 3b6b79b..ea09fb6 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1677 passed, 1 skipped, on each.
+Expected: 1700 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -3966,7 +3961,7 @@ system_files:
 - [ ] **Step 4: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: no failures. With Flycast's branch at `633f0ab` it was 1796 passed, 1 skipped, on each.
+Expected: no failures. With Flycast's branch at `633f0ab` they passed on both.
 
 - [ ] **Step 5: Commit**
 
@@ -4035,7 +4030,7 @@ index c85730e..6516191 100644
  ### Results
  
 diff --git a/tasks/backlog.md b/tasks/backlog.md
-index eee4df3..11cef74 100644
+index 0d55d68..dcd0418 100644
 --- a/tasks/backlog.md
 +++ b/tasks/backlog.md
 @@ -41,13 +41,6 @@ the item, and where the detail is.
@@ -4076,7 +4071,7 @@ index eee4df3..11cef74 100644
  - 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
    row and writing.md's hotkeys bullet), against "every fact lives in one topic doc". (tasks/2026-10-17-watermelonds-rc3-run.md)
  - 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
-@@ -275,9 +264,6 @@ the item, and where the detail is.
+@@ -279,9 +268,6 @@ the item, and where the detail is.
  - 2026-12-22 ppsspp-2-0-2 → phase 6, on the RP5 with PPSSPP 2.0.2: after the first-run pick both ini files are there with no
    further tap; Select+R1 saves a state without also pressing R; `plan` is empty after `apply` and after PPSSPP has saved
    its files. (tasks/2026-12-22-ppsspp-2-0-2.md)
@@ -4093,7 +4088,7 @@ index eee4df3..11cef74 100644
 - [ ] **Step 3: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1677 passed, 1 skipped, on each (more once Task 8 is in).
+Expected: 1700 passed, 1 skipped, on each (more once Task 8 is in).
 
 - [ ] **Step 4: The task file's status and progress,** stamped from `date`.
 
