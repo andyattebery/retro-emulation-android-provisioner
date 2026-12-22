@@ -333,6 +333,11 @@ the item, and where the detail is.
 - 2026-12-22 display research → the Nova, the Thor and the Pocket DMG, when each is at hand: `adb shell dumpsys display`
   for the size as held, every mode's rate and the number of displays; reap holds no screen facts, and the Thor's
   bottom screen's 120 Hz mode is in doubt. (the research file, section 1)
+- 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
+  support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
+  beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
+  `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
 
 ## Anyone, when passing
 

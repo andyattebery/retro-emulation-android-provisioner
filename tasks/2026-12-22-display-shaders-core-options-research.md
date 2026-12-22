@@ -651,6 +651,63 @@ Each with my recommendation.
     `display.resolution_scale` that reaches a core's option needs a mapping per core, which reap doesn't have.
 12. **Order.** Recommend 1, 2, 3, 4, 5 as above. If you want shaders sooner, 4 can go before 3.
 
+### The user's answers
+
+Asked one at a time, 2026-12-22. Each is the user's choice among the options put to them.
+
+1. **Screen facts:** stored per model (2026-12-22 17:25 CST). `reap-scan models` reads the screen into the model's file; the built-in
+   model profiles are written by hand against it; a model with no profile gets no screen-dependent default; at each
+   run reap reads only whether the rate is pinned.
+
+2. **Shaders on by default:** yes (2026-12-22 17:25 CST). A built-in default gives a shader to the systems the earlier project gave
+   one; `none` at any tier turns it off.
+
+3. **The default look:** the guide's CRT preset for the 2D consoles and arcade, the video's stacks for the three Game
+   Boys, `handheld/lcd-grid-v2` for the Game Gear and the Neo Geo Pocket Color, none for 3D (2026-12-22 17:29 CST). The Game Boy stacks
+   are several presets composed, so design B is needed before a handheld default works.
+   - **Saturation:** "1.0 by default. but as with many of these, there are going to need to be device specific values
+     since the written guide was for a different device and you just named the nova for the 0.95". So the built-in
+     default is 1.0, and a model profile carries its own value: a shader's parameters have to be overridable by tier.
+     Both of Retro Game Corps' values are for the Nova (the written guide's are in its "RP Nova screen
+     considerations" section, section 4), which I told the user in the next question.
+
+   - **The Nova's saturation:** 1.10, the written guide's (2026-12-22 17:29 CST). The other three models stay at 1.0 until someone
+     has looked.
+
+4. **A switch's type:** a real `bool` type (2026-12-22 17:32 CST). The user asked whether I'd recommended the enum only because it
+   needs no infrastructure; I had. Checked then: reap's YAML reading turns a bare `on` or `off` into true or false
+   (`src/reap/appdata/common.py:58-60`, the hint it already prints), so an `off`/`on` enum would be refused unless
+   quoted. How an app spells true and false is one fact for each app, in its mapping, not a `values` on every line.
+   reap writes a raw bool key as lower-case `true` or `false` for every app today (`common.py:51-55`), which nobody
+   has checked against PPSSPP's `True` or Flycast's `yes`; the same fact would cover it.
+
+5. **RetroArch's driver:** Vulkan, set by the two chipset profiles (2026-12-22 17:33 CST). A device with no known chipset keeps
+   RetroArch's default. The N64 and Saturn cores need OpenGL ES (`APK: assets/info/mupen64plus_next_gles3_libretro.info`
+   and `yabasanshiro_libretro.info`, `required_hw_api`), and are left to RetroArch's own switching
+   (`scan: driver_switch_enable`, default true; `RA: runloop.c:726-745`), which is device check 6.
+
+6. **The shader pack:** the bundled copy, named in place; unpacked from the APK and pushed only if device check 1
+   fails (2026-12-22 17:34 CST). `plan` says the pack's presence is unverified, since reap can't list the folder.
+
+7. **Whole-number scaling:** by rule, one threshold (2026-12-22 17:36 CST): on when the largest whole multiple uses at least a set
+   share of the panel, 93% to start, a number a model profile can change. Worked out from the stored screen facts
+   and each system's native size and shape, which reap stores and cites. This is the yes to design D. My first
+   recommendation, lists written by hand, was the cheaper one and I said so when asking.
+
+8. **120 Hz on the Nova:** offered, off by default (2026-12-22 17:38 CST). The Nova's default is the plain CRT preset; one setting
+   turns the recipe on, and only then does reap pin the panel's rate.
+
+   - **Then, by message (2026-12-22 17:39 CST):** "the full on by default120hz support should be a follow up item since bfi can be
+     turned on without needing that shader which is how the handhelds should get it". So 120 Hz on by default is a
+     follow-up of its own, not part of this round, and in it the handheld systems get black-frame insertion from
+     RetroArch's own setting, not from the beam-simulator shader, which stays with the CRT systems. I read "the
+     handhelds" as the handheld systems (Game Boy and the like), and said so in my reply.
+     - RetroArch's own insertion is `video_black_frame_insertion` (section 2). Both Android drivers implement it
+       with no shader (`RA: gfx/drivers/vulkan.c:5304-5319`, `gfx/drivers/gl2.c:3670-3686`), and the rate RetroArch
+       syncs to is `video_refresh_rate` divided by the frames inserted plus one (`RA: retroarch.c:1329`), so the
+       file has to say 120. It isn't combined with sub-frames (`RA: config.def.h:410-414`), so the two kinds of
+       system take different keys, which a system's override file can hold.
+
 ## 8. Designs from the old repository I'd like to reuse
 
 None is used anywhere. Each needs your yes.
