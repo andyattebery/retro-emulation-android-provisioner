@@ -61,7 +61,7 @@ class FakeCache:
     def paths(self, url, commit, prefix=""):
         return sorted(path for path in self.releases[commit.removesuffix("-commit")] if path.startswith(prefix))
 
-    def fetch_files(self, url, ref, commit):
+    def fetch_files(self, url, commit, paths):
         pass
 
 
@@ -91,6 +91,20 @@ def test_accept_stores_the_scan_and_reviewed(tmp_path):
     stored = load_stored(apps_dir(tmp_path), "app")
     assert (stored.source.release, stored.source.commit, stored.facts.version) == ("v1", "v1-commit", "1.0")
     assert load_mapping(apps_dir(tmp_path), "app").reviewed == Reviewed("v1", "v1-commit", "1.0")
+
+
+def test_a_scanner_is_told_the_release_it_reads(tmp_path):
+    told = []
+
+    def scan(tree):
+        told.append(tree.release)
+        return scan_settings_txt(tree)
+
+    scanner = types.SimpleNamespace(SOURCE=URL, newest=FAKE.newest, scan=scan)
+    run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app", scanner=scanner)
+    run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "scan", "app", scanner=scanner)
+    run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "scan", "app", "--reviewed", scanner=scanner)
+    assert told == ["v1", "v2", "v1"]
 
 
 def test_scan_after_accept_reports_no_change(tmp_path):

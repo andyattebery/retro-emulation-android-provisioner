@@ -1,15 +1,15 @@
 """Bare, blob-less git caches of app and core sources under var/sources (docs/topics/scanning.md#the-app-scan).
 
 A commit is fetched shallow and without file contents. Git keeps the source as a promisor remote, so the
-first read of a file downloads that one file and nothing else; a scanner that sweeps fetches the commit's files
-in one go instead.
+first read of a file downloads that one file and nothing else; a scanner that reads many names them first, and they
+are fetched in one go.
 """
 
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 from urllib.parse import urlparse
 
 from reap.errors import ScanError
@@ -22,10 +22,10 @@ class GitCache:
         self.root = Path(root)
         self._run = run
 
-    def _git(self, *args: str, cwd: Path | None = None) -> str:
+    def _git(self, *args: str, cwd: Path | None = None, stdin: str | None = None) -> str:
         try:
             proc = self._run(
-                ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+                ["git", *args], cwd=cwd, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
             )
         except FileNotFoundError as exc:
             raise ScanError("git isn't installed, and reap-scan needs it") from exc
@@ -106,22 +106,33 @@ class GitCache:
         listed = self._git("ls-tree", "-r", "-z", "--name-only", commit, cwd=repo)
         return sorted(name for name in listed.split("\0") if name and name.startswith(prefix))
 
-    def fetch_files(self, url: str, ref: str, commit: str) -> None:
-        """The files of `commit`, fetched in one go for a scanner that reads hundreds of them. Nothing is
-        fetched when no file is missing. Git 2.36 or later (`--refetch`). `--no-filter` because the first,
-        blob-less fetch stored `blob:none` as the remote's filter, and `--refetch` would inherit it and fetch
-        no files. A file still missing afterwards (a fetch that brought none, or `ref` moved to another commit)
-        is a ScanError, not a silent fall back to one download per read."""
+    def fetch_files(self, url: str, commit: str, paths: Iterable[str]) -> None:
+        """The files at `paths` in `commit`, fetched in one go for a scanner that reads many of them, and no other
+        file of the commit. A path the commit lacks is ignored (reading it says so), and nothing is fetched when no
+        file is missing. The files are asked for by their object ids, on git's standard input, since hundreds of ids
+        are too long for a command line. A file still missing afterwards is a ScanError, not a silent fall back to
+        one download per read."""
         repo = self.repo_dir(url)
         if not (repo / "HEAD").exists():
             raise ScanError(f"{url} hasn't been fetched, so there's nothing to list")
-        if not self._missing(repo, commit):
+        wanted = set(paths)
+        ids = set()
+        for entry in self._git("ls-tree", "-r", "-z", commit, cwd=repo).split("\0"):
+            meta, _, name = entry.partition("\t")
+            if name in wanted and meta.split()[1] == "blob":
+                ids.add(meta.split()[2])
+        missing = ids & self._missing(repo, commit)
+        if not missing:
             return
-        self._git("fetch", "--quiet", "--refetch", "--no-filter", "--depth", "1", "--no-tags", url, f"+{ref}:{ref}", cwd=repo)
-        if self._missing(repo, commit):
+        # The way git itself asks a promisor remote for missing files: without noop it refuses ids it doesn't have.
+        self._git(
+            "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", url,
+            cwd=repo, stdin="".join(f"{blob}\n" for blob in sorted(missing)),
+        )
+        if missing & self._missing(repo, commit):
             raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
 
-    def _missing(self, repo: Path, commit: str) -> bool:
-        """Whether any object of `commit` is missing from the cache, as a blob-less fetch leaves its files."""
+    def _missing(self, repo: Path, commit: str) -> set[str]:
+        """The ids of the objects of `commit` that aren't in the cache, as a blob-less fetch leaves its files."""
         listed = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
-        return any(line.startswith("?") for line in listed.splitlines())
+        return {line[1:] for line in listed.splitlines() if line.startswith("?")}

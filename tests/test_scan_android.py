@@ -527,6 +527,19 @@ def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
     swept({OTHER: OTHER_KT}, unread=(Unread(OTHER, "a test double"),))
 
 
+def test_the_sweep_fetches_only_the_files_it_reads():
+    fetched = []
+
+    class Recording(DictTree):
+        def fetch(self, paths):
+            fetched.append(sorted(paths))
+
+    listed = PKG + "other/Listed.kt"
+    files = {melondsfamily.SETTINGS: SETTINGS_KTS, REPO: REPO_KT, COMMON: "object Util\n", PLAIN: PLAIN_KT, listed: OTHER_KT, DEBUG: OTHER_KT, "app/src/main/res/values/strings.xml": "<resources/>"}
+    melondsfamily.sweep(Recording(files), spec((CodeFile(REPO),), unread=(Unread(listed, "a test double"),), **SETS), {REPO}, set())
+    assert fetched == [[PLAIN, COMMON]]  # not the parsed file, the listed one, an unbuilt set's or a resource
+
+
 def test_the_marker_matches_an_accessor_in_any_case():
     files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
     with pytest.raises(ScanError, match=r"other/Other\.kt:4 touches sharedpreferences"):

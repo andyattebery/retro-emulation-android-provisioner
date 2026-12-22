@@ -481,12 +481,12 @@ For each app:
 2. **Fetch:** each repository has a bare git cache under `var/sources/<host>/<owner>/<repo>`.
    - A commit is fetched shallow (`--depth 1`) and without file contents (`--filter=blob:none`),
      which brings the directory trees and nothing else.
-   - Only the files a scanner reads are downloaded, each when it's first read; a scanner that sweeps the tree
-     ([Keeping up with releases](#keeping-up-with-releases)) fetches the commit's files in one go instead (a few
-     megabytes).
-   - Nothing is checked out, and a commit already in the cache isn't fetched again, except that a scanner that
-     sweeps fetches its files once. If that fetch leaves a file missing, the scan stops with an error rather than
-     download each file on its own.
+   - Only the files a scanner reads are downloaded. Each comes when it's first read, unless the scanner names it to
+     `tree.fetch` before that: a scanner that reads many files, and the sweep
+     ([Keeping up with releases](#keeping-up-with-releases)), fetch theirs in one go. Listing a commit's paths
+     downloads no file.
+   - Nothing is checked out, and neither a commit nor a file already in the cache is fetched again. If a one-go
+     fetch leaves a file missing, the scan stops with an error rather than download each file on its own.
    - The commit is the one the release rule found. If its tag or branch has moved on since, the fetch
      fails rather than scan a different commit.
    - GitHub, GitLab and Forgejo are all handled the same way.
@@ -785,10 +785,9 @@ An accepted scan's stored scan and mapping, and any change to its scanner, belon
 accepted core's stored facts and any change to its `Spec`.
 
 `reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
-branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS) reaches the
+branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS, ARMSX2) reaches the
 GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
-already in the cache, fails, so the commit is fetched again on every run. Below 2.36, `git fetch --refetch`,
-which fetches a sweep's files in one go, fails too, and a scan that sweeps stops with `git`'s error.
+already in the cache, fails, so the commit is fetched again on every run.
 
 ## Keeping up with releases
 
@@ -817,7 +816,9 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
-accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
+accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. An app
+that shares one accessor under another name adds that as a mark: most of ARMSX2's files that touch its preferences
+name only `MainActivityRuntime.prefs`. A
 scanner for such an app lists the source sets its flavor and build type include and the rest, and reads every
 Kotlin and Java file in the built sets of every module the build includes. A marked file the scanner neither
 parses nor lists as `unread` with a reason is a scanner problem naming the file, and so is a preferences getter
@@ -828,8 +829,8 @@ on its own before any file is checked: an `include` call in `settings.gradle.kts
 reads one module per `include(":module")` call), no `include` call, an `includeBuild` (a composite build), an
 included module with no source set, or a source set the scanner names neither as built nor as unbuilt. An
 `unread` entry names one file, never a pattern, so a release's new file is always a problem and never slides
-under a glob. The files of the release are fetched in one go for the sweep (a few megabytes) instead of one
-lazy download each. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
+under a glob. The files the sweep reads (the built sets' source files it doesn't already know) are fetched in one go
+for it, and no others, since an app's repository can hold hundreds of megabytes: ARMSX2's is 408 MB. A mechanism with no mark in source can't be swept; the scanner's `beyond` says so.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
