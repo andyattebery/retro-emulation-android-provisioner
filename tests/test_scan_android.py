@@ -2,13 +2,14 @@ import pytest
 
 from reap.appdata import Key, key_item, place_item
 from reap.errors import ScanError
-from reap.scan.apps import android
-from reap.scan.apps.android import CodeFile, Spec, Unread
+from reap.scan.apps import android, melondsfamily
+from reap.scan.apps.android import CodeFile, Unread
+from reap.scan.apps.melondsfamily import Spec
 from reap.scan.tree import DictTree
 
 PREFS = "me.magnum.example_preferences.xml"
 STATE = "preferences-github.xml"
-PKG = android.PKG
+PKG = melondsfamily.PKG
 SCREEN = "app/src/main/res/xml/pref_one.xml"
 HEAD = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -17,10 +18,10 @@ HEAD = """\
         xmlns:app="http://schemas.android.com/apk/res-auto">
 """
 RESOURCES = {
-    android.ARRAYS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string-array name="mode_values">\n        <item>off</item>\n        <item>auto</item>\n    </string-array>\n</resources>\n',
-    android.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="preset">Shader preset</string>\n    <string name="flag">Flag</string>\n    <string name="mode">Mode</string>\n    <string-array name="mode_options">\n        <item>Off</item>\n        <item>Auto</item>\n    </string-array>\n</resources>\n',
-    android.THEME_STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
-    android.THEME_STRINGS_V29: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
+    melondsfamily.ARRAYS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string-array name="mode_values">\n        <item>off</item>\n        <item>auto</item>\n    </string-array>\n</resources>\n',
+    melondsfamily.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="preset">Shader preset</string>\n    <string name="flag">Flag</string>\n    <string name="mode">Mode</string>\n    <string-array name="mode_options">\n        <item>Off</item>\n        <item>Auto</item>\n    </string-array>\n</resources>\n',
+    melondsfamily.THEME_STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
+    melondsfamily.THEME_STRINGS_V29: '<?xml version="1.0" encoding="utf-8"?>\n<resources />\n',
 }
 
 
@@ -63,7 +64,7 @@ def screen_keys(screen_text, extra_files=None, rows=()):
     files = {SCREEN: HEAD + screen_text, **RESOURCES, **(extra_files or {})}
     read = tree(files)
     keys, where = [], {}
-    elements = android.screen_keys(read, {"pref_one": (SCREEN, files[SCREEN])}, android.Resources(read), PREFS, keys, where, frozenset(), tuple(rows))
+    elements = melondsfamily.screen_keys(read, {"pref_one": (SCREEN, files[SCREEN])}, melondsfamily.Resources(read), PREFS, keys, where, frozenset(), tuple(rows))
     return keys, elements
 
 
@@ -85,10 +86,10 @@ class InGameLockedListPreference @JvmOverloads constructor(
 }
 """,
     }
-    assert android.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN) == "enum"
+    assert melondsfamily.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN) == "enum"
     files[locked] = files[locked].replace(") : ListPreference(context, attrs, defStyleAttr) {", ") : Preference(context, attrs) {")
     with pytest.raises(ScanError, match=r"pref_one\.xml: .*InGameLockedListPreference .*persists nothing this scanner knows"):
-        android.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN)
+        melondsfamily.custom_kind("me.magnum.melonds.ui.settings.preferences.InGameLockedListPreference", tree(files), set(), SCREEN)
 
 
 LOCKED_ROW = PKG + "ui/settings/preferences/InGameLockedPreference.kt"
@@ -512,8 +513,8 @@ SETS = dict(built=("main",), unbuilt=("debug", "test"), markers=("sharedpreferen
 
 def swept(files, unread=(), opened=(), settings=SETTINGS_KTS, **sets):
     code = (CodeFile(REPO),)
-    files = {android.SETTINGS: settings, REPO: REPO_KT, COMMON: "object Util\n", **files}
-    android.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
+    files = {melondsfamily.SETTINGS: settings, REPO: REPO_KT, COMMON: "object Util\n", **files}
+    melondsfamily.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
 
 
 def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
@@ -550,7 +551,7 @@ def test_every_included_module_is_swept():
     with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt:4 touches sharedpreferences"):
         swept({COMMON: OTHER_KT})
     with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
-        android.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
+        melondsfamily.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
 
 
 def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
@@ -588,13 +589,13 @@ object AppModule {
 
 
 def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
-    swept({android.APP_MODULE: APP_MODULE_KT}, opened=(android.APP_MODULE,))
+    swept({melondsfamily.APP_MODULE: APP_MODULE_KT}, opened=(melondsfamily.APP_MODULE,))
     reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
     message = r"^app/src/main/java/me/magnum/melonds/di/AppModule\.kt:6 holds a preferences getter or setter the scanner doesn't read$"
     with pytest.raises(ScanError, match=message):
-        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
+        swept({melondsfamily.APP_MODULE: reading}, opened=(melondsfamily.APP_MODULE,))
     with pytest.raises(ScanError, match=message):
-        swept({android.APP_MODULE: reading}, opened=(android.APP_MODULE,), unread=(Unread(android.APP_MODULE, "listed by mistake"),))
+        swept({melondsfamily.APP_MODULE: reading}, opened=(melondsfamily.APP_MODULE,), unread=(Unread(melondsfamily.APP_MODULE, "listed by mistake"),))
 
 
 def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
@@ -605,12 +606,12 @@ def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
     assert str(found.value) == both
     reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
     with pytest.raises(ScanError) as found:  # a getter in an opened file joins the same error, at its call's line
-        swept({OTHER: OTHER_KT, COMMON: util, android.APP_MODULE: reading}, opened=(android.APP_MODULE,))
-    assert str(found.value) == f"{both}\n{android.APP_MODULE}:6 holds a preferences getter or setter the scanner doesn't read"
+        swept({OTHER: OTHER_KT, COMMON: util, melondsfamily.APP_MODULE: reading}, opened=(melondsfamily.APP_MODULE,))
+    assert str(found.value) == f"{both}\n{melondsfamily.APP_MODULE}:6 holds a preferences getter or setter the scanner doesn't read"
     second = PKG + "di/OtherModule.kt"
     with pytest.raises(ScanError) as found:
-        swept({android.APP_MODULE: reading, second: reading}, opened=(android.APP_MODULE, second))
-    assert str(found.value) == f"2 files hold a preferences getter or setter the scanner doesn't read:\n  {android.APP_MODULE}:6\n  {second}:6"
+        swept({melondsfamily.APP_MODULE: reading, second: reading}, opened=(melondsfamily.APP_MODULE, second))
+    assert str(found.value) == f"2 files hold a preferences getter or setter the scanner doesn't read:\n  {melondsfamily.APP_MODULE}:6\n  {second}:6"
 
 
 def test_an_unread_path_the_commit_lacks_is_ignored():
@@ -646,7 +647,7 @@ MULTI_SELECT = """\
 </PreferenceScreen>
 """
 MULTI_SELECT_STRINGS = {
-    android.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="cycle_layouts">Layouts for cycling</string>\n    <string name="cycle_layouts_summary">Choose the layouts used by the Cycle layout shortcut.</string>\n</resources>\n',
+    melondsfamily.STRINGS: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="cycle_layouts">Layouts for cycling</string>\n    <string name="cycle_layouts_summary">Choose the layouts used by the Cycle layout shortcut.</string>\n</resources>\n',
 }
 
 
@@ -755,7 +756,7 @@ def test_a_fixed_default_helper_without_its_token_is_a_scanner_problem():
 
 
 def test_an_empty_fixed_default_is_recorded_as_given(monkeypatch):
-    monkeypatch.setitem(android.KNOWN_HELPERS, "readScore", android.Helper("getLong(key, 0L)", "int", ""))
+    monkeypatch.setitem(melondsfamily.KNOWN_HELPERS, "readScore", android.Helper("getLong(key, 0L)", "int", ""))
     keys, _where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
     assert keys[0] == Key(PREFS, ("ra_profile_score",), "int", "")
 

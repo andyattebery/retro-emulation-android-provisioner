@@ -12,7 +12,8 @@ Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
   (`https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/`) on 2026-10-12.
 - Every pack id in the apps table is in Obtainium Emulation Pack `v8.0.1`, under the entry name the
-  table gives. Each was checked against that release on 2026-10-15.
+  table gives. Each was checked against that release on 2026-10-15, except hakuX's, which was checked
+  against `v9.0.0` on 2026-12-22.
 
 ## Systems
 
@@ -29,7 +30,7 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | atari_lynx | retroarch | handy |
 | cbs_colecovision | retroarch | bluemsx |
 | commodore_64 | retroarch | vice_x64sc |
-| microsoft_xbox | xemu | |
+| microsoft_xbox | hakux | |
 | microsoft_xbox_360 | xendroid | |
 | nec_supergrafx | retroarch | mednafen_supergrafx |
 | nec_turbografx_16 | retroarch | mednafen_pce_fast |
@@ -76,11 +77,10 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
   2003-Plus set aren't interchangeable.
 - **Standalone apps:** used where they are the usual choice on Android: the PlayStation family,
   GameCube and Wii, 3DS, DS, Switch, Wii U, Dreamcast/NAOMI and Vita.
-- **Experimental systems with several apps in the pack** (Xbox, Xbox 360, PS3, PICO-8): the default
+- **Experimental systems with several apps in the pack** (Xbox 360, PS3, PICO-8): the default
   is the app ES-DE can already launch, which keeps the later ES-DE revision simple. ES-DE's Android
   launch rules (GitLab `es-de/emulationstation-de`, `resources/systems/android/es_find_rules.xml`,
   checked 2026-10-12) name these exact packages:
-  - `X1-BOX` → `com.izzy2lost.x1box`
   - `XENDROID` → `xendroid.compose`
   - `APS3E` → `aenu.aps3e`
   - `PICO-8` → `io.wip.pico8`
@@ -95,6 +95,11 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 - **PS2:** ARMSX2 is the default, and NetherSX2 stays in the catalog as the other choice. ARMSX1 and
   ARMSX3 are in the catalog too, as options for PS1 and PS3. The user decided this on 2026-10-15
   ("i want to keep them all. armsx2 should be the default for ps2").
+- **Xbox:** hakuX is the default, and xemu stays in the catalog as the other choice. The user decided this
+  on 2026-12-22 ("xbox should move to https://github.com/rfandango/hakuX"). hakuX (`rfandango/hakuX`) is a
+  fork of xemu's Android port (`izzy2lost/xemu`). ES-DE launches it: its stored scan's `xbox` system lists
+  `HAKUX` (`com.rfandango.haku_x`) after `X1-BOX`, ES-DE's own default there, so reap writes hakuX's label
+  for an enabled `microsoft_xbox` ([writing.md](writing.md#a-frontends-emulator-for-each-system)).
 - **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. In `v8.0.1` that
   is Cemu (DS), the dual-screen fork, and the standard Cemu is outside the pack. What that means for a
   device that already has the standard Cemu is in [pack.md](pack.md#releases).
@@ -116,7 +121,8 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 | watermelonds | WatermelonDS | `me.magnum.melondualds` | = pack_id | nintendo_ds |
 | eden | Eden | `dev.eden.eden_emulator` | = pack_id | nintendo_switch |
 | flycast | Flycast | `com.flycast.emulator` | = pack_id | sega_dreamcast, sega_naomi |
-| xemu | Xemu Android | `com.izzy2lost.x1box` | = pack_id | microsoft_xbox |
+| xemu | Xemu Android | `com.izzy2lost.x1box` | = pack_id | none by default; an option for microsoft_xbox |
+| hakux | hakuX | `com.rfandango.haku_x` | = pack_id | microsoft_xbox |
 | xendroid | Xendroid | `xendroid.compose` | = pack_id | microsoft_xbox_360 |
 | pico8 | Pico8 Android | `io.wip.pico8` | = pack_id | pico_8 |
 | armsx1 | ARMSX1 | `com.nanodata.armsx` | = pack_id | none by default; an option for sony_playstation |

@@ -1,5 +1,6 @@
 """WatermelonDS's scanner: its keys and places, read from SapphireRhodonite/WatermelonDS's source with the readers
-in reap.scan.apps.android, which melonDS-android and this fork share.
+in reap.scan.apps.melondsfamily, which melonDS-android and this fork share, over the generic ones in
+reap.scan.apps.android.
 
 WatermelonDS is melonDS's fork for dual-screen handhelds, with its own releases. Besides melonDS's files it reads
 the RetroAchievements profile store and endpoint storage, the RetroArch shader library, the settings mirror's
@@ -25,8 +26,9 @@ from pathlib import Path
 
 from reap.appdata import Scan
 from reap.net import Http
-from reap.scan.apps import android
-from reap.scan.apps.android import (
+from reap.scan.apps import melondsfamily
+from reap.scan.apps.android import CodeFile, Unread
+from reap.scan.apps.melondsfamily import (
     BACKUP_MANAGER,
     BIOS_PICKER,
     GITHUB_CONSTANTS,
@@ -43,9 +45,7 @@ from reap.scan.apps.android import (
     ROM_LIST,
     UPDATES,
     BiosPick,
-    CodeFile,
     Spec,
-    Unread,
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
@@ -174,4 +174,4 @@ def is_secret(name: str) -> bool:
 
 
 def scan(tree: Tree) -> Scan:
-    return android.scan(SPEC, tree)
+    return melondsfamily.scan(SPEC, tree)

@@ -1,5 +1,6 @@
 """melonDS's scanner: its keys and places, read from melonDS-android's source with the readers in
-reap.scan.apps.android, which melonDS-android and its forks share.
+reap.scan.apps.melondsfamily, which melonDS-android and its forks share, over the generic ones in
+reap.scan.apps.android.
 
 At the release's commit it reads the preference screens from pref_main.xml; the settings repository, the
 RetroAchievements store and repository, the migrator, the backup manager (its restore takes its keys from the backup
@@ -13,8 +14,9 @@ and the per-ROM rom_data.json are not places: no reap setting reaches them.
 from __future__ import annotations
 
 from reap.appdata import Scan
-from reap.scan.apps import android
-from reap.scan.apps.android import (  # the tree melonDS shares with its forks; the tests name these through this module
+from reap.scan.apps import melondsfamily
+from reap.scan.apps.android import CodeFile, Unread
+from reap.scan.apps.melondsfamily import (  # the tree melonDS shares with its forks; the tests name these through this module
     APP_CONFIG,
     APP_MODULE,
     ARRAYS,
@@ -42,9 +44,7 @@ from reap.scan.apps.android import (  # the tree melonDS shares with its forks; 
     VERIFIER,
     WORKFLOW,
     BiosPick,
-    CodeFile,
     Spec,
-    Unread,
 )
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
@@ -133,4 +133,4 @@ def is_secret(name: str) -> bool:
 
 
 def scan(tree: Tree) -> Scan:
-    return android.scan(SPEC, tree)
+    return melondsfamily.scan(SPEC, tree)

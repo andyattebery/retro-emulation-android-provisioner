@@ -42,9 +42,9 @@ def test_33_systems_use_retroarch_and_16_standalone():
     assert (len(retroarch), len(systems) - len(retroarch)) == (33, 16)
 
 
-def test_every_emulator_is_in_the_app_catalog_of_21():
+def test_every_emulator_is_in_the_app_catalog_of_22():
     defaults = load_builtin().defaults
-    assert len(defaults["apps"]) == 21
+    assert len(defaults["apps"]) == 22
     missing = {spec["emulator"] for spec in defaults["systems"].values()} - set(defaults["apps"])
     assert missing == set()
 
@@ -114,6 +114,12 @@ def test_ps2_runs_on_armsx2_and_nethersx2_stays_in_the_catalog():
     defaults = load_builtin().defaults
     assert defaults["systems"]["sony_playstation_2"]["emulator"] == "armsx2"
     assert {"nethersx2", "armsx1", "armsx2", "armsx3"} <= set(defaults["apps"])
+
+
+def test_xbox_runs_on_hakux_and_xemu_stays_in_the_catalog():
+    defaults = load_builtin().defaults
+    assert defaults["systems"]["microsoft_xbox"]["emulator"] == "hakux"
+    assert {"xemu", "hakux"} <= set(defaults["apps"])
 
 
 def test_the_default_scheme_is_the_one_defaults_md_tables():
