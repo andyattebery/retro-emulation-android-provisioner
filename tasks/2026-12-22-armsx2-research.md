@@ -1,9 +1,9 @@
 # ARMSX2 source research and design view, for the scanner plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:11 CST
-The source is read at `3.0.5`; the design view is in `plans/2026-12-22-armsx2-scanner-design.md`. No code. It waits for
-the orchestrator's cross-check and the user's review; the implementation plan comes after that, in this thread.
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:30 CST
+The source is read at `3.0.5`; the design view is in `plans/2026-12-22-armsx2-scanner-design.md`. No code. It is
+cross-checked and revised, and waits for the user's review; the implementation plan comes after that, in this thread.
 
 - **Repository:** `https://github.com/ARMSX2/ARMSX2.git` (GPL-3.0, a PCSX2 fork)
 - **Tag:** `3.0.5`, lightweight, commit `c1bd6b2a6f3f5d1f204aa04a06629ce9177d1fe1` (committed 2026-12-22 08:42:51 -0800).
@@ -67,9 +67,15 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
   of it (`pcsx2/INISettingsInterface.cpp:78-148`).
 - **First run:** the INI is created when the core starts, after setup is finished, and seeded only while empty
   (`N:568-660`). `[Folders] Bios` is overwritten at every start (`N:666-667`).
-- **No key list can be complete.** 73 Kotlin and Java files read or write preferences, most through `MainActivityRuntime.prefs`, and
-  only 17 files contain the text `sharedpreferences`, the mark reap's sweep looks for. Many keys are built from parts (a player
-  prefix, a game's serial). The hotkeys and the pad actions are the exception: two lists of literals.
+- **No key list can be complete.** Many keys are built from parts (a player prefix, a game's serial). The hotkeys and the
+  pad actions are the exception: two lists of literals.
+- **A sweep for new files works, with ARMSX2's accessor as a mark.** The app's source is 341 Kotlin and Java files
+  (`main` and `github`). Three lower-case texts catch 80 of them: `sharedpreferences` 17, `mainactivityruntime.prefs` 69,
+  `recentgamesaccess.prefs` 1, some with two. A search for any use of a `prefs` variable found no file outside the 80.
+  The other source sets are not in the release (`play`, `test`, `testGithub`, `androidTest`).
+  - Files newly marked, by the first two texts: 10 from `2.9.7` to `3.0`, 3 from `3.0` to `3.0.4`, 0 from `3.0.4` to `3.0.5`.
+  - The commit's files are 408 MB in 13,737 files (GitHub's tree listing); the 341 are 6.6 MB. `GitCache.fetch_files`
+    fetches the whole commit. `git fetch --stdin` with the 341 blob ids brought exactly those in 0.8 s, 2.5 MB on disk.
 
 ## C. Hotkeys
 
@@ -143,6 +149,11 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
 
 - **Read at the tag, not `master`:** the pack installs releases.
 - **Key counts by script, not by eye.** They are for sizing; no design fact rests on the approximate ones.
+- **The sweep stays, with two more marks** (cross-check, 2026-12-22). The first draft dropped it, because the usual mark
+  is in only 17 files. ARMSX2's one accessor makes a mark that catches the rest, and `android.Spec.markers` already takes a
+  list. Every swept file is listed as unread with its reason, `ControllerMappings.kt` included, since only its two lists
+  are read.
+- **The ROM folder rule belongs to Dolphin's step thread** (cross-check, 2026-12-22): one pick for each enabled system.
 - **The design's choices, with their reasons,** are in the design view.
 
 ## Progress
@@ -155,12 +166,24 @@ settings has a key there. For reap's settings, ARMSX2 is private, like melonDS.
 - 2026-12-22 13:10 CST: a scratch prototype built the proposed stored scan from the `3.0.5` source (6 places, 124 keys)
   and ran it and the proposed mapping through `reap.appdata`: it loads at `format` 5, round-trips, and `check_mapping`
   finds no problem. The settings step wasn't run on them.
-- 2026-12-22 13:11 CST: design view written; a note for the sibling threads left in the shared notes folder.
+- 2026-12-22 13:11 CST: design view written; a note for the sibling threads left in the session group's notes folder, which is
+  outside the repo; everything in it is in the design view too.
+- 2026-12-22 13:30 CST: revised after the cross-check: the sweep stays (measured, above), the ROM folder rule goes to
+  Dolphin's step thread, device checks take 19 to 24, shared-doc sentences listed below.
 
 ## Open / blocked
 
-- Waits on the cross-check and the user's review.
+- Waits on the user's review, then on P2's merge, before the implementation plan.
 - Device checks: listed in the design view.
 - `docs/topics/scanning.md`'s Starting facts row for ARMSX2 is wrong at `3.0.5`; the implementation corrects it.
+- Sentences for the orchestrator to write at the merge (the shared docs this thread doesn't edit):
+  - `spec.md` Status: ARMSX2's scanner, stored scan and mapping are built, every setting by hand. Maintenance: no change.
+  - `scanning.md`, the count above Starting facts: ARMSX2 moves from split to private (one fewer split, one more private).
+  - `scanning.md`, "The cases behind it": "ARMSX2's data folder moves by Android's folder picker, kept in the grant table,
+    marked by `PCSX2-Android.ini`; its BIOS folder stays in `Android/data` wherever the data folder is".
+  - `writing.md`: ARMSX2 leaves the `ini` handler's list; it joins the apps with no binds file reap can write.
+  - `settings.md`, "An app's data folder": ARMSX2's setup offers internal storage, an SD card or a folder picked in
+    Android's picker, and can be reopened.
+  - `architecture.md`: `armsx2` joins the `scan/apps/` row, and the sweep's users.
 - `docs/topics/settings.md` and `scanning.md` say ARMSX1–3's data folder moves by a first-run pick. For ARMSX2 it is the
   folder picker, with a grant, and setup can be reopened. ARMSX1 and ARMSX3 weren't read.

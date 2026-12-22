@@ -1,15 +1,16 @@
 # ARMSX2's scanner and mapping: design view before the plan
 
 Written 2026-12-22 from `tasks/2026-12-22-armsx2-research.md` (ARMSX2 `3.0.5`, commit `c1bd6b2`). No code yet. The
-implementation plan follows your review.
+implementation plan follows your review. Revised the same day after the orchestrator's cross-check: decisions 3 and 7,
+the shared changes, the device checks' numbers.
 
 ## In short
 
 - **ARMSX2 moved its settings.** `PCSX2-Android.ini`, which reap's notes name as its config file, is now an output: the app
   rewrites it from private storage at every game start. Hotkeys and controller binds are private too.
 - **So all of reap's ARMSX2 hotkeys and its button layout are set by hand,** as for melonDS and WatermelonDS: `plan` lists
-  each one once, with the menu it is in. On the RP5 that is 6 hotkeys. `plan` lists the
-  button layout too, but the app's default is already right there.
+  each one once, with the menu it is in. On the RP5 that is 6 hotkeys. `plan` lists the button layout
+  too, but the app's default is already right there.
 - **What the scanner adds** is the rest: where memory cards, save states and BIOS files go, picking the ROM folder,
   `data_folder`, and a check on every release that the hotkeys reap names still exist.
 - **No schema change and no `format` bump.** The proposed scan and mapping already load and pass reap's own checks.
@@ -22,10 +23,10 @@ implementation plan follows your review.
 | `armsx2.scan.json` | the stored scan: 6 places, 124 keys | new, generated |
 | `armsx2.yaml` | the mapping: 7 by-hand routes | new |
 | `reap.scan.tree`, `reap.scan.cli` | tell a scanner which release it is reading | small change (Shared changes, 1) |
-| `reap.settings` | which ROM folder an app with one system is given | small change, your decision 3 |
+| `android.sweep`, `reap.scan.gitcache` | fetch only the files a sweep reads | small change (Shared changes, 2) |
 
-It reads Kotlin with a few fixed patterns. It uses none of the melonDS-family readers in `android.py`: ARMSX2 has no
-preference screens, only code.
+It reads its keys from Kotlin with a few fixed patterns, not with `android.py`'s key readers: ARMSX2 has no preference
+screens, and most of its keys are built from parts. It does use `android.py`'s sweep.
 
 ## What a scan does
 
@@ -41,12 +42,15 @@ reap-scan apps scan armsx2
            ui/memorycards, ui/saves      -> memcards and sstates under the data folder
            config/Settings.kt, native-lib.cpp -> that a game start still pushes settings into PCSX2-Android.ini
            app/build.gradle.kts, tools/build-release-apk.sh -> com.armsx2, github, 37
-4 compare  against the stored scan
+4 sweep    every Kotlin and Java file the release builds -> any file that touches private preferences and that the
+           scanner doesn't list is a problem (decision 7)
+5 compare  against the stored scan
 ```
 
 | fact | if the next release changes it |
 |---|---|
 | a hotkey or bind | New, Gone or Changed; a line in either list that doesn't fit the pattern is a scanner problem |
+| a new file that touches private preferences | scanner problem, until someone reads it and lists it with a reason |
 | the pickers, the grants, a folder's name | scanner problem |
 | the push into the INI | scanner problem: if it goes, the INI may be writable again and the design should be looked at again |
 
@@ -82,7 +86,7 @@ Real output of a scratch prototype run on the `3.0.5` source, abridged to 5 of i
 ```
 
 **Left out, and named in the scanner's `beyond`:** the 268 settings inside the one `config.global` string, every other
-private key, the INI's keys (decision 2), player 2's and per-game binds, the per-game INIs, and `achievements.ini`, which
+private key (the stick, gyro and trigger settings beside the hotkeys among them), the INI's keys (decision 2), player 2's and per-game binds, the per-game INIs, and `achievements.ini`, which
 holds the RetroAchievements token and which reap must never read or print.
 
 ## The mapping
@@ -128,11 +132,12 @@ button. Select also reaches the game.
 2. **Leave `PCSX2-Android.ini`'s keys out?** The cost: `apps.armsx2.raw` can't set the roughly 200 INI keys the app
    doesn't overwrite, which are mostly debug switches. Storing all of them would let you set another 252 that ARMSX2
    silently undoes. **Recommended:** leave them out; a raw INI key is refused.
-3. **Which ROM folder does reap tell you to pick?** Today, the whole `ROMs` folder. ARMSX2 scans subfolders and shows any
-   `.iso` or `.chd` it can't identify as a PS2 game, so your GameCube and Xbox discs would appear in it.
-   **Recommended:** for an app that runs one enabled system, reap names that system's folder, `ROMs/ps2`. This is a rule
-   for every such app, so it is a shared change. Without it, `apps.armsx2.settings.folders.roms: ROMs/ps2` in your config
-   does the same.
+3. **ARMSX2 gets `ROMs/ps2`, through the rule Dolphin's design proposes:** one pick for each enabled system an app runs.
+   There is nothing to decide here beyond that rule. ARMSX2 adds a reason for it: it scans subfolders and shows any `.iso`
+   or `.chd` it can't identify as a PS2 game, so with the whole `ROMs` folder picked, your GameCube and Xbox discs would
+   appear in it. Dolphin's step thread builds the rule.
+   **Until that merges,** ARMSX2's plan says `pick /storage/emulated/0/ROMs as armsx2's roms folder`. Setting
+   `apps.armsx2.settings.folders.roms: ROMs/ps2` in your config makes it name the right folder.
 4. **Which exit hotkey?** "Close Game" returns to where the game was started; "Close Game & Quit" leaves ARMSX2. Both ask
    first, and each has a no-confirm twin. **Recommended:** "Close Game & Quit": reap's exit quits RetroArch and PPSSPP
    too, and the question protects against a stray press.
@@ -141,39 +146,45 @@ button. Select also reaches the game.
    outside `Android/data`, which uninstalling wipes, set `apps.armsx2.data_folder`.
 6. **Which release counts as newest?** ARMSX2 tags before it builds and publishes, so the highest tag may not be
    installable yet. **Recommended:** the release the pack picks, as for WatermelonDS. It needs the GitHub API.
-7. **Skip the sweep for new settings code?** reap promises that an Android scanner notices any file that touches private
-   preferences. In ARMSX2, 73 files do and only 17 carry the text the sweep looks for, so it would promise more than it
-   checks. **Recommended:** skip it, and say so in the scanner and in `scanning.md`.
+7. **Keep the sweep for new settings code?** reap promises that an Android scanner notices any new file that touches
+   private preferences. The usual mark, the text `sharedpreferences`, is in only 17 of ARMSX2's files. The rest go through
+   one accessor, `MainActivityRuntime.prefs`, and the sweep can look for that too. With both, and one small helper
+   (`RecentGamesAccess.prefs`), it catches 80 of the 341 files it reads at `3.0.5`, and a separate search found no file
+   that uses a `prefs` variable and escapes it.
+   **Recommended:** keep it. The cost is a list of about 80 files, each with a reason, and reading each new one a release
+   adds: 10 in `3.0`, 3 more by `3.0.4`, none in `3.0.5`. The promise in `spec.md` stays as it is.
 
 ## Enforced by code, or convention
 
 | | |
 |---|---|
-| **Enforced** | every hotkey and bind line parses; the stored scan is generated and closed; the mapping fits the scan and the settings list; a rename or removal of a hotkey shows in the next scan's report |
+| **Enforced** | every hotkey and bind line parses; a new file that touches private preferences stops the scan; the stored scan is generated and closed; the mapping fits the scan and the settings list; a rename or removal of a hotkey shows in the next scan's report |
+| **Not seen** | a new key in a file already listed; a file that reaches preferences through some new helper that carries none of the three marks. The scanner's `beyond` says both |
 | **Not enforced** | that a by-hand line's text matches the app: a renamed hotkey is reported as Changed or Gone, not Broken, and a person updates the text. `checked_on` says when someone last looked |
 | **Convention** | which hotkey stands for which setting; what is left out; the menu paths |
 
 ## Device checks
 
-On the RP5, with the user, during the end-to-end run. None blocks the build.
+On the RP5, with the user, during the end-to-end run. None blocks the build. The numbers are the ones
+they take in `docs/topics/devices.md`.
 
-1. The menu paths are as written, and holding Select then pressing R2 is captured and works in a game.
-2. In the `xbox` arrangement, Cross is on the south button with no change made.
-3. After setup, `dumpsys activity permissions` lists the ROM folder, and the data folder if one was picked, under ARMSX2.
-4. With `data_folder` set, setup's "Custom folder" takes it, and `PCSX2-Android.ini` appears in it.
-5. A BIOS that adb puts in `Android/data/com.armsx2/files/bios` shows in the app's BIOS Location screen. Setup's BIOS page
-   still has to be passed, and it only takes a folder you pick.
-6. The installed version name is `3.0.5`, with no suffix.
+19. The menu paths are as written, and holding Select then pressing R2 is captured and works in a game.
+20. In the `xbox` arrangement, Cross is on the south button with no change made.
+21. After setup, `dumpsys activity permissions` lists the ROM folder, and the data folder if one was picked, under ARMSX2.
+22. With `data_folder` set, setup's "Custom folder" takes it, and `PCSX2-Android.ini` appears in it.
+23. A BIOS that adb puts in `Android/data/com.armsx2/files/bios` shows in the app's BIOS Location screen. Setup's BIOS page
+    still has to be passed, and it only takes a folder you pick.
+24. The installed version name is `3.0.5`, with no suffix.
 
 ## Tasks, once approved
 
 | # | task | size |
 |---|---|---|
-| 1 | Docs first: `spec.md`, `scanning.md`, `writing.md`, `settings.md` | small |
-| 2 | Give a scanner its release's name | small |
+| 1 | Docs first: ARMSX2's own rows, the sweep's fetch, device checks 19 to 24 | small |
+| 2 | Give a scanner its release's name; fetch only the files a sweep reads | small |
 | 3 | `armsx2.py`, with tests on a made-up source tree | medium |
-| 4 | Accept the scan; write the mapping; shipped-data tests | small |
-| 5 | The one-system ROM folder rule, if you take decision 3 and no other thread owns it | small to medium |
+| 4 | Read the 80 swept files, and list each with its reason | medium |
+| 5 | Accept the scan; write the mapping; shipped-data tests | small |
 | 6 | Review, both test suites, backlog | small |
 
 ## Shared changes
@@ -181,23 +192,23 @@ On the RP5, with the user, during the end-to-end run. None blocks the build.
 What this design needs outside its own new files. **Stored-scan schema: no change, no `format` bump. Mapping schema: no
 change. Format handlers and encoders: none.**
 
-1. **A scanner needs the release's name** (`reap.scan.tree`, `reap.scan.cli`). ARMSX2's source names no version (its build
-   file says a stale `2.6.1`); the APK's version is the tag. `scanner.scan(tree)` isn't told the tag. Proposed: `Tree` gets
-   a `release`, set where the CLI makes the `GitTree`. Other scanners ignore it.
-2. **The ROM folder for an app that runs one system** (`SettingsStep._reads` and `move` in `reap.settings.places`; decision
-   3). Proposed: when exactly one enabled system names a non-frontend app as its emulator, and `folders.roms` isn't set
-   for that app itself, its ROM folder is `folders.roms/<the system's folder>`. **Affects Dolphin, hakuX, melonDS and
-   WatermelonDS as well**, whose ROM pick would be listed once more with the new folder. Flycast has two systems, so its
-   design has to say what it wants. The orchestrator should pick one owner.
-3. **`SCANNERS`** in `reap/scan/apps/__init__.py` gains `armsx2`.
-4. **Generic Android and C++ helpers:** no new reader. The scanner reuses `cpp.find` and `KEYCODES` in `reap.scan.models`.
-5. **Doc rows:**
-   - `scanning.md`: ARMSX2's Starting facts row and its reach (`split` becomes `private`), and the counts above that table;
-     the ARMSX line in "The cases behind it"; the release-rule row; the sweep's exception (decision 7);
-   - `spec.md`: Status, and Maintenance's promise about the sweep;
-   - `writing.md`: ARMSX2 leaves the `ini` handler's list; ROM folder rule (decision 3);
-   - `settings.md`: how ARMSX2's data folder moves;
-   - `architecture.md`: the scanner list.
+1. **A scanner needs the release's name** (`scan/tree.py`, `scan/cli.py`). ARMSX2's source names no version (its build file
+   says a stale `2.6.1`); the APK's version is the tag. `scanner.scan(tree)` isn't told the tag. Proposed: `Tree` gets a
+   `release`, set where the CLI makes the `GitTree`. Other scanners ignore it. This thread owns it.
+2. **A sweep fetches only what it reads** (`android.sweep`, `scan/tree.py`, `scan/gitcache.py`). Today the first listing
+   fetches the whole commit: 408 MB for ARMSX2, a full PCSX2 tree, where the sweep reads 6.6 MB. Proposed: listing fetches
+   nothing, and the sweep asks for the files it is about to read, in one go. Tried with `git` on ARMSX2: 341 files in under
+   a second. The rule that a file missing afterwards stops the scan stays. It changes no result for melonDS or WatermelonDS,
+   which their reviewed scans will show. **hakuX's design uses the sweep too.** This thread can own it.
+3. **`android.Layout`'s preference-screen fields get defaults.** ARMSX2 has no such screens; the sweep needs only
+   `settings`. hakuX's design asks for the same, so whichever builds first adds it.
+4. **`SCANNERS`** in `scan/apps/__init__.py` gains `armsx2`.
+5. **Reused as they are:** `release.pack_release` (decision 6), `cpp.find`, `KEYCODES` in `reap.scan.models`.
+6. **Docs.** This thread edits only ARMSX2's own rows in `scanning.md` (Starting facts, the release rule), the sentences
+   on how a sweep fetches, and `devices.md`'s checks 19 to 24. The sentences it wants elsewhere are in its task file, for
+   the orchestrator to write at the merge.
+
+**No longer here:** the ROM folder rule. Dolphin's step thread owns it (decision 3).
 
 **Considered and dropped:** a key on by-hand routes, so a renamed hotkey would be Broken. The report already shows it as
 Changed or Gone, and nothing reap writes depends on it.
