@@ -294,9 +294,12 @@ the item, and where the detail is.
   `src/reap/settings/` writes it, and spec.md's Status doesn't list that as not built. When it's built, a raw `true`
   needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
   would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
-- 2026-12-22 flycast design → Flycast's stage 2 plan: with `hotkeys.modifier: none`, a hotkey and a face bind can want
-  one button, and Flycast keeps only one of them; and reap doesn't look at Flycast's per-game and `_arcade` pad files,
-  which win over the one it writes. (plans/2026-12-22-flycast-scanner-design.md, "Known limits of stage 2")
+- 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
+  and descriptor pad files, which win over the one it writes.
+  (plans/2026-12-22-flycast-pad-file.md, "Known limits")
+- 2026-12-22 flycast pad-file plan → whoever next works on RetroArch's hotkeys: with a hotkey on the modifier's own
+  button (`modifier: start`, Exit on Start), RetroArch is given one button for both; nobody has checked whether Start
+  alone then quits. (src/reap/settings/wanted.py, `app_wanted`)
 - 2026-12-22 flycast plan → once Flycast's and Dolphin's scanners are both in: each reads C++ enums, Flycast's in
   `flycastoptions._enum`, Dolphin's in the reader its plan adds to `scan/apps/cpp.py`; one would do for both, and
   PPSSPP's `_constants` is a third. So with the `#if` conditions (`flycastoptions._condition_in`, PPSSPP's and ES-DE's own),

@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Place, data_dir, data_folder_moves, key_item, load_controller, place_item
+from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Place, data_folder_moves, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -12,7 +12,6 @@ from reap.scan.apps.flycastoptions import OPTION_CPP, OPTION_H
 from tests.fakenet import FakeWeb
 from tests.flycast_tree import FILES, edit, line_of, tree
 from tests.test_settings_step import STORAGE, TREE, bench, install, nova_device, planned
-from tests.test_settings_wanted import eff, notes, wanted
 
 CFG, PAD = flycast.CFG, flycast.PAD
 PREFS = "com.flycast.emulator_preferences.xml"
@@ -368,21 +367,6 @@ def test_the_shipped_facts():
     assert set(facts.places) == {"arcade_saves", "bios", "data", "roms", "states", "vmus", CFG, PREFS, PAD}
     assert [entry.name for entry in facts.places["bios"].holds] == ["dc_boot.bin", "dc_bios.bin", "airlbios.zip", "awbios.zip", "f355bios.zip", "f355dlx.zip", "hod2bios.zip", "naomi.zip", "naomi2.zip", "segasp.zip"]
     assert not data_folder_moves(facts)  # so apps.flycast.data_folder is refused
-
-
-def test_the_shipped_mapping_lists_five_chords_and_the_layout_by_hand():
-    rp5 = load_controller(data_dir() / "models", "rp5").arrangements["xbox"]
-    got = wanted("flycast", eff(), rp5)
-    assert notes(got) == ["flycast hotkeys.show_fps: no key for it"]
-    menu = "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: "
-    assert [item.text for item in got if item.text not in notes(got)] == [
-        f"hotkeys.menu: {menu}Menu = select + west",
-        f"hotkeys.save_state: {menu}Save State = select + r1",
-        f"hotkeys.load_state: {menu}Load State = select + l1",
-        f"hotkeys.fast_forward: {menu}Fast-forward = select + r2",
-        f"hotkeys.exit: {menu}Exit = select + start",
-        f"controls.layout: {menu}A, B, X, Y = A on the south button, B east, X west, Y north",
-    ]
 
 
 def test_the_release_s_own_version_name_isnt_newer_than_the_mapping(tmp_path):

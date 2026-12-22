@@ -220,6 +220,11 @@ What `apply` does follows the mapping's `first_run.asks`:
   no `data_folder`), `plan` notes `<app>: its first run asks you to pick its data folder; its
   settings follow on the next run` (`tap through its setup`, for a first run that needs you for anything but a pick), and the
   outcome is pending with the same text. In each case, they follow once the app has made the file.
+- **The file is named after the pad** ([scanning.md](scanning.md#places)), such as Flycast's: the app makes it as it
+  first hears from the pad, not as it starts, so the outcome asks you to open the app once, press any button on the pad
+  and leave it. After you change `device.controller_mode` the pad has another name, and needs one press again. reap
+  doesn't make the file itself: the app replaces its own defaults with it, and may not be able to save over a file adb
+  made ([devices.md](devices.md#open-checks), check 13).
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
 (RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change

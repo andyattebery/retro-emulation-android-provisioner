@@ -1,13 +1,16 @@
 # flycast's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
-# The hotkeys and binds are in a file for each pad, mappings/Android_<pad name>.cfg, which reap doesn't write yet.
+# Its hotkeys and face buttons are in a file for each pad, which Flycast makes at the pad's first press.
 reviewed: {"release": "v2.7", "commit": "5aa091fde632fb332c8d8c34e280d62dc951954c", "version": "v2.7"}
-first_run: {asks: nothing, checked_on: "v2.7"}
+first_run: {asks: tap, checked_on: "v2.7"}
 chords: {takes: true, checked_on: "v2.7"}
+unbound: ""
+binds:
+  file: pad_map
+  encoder: flycast_binding
+  slots: {south: [btn_a], east: [btn_b], west: [btn_x], north: [btn_y]}
 settings:
-  hotkeys.menu:         {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Menu"}
-  hotkeys.save_state:   {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Save State"}
-  hotkeys.load_state:   {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Load State"}
-  hotkeys.fast_forward: {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Fast-forward"}
-  hotkeys.exit:         {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: Exit"}
-  controls.layout:      {route: by_hand, where: "Settings > Controls > your controller's Map (press a button on it if it isn't listed), Dreamcast Controls: A, B, X, Y",
-                         values: {xbox: "A on the south button, B east, X west, Y north", nintendo: "A on the east button, B south, X north, Y west"}}
+  hotkeys.menu:         {route: file, file: pad_map, key: [btn_menu], encoder: flycast_binding}
+  hotkeys.save_state:   {route: file, file: pad_map, key: [btn_quick_save], encoder: flycast_binding}
+  hotkeys.load_state:   {route: file, file: pad_map, key: [btn_jump_state], encoder: flycast_binding}
+  hotkeys.fast_forward: {route: file, file: pad_map, key: [btn_fforward], encoder: flycast_binding}
+  hotkeys.exit:         {route: file, file: pad_map, key: [btn_escape], encoder: flycast_binding}
