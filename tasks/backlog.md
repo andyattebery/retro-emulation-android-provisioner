@@ -498,7 +498,8 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
   takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run → `places.py`: a place whose app keeps its grant after moving back to its default folder reads as
-  the old folder, with no note (ARMSX2: Custom folder, then Internal). When the marker is in both the granted folder and
+  the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
+  keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
   the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run → the system files plan: the note `<app> expects its system files in <folder>` can mislead: a BIOS
   put in ARMSX2's folder doesn't get you past setup's BIOS page when the app is opened from its icon, only when a frontend

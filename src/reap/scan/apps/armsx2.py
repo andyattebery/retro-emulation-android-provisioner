@@ -7,8 +7,8 @@ because an ARMSX2 that stops doing it could take its settings by file.
 
 Files read:
 
-- input/ControllerMappings.kt: the 48 hotkeys (enum SysHotkey: a preferences key and a label, plus the ".mod" key for
-  the button held with it) and the 25 controller binds (the actions list: an id under "pad.map.", a label and a default
+- input/ControllerMappings.kt: the hotkeys (enum SysHotkey: a preferences key and a label, plus the ".mod" key for
+  the button held with it) and the controller binds (the actions list: an id under "pad.map.", a label and a default
   keycode). Every line of the two lists must be read, or the scan is a scanner problem;
 - runtime/MainActivityRuntime.kt: the preferences file's name, the three folder keys, the default data folder, the fixed
   BIOS folder, and the push at a game start; config/Settings.kt and native-lib.cpp: where the push goes; NativeApp.java:
@@ -17,9 +17,8 @@ Files read:
 - ui/memorycards/, ui/saves/ and pcsx2/Pcsx2Config.cpp: the memory card and save state folders. The core would take
   others from [Folders] in the INI, but the app's own screens read the folders under the data folder, so nothing moves
   these places but the data folder;
-- app/build.gradle.kts, the two release scripts under tools/ and .github/workflows/release.yml: the build. The source
-  names no current version: the workflow passes the release's tag through both scripts as the version name, so the version is the
-  release's name.
+- app/build.gradle.kts and tools/build-release-apk.sh: the build. The source names no current version: the script passes
+  one in, which ARMSX2's release workflow takes from the tag, so the version is the release's name.
 
 The release is the one the pack installs: ARMSX2's workflow tags a commit before it builds, and leaves a draft.
 
@@ -27,8 +26,9 @@ The sweep marks a file by the type's name, by MainActivityRuntime.prefs, the one
 RecentGamesAccess.prefs. Every marked file is listed as unread with its reason, ControllerMappings.kt too, since only
 its two lists are read.
 
-A comment never counts (`//` in Kotlin, Java and C++, a `#` line in the scripts and the workflow): a token or an entry
-that is commented out has gone.
+A pin holds what a fact needs (a key's name, a function's, a folder's) and not the variables around it, so that a release
+that only tidies its code still scans. A `//` comment, or a `#` line in the script, never counts: what is commented out has
+gone. A pin can't tell a call that is made from one that a condition now skips.
 """
 
 from __future__ import annotations
@@ -65,9 +65,7 @@ NATIVE_APP = MAIN + "kr/co/iefriends/pcsx2/NativeApp.java"
 CORE = "pcsx2/Pcsx2Config.cpp"
 GRADLE = ROOT + "app/build.gradle.kts"
 RELEASE_APK = ROOT + "tools/build-release-apk.sh"
-RELEASE_TARGETS = ROOT + "tools/build-release-targets.sh"
-WORKFLOW = ".github/workflows/release.yml"
-FILES = (MAPPINGS, RUNTIME, CONFIG, SETUP, SETUP_MODEL, CARDS, STATES, NATIVE, NATIVE_APP, CORE, GRADLE, RELEASE_APK, RELEASE_TARGETS, WORKFLOW)
+FILES = (MAPPINGS, RUNTIME, CONFIG, SETUP, SETUP_MODEL, CARDS, STATES, NATIVE, NATIVE_APP, CORE, GRADLE, RELEASE_APK)
 PREFS = "ARMSX2.xml"
 INI = "PCSX2-Android.ini"
 
@@ -188,7 +186,7 @@ SPEC = Spec(
         "ARMSX2.xml's other keys, among them config.global, the app's settings in one JSON string, and Discord and RetroAchievements sign-in data",
         "a new key in a file the sweep lists, and a file that reaches the preferences with none of the sweep's marks on one line: by another helper, or by the accessor written some other way",
         "setup's SD card choice, which moves the data folder to the card's own Android/data/com.armsx2/files with no picker and no grant, in systemDir alone",
-        "a data folder moved back to Internal: the app keeps its grant on the folder picked before, and leaves its files there",
+        "a data folder moved back to Internal, or a ROM folder taken out of the library: the app keeps its grant on it",
         f"{INI}'s keys: the app writes its settings over most of them at every game start, and reads them once, in an install that has no settings",
         "gamesettings/<serial>_<CRC>.ini, a game's settings, written from the preferences",
         "armsx2-settings.json, a copy of the settings, read only by an install that has none",
@@ -223,7 +221,7 @@ def scan(tree: Tree) -> Scan:
 def _lines(text: str, path: str) -> list[str]:
     """The file's lines, without its comments, so nothing commented out is read."""
     lines = text.splitlines()
-    if path.endswith((".sh", ".yml")):
+    if path.endswith(".sh"):
         return ["" if line.lstrip().startswith("#") else line for line in lines]
     return [strip_comment(line).rstrip() if "//" in line else line.rstrip() for line in lines]
 
@@ -233,7 +231,7 @@ def _lines(text: str, path: str) -> list[str]:
 
 def _entries(lines: list[str], opening: str, closing: str, pattern: re.Pattern[str], what: str) -> list[tuple[int, re.Match[str]]]:
     """Each entry of a list in ControllerMappings.kt, with its 1-based line: every line from `opening` to `closing` but
-    the blank ones must match `pattern`, so a new shape of entry is a scanner problem, and so is a call on the list that
+    the blank ones and a comment's must match `pattern`, so a new shape of entry is a scanner problem, and so is a call on the list that
     follows it, which could add entries."""
     start = find(lines, opening, MAPPINGS, what)
     found = []
@@ -245,7 +243,7 @@ def _entries(lines: list[str], opening: str, closing: str, pattern: re.Pattern[s
             if next((after.strip() for after in lines[number:] if after.strip()), "").startswith("."):
                 raise ScanError(f"{MAPPINGS}:{number}: {what} goes on after its last entry, which this scanner doesn't read")
             return found
-        if not text:
+        if not text or text.startswith(("/*", "*")):
             continue
         match = pattern.match(text)
         if match is None:
@@ -269,7 +267,7 @@ def _hotkeys(lines: list[str], where: dict[str, str]) -> list[Key]:
         'private const val MOD_SUFFIX = ".mod"',
         "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)",
         "MainActivityRuntime.prefs.getInt(h.prefKey + MOD_SUFFIX, KeyEvent.KEYCODE_UNKNOWN)",
-        "val hotkeys = SysHotkey.values().map { action ->",  # the hotkeys a game answers to are this list and no other
+        "val hotkeys = SysHotkey.",  # the hotkeys a game answers to are this list and no other
     ):
         find(lines, token, MAPPINGS, what)
     return [
@@ -284,7 +282,7 @@ def _binds(lines: list[str], where: dict[str, str]) -> list[Key]:
     what = "the bind list"
     for token in ('private const val KEY_PREFIX = "pad.map."', "resolveInt(playerPrefix(player) + KEY_PREFIX + action.id, action.defaultPhysicalKeyCode)"):
         find(lines, token, MAPPINGS, what)
-    _within(lines, "private fun buildRuntimeBindings(serial: String?): RuntimeBindings {", ("actions.forEach { action ->",), MAPPINGS, what, whole=True)
+    _within(lines, "private fun buildRuntimeBindings(serial: String?): RuntimeBindings {", ("actions.forEach {",), MAPPINGS, what)
     keys = []
     for number, match in _entries(lines, "val actions = listOf(", "    )", _ACTION, what):
         code = match["code"]
@@ -297,35 +295,33 @@ def _binds(lines: list[str], where: dict[str, str]) -> list[Key]:
 
 def _folder_keys(runtime: list[str], where: dict[str, str]) -> list[Key]:
     """The picked data folder and BIOS file, as paths, and the picked ROM folders, a JSON list of picker URIs."""
-    return [
-        _key(where, f"{RUNTIME}:{find(runtime, f'prefs.getString({chr(34)}{name}{chr(34)}, null)', RUNTIME, what)}", name, kind)
-        for name, kind, what in (("systemDir", "path", "the data folder's key"), ("bios", "path", "the BIOS file's key"), ("romsDirs", "string", "the ROM folders' key"))
-    ]
+    keys = []
+    for name, kind, what in (("systemDir", "path", "the data folder's key"), ("bios", "path", "the BIOS file's key"), ("romsDirs", "string", "the ROM folders' key")):
+        token = f'prefs.getString("{name}", null)'
+        keys.append(_key(where, f"{RUNTIME}:{find(runtime, token, RUNTIME, what)}", name, kind))
+    return keys
 
 
 # --- places ------------------------------------------------------------------------------------------
 
 
-def _within(lines: list[str], opening: str, tokens: tuple[str, ...], path: str, context: str, whole: bool = False) -> int:
-    """The 1-based line of `opening`, a declaration whose body (to the line closing it at its own indent) holds every
-    token; `whole`: as a line of its own, so a call made only under a condition is not the call."""
+def _within(lines: list[str], opening: str, tokens: tuple[str, ...], path: str, context: str) -> int:
+    """The 1-based line of `opening`, a declaration that holds every token between that line and the one closing it at
+    its own indent."""
     start = find(lines, opening, path, context)
     first = lines[start - 1]
     indent = first[: len(first) - len(first.lstrip())]
     end = next((index for index in range(start, len(lines)) if lines[index].rstrip() == indent + "}"), None)
     if end is None:
         raise ScanError(f"{path}:{start}: {context} never ends")
-    body = [line.strip() for line in lines[start:end]]
     for token in tokens:
-        if whole and token not in body:
-            raise ScanError(f"{path}: {context} no longer has the line {token!r}")
-        find(body, token, path, context)
+        find(lines[start - 1 : end], token, path, context)
     return start
 
 
 def _places(lines: dict[str, list[str]], where: dict[str, str]) -> dict[str, Place]:
     runtime = lines[RUNTIME]
-    grant = "contentResolver.takePersistableUriPermission("
+    picker, grant = "ActivityResultContracts.OpenDocumentTree()", "contentResolver.takePersistableUriPermission("
     places: dict[str, Place] = {}
 
     def place(name: str, path: str, line: int, value: Place) -> None:
@@ -337,20 +333,17 @@ def _places(lines: dict[str, list[str]], where: dict[str, str]) -> dict[str, Pla
     place("bios", RUNTIME, find(runtime, 'File(context.getExternalFilesDir(null) ?: context.dataDir, "bios")', RUNTIME, "the BIOS folder"),
           Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),)))
     # A BIOS kept elsewhere is moved there at every start, and the core is given it.
-    find(runtime, "val target = File(internalBiosDir(applicationContext).apply { mkdirs() }, src.name)", RUNTIME, "the BIOS folder")
+    find(runtime, "File(internalBiosDir(applicationContext).apply { mkdirs() }", RUNTIME, "the BIOS folder")
     find(lines[NATIVE_APP], 'biosFolder = externalFilesDir.getAbsolutePath() + java.io.File.separator + "bios";', NATIVE_APP, "the BIOS folder")
     # The default data folder, unless setup's "Custom folder" picked one: the picker, its grant, and systemDir.
     default = find(runtime, "context.getExternalFilesDir(null)?.absolutePath ?: context.dataDir.absolutePath", RUNTIME, "the default data folder")
-    find(runtime, "val chosen = systemDirPosix() ?: return internalDataRoot(context)", RUNTIME, "the data folder")
-    if "EmuFolders::DataRoot = _szPath;" not in [line.strip() for line in lines[NATIVE]]:
-        raise ScanError(f"{NATIVE}: the core's data folder is no longer the one the app gives it")
-    _within(lines[SETUP], "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree())",
-            (grant, "?.let(viewModel::selectCustomStorage)"), SETUP, "the data folder's picker")
-    find(lines[SETUP_MODEL], 'putString("systemDir", selected)', SETUP_MODEL, "the data folder's pick")
+    find(runtime, "systemDirPosix() ?: return internalDataRoot(context)", RUNTIME, "the data folder")
+    find(lines[NATIVE], "EmuFolders::DataRoot = _szPath;", NATIVE, "the data folder the core is given")
+    _within(lines[SETUP], "val customFolderPicker =", (picker, grant, "viewModel::selectCustomStorage"), SETUP, "the data folder's picker")
+    find(lines[SETUP_MODEL], 'putString("systemDir",', SETUP_MODEL, "the data folder's pick")
     place("data", RUNTIME, default, Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=(Mover("picker", kept="grant"),), marker=INI))
-    _within(lines[SETUP], "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree())",
-            ("uri?.let(viewModel::addGameFolder)",), SETUP, "the ROM folders' picker")
-    picked = _within(lines[SETUP_MODEL], "fun addGameFolder(uri: Uri) {", (grant, "MainActivityRuntime.setRomsDirs(updated)"), SETUP_MODEL, "a ROM folder's pick")
+    _within(lines[SETUP], "val folderPicker =", (picker, "viewModel::addGameFolder"), SETUP, "the ROM folders' picker")
+    picked = _within(lines[SETUP_MODEL], "fun addGameFolder(uri: Uri) {", (grant, "MainActivityRuntime.setRomsDirs("), SETUP_MODEL, "a ROM folder's pick")
     place("roms", SETUP_MODEL, picked, Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),)))
     # The core writes to its default folders, and the app's own screens look there (the save screen in a few more).
     find(lines[CORE], 'LoadPathFromSettings(si, DataRoot, "MemoryCards", "memcards")', CORE, "the memory card folder")
@@ -367,9 +360,9 @@ def _pins(lines: dict[str, list[str]]) -> None:
     for in the function that takes it, from the start of a game to the INI, so a step that moves or goes is noticed. The
     settings pushed aren't counted: one stands for them."""
     context = "the push of the settings into the INI at a game start"
-    _within(lines[RUNTIME], "fun start() {", ("applyRendererPrefs()",), RUNTIME, context, whole=True)
-    _within(lines[RUNTIME], "private fun applyRendererPrefs() {", ("resolved.applyTo()",), RUNTIME, context, whole=True)
-    _within(lines[CONFIG], "fun applyTo() {", ('put("EmuCore/Speedhacks", "EECycleRate", "int", cpu.eeCycleRate.toString())',), CONFIG, context, whole=True)
+    _within(lines[RUNTIME], "fun start() {", ("applyRendererPrefs()",), RUNTIME, context)
+    _within(lines[RUNTIME], "private fun applyRendererPrefs() {", (".applyTo()",), RUNTIME, context)
+    _within(lines[CONFIG], "fun applyTo() {", ('put("EmuCore/Speedhacks", "EECycleRate",',), CONFIG, context)
     _within(lines[CONFIG], "private fun put(section: String, key: String, type: String, value: String) {",
             ("NativeApp.setSetting(section, key, type, value)",), CONFIG, context)
     _within(lines[NATIVE], "Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(",
@@ -392,7 +385,7 @@ def _build(lines: dict[str, list[str]]) -> tuple[Build, str]:
     # One place sets each, so no flavor, build type or script changes it.
     for path, token, count in (
         (GRADLE, "applicationId = ", 1), (GRADLE, "applicationIdSuffix", 0), (GRADLE, "targetSdk", 1),
-        (RELEASE_APK, "armsx2.applicationId", 0), (RELEASE_TARGETS, "armsx2.applicationId", 0),
+        (GRADLE, "versionName = ", 1), (GRADLE, "versionNameSuffix", 0), (RELEASE_APK, "armsx2.applicationId", 0),
     ):
         if sum(token in line for line in lines[path]) != count:
             raise ScanError(f"{path}: {token.removesuffix(' = ')} is set somewhere this scanner doesn't read")
@@ -400,20 +393,10 @@ def _build(lines: dict[str, list[str]]) -> tuple[Build, str]:
 
 
 def _version(release: str | None, lines: dict[str, list[str]]) -> tuple[str, str]:
-    """The release's name: the workflow tags the version it is given, and the build takes it as the version name."""
+    """The release's name, which the release script takes as VN and gives the build as its version name."""
     if release is None:
         raise ScanError("ARMSX2's source names no version, and the scan wasn't told its release")
-    context = "the version name's way from the tag to the build"
-    for path, token in (
-        (WORKFLOW, 'ref="refs/tags/$VN"'),
-        (WORKFLOW, 'tools/build-release-targets.sh "${{ matrix.target }}"'),
-        (RELEASE_TARGETS, 'VC="$VC" VN="$VN" "$HERE/build-release-apk.sh" "$out"'),
-        (GRADLE, 'versionName = providers.gradleProperty("armsx2.versionName").orNull'),
-    ):
-        find(lines[path], token, path, context)
-    if {line.strip() for line in lines[WORKFLOW] if line.strip().startswith("VN:")} != {"VN: ${{ inputs.version }}"}:
-        raise ScanError(f"{WORKFLOW}: a job's version isn't the one the workflow is given, which it tags")
-    for token, count in (("versionName = ", 1), ("versionNameSuffix", 0)):
-        if sum(token in line for line in lines[GRADLE]) != count:
-            raise ScanError(f"{GRADLE}: {token.removesuffix(' = ')} is set somewhere this scanner doesn't read")
-    return release, f"{RELEASE_APK}:{find(lines[RELEASE_APK], '-Parmsx2.versionName=' + chr(34) + '$VN' + chr(34), RELEASE_APK, context)}"
+    context = "the version name the release script passes in"
+    find(lines[GRADLE], 'versionName = providers.gradleProperty("armsx2.versionName")', GRADLE, context)
+    token = '-Parmsx2.versionName="$VN"'
+    return release, f"{RELEASE_APK}:{find(lines[RELEASE_APK], token, RELEASE_APK, context)}"

@@ -65,6 +65,33 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
   `--move-files` never moves its default data folder. For every app, not this one, so in the backlog: the BIOS note, raw
   keys never written, and two texts.
 - The suites run on Python 3.14 (this machine's `uv run`) and 3.11; "both Pythons" above means those two.
+- 2026-12-22 14:53 CST: the whole-branch review (of `2900671`): nothing Critical, 3 Important, 6 Minor; ready to merge once they were
+  dealt with. What became of them:
+  - **The pins held spelling, not facts.** Run over older releases, one would have stopped the scan at `3.0.4` for a renamed
+    variable. Loosened throughout, with a test of nine harmless edits that must still scan. Now `2.9.3`, `2.9.6`, `2.9.7`,
+    `3.0` to `3.0.5` and `master` (`baf899a`) all scan with no problem, the sweep quiet on each: 120 keys to `3.0.1`, 124 since.
+  - **The version chain was over-built** (Task 2's review had asked for it). The workflow and the script between are no
+    longer read: they protect one note in `plan`, and device check 24 covers the result.
+  - **"A line of its own" didn't prove a call is made,** so that check is gone, and the docstring says what a pin can't tell.
+  - No test counts hotkeys or listed files any more: a release may add some. 67 checks deleted one at a time: all noticed.
+  - Dolphin's scanner has to change `tree.paths()` to `tree.fetch(tree.paths())` when it merges, or it downloads 1,907
+    files singly, with no conflict or test to show it. Its thread was told; it is in the report too.
+  - The merge commits from `main` keep git's default body; not worth rewriting history for.
+
+## Sentences for the orchestrator to write at the merge
+| where | write |
+|---|---|
+| `spec.md` Status | ARMSX2 joins the apps whose scanner, stored scan and mapping are built; every setting of it is by hand |
+| `scanning.md`, the count above Starting facts | one fewer split, one more private |
+| `scanning.md`, "The cases behind it" | the Vita3K line's "ARMSX1–3's by a first-run pick" becomes "ARMSX1's and ARMSX3's by a first-run pick", and a line of its own: "ARMSX2's data folder is `Android/data/com.armsx2/files` or one picked in Android's folder picker, kept in the grant table and marked by `PCSX2-Android.ini`; its BIOS folder stays in `Android/data` wherever the data folder is" |
+| `scanning.md`, the triage table, New or Changed | add: "a changed label may be named in a by-hand line's `where`, which has to follow it" |
+| `settings.md`, An app's data folder | "ARMSX1–3, whose onboarding offers …" stays true; add "ARMSX2's can be reopened" |
+| `writing.md`, Hotkeys | after WatermelonDS's sentence: "ARMSX2's hotkeys are private preferences, by hand too, each taking one button or two" |
+| `writing.md`, Controller binds | "has no `binds`": add ARMSX2 |
+| `writing.md`, Encoders and formats | take ARMSX2 out of the `ini` handler's list |
+| `architecture.md`, the `scan/apps/` row | add `armsx2` to the scanners, to `find`'s users, and to the sweep's; `cpp` also holds `strip_comment`, which it uses |
+| `architecture.md`, the "app source" row | add `tests/test_scan_armsx2.py` |
 
 ## Open / blocked
-- Nothing.
+- The merge into `main`: the orchestrator's, on the user's word.
+- Device checks 19 to 24, on the RP5.

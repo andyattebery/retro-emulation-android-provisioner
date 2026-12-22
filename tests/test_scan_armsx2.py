@@ -9,7 +9,7 @@ from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RELEASE_TARGETS, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES, WORKFLOW
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES
 from reap.scan.tree import DictTree
 from tests.fakenet import FakeWeb
 
@@ -127,8 +127,6 @@ Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
         create("github") {
 ''',
     RELEASE_APK: '"$GRADLE" -p "$ROOT_DIR" :app:assembleGithubRelease \\\n\t-Parmsx2.versionName="$VN" \\\n',
-    RELEASE_TARGETS: '\t\tVC="$VC" VN="$VN" "$HERE/build-release-apk.sh" "$out"\n',
-    WORKFLOW: '      VN: ${{ inputs.version }}\n            gh api "repos/x/git/refs" -f ref="refs/tags/$VN" -f sha="$GITHUB_SHA"\n          tools/build-release-targets.sh "${{ matrix.target }}"\n',
 }
 
 
@@ -216,9 +214,9 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
 @pytest.mark.parametrize(
     "path, old, new, message",
     [
-        (RUNTIME, "            resolved.applyTo()\n", "            if (first) resolved.applyTo()\n", PUSH),
-        (RUNTIME, "            resolved.applyTo()\n", "            /* resolved.applyTo() */\n", PUSH),
         (RUNTIME, "            resolved.applyTo()\n        }\n", "        }\n        fun onExport() {\n            resolved.applyTo()\n        }\n", PUSH),
+        (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the ROM folders' picker no longer has"),
+        (SETUP, "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the data folder's picker no longer has"),
         (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
         (SETUP_MODEL, "        MainActivityRuntime.setRomsDirs(updated)\n    }\n", "        MainActivityRuntime.setRomsDirs(updated)\n", "a ROM folder's pick never ends"),
@@ -231,13 +229,9 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (GRADLE, 'create("github") {\n', 'create("github") {\n            versionNameSuffix = "-github"\n', "versionNameSuffix is set somewhere this scanner doesn't read"),
         (RELEASE_APK, ":app:assembleGithubRelease", ':app:assembleGithubRelease -Parmsx2.applicationId="$ID"', "armsx2.applicationId is set somewhere this scanner doesn't read"),
         (GRADLE, "applicationId = armsx2ApplicationId.get()", 'applicationId = "org.armsx2"', "the application id no longer has"),
-        (GRADLE, 'versionName = providers.gradleProperty("armsx2.versionName").orNull ?: "2.6.1"', 'versionName = "3.1"', "the version name's way from the tag to the build no longer has"),
+        (GRADLE, 'versionName = providers.gradleProperty("armsx2.versionName").orNull ?: "2.6.1"', 'versionName = "3.1"', "the version name the release script passes in no longer has"),
         (GRADLE, 'create("github") {\n', 'create("github") {\n            versionName = "3.1"\n', "versionName is set somewhere this scanner doesn't read"),
-        (RELEASE_TARGETS, 'VC="$VC"', 'EXTRA="-Parmsx2.applicationId=$ID" VC="$VC"', "armsx2.applicationId is set somewhere this scanner doesn't read"),
-        (WORKFLOW, "VN: ${{ inputs.version }}\n", "VN: ${{ inputs.version }}\n          VN: ${{ inputs.version }}-android\n", "a job's version isn't the one the workflow is given"),
         (RELEASE_APK, ":app:assembleGithubRelease", ":app:assemblePlayRelease", "the release build no longer has"),
-        (WORKFLOW, 'ref="refs/tags/$VN"', 'ref="refs/tags/v$VN"', "the version name's way from the tag to the build no longer has"),
-        (RELEASE_TARGETS, 'VN="$VN"', 'VN="$VN-x"', "the version name's way from the tag to the build no longer has"),
     ],
 )
 def test_a_fact_that_moved_is_a_scanner_problem(path, old, new, message):
@@ -325,19 +319,33 @@ PINNED = [
     (GRADLE, 'create("github") {'),
     (RELEASE_APK, '"$GRADLE" -p "$ROOT_DIR" :app:assembleGithubRelease'),
     (RELEASE_APK, '-Parmsx2.versionName="$VN"'),
-    (RELEASE_TARGETS, 'VC="$VC" VN="$VN"'),
-    (WORKFLOW, "VN: ${{ inputs.version }}"),
-    (WORKFLOW, 'gh api "repos/x/git/refs"'),
-    (WORKFLOW, 'tools/build-release-targets.sh'),
 ]
 
 
 @pytest.mark.parametrize("path, piece", PINNED)
 def test_a_piece_commented_out_stops_the_scan(path, piece):
-    comment = "# " if path.endswith((".sh", ".yml")) else "// "
+    comment = "# " if path.endswith(".sh") else "// "
     start = piece[: len(piece) - len(piece.lstrip())]
     with pytest.raises(ScanError):
         scanned(**edited(path, piece, start + comment + piece.lstrip()))
+
+
+@pytest.mark.parametrize(
+    "path, old, new",
+    [
+        (MAPPINGS, "SysHotkey.values().map { action ->", "SysHotkey.entries.map { hotkey ->"),
+        (MAPPINGS, "        // Bindable screenshot.\n", "        /**\n         * Bindable screenshot.\n         */\n"),
+        (RUNTIME, "val target = File(internalBiosDir(applicationContext).apply { mkdirs() }, src.name)", "val moved = File(internalBiosDir(applicationContext).apply { mkdirs() }, old.name)"),
+        (RUNTIME, "            resolved.applyTo()\n", "            settings.applyTo()\n"),
+        (CONFIG, "cpu.eeCycleRate.toString()", "cpu.eeCycleRate.coerceIn(-3, 3).toString()"),
+        (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts", "val folderPicker = rememberLauncherForActivityResult(\n        ActivityResultContracts"),
+        (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("systemDir", path)'),  # as it was until 3.0.3
+        (SETUP_MODEL, "MainActivityRuntime.setRomsDirs(updated)", "MainActivityRuntime.setRomsDirs(folders)"),
+        (GRADLE, '?: "2.6.1"', '?: "3.0.5"'),
+    ],
+)
+def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
+    assert scanned(**edited(path, old, new)).facts == scanned().facts
 
 
 def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
@@ -356,15 +364,15 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
 
 def test_the_unread_list_names_each_file_once():
     paths = [entry.path for entry in SPEC.unread]
-    assert len(paths) == len(set(paths)) == 81 and MAPPINGS in paths and RUNTIME in paths
+    assert len(paths) == len(set(paths)) and MAPPINGS in paths and RUNTIME in paths
 
 
 def test_the_stored_scan_holds_what_the_mapping_names():
     stored, mapping = load_stored(data_dir() / "apps", "armsx2"), load_mapping(data_dir() / "apps", "armsx2")
     names = [key.key[0] for key in stored.facts.keys]
     hotkeys = [name for name in names if name.endswith(".keycode")]
-    assert len(hotkeys) == 48 and {f"{name}.mod" for name in hotkeys} == {name for name in names if name.endswith(".mod")}
-    assert len([name for name in names if name.startswith("pad.map.")]) == 25 and len(names) == 48 * 2 + 25 + 3
+    assert hotkeys and {f"{name}.mod" for name in hotkeys} == {name for name in names if name.endswith(".mod")}
+    assert {name for name in names if not name.startswith("pad.")} == {"systemDir", "bios", "romsDirs"}
     labels = {key.label for key in stored.facts.keys}
     named = [route.where.partition(": ")[2] for name, route in mapping.settings.items() if name.startswith("hotkeys.")]
     assert len(named) == 6 and set(named) <= labels

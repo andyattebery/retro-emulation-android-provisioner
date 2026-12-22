@@ -1,5 +1,8 @@
 # ARMSX2 Scanner Implementation Plan
 
+> **Built on 2026-12-22.** The record is `tasks/2026-12-22-armsx2-scanner-run.md`. The code below is the plan's; the reviews
+> changed the scanner's pins and several tests, so read the code itself for what is there now.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Every subagent runs on Opus.
 
 **Goal:** `reap plan` lists what ARMSX2 needs: its six hotkeys and its button layout by hand, the ROM folder to pick, and where its memory cards, save states and BIOS go; and `reap-scan` checks those facts against each release.

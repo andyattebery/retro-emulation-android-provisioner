@@ -1,7 +1,7 @@
 # ARMSX2's scanner and mapping: design view before the plan
 
-Written 2026-12-22 from `tasks/2026-12-22-armsx2-research.md` (ARMSX2 `3.0.5`, commit `c1bd6b2`). No code yet. The
-implementation plan follows your review. Revised the same day after the orchestrator's cross-check: decisions 3 and 7,
+Written 2026-12-22 from `tasks/2026-12-22-armsx2-research.md` (ARMSX2 `3.0.5`, commit `c1bd6b2`). **Approved by the
+user on 2026-12-22 and built:** the run is in `tasks/2026-12-22-armsx2-scanner-run.md`. Revised the same day after the orchestrator's cross-check: decisions 3 and 7,
 the shared changes, the device checks' numbers.
 
 ## In short
@@ -166,7 +166,8 @@ go on naming that folder.
 |---|---|
 | **Enforced** | every hotkey and bind line parses; a new file that touches private preferences stops the scan; the stored scan is generated and closed; the mapping fits the scan and the settings list; a rename or removal of a hotkey shows in the next scan's report |
 | **Not seen** | a new key in a file already listed; a file that reaches preferences through some new helper that carries none of the marks, or by the accessor written another way. The scanner's `beyond` says both |
-| **Not enforced** | that a by-hand line's text matches the app: a renamed hotkey is reported as Changed or Gone, not Broken, and a person updates the text. `checked_on` says when someone last looked |
+| **Enforced, after `accept`** | that each hotkey a by-hand line names is a label in the stored scan: a renamed one is reported as Changed or Gone, not Broken, and the test suite then fails until the text follows |
+| **Not enforced** | the menu a by-hand line names. `checked_on` says when someone last looked |
 | **Convention** | which hotkey stands for which setting; what is left out; the menu paths |
 
 ## Device checks

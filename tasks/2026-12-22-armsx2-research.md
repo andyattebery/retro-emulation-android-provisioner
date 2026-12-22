@@ -1,9 +1,8 @@
 # ARMSX2 source research and design view, for the scanner plan
 
-## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:59 CST
-The design is approved and the implementation plan is written and pre-flighted (`plans/2026-12-22-armsx2-scanner.md`). It
-waits for the orchestrator's read, and for the user's word to merge `main` into this branch. Nothing is built here yet.
+## Status: Done
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 14:53 CST
+The research, the approved design and the plan are done, and the plan is built (`tasks/2026-12-22-armsx2-scanner-run.md`).
 
 - **Repository:** `https://github.com/ARMSX2/ARMSX2.git` (GPL-3.0, a PCSX2 fork)
 - **Tag:** `3.0.5`, lightweight, commit `c1bd6b2a6f3f5d1f204aa04a06629ce9177d1fe1` (committed 2026-12-22 08:42:51 -0800).
@@ -209,22 +208,6 @@ Nothing Critical, 3 Important, 10 Minor. Tasks 1 to 3 applied and ran as written
 
 ## Open / blocked
 
-- Waits on the orchestrator's read of the plan, and on the user's word for `git merge main` on this branch: Task 1's code
-  is written against the refactored files.
 - Device checks: listed in the design view.
-- `docs/topics/scanning.md`'s Starting facts row for ARMSX2 is wrong at `3.0.5`; the implementation corrects it.
-- Sentences for the orchestrator to write at the merge (the shared docs this thread doesn't edit):
-  - `spec.md` Status: ARMSX2's scanner, stored scan and mapping are built, every setting by hand. Maintenance: no change.
-  - `scanning.md`, the count above Starting facts: ARMSX2 moves from split to private (one fewer split, one more private).
-  - `scanning.md`, "The cases behind it": "ARMSX2's data folder moves by Android's folder picker, kept in the grant table,
-    marked by `PCSX2-Android.ini`; its BIOS folder stays in `Android/data` wherever the data folder is".
-  - `writing.md`: ARMSX2 leaves the `ini` handler's list; it joins the apps with no binds file reap can write, and the apps
-    whose hotkeys are by hand (Hotkeys: "ARMSX2's are private preferences, each taking one button or two").
-  - `settings.md`, "An app's data folder": ARMSX2's setup offers internal storage, an SD card or a folder picked in
-    Android's picker, and can be reopened.
-  - `architecture.md`: `armsx2` joins the `scan/apps/` row and the sweep's users, and `tests/test_scan_armsx2.py` the "app
-    source" row of the testing seams.
-  - `scanning.md`, the triage table's "New or Changed" row: a label that changed may be named in a by-hand line's `where`,
-    which has to follow it.
 - `docs/topics/settings.md` and `scanning.md` say ARMSX1–3's data folder moves by a first-run pick. For ARMSX2 it is the
   folder picker, with a grant, and setup can be reopened. ARMSX1 and ARMSX3 weren't read.
