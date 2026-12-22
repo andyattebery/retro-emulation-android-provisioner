@@ -21,7 +21,7 @@ device:
 settings:
   hotkeys: {modifier: select, menu: west, save_state: r1, load_state: l1, fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
-  folders: {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
+  folders: {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
 
 chipsets:
   snapdragon_865:

@@ -31,7 +31,7 @@ _VOLUME_ROOT = r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4}
 # Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
 _PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)(?:/.*)?)?")
 
-SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
+SYSTEM_PURPOSES = ("bios", "firmware")  # system files, which reap.settings.system_files brings to each place
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
@@ -420,14 +420,11 @@ def system_files(app: str, located: list[Located]) -> Note:
 
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
-    first of its movers that works here. A system-files place (`bios`, `firmware`) is never moved: a note says where
-    the app expects them, which the step joins into one per app. A place nothing moves stays put, with a note; the
-    data place stays put without one."""
+    first of its movers that works here. A place nothing moves stays put, with a note; the data place stays put
+    without one."""
     if located.path == wanted:
         return None
     place = ctx.facts.places[name]
-    if place.purpose in SYSTEM_PURPOSES:
-        return system_files(ctx.app, [located])
     label = _label(ctx, name, place)
     for mover in place.moved_by:
         got = _by(ctx, name, place, mover, located, wanted, label)

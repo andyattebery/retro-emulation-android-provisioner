@@ -244,13 +244,18 @@ def test_settings_are_checked_inside_profiles_too():
     assert "profiles[0].settings.hotkeys.exit: expected a button" in message
 
 
+def test_the_old_name_of_the_system_files_folder_is_refused_with_the_new_one():
+    for data in ({"settings": {"folders": {"bios": "BIOS"}}}, {"apps": {"retroarch": {"settings": {"folders": {"bios": "BIOS"}}}}}):
+        assert "settings.folders: unknown key `bios` (did you mean `system_files`?)" in problems(data)
+
+
 def test_the_resolved_config_needs_a_value_for_every_setting():
     values = {"systems": {}, "apps": {}, "cores": {},
               "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
               "settings": {"hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
                                        "fast_forward": "r2", "exit": "start"},
                            "controls": {"layout": "xbox"},
-                           "folders": {"roms": "ROMs", "bios": "BIOS", "saves": "Save Files", "states": "Save States"}}}
+                           "folders": {"roms": "ROMs", "system_files": "BIOS", "saves": "Save Files", "states": "Save States"}}}
     with pytest.raises(ConfigError) as info:
         validate_resolved(values, "config for S1")
     assert "the built-in data gives no value for settings.hotkeys.show_fps; every setting needs a default" in str(info.value)

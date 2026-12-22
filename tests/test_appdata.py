@@ -715,7 +715,7 @@ def test_the_shipped_settings_list_has_the_14_settings():
     assert sorted(settings) == sorted([
         "device.controller_mode", "device.storage", "hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state",
         "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps", "controls.layout",
-        "folders.roms", "folders.bios", "folders.saves", "folders.states"])
+        "folders.roms", "folders.system_files", "folders.saves", "folders.states"])
     assert settings["device.controller_mode"] == Setting("device.controller_mode", "enum", ("xbox", "retro"))
     assert settings["device.storage"].type == "absolute_path" and settings["device.storage"].device_wide
     assert settings["hotkeys.menu"].type == "button" and not settings["hotkeys.menu"].device_wide

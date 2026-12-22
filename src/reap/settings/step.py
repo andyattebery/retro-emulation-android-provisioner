@@ -26,7 +26,10 @@ from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, 
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, within
-from reap.settings.scoped import _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped
+from reap.settings.scoped import (
+    _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
+)
+from reap.settings.system_files import _system_files
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
 sleep = time.sleep  # every wait; tests replace it
@@ -226,8 +229,10 @@ class SettingsStep:
         arrangement = arrangement_for(*_controller(run))[0]
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
+        yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
         wanted = app_wanted(
-            key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values())
+            key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
+            system_files=list(_system_file_folders(run.values, key, yours).values()),
         )
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
@@ -239,6 +244,7 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
+            _system_files(reads, work)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped

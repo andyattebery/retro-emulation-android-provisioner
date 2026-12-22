@@ -39,6 +39,7 @@ ENTRY_KEYS = {
     "cores": ("builds", "settings", "options"),
 }
 BUILD_KEYS = ("id", "min_gles")
+_RENAMED = {"folders.bios": "system_files"}  # a setting's old name, and the leaf it has now
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
 BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
 TEXT_KEYS = {"emulator", "core", "package"}
@@ -215,7 +216,7 @@ def _check_settings(value, path, problems, settings, *, device, level) -> None:
         known = {s.leaf: s for s in settings.values() if s.group == group}
         for leaf, val in leaves.items():
             if leaf not in known:
-                problems.unknown(here, leaf, known)
+                problems.unknown(here, leaf, known, moved_to=_RENAMED.get(f"{group}.{leaf}"))
             elif (message := known[leaf].check(val)) is not None:
                 problems.add(f"{here}.{leaf}: {message}")
 

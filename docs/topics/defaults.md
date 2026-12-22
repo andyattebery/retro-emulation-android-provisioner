@@ -205,7 +205,7 @@ these on every app that can take them.
 | `settings.controls.layout` | `xbox` |
 | `device.storage` | `/storage/emulated/0` |
 | `settings.folders.roms` | `ROMs` |
-| `settings.folders.bios` | `BIOS` |
+| `settings.folders.system_files` | `BIOS` |
 | `settings.folders.saves` | `Save Files` |
 | `settings.folders.states` | `Save States` |
 

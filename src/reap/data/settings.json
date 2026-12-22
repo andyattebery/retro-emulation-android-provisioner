@@ -10,7 +10,7 @@
   "hotkeys.show_fps": {"type": "button"},
   "controls.layout": {"type": "enum", "values": ["xbox", "nintendo"]},
   "folders.roms": {"type": "path"},
-  "folders.bios": {"type": "path"},
+  "folders.system_files": {"type": "path"},
   "folders.saves": {"type": "path"},
   "folders.states": {"type": "path"}
 }

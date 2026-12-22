@@ -26,7 +26,7 @@ settings:                     # every app
   hotkeys:  {modifier: select, menu: west, save_state: r1, load_state: l1,
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
-  folders:  {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
+  folders:  {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # settings, for this app only
@@ -52,7 +52,7 @@ systems:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `folders.roms`, `folders.bios`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where each app looks for games and BIOS files, and where it keeps saves and states |
+| `folders.roms`, `folders.system_files`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where your games and your system files (BIOS, firmware and disk images) are, and where each app keeps saves and states |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -124,8 +124,8 @@ app's mapping names, which are the ones the app wouldn't get right by itself
 
 ### Folders
 
-The four `folders.*` settings name the **purpose folders**: where every app looks for games and BIOS files,
-and where it keeps saves and save states. For each app and each purpose:
+The four `folders.*` settings name the **purpose folders**: where your games and your system files are, and where
+every app keeps saves and save states. For each app and each purpose:
 
 - **The app lets reap move it:** reap points the app at your folder. It writes a key when the app can
   use paths on that device and its file can be reached; otherwise it lists an instruction, usually a
@@ -137,8 +137,8 @@ and where it keeps saves and save states. For each app and each purpose:
     ([An app's data folder](#an-apps-data-folder)).
 - **System files** (BIOS, firmware and disk images) are placed by a later revision
   ([spec.md](../spec.md#planned-later-revisions)). Until then reap writes no such folder, even where the
-  app would let reap move it (RetroArch's `system_directory`), so `folders.bios` is declared but not used
-  yet, and `plan` notes, once for each app, where it expects them.
+  app would let reap move it (RetroArch's `system_directory`), and `plan` notes, once for each app, where it
+  expects them. An app whose settings are all by hand is told where yours are.
 
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
@@ -147,6 +147,9 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   [scanning.md](scanning.md#the-folder-table) holds all 49). That's what makes a per-system file of
   RetroArch's a content-folder file, and names ES-DE's system for each of reap's
   ([writing.md](writing.md#es-de-and-retroarchs-cores)).
+- **`folders.system_files` has one folder per system too, named by reap's own name for the system:**
+  `BIOS/sony_playstation_2`, `BIOS/sega_cd`. That is where copy-library puts them. A `folders.system_files` you set for one
+  app holds the same folders.
 - **An app that takes its ROM folder by a pick, or by hand,** is asked for each enabled system's own folder under
   `folders.roms`, such as `ROMs/gc` for Dolphin, not for `ROMs` itself
   ([writing.md](writing.md#the-rom-folder-an-app-is-asked-for)). A `folders.roms` you set for that app is used as you
@@ -157,6 +160,9 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
     risks an app normalising it, so that `plan` never settles.
   - A folder is relative to `device.storage` unless it starts with `/`, so `Save Files` means
     `/storage/emulated/0/Save Files`.
+  - **With your games on a card and saves on internal storage,** which is where RetroArch can write them, leave
+    `device.storage` alone and give the two folders that are on the card their full paths:
+    `folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`.
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
   nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick

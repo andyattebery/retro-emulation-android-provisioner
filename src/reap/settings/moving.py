@@ -19,7 +19,7 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
 from reap.settings.places import (
-    SYSTEM_PURPOSES, AppContext, FolderMove, Located, is_volume_root, locate, move, system_files, within,
+    AppContext, FolderMove, Located, is_volume_root, locate, move, within,
 )
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
@@ -93,14 +93,13 @@ def _moves(
 ) -> list[KeyChange | Instruction]:
     """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
     first of its movers that works: a key to write or an instruction, and what it leaves behind in `work.moves`;
-    a note goes to `work.notes`, the system-files places' as one note for the app. A place whose items moved to
-    your folder before you picked it (its pick `recorded`, its marker there) goes in `pending`, with a note.
+    a note goes to `work.notes`. A place whose items moved to your folder before you picked it (its pick `recorded`,
+    its marker there) goes in `pending`, with a note. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
     moves by the picker is asked for one by one, each its own instruction and none leaving anything behind."""
     ctx = reads.ctx
     wanted = [*([("data", ctx.data_folder)] if ctx.data_folder else []), *ctx.folders.items()]  # data: asked for first
     got: list[KeyChange | Instruction] = []
-    system: list[Located] = []
     for purpose, folder in wanted:
         for name, rom_system, target in _asked(ctx, purpose, folder, roms):
             if rom_system is None:
@@ -114,9 +113,7 @@ def _moves(
             moved = move(ctx, name, located, target)
             if rom_system is not None and isinstance(moved, Instruction):
                 moved = replace(moved, label=f"{moved.label}.{rom_system}")
-            if purpose in SYSTEM_PURPOSES and isinstance(moved, Note):
-                system.append(located)
-            elif isinstance(moved, Note):
+            if isinstance(moved, Note):
                 work.notes.append(moved.text)
             elif moved is not None:
                 got.append(moved)
@@ -128,8 +125,6 @@ def _moves(
                                       " its settings can be written")
                 elif rom_system is None:  # else reap doesn't know what else was picked
                     _left(reads, work, name, located, moved, held, move_files)
-    if system:
-        work.notes.append(system_files(ctx.app, system).text)
     return got
 
 

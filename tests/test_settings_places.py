@@ -90,10 +90,14 @@ def test_retroarch_saves_move_by_key_when_it_can_write_the_folder():
     assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/RetroArch/saves") is None  # already there
 
 
-def test_a_bios_place_is_a_note_only():
+def test_where_an_app_expects_its_system_files_names_each_folder_once():
     ctx = retroarch_ctx(Access(LEGACY, True, False))
-    got = move(ctx, "bios", locate(ctx, "bios"), "/storage/emulated/0/BIOS")
-    assert got == Note("retroarch expects its system files in /storage/emulated/0/RetroArch/system")
+    assert system_files("retroarch", [locate(ctx, "bios")]) == Note("retroarch expects its system files in /storage/emulated/0/RetroArch/system")
+    ctx = melonds_ctx()
+    in_bios = Located("bios_ds", f"{STORAGE}/BIOS", "primary", "grant")
+    assert system_files("melonds", [in_bios, locate(ctx, "bios_ds"), in_bios, locate(ctx, "bios_dsi")]) == Note(
+        "melonds expects its system files in /storage/emulated/0/BIOS and a folder you pick in the app"
+    )
 
 
 def test_ppsspp_data_on_android_13_has_no_default_and_is_found_by_its_marker():
@@ -127,18 +131,7 @@ def test_ppsspp_saves_inside_its_data_folder_stay_put():
     assert got == Note(f"ppsspp keeps its saves in {EMULATORS_PPSSPP}/PSP/SAVEDATA")
 
 
-def test_melonds_two_bios_places_are_two_notes_the_step_joins():
-    bios_folder = "/storage/emulated/0/BIOS"
-    ctx = melonds_ctx(folders={"bios": bios_folder})
-    ds = move(ctx, "bios_ds", locate(ctx, "bios_ds"), bios_folder)
-    dsi = move(ctx, "bios_dsi", locate(ctx, "bios_dsi"), bios_folder)
-    assert isinstance(ds, Note) and isinstance(dsi, Note)
-    assert ds.text.startswith("melonds expects its system files in") and dsi.text.startswith("melonds expects its system files in")
-    assert ds == Note("melonds expects its system files in a folder you pick in the app")
-    in_bios = Located("bios_ds", f"{STORAGE}/BIOS", "primary", "grant")
-    assert system_files("melonds", [in_bios, locate(ctx, "bios_ds"), in_bios, locate(ctx, "bios_dsi")]) == Note(
-        "melonds expects its system files in /storage/emulated/0/BIOS and a folder you pick in the app"
-    )  # the step's one note for the app: each folder once
+def test_melonds_picked_folders_are_labelled_by_their_setting():
     ctx = melonds_ctx(folders={"roms": f"{STORAGE}/ROMs", "saves": f"{STORAGE}/Save Files"})
     roms = move(ctx, "roms", locate(ctx, "roms"), f"{STORAGE}/ROMs")
     saves = move(ctx, "saves", locate(ctx, "saves"), f"{STORAGE}/Save Files")
