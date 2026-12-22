@@ -386,7 +386,7 @@ file whose keys they take, and the settings step chooses the scoped file for a c
 
 **A file for each pad.** Flycast keeps a pad's hotkeys and binds in a file named after it. Such a place has no `scope`,
 and `{controller}` in its path, `mappings/Android_{controller}.cfg`: the settings step fills in the pad's name in the
-arrangement `device.controller_mode` sets ([The facts](#the-facts)), so it's one file on each device.
+arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model with two arrangements has a file for each.
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
 file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
@@ -405,12 +405,12 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   axis direction; a hotkey with a modifier is the two joined by `:`), `dolphin_expression` (Dolphin's bind
   expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
   `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note) and `flycast_binding`
-  (Flycast's inputs: a keycode, `99`, or an axis direction, `18+`; a hotkey with a modifier is the two joined by `,`.
+  (Flycast's inputs: a keycode, `99`, or an axis direction, `18+`; a hotkey with a modifier is the inputs of the two joined by `,`.
   Flycast turns the hat axes, 15 and 16, into the d-pad's keycodes, so for a d-pad on those it's the keycode).
   - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
-    writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding`, since Flycast
-    takes the two for two inputs and a chord on the key fails when the axis comes first; `keycode` and
-    `ppsspp_binding` write the key.
+    writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding` for a
+    button alone; in a chord it writes both, `109,105,22+`, since Flycast counts each as an input and they come in no
+    fixed order; `keycode` and `ppsspp_binding` write the key.
   - **A button set to `none`:** `keycode`, `ppsspp_binding`, `dolphin_expression` and `flycast_binding` write the
     line's `values` entry for `none` where it has one, else the mapping's `unbound`.
   - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,

@@ -89,7 +89,7 @@ PAD_LINES = (  # (file, a function's start or None for the whole file, the lines
         'std::string mapping_file = api_name() + "_" + name();', "if (instance)", "if (perGame && !settings.content.gameId.empty())",
         "if (system != DC_PLATFORM_DREAMCAST)", 'mapping_file += ".cfg";',
     )),
-    (ANDROID_PAD, None, ('GamepadDevice(maple_port, "Android")', "_name = name;")),
+    (ANDROID_PAD, None, ('GamepadDevice(maple_port, "Android")', "_name = name;", "loadMapping();", "save_mapping();")),  # the pad's first press makes the file
     (MAPPING_H, None, ("CURRENT_FILE_VERSION = 4;",)),
     (MAPPING_CPP, "std::shared_ptr<InputMapping> InputMapping::LoadMapping(", ('path = get_readonly_config_path(std::string("mappings/") + name);',)),
     (MAPPING_CPP, "void InputMapping::load(hostfs::File* fp)", (

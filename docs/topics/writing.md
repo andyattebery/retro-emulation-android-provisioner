@@ -186,8 +186,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   through `uiautomator dump`, where the actions name what to look for. A setting reap can't see afterwards
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
-  (for a hotkey on an app that takes chords, `<modifier> + <button>`; on the modifier's own button, [a
-  note](#hotkeys) instead), and records that it did.
+  (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
+  modifier's own button, [with a note](#hotkeys)), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
@@ -407,10 +407,12 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   for that button alone.
 - **An app that gives an input one action,** as Flycast does, drops one of two that want the same input when it next
   saves. The first in the mapping's order gets it, a hotkey before a bind, and the other is left out, with a note,
-  `<app> <setting>: <the first> has that button` (`<app> bind <slot>: …` for a bind). Under `hotkeys.modifier: none` that takes each
-  hotkey's button from the game, which one more note says.
-- A hotkey or a bind left out this way is unbound, as one set to `none` is: left as it was, a bind from an earlier run,
-  or one the app starts with, would still work.
+  `<app> <setting>: <the first> has that button` (`<app> bind <slot>: …` for a bind). Under
+  `hotkeys.modifier: none` that takes each hotkey's button from the game, which one more note says. If you change
+  something on Flycast's controller screens meanwhile, it deletes those buttons' game binds; back under a modifier, reap
+  restores the face buttons, and Start, L1, R1 and R2 are yours to map again in Flycast.
+- A hotkey or a bind left out this way is unbound, as one set to `none` is, and a by-hand one is listed as `none`: left as it
+  was, a bind from an earlier run, or one the app starts with, would still work.
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
@@ -669,7 +671,8 @@ isn't a failure, so the run's exit code doesn't change.
     reads it by action. A value goes to the section its form belongs to, `[digital]` for a keycode, `[analog]` for an
     axis, `[combo]` for a chord; it goes last there, since Flycast gives an input two binds want to the later one, and
     the section is numbered again from 0, since Flycast reads no further than a missing number. An action with no bind
-    is unbound. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
+    is unbound. A chord of two is ordered, unless you unticked that in Flycast; a longer one, which a trigger that sends a
+    key and an axis makes, isn't. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
     reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name.
 
   Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence

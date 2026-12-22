@@ -58,8 +58,7 @@ def _signal(arrangement: Arrangement | None, slot: str) -> Signal:
 
 def _axis_first(arrangement: Arrangement | None, slot: str) -> Signal:
     """What `slot` sends, as its axis alone where it sends both a key and an axis (the Nova's and the Pocket DMG's
-    triggers): for an app that reads how far a trigger is pressed, which a key can't say, or that takes the two for two
-    inputs, so a chord on the key fails when the axis comes first."""
+    triggers): for an app that reads how far a trigger is pressed, which a key can't say."""
     signal = _signal(arrangement, slot)
     return replace(signal, key=None) if signal.axis is not None else signal
 
@@ -125,23 +124,26 @@ def _dolphin_expression(
     return f"`{DOLPHIN_KEYS[signal.key]}`"
 
 
-def _flycast_input(arrangement: Arrangement | None, slot: str) -> str:
-    """One slot as an input of Flycast's: a keycode, or an axis and the way it moves, `18+`."""
-    signal = _axis_first(arrangement, slot)
-    if signal.axis is None:
-        return str(signal.key)
-    hat = FLYCAST_HATS.get((signal.axis, signal.sign))
-    return str(hat) if hat is not None else f"{signal.axis}{signal.sign}"
+def _flycast_inputs(signal: Signal) -> list[str]:
+    """What Flycast sees when a slot is pressed: its keycode, its axis and the way it moves, `18+`, or both."""
+    seen = [str(signal.key)] if signal.key is not None else []
+    if signal.axis is not None:
+        hat = FLYCAST_HATS.get((signal.axis, signal.sign))
+        seen.append(str(hat) if hat is not None else f"{signal.axis}{signal.sign}")
+    return seen
 
 
 def _flycast_binding(
     value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
 ) -> str:
-    """One slot, or the modifier and the slot in the order they're pressed, `109,99`."""
+    """One slot as one input, or the modifier and the slot as every input they send, `109,99`: Flycast counts them all,
+    so a chord on one of the two a trigger sends would fail whenever the other comes last."""
     if value == "none":
         return _unbound(values, unbound)
-    held = f"{_flycast_input(arrangement, chord)}," if chord is not None else ""
-    return held + _flycast_input(arrangement, value)
+    if chord is None:
+        return _flycast_inputs(_axis_first(arrangement, value))[0]
+    both = _flycast_inputs(_signal(arrangement, chord)) + _flycast_inputs(_signal(arrangement, value))
+    return ",".join(dict.fromkeys(both))
 
 
 def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:

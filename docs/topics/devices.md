@@ -134,7 +134,7 @@ attaches them to the model's built-in profile as its `controller:` block when it
 These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
-ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start.
+ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -175,7 +175,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 36 | Flycast's picked game folders show in the grant table | Pick `ROMs/dreamcast` with Add Game Folder, which shows while the game list is empty, then `ROMs/naomi` at Settings > General > Content Location > Add. `dumpsys activity permissions` lists both under Flycast's uid, and its game list shows both systems' games. | The `roms` place's pick is read from `Dreamcast.ContentPath` in `emu.cfg`, which holds every picked folder's URI. |
 | 37 | ES-DE starts Flycast's games | With each system's folder picked, start a Dreamcast and a NAOMI game from ES-DE. Then with only `ROMs` picked: ES-DE's guide says neither starts. | If `ROMs` alone works, one pick is enough for Flycast. If neither works, ES-DE's link needs another command. |
 | 38 | A NAOMI game uses the Dreamcast's pad file | With no `_arcade` file in `mappings/`, the hotkeys work in a NAOMI game. | reap writes the `_arcade` file too. |
-| 39 | A chord on a trigger that sends a key and an axis works in Flycast | On the Nova, Select+R2 fast-forwards, each time over ten presses. | `flycast_binding` writes the key instead of the axis. |
+| 39 | A chord on a trigger that sends a key and an axis works in Flycast | On the Nova and the Pocket DMG, with Select held, pull R2 slowly ten times and fast ten times: each pull turns fast-forward on or off. Then, with `hotkeys.modifier: l2`, L2 and X open the menu ten times out of ten. | How reap reads Flycast's matching of a chord is wrong: it writes all three inputs, `109,105,22+`, in any order. |
 | 40 | ES-DE starts a game in hakuX when hakuX's games folder is the system's own | In hakuX, pick `ROMs/xbox` and start an Xbox game from ES-DE. Then pick `ROMs` in its place and start the game again. | Expected: it starts with `ROMs/xbox` and not with `ROMs`, as ES-DE's guide says of apps that use Android's folder picker. If it starts with both, hakuX's pick can be either. If it starts with neither, the launch needs something the source didn't show, and Xbox isn't ready on hakuX. |
 | 41 | hakuX's picked folder shows in Android's grant table | After picking `ROMs/xbox`, look for its tree URI under hakuX's uid in `dumpsys activity permissions`, and run `reap plan` again: it lists no pick for hakuX. | The `roms` place isn't `kept: grant`: its stored scan says where the pick is kept instead ([scanning.md](scanning.md#places)). |
 | 42 | hakuX's own button map follows position on the RP5 | In the Xbox arrangement, with nothing changed: Settings > Physical controllers > the pad > Test, then press the south button. It shows A. | The RP5 needs the swap too: hakuX reads the pad some other way than its source shows, and the reading behind its `by_keycode` is corrected. |

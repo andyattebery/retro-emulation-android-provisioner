@@ -256,9 +256,9 @@ def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():
 NONE_COSTS = "fakeapp: under hotkeys.modifier: none, a hotkey's button does nothing else in fakeapp"
 
 
-def one_button(modifier, format="flycast_mapping", layout="xbox", **hotkeys):
+def one_button(modifier, format="flycast_mapping", layout="xbox", south=("a",), **hotkeys):
     """A made-up app that takes chords, its Menu (west) and Exit (start) hotkeys and two face buttons in one file."""
-    binds = Binds("pad", "flycast_binding", {"south": ["a"], "west": ["x"]})
+    binds = Binds("pad", "flycast_binding", {"south": [[key] for key in south], "west": ["x"]})
     routes = {f"hotkeys.{name}": Route("file", file="pad", key=(name,), encoder="flycast_binding") for name in ("menu", "exit")}
     mapping = Mapping("fakeapp", None, routes, binds=binds, unbound="", chords=Chords(True, "v1"))
     place = Place("file", format=format, keys_from="own", at=(Alternative("app_external", "pad.cfg"),))
@@ -276,6 +276,7 @@ def test_an_input_that_can_have_one_action_goes_to_the_first_that_wants_it():
     assert one_button("none", layout="nintendo") == ([*alone, ("a", "97"), ("x", "100")], [NONE_COSTS])  # west's button moved
     assert one_button("none", format="ini") == ([*alone, ("a", "96"), ("x", "99")], [])  # there, both may fire
     assert one_button("select", exit="west") == ([chords[0], ("exit", ""), ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: hotkeys.menu has that button"])
+    assert one_button("select", south=("a", "c")) == ([*chords, ("a", "96"), ("c", ""), ("x", "99")], ["fakeapp bind south: bind south has that button"])
     assert one_button("none", menu="none", exit="none") == ([("menu", ""), ("exit", ""), ("a", "96"), ("x", "99")], [])
 
 
@@ -287,18 +288,20 @@ def test_a_chord_of_the_modifier_with_itself_is_a_note():  # the app would take 
     ("app", "written"),
     [
         ("ppsspp", [""]),  # it was given 10-108:10-108; unbound, so an earlier run's Exit doesn't stay
-        ("watermelonds", []),  # by hand: the instruction said start + start, and there is none now
-        ("armsx2", []),
+        # by hand: the instruction said start + start; now it says to clear it, so what an earlier one had you set doesn't stay
+        ("watermelonds", ["hotkeys.exit: Settings > Input > Key mapping: Exit game = none"]),
+        ("armsx2", ["hotkeys.exit: Settings > Hotkeys: Close Game & Quit = none"]),
     ],
 )
 def test_an_app_that_takes_chords_leaves_out_a_hotkey_on_the_modifiers_own_button(app, written):
     def exits(modifier):
         got = wanted(app, eff(**{"hotkeys.modifier": modifier}), RP5.arrangements["xbox"])
         own = [item for item in got if not isinstance(item, Note) and item.label == "hotkeys.exit"]
-        return [item.value for item in own if isinstance(item, KeyChange)], len(own), [n for n in notes(got) if "hotkeys.exit" in n]
+        return [item.value if isinstance(item, KeyChange) else item.text for item in own], [n for n in notes(got) if "hotkeys.exit" in n]
 
-    assert exits("start") == (written, len(written), [f"{app} hotkeys.exit: start is the hotkey modifier itself"])
-    assert exits("select")[1:] == (1, [])
+    assert exits("start") == (written, [f"{app} hotkeys.exit: start is the hotkey modifier itself"])
+    chord, noted = exits("select")
+    assert len(chord) == 1 and chord != written and noted == []
 
 
 def test_arrangement_for_takes_the_mode_where_the_model_has_it():

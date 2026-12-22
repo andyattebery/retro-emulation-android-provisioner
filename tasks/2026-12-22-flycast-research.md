@@ -1,10 +1,10 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:08 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:23 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
-is written and pre-flighted twice, and waits for the orchestrator's read; nothing of it is built here.
+is built on this branch too: reap writes the pad's hotkeys and face buttons. Nothing was seen on a device.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -353,6 +353,16 @@ Listed in the design view with what each decides.
   a noted hotkey still worked 525 times. What a note leaves out is unbound now, and the same 1,403 runs are clean. Four small
   things taken with it; two gaps in the scanner are known limits. Rebuilt task by task on `633f0ab`: 1773 passed, 1 skipped,
   on 3.14 and 3.11. The fix of the second pass was checked with the reviewer's own tools, not by a third pass.
+- 2026-12-22 16:23 CST: stage 2 built inline from its plan (`778e0e3`, `1fe800a`, `b18fe3b`, `36aa2c5`), each task's tests failing first, the
+  tree byte for byte the pre-flighted one: 1776 passed on both Pythons. The orchestrator ruled that reap owns the four face
+  buttons and the five hotkeys, no more. Two fresh reviews, one of Tasks 1 and 2 and one of the whole branch, then found:
+  - a chord on a trigger that sends a key and an axis (Nova, Pocket DMG) was dead in one of the two orders they can come in,
+    and with a trigger as the modifier all five were. A chord now holds every input, unordered. 1,200 presses simulated on a
+    model of Flycast's reader, every model, arrangement and modifier in both orders: 0 dead, 150 before;
+  - a by-hand app was never told to clear a hotkey that moved onto the modifier's own button. Now listed as `none`;
+  - the scanner didn't need the line that makes the pad's file. It does now;
+  - docs: what `modifier: none` costs, check 39's fallback, one file for each arrangement.
+  Left for the backlog: `plan` doesn't say that an app's first run is still to come. 1781 passed, 1 skipped, on 3.14 and 3.11.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -381,7 +391,7 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - Stage 1's merge into `main` is the user's word. Merging `main` into this branch is allowed: the user, asked in the
   orchestration session "May worker threads merge `main` into their own branches whenever they need to?", answered "Yes, they
   may" (2026-12-22). `tasks/backlog.md` conflicts: keep both sides' new lines.
-- Stage 2 (reap writes the pad's file) waits for the orchestrator's read of its plan, and an answer to its one question: whether
-  reap also owns Start, L1, R1, L2 and R2 in the pad's file. It builds on this
-  branch, which has Dolphin's scanner.
+- Stage 2 is built and reviewed. It merges after stage 1 (`513367d`). The system-files thread edits `step._write_files` and
+  `writing.md`'s "Files that don't exist yet" too: whichever merges second takes `main` and settles those two spots.
+- Device checks 32 to 39 are open, 33 first: if the pad's file isn't at that path, nothing of stage 2 works.
 - Leftovers are in `tasks/backlog.md`.

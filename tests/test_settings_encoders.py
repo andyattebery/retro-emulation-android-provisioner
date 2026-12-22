@@ -173,9 +173,23 @@ def test_flycast_binding_is_a_keycode_or_an_axis_and_the_modifier_comes_first():
         flycast("west", None)
 
 
-def test_flycast_binding_writes_the_axis_of_a_trigger_that_sends_a_key_too():
-    assert flycast("r2", NOVA.arrangements["xbox"], chord="select") == "109,22+"
-    assert flycast("select", NOVA.arrangements["xbox"], chord="l2") == "23+,109"
+def fires(chord, pressed):
+    """Whether Flycast v2.7 takes the inputs as the chord once all are down: InputSet::ends_with in core/input/mapping.cpp,
+    where a chord of two is ordered and a longer one isn't (the flycast_mapping handler's flag)."""
+    chord = chord.split(",")
+    return any(set(held[-len(chord):]) == set(chord) if len(chord) > 2 else held[-2:] == chord for held in (pressed[:n] for n in range(1, len(pressed) + 1)))
+
+
+def test_a_chord_on_a_trigger_that_sends_a_key_and_an_axis_holds_both():  # they come in no fixed order
+    nova = NOVA.arrangements["xbox"]  # r2 sends 105 and 22+, l2 104 and 23+
+    assert flycast("r2", nova) == "22+"  # alone, either would do
+    assert flycast("r2", nova, chord="select") == "109,105,22+" and flycast("west", nova, chord="l2") == "104,23+,99"
+    assert flycast("r2", nova, chord="l2") == "104,23+,105,22+"
+    for trigger in (["105", "22+"], ["22+", "105"]):
+        assert fires(flycast("r2", nova, chord="select"), ["109", *trigger])
+        assert not all(fires(f"109,{one}", ["109", *trigger]) for one in trigger)  # one of the two is dead in each order
+    for trigger in (["104", "23+"], ["23+", "104"]):
+        assert fires(flycast("west", nova, chord="l2"), [*trigger, "99"])
 
 
 def test_flycast_binding_writes_a_hat_axis_as_the_dpad_key_flycast_turns_it_into():

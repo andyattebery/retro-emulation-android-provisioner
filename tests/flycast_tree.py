@@ -663,6 +663,8 @@ ANDROID_PAD = """\
 		: GamepadDevice(maple_port, "Android"), android_id(id),
 	{
 		_name = name;
+		loadMapping();
+		save_mapping();
 	}
 	if (Arcade)
 	{

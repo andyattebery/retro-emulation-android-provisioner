@@ -297,6 +297,10 @@ the item, and where the detail is.
 - 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
   and descriptor pad files, which win over the one it writes.
   (plans/2026-12-22-flycast-pad-file.md, "Known limits")
+- 2026-12-22 flycast stage 2 review → whoever next works on what `plan` says of a first run: where an app's first run needs
+  you, `plan` lists the keys with no word that they wait; only `apply` says to open the app (for Flycast, to press a button).
+  And that line names reap's own name for the file, `pad_map`, not the file's. (src/reap/settings/step.py, `_work`,
+  `_write_files`)
 - 2026-12-22 flycast pad-file plan → whoever next works on RetroArch's hotkeys: with a hotkey on the modifier's own
   button (`modifier: start`, Exit on Start), RetroArch is given one button for both; nobody has checked whether Start
   alone then quits. (src/reap/settings/wanted.py, `app_wanted`)

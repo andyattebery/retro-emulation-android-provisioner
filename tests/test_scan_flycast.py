@@ -214,6 +214,7 @@ def test_a_pads_file_and_the_actions_flycast_writes_in_it():
         # the row is hidden on Android; shown, its folder would be read before the home folder's
         (flycast.SETTINGS_UI, 'managePathList(T("Controller Mapping Folders")', '#endif\n#if defined(__ANDROID__)\n    managePathList(T("Controller Mapping Folders")', r"settings_general\.cpp:\d+: shows the folder a pad's file is in"),
         (flycast.NULLDC, "\t\tif (!config::open())", "\t\tconfig::MappingsPath.get().push_back(path);\n\t\tif (!config::open())", r"nullDC\.cpp:1: names MappingsPath"),
+        (flycast.ANDROID_PAD, "\t\tsave_mapping();\n", "", r"android_gamepad\.h: a pad's file no longer has 'save_mapping\(\);'"),  # the file a first press makes
         (flycast.GAMEPAD, '\tmapping_file += ".cfg";', '\tmapping_file += "_v5";\n\tmapping_file += ".cfg";', r"gamepad_device\.cpp: builds a pad's file name in 16 lines, not 15"),
     ],
 )

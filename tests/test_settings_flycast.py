@@ -118,8 +118,11 @@ def test_the_retro_arrangement_has_a_file_of_its_own(tmp_path):
     assert b.dev.remote_files[pad_file(XBOX)] == DEFAULT
 
 
-def test_the_novas_fast_forward_is_on_the_triggers_axis(tmp_path):
-    assert wanted((b := on(tmp_path, props=NOVA)).step.plan(b.run, b.earlier))["btn_fforward"] == "109,22+"
+def test_the_novas_fast_forward_takes_the_triggers_key_and_axis_in_any_order(tmp_path):
+    b = on(tmp_path, props=NOVA)
+    apply(b)
+    assert b":btn_fforward:0\n" in b.dev.remote_files[pad_file()] and written(b)["btn_fforward"] == "109,105,22+"
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
 
 
 def test_without_a_modifier_a_hotkey_has_its_button_to_itself(tmp_path):

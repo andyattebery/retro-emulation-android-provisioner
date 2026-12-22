@@ -65,10 +65,10 @@ class Located:
     """Where a place is now: its `path` (None when reap can't tell) and `volume`, and `how` reap knows: `at` (its
     default here), `key` (a key's value, or a picked URI kept in a key), `grant` (Android's grant table), `marker` (its
     marker in one folder reap knows about), `both` (its marker in two or more), `unknown`, `private` (the app's own
-    storage, which adb can't reach) or `unnamed` (a file named after the pad, whose name reap can't use). `note` is what `plan` says about it. `looked` holds the folders the marker search
-    looked in, and `found` the folders it found the marker in for `both`, for this place or the place it's inside, so
-    a place reap can't find can say where it looked or what it found. `scoped` names which of a scoped place's files
-    it is."""
+    storage, which adb can't reach) or `unnamed` (a file named after the pad, whose name reap can't use). `note` is
+    what `plan` says about it. `looked` holds the folders the marker search looked in, and `found` the folders it
+    found the marker in for `both`, for this place or the place it's inside, so a place reap can't find can say
+    where it looked or what it found. `scoped` names which of a scoped place's files it is."""
 
     place: str
     path: str | None
