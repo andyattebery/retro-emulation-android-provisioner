@@ -160,7 +160,7 @@ the item, and where the detail is.
   "The file route", step 4)
 - 2026-12-22 system-files design → where DuckStation's BIOS setting is in the app, and whether it takes a folder: no public
   source, so it takes a look on the device. Until then its instruction can only name the folder to use.
-  (plans/2026-12-22-system-files-design.md, "Device checks this adds")
+  (plans/2026-12-22-system-files-design.md, device check 51)
 
 ## Waits on a named plan
 

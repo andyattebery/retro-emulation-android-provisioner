@@ -1,9 +1,9 @@
 # System files: the case set for reap's 41 systems
 
-## Status: Done (four app rows wait on R1–R4)
-Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 13:11 CST
-Every one of the 41 systems has a row below; the rows for ARMSX2, Dolphin, Flycast and hakuX give the upstream
-emulator's behaviour as the expectation, and where the Android app looks is marked unknown until R1–R4 report.
+## Status: Done
+Started: ~2026-12-22 12:58 CST · Updated: 2026-12-22 13:29 CST
+Every one of the 41 systems has a row below, each read from a source. Only DuckStation's (#41) rests on how the desktop
+emulator behaves, because its Android app has no public source.
 
 ## Goal
 
@@ -21,7 +21,8 @@ design view (`plans/2026-12-22-system-files-design.md`) is built from this.
 | **docs** | libretro docs, `libretro/docs`, `docs/library/<core>.md`, the "BIOS" section's table ("Required" / "Optional" in free text) | `14354bb4086d874861731f47c4b79f00a2a26cb8` (2026-12-20) |
 | **source** | the core's own source, at the head of its branch, for every row where a wrong answer means a game that won't start or a file in the wrong place: Handy `bc55d462`, Genesis Plus GX `51348f65`, YabaSanshiro `848ad362`, Mesen `db07fcfc`, Mesen-S `9e4fdeb9`, Beetle PCE Fast `2e08e70f`, FBNeo `88e7f4a5`, blueMSX `75de53a3`, a5200 `40c6f2f1`, ProSystem `8a880142`, PokeMini `132111b7`, NeoCD (README) | heads on 2026-12-22 |
 | **scan** | reap's stored scans, `src/reap/data/apps/*.scan.json` (format 5) | this branch's base, `9a34a4a` |
-| **upstream** | what the desktop emulator the Android app derives from is known to do; the expectation R1–R4 confirm or correct, never a fact about the Android app | not read here |
+| **R1** to **R4** | the four app threads' research, each at the app's release: ARMSX2 `3.0.5` (`c1bd6b2`), `tasks/2026-12-22-armsx2-research.md`; Dolphin `2609b` (`3a5b374`), `…-dolphin-research.md`; Flycast `v2.7` (`5aa091fd`), `…-flycast-research.md`; hakuX `v1.3.0` (`a90f01ee`), `…-hakux-research.md`. ARMSX2's setup and BIOS search, and Flycast's lookup and folder creation, were read again here at the same commits | branches `claude/armsx2-scanner-5d80e4`, `claude/dolphin-scanner-a1c630`, `claude/flycast-scanner-94e975`, `claude/hakux-scanner-6a392e` |
+| **upstream** | what the desktop emulator is known to do, where the Android app has no public source (#41 only) | not read here |
 
 All were cloned `--depth 1` (libretro-database and libretro/docs sparse) into the scratchpad;
 nothing in them was built or run. The join and the hash comparison below were done by script, run with `python3 -I`.
@@ -44,7 +45,7 @@ on), **none**. Where the app looks: RetroArch's `system/` is its `bios` place (s
 | 7 | `atari_lynx` | RetroArch / `handy` | optional | `lynxboot.img` | `system/` | **source**: `libretro.cpp:1231-1258` logs "BIOS file missing" and boots emulated (`useEmu = !bios_found`). docs say "Required"; info says optional |
 | 8 | `cbs_colecovision` | RetroArch / `bluemsx` | **required** | the `Machines/` and `Databases/` folders of a blueMSX install (302 files, 9 MB in the core's repository); a ColecoVision game uses `Machines/COL - ColecoVision/config.ini` and the `coleco.rom` beside it. Info names two other files as stand-ins for the folders | `system/Machines/`, `system/Databases/` | **source**: `libretro.c:190-191`, `:1190-1197`, and that `config.ini`'s `[Slots]`; info (`opt = "false"`), docs |
 | 9 | `commodore_64` | RetroArch / `vice_x64sc` | optional (all ROMs embedded) | `vice/JiffyDOS_C64.bin`, `vice/JiffyDOS_1541-II.bin`, `vice/JiffyDOS_1571_repl310654.bin`, `vice/JiffyDOS_1581.bin` | `system/vice/` | info, docs |
-| 10 | `microsoft_xbox` | hakuX (P1 moves it from Xemu) | **required** (upstream) | upstream xemu: an MCPX boot ROM (512 bytes), a flash BIOS image (1 MiB), a hard-disk image; dat lists `xemu/mcpx_1.0.bin`, `xemu/Complex_4627v1.03.bin` | **unknown: waits on R4.** scanning.md's starting facts say Xemu (x1box) has you pick its BIOS image, hard-disk image and boot ROM, each a `file` place | upstream; dat for names and sizes |
+| 10 | `microsoft_xbox` | hakuX | none: "No BIOS, MCPX ROM or hard disk image is needed". Three console dumps can be given to it, only to bring in saves from a real Xbox or from Xemu | (`mcpx.bin`, `bios.bin`, `eeprom.bin`) | (picked one at a time, or adopted from `Android/data/com.rfandango.haku_x/files/x1box/`) | R4. The goal's plan expected Xbox to need a BIOS; that is Xemu, whose core hakuX replaced at v1.0.0 |
 | 11 | `nec_supergrafx` | RetroArch / `mednafen_supergrafx` | none (HuCards; the syscards are for CD games) | (`syscard3.pce` etc. for CD games) | `system/` | info, docs |
 | 12 | `nec_turbografx_16` | RetroArch / `mednafen_pce_fast` | none (HuCards) | — | — | info, docs |
 | 13 | `nec_turbografx_cd` | RetroArch / `mednafen_pce_fast` | **required** | the one the "CD BIOS" core option names, `syscard3.pce` by default; also `syscard1.pce`, `syscard2.pce`, `gexpress.pce`, and `syscard2u.pce`, `syscard3u.pce` (the last two not in info) | `system/` | **source**: `libretro.c:65`, `:1172-1181` ("Firmware not found", the load fails), `:1895-1911`. Info marks them all optional |
@@ -54,7 +55,7 @@ on), **none**. Where the app looks: RetroArch's `system/` is its `bios` place (s
 | 17 | `nintendo_game_boy_advance` | RetroArch / `mgba` | optional (with "Use BIOS file if found" on) | `gba_bios.bin` (also `gb_bios.bin`, `gbc_bios.bin`, `sgb_bios.bin`) | `system/` | info, docs |
 | 18 | `nintendo_game_boy_color` | RetroArch / `gambatte` | optional (with "Use official bootloader" on) | `gbc_bios.bin` | `system/` | info, docs |
 | 19 | `nintendo_game_boy` | RetroArch / `gambatte` | optional (same option) | `gb_bios.bin` | `system/` | info, docs |
-| 20 | `nintendo_gamecube` | Dolphin | optional (upstream Dolphin boots games without the IPL) | upstream: `IPL.bin`, one per region; dat lists `dolphin-emu/Sys/GC/{USA,EUR,JAP}/IPL.bin` (2 MiB) and the `gc-ntsc-*`/`gc-pal-*` names of the same dumps | **unknown: waits on R2** (upstream: `GC/<region>/IPL.bin` under the user folder, or under `Sys/`) | upstream; dat |
+| 20 | `nintendo_gamecube` | Dolphin | optional, and unused by default: only the boot animation needs it, and `SkipIPL` is on | `IPL.bin`, one per region; no size is checked | `GC/USA/`, `GC/EUR/`, `GC/JAP/` under its data folder, three fixed places (`bios_usa`, `bios_eur`, `bios_jap`). Its memory cards are in the same `GC/` tree | R2 |
 | 21 | `nintendo_nes` | RetroArch / `mesen` | none | — | — | info, docs |
 | 22 | `nintendo_pokemon_mini` | RetroArch / `pokemini` | optional | `bios.min` | `system/` | **source**: `PokeMini.c:505-508` loads its built-in FreeBIOS, then the file if it's there |
 | 23 | `nintendo_snes` | RetroArch / `snes9x` | none (the files are for BS-X and Sufami Turbo carts) | `BS-X.bin`, `STBIOS.bin` | `system/` | info, docs |
@@ -62,24 +63,24 @@ on), **none**. Where the app looks: RetroArch's `system/` is its `bios` place (s
 | 25 | `nintendo_virtual_boy` | RetroArch / `mednafen_vb` | none | — | — | info, docs |
 | 26 | `sega_32x` | RetroArch / `picodrive` | none (picodrive's three files are Sega CD BIOSes) | — | — | info, docs |
 | 27 | `sega_cd` | RetroArch / `genesis_plus_gx` | **required**: the BIOS for the game's region | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` | `system/` | **source**: `core/loadrom.c:393-416` loads the region's file, and `:728-734` fails the CD boot without it. docs agree; info marks all three optional |
-| 28 | `sega_dreamcast` | Flycast | optional (upstream Flycast boots with its HLE BIOS) | upstream: `dc_boot.bin`, `dc_flash.bin`; dat lists `dc/dc_boot.bin` (2 MiB), `dc/flash.bin` (128 KiB) | **unknown: waits on R3** (upstream: the `data/` folder under Flycast's home folder) | upstream; dat |
+| 28 | `sega_dreamcast` | Flycast | optional: it has a built-in replacement | `dc_boot.bin`, else `dc_bios.bin` (2 MiB). `dc_flash.bin`, which guides ask for, isn't a name it looks for | the folders in its BIOS list (each added in Android's picker), then `<home>/data/`, then the game's own folder, then the top of each game folder. **`<home>/data/` also holds its saves and states** | R3; read again: `core/oslib/oslib.cpp:118-161`, `core/stdclass.cpp:103-125` |
 | 29 | `sega_game_gear` | RetroArch / `genesis_plus_gx` | optional (with "System bootrom" on) | `bios.gg` | `system/` | info, docs |
 | 30 | `sega_genesis` | RetroArch / `genesis_plus_gx` | optional (bootrom, lock-on carts) | `bios_MD.bin`, `sk.bin`, `sk2chip.bin`, `areplay.bin`, `ggenie.bin` | `system/` | info, docs |
 | 31 | `sega_master_system` | RetroArch / `genesis_plus_gx` | optional (with "System bootrom" on) | `bios_U.sms`, `bios_E.sms`, `bios_J.sms` | `system/` | info, docs |
-| 32 | `sega_naomi` | Flycast | **required** (upstream) | upstream: `naomi.zip`; dat lists `dc/naomi.zip` | **unknown: waits on R3** (upstream: Flycast's `data/` folder or beside the ROMs) | upstream; dat |
+| 32 | `sega_naomi` | Flycast | **required**, unless the game's own archive holds it | `naomi.zip`, else `naomi.7z`; some games need another archive (`hod2bios`, `airlbios`, `f355bios`, `f355dlx`, `naomigd`) | as Dreamcast's, so `naomi.zip` beside the games in `ROMs/naomi` already works | R3; read again: `core/hw/naomi/naomi_cart.cpp:193-210`, `oslib.cpp:168-196` |
 | 33 | `sega_saturn` | RetroArch / `yabasanshiro` | **required** | `saturn_bios.bin`, else `sega_101.bin`, else `mpr-17933.bin` (the last two not in info) | `system/` | **source**: `src/libretro/libretro.c:1074-1096`: "Real bios is REQUIRED", "We are missing the bios, ABORTING". **The docs say "Optional" and are wrong**; info says not optional |
 | 34 | `sega_sg_1000` | RetroArch / `genesis_plus_gx` | none (no SG-1000 file in info) | — | — | info |
 | 35 | `snk_neo_geo` | RetroArch / `fbneo` | **required**: every Neo Geo game is on the `neogeo` BIOS romset | `neogeo.zip` | the romset's own folder (so a library with `neogeo.zip` in `ROMs/neogeo` already works), `system/fbneo/`, `system/` | docs (the BIOS romsets' table and the search order); **source** for the last two, `src/burner/libretro/libretro.cpp:972`, `:988` |
 | 36 | `snk_neo_geo_cd` | RetroArch / `neocd` | optional (a built-in HLE BIOS; a real one is more compatible) | any one of 10 BIOSes (`neocd_f.rom`, `neocd_z.rom`, `top-sp1.bin`, …), plus the Y-ZOOM ROM (`ng-lo.rom` or `000-lo.lo`); identified by contents, not name | `system/neocd/` and any folder under it, zips included | source (README "BIOS Files"); info |
 | 37 | `snk_neo_geo_pocket` | RetroArch / `mednafen_ngp` | none | — | — | info, docs |
 | 38 | `snk_neo_geo_pocket_color` | RetroArch / `mednafen_ngp` | none | — | — | info, docs |
-| 39 | `sony_playstation_2` | ARMSX2 | **required** (upstream PCSX2 has no HLE BIOS) | upstream: any PS2 BIOS dump (4 MiB), found by content in the BIOS folder, the one used named by a key; dat lists 73 under `pcsx2/bios/` | **unknown: waits on R1** (upstream: `[Folders] Bios` and `[Filenames] BIOS` in PCSX2's ini; scanning.md's starting facts: `PCSX2-Android.ini` in `Android/data`, plus private preferences, all-files access) | upstream; dat |
+| 39 | `sony_playstation_2` | ARMSX2 | **required**: its setup can't be finished without one | any file name; 4 to 8 MiB; recognised by its contents. `.nvm` and `.mec` files of the same name go with it | `Android/data/com.armsx2/files/bios`, fixed, wherever its data folder is. **Setup's BIOS page has you pick a folder and copies every BIOS at the top of it in** (not from subfolders), then selects the first by name | R1; read again: `OnboardingViewModel.kt:236-282`, `:381-386`, `pcsx2/ps2/BiosTools.cpp:18-19`, `:450-477` |
 | 40 | `sony_playstation_portable` | PPSSPP | none | — | — | scan (no `bios` place), scanning.md's PPSSPP row ("no BIOS") |
 | 41 | `sony_playstation` | DuckStation | **required** (upstream DuckStation boots nothing without a BIOS image) | a PS1 BIOS (512 KiB; dat lists 22, `scph5501.bin` etc.) | **unknown**: no public Android source and no stored scan (mapping `by_hand`); upstream keeps a `bios/` folder in its user folder and a BIOS-folder setting | upstream; dat |
 
-**Counts:** required 10 (#8, 10, 13, 16, 27, 32, 33, 35, 39, 41), per game 1 (#1), optional 17, none 13; 41 in all. Of the
-10 required, 6 are RetroArch systems that wait on nobody's research (ColecoVision, TurboGrafx-CD, Famicom Disk System,
-Sega CD, Saturn, Neo Geo); 3 wait on R1, R3 and R4 (PS2, NAOMI, Xbox); DuckStation has no source to read.
+**Counts:** required 9 (#8, 13, 16, 27, 32, 33, 35, 39, 41), per game 1 (#1), optional 17, none 14; 41 in all. Of the 9
+required, 6 are on RetroArch (ColecoVision, TurboGrafx-CD, Famicom Disk System, Sega CD, Saturn, Neo Geo), and the others
+are NAOMI, PS2 and PS1.
 
 ## Where the 24 cores declare it, and how reap would read it
 
@@ -126,6 +127,15 @@ Sega CD, Saturn, Neo Geo); 3 wait on R1, R3 and R4 (PS2, NAOMI, Xbox); DuckStati
 
 No stored scan has a `firmware` place. DuckStation and NetherSX2 have no stored scan (`by_hand` mappings).
 
+## Two facts that shape the design
+
+- **No app here can be pointed at one system's folder by a key.** RetroArch's key is one folder for 33 systems. ARMSX2
+  rewrites its `[Folders] Bios` at every start. Flycast's list holds picked `content://` folders. Dolphin has none.
+- **A folder adb creates in an app's `Android/data` may lock the app out of it.** Check 13 found that a *file* adb creates
+  there is the shell user's, which the app can read but not write. For a folder nothing has been checked. Flycast makes
+  `<home>/data/` on its first launch only if it isn't there (`Android.cpp:151-158`), and then saves games in it, so a
+  folder reap made first could stop it saving. An app's own folder has to be made by the app.
+
 ## The backlog's three lines for this design
 
 - **2026-10-15 melonds-scanner:** melonDS's BIOS folders are used only while `use_custom_bios` is on, or the console is
@@ -143,9 +153,6 @@ No stored scan has a `firmware` place. DuckStation and NetherSX2 have no stored 
 - **copy-library's staging:** reap's memory of 2026-10-14 records that copy-library's `android` layout is `esde` "with
   BIOS staged per system under `{dst}/BIOS/{system}`". Not re-read here (no copy-library file was named for this
   brief); whether `{system}` is reap's system id or ES-DE's folder name is a question for the user.
-- **Upstream behaviour** in rows 10, 20, 28, 32, 39 and 41 is the expectation R1–R4 confirm; none of it is a fact about
-  the Android apps.
-
 ## Progress
 
 - ~2026-12-22 13:04 CST: info and System.dat joined by path.
@@ -154,10 +161,11 @@ No stored scan has a `firmware` place. DuckStation and NetherSX2 have no stored 
   required, Famicom Disk System, TurboGrafx-CD, Sega CD and ColecoVision were confirmed required, and six file names info leaves
   out were found. The first script had counted NeoCD's SHA-1s as agreeing without comparing them, and gave
   40 hashes; the 37 above are each compared.
+- 2026-12-22 13:29 CST: the four app threads' results taken in, at the orchestrator's cross-check. Xbox went from required to none; PS2,
+  NAOMI, Dreamcast and GameCube now say where the Android app looks.
 
 ## Open / blocked
 
-- Rows 10, 20, 28, 32, 39: where each app looks, its movers and its file names: waits on R4, R2, R3, R3, R1.
 - Row 41 (DuckStation): needs the device probe for apps with no public source (backlog, impl-06 Task 5) or the user's
   word on where its BIOS setting is.
 - Rows still on info and docs alone, all of them "optional" or "none": 6, 9, 14, 17-19, 23, 26, 29-31 and the four cores
