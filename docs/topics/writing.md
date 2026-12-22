@@ -35,9 +35,10 @@ Within the step:
       ([Closing an app](#closing-an-app)).
    5. **Changes:** each setting by its mapping's route, in the mapping's order, each folder by
       [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
-      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)).
-   6. **Write,** in `apply` only: the managed keys, then a read-back. An instruction is listed once for
-      each text ([What reap records](#what-reap-records)).
+      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), and your [system
+      files](#system-files).
+   6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
+      listed once for each text ([What reap records](#what-reap-records)).
 
    Steps 1 to 5 only read the device and work out changes, so `plan` runs them too; only `apply` writes.
    A failure in one app stops that app only.
@@ -63,6 +64,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
+  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
@@ -77,6 +79,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
+- **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
 - **`warning`:** for an app, the items left in a folder a place leaves, and a system that needs a system file and has none
@@ -647,6 +650,29 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
   naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
   has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
+- **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names.
+  - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
+    its own (`into`: `fbneo`, `neocd`). A core or a system the mapping has no entry for gets its files too.
+  - A file already there is never written over. `plan` compares it with yours, byte by byte on the device, and notes one
+    that isn't the same: `<file> isn't the same file as <yours>; reap leaves it. Delete it to have yours copied`. When two
+    systems of one app supply different files for a place that is still empty, the first is used and a note names both.
+  - Files and folders are matched without case, as Android's shared storage does (check 46 in
+    [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
+  - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
+    copied`. It would never work, and it would keep a good one out.
+  - `apply` copies each file beside its place, as `<file>.reap-tmp`, then renames it, so a copy that breaks off never has
+    the file's name. Afterwards it looks at the sizes again. A file the plan listed that can't be copied any more, since a
+    card was taken out or a file has got there since, say, fails with `run plan again`.
+  - When `system_directory` names your own folder for a system, nothing is copied into it from itself. A core with a folder of its
+    own gets a note to move the files there.
+  - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
+    read, say.
+  - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games, one in
+    the system's ROM folder (`beside_rom`). When all that would meet it is a file of yours that isn't copied, the warning says
+    so: `<system> may not work without <file>: yours in <folder> isn't copied`.
+- **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
+  made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note. When
+  the app's folder itself isn't there yet, the outcome is pending: `open <app> once and leave it, then run again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
@@ -761,11 +787,12 @@ These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes;
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
-  into the file), and the files it moves with `--move-files`, never over a file already there and never
+  into the file, or when a copy fails), and the files it moves with `--move-files`, never over a file already there and never
   from a folder that holds anything but the moving place. It writes into an app's file rather than replacing
   it, so the file keeps the app's owner and mode; a file of a core, a folder or a system that it creates is
   the shell user's ([The file route](#the-file-route));
-- it never writes a `bios` or `firmware` place;
+- it adds files to a `bios` place, never over one already there, and only reads your folder ([System
+  files](#system-files)). It never writes a `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads

@@ -29,7 +29,7 @@ from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place
 from reap.settings.scoped import (
     _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
-from reap.settings.system_files import _system_files
+from reap.settings.system_files import _copy, _count_files, _planned_copies, _system_files
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
 sleep = time.sleep  # every wait; tests replace it
@@ -147,6 +147,9 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
                 f"  {'warning':<16} {work.key:<14} {_count(folder.count)} in {folder.old} won't be seen after the"
                 " change; `reap apply --move-files` moves them"
             )
+    for copies in work.copies:
+        what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
+        lines.append(f"  {'copy':<16} {work.key:<14} {what}")
     for instruction in work.instructions:
         lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {instruction.text}")
     lines += [f"  {'warning':<16} {work.key:<14} {warning}" for warning in work.warnings]
@@ -208,7 +211,7 @@ class SettingsStep:
             data=SettingsWork(mode_plan, works),
             lines=lines,
             changes=mode_plan.changes
-            or any(work.files or work.instructions or _to_move(work, moving) for work in works),
+            or any(work.files or work.instructions or work.copies or _to_move(work, moving) for work in works),
             failed=bool(problems),
             problems=problems,
             notes=list(dict.fromkeys(notes)),
@@ -231,6 +234,11 @@ class SettingsStep:
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
         yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
+        whole = absolute(storage, text(effects["folders.roms"][0]))
+
+        def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
+            return [roms[system]] if system in roms else [whole, *([f"{whole}/{table[system]}"] if system in table else [])]
+
         wanted = app_wanted(
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
             system_files=list(_system_file_folders(run.values, key, yours).values()),
@@ -245,7 +253,7 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
-            wanted += _system_files(run, reads, work, yours)
+            wanted += _system_files(run, reads, work, yours, rom_folders)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
@@ -257,7 +265,7 @@ class SettingsStep:
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
-            _system_files(run, None, work, yours)
+            _system_files(run, None, work, yours, rom_folders)
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
         if work.waits:
@@ -374,7 +382,7 @@ class SettingsStep:
         moving = self._move_files
         todo = [
             app for app in work.apps
-            if app.files or app.instructions or app.found or app.waits or _to_move(app, moving)
+            if app.files or app.instructions or app.found or app.waits or app.copies or _to_move(app, moving)
         ]
         try:
             mode = apply_mode(run.device, work.mode)
@@ -434,11 +442,14 @@ class SettingsStep:
                     held[folder.new] = _waits(folder)
                 else:
                     moves.append(folder)
+        copies, more, gone = _planned_copies(now, planned)
+        unplanned += more
+        outcomes += gone
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
         work = replace(
             now, files=[file for file in now.files if (file.place, file.scoped) in files], instructions=instructions,
-            folders=_folders(instructions),
+            folders=_folders(instructions), copies=copies,
         )
         keyed = _key_folders(work.files)
         first = [folder for folder in moves if folder.by == "key" and folder.new in keyed]  # its key's file is listed
@@ -462,6 +473,11 @@ class SettingsStep:
         else:  # after the files are written, so one in the old folder moves too; before the pick is listed
             moved, lost = _move_folders(run, work, later, close, held)
             outcomes += moved
+        if lost:
+            outcomes += [Outcome(False, f"{key}: copying {c.source} to {c.target}: {NOT_ATTEMPTED}") for c in work.copies]
+        else:
+            copied, lost = _copy(run, work)
+            outcomes += copied
         for instruction in work.instructions:
             if instruction.folder in held:  # not listed, so not recorded: listed again next time
                 outcomes.append(Outcome(False, f"{key}: {instruction.text}: {held[instruction.folder]}"))

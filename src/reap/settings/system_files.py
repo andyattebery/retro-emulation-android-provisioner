@@ -1,23 +1,29 @@
 """Your system files (BIOS, firmware and disk images), and how each reaches the app that needs it
 (docs/topics/writing.md#system-files), for the settings step. They are in `folders.system_files`, a folder for each
-system, and the app's mapping says whose each of its places takes. Some apps only take them from inside the app, which
-is an instruction; and `plan` warns when a system's games won't start for want of one."""
+system, and the app's mapping says whose each of its places takes. A place the app fixes is copied into, never over a
+file already there; some apps only take them from inside the app, which is an instruction; and `plan` warns when a
+system's games won't start for want of one."""
 
 from __future__ import annotations
 
+import posixpath
 import shlex
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 from reap.appdata import NeededFile, SystemFeed
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
-from reap.run import DeviceRun
-from reap.settings.files import AppWork, Reads, _lost
+from reap.install.apply import NOT_ATTEMPTED
+from reap.run import DeviceRun, Outcome
+from reap.settings.files import AppWork, Copies, Reads, _lost
 from reap.settings.moving import _FOUND
-from reap.settings.places import SYSTEM_PURPOSES, picker_refuses, system_files
+from reap.settings.places import PRIMARY, SYSTEM_PURPOSES, picker_refuses, system_files
 from reap.settings.scoped import _runs, _system_file_folders
 from reap.settings.wanted import Instruction, join_and, join_or
 
 _Files = dict[str, int]  # each file's path under a folder, with its size in bytes
+_AT_ONCE = 50  # the pairs of files compared in one command, well under what a command line holds
 
 
 def _tree(dev: DeviceLike, folder: str) -> _Files:
@@ -57,6 +63,16 @@ def _under(files: _Files, folder: str) -> _Files:
     return {inner: size for name, size in files.items() if (inner := _inside(name, folder)) is not None}
 
 
+def _differ(dev: DeviceLike, pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The pairs of files on the device whose bytes differ."""
+    got = []
+    for start in range(0, len(pairs), _AT_ONCE):
+        some = pairs[start : start + _AT_ONCE]
+        command = "; ".join(f"cmp -s {shlex.quote(a)} {shlex.quote(b)} || echo {n}" for n, (a, b) in enumerate(some))
+        got += [some[int(line)] for line in dev.shell(command).split()]
+    return got
+
+
 def _unmet(feed: SystemFeed, files: _Files) -> list[tuple[NeededFile, ...]]:
     """The groups of a system's needs that none of `files` meets."""
     return [
@@ -89,10 +105,45 @@ def _lacks(system: str, feed: SystemFeed, unmet: list[tuple[NeededFile, ...]], l
     return f"{system} may not work without {what}: none in {join_or(list(dict.fromkeys(looked)))}{hint}"
 
 
-def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str) -> list[Instruction]:
+def _count_files(files: int) -> str:
+    return f"{files} file{'' if files == 1 else 's'}"
+
+
+@dataclass
+class _Filling:
+    """A folder of the app's that reap copies into: what it holds, and, for each file reap wants in it, your file, so two
+    systems on one core that share a file (Neo Geo's `neogeo.zip`) copy it once. `same` are the pairs of yours and the
+    app's to compare, `rivals` the pairs of yours that want one place, and `coming` the files that will be in it once
+    `apply` has copied them. Names are looked up in lower case, since Android's shared storage takes `A.bin` and `a.bin`
+    for one file."""
+
+    path: str
+    held: _Files
+    own: bool  # in the app's own storage, where only the app makes folders
+    known: list[NeededFile]  # the files looked for in it, by the stored scan or for a system you've enabled
+    claimed: dict[str, str] = field(default_factory=dict)
+    same: list[tuple[str, str]] = field(default_factory=list)
+    rivals: list[tuple[str, str]] = field(default_factory=list)
+    coming: _Files = field(default_factory=dict)
+    folders: dict[str, bool] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.names = {name.casefold(): name for name in self.held}
+
+    def has(self, dev: DeviceLike, folder: str) -> bool:
+        """Whether it, or a folder in it, is there, asked once."""
+        if folder not in self.folders:
+            self.folders[folder] = dev.exists(folder)
+        return self.folders[folder]
+
+
+def _system_files(
+    run: DeviceRun, reads: Reads | None, work: AppWork, root: str, rom_folders: Callable[[str], list[str]]
+) -> list[Instruction]:
     """What the app's system-files places get, for the systems it runs, from your folder `root`: the instructions
-    returned, and warnings and notes in `work`. `reads` is None for an app set by hand, which has no place reap knows."""
-    dev, key, block = run.device, work.key, work.mapping.system_files
+    returned, and copies, warnings and notes in `work`. `reads` is None for an app set by hand, which has no place reap
+    knows. `rom_folders` gives where a system's ROMs may be."""
+    dev, key, block, root = run.device, work.key, work.mapping.system_files, _plain(root)
     if reads is not None:  # each located, needed here or not: a folder that holds one is never moved from
         places = {name: reads.located(name) for name, place in reads.facts.places.items() if place.purpose in SYSTEM_PURPOSES}
         work.found |= {name: each.path for name, each in places.items() if each.path is not None and each.how in _FOUND}
@@ -107,6 +158,8 @@ def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str)
     if yours is None:
         return []
     got: list[Instruction] = []
+    filling: dict[str, _Filling | None] = {}  # by place; None for one reap can't place or list, whose note says so
+    needs: list[tuple[_Filling, str, SystemFeed, str, set[str]]] = []  # judged last: one system's file can meet another's
     for name, files, system, feed in feeds:
         source = f"{folders[system]}/{feed.from_}" if feed.from_ is not None else folders[system]
         mine = _under(yours, source.removeprefix(f"{root}/"))
@@ -115,7 +168,209 @@ def _system_files(run: DeviceRun, reads: Reads | None, work: AppWork, root: str)
                 work.warnings.append(_lacks(system, feed, unmet, [source]))
         elif files.ask is not None:
             got += _asked(dev, reads, work, name, files.ask, system, feed, source, mine)
+        else:
+            if name not in filling:
+                filling[name] = _filling(dev, reads, work, name, [each for other, _, _, each in feeds if other == name])
+            folder = filling[name]
+            if folder is not None:
+                needs.append((folder, system, feed, source, _copied(dev, work, folder, system, feed, source, mine)))
+    for folder, system, feed, source, supplied in needs:
+        _still_needs(dev, work, folder, system, feed, source, supplied, rom_folders(system))
+    for each in [each for each in filling.values() if each is not None]:
+        for mine, theirs in _differ(dev, each.same):
+            work.notes.append(f"{key}: {theirs} isn't the same file as {mine}; reap leaves it. Delete it to have yours copied")
+        for used, other in _differ(dev, each.rivals):
+            work.notes.append(f"{key}: {used} and {other} go to one place and aren't the same file; reap uses the first")
     return got
+
+
+def _looked_for(reads: Reads, name: str) -> list[NeededFile]:
+    """The files the app looks for in a place, by its stored scan's `holds`."""
+    return [NeededFile(file.name, file.sizes or ()) for file in reads.facts.places[name].holds or ()]
+
+
+def _own(path: str) -> bool:
+    """Whether a folder is in an app's own storage. adb can put a file there that the app reads, but the app may not be
+    able to write in a folder adb made, and an app can keep its saves in the same one (Flycast's `data`). On any volume,
+    by any name for it: RetroArch's key can name a card's, or one under `/sdcard`."""
+    return "/android/data/" in f"{path}/".casefold()
+
+
+def _plain(folder: str) -> str:
+    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, or end in a slash."""
+    folder = folder.rstrip("/")
+    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
+
+
+def _unread(reads: Reads, file: str) -> bool:
+    """Whether a settings file is there and reap can't read it, which `plan` lists as a problem."""
+    path = reads.located(file).path
+    return path is not None and reads.document(file) is None and reads.exists(path)
+
+
+def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: list[SystemFeed]) -> _Filling | None:
+    """The app's folder for a place, and what the enabled systems it's for look for in it; None, with a note, when reap
+    can't tell where it is (the file whose key names it can't be read, say) or can't list it."""
+    located, movers = reads.located(name), reads.facts.places[name].moved_by
+    if located.note is not None:
+        work.notes.append(located.note)
+    if located.path is None or any(mover.by == "key" and _unread(reads, mover.file) for mover in movers):
+        work.notes.append(f"{work.key}: reap can't tell where its {name} folder is, so no system files are copied to it")
+        return None
+    path = _plain(located.path)
+    held = _held(dev, work, path)
+    if held is None:
+        return None
+    needed = [item for feed in feeds for group in feed.needs for item in group]
+    return _Filling(path, held, _own(path), [*_looked_for(reads, name), *needed])
+
+
+def _copied(
+    dev: DeviceLike, work: AppWork, folder: _Filling, system: str, feed: SystemFeed, source: str, mine: _Files
+) -> set[str]:
+    """A place reap copies into (writing.md#system-files): each of your files it doesn't hold goes in `work.copies`,
+    under the feed's `into` where it has one, which a file already under a folder of that name isn't put in twice. A
+    file of a size that no enabled system takes isn't copied, since it would then keep a good one out; nor is one that would
+    need a folder made in the app's own storage. Returns the names of what you supplied, as the emulator looks for them."""
+    place, into = folder.path, feed.into
+    if place.casefold() == source.casefold():  # the app looks in your folder itself
+        if into is not None and mine and not _under(mine, into) and (not feed.needs or _unmet(feed, mine)):
+            work.notes.append(f"{work.key}: {system}'s core looks in {place}/{into}, inside your own folder; move its files there")
+        return set()
+    if _inside(place, source) is not None:  # the app's folder is in yours: what it holds isn't yours to copy again
+        mine = {name: size for name, size in mine.items() if _inside(f"{source}/{name}", place) is None}
+    supplied: set[str] = set()
+    files: list[tuple[str, str, int]] = []
+    left = 0
+    for name, size in sorted(mine.items()):
+        plain = _inside(name, into) if into is not None else None
+        plain = name if plain is None else plain
+        plain = next((item.name for item in folder.known if item.name.casefold() == plain.casefold()), plain)  # as the app writes it
+        supplied.add(plain)
+        wants = [item for item in folder.known if item.name == plain]
+        if wants and not any(item.fits(size) for item in wants):
+            right = join_or(list(dict.fromkeys(_sizes(item) for item in wants)))
+            work.warnings.append(f"{source}/{name} is {_size(size)}, not {right}: not copied")
+            continue
+        target = f"{into}/{plain}" if into is not None else plain
+        parent = posixpath.dirname(f"{place}/{target}")
+        if folder.own and parent != place and not folder.has(dev, parent):
+            left += 1
+            continue
+        used = folder.claimed.setdefault(target.casefold(), f"{source}/{name}")
+        theirs = folder.names.get(target.casefold())
+        if used != f"{source}/{name}":  # another system's file is the one for this place
+            if theirs is None:
+                folder.rivals.append((used, f"{source}/{name}"))
+        elif theirs is None:
+            files.append((name, target, size))
+            folder.coming[target] = size
+        else:
+            folder.same.append((f"{source}/{name}", f"{place}/{theirs}"))
+    if left:
+        work.notes.append(f"{work.key}: {_count_files(left)} in {source} not copied: only {work.key} makes folders in {place}")
+    if files:
+        work.copies.append(Copies(system, source, place, tuple(files)))
+        if folder.own and not dev.exists(place):
+            work.notes.append(f"{work.key}: its system files are copied once it has made {place}")
+    return supplied
+
+
+def _still_needs(
+    dev: DeviceLike, work: AppWork, folder: _Filling, system: str, feed: SystemFeed, source: str, supplied: set[str],
+    roms: list[str],
+) -> None:
+    """The warning for a system whose needs aren't met by what is in the place, what will be, whichever system it comes
+    with, or, `beside_rom`, a file in its ROM folder. One that a file of yours would have met, had it been copied, says so."""
+    files = {**folder.held, **folder.coming}
+    if feed.into is not None:
+        files |= _under(files, feed.into)
+    unmet = _unmet(feed, files)
+    looked = [source, f"{folder.path}/{feed.into}" if feed.into is not None else folder.path]
+    if feed.beside_rom and unmet:
+        unmet = [group for group in unmet if not any(dev.exists(f"{rom}/{item.name}") for rom in roms for item in group)]
+        looked += roms
+    kept = [group for group in unmet if any(item.named(name) for item in group for name in supplied)]
+    if kept:
+        what = join_and([join_or([_what(item) for item in group]) for group in kept])
+        work.warnings.append(f"{system} may not work without {what}: yours in {source} isn't copied")
+    if missing := [group for group in unmet if group not in kept]:
+        work.warnings.append(_lacks(system, feed, missing, looked))
+
+
+def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[str], list[Outcome]]:
+    """The copies worked out in `apply`, kept to the files the plan listed; what else there is now, in words; and an
+    outcome for each system whose listed files aren't all to be copied now (a card taken out, a folder reap can't list, a
+    file that has got there since)."""
+
+    def of(work: AppWork) -> set[tuple[str, str, str]]:
+        return {(each.source, each.target, target) for each in work.copies for _name, target, _bytes in each.files}
+
+    listed, wanted = of(planned), of(now)
+    kept, more, gone = [], [], []
+    for each in now.copies:
+        files = tuple(file for file in each.files if (each.source, each.target, file[1]) in listed)
+        more += [f"copying {each.source}/{file[0]}" for file in each.files if file not in files]
+        if files:
+            kept.append(replace(each, files=files))
+    for each in planned.copies:
+        count = sum((each.source, each.target, target) not in wanted for _name, target, _bytes in each.files)
+        if count:
+            why = f"{_count_files(count)} the plan listed can't be copied now, or needn't be; run plan again"
+            gone.append(Outcome(False, f"{now.key}: copying {each.source} to {each.target}: {why}"))
+    return kept, more, gone
+
+
+def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
+    """The copies made (`apply`): each file beside its place as `<file>.reap-tmp`, then renamed onto the name, which
+    nothing has, and all of them looked at again for their sizes. A folder in the app's own storage that isn't there yet
+    waits for the app's first run. A file the device refuses stops that system's. Returns the outcomes, and whether adb
+    lost the device, when the rest aren't attempted."""
+    dev, key = run.device, work.key
+    outcomes: list[Outcome] = []
+    for index, copies in enumerate(work.copies):
+        put: list[tuple[str, int]] = []
+        taken: list[str] = []
+        tmp = None
+        try:
+            if _own(copies.target) and not dev.exists(copies.target):
+                message = f"{key}: {copies.target} isn't there yet; open {key} once and leave it, then run again"
+                outcomes.append(Outcome(True, message, pending=True))
+                continue
+            for name, target, size in copies.files:
+                path = f"{copies.target}/{target}"
+                if dev.exists(path):  # there since reap listed the folder, or a folder of that name: never over it
+                    taken.append(target)
+                    continue
+                if not _own(path):
+                    dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(path))}")
+                tmp = f"{path}.reap-tmp"
+                dev.shell(f"cp {shlex.quote(f'{copies.source}/{name}')} {shlex.quote(tmp)}")
+                dev.shell(f"mv {shlex.quote(tmp)} {shlex.quote(path)}")
+                put.append((target, size))
+                tmp = None
+            there = {name.casefold(): size for name, size in _tree(dev, copies.target).items()}
+            wrong = next((target for target, size in put if there.get(target.casefold()) != size), None)
+        except DeviceError as exc:
+            done = _count_files(len(put))
+            outcomes.append(Outcome(False, f"{key}: copying {copies.source} to {copies.target}: {exc}; {done} copied"))
+            if _lost(dev):
+                rest = work.copies[index + 1 :]
+                outcomes += [Outcome(False, f"{key}: copying {each.source} to {each.target}: {NOT_ATTEMPTED}") for each in rest]
+                return outcomes, True
+            if tmp is not None:
+                try:
+                    dev.shell(f"rm -f {shlex.quote(tmp)}")
+                except DeviceError:
+                    pass  # left as a .reap-tmp, which the next copy writes over
+            continue
+        if wrong is not None:
+            outcomes.append(Outcome(False, f"{key}: {copies.target}/{wrong} isn't the size of yours after copying"))
+        elif put:
+            outcomes.append(Outcome(True, f"{key}: copied {_count_files(len(put))} from {copies.source} to {copies.target}"))
+        if taken:
+            outcomes.append(Outcome(False, f"{key}: {join_and(taken)} not copied to {copies.target}: already there"))
+    return outcomes, False
 
 
 def _asked(

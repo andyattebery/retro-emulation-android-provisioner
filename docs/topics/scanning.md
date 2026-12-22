@@ -364,9 +364,15 @@ A system's entry in `system_files`, all of it optional; `{}` is a system that st
 | `from`, `into` | the subfolder of your folder for the system the files are in; the subfolder of the place they go in |
 | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name, with no pattern and no `/` |
 
-DuckStation's, which has no public Android source to read:
+RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
 
 ```yaml
+system_files:
+  bios:
+    cores:
+      fbneo:
+        snk_neo_geo: {needs: [[{name: neogeo.zip}]], source: "…", into: fbneo, beside_rom: true}
+---
 system_files:
   bios:
     systems:

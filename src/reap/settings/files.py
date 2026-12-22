@@ -45,6 +45,17 @@ class FileWork:
         return shown_name(self.place, self.path, self.scoped)
 
 
+@dataclass(frozen=True)
+class Copies:
+    """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
+    under `source`, your folder for the system, its path under `target`, the app's folder, and its size."""
+
+    system: str
+    source: str
+    target: str
+    files: tuple[tuple[str, str, int], ...]
+
+
 @dataclass
 class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
@@ -54,7 +65,8 @@ class AppWork:
     the folders a place leaves that hold anything (writing.md#moving-files-when-a-folder-changes): `plan` warns about
     them, and `apply --move-files` moves them. `located` maps each place reap located to its folder or file, and
     `moving` each place a key or a pick moves to the folder it moves to: what tells a folder that holds only the
-    moving place from one another place shares. `warnings` are what `plan` warns about the app's system files."""
+    moving place from one another place shares. `copies` are the system files to copy to the app, and
+    `warnings` what `plan` warns about them."""
 
     key: str
     package: str
@@ -71,6 +83,7 @@ class AppWork:
     moves: list[FolderMove] = field(default_factory=list)
     located: dict[str, str] = field(default_factory=dict)
     moving: dict[str, str] = field(default_factory=dict)
+    copies: list[Copies] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 

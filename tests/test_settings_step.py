@@ -141,7 +141,7 @@ def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     assert any("input_player1_a_btn" in l and l.endswith("-> '96'") for l in plan.lines)
     assert any("savefile_directory" in l and l.endswith("'default' -> '/storage/emulated/0/Save Files'") for l in plan.lines)
     assert plan.changes and not plan.failed and any(l.startswith("  warning          writing settings closes retroarch:") for l in plan.lines)
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    assert not any("system files" in note for note in plan.notes)  # you supplied none, and SNES needs none
     assert len(set_lines(plan)) == 13  # 7 hotkeys, 4 face binds, savefile_directory, savestate_directory
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
 
@@ -150,7 +150,9 @@ def test_a_storage_written_with_a_trailing_slash_finds_the_same_places(nova, tmp
     slash = bench(tmp_path / "slash", nova.dev, nova.earlier["apps"].data, config=SNES + "device: {storage: /storage/emulated/0/}\n")
     plan = slash.step.plan(slash.run, slash.earlier)
     assert plan.lines == nova.step.plan(nova.run, nova.earlier).lines and len(set_lines(plan)) == 13
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    nova.dev.remote_files[f"{STORAGE}/BIOS/nintendo_snes/BS-X.bin"] = b"b"
+    copy = f"  copy             retroarch      1 file {STORAGE}/BIOS/nintendo_snes -> {STORAGE}/RetroArch/system"
+    assert copy in slash.step.plan(slash.run, slash.earlier).lines and copy in nova.step.plan(nova.run, nova.earlier).lines
 
 
 def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
@@ -158,12 +160,13 @@ def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
     dev.allowed.add((RETROARCH, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: it can write the SD card
     dev.remote_files[CFG_PATH] = CFG
+    dev.remote_files["/storage/1234-ABCD/BIOS/nintendo_snes/BS-X.bin"] = b"b"
     retroarch = planned(tmp_path, "retroarch", RETROARCH, permissions=(READ, WRITE, MANAGE))
     b = bench(tmp_path, dev, [retroarch], config=SNES + "device: {storage: /storage/1234-ABCD}\n")
     plan = b.step.plan(b.run, b.earlier)
     assert len(set_lines(plan)) == 13 and plan.problems == []  # retroarch.cfg found where Android keeps it
     assert any(l.endswith("'default' -> '/storage/1234-ABCD/Save Files'") for l in set_lines(plan))
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    assert f"  copy             retroarch      1 file /storage/1234-ABCD/BIOS/nintendo_snes -> {STORAGE}/RetroArch/system" in plan.lines
     b.step.apply(b.run, plan, b.earlier)
     assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
 
