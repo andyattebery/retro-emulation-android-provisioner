@@ -7,8 +7,8 @@ classes, and what the sweep reads). The readers find the preference screens from
 the R.xml reference of each fragment an element opens (android:fragment or app:fragment) and each
 ms_includedPrefScreen, a screen in an earlier screen folder replacing a later one's of the same name; type each
 element from its class (Android's own, the master-switch library's, or a custom class read for its persist call or
-for the class it extends); read the keys the code names, per getter or setter call, with their literal defaults;
-place the preferences files; and sweep the build's source files for one that touches the storage mechanism and that
+for the class it extends); read the keys the code names, per getter or setter call, with their defaults where a
+literal or a constant gives them; place the preferences files; and sweep the build's source files for one that touches the storage mechanism and that
 the scanner neither parses nor lists. A fragment that names no screen, opened from an element that stores its own
 key, is that key's editor and is read as a code file if it makes a getter or setter call. The melonDS family's
 layout, build and places are in reap.scan.apps.melondsfamily.
@@ -23,7 +23,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Callable
+from typing import Callable, Mapping
 
 from reap.appdata import Alternative, Key, Place, key_item, place_item
 from reap.errors import ScanError
@@ -71,8 +71,9 @@ _FUN = re.compile(r"^\s*(?:[\w<>,]+\s+)*fun\s+(?:<[^>]*>\s+)?(\w+)\(([^)]*)\)") 
 _KEY_PARAMETER = re.compile(r"\bkey: String\b")
 _EDIT_RECEIVER = re.compile(r"(\w+)\.edit\b")
 _FUN_START = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+|[\w<>,]+\s+)*fun\b|\bfun\s+(?:<[^>]*>\s+)?[\w.]+\(|\binit\s*\{|\bconstructor\(")  # where a function, an init block or a constructor starts: its modifiers (annotations too) and fun, nothing after required; or fun <name>( anywhere on the line
-_STRING_CONST = re.compile(r'\bconst val (\w+) =\s*"([^"]*)"')
-_LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*\)')  # a Kotlin long's L is not part of the number
+_CONST = re.compile(r'^[ \t]*(?:[\w@]+[ \t]+)*const val (\w+)(?:\s*:\s*\w+)?\s*=\s*(?:"([^"\\$]*)"|(true|false)|(-?\d+)L?)[ \t]*(?://.*)?$', re.MULTILINE)  # a const val whose value the source spells out: only modifiers before it, so never a commented-out one; no sum, and no string with an escape or a $template
+_NAMED = re.compile(r"^([A-Za-z_][\w.]*)\s*,?\s*\)")  # a call's last argument that is a name alone: a constant, or Class.CONSTANT
+_LITERAL = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|(true|false)|(-?\d+)L?|null|emptySet\(\))\s*,?\s*\)')  # a Kotlin long's L is not part of the number; a comma may follow the last argument
 # A string set the code reads is a string_set unless a screen declares the key a pick, which compatible allows.
 _KINDS = {"String": "string", "Boolean": "bool", "Int": "int", "Long": "int", "StringSet": "string_set"}
 _PREFS_NAME = re.compile(r'getSharedPreferences\((?:"([^"]+)"|([A-Z_][A-Z0-9_]*)), Context\.MODE_PRIVATE\)')
@@ -119,17 +120,19 @@ class Unread:
     why: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Layout:
-    """Where an app's source keeps what the readers read, each a path from the repository's root."""
+    """Where an app's source keeps what the readers read, each a path from the repository's root. Only `settings` is
+    needed by every scanner: the rest are for the preference-screen readers, and an app with no such screens (hakuX,
+    whose screens are Compose) leaves them out."""
 
-    java: str  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
-    main_screen: str  # the screen the walk starts from, by name
-    screen_dirs: tuple[str, ...]  # the folders a screen is looked for in, in order: the first that has it wins; the last is named when none does
-    arrays: str  # the values file named when a screen refers to an array no values file holds
-    strings: str  # the values file named when a screen refers to a string no values file holds
-    values: tuple[str, ...]  # every values file read, in order: a later file's string or array replaces an earlier one's
     settings: str  # the Gradle settings file; the modules it includes are folders beside it
+    java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
+    main_screen: str = ""  # the screen the walk starts from, by name
+    screen_dirs: tuple[str, ...] = ()  # the folders a screen is looked for in, in order: the first that has it wins; the last is named when none does
+    arrays: str = ""  # the values file named when a screen refers to an array no values file holds
+    strings: str = ""  # the values file named when a screen refers to a string no values file holds
+    values: tuple[str, ...] = ()  # every values file read, in order: a later file's string or array replaces an earlier one's
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -227,6 +230,8 @@ def screens(read: Reader, rows: tuple[str, ...] = (), *, layout: Layout) -> tupl
     a code file, if it makes at least one getter or setter call. Any other fragment that names no screen is a
     scanner problem, unless the element that names it also includes a screen (a master switch's fragment shows
     the included screen)."""
+    if not layout.main_screen or not layout.screen_dirs:
+        raise ScanError("this scanner's Layout names no main screen or no folder of preference screens")
     found: dict[str, tuple[str, str]] = {}
     editors: list[str] = []
     pending = [layout.main_screen]
@@ -354,7 +359,23 @@ def screen_keys(
 
 
 def constants(text: str) -> dict[str, str]:
-    return dict(_STRING_CONST.findall(text))
+    """The string constants of a file: what a key or a preferences file can be named by."""
+    return {name: value for name, (value, string) in _spelled_out(text).items() if string}
+
+
+def constant_values(text: str) -> dict[str, str]:
+    """The string, bool and number constants of a file, as text: what a getter's default can be named by."""
+    return {name: value for name, (value, _string) in _spelled_out(text).items()}
+
+
+def _spelled_out(text: str) -> dict[str, tuple[str, bool]]:
+    """Each const val whose value the source spells out, with whether it is a string. A name the file sets to two
+    values (in two objects) is left out, since this can't tell whose is meant: a key named by it is a scanner problem,
+    and a default named by it is none."""
+    found: dict[str, set[tuple[str, bool]]] = {}
+    for name, string, flag, number in _CONST.findall(text):
+        found.setdefault(name, set()).add((flag or number or string, not (flag or number)))
+    return {name: values.pop() for name, values in found.items() if len(values) == 1}
 
 
 def argument(line: str, start: int) -> str:
@@ -371,13 +392,14 @@ def argument(line: str, start: int) -> str:
     return line[start:].strip()
 
 
-def literal(rest: str) -> str | None:
-    """A getter's default where it is a literal; None for null, an empty set, or a computed value. `rest` runs
-    from the default to the end of the line, but only a literal closed by the call's own ) counts, so a later
-    call on the line never becomes this one's default."""
+def literal(rest: str, values: Mapping[str, str] | None = None) -> str | None:
+    """A getter's default where it is a literal, or a constant `values` holds; None for null, an empty set, or a
+    computed value. `rest` runs from the default to the end of the line, but only a default closed by the call's own )
+    counts, so a later call on the line never becomes this one's default."""
     match = _LITERAL.match(rest.strip())
     if match is None:
-        return None
+        named = _NAMED.match(rest.strip())
+        return (values or {}).get(named[1]) if named else None
     if match.group(1) is not None:
         return match.group(1).replace('\\"', '"')
     return match.group(2) or match.group(3)
@@ -390,8 +412,8 @@ def compatible(screen: str, code: str) -> bool:
 def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str], screen_kinds: dict[str, str], keys: list[Key], where: dict[str, str]) -> None:
     """The keys the code reads or writes by name, in the Spec's code files and each key's editor fragment (which
     writes the default file). Those no screen declares join the keys, with their type from the getter or setter
-    and their first literal default; those a screen declares must agree with it in type. A screen key's default
-    comes from the screen, or from the code's literal where the screen gives none. Every getter or setter call is
+    and their first default that is a literal or a constant the Spec's files hold; those a screen declares must agree
+    with it in type. A screen key's default comes from the screen, or from the code's where the screen gives none. Every getter or setter call is
     read on its own, its arguments joined when they run over several lines; one whose key isn't a string literal
     or a constant, or one for a Float, is a scanner problem; a getString of a string resource (R.string.x) is not a
     preference read and is passed over. A function whose parameters take a key and whose body reads a preference
@@ -407,14 +429,17 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
     helpers = dict(spec.helpers)
     helper_call, any_helper_call = _helper_calls(tuple(helpers))
     shared: dict[str, str] = {}
+    shared_values: dict[str, str] = {}
     for path, qualifier in spec.constants_from:
-        for name, value in constants(read(path)).items():
-            shared[f"{qualifier}.{name}" if qualifier else name] = value
+        prefix, text = f"{qualifier}." if qualifier else "", read(path)
+        shared.update({prefix + name: value for name, value in constants(text).items()})
+        shared_values.update({prefix + name: value for name, value in constant_values(text).items()})
     found: dict[tuple[str, str], list] = {}  # (file, key) -> [kind, default, where]
     sources = tuple(spec.code_files) + tuple(CodeFile(editor) for editor in editors)
     for code in sources:
         text = read(code.path)
         names = {**shared, **constants(text)}
+        values = {**shared_values, **constant_values(text)}
         lines = text.splitlines()
         skipped: set[str] = set()
         defined: set[str] = set()  # the known helpers this file defines with their token
@@ -457,7 +482,7 @@ def code_keys(read: Reader, spec: Spec, files: dict[str, str], editors: list[str
                     raise ScanError(f"{code.path}:{number}: the key is {argument(line, call.end())}, which isn't a string literal or constant this scanner reads")
                 file = _route(code, files, lines, index, line, call.start(), call.group(0).startswith("."))
                 key = _resolve(names, match.group(2), match.group(3), code.path, number)
-                _record(found, keys, prefs, screen_kinds, code.path, number, file, _KINDS[match.group(1)], key, literal(match.group(4)) if match.re is _GETTER else None)
+                _record(found, keys, prefs, screen_kinds, code.path, number, file, _KINDS[match.group(1)], key, literal(match.group(4), values) if match.re is _GETTER else None)
             for call in any_helper_call.finditer(line):
                 match = helper_call.match(line, call.start())
                 if match is None:
@@ -597,7 +622,7 @@ def _record(found: dict, keys: list[Key], prefs: str, screen_kinds: dict[str, st
 
 
 def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
-    """A screen key with no android:defaultValue takes the code's literal (firmware_settings_colour's 0)."""
+    """A screen key with no android:defaultValue takes the code's default (firmware_settings_colour's 0)."""
     for index, key in enumerate(keys):
         if key.file == prefs and key.key == (name,) and key.default is None and key.type not in ("picker_uri", "string_set"):
             keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
