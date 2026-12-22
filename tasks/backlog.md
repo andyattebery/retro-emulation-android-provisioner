@@ -7,9 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-22 copy-library-facts → copy-library changes C1 to C4, each on its own yes: TurboGrafx-CD's BIOS source, a preset for
-  reap's 41 systems, seven optional BIOS entries, and a line in its docs that reap reads `BIOS/<system>/`.
-  (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
+- 2026-12-22 copy-library-facts → copy-library: C6, one line that gives Neo Geo CD's core its `neocd/` folder back in five
+  layouts, which C1 took away; C3, seven optional BIOS entries; and the smaller sets `up-to-gamecube-ps2` takes, once the card's
+  size is known. (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
 - 2026-12-22 copy-library-facts → whether the RP5 has an SD card: copy-library then writes ROMs and BIOS to the card, and reap's
   config has to name it in `folders.roms` and the system-files folder, not in `device.storage`, as settings.md suggests.
   (tasks/2026-12-22-copy-library-facts.md, R2)

@@ -1,8 +1,9 @@
 # copy-library's Android layout: what reap should expect
 
 ## Status: Done
-Started: 2026-12-22 14:20 CST · Updated: 2026-12-22 14:27 CST
-Read and answered; nothing changed in copy-library. The changes proposed for both projects wait on the user.
+Started: 2026-12-22 14:20 CST · Updated: 2026-12-22 14:33 CST
+Read and answered. C1, C2 and C4 are made and committed in copy-library, on the user's word. C1's Neo Geo CD side effect, C3 and
+the reap changes wait. Sections 1 to 5 describe copy-library at `f150957`, before those commits.
 
 ## Goal
 Piece C1 of `plans/2026-12-22-gc-ps2-rp5.md`: what copy-library puts on an Android device today, where, and in what shape, so
@@ -139,7 +140,15 @@ Not a change, but evidence: copy-library's record has the adb shell making folde
 `devices.md`'s open check 12. It is that project's result, so the check stays open until reap sees it.
 
 ## What could change in copy-library
-None made. Each is separate; a yes to one needs none of the others.
+The user, 2026-12-22: "Make C1, C2 and C4". Made: C1 `8dde03c`, C2 `3be0452`, C4 `450c6b0`. C3 wasn't asked for; C5 is not recommended.
+
+**C1 has a side effect found while making it.** In five layouts (ES-DE, muOS, RetroDECK, ROCKNIX, Spruce) Neo Geo CD's BIOS goes
+loose into the shared BIOS folder, and the `neocd/` folder its core reads came only from TurboGrafx-CD's old source. A new
+card in those layouts no longer gets `neocd/`. The file is optional there, and existing cards keep theirs. On Android nothing
+is lost. One line would restore it, C6: `snk_neo_geo_cd: "NEC - PC Engine CD - TurboGrafx-CD"` in `bios_subdirs`. That folder's
+`neocd/` has every file of the present source by name and size, and more. Where a layout already names a `neocd` folder (Batocera,
+Knulli, Onion) the files land one level deeper, which NeoCD's README allows (the system-files research, #36). Not made: it
+changes a system the user didn't name.
 
 | # | file | change | why | recommend |
 |---|---|---|---|---|
@@ -158,7 +167,10 @@ None made. Each is separate; a yes to one needs none of the others.
 
 ## Decisions
 - The library's names were listed, though the brief names only the repository: a copy is verbatim, so the repository alone
-  can't answer question 3. Listed from an already mounted volume, only in folders the config names.
+  can't answer question 3. Listed from an already mounted volume, only in folders the config names. **copy-library's
+  `CLAUDE.md` says to ask before reading network shares, and I hadn't read that line when I listed them.** Not read again since.
+- C2 takes every system at its default set and isn't measured: measuring connects to the source machine, which needs the
+  user's yes.
 - Hostnames, mount paths and game titles are left out: this file is committed.
 
 ## Progress
@@ -168,9 +180,11 @@ None made. Each is separate; a yes to one needs none of the others.
 - ~2026-12-22 14:26 CST — BIOS folders and ROM sets listed. A first listing walked every folder in turn and timed out with no output;
   the second ran six at a time and left out the 18 cartridge `complete` sets.
 - 2026-12-22 14:27 CST — this file written. copy-library's tree is still clean.
+- 2026-12-22 14:33 CST — C1, C2 and C4 made in copy-library: 409 passed; the preset resolves to reap's 41 systems and PICO-8; a dry run
+  into an empty folder plans 96 transfers and sends the system cards to `BIOS/nec_turbografx_cd/`. Nothing was copied.
 
 ## Open / blocked
 - **Does the RP5 have an SD card in it?** R2 depends on it, and the baseline's record doesn't say. On the Thor and the Nova
   ES-DE's ROM folder is on the card (`docs/topics/devices.md:176-177`).
-- C1 to C4 wait on the user, each on its own yes.
+- C3 and C6 wait on the user. So does C2's size: which smaller sets it takes, once the card is known.
 - Flycast and an `.m3u` from ES-DE: unread. For D1, start a multi-disc Dreamcast game.
