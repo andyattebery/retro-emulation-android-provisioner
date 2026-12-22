@@ -22,7 +22,7 @@ FORMAT = 5
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
-FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
 BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
 WHENS = ("always", "path_access", "key", "in_roms", "fallback")
 VOLUMES = ("primary", "removable")
@@ -628,7 +628,9 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
 
 
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
-_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml")  # reap's handler keeps one key per line in each
+# reap's handler keeps one key per line in each
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
+ONE_ACTION_FORMATS = ("flycast_mapping",)  # a file whose app gives an input one action: of two binds on it, one goes
 
 
 def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
