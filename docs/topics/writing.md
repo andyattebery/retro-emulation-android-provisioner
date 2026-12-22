@@ -63,6 +63,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
+  warning          duckstation    sony_playstation may not work without a file of 512 KiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
   note             esde: no hotkey keys
@@ -78,8 +79,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   warning.
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
-- **`warning`:** for an app, the items left in a folder a place leaves; for the step, once, the apps
-  `apply` closes.
+- **`warning`:** for an app, the items left in a folder a place leaves, and a system that needs a system file and has none
+  ([System files](#system-files)); for the step, once, the apps `apply` closes.
 - **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
 
 ## The controller mode
@@ -338,10 +339,8 @@ A place already in your folder needs nothing:
 
 A place that nothing can move on this device stays put:
 - **inside the data folder:** moving the data folder, where the app allows it, moves it too;
-- **system files** (a `bios` or `firmware` place): never moved or written, even where a key could
-  (RetroArch's `system_directory`). Placing them is a later revision
-  ([spec.md](../spec.md#planned-later-revisions)). Until then `plan` notes, once for each app, where it
-  expects them: `<app> expects its system files in <folder>`, or `in a folder you pick in the app`;
+- **system files** (a `bios` or `firmware` place): never moved, even where a key could (RetroArch's `system_directory`):
+  see [System files](#system-files);
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
 A ROM folder that moves by the picker is asked for system by system ([The ROM folder an app is asked
@@ -618,6 +617,30 @@ same with `--move-files` or without:
   place's files, since the app still looks in the old folder, and `plan` notes `<app>: <place>'s files are in
   <new>; pick it in the app before its settings can be written`.
 
+## System files
+
+System files are the BIOS, firmware and disk images an emulator needs. You supply them, in `folders.system_files`: a
+folder for each system, named by its id ([settings.md](settings.md#folders)). For each enabled system, reap lists what you
+put there, and an app's mapping says whose files each of its system-files places takes, and what a system can't do
+without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passed over.
+
+- **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
+  naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
+  has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
+- **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
+  <where>`, once your folder holds what the system needs at its top. reap sees the app's own folder, so the instruction is
+  listed on every run until a file that meets the need is in there, and not at all when one is there already.
+- **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
+  its folder, so its warnings go by yours alone.
+- **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
+  a folder you pick in the app`.
+- **A file is judged by its name and size,** never by a hash: an emulator takes more revisions of a BIOS than any list has,
+  so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
+- **A folder the device won't list** is a note, and what depends on it is left alone.
+- **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places is never moved from ([Moving
+  files when a folder changes](#moving-files-when-a-folder-changes)). The one it can't know is a DS set you picked outside
+  `folders.system_files`: nothing in Android's grant table says what a picked folder is for.
+
 ## When the app is newer than its mapping
 
 When the installed version name doesn't start with the mapping's reviewed version (RetroArch 1.22.2
@@ -673,7 +696,8 @@ isn't a failure, so the run's exit code doesn't change.
   back to the first way lists its pick again.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
-  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. An app
+  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. One that reap can see
+  isn't done, a system-files folder still empty ([System files](#system-files)), is listed on every run. An app
   reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
   everything is listed again. An instruction that failed, because its folder couldn't be made or the
   device was lost, isn't recorded, so it's listed again.

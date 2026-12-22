@@ -29,7 +29,8 @@ def device_props(**overrides: str) -> dict[str, str]:
 class FakeDevice:
     """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
     `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
-    (each file and folder in the folder, by name) and a `mv` of a file or folder onto a path that isn't there, which
+    (each file and folder in the folder, by name), the `find … stat` that lists each file under a folder with its size,
+    and a `mv` of a file or folder onto a path that isn't there, which
     act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
     handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
@@ -102,6 +103,10 @@ class FakeDevice:
                     self.remote_dirs.discard(path)
                     self.remote_dirs.add(target + path[len(source) :])
                 return ""
+        if command.startswith("find "):
+            words = shlex.split(command)
+            if words[2:] == ["-type", "f", "-exec", "stat", "-c", "%s %n", "{}", "+"]:
+                return "".join(f"{len(data)} {path}\n" for path, data in self.remote_files.items() if path.startswith(f"{words[1]}/"))
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 
     def stream(self, command: str, seconds: int):

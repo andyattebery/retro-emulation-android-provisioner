@@ -18,9 +18,7 @@ from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
-from reap.settings.places import (
-    AppContext, FolderMove, Located, is_volume_root, locate, move, within,
-)
+from reap.settings.places import AppContext, FolderMove, Located, is_volume_root, locate, move, within
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
 _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)

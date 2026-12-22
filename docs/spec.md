@@ -212,9 +212,10 @@ checked, and on which device.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
-    reap points each app at your folders where the app allows it. BIOS and other system files are
-    placed by a later revision; until then `plan` says where each app expects them. Saves and states an
-    app fixes stay where it keeps them, and `plan` says where.
+    reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
+    keeps them, and `plan` says where.
+  - BIOS and other system files are yours to supply, in a folder for each system. `plan` warns when a system
+    can't work without one and none is there, and says where in an app to bring them in.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.

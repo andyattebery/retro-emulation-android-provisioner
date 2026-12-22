@@ -79,7 +79,7 @@ class Located:
 
 @dataclass
 class AppContext:
-    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
+    """What `locate` and `move` read for one app on one device. `folders` maps each `folders.*` setting to your folder,
     absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
     file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
     table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the

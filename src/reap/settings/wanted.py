@@ -66,11 +66,12 @@ class KeyChange:
 @dataclass(frozen=True)
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
-    it (a picker move)."""
+    it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is."""
 
     label: str
     text: str
     folder: str | None = None
+    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,16 @@ def absolute(storage: str, folder: str) -> str:
 
 def join_and(items: list[str]) -> str:
     """`a`, `a and b`, `a, b and c`."""
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+    return _join(items, "and")
+
+
+def join_or(items: list[str]) -> str:
+    """`a`, `a or b`, `a, b or c`."""
+    return _join(items, "or")
+
+
+def _join(items: list[str], word: str) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
 def _by_hand(

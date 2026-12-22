@@ -135,10 +135,9 @@ every app keeps saves and save states. For each app and each purpose:
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
-- **System files** (BIOS, firmware and disk images) are placed by a later revision
-  ([spec.md](../spec.md#planned-later-revisions)). Until then reap writes no such folder, even where the
-  app would let reap move it (RetroArch's `system_directory`), and `plan` notes, once for each app, where it
-  expects them. An app whose settings are all by hand is told where yours are.
+- **System files** (BIOS, firmware and disk images) are yours to supply. `plan` warns when a system can't work without one
+  and none is there, and says where an app expects them, or where in the app to pick your folder
+  ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
 
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 

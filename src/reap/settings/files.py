@@ -54,7 +54,7 @@ class AppWork:
     the folders a place leaves that hold anything (writing.md#moving-files-when-a-folder-changes): `plan` warns about
     them, and `apply --move-files` moves them. `located` maps each place reap located to its folder or file, and
     `moving` each place a key or a pick moves to the folder it moves to: what tells a folder that holds only the
-    moving place from one another place shares."""
+    moving place from one another place shares. `warnings` are what `plan` warns about the app's system files."""
 
     key: str
     package: str
@@ -71,6 +71,7 @@ class AppWork:
     moves: list[FolderMove] = field(default_factory=list)
     located: dict[str, str] = field(default_factory=dict)
     moving: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
 def _lost(dev: DeviceLike) -> bool:

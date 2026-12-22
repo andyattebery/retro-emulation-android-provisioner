@@ -149,6 +149,7 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             )
     for instruction in work.instructions:
         lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {instruction.text}")
+    lines += [f"  {'warning':<16} {work.key:<14} {warning}" for warning in work.warnings]
     return lines
 
 
@@ -244,7 +245,7 @@ class SettingsStep:
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage)
             pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
-            _system_files(reads, work)
+            wanted += _system_files(run, reads, work, yours)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
@@ -256,6 +257,7 @@ class SettingsStep:
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
+            _system_files(run, None, work, yours)
         if work.first_run == "launch":
             work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
         if work.waits:
@@ -263,7 +265,8 @@ class SettingsStep:
         work.notes = list(dict.fromkeys(work.notes))
         work.instructions = [  # each listed once for each text, and again after a reinstall
             item for item in wanted
-            if isinstance(item, Instruction) and recorded.get(item.label) != item.text and item.folder not in held
+            if isinstance(item, Instruction) and item.folder not in held
+            and (item.repeats or recorded.get(item.label) != item.text)
         ]
         work.folders = _folders(work.instructions)
         return work

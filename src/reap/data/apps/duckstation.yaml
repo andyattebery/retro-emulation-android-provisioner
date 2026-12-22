@@ -1,3 +1,9 @@
 # duckstation's mapping (docs/topics/scanning.md#apps-with-no-public-source).
 # No public Android source and no stored scan yet: every setting is set in the app.
 by_hand: {where: "in DuckStation's settings"}
+system_files:
+  bios:
+    systems:
+      sony_playstation:
+        needs: [[{sizes: [524288]}]]
+        source: "not read: no public Android source; the desktop version starts nothing without a BIOS, 512 KiB"

@@ -27,6 +27,7 @@ from reap.appdata import (
     Facts,
     ListRule,
     Mapping,
+    NeededFile,
     Place,
     Refusal,
     Reviewed,
@@ -38,6 +39,8 @@ from reap.appdata import (
     StoredCore,
     StoredScan,
     System,
+    SystemFeed,
+    SystemFiles,
     check_mapping,
     check_raw_value,
     controller_from,
@@ -64,6 +67,7 @@ from reap.appdata import (
     system_item,
     text,
 )
+from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
 
 CFG = "retroarch.cfg"
@@ -830,6 +834,20 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
+    ("system_files: {bios: {ask: in setup}}\n", "system_files: bios: takes systems or cores, and one of them"),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}]]}}}}\n", "system_files: bios.systems.s: needs and source go together"),
+    ("system_files: {bios: {systems: {s: {source: x}}}}\n", "system_files: bios.systems.s: needs and source go together"),
+    ("system_files: {bios: {systems: {s: {needs: [{name: a}], source: x}}}}\n", "system_files: bios.systems.s: needs is a list of groups, each a list of files"),
+    ("system_files: {bios: {systems: {s: {needs: [[]], source: x}}}}\n", "system_files: bios.systems.s: needs: each group lists at least one file"),
+    ("system_files: {bios: {systems: {s: {needs: [[{sizes: [1], range: [1, 2]}]], source: x}}}}\n", "system_files: bios.systems.s: a file has sizes or a range, not both"),
+    ("system_files: {bios: {systems: {s: {needs: [[{range: [2, 1]}]], source: x}}}}\n", "system_files: bios.systems.s: range is the smallest size and the largest, not [2, 1]"),
+    ("system_files: {bios: {systems: {s: {needs: [[{sizes: 1}]], source: x}}}}\n", "system_files: bios.systems.s: sizes is a list of byte counts, not 1"),
+    ("system_files: {bios: {systems: {s: {needs: [[{range: [1, 2]}]], source: x, beside_rom: true}}}}\n", "system_files: bios.systems.s: beside_rom goes with needs that name their files"),
+    ("system_files: {bios: {systems: {s: {from: ../x}}}}\n", "system_files: bios.systems.s: from is a folder's path under another, not '../x'"),
+    ("system_files: {bios: {systems: {s: {into: /x}}}}\n", "system_files: bios.systems.s: into is a folder's path under another, not '/x'"),
+    ("system_files: {bios: {systems: {s: {hint: x}}}}\n", "system_files: bios.systems.s: hint says where to get what a system needs, so it goes with needs"),
+    ("system_files: {bios: {systems: {s: {}}, ask: x, also: y}}\n", "system_files: bios: ask leaves the copying to the app"),
+    ("system_files: {bios: {cores: {c: {s: {from: 1}}}}}\n", "system_files: bios.cores.c.s: from is a folder's path under another, not 1"),
     ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
     ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
 ])
@@ -851,6 +869,52 @@ def test_a_bind_slot_takes_one_key_path_or_a_list_of_them(tmp_path):
     with pytest.raises(ConfigError) as info:  # each of a slot's keys is checked, the second as well as the first
         check_mapping(bad, stored, SETTINGS)
     assert str(info.value) == "retroarch.yaml:\n  binds.l2: retroarch.cfg has no key input_save_state_bt (did you mean `input_save_state_btn`?)"
+
+
+def test_a_mapping_says_whose_system_files_each_place_takes(tmp_path):
+    mapping = write(tmp_path,
+        "system_files:\n  bios:\n    cores:\n"
+        "      mesen: {fds: {needs: [[{name: disksys.rom, sizes: [8192]}, {name: FdsBios.bin}]], source: here, hint: there}}\n"
+        "      neocd: {ngcd: {from: cd, into: neocd}}\n")
+    files = mapping.system_files["bios"]
+    fds = SystemFeed(needs=((NeededFile("disksys.rom", (8192,)), NeededFile("FdsBios.bin")),), source="here", hint="there")
+    assert files.cores == {"mesen": {"fds": fds}, "neocd": {"ngcd": SystemFeed(from_="cd", into="neocd")}} and files.systems == {}
+    systems = [("fds", {"core": "mesen"}), ("nes", {"core": "mesen"}), ("ngcd", {"core": "neocd"}), ("snes", {"core": "snes9x"})]
+    assert files.feeds(systems) == [("fds", fds), ("nes", SystemFeed()), ("ngcd", SystemFeed(from_="cd", into="neocd")), ("snes", SystemFeed())]
+    one = SystemFiles(systems={"ps2": SystemFeed()})  # an app that loads no cores takes only the systems it names
+    assert one.feeds([("ps2", {}), ("ps1", {})]) == [("ps2", SystemFeed())]
+
+
+def test_a_needed_file_is_found_by_its_name_and_its_size():
+    assert NeededFile("a.bin").named("a.bin") and not NeededFile("a.bin").named("sub/a.bin")
+    assert NeededFile("bios_CD_U.bin").named("BIOS_CD_U.BIN")  # as Android's shared storage finds it
+    assert NeededFile().named("anything") and not NeededFile().named("sub/anything")  # the top of the folder
+    assert NeededFile("COL/coleco.rom").named("COL/coleco.rom")
+    assert [NeededFile(range=(4, 8)).fits(size) for size in (3, 4, 8, 9)] == [False, True, True, False]
+    assert [NeededFile(sizes=(4, 8)).fits(size) for size in (4, 5, 8)] == [True, False, True] and NeededFile().fits(1)
+
+
+def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)
+    check_mapping(write(tmp_path, "system_files: {bios_dsi: {systems: {s: {}}}}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError) as info:
+        check_mapping(write(tmp_path, "system_files: {bios_ds: {systems: {s: {}}}, data: {systems: {s: {}}}}\n"), stored, SETTINGS)
+    assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_ds: not a bios place (did you mean `bios_dsi`?)\n"
+                               "  system_files.data: not a bios place")
+    by_hand = "by_hand: {where: in its settings}\nsystem_files: {bios: {%s}}\n"
+    check_mapping(write(tmp_path, by_hand % "systems: {s: {from: x}}"), None, SETTINGS)
+    for body in ("cores: {c: {s: {}}}", "systems: {s: {}}, ask: x", "systems: {s: {}}, also: x", "systems: {s: {into: x}}"):
+        with pytest.raises(ConfigError, match="system_files.bios: by_hand says where, so it takes systems, each with needs or from"):
+            check_mapping(write(tmp_path, by_hand % body), None, SETTINGS)
+
+
+def test_every_shipped_system_files_block_names_systems_and_cores_reap_has():
+    defaults = load_builtin().defaults
+    for path in sorted((data_dir() / "apps").glob("*.yaml")):
+        for files in load_mapping(data_dir() / "apps", path.stem).system_files.values():
+            assert set(files.cores) <= set(defaults["cores"]), path.stem
+            for systems in (files.systems, *files.cores.values()):
+                assert set(systems) <= set(defaults["systems"]), path.stem
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):
