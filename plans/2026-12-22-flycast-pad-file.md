@@ -32,7 +32,7 @@ For the system-files thread, which plans changes in the same two places:
 | `places.named_after_pad(place)` | new, public |
 | `SettingsStep._files` | one new branch: `unnamed` adds no problem, since the note says why |
 | `SettingsStep._write_files` | the "doesn't exist yet" text gains "press any button on the pad" for a file named after the pad, so for any app's missing file it now looks up the place in the stored facts. The launch, the wait and the folders aren't touched |
-| `wanted.app_wanted` | its result goes through the new `_one_action_each`, which changes nothing for a format outside `ONE_ACTION_FORMATS`. And in any app that takes chords, a hotkey on the modifier's own button is a note now: PPSSPP was given `10-108:10-108` for Exit under `modifier: start`, and WatermelonDS's instruction said `start + start` |
+| `wanted.app_wanted` | its result goes through the new `_one_action_each`, which changes nothing for a format outside `ONE_ACTION_FORMATS`. And in any app that takes chords, a hotkey on the modifier's own button is left out with a note: its key is written as `none` is, and a by-hand one gets no instruction. Today, under `modifier: start`, PPSSPP is given `10-108:10-108` for Exit, WatermelonDS's instruction says `start + start`, and ARMSX2's is of the same kind |
 | `formats`, `encoders` | `FORMATS_HANDLED`, `_HANDLERS` and `HANDLERS` each gain an entry; new `FLYCAST_HATS` |
 | `appdata` | `FORMATS`, `_LINE_FORMATS` and `ENCODERS` each gain a name; new `ONE_ACTION_FORMATS` |
 
@@ -41,8 +41,9 @@ For the system-files thread, which plans changes in the same two places:
 ## Where this differs from the design
 
 - **"Press any button" follows the path, not `binds.file`.** A file is named after the pad when its path says so; one test serves both the text and `unnamed`.
-- **One input, one action, which the design left open.** Flycast drops one of two binds that want the same input when it next saves, and each later `plan` would list it again. So the first gets the input, a hotkey before a bind, and the other is a note: `flycast bind west: hotkeys.menu has that button`.
-- **A hotkey on the modifier's own button** is a note, in every app that takes chords. Written as `108,108`, Flycast reads Start alone, and Start would quit it.
+- **One input, one action, which the design left open.** Flycast drops one of two binds that want the same input when it next saves, and each later `plan` would list it again. So the first gets the input, a hotkey before a bind, and the other is unbound, with a note: `flycast bind west: hotkeys.menu has that button`.
+- **A hotkey on the modifier's own button** is unbound, with a note, in every app that takes chords. Written as `108,108`, Flycast reads Start alone, and Start would quit it.
+- **What a note leaves out is unbound, never left as it was.** An earlier run's Exit on Start alone, or Flycast's own Menu on Select alone, would otherwise still work.
 - **The handler refuses more than another version:** any file edited by hand into something Flycast reads another way (carriage returns, a byte order mark, a comment after a section's name, a chord in `[digital]`).
 - **The scanner needs each line the pad's file rests on:** how it's named, read and written, and how a hat axis becomes a d-pad key (`PAD_LINES`). A release that changes one without a new version number stops the scan.
 - **`Dreamcast.MappingsPath`** is read before the home folder, and Flycast hides its row on Android. The scanner stops if a release shows it, or names it in another file.
@@ -53,11 +54,12 @@ For the system-files thread, which plans changes in the same two places:
 - Flycast reads a pad's per-game, `_arcade` and descriptor files before or instead of the one reap writes. reap doesn't look at them.
 - A real Xbox pad paired with the RP5 has the built-in pad's name, so the two share the file.
 - `Dreamcast.MappingsPath` set by editing `emu.cfg` moves the file, and reap doesn't follow it.
-- In a file edited by hand, a later bind on one of reap's inputs (`96:btn_d`, `120:axis_btn_a`) wins in Flycast, and reap doesn't see it. Flycast itself never writes one.
+- In a file edited by hand, a later bind on one of reap's inputs (`96:btn_d`, `120:axis_btn_a`) wins in Flycast, and reap doesn't see it. Flycast itself never writes one. Nor does reap see a chord of one axis both ways (`1-,1+`).
+- The scanner doesn't see Flycast change how it treats a missing number, or a second player's names in one section only.
 
 ## One question for you
 
-**Should reap also own Start, L1, R1, L2 and R2 in this file?** Under `modifier: none` the hotkeys take Start and R2 from the game, and Flycast deletes those game binds if you then change anything on its controller screens. Back under a modifier, reap restores X, and Start and R2 stay unbound until you map them in Flycast.
+**Should reap also own Start, L1, R1, L2 and R2 in this file?** Under `modifier: none` the hotkeys take Start, L1, R1 and R2 from the game, and Flycast deletes those game binds if you then change anything on its controller screens. Back under a modifier, reap restores X, and those four stay unbound until you map them in Flycast.
 
 This plan keeps the approved four face buttons and adds a note, `flycast: under hotkeys.modifier: none, a hotkey's button does nothing else in flycast`. I recommend that: it takes three unusual steps to get there, and owning five more buttons would undo any remap of them you make in Flycast. Owning them is five more names in the mapping's `binds.slots`.
 
@@ -67,7 +69,7 @@ This plan keeps the approved four face buttons and adds a note, `flycast: under 
 2. **An action bound in two sections at once.** Expected: listed as a change once, then settled. Task 1.
 3. **`controls.layout: nintendo` or the `retro` arrangement together with `modifier: none`.** Expected: the bind left out is the one on the hotkey's button, not the one of the same name. Task 2.
 4. **A second pad's or player's binds in the same file** (`btn_a1`). Expected: kept, and never taken for player one's. Task 1.
-5. **The app closed by `apply` saves its own file as it closes.** Expected: reap reads the file after closing it, so nothing of Flycast's is lost. `rewrite` already does; Task 4's tests run through it.
+5. **The app closed by `apply` saves its own file as it closes.** Expected: reap reads the file after closing it, so nothing of Flycast's is lost. `rewrite` already does.
 
 ## Applying a diff
 
@@ -89,10 +91,10 @@ Each code step is a diff against the tree the task before it left. Save it and r
 
 ```diff
 diff --git a/tests/test_settings_formats.py b/tests/test_settings_formats.py
-index 709ab76..1879b65 100644
+index 709ab76..081a9dd 100644
 --- a/tests/test_settings_formats.py
 +++ b/tests/test_settings_formats.py
-@@ -131,6 +131,122 @@ def test_gamelist_reads_only_its_one_key():
+@@ -131,6 +131,123 @@ def test_gamelist_reads_only_its_one_key():
      assert doc.get(("name",)) is None and doc.get(("alternativeEmulator",)) is None
  
  
@@ -190,6 +192,7 @@ index 709ab76..1879b65 100644
 +        (b"bind1 = 97:btn_b", b"bind1 =", "can't follow line 10: bind1 ="),
 +        # what Flycast itself reads another way, or not at all
 +        (b"bind1 = 97:btn_b", b"bind01 = 97:btn_b", "can't follow line 10: bind01 = 97:btn_b"),
++        (b"bind1 = 97:btn_b", b"\x0bbind1 = 97:btn_b", "can't follow line 10: \x0bbind1 = 97:btn_b"),
 +        (b"bind1 = 97:btn_b", b"bind1 = 97:btn_b:1", "can't follow line 10: bind1 = 97:btn_b:1"),
 +        (b"bind1 = 97:btn_b", b"bind1 = 109,99:btn_menu", "can't follow line 10: bind1 = 109,99:btn_menu"),
 +        (b"bind1 = 97:btn_b", b"bind1 = 18+:btn_b", r"can't follow line 10: bind1 = 18\+:btn_b"),
@@ -215,7 +218,7 @@ index 709ab76..1879b65 100644
  def test_only_cr_and_lf_end_a_line():
      # str.splitlines would also end one at \v, \f, \x1c-\x1e, \x85 and the Unicode line and paragraph separators
      value = "a\x0b\x0c\x1c\x1d\x1e\x85\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}b"
-@@ -141,7 +257,7 @@ def test_only_cr_and_lf_end_a_line():
+@@ -141,7 +258,7 @@ def test_only_cr_and_lf_end_a_line():
  
  
  def test_set_refuses_a_value_with_a_line_break():
@@ -229,7 +232,7 @@ index 709ab76..1879b65 100644
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_settings_formats.py`
-Expected: 26 failed, 26 passed; the new ones with `flycast_mapping: no handler for this format`.
+Expected: 27 failed, 26 passed; the new ones with `flycast_mapping: no handler for this format`.
 
 - [ ] **Step 3: Write the handler, and the docs with it**
 
@@ -321,7 +324,7 @@ index d9063e2..0bf6b45 100644
  
  def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
 diff --git a/src/reap/settings/formats.py b/src/reap/settings/formats.py
-index cf30579..1d9ac03 100644
+index cf30579..e2822a0 100644
 --- a/src/reap/settings/formats.py
 +++ b/src/reap/settings/formats.py
 @@ -12,7 +12,7 @@ from xml.sax.saxutils import escape, unescape
@@ -338,9 +341,9 @@ index cf30579..1d9ac03 100644
  _GAMELIST_CLOSE = re.compile(r"^\s*</alternativeEmulator>\s*$")
  _GAMELIST_ROOT = re.compile(r"<gameList\b")
 +_FLYCAST_FORMS = {  # what each section of a pad's file binds: a keycode, an axis and its way, several pressed together
-+    "digital": re.compile(r"\d+"), "analog": re.compile(r"\d+[+-]"), "combo": re.compile(r"\d+[+-]?(?:,\d+[+-]?)+"),
++    "digital": re.compile(r"[0-9]+"), "analog": re.compile(r"[0-9]+[+-]"), "combo": re.compile(r"[0-9]+[+-]?(?:,[0-9]+[+-]?)+"),
 +}
-+_FLYCAST_BIND = re.compile(r"\s*bind(0|[1-9]\d*)\s*=\s*([^:]*):(\w+)(:.*)?")
++_FLYCAST_BIND = re.compile(r"[ \t]*bind(0|[1-9]\d*)[ \t]*=[ \t]*([^:]*):(\w+)(:.*)?", re.ASCII)
  
  
  class FormatError(ReapError):
@@ -440,7 +443,7 @@ index cf30579..1d9ac03 100644
 - [ ] **Step 4: Run the tests**
 
 Run: `uv run pytest -q tests/test_settings_formats.py tests/test_docs_terms.py`
-Expected: 53 passed.
+Expected: 54 passed.
 
 - [ ] **Step 5: Commit**
 
@@ -558,7 +561,7 @@ index ed02c72..8be8791 100644
      assert locate(retroarch_ctx(), "core_override", scoped=Scoped(library_name="Snes9x")).path is not None
      ctx = retroarch_ctx(read_key=lambda file, key: "false" if key == ("auto_overrides_enable",) else None)
 diff --git a/tests/test_settings_wanted.py b/tests/test_settings_wanted.py
-index af7119f..c9105f1 100644
+index af7119f..9d0a4f0 100644
 --- a/tests/test_settings_wanted.py
 +++ b/tests/test_settings_wanted.py
 @@ -4,7 +4,9 @@ import re
@@ -572,7 +575,7 @@ index af7119f..c9105f1 100644
  from reap.config.builtin import load_builtin
  from reap.config.settings import effective
  from reap.settings.encoders import HANDLERS, Unencodable
-@@ -251,6 +253,37 @@ def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():
+@@ -251,6 +253,43 @@ def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():
      assert note == "Pocket DMG has one arrangement, xbox; device.controller_mode: retro doesn't apply"
  
  
@@ -595,17 +598,23 @@ index af7119f..c9105f1 100644
 +    chords = [("menu", "109,99"), ("exit", "109,108")]
 +    assert one_button("select") == ([*chords, ("a", "96"), ("x", "99")], [])
 +    alone = [("menu", "99"), ("exit", "108")]
-+    assert one_button("none") == ([*alone, ("a", "96")], ["fakeapp bind west: hotkeys.menu has that button", NONE_COSTS])
++    assert one_button("none") == ([*alone, ("a", "96"), ("x", "")], ["fakeapp bind west: hotkeys.menu has that button", NONE_COSTS])
 +    assert one_button("none", layout="nintendo") == ([*alone, ("a", "97"), ("x", "100")], [NONE_COSTS])  # west's button moved
 +    assert one_button("none", format="ini") == ([*alone, ("a", "96"), ("x", "99")], [])  # there, both may fire
-+    assert one_button("select", exit="west") == ([chords[0], ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: hotkeys.menu has that button"])
++    assert one_button("select", exit="west") == ([chords[0], ("exit", ""), ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: hotkeys.menu has that button"])
 +    assert one_button("none", menu="none", exit="none") == ([("menu", ""), ("exit", ""), ("a", "96"), ("x", "99")], [])
 +
 +
 +def test_a_chord_of_the_modifier_with_itself_is_a_note():  # the app would take it for the modifier alone
-+    assert one_button("start") == ([("menu", "108,99"), ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: start is the hotkey modifier itself"])
-+    got = wanted("ppsspp", eff(**{"hotkeys.modifier": "start"}), RP5.arrangements["xbox"])
-+    assert "ppsspp hotkeys.exit: start is the hotkey modifier itself" in notes(got) and not any(c.label == "hotkeys.exit" for c in got if isinstance(c, KeyChange))
++    assert one_button("start") == ([("menu", "108,99"), ("exit", ""), ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: start is the hotkey modifier itself"])
++    itself = {"hotkeys.modifier": "start"}  # what an earlier run bound is unbound, and one set by hand is only noted
++    ppsspp = wanted("ppsspp", eff(**itself), RP5.arrangements["xbox"])
++    assert "ppsspp hotkeys.exit: start is the hotkey modifier itself" in notes(ppsspp)
++    assert [c.value for c in ppsspp if isinstance(c, KeyChange) and c.label == "hotkeys.exit"] == [""]
++    watermelonds = wanted("watermelonds", eff(**itself), RP5.arrangements["xbox"])
++    assert "watermelonds hotkeys.exit: start is the hotkey modifier itself" in notes(watermelonds)
++    assert not any(isinstance(item, Instruction) and item.label == "hotkeys.exit" for item in watermelonds)
++
 +
  def test_arrangement_for_takes_the_mode_where_the_model_has_it():
      assert arrangement_for(NOVA, "retro") == (NOVA.arrangements["retro"], None)
@@ -665,23 +674,26 @@ index 92c1e24..2870ffb 100644
      `dolphin_expression`) refuses it with a note rather than writing the button alone.
  
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index dc891c9..52d8c41 100644
+index dc891c9..eee1c6d 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
-@@ -396,6 +396,12 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
+@@ -396,6 +396,15 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
    an axis, where the encoder needs a keycode, or a model with no controller facts) gets one note, `<app>:
    <why>; its hotkeys aren't written without the modifier`, and none of the app's hotkeys are written: each
    action would fire on its button alone.
-+- A hotkey on the modifier's own button, in an app that takes chords, gets a note and isn't written, `<app> <setting>:
-+  <button> is the hotkey modifier itself`: the app would take the two for the one button, pressed alone.
++- A hotkey on the modifier's own button, in an app that takes chords, is left out, with a note, `<app> <setting>:
++  <button> is the hotkey modifier itself`: a chord needs two buttons, and Flycast, for one, takes a button with itself
++  for that button alone.
 +- **An app that gives an input one action,** as Flycast does, drops one of two that want the same input when it next
-+  saves. The first in the mapping's order gets it, a hotkey before a bind, and the other gets a note, `<app> <setting>:
-+  <the first> has that button` (`<app> bind <slot>: …` for a bind). Under `hotkeys.modifier: none` that takes each
++  saves. The first in the mapping's order gets it, a hotkey before a bind, and the other is left out, with a note,
++  `<app> <setting>: <the first> has that button` (`<app> bind <slot>: …` for a bind). Under `hotkeys.modifier: none` that takes each
 +  hotkey's button from the game, which one more note says.
++- A hotkey or a bind left out this way is unbound, as one set to `none` is: left as it was, a bind from an earlier run,
++  or one the app starts with, would still work.
  - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
    `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
    value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
-@@ -445,6 +451,9 @@ How the step writes them:
+@@ -445,6 +454,9 @@ How the step writes them:
    Dolphin's `Device`. reap writes it with the binds: the pad's name in the arrangement the mode sets, in the form the
    app has around it (`Android/1/Xbox Wireless Controller`). The app ignores every bind without that key, so where reap
    can't write it, it writes no bind, with a note.
@@ -899,11 +911,15 @@ index ed5c7bc..fcd26c0 100644
      if _searches(ctx, place):
          return _search(ctx, name, place, seen, inner, scoped)
 diff --git a/src/reap/settings/wanted.py b/src/reap/settings/wanted.py
-index b2e9cd3..b3bd5e6 100644
+index b2e9cd3..91428e9 100644
 --- a/src/reap/settings/wanted.py
 +++ b/src/reap/settings/wanted.py
-@@ -9,7 +9,9 @@ import re
- from dataclasses import dataclass
+@@ -6,10 +6,12 @@ controller facts in the arrangement device.controller_mode sets. Folders reach a
+ from __future__ import annotations
+ 
+ import re
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
  from typing import Any, Iterator
  
 -from reap.appdata import Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text
@@ -913,17 +929,17 @@ index b2e9cd3..b3bd5e6 100644
  from reap.settings.encoders import Unencodable, encode
  
  SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
-@@ -229,6 +231,28 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
+@@ -229,6 +231,31 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
      return got
  
  
 +def _one_action_each(
-+    app: str, stored: StoredScan | None, items: list[KeyChange | Instruction | Note], modifier: str
++    app: str, mapping: Mapping, stored: StoredScan | None, items: list[KeyChange | Instruction | Note], modifier: str
 +) -> list[KeyChange | Instruction | Note]:
 +    """`items`, where the app gives an input one action (ONE_ACTION_FORMATS): the first that wants an input in such a
-+    file gets it, a hotkey before a bind, and each other one is a note. Were both written, the app would drop one as it
-+    next saves, and a later plan would list it again. Without a modifier a hotkey takes its button from the game, which
-+    one note says."""
++    file gets it, a hotkey before a bind, and each other one is unbound, with a note. Were both written, the app would
++    drop one as it next saves, and a later plan would list it again; were the other left as it was, an earlier bind of
++    its would stay. Without a modifier a hotkey takes its button from the game, which one note says."""
 +    places = stored.facts.places if stored is not None else {}
 +    files = {name for name, place in places.items() if place.format in ONE_ACTION_FORMATS}
 +    has: dict[tuple[str, str], str] = {}  # (file, input): what has it
@@ -932,7 +948,10 @@ index b2e9cd3..b3bd5e6 100644
 +        if isinstance(item, KeyChange) and item.file in files and item.value:
 +            first = has.setdefault((item.file, item.value), item.label)
 +            if first != item.label:
-+                item = Note(f"{app} {item.label}: {first} has that button")
++                got.append(Note(f"{app} {item.label}: {first} has that button"))
++                if mapping.unbound is None:
++                    continue
++                item = replace(item, value=mapping.unbound)
 +        got.append(item)
 +    if modifier == "none" and any(_is_action(label) for label in has.values()):
 +        got.append(Note(f"{app}: under hotkeys.modifier: none, a hotkey's button does nothing else in {app}"))
@@ -942,18 +961,20 @@ index b2e9cd3..b3bd5e6 100644
  def app_wanted(
      app: str,
      mapping: Mapping,
-@@ -265,10 +289,13 @@ def app_wanted(
+@@ -265,10 +292,15 @@ def app_wanted(
                  cant_hold = True
              continue
          chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
-+        if chord is not None and text(effective[name][0]) == chord:  # an app reads a button twice as the button alone
++        if chord is not None and text(effective[name][0]) == chord:  # no chord: an app may read it as the button alone
 +            got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
++            if route.route == "file":  # unbound, or what an earlier run or the app itself bound would stay
++                got.append(_route(app, name, route, "none", mapping, arrangement, None))
 +            continue
          got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
      got += _no_key_notes(app, mapping, settings, shape)
      got += _binds(app, mapping, effective, arrangement)
 -    return got
-+    return _one_action_each(app, stored, got, mod)
++    return _one_action_each(app, mapping, stored, got, mod)
  
  
  def rescope(
@@ -985,7 +1006,7 @@ git add src tests docs && git commit -m "flycast_binding, a file named after the
 
 ```diff
 diff --git a/tests/flycast_tree.py b/tests/flycast_tree.py
-index 9411752..ff3912c 100644
+index 9411752..3ed7e1f 100644
 --- a/tests/flycast_tree.py
 +++ b/tests/flycast_tree.py
 @@ -441,6 +441,7 @@ void gui_settings_general()
@@ -996,7 +1017,7 @@ index 9411752..ff3912c 100644
  #endif
  }
  """
-@@ -478,6 +479,99 @@ GAMEPAD = """\
+@@ -478,6 +479,100 @@ GAMEPAD = """\
  std::string GamepadDevice::make_mapping_filename(bool instance, int system, bool perGame /* = false */)
  {
  	std::string mapping_file = api_name() + "_" + name();
@@ -1068,6 +1089,7 @@ index 9411752..ff3912c 100644
 +		bool positive = s[colon - 1] == '+';
 +	if (version >= 4)
 +			std::string s = mf.get("combo", "bind" + std::to_string(bindIndex++), "");
++			for (const std::string& inputStr : strSplit(codeStr, ','))
 +			set_button(port, id, ButtonCombo{inputs, sequential});
 +}
 +
@@ -1096,7 +1118,7 @@ index 9411752..ff3912c 100644
  }
  """
  
-@@ -512,6 +606,17 @@ public abstract class BaseGLActivity extends Activity {
+@@ -512,6 +607,17 @@ public abstract class BaseGLActivity extends Activity {
          return dir.getAbsolutePath();
      }
  }
@@ -1114,7 +1136,7 @@ index 9411752..ff3912c 100644
  """
  
  APPLICATION = """\
-@@ -554,6 +659,10 @@ ANDROID_CPP = """\
+@@ -554,6 +660,10 @@ ANDROID_CPP = """\
  """
  
  ANDROID_PAD = """\
@@ -1125,7 +1147,7 @@ index 9411752..ff3912c 100644
  	if (Arcade)
  	{
  		set_button(DC_BTN_A, AKEYCODE_BUTTON_A);
-@@ -614,6 +723,8 @@ FILES = {
+@@ -614,6 +724,8 @@ FILES = {
      flycast.GUI_H: GUI_H,
      flycast.NULLDC: NULLDC,
      flycast.GAMEPAD: GAMEPAD,
@@ -1267,7 +1289,7 @@ index 2870ffb..156de23 100644
  file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
  
 diff --git a/src/reap/scan/apps/flycast.py b/src/reap/scan/apps/flycast.py
-index b613ea8..b8fb4ec 100644
+index b613ea8..edd1f90 100644
 --- a/src/reap/scan/apps/flycast.py
 +++ b/src/reap/scan/apps/flycast.py
 @@ -29,6 +29,7 @@ from reap.scan.tree import Tree
@@ -1317,7 +1339,7 @@ index b613ea8..b8fb4ec 100644
 +    (MAPPING_CPP, "void InputMapping::load(hostfs::File* fp)", (
 +        "int bindIndex = 0;", 'mf.get("digital", "bind" + std::to_string(bindIndex++), "");', _PORT,
 +        'mf.get("analog", "bind" + std::to_string(bindIndex++), "");', "bool positive = s[colon - 1] == '+';",
-+        "if (version >= 4)", 'mf.get("combo", "bind" + std::to_string(bindIndex++), "");',
++        "if (version >= 4)", "strSplit(codeStr, ',')", 'mf.get("combo", "bind" + std::to_string(bindIndex++), "");',
 +        "set_button(port, id, ButtonCombo{inputs, sequential});",
 +    )),
 +    (MAPPING_CPP, "const char* InputMapping::InputDef::get_suffix() const", ('return "+";', 'return "-";')),
@@ -1357,7 +1379,7 @@ index b613ea8..b8fb4ec 100644
      pad = find(lines[ANDROID_PAD], "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);", ANDROID_PAD, "the Dreamcast's default map")
      where["input"] = f"{ANDROID_PAD}:{pad}"
      _native(tree, native)
-@@ -237,15 +274,51 @@ def _home(lines: dict[str, list[str]], package: str, places: dict[str, Place], w
+@@ -237,15 +274,52 @@ def _home(lines: dict[str, list[str]], package: str, places: dict[str, Place], w
      return Key(prefs, (declared[0],), "path")
  
  
@@ -1367,7 +1389,8 @@ index b613ea8..b8fb4ec 100644
 +    the lines that say how the file is named, read and written, which reap's flycast_mapping handler and flycast_binding
 +    encoder rest on."""
 +    for file, signature, tokens in PAD_LINES:
-+        _need(_function(lines[file], signature, file) if signature else lines[file], tokens, file, "a pad's file")
++        context = "the d-pad's keys" if file == ACTIVITY else "a pad's file"
++        _need(_function(lines[file], signature, file) if signature else lines[file], tokens, file, context)
 +    named = _function(lines[GAMEPAD], PAD_NAME, GAMEPAD)
 +    count = sum(re.search(r"\bmapping_file\b", line) is not None for line in named)
 +    if count != 15:  # the name, the four parts that may follow it, nine characters replaced, and the return
@@ -1379,7 +1402,7 @@ index b613ea8..b8fb4ec 100644
 +    where[place_item(PAD)] = f"{GAMEPAD}:{find(lines[GAMEPAD], PAD_NAME, GAMEPAD, 'a pad file')}"
 +    keys: list[Key] = []
 +    seen: set[str] = set()
-+    actions = compiled(lines[MAPPING_CPP], MAPPING_CPP, DEFINED, KNOWN)
++    actions = compiled(lines[MAPPING_CPP], MAPPING_CPP, UI_DEFINED, UI_KNOWN)
 +    for table in ("button_list[] =", "axis_list[] ="):
 +        start = find(actions, table, MAPPING_CPP, "the actions")
 +        end = next((n for n in range(start, len(actions)) if actions[n].startswith("};")), start)
@@ -1415,7 +1438,7 @@ index b613ea8..b8fb4ec 100644
 - [ ] **Step 4: Run the tests; only the stored scan is missing**
 
 Run: `uv run pytest -q tests/test_scan_flycast.py`
-Expected: 1 failed, 122 passed: `test_the_shipped_facts`.
+Expected: 1 failed, 123 passed: `test_the_shipped_facts`.
 
 - [ ] **Step 5: Store the scan**
 
@@ -1425,7 +1448,7 @@ Expected: `flycast: accepted v2.7 (5aa091f): 192 keys in 9 places`; the diff is 
 - [ ] **Step 6: Run the tests, and check the scan reproduces**
 
 Run: `uv run pytest -q tests/test_scan_flycast.py tests/test_docs_terms.py` and `uv run reap-scan apps scan flycast --reviewed`
-Expected: 124 passed; `flycast v2.7: reproduces the stored scan`.
+Expected: 125 passed; `flycast v2.7: reproduces the stored scan`.
 
 - [ ] **Step 7: Commit**
 
@@ -1492,10 +1515,10 @@ index c75de47..2e681e1 100644
          dev = nova_device()
 diff --git a/tests/test_settings_flycast.py b/tests/test_settings_flycast.py
 new file mode 100644
-index 0000000..98a9204
+index 0000000..bf946eb
 --- /dev/null
 +++ b/tests/test_settings_flycast.py
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,177 @@
 +"""Flycast's shipped facts through the settings step, on made-up devices: the whole path from its stored scan and
 +mapping to the file its pad's hotkeys and face buttons are in. The step's rules have their own tests
 +(test_settings_step.py, test_settings_wanted.py, test_settings_formats.py); these hold Flycast's data to them."""
@@ -1634,12 +1657,22 @@ index 0000000..98a9204
 +    assert set_lines(b.step.plan(b.run, b.earlier)) == []
 +
 +
-+def test_a_hotkey_on_the_modifiers_own_button_is_never_written(tmp_path):  # 108,108 is Start alone to Flycast, and quits it
-+    b = on(tmp_path, settings="settings: {hotkeys: {modifier: start}}\n")
-+    plan = b.step.plan(b.run, b.earlier)
-+    assert "btn_escape" not in wanted(plan) and "flycast hotkeys.exit: start is the hotkey modifier itself" in plan.notes
-+    apply(b)
-+    assert written(b)["btn_start"] == "108" and set_lines(b.step.plan(b.run, b.earlier)) == []
++def test_a_hotkey_left_out_is_unbound_not_left_as_it_was(tmp_path):
++    def after(name, data, hotkeys):
++        b = on(tmp_path / name, settings=f"settings: {{hotkeys: {hotkeys}}}\n", data=data)
++        apply(b)
++        assert set_lines(b.step.plan(b.run, b.earlier)) == []
++        return b.dev.remote_files[pad_file()], written(b)
++
++    alone, binds = after("none", DEFAULT, "{modifier: none}")
++    assert binds["btn_escape"] == "108"
++    _file, binds = after("start", alone, "{modifier: start}")  # 108,108 is Start alone to Flycast, and it would quit
++    assert "btn_escape" not in binds and binds["btn_start"] == "108" and binds["btn_x"] == "99"
++    _file, binds = after("select", DEFAULT, "{menu: select}")  # Flycast's own default is Menu on Select alone
++    assert "btn_menu" not in binds
++    chords, _binds = after("chords", DEFAULT, "{}")
++    _file, binds = after("two", chords, "{exit: west}")
++    assert binds["btn_menu"] == "109,99" and "btn_escape" not in binds
 +
 +
 +def test_a_hotkey_set_to_none_is_unbound_and_stays_so(tmp_path):
@@ -1668,7 +1701,7 @@ index 0000000..98a9204
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_settings_flycast.py tests/test_scan_flycast.py`
-Expected: 7 failed, 125 passed. The model-without-facts tests and the one for the modifier's own button pass already: they rest on Task 2.
+Expected: 8 failed, 125 passed. The model-without-facts tests pass already.
 
 - [ ] **Step 3: Write the mapping and the step's part, and the docs with them**
 
@@ -1716,7 +1749,7 @@ index 156de23..421eaba 100644
  | Azahar | `config.ini` in the folder you pick during onboarding, plus private preferences | file, once you've declared the folder | has a hotkey modifier |
  | aPS3e | `config.yml`, `games.yml` in `Android/data`, plus private preferences | split | no hotkey keys |
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 52d8c41..ef909a3 100644
+index eee1c6d..a20522d 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
 @@ -219,6 +219,11 @@ What `apply` does follows the mapping's `first_run.asks`:
@@ -1834,7 +1867,7 @@ index e4a7341..5cb0f37 100644
 - [ ] **Step 4: Run the tests**
 
 Run: `uv run pytest -q tests/test_settings_flycast.py tests/test_scan_flycast.py tests/test_docs_terms.py`
-Expected: 133 passed.
+Expected: 134 passed.
 
 - [ ] **Step 5: Update the backlog**
 
@@ -1857,7 +1890,7 @@ Add the line below it:
 - [ ] **Step 6: Run everything**
 
 Run, at the same time: `uv run pytest -q`, `uv run --isolated --python 3.11 pytest -q`, `uv run reap-scan apps scan flycast --reviewed`
-Expected: 1771 passed, 1 skipped, on both; `flycast v2.7: reproduces the stored scan`.
+Expected: 1773 passed, 1 skipped, on both; `flycast v2.7: reproduces the stored scan`.
 
 - [ ] **Step 7: Commit**
 

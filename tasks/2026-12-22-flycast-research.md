@@ -1,10 +1,10 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:58 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 16:08 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
-is written and in its pre-flight; nothing of it is built here.
+is written and pre-flighted twice, and waits for the orchestrator's read; nothing of it is built here.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
 - **Tag:** `v2.7` (lightweight), commit `5aa091fde632fb332c8d8c34e280d62dc951954c` (2026-08-14); release published
@@ -348,6 +348,11 @@ Listed in the design view with what each decides.
   Left out: a hand-edited bind that shadows one of reap's (a known limit; Flycast never writes one). Rebuilt task by task on
   `633f0ab`: 1771 passed, 1 skipped, on 3.14 and 3.11. The reviewer's checks, run on the new code: 384 settings combinations
   settle, also after a save by Flycast, and 20,000 files in Flycast's own form read as Flycast reads them.
+- 2026-12-22 16:08 CST: the pre-flight's second pass, by the same subagent, found the first fix half done: a hotkey left out with a note
+  kept its old bind, so after `modifier: none`, then `start`, Start alone still quit Flycast; in 1,403 random runs of settings
+  a noted hotkey still worked 525 times. What a note leaves out is unbound now, and the same 1,403 runs are clean. Four small
+  things taken with it; two gaps in the scanner are known limits. Rebuilt task by task on `633f0ab`: 1773 passed, 1 skipped,
+  on 3.14 and 3.11. The fix of the second pass was checked with the reviewer's own tools, not by a third pass.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -376,6 +381,7 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - Stage 1's merge into `main` is the user's word. Merging `main` into this branch is allowed: the user, asked in the
   orchestration session "May worker threads merge `main` into their own branches whenever they need to?", answered "Yes, they
   may" (2026-12-22). `tasks/backlog.md` conflicts: keep both sides' new lines.
-- Stage 2 (reap writes the pad's file) waits for its plan's pre-flight, then the orchestrator's read. It builds on this
+- Stage 2 (reap writes the pad's file) waits for the orchestrator's read of its plan, and an answer to its one question: whether
+  reap also owns Start, L1, R1, L2 and R2 in the pad's file. It builds on this
   branch, which has Dolphin's scanner.
 - Leftovers are in `tasks/backlog.md`.
