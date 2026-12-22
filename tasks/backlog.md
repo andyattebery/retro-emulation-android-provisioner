@@ -529,3 +529,44 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 ppsspp-2-0-2: a device on an older version than the mapping's gets the note `<app>: v1.20.4 is newer than its
   mapping (v2.0.2)`: `step._build_notes` only tests that the two differ. (tasks/2026-12-22-ppsspp-2-0-2.md)
+
+From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
+
+- 2026-12-22 dolphin design → waits on the user: decision 1, a ROM folder pick for each system (`ROMs/gc`) in place of
+  `ROMs`, for every app that picks or is set by hand; it changes what melonDS, WatermelonDS and DuckStation say today,
+  and gives PPSSPP a pick it lacks.
+  (plans/2026-12-22-dolphin-scanner-design.md)
+- 2026-12-22 dolphin design: a stored scan can't say a BIOS file is optional, and Dolphin's `IPL.bin` is; it matters
+  once system files are placed. (tasks/2026-12-22-dolphin-research.md, section G)
+- 2026-12-22 dolphin design: Dolphin matches section and key names without case, reap's `ini` handler exactly; it
+  matters only for a file edited by hand. (src/reap/settings/formats.py, `_Ini`)
+- 2026-12-22 dolphin design: Wii has no binds; `WiimoteNew.ini`'s mappings aren't scanned, for a plan that takes Wii.
+  (plans/2026-12-22-dolphin-scanner-design.md, decision 7)
+- 2026-12-22 dolphin design: Dolphin's per-game files take the main files' keys under other section names
+  (`[Video_Settings]`), which `takes` can't say; for a plan that writes game files.
+  (tasks/2026-12-22-dolphin-research.md, section G)
+- 2026-12-22 dolphin plan → Dolphin's next release: its development branch has hotkeys on Android and a `u8` setting. Both
+  stop the scanner, on purpose. The hotkeys then change `BEYOND`, the mapping and scanning.md's Dolphin row.
+  (plans/2026-12-22-dolphin-scanner.md)
+- 2026-12-22 dolphin plan: the git cache starts two `git` processes for each file read, so Dolphin's sweep of 1,907 files
+  takes 46 seconds; one `cat-file --batch` for a sweep would cut most of it. (src/reap/scan/gitcache.py, `read`)
+- 2026-12-22 dolphin plan: `strip_comment` takes a C++ character `'"'` for the start of text, so a comment after it on the
+  line stays; no file read today has one. (src/reap/scan/apps/cpp.py)
+- 2026-12-22 dolphin plan: on Android 10 and lower, Dolphin uses `/sdcard/dolphin-emu` only if that folder is already
+  there and its own is empty; `path_access` can't say so, and reap would look in the wrong folder.
+  (src/reap/scan/apps/dolphin.py, `_folder_places`)
+- 2026-12-22 dolphin run: a key Dolphin stops loading from `Dolphin.ini` (`s_setting_disallowed`) while the app's Kotlin
+  still names it would come back into the scan through the Kotlin reader; none does today.
+  (src/reap/scan/apps/dolphin.py, `_kotlin_keys`)
+- 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
+  it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
+- 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.
+- 2026-12-22 dolphin run: every `plan` with Dolphin in it notes that it "expects its system files in" three `GC/` folders,
+  though it needs none. So the optional-BIOS line above is about something a person sees now, not only once system files
+  are placed. (src/reap/settings/, the note for a `bios` place)
+- 2026-12-22 dolphin run: with a Wii system on, `plan` lists the GameCube pad's binds and a `ROMs/wii` pick and doesn't
+  say that Wii Remote games have no controls; a note needs step code, or the plan that takes Wii. (docs/topics/writing.md,
+  "Controller binds")
+- 2026-12-22 dolphin run: Dolphin draws its on-screen buttons over a game by default even with a pad mapped
+  (`[Android] ShowInputOverlay`); no setting of reap's covers it. (src/reap/data/apps/dolphin.scan.json)
+- 2026-12-22 dolphin run: `docs/topics/writing.md`'s list of apps with no `binds` doesn't name hakuX.

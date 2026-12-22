@@ -378,8 +378,8 @@ by-hand app gets one line naming them all:
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
 `folders.roms`, an app can also list other systems' discs as its own, and one that doesn't look in subfolders lists
-nothing. Whether a pick of the system's folder is what ES-DE needs is open check 40 in
-[devices.md](devices.md#open-checks).
+nothing. Whether a pick of the system's folder is what ES-DE needs is open check 28 for Dolphin
+and 40 for hakuX ([devices.md](devices.md#open-checks)).
 
 ## Hotkeys
 
@@ -422,8 +422,9 @@ writes the slots it is given, on every model, and nothing else. A maintainer cho
 - **A model whose face buttons send the printed letter's keycode,** such as the Thor in both
   arrangements and the Pocket DMG ([devices.md](devices.md#controllers)), needs the four face binds
   even for an app that detects the pad, so the positions hold.
-- **An app that doesn't detect the pad** takes every slot: every button, both sticks, the triggers and
-  the d-pad.
+- **An app that doesn't detect the pad** takes every slot its console has a control for: the buttons, the sticks, the
+  triggers and the d-pad. Dolphin's mapping is the GameCube pad on port 1. A Wii Remote's controls aren't mapped, and
+  rumble is off once reap has written the pad's binds to a fresh install: you set both in Dolphin.
 - **An app with no binds file reap can write** has no `binds`: ES-DE, melonDS and WatermelonDS.
 
 How the step writes them:
@@ -634,7 +635,7 @@ isn't a failure, so the run's exit code doesn't change.
 - **Format handlers** read a file, change named keys, and write it back. Four are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, and the format of Dolphin's, Eden's, Flycast's,
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Flycast's,
     Azahar's and ARMSX2's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
