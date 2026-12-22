@@ -1,8 +1,9 @@
 # Dolphin's settings-step changes (I5): the device key, the ROM folder rule, the first run's files
 
-## Status: In progress
-Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:45 CST
-All four tasks are built and reviewed, and so is the whole branch. `main` is still to be merged in.
+## Status: Done
+Started: 2026-12-22 13:40 CST · Updated: 2026-12-22 14:46 CST
+All four tasks are built and reviewed, and so is the whole branch; `main` at `dc5f155` is merged in. Ready to merge into
+`main`, which is the orchestrator's.
 
 ## Goal
 Build tasks 0 to 3 of `plans/2026-12-22-dolphin-scanner-design.md` (on `claude/dolphin-scanner-a1c630`), piece I5 of
@@ -57,6 +58,10 @@ merge.
   RP5 (plan, apply, the picks, a changed `folders.roms`): the plans settle and nothing in them is wrong. One Important:
   saves in a former `ROMs/snes` still took the games along with `--move-files`. A folder with a system's name is now
   never moved from, and the docs say what reap doesn't know. 1281 passed, 1 skipped on 3.13 and 3.11.
+- 2026-12-22 14:46 CST — merged `main` (`dc5f155`: hakuX, WatermelonDS 0.8.1) as `0ceb506`, on the user's "Yes, they may" (14:12, in
+  the orchestrator's record); no conflict. 1348 passed, 1 skipped on 3.13 and 3.11; PPSSPP's stored scan still
+  reproduces. hakuX's shipped mapping follows the ROM folder rule. Two backlog lines from hakuX's research are closed
+  by this branch, so they went.
 
 ## Findings outside this piece
 - **`--move-files` can move your ROMs on `main` today,** with `savefile_directory` at `ROMs/snes` (saves kept beside the
@@ -71,7 +76,9 @@ merge.
   every slot" needs a clause when Dolphin's mapping ships: it binds 20 of the 24.
 - `docs/spec.md`'s Status: drop "the set-of-folders rule for an app with several ROM folders;" and "the `binds.device`
   key;" from "Not built yet", and say of the settings step that it is built for "each picked ROM folder, one for each
-  enabled system". "moving a folder that a list key holds" stays not built.
+  enabled system". "moving a folder that a list key holds" stays not built. Set the "Updated" date.
+- When Dolphin's device checks (25 to 30) go into `devices.md`: `writing.md`'s "The ROM folder an app is asked for" links
+  hakuX's check 40, which asks what check 28 asks.
 
 ## Open / blocked
 - Nothing blocks. The merge is the orchestrator's.
