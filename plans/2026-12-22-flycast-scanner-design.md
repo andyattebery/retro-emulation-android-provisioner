@@ -1,8 +1,9 @@
 # Flycast's scanner and mapping: design view before the plan
 
 Written 2026-12-22, from `tasks/2026-12-22-flycast-research.md` (Flycast `v2.7`, commit `5aa091fd`), for
-`plans/2026-12-22-gc-ps2-rp5.md`. Flycast runs `sega_dreamcast` and `sega_naomi`. The implementation plan follows your
-answers.
+`plans/2026-12-22-gc-ps2-rp5.md`. Flycast runs `sega_dreamcast` and `sega_naomi`. Revised the same day after the
+cross-check with the other designs: the game folders ([decision 3](#decisions-for-you)), the order of stage 2, and the
+[BIOS facts](#for-the-system-files-design). The implementation plan follows your answers.
 
 ## What you should know first
 
@@ -14,13 +15,15 @@ answers.
    in the app that changes it.
 4. **Flycast creates the pad file at the first button press,** not at launch, so reap can't make it appear by starting
    the app.
+5. **A game started from ES-DE opens only if Flycast was given a folder that covers it.** Flycast uses ES-DE's link as it
+   comes. By ES-DE's guide, that folder must be the system's own, so you'd pick two: `ROMs/dreamcast` and `ROMs/naomi`.
 
 ## The proposal in short
 
 Two stages, each mergeable alone:
 
-- **Stage 1:** the scanner, the stored scan and a mapping whose hotkeys and layout are by hand. No schema or
-  settings-step change, so it can't collide with the other three apps.
+- **Stage 1:** the scanner, the stored scan and a mapping whose hotkeys and layout are by hand. The only shared
+  code it touches is one line in the list of scanners.
 - **Stage 2:** reap writes the hotkeys and the four face binds into the pad file. It needs one format handler, one
   encoder and two small general changes to the settings step.
 
@@ -30,7 +33,7 @@ You see the difference on a fresh RP5:
 |---|---|---|
 | hotkeys | 5 chords, each captured in Flycast's mapping screen | press one button once, then run `reap apply` again |
 | face buttons | nothing on the RP5 in `xbox`; 4 binds on the Thor and the DMG | nothing |
-| game folder | pick `ROMs` | pick `ROMs` |
+| game folders | pick `ROMs/dreamcast` and `ROMs/naomi` | the same |
 
 ## Pieces
 
@@ -38,7 +41,7 @@ You see the difference on a fresh RP5:
 |---|---|---|
 | `reap.scan.apps.flycast` (new) | Flycast's facts, from about 25 named files | 1, extended in 2 |
 | `flycast.scan.json`, `flycast.yaml` (new) | the stored scan and the mapping | 1, extended in 2 |
-| the generic preferences sweep (from P2's split of `android.py`) | learns a Gradle project that isn't at the repository's root | 1 |
+| `android.sweep` (exists, from P2) | that no other file touches SharedPreferences. Flycast gives it a `Layout` whose Gradle settings file is in a subfolder | 1 |
 | `reap.settings.formats` | `flycast_mapping`: the pad file, read and written by action | 2 |
 | `reap.settings.encoders` | `flycast_binding`: a button or a chord in Flycast's form | 2 |
 | `reap.settings.places` | fills `{controller}` in a file's path with the pad's name | 2 |
@@ -168,18 +171,19 @@ Every setting in `settings.json`:
 | `hotkeys.show_fps` | no line, a note | the same | no action for it. `rend.ShowFPS` is a switch, not a hotkey |
 | `hotkeys.modifier` | no line | no line | no modifier key; Flycast takes chords, so each hotkey holds it |
 | `controls.layout` | by hand | through `binds` | no swap key; the four face slots carry it |
-| `folders.roms` | your pick | your pick | scoped storage: only Android's picker gives access |
-| `folders.bios` | a note | a note | system files are S1's |
+| `folders.roms` | your picks, one for each enabled system | the same | scoped storage: only Android's picker gives access |
+| `folders.bios` | a note | a note | placing them is the [system-files design's](#for-the-system-files-design) |
 | `folders.saves`, `folders.states` | a note | a note | they stay in Flycast's own folder (decision 4) |
 
-**By-hand reasons:** stage 1's are temporary (the file is reachable, the code isn't there). The ROM pick is permanent.
+**By-hand reasons:** stage 1's are temporary (the file is reachable, the code isn't there). The ROM picks are permanent.
 
 **What `plan` would print on the RP5 in stage 2,** once the pad file is there:
 
 ```
   set              flycast        pad_map                  btn_menu                       '109' -> '109,99'
   set              flycast        pad_map                  btn_fforward                   (absent) -> '109,18+'
-  pick             flycast        pick /storage/emulated/0/ROMs as flycast's roms folder
+  pick             flycast        pick /storage/emulated/0/ROMs/dreamcast as flycast's roms folder
+  pick             flycast        pick /storage/emulated/0/ROMs/naomi as flycast's roms folder
   note             flycast hotkeys.show_fps: no key for it
   note             flycast keeps its saves in /storage/emulated/0/Android/data/com.flycast.emulator/files/data
 ```
@@ -188,8 +192,8 @@ Every setting in `settings.json`:
 
 | | Dreamcast | NAOMI | in the design |
 |---|---|---|---|
-| ROM folder | `ROMs/dreamcast` | `ROMs/naomi` | one pick of `ROMs`; Flycast scans subfolders |
-| BIOS | `dc_boot.bin`, optional | `naomi.zip`, **required**; some games need another archive | one `bios` place, one folder, for S1 |
+| ROM folder | `ROMs/dreamcast` | `ROMs/naomi` | one `roms` place, a pick for each system |
+| BIOS | `dc_boot.bin`, optional for most games | `naomi.zip`, **required** unless the game's own set holds it; some games need another archive | one `bios` place, one folder ([below](#for-the-system-files-design)) |
 | saves | one VMU file per game | `.nvmem` per ROM | two places, `vmus` and `arcade_saves` |
 | pad file | the one above | `…_arcade.cfg`, else a copy of Dreamcast's | reap writes Dreamcast's; NAOMI follows it until you map arcade controls in Flycast |
 | `systems.<system>.settings` | can't apply | can't apply | `plan` notes that Flycast has no file per folder |
@@ -201,9 +205,29 @@ Every setting in `settings.json`:
    have the face buttons the wrong way round. By hand only is the fallback if you want no more step changes for this goal.
 2. **Flycast stops taking `data_folder`.** **Recommended:** yes. Nothing in v2.7 can carry it out, so reap would list an
    instruction you can't follow. `settings.md` then counts 7 apps, not 8.
-3. **ROM folder: one pick of `ROMs`,** or `ROMs/dreamcast` and `ROMs/naomi` separately? **Recommended:** one. It's what
-   `folders.roms` means and how reap already treats WatermelonDS's list. The cost: Flycast also lists disc images of
-   other systems it finds under `ROMs`.
+3. **Game folders: a pick for each system, or one pick of `ROMs`?** Dolphin's, hakuX's and ARMSX2's designs propose one
+   rule for every app that picks: one pick for each enabled system it runs. **Recommended: the rule, with no exception
+   for Flycast.**
+
+   | | `ROMs/dreamcast` and `ROMs/naomi` | `ROMs` |
+   |---|---|---|
+   | picks to make | 2 | 1 |
+   | games started from ES-DE | open, by ES-DE's guide | don't open, by the same guide |
+   | Flycast's own game list | its own games | also every PS1, Saturn and Sega CD disc image, and a scan of the whole library |
+
+   What Flycast's source says:
+   - **Several folders are normal.** Its game folder setting is a list, and it scans each one with its subfolders.
+   - **The link is used as it comes.** Flycast doesn't look the game up in its own folders. If no picked folder covers
+     it, Flycast can't read the file and the game doesn't start. By ES-DE's guide this kind of link passes no access of
+     its own, so a pick is needed even if you never open Flycast's own list.
+   - **One file isn't enough either.** A `.gdi` or `.cue` game's tracks, a NAOMI game's parent set and a GD-ROM game's
+     `.chd` are opened next to it.
+
+   An app could be an exception if it found the linked game again through its own pick. Flycast doesn't. What builds
+   ES-DE's link isn't in its public source, so check 37 tests the guide's claim.
+
+   Without the rule, an app that runs one system can still be pointed at its folder with
+   `apps.<app>.settings.folders.roms`. Flycast runs two, and that setting names one.
 4. **Saves and states stay in `Android/data/com.flycast.emulator/files/data`.** Flycast has keys for them, but they
    must be paths, and Android gives it no path into shared storage. **Recommended:** record the two single-folder keys
    as movers, so the facts are true where a device allows it; leave states fixed, since that key is a list, which reap can't
@@ -230,43 +254,99 @@ default as text.
 
 Adding a vocabulary value didn't bump `format` last time (`es_gamelist_xml`, `cbab628`).
 
-**Generic scanner helpers:**
+**Generic scanner helpers:** no change.
 
-| | change | stage |
-|---|---|---|
-| `sweep` (`scan/apps/android.py`, moving in P2) | a Gradle root other than the repository's (`shell/android-studio/`), and no dependence on melonDS's `Spec` | 1 |
-| `cpp.compiled_lines`, `find`, `strip_comment` | used as they are | 1 |
-| `release.pack_release` | used as it is | 1 |
+| | use |
+|---|---|
+| `android.sweep`, with `android.Layout` and `android.Spec` | as P2 left them (`tasks/2026-12-22-refactor-split.md`). A Gradle settings file in a subfolder is supported but has no test; Flycast or Dolphin adds it, whichever builds first |
+| `cpp.compiled_lines`, `find`, `strip_comment`; `release.pack_release` | as they are |
 
 **`src/reap/settings/`:**
 
-| where | change | who else it may touch | stage |
-|---|---|---|---|
-| `formats._HANDLERS` | the `flycast_mapping` handler | no one | 2 |
-| `encoders.HANDLERS` | `flycast_binding`: a keycode as `99`, an axis as `18+`, a chord as `109,99` | any other app with its own bind form | 2 |
-| `places.AppContext`, `places._path` | the pad's name (`arrangement.pad.name`), filling `{controller}` | **Dolphin's `binds.device`, the same fact written into a key** | 2 |
-| `SettingsStep`, where it builds `AppContext` | passes that name for the wanted arrangement | **Dolphin's step changes** | 2 |
-| `SettingsStep._write_files`, the "doesn't exist yet" outcome | for the mapping's `binds.file`: "open it once, press any button on the pad, and leave it" | any app whose binds file waits for the pad | 2 |
+| where | change | who else is there |
+|---|---|---|
+| `formats._HANDLERS` | the `flycast_mapping` handler | no one |
+| `encoders.HANDLERS` | `flycast_binding`: a keycode as `99`, an axis as `18+`, a chord as `109,99` | Dolphin's two encoders |
+| `places.AppContext`, `places._path` | `{controller}` in a path becomes the pad's name | Dolphin's piece B changes `places._read` |
+| `SettingsStep._reads`, which builds `AppContext` | passes `arrangement.pad.name`, for the wanted arrangement | `dolphin_device` reads the same fact |
+| `SettingsStep._write_files`, the "doesn't exist yet" outcome | for the mapping's `binds.file`: "open it once, press any button on the pad, and leave it" | **Dolphin's piece C, in the same function:** its wait of up to 30 s for a first run's files |
+
+All of this is stage 2, and **stage 2 starts from Dolphin's merged step changes.** The two edits to `_write_files` don't
+overlap in meaning: Flycast's first run needs you, so reap never launches it and never waits. Stage 1 needs one thing
+from Dolphin's step work: the rule in decision 3. Until it merges, `plan` names `ROMs`, the wrong folder for ES-DE.
 
 `Scoped.fill` keeps refusing `{controller}`, so RetroArch's files don't change.
 
-**For the cross-check:**
-- **The encoder.** `flycast_binding` turns the hat axes 15 and 16 into the d-pad keycodes Flycast expects, and takes the
-  axis where a trigger sends both a key and an axis, so it's Flycast's own form. If another design wants "a keycode or a
-  signed axis, joined by a separator", one encoder with its spelling in the mapping would serve both.
-- **The pad's name.** Flycast and Dolphin should read it from one place.
+**Rules shared with Dolphin:**
+- **The pad's name** is `arrangement.pad.name`, read there by both.
+- **A trigger that sends a key and an axis is written as the axis.** The rule is stated once, where the Dolphin thread
+  puts it, and `flycast_binding` follows it. Flycast's own reason: the axis can arrive first, which breaks a chord on the key.
+- **`flycast_binding` stays its own encoder.** It turns the hat axes 15 and 16 into the d-pad keycodes Flycast expects.
 
 **Shared doc rows:**
 
 | doc | change | stage |
 |---|---|---|
-| `scanning.md` | Flycast's starting-facts row; the "Flycast's by a preference" case; the release-rule row | 1 |
+| `scanning.md` | Flycast's starting-facts row; the "Flycast's by a preference" case; its release rule | 1 |
 | `scanning.md` | `flycast_mapping`, `flycast_binding`, `{controller}` | 2 |
-| `settings.md` | Flycast leaves the `data_folder` list; 8 becomes 7 | 1 |
+| `settings.md` | Flycast's line leaves the `data_folder` list | 1 |
 | `writing.md` | the format, the controller-binds case, "Files that don't exist yet" | 2 |
-| `spec.md` | Status: Flycast's scanner, then its routes | 1, 2 |
 | `architecture.md` | the `scan/apps/`, `formats.py`, `encoders.py`, `places.py` rows; the testing seam | 1, 2 |
-| `devices.md` | the checks below | 1 |
+| `devices.md` | checks 31 to 39, below | 1 |
+
+`spec.md`'s Status and the counts ("8 of the 20 apps" in `settings.md`) are the orchestrator's; the sentences for them
+are in `tasks/2026-12-22-flycast-research.md`.
+
+## For the system-files design
+
+**The folder.** Both systems share one: `Android/data/com.flycast.emulator/files/data/`. Flycast creates it at its first
+start. Nothing in v2.7 moves it.
+
+**The files:**
+
+| system | file | size | required? |
+|---|---|---|---|
+| Dreamcast | `dc_boot.bin`, else `dc_bios.bin` | 2,097,152 bytes; a shorter file is refused | no: Flycast has a built-in replacement. Eight games and every MIL-CD disc ask for a real one, and Flycast says so on screen |
+| NAOMI | `naomi.zip`, else `naomi.7z` | any | **yes**, unless the game's own set, or its parent's, holds the BIOS files |
+| NAOMI | `hod2bios`, `f355bios`, `f355dlx`, `airlbios`, each `.zip`, else `.7z` | any | only by the few games that name them: 4, 3, 1 and 2 entries in Flycast's list |
+
+- Inside an archive, files are matched by checksum, then by name. That `naomi.zip` holds the right ones can't be told
+  from its name.
+- **Not looked for:** `dc_flash.bin`. Flycast writes its own `dc_nvmem.bin` in the folder; leave it alone.
+- **Not for reap's systems:** `naomi2`, `awbios`, `segasp`. `naomigd` is in Flycast's table, but no game names it.
+
+**Beside the ROM: yes.** The order is: the picked BIOS folders, `files/data/`, `files/`, **the game's own folder**, then
+the top of each picked game folder. So `ROMs/naomi/naomi.zip` works, given the pick of `ROMs/naomi`.
+
+**What the `bios` place's picker mover does.** Flycast's settings have a list of BIOS folders. Each is picked in
+Android's picker, read only, and searched first, at its top level only. The mover records that. In reap today:
+
+- it never asks you for this pick, since it never moves a system-files place;
+- with no pick, `plan` names `files/data/`;
+- **if you picked your `BIOS` folder yourself, reap takes the place to be there.** Flycast would then look in `BIOS/`,
+  not in `BIOS/dreamcast/`.
+
+**Recommended for that design:**
+
+- **Copy into `files/data/`, and never list the pick,** even when only one of the two systems is enabled. A copy costs
+  you no taps.
+- **Copy to that fixed folder, not to wherever the mover says the place is,** because of the last point above.
+- **Copy only once Flycast has started once.** It makes the folder itself; one that adb made first might not be writable
+  for it. Not checked.
+- **That Flycast can read adb's file is likely, not checked.** RetroArch could read one in its own `Android/data` folder,
+  though not write to it (check 13), and Flycast only reads these.
+
+In that design's terms, for its block to be checked against:
+
+```yaml
+system_files:
+  bios:
+    systems:
+      sega_dreamcast: {}
+      sega_naomi: {needs: [[{name: naomi.zip}, {name: naomi.7z}]], beside_rom: true, source: "core/hw/naomi/naomi_cart.cpp:76-78, core/oslib/oslib.cpp:169-196 at 5aa091fd"}
+```
+
+`needs` would warn wrongly for a library whose NAOMI sets each hold the BIOS. So the warning should say "may not start".
 
 ## Enforced by code, or convention
 
@@ -285,26 +365,29 @@ Adding a vocabulary value didn't bump `format` last time (`es_gamelist_xml`, `cb
 
 ## Device checks
 
+Numbered for `docs/topics/devices.md`.
+
 | # | check | decides |
 |---|---|---|
-| 1 | the installed APK's version name is `v2.7`, not `v2.6-<n>-g…` (`reap plan` reads it from the APK) | whether every plan says "newer than its mapping" |
-| 2 | the first launch asks nothing and leaves an empty `emu.cfg` | `first_run` in stage 1 |
-| 3 | after one press, `mappings/Android_Xbox Wireless Controller.cfg` exists, with `triggers = 17,18` | stage 2's file name |
-| 4 | after `apply`: Select+X opens the menu, Select alone doesn't, X still works in a game; Select+R2 fast-forwards | chords, an axis in a chord |
-| 5 | after `apply`, a bind changed in Flycast's own screen is saved | the file keeps its owner (check 13's rule, another app) |
-| 6 | picking `ROMs` appears in Android's grant table, and Flycast lists both systems' games | the `roms` place |
-| 7 | a Dreamcast and a NAOMI game start from ES-DE, with and without that pick | whether the pick is needed at all |
-| 8 | a NAOMI game uses the Dreamcast pad file | NAOMI's binds |
-| 9 | on the Nova: Select+R2, where R2 sends a key and an axis | the encoder's choice of the axis |
+| 31 | the installed APK's version name is `v2.7`, not `v2.6-<n>-g…` (`reap plan` reads it from the APK) | whether every plan says "newer than its mapping" |
+| 32 | the first launch asks nothing and leaves an empty `emu.cfg` | `first_run` in stage 1 |
+| 33 | after one press, `mappings/Android_Xbox Wireless Controller.cfg` exists, with `triggers = 17,18` | stage 2's file name |
+| 34 | after `apply`: Select+X opens the menu, Select alone doesn't, X still works in a game; Select+R2 fast-forwards | chords, an axis in a chord |
+| 35 | after `apply`, a bind changed in Flycast's own screen is saved | the file keeps its owner (check 13, for another app) |
+| 36 | picking `ROMs/dreamcast` and `ROMs/naomi` shows both in Android's grant table, and Flycast lists both systems' games | the `roms` place |
+| 37 | a Dreamcast and a NAOMI game start from ES-DE with those two picks. With only `ROMs` picked, they don't | decision 3. If `ROMs` alone works, one pick is enough |
+| 38 | a NAOMI game uses the Dreamcast pad file | NAOMI's binds |
+| 39 | on the Nova: Select+R2, where R2 sends a key and an axis | the shared trigger rule |
 
-Checks 3-5, 8 and 9 are for stage 2.
+Checks 33-35, 38 and 39 are for stage 2. Check 37 no longer asks whether a pick is
+needed at all: Flycast's source and ES-DE's guide together say it is.
 
 ## Tasks
 
 | # | task | size |
 |---|---|---|
 | 1 | the scanner's `emu.cfg` keys and build, on a made-up tree | L, about 350 lines and as many of tests |
-| 2 | the places, the preference and the sweep | M, about 200 lines |
+| 2 | the places, the preference, the sweep, and a test for a Gradle project in a subfolder if Dolphin hasn't added it | M, about 200 lines |
 | 3 | accept v2.7, the by-hand mapping, the docs | S |
 | | **stage 1 ready to merge** | |
 | 4 | the `flycast_mapping` handler | M, about 150 lines |
@@ -312,4 +395,5 @@ Checks 3-5, 8 and 9 are for stage 2.
 | 6 | the 46 actions, the file routes, the docs | S |
 | | **stage 2 ready to merge; the device checks** | |
 
-Stage 1 needs P2 merged. Stage 2 needs Dolphin's step changes merged.
+Stage 1 needs P2 merged, and should reach the RP5 together with the rule in decision 3. Stage 2 needs Dolphin's step
+changes merged.

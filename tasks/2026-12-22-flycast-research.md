@@ -1,7 +1,7 @@
 # Flycast source research, for the scanner design
 
 ## Status: Done
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:15 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 13:31 CST
 Source read once at the tag the pack resolves; the design view is `plans/2026-12-22-flycast-scanner-design.md`.
 
 - **Repository:** `https://github.com/flyinghead/flycast.git`
@@ -149,8 +149,27 @@ key in `core/cfg/option.cpp:27-250`. Two keys are declared by a class of their o
   storage on the target models.**
 - **BIOS is also looked for** in `<home>/`, in the game's own folder, and at the top of each game folder, in that order
   after `<home>/data/` (`core/stdclass.cpp:103-125`, `oslib.cpp:143-154`).
-- **Game folders are scanned with their subfolders** (`core/ui/game_scanner.cpp:38-90`), so one pick of `ROMs` finds
-  both systems. A `.zip` or `.7z` is listed only when its name is an arcade set Flycast knows (`:75-83`).
+- **Game folders are a list, each scanned with its subfolders** (`core/ui/game_scanner.cpp:38-104`, `:139-148`). A
+  `.zip` or `.7z` is listed only when its name is an arcade set Flycast knows (`:75-85`); every `.chd`, `.gdi`, `.cdi` and
+  `.cue` is listed, whatever console it's for.
+
+### Starting a game from a frontend
+
+- **ES-DE's side** (v3.5.0, `50e4b60`): `dreamcast` and `naomi` both start Flycast with `%ACTION%=android.intent.action.VIEW
+  %DATA%=%ROMSAF%` (`resources/systems/android/es_systems.xml`), a Storage Access Framework document URI
+  (`INSTALL.md:1908`). `ANDROID.md:49`: the emulator must have been given "the specific system" folder, not the root.
+  Only `%ROMPROVIDER%` passes access along with the link (`INSTALL.md:1911`).
+- **What builds that URI isn't in ES-DE's public source:** `es-app/src/FileData.cpp` has no `ROMSAF`, and the tree at that
+  commit has no Android platform code. So the guide is the only source for the root not working. It fits Android's rule
+  that a folder's grant covers only links made from that folder. Neither was tested.
+- **Flycast's side: the link is used as it comes.** `J/BaseGLActivity.java:151-164` hands it to `setGameUri`
+  (`N/Android.cpp:227-241`), which loads it. `Emulator::loadGame` first asks for the file's details
+  (`core/emulator.cpp:570-581`), and `AndroidStorage.getFileInfo` throws when the link can't be read
+  (`J/AndroidStorage.java:211-220`), which ends the load. Nothing maps the link onto a folder in `ContentPath`.
+- **Inferred: a pick is needed,** since the link carries no access of its own and no other grant covers it.
+- **Files beside the game** are opened through the same link's folder: `.gdi` and `.cue` tracks (`core/imgread/gdi.cpp:43`,
+  `:129`, `cue.cpp:78`, `:181`), a NAOMI parent set (`core/hw/naomi/naomi_cart.cpp:188-190`), a GD-ROM game's `.chd` in
+  its subfolder (`gdcartridge.cpp:507-520`), and a BIOS in the game's folder.
 
 ## G. What differs between Dreamcast and NAOMI
 
@@ -158,14 +177,15 @@ key in `core/cfg/option.cpp:27-250`. Two keys are declared by a class of their o
 |---|---|---|
 | ROM folder (reap's folder table) | `dreamcast` | `naomi` |
 | ES-DE's commands | Flycast core, Flycast (Standalone) | the same |
-| BIOS | `dc_boot.bin`, else `dc_bios.bin`, 2 MiB (`nvmem.cpp:304`, `core/emulator.cpp:458`). **Optional:** without one Flycast uses its built-in replacement (`nvmem.cpp:311-314`) | **required:** `naomi.zip`, else `naomi.7z`, or the game's own archive (`core/hw/naomi/naomi_cart.cpp:76-78`, `:193-208`) |
+| BIOS | `dc_boot.bin`, else `dc_bios.bin`, 2 MiB (`nvmem.cpp:304`, `core/emulator.cpp:458`). **Optional:** without one Flycast uses its built-in replacement (`nvmem.cpp:311-314`). Eight games, by product ID, and every MIL-CD disc ask for a real one (`core/emulator.cpp:266-278`); Flycast then says "This game requires a real BIOS" and tries anyway (`:614-620`) | **required:** `naomi.zip`, else `naomi.7z`, or the archive the game names, unless the game's own set or its parent's holds the BIOS files, which are tried first (`core/hw/naomi/naomi_cart.cpp:76-108`, `:193-208`) |
 | saves | VMU files, by game ID | `.nvmem` and others, by ROM file name |
 | pad map | `….cfg` | `…_arcade.cfg`; with none, a copy of the Dreamcast one (`core/input/gamepad_device.cpp:594-595`, `:610-650`) |
 | settings of its own | | none apart from the pad map; NAOMI-only keys (`ForceFreePlay`, on by default) sit among the rest |
 
 The archives in Flycast's BIOS table (`core/hw/naomi/naomi_roms.cpp:27-245`): `naomi` (also for `naomidev`,
-`naomi-jp-d`, `naomi-ko-h`), `airlbios`, `f355bios`, `f355dlx`, `hod2bios`, `naomigd`, and for hardware reap has no
-system for, `naomi2`, `awbios` (Atomiswave), `segasp` (System SP). Files inside are found by CRC, then by name.
+`naomi-jp-d`, `naomi-ko-h`), `airlbios` (2 games), `f355bios` (3), `f355dlx` (1), `hod2bios` (4), and for hardware reap
+has no system for, `naomi2`, `awbios` (Atomiswave), `segasp` (System SP). `naomigd` is in the table, but no game names it.
+Files inside are found by CRC, then by name.
 
 `dc_flash.bin`, which other guides ask for, isn't a name v2.7 looks for.
 
@@ -258,6 +278,23 @@ Listed in the design view with what each decides.
 - 2026-12-22 13:11 CST: pad registration, default map, picker and backup paths checked; report written.
 - 2026-12-22 13:15 CST: design view written; its JSON and YAML samples loaded through `reap.appdata` (stage 1 as is, stage 2
   with the two new vocabulary names patched in). Suites: 1208 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-22 13:30 CST: after the orchestrator's cross-check, read the launch link (F), the forced-BIOS games and the NAOMI
+  BIOS search (G); corrected `naomigd`, which no game names. Design revised: decision 3, the shared changes, a BIOS
+  section, check numbers 31-39.
+- 2026-12-22 13:31 CST: `locate` and `move` run on the design's places: with no pick, `bios` is `files/data/`; with `BIOS` picked,
+  it's `BIOS`; with the two system folders picked, `roms` still asks for `ROMs` until the shared rule is built. Suites:
+  1208 passed, 1 skipped, on 3.14 and 3.11.
+
+## Sentences for the orchestrator to write at merge
+
+Not edited on this branch: `docs/spec.md`'s Status and the counts.
+
+- **spec.md, Status, stage 1:** Flycast joins the built scanners and stored scans; and "Flycast's mapping says its hotkeys
+  and face buttons are by hand."
+- **spec.md, Status, stage 2,** in its place: "reap writes Flycast's hotkeys and face buttons into its file for the pad."
+- **settings.md, "An app's data folder", stage 1:** "That's 7 of the 20 apps in scanning.md. … For those 7, set
+  `apps.<app>.data_folder`". Flycast's home folder can't be moved in v2.7.
+- **scanning.md's Starting facts count** doesn't change for Flycast: it stays a "file" app.
 
 ## Open / blocked
 
