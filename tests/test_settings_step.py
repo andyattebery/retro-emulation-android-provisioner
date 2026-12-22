@@ -746,10 +746,10 @@ def test_a_by_hand_apps_system_settings_are_noted_and_its_instructions_keep_the_
 def test_an_app_with_no_mapping_is_one_note(tmp_path):
     dev = nova_device()
     dev.switch = "1"
-    b = bench(tmp_path, dev, [planned(tmp_path, "xemu", "com.izzy2lost.x1box", outcome="install")])
+    b = bench(tmp_path, dev, [planned(tmp_path, "xendroid", "xendroid.compose", outcome="install")])
     before = len(dev.commands)
     plan = b.step.plan(b.run, b.earlier)
-    assert plan.notes == ["xemu: reap has no facts about its settings"] and plan.lines == [] and not plan.changes
+    assert plan.notes == ["xendroid: reap has no facts about its settings"] and plan.lines == [] and not plan.changes
     assert dev.commands[before:] == ["settings get system flip_button_layout"]  # nothing asked about the app
 
 
