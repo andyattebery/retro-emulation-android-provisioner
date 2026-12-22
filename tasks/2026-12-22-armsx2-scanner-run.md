@@ -1,8 +1,8 @@
 # ARMSX2's scanner: the run of the implementation plan
 
 ## Status: In progress
-Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:22 CST
-Task 1 is built and reviewed; Task 2 is built and under review. Tasks 3 and 4 follow.
+Started: 2026-12-22 14:13 CST · Updated: 2026-12-22 14:44 CST
+Tasks 1 to 3 are built, reviewed and fixed, and `main` is merged in as of `12dab2c`. The whole-branch review is running.
 
 ## Goal
 Run `plans/2026-12-22-armsx2-scanner.md` on `claude/armsx2-scanner-5d80e4`, a review after each task and a whole-branch
@@ -57,6 +57,14 @@ review at the end, both suites green, ending ready to merge. The merge into `mai
   kept. ARMSX2's `Layout` takes only `settings` now that the rest has defaults. 1370 passed, 1 skipped, both Pythons (1276 on
   `main`, 94 from here). From empty caches, `armsx2 3.0.5`, `melonds 2.0.1`, `watermelonds 0.8.1` and `hakux v1.3.0`
   reproduce their stored scans; after the commit itself they make 3, 1, 1 and 5 downloads.
+- 2026-12-22 14:44 CST: Task 3's review: every menu path, label and layout text is right against the source; nothing Critical, 4 Important, 7
+  Minor. Fixed: device checks 21 and 22 looked at `plan`'s pick line, which is listed once whether the pick was made or not,
+  so they now look at the grant table and at where `plan` says saves are; checks 23 and 24 say what each outcome means; the
+  `nintendo` text is derived in a test from the default binds and the swap; a picked data folder's effect on saves, states
+  and BIOS is tested with the grants in place; ARMSX2's row says what setup needs, when it's skipped, and that
+  `--move-files` never moves its default data folder. For every app, not this one, so in the backlog: the BIOS note, raw
+  keys never written, and two texts.
+- The suites run on Python 3.14 (this machine's `uv run`) and 3.11; "both Pythons" above means those two.
 
 ## Open / blocked
 - Nothing.

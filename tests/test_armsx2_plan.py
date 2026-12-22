@@ -1,10 +1,13 @@
 """What `reap plan` lists for ARMSX2: every setting by hand, the ROM folder to pick, and where the rest goes."""
 
-from tests.test_settings_step import bench, install, nova_device, planned
+from reap.appdata import data_dir, load_controller, load_mapping, load_stored
+from reap.settings.wanted import SWAP
+from tests.test_settings_step import TREE, bench, install, nova_device, planned
 
 ARMSX2 = "com.armsx2"
 ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
-OWN = "/storage/emulated/0/Android/data/com.armsx2/files"
+STORAGE = "/storage/emulated/0"
+OWN = f"{STORAGE}/Android/data/com.armsx2/files"
 
 
 def armsx2_bench(tmp_path, app="install: true"):
@@ -37,8 +40,44 @@ def test_a_first_plan_lists_each_hand_step_once(tmp_path):
     assert b.step.plan(b.run, b.earlier).lines == []
 
 
-def test_a_data_folder_is_a_pick_and_the_bios_folder_stays(tmp_path):
+def holding(b, *folders):
+    """Each of these folders of shared storage is there, and ARMSX2 holds Android's grant on it."""
+    b.dev.remote_dirs.update(f"{STORAGE}/{folder}" for folder in folders)
+    b.dev.grant_table = "  * UID 10140 holds:\n" + "".join(f"    UriPermission{{1a2b {TREE}primary%3A{f.replace('/', '%2F')} [user 0]}}\n" for f in folders)
+
+
+def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):
     b = armsx2_bench(tmp_path, "install: true, data_folder: Emulators/ARMSX2")
     plan = b.step.plan(b.run, b.earlier)
-    assert f"  {'pick':<16} {'armsx2':<14} pick /storage/emulated/0/Emulators/ARMSX2 as armsx2's data folder" in plan.lines
-    assert f"armsx2 expects its system files in {OWN}/bios" in plan.notes
+    assert f"  {'pick':<16} {'armsx2':<14} pick {STORAGE}/Emulators/ARMSX2 as armsx2's data folder" in plan.lines
+    assert f"armsx2 keeps its saves in {OWN}/memcards" in plan.notes
+
+
+def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_path):
+    b = armsx2_bench(tmp_path)
+    holding(b, "BIOS", "ROMs", "Emulators/ARMSX2")
+    b.dev.remote_files[f"{STORAGE}/Emulators/ARMSX2/PCSX2-Android.ini"] = b"[Folders]\nBios = bios\n"
+    plan = b.step.plan(b.run, b.earlier)
+    assert not [line for line in plan.lines if line.startswith("  pick ")]
+    assert plan.notes == [
+        f"armsx2 keeps its saves in {STORAGE}/Emulators/ARMSX2/memcards",
+        f"armsx2 keeps its states in {STORAGE}/Emulators/ARMSX2/sstates",
+        f"armsx2 expects its system files in {OWN}/bios",
+    ]
+
+
+def test_the_layout_texts_follow_the_default_binds_and_the_swap(tmp_path):
+    """`xbox` is what ARMSX2's defaults give on a pad that sends A from south; `nintendo` is that with the pairs swapped."""
+    apps = data_dir() / "apps"
+    defaults = {key.label: key.default for key in load_stored(apps, "armsx2").facts.keys if key.key[0].startswith("pad.map.")}
+    slots = load_controller(data_dir() / "models", "rp5").arrangements["xbox"].slots
+    position = {str(slots[name].key): name for name in ("south", "east", "west", "north")}
+    places = [(name, position[defaults[name]]) for name in ("Cross", "Circle", "Square", "Triangle")]
+
+    def text(pairs):
+        (first, where), *rest = pairs
+        return f"{first} on the {where} button, " + ", ".join(f"{name} {place}" for name, place in rest)
+
+    assert dict(load_mapping(apps, "armsx2").settings["controls.layout"].values) == {
+        "xbox": text(places), "nintendo": text([(name, SWAP[place]) for name, place in places]),
+    }

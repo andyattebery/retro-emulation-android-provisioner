@@ -218,7 +218,8 @@ Nothing Critical, 3 Important, 10 Minor. Tasks 1 to 3 applied and ran as written
   - `scanning.md`, the count above Starting facts: ARMSX2 moves from split to private (one fewer split, one more private).
   - `scanning.md`, "The cases behind it": "ARMSX2's data folder moves by Android's folder picker, kept in the grant table,
     marked by `PCSX2-Android.ini`; its BIOS folder stays in `Android/data` wherever the data folder is".
-  - `writing.md`: ARMSX2 leaves the `ini` handler's list; it joins the apps with no binds file reap can write.
+  - `writing.md`: ARMSX2 leaves the `ini` handler's list; it joins the apps with no binds file reap can write, and the apps
+    whose hotkeys are by hand (Hotkeys: "ARMSX2's are private preferences, each taking one button or two").
   - `settings.md`, "An app's data folder": ARMSX2's setup offers internal storage, an SD card or a folder picked in
     Android's picker, and can be reopened.
   - `architecture.md`: `armsx2` joins the `scan/apps/` row and the sweep's users, and `tests/test_scan_armsx2.py` the "app
