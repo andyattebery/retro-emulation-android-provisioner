@@ -1,7 +1,7 @@
 # Flycast: source research, the scanner's design and its plan
 
 ## Status: In progress
-Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:43 CST
+Started: 2026-12-22 12:58 CST · Updated: 2026-12-22 15:44 CST
 Stage 1 is built on this branch from `plans/2026-12-22-flycast-scanner.md`: the scanner, the stored scan at `v2.7`, the by-hand
 mapping and Flycast's rows in the docs, reviewed, fixed and ready to merge. Stage 2's plan, `plans/2026-12-22-flycast-pad-file.md`,
 is written and in its pre-flight; nothing of it is built here.
@@ -327,12 +327,15 @@ Listed in the design view with what each decides.
   gives 146 keys in 8 places, and each of six edits that move the home folder or add such an option stops the scan.
   `main` merged again (`a03358d`): 1589 passed, 1 skipped, on 3.14 and 3.11; `--reviewed` reproduces.
   Dolphin's scanner isn't in `main` yet, so its branch (`7a6e8f0`) was merged with this one in a scratch copy: two conflicts,
-  both a line from each side (below), and 1684 passed, 1 skipped, on both Pythons.
+  both a line from each side, and 1684 passed, 1 skipped, on both Pythons.
 - 2026-12-22 15:43 CST: stage 2's plan written, `plans/2026-12-22-flycast-pad-file.md`. Its code was built first in a scratch copy of this
   branch merged with Dolphin's scanner, then replayed task by task (each task's tests failed first), and the plan's diffs,
   applied in order, rebuild that tree: 1725 passed, 1 skipped, on 3.14 and 3.11. On made-up devices (RP5 in both
   arrangements, Nova, Thor) a second `plan` lists no key. Found on the way: `Dreamcast.MappingsPath` comes before the home
   folder, and Android hides its row, so the scanner stops if a release shows it. Nothing here was seen on a device.
+- 2026-12-22 15:44 CST: `main` merged again (`dc8fcb2`), now with Dolphin's scanner: the two conflicts of the trial, `SCANNERS` and the
+  device checks, both sides kept. 1684 passed, 1 skipped, on 3.14 and 3.11; `--reviewed` reproduces at `v2.7`; the plan on a
+  made-up RP5 is unchanged.
 
 ## Sentences for the orchestrator to write at merge
 
@@ -345,7 +348,7 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - **settings.md, "An app's data folder", stage 1:** "That's 7 of the 20 apps in scanning.md. … For those 7, set
   `apps.<app>.data_folder`". Flycast's home folder can't be moved in v2.7.
   This has to land in the same merge: the branch already takes Flycast's line out of the list above that sentence.
-- **`scan/apps/cpp.py`'s docstring:** its C++ readers are used by `flycast` and `flycastoptions` too.
+- **`scan/apps/cpp.py`'s docstring:** "the C++ readers esde, ppsspp and dolphin use" gains `flycast` and `flycastoptions`.
 - **scanning.md's Starting facts count** doesn't change for Flycast: it stays a "file" app.
 - **scanning.md, "Release rules", the GitHub release row:** after WatermelonDS's rule, "and Flycast's, since a tag may have no
   APK (its `v2.3.2` had none)".
@@ -356,20 +359,11 @@ Not edited on this branch: `docs/spec.md`'s Status and the counts.
 - **architecture.md, "Testing seams", app source:** "`tests/test_scan_flycast.py` and `tests/test_scan_flycastoptions.py`,
   whose tree lives in `tests/flycast_tree.py`".
 
-## Merging with Dolphin's scanner
-
-Whichever goes second meets two conflicts. Keep both sides:
-
-- `src/reap/scan/apps/__init__.py`: one import line with `dolphin` and `flycast`, and both entries in `SCANNERS`.
-- `docs/topics/devices.md`: rows 25 to 30 (Dolphin's), then 32, 36 and 37 (Flycast's).
-
-`scanning.md` and `tasks/backlog.md` merge by themselves.
-
 ## Open / blocked
 
 - Stage 1's merge into `main` is the user's word. Merging `main` into this branch is allowed: the user, asked in the
   orchestration session "May worker threads merge `main` into their own branches whenever they need to?", answered "Yes, they
   may" (2026-12-22). `tasks/backlog.md` conflicts: keep both sides' new lines.
-- Stage 2 (reap writes the pad's file) waits for its plan's pre-flight, then the orchestrator's read. It builds on `main` with
-  this branch and Dolphin's scanner merged.
+- Stage 2 (reap writes the pad's file) waits for its plan's pre-flight, then the orchestrator's read. It builds on this
+  branch, which has Dolphin's scanner.
 - Leftovers are in `tasks/backlog.md`.
