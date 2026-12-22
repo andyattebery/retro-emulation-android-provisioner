@@ -13,14 +13,15 @@ Two roots, kept apart:
 
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from reap.access import Access
-from reap.appdata import Alternative, Condition, Facts, Mover, Place, find_key
+from reap.appdata import Alternative, Condition, Facts, Key, Mover, Place, find_key
 from reap.device.facts import uri_to_path
-from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, join_and
 
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
 PRIMARY = "/storage/emulated/0"  # the primary volume: the app_external and shared bases are on it
@@ -33,7 +34,7 @@ _PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
-__all__ = [  # absolute: reap.settings.wanted's
+__all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
     "is_volume_root", "join_and", "locate", "move", "switched_off", "system_files", "volume_of", "within",
 ]
@@ -44,7 +45,8 @@ class FolderMove:
     """A place's folder changing while the old one holds anything (docs/topics/writing.md#moving-files-when-a-folder-
     changes): `count` items in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
     `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
-    app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed."""
+    app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed. `stays`
+    is for a ROM folder, whose items reap never moves: `plan` only warns about them."""
 
     app: str
     place: str
@@ -52,6 +54,7 @@ class FolderMove:
     new: str
     count: int
     by: str
+    stays: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,11 +117,6 @@ def within(facts: Facts, name: str, outer: str, _seen: frozenset[str] = frozense
     return outer in bases or any(within(facts, base, outer, _seen | {name}) for base in bases if base in facts.places)
 
 
-def join_and(items: list[str]) -> str:
-    """`a`, `a and b`, `a, b and c`."""
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
-
-
 def data_place(facts: Facts) -> str | None:
     """The name of the app's data place, the one whose purpose is `data`; None when it has none."""
     return next((name for name, place in facts.places.items() if place.purpose == "data"), None)
@@ -179,6 +177,24 @@ def _grant(ctx: AppContext, place: Place) -> str | None:
     return None
 
 
+def _entries(ctx: AppContext, file: str, key: Key) -> list[str]:
+    """A list key's values in the file, in order: as many as its count says, or, for an app that writes no count, up to
+    the first number the file doesn't hold."""
+    count = key.list_.count
+    if isinstance(count, tuple):
+        held = ctx.read_key(file, count) or ""
+        count = int(held) if held.isdecimal() else 0
+    numbers = range(key.list_.first, key.list_.first + count) if count is not None else itertools.count(key.list_.first)
+    got = []
+    for number in numbers:
+        value = ctx.read_key(file, tuple(part.replace("{n}", str(number)) for part in key.key))
+        if value is not None:
+            got.append(value)
+        elif count is None:
+            break
+    return got
+
+
 def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> tuple[str, str] | None:
     """The path a mover reap can read gives, and how; None when it gives none."""
     if mover.by == "key":
@@ -189,6 +205,11 @@ def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> 
         path = value if value.startswith("/") else _under_data(ctx, value, seen)
         return (path, "key") if path is not None else None
     if mover.by == "picker" and mover.kept == "key":
+        stored = find_key(ctx.facts, mover.file, mover.key)
+        if stored is not None and stored.list_ is not None:  # each pick adds one: yours is there, or it isn't
+            wanted = _wanted(ctx, place)
+            picked = [uri_to_path(entry) for entry in _entries(ctx, mover.file, stored)]
+            return (wanted, "key") if wanted is not None and wanted in picked else None
         value = ctx.read_key(mover.file, mover.key)
         path = uri_to_path(value) if value else None
         return (path, "key") if path is not None else None

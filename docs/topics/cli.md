@@ -29,7 +29,7 @@
   ([retroarch.md](retroarch.md#the-record)).
 - `--move-files`: when a folder setting changes, move the files in the old folder into the new one, never
   over a file already there ([writing.md](writing.md#moving-files-when-a-folder-changes)). Without it,
-  `plan` and `apply` warn about the files left behind.
+  `plan` and `apply` warn about the files left behind. Even with it, nothing leaves a ROM folder reap knows.
 
 ## Choosing a device
 
