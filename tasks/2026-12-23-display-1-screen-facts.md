@@ -32,7 +32,7 @@ tasks in order, each schema and the decisions left to the user.
   flags, and the refusal of a dump with no logical display; the size as held is testable on real output for the RP5 alone.
 
 - 2026-12-23 08:13 CST — prototype done in three commits, each green on 3.13 and 3.11: 2178, 2190, 2197 passed, 1 skipped each. Run on the RP5
-  twice through `probe --screen` (it sent `getprop` and `dumpsys display`, nothing else) and once through `reap config show`.
+  three times through `probe --screen` (it sent `getprop` and `dumpsys display`, nothing else) and once through `reap config show`.
 - 2026-12-23 08:13 CST — the plan's text was replayed in a fresh clone, diff by diff: the failures it predicts happened, and each of the three
   commits came out identical to the prototype's.
 
