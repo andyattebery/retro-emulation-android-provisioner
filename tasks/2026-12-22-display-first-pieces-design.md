@@ -1,10 +1,14 @@
 # Display, the first pieces: writing the design view
 
 ## Status: Done
-Started: 2026-12-22 18:09 CST · Updated: 2026-12-22 19:03 CST
+Started: 2026-12-22 18:09 CST · Updated: 2026-12-23 07:49 CST
 The design view is written and the user has answered its nine decisions; `plans/2026-12-22-display-first-pieces-design.md`
 holds the design as decided. No plan is written and nothing is built: the plan waits for the system-files thread to
 merge, since both change `src/reap/settings/`.
+
+**Since revised:** an independent review found the design wrong in places, and it was rewritten on 2026-12-23 to the
+review and the user's answers to it. The record of that is `tasks/2026-12-22-display-design-revision.md`; what follows
+is how the first form was written.
 
 ## Goal
 
