@@ -1,6 +1,6 @@
 # Folder check: a pick stays listed until it's made
 
-**Status:** proposed 2026-12-22, waits on the user's approval. It builds on system files
+**Status:** proposed 2026-12-22. Its one decision is made (`none`, the user, 2026-12-22); the design waits on the user's approval. It builds on system files
 (`claude/system-files-design-9f558c`, read at `0b7891b`), so it starts once that has merged, and lands before the RP5 run.
 It comes from concept 1 of `tasks/2026-12-22-old-project-survey.md`. The user chose "keep listing it" on 2026-12-22.
 
@@ -41,7 +41,7 @@ By-hand settings, private preferences and first-run choices stay listed once: re
 If reap is wrong about where an app keeps its pick, you'll see a pick you've made still listed. That shows the mistake, where
 today's silence hides it.
 
-## Decision: how do you say no to a folder?
+## Decided: how you say no to a folder
 
 melonDS and WatermelonDS keep saves beside the game unless told otherwise. reap's built-in `folders.saves: Save Files` asks you
 to change that, and config has no way to say "leave it". Listed once, that didn't matter. Listed until done, it would never
@@ -49,11 +49,11 @@ go away.
 
 | | what it means | for | against |
 |---|---|---|---|
-| **A. `none`** (recommended) | `folders.saves: none`, for one app or all: the folder stays where the app keeps it. The same for `states` and `roms`. Hotkeys already take `none` | config and device can agree on every folder | the largest part of this change: validation, and RetroArch's folder keys have to respect it |
+| **A. `none`** (the user's choice, 2026-12-22) | `folders.saves: none`, for one app or all: the folder stays where the app keeps it. The same for `states` and `roms`. Hotkeys already take `none` | config and device can agree on every folder | the largest part of this change: validation, and RetroArch's folder keys have to respect it |
 | B. ROM folders only | saves picks stay listed once | small | a missed saves pick stays silent: you'd think your saves are in `Save Files` when they aren't |
 | C. No way out | every pick repeats until made | smallest | nags about saves you never asked to move |
 
-I'd pick A even if all three cost the same. With `none`, a key reap wrote earlier stays as it is: reap doesn't move the folder back.
+With `none`, a key reap wrote earlier stays as it is: reap doesn't move the folder back.
 
 ## Approaches to listing it
 
