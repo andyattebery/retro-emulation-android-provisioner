@@ -186,7 +186,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
-| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.<app>.raw` | map: file, then key path | none | The app's own keys; checked and shown, not written yet ([settings.md](settings.md#an-apps-own-keys)). |
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |
