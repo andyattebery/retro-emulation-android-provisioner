@@ -2081,11 +2081,15 @@ def test_a_new_rom_folder_with_a_marker_of_its_own_doesnt_hide_the_warning(tmp_p
     assert not any("pick it in the app before" in n for n in again.notes)
 
 
-def test_a_rom_folder_inside_the_new_one_leaves_nothing_behind(tmp_path):
+@pytest.mark.parametrize("picked, lines", [
+    ("snes", [pick_line("esde", ROMS) + " (it has ROMs/snes)"]),  # ES-DE finds these games from ROMs too
+    ("old", [roms_left("esde", "2 items", f"{ROMS}/old"), pick_line("esde", ROMS)]),
+])
+def test_a_rom_folder_inside_the_new_one_is_warned_about_unless_it_is_a_systems(tmp_path, picked, lines):
     b = esde_bench(tmp_path, SNES)
-    b.dev.grant_table = b.dev.grant_table.replace("primary%3AROMs", "primary%3AROMs%2Fsnes")
-    b.dev.remote_files.update({f"{ROMS}/snes/.nomedia": b"", f"{ROMS}/snes/a.sfc": b"rom"})
-    assert b.step.plan(b.run, b.earlier).lines == [pick_line("esde", ROMS) + " (it has ROMs/snes)"]
+    b.dev.grant_table = b.dev.grant_table.replace("primary%3AROMs", f"primary%3AROMs%2F{picked}")
+    b.dev.remote_files.update({f"{ROMS}/{picked}/.nomedia": b"", f"{ROMS}/{picked}/a.sfc": b"rom"})
+    assert b.step.plan(b.run, b.earlier).lines == lines
 
 
 def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_path):

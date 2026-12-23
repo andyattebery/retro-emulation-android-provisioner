@@ -411,8 +411,9 @@ by-hand app gets one line naming them all:
   asked for `folders.roms`.
 - **A ROM folder is never moved,** whatever changes it: `--move-files` leaves the ROMs where they are. When
   `folders.roms` changes and a frontend leaves a folder that holds anything, `plan` still warns that it won't see
-  what's in it, unless that folder is inside the new one. An app asked for its systems' own folders gets no such warning: of
-  the other folders picked in it, reap knows only those it has a name for, and the pick names them.
+  what's in it. There's no warning where the old folder is, or is in, one of the frontend's own systems' folders in the new
+  one: ES-DE finds the games in `ROMs/snes` from `ROMs` too. An app asked for its systems' own folders gets no such warning:
+  of the other folders picked in it, reap knows only those it has a name for, and the pick names them.
 
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
