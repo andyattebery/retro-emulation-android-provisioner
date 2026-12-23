@@ -40,6 +40,8 @@ unchanged. This file is the worker's log; the report is the deliverable.
   files) and one in a better form than first proposed (one line per reason). Two of my recommendations were wrong: a committed list
   of expected output is the old project's "golden" test, which the user doesn't want; and a typed reason for each missing setting is
   what filled the old store with prose nobody checked. The report, the backlog and the shared notes are updated.
+- 2026-12-22 18:33 CST: wrote the two short designs the user asked for, `plans/2026-12-22-folder-check-design.md` and
+  `plans/2026-12-22-seen-working-design.md`. All eight apps' picks were run on the simulated device from the system-files branch.
 
 ## Open / blocked
 - The user: the order of the next app scans (2.2), and whether RetroArch's saves go in a folder per ROM folder (2.1d).

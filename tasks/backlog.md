@@ -340,10 +340,10 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey, decided by the user → a small plan before the RP5 run, once system files has merged (both
   change `settings/moving.py`, `places.py` and `step.py`): a pick reap can read stays in `plan`'s list until the app holds the
   right folder, and a wrong one is named. Today it's listed once, made or not, so a second plan says "nothing to do" either
-  way. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+  way. (plans/2026-12-22-folder-check-design.md, proposed)
 - 2026-12-22 old-project-survey, decided by the user → a small plan before the RP5 run: each app's mapping records which
   settings were seen working, on what app version, device and date, and the scan says when the app is newer. The run gives the
-  first entries. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+  first entries. (plans/2026-12-22-seen-working-design.md, proposed)
 - 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
   Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
   name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")

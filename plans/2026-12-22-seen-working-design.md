@@ -50,7 +50,7 @@ filled the earlier project's store with claims nobody had checked.
 | `on` | the app's version name | read from the device |
 | `model` | the built-in model profile | a profile reap has |
 | `date` | the day | `YYYY-MM-DD` |
-| `settings` | what worked: settings the mapping has a line for, by file or by hand, and `binds` for the buttons | each must be in the mapping, or it doesn't load |
+| `settings` | what worked: settings the mapping has a line for, by file or by hand, and `binds` for the buttons | each must be in the mapping, or it doesn't load. For an app set wholly by hand (DuckStation), any of reap's settings |
 
 A setting in several entries counts from the newest. The command drops an entry once newer ones cover all of it.
 
