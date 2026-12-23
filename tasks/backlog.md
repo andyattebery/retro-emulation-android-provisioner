@@ -152,6 +152,10 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-22 display first pieces → the design view's nine decisions: the models file's shape, where a native size
+  lives, when the `bool` type is built, derived values as a field of the settings list, one share for both rules, a
+  setting with no default, a route that takes some values, the names, and 0.93 or 0.94.
+  (plans/2026-12-22-display-first-pieces-design.md, "Decisions for you")
 
 ## Waits on a named plan
 
@@ -341,6 +345,9 @@ the item, and where the detail is.
 - 2026-12-22 display research → the `bool` setting type's plan: reap writes a raw bool key as lower-case `true` or
   `false` for every app (`appdata/common.py`, `text`), unchecked against PPSSPP's `True` and Flycast's `yes`.
   (the same file, section 7, answer 4)
+- 2026-12-22 display first pieces → the settings step: a stored key's `written_as` is applied nowhere when a key is
+  written (`settings/wanted.py` uses only the bind device's), so a raw or mapped value for PPSSPP's `GraphicsBackend`
+  is written as `3`, where PPSSPP writes `3 (VULKAN)`. (plans/2026-12-22-display-first-pieces-design.md, section 5)
 
 ## Anyone, when passing
 
