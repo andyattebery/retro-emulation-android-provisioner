@@ -3,5 +3,6 @@
   "core": "fbneo",
   "source": {"repository": "https://github.com/libretro/FBNeo.git", "branch": "master", "commit": "77016b4dff6c76beba08d24ea1c61ed2750bc0a7"},
   "library_name": "FinalBurn Neo",
+  "native": {},
   "options": null
 }

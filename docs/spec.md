@@ -266,8 +266,9 @@ checked, and on which device.
     the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
     model offers.
-  - `reap-scan cores` reads each RetroArch core's `library_name` from its source, at the head of the
-    branch the libretro buildbot builds it from. RetroArch names a core's own folder and files after it.
+  - `reap-scan cores` reads two facts of each RetroArch core from its source, at the head of the branch the libretro
+    buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, and the
+    size and shape it draws each system at. PPSSPP's, Dolphin's and Flycast's scanners read their app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
@@ -278,7 +279,8 @@ checked, and on which device.
   - code that re-reads named files on every release keeps those facts current, so reap can say what
     it can set and what it can't;
   - a core's `library_name` is a folder RetroArch looks in, so it's read from source like a key: a wrong
-    one would put the core's file where RetroArch never looks, and no `plan` would show it.
+    one would put the core's file where RetroArch never looks, and no `plan` would show it;
+  - the size a core draws at is often not the console's, so what scales it needs the core's own.
 - **Details:** [scanning.md](topics/scanning.md)
 
 ### 14. Writing app settings

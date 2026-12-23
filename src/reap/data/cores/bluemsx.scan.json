@@ -3,5 +3,6 @@
   "core": "bluemsx",
   "source": {"repository": "https://github.com/libretro/blueMSX-libretro.git", "branch": "master", "commit": "e3086eb5d36d77fa11704cf53dc176686e70127d"},
   "library_name": "blueMSX",
+  "native": {},
   "options": null
 }

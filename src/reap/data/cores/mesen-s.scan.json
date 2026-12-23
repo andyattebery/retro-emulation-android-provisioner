@@ -3,5 +3,6 @@
   "core": "mesen-s",
   "source": {"repository": "https://github.com/libretro/Mesen-S.git", "branch": "master", "commit": "9e4fdeb9b336470bc96beb8765b2e79c86a2da1e"},
   "library_name": "Mesen-S",
+  "native": {},
   "options": null
 }

@@ -3,5 +3,6 @@
   "core": "snes9x",
   "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "fae2fea08f74180759ef540ee94259213f503480"},
   "library_name": "Snes9x",
+  "native": {},
   "options": null
 }

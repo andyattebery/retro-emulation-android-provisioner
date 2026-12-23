@@ -3,5 +3,6 @@
   "core": "mednafen_pce_fast",
   "source": {"repository": "https://github.com/libretro/beetle-pce-fast-libretro.git", "branch": "master", "commit": "2de1ce1c3f237b161c126c54ba407990bb86d1e9"},
   "library_name": "Beetle PCE Fast",
+  "native": {},
   "options": null
 }

@@ -27,6 +27,7 @@ from reap.appdata import (
     Facts,
     ListRule,
     Mapping,
+    Native,
     NeededFile,
     Place,
     Refusal,
@@ -56,6 +57,8 @@ from reap.appdata import (
     load_mapping,
     load_settings,
     load_stored,
+    native_from,
+    native_json,
     place_item,
     place_json,
     save_controller,
@@ -243,7 +246,7 @@ def test_the_stored_scan_is_laid_out_for_diffs():
     keys = [json.loads(line.rstrip(",")) for line in lines if line.startswith("    {")]
     assert [(k["file"], k["key"]) for k in keys] == sorted((k["file"], k["key"]) for k in keys)
     data = json.loads(text)
-    assert list(data) == ["format", "app", "build", "source", "version", "places", "input", "systems", "keys"]
+    assert list(data) == ["format", "app", "build", "source", "version", "places", "input", "native", "systems", "keys"]
     assert data["source"]["commit"] == COMMIT
     assert "where" not in text
     assert dump_stored(STORED) == text
@@ -394,6 +397,14 @@ def test_a_first_run_mover_may_name_where_it_leads():
         Facts(FACTS.build, "1", {"d": Place("folder", at=(Alternative("none"),), moved_by=(Mover("first_run", to="elsewhere"),))}, None, ())
     place = Place("folder", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"),))
     assert place_json(place)["moved_by"] == [{"by": "first_run", "to": "app_external"}]
+
+
+def test_a_stored_scan_holds_the_apps_1x_size(tmp_path):
+    stored = StoredScan("retroarch", SOURCE, replace(FACTS, native=Native((480, 272), 480 / 272)))
+    assert '  "native": {"size": [480, 272], "aspect": 1.765},\n' in dump_stored(stored)
+    assert '  "native": null,\n' in dump_stored(STORED)
+    save_stored(tmp_path, stored)
+    assert load_stored(tmp_path, "retroarch") == stored
 
 
 def test_a_list_count_may_be_null():
@@ -1278,7 +1289,7 @@ def test_apps_folders_reads_the_table_beside_apps_once(tmp_path):
     assert apps.folders() == {"nintendo_snes": "snes"}
 
 
-SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x")
+SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x", {"nintendo_snes": Native((256, 224), 4 / 3), "arcade": None})
 
 
 def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
@@ -1291,6 +1302,10 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
         '  "core": "snes9x",\n'
         '  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "0123456789abcdef"},\n'
         '  "library_name": "Snes9x",\n'
+        '  "native": {\n'
+        '    "arcade": null,\n'
+        '    "nintendo_snes": {"size": [256, 224], "aspect": 1.333}\n'
+        "  },\n"
         '  "options": null\n'
         "}\n"
     )
@@ -1303,6 +1318,25 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=[])
     with pytest.raises(ValueError, match="library_name is non-empty text"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "")
+    with pytest.raises(ValueError, match="native.nintendo_snes is a size and an aspect, or null, not 224"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"nintendo_snes": 224})
+    assert '  "native": {},\n' in dump_core(StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x"))
+
+
+def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places():
+    assert Native([320, 224], 1.3061224) == Native((320, 224), 1.306)
+    assert native_json(Native((240, 160), 1.5)) == {"size": [240, 160], "aspect": 1.5} and native_json(None) is None
+    assert native_from({"size": [240, 160], "aspect": 1.5}, "native") == Native((240, 160), 1.5) and native_from(None, "native") is None
+    for size in ((320,), (320, 0), (320.0, 224), (True, 224), "320x224", None):
+        with pytest.raises(ValueError, match="size is a width and a height, two whole numbers above 0"):
+            Native(size, 1.5)
+    for aspect in (0, -1, "4:3", True, float("nan"), None):
+        with pytest.raises(ValueError, match="aspect is a number above 0"):
+            Native((320, 224), aspect)
+    with pytest.raises(ValueError, match="native.x: needs aspect"):
+        native_from({"size": [240, 160]}, "native.x")
+    with pytest.raises(ValueError, match="native.x: size is a width and a height"):
+        native_from({"size": 240, "aspect": 1.5}, "native.x")
 
 
 def test_load_core_is_none_without_the_file(tmp_path):
@@ -1312,10 +1346,13 @@ def test_load_core_is_none_without_the_file(tmp_path):
 @pytest.mark.parametrize("body, message", [
     ('{"format": 1,', "snes9x.scan.json: not readable JSON"),
     ('{"format": 2, "core": "snes9x"}', "snes9x.scan.json: format 2 isn't 1; accept the core again"),
-    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master"}, "library_name": "Snes9x", "options": null}', "snes9x.scan.json: source: needs commit"),
-    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "options": {}}', "snes9x.scan.json: options is null"),
-    ('{"format": 1, "core": "mgba", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "mGBA", "options": null}', "snes9x.scan.json: it holds mgba's facts, not snes9x's"),
-], ids=["not-json", "another-format", "no-commit", "options", "another-core"])
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master"}, "library_name": "Snes9x", "native": {}, "options": null}', "snes9x.scan.json: source: needs commit"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": {}, "options": {}}', "snes9x.scan.json: options is null"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "options": null}', "snes9x.scan.json: needs native"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": {"nintendo_snes": {"size": [256, 224]}}, "options": null}', "snes9x.scan.json: native.nintendo_snes: needs aspect"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": [], "options": null}', "snes9x.scan.json: native: expected a map, not []"),
+    ('{"format": 1, "core": "mgba", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "mGBA", "native": {}, "options": null}', "snes9x.scan.json: it holds mgba's facts, not snes9x's"),
+], ids=["not-json", "another-format", "no-commit", "options", "no-native", "half-a-native", "native-a-list", "another-core"])
 def test_an_unreadable_core_file_is_a_config_error_naming_it(tmp_path, body, message):
     (tmp_path / "snes9x.scan.json").write_text(body, encoding="utf-8")
     with pytest.raises(ConfigError, match=re.escape(message)):

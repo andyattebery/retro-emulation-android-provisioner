@@ -3,5 +3,6 @@
   "core": "mgba",
   "source": {"repository": "https://github.com/libretro/mgba.git", "branch": "master", "commit": "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6"},
   "library_name": "mGBA",
+  "native": {},
   "options": null
 }

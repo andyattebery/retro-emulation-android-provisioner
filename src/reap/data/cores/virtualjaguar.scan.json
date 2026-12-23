@@ -3,5 +3,6 @@
   "core": "virtualjaguar",
   "source": {"repository": "https://github.com/libretro/virtualjaguar-libretro.git", "branch": "master", "commit": "428cd8867d59ff2f0e542b6ae2e0fce2afe7cee3"},
   "library_name": "Virtual Jaguar",
+  "native": {},
   "options": null
 }

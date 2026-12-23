@@ -3,5 +3,6 @@
   "core": "genesis_plus_gx",
   "source": {"repository": "https://github.com/libretro/Genesis-Plus-GX.git", "branch": "master", "commit": "f27655b592ef43f317272d79883bcaa10d3ac8ad"},
   "library_name": "Genesis Plus GX",
+  "native": {},
   "options": null
 }

@@ -3,5 +3,6 @@
   "core": "mednafen_vb",
   "source": {"repository": "https://github.com/libretro/beetle-vb-libretro.git", "branch": "master", "commit": "d5ae54c8e23b573a3b34e888b2d48a588027e92c"},
   "library_name": "Beetle VB",
+  "native": {},
   "options": null
 }
