@@ -11,7 +11,7 @@ import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from reap.appdata import NeededFile, Place, SystemFeed, SystemFiles
+from reap.appdata import BiosFile, NeededFile, Place, SystemFeed, SystemFiles
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
@@ -190,7 +190,8 @@ def _system_files(
         elif files.ask is not None:
             got += _asked(dev, reads, work, name, files.ask, system, feed, source, mine)
         elif _picked(reads.facts.places[name]):
-            got += _picks(reads, work, name, files.also, system, feed, source, mine)
+            others = [f"{folders[system]}/{each.from_}" for _, _, other, each in feeds if other == system and each.from_ is not None]
+            got += _picks(reads, work, name, files.also, system, feed, source, _less(source, mine, others))
         else:
             if name not in filling:
                 filling[name] = _filling(dev, reads, work, name, [each for other, _, _, each in feeds if other == name])
@@ -249,27 +250,47 @@ def _picked(place: Place) -> bool:
     return all(alternative.base == "none" for alternative in place.at) and any(m.by == "picker" for m in place.moved_by)
 
 
+def _less(source: str, mine: _Files, others: list[str]) -> _Files:
+    """Your files in `source` less those in a folder inside it that is one of `others`, those the system's other entries take
+    (`dsi`)."""
+    inner = [other for other in others if _inside(other, source) is not None]
+    return {name: size for name, size in mine.items() if all(_inside(f"{source}/{name}", other) is None for other in inner)}
+
+
 def _picks(
     reads: Reads, work: AppWork, name: str, also: str | None, system: str, feed: SystemFeed, source: str, mine: _Files
 ) -> list[Instruction]:
-    """A place you pick in Android's picker: your folder for the system, once it holds a file the app looks for there
-    (the place's `holds`), unless reap can see it picked: yours, or, where the place has a marker, one of your own that
-    holds it. An empty file, or one of a size the app doesn't take, is a warning."""
+    """A place you pick in Android's picker: your folder for the system, `source`, once it holds every file the app looks for
+    there (the place's `holds`), since the app takes no part of a set. Where some are there and not all as they must be, or
+    yours is picked already, a warning says what's wrong; where none is, a note says your files aren't used. Nothing is said
+    where reap can see one of your own picked, by the place's marker. `mine` is without what the system's other entries take."""
     place = reads.facts.places[name]
-    looked_for = {item.name.casefold(): item for item in _looked_for(reads, name)}
     if unmet := _unmet(feed, mine):
         work.warnings.append(_lacks(system, feed, unmet, [source]))
-    found = {file: size for file, size in mine.items() if (file.casefold() in looked_for if looked_for else "/" not in file)}
-    for file, size in sorted(found.items()):
-        item = looked_for.get(file.casefold(), NeededFile())
-        if not item.fits(size):
-            wrong = f"{_size(size)}, not {_sizes(item)}" if size else "empty"
-            work.warnings.append(f"{source}/{file} is {wrong}: {work.key} won't take it")
-    if not any(found.values()):
-        return []
     ctx = replace(reads.ctx, folders={**reads.ctx.folders, place.purpose: source})
     located = locate(ctx, name)
-    if located.how in ("grant", "key"):  # its marker in your folder says only that you supplied it
+    picked = located.how in ("grant", "key")  # its marker in your folder says only that you supplied it
+    if picked and (located.path or "").casefold() != source.casefold():
+        return []
+    top = {file: size for file, size in mine.items() if "/" not in file}
+    sets = [_either(file) for file in place.holds or ()]
+    names = [item.name for items in sets for item in items]
+    if sets:
+        some = any(file.casefold() == each.casefold() for file in top for each in names)
+        wrong = [what for items in sets if (what := _wrong(items, top)) is not None]
+    else:  # its stored scan doesn't say what it looks for, so any file will do
+        some = bool(top)
+        wrong = [] if any(top.values()) else [f"{file} is empty" for file in sorted(top)]
+    if wrong and (some or picked):
+        state = "is picked, but" if picked else "isn't asked for yet:"
+        work.warnings.append(f"{source} {state} {join_and(wrong)}")
+        return []
+    if not some:
+        if mine:
+            looks = f"looks for {join_and(names) if names else 'files'} at its top"
+            work.notes.append(f"{work.key}: {_count_files(len(mine))} in {source} not used: {work.key} {looks}")
+        return []
+    if picked:
         return []
     mover = next(mover for mover in place.moved_by if mover.by == "picker")
     pick = _by(ctx, name, place, mover, located, source, f"folders.system_files.{system}.{name}")
@@ -279,14 +300,30 @@ def _picks(
     return [replace(pick, text=f"{pick.text}{f' ({also})' if also is not None else ''}")]
 
 
+def _wrong(items: list[NeededFile], top: _Files) -> str | None:
+    """What's wrong with your files for one the app looks for in a folder you pick, by any of its names, `items`; None when one
+    is as it must be. The app looks in that folder by exact name, unlike a path on Android's shared storage."""
+    here = [item for item in items if item.name in top]
+    if any(item.fits(top[item.name]) for item in here):
+        return None
+    if here:
+        item, size = here[0], top[here[0].name]
+        return f"{item.name} is {_size(size)}, not {_sizes(item)}" if size else f"{item.name} is empty"
+    for item in items:
+        if other := next((file for file in sorted(top) if file.casefold() == item.name.casefold()), None):
+            return f"{other} isn't named {item.name}"
+    return f"{items[0].name} isn't there"
+
+
 def _looked_for(reads: Reads, name: str) -> list[NeededFile]:
-    """The files the app looks for in a place, by its stored scan's `holds`, where a `.zip` stands for the `.7z` of that name
-    too."""
-    got = []
-    for file in reads.facts.places[name].holds or ():
-        names = [file.name, *([f"{file.name[:-4]}.7z"] if file.name.casefold().endswith(".zip") else [])]
-        got += [NeededFile(each, file.sizes or ()) for each in names]
-    return got
+    """The files the app looks for in a place, by its stored scan's `holds`."""
+    return [item for file in reads.facts.places[name].holds or () for item in _either(file)]
+
+
+def _either(file: BiosFile) -> list[NeededFile]:
+    """A file in `holds` by each name that will do: a `.zip` stands for the `.7z` of that name too."""
+    names = [file.name, *([f"{file.name[:-4]}.7z"] if file.name.casefold().endswith(".zip") else [])]
+    return [NeededFile(each, file.sizes or ()) for each in names]
 
 
 def _own(path: str) -> bool:

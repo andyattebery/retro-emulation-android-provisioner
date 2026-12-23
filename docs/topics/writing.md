@@ -701,11 +701,22 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
   yours gets the same warning as where reap copies.
 - **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
-  once your folder holds a file the app looks for: WatermelonDS and melonDS, one for the DS set in `nintendo_ds` and one for
-  the DSi set in `nintendo_ds/dsi`, since the two share file names. The instruction says where in the app, and what to turn on
-  there: whether melonDS uses a BIOS of yours is a private setting reap can't read. A pick reap can see is done isn't asked
-  for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. A DS set you picked elsewhere looks like any
-  other folder, so yours is asked for once. An empty file, or one of a size the app doesn't take, gets a warning.
+  once your folder is complete: it holds, at its top, every file the app looks for there ([`holds`](scanning.md#places)), each
+  by its exact name and of a size the app takes. melonDS starts DS games without a BIOS of yours, but not
+  with its custom BIOS switched on and part of a set.
+  - WatermelonDS and melonDS get one for the DS set in `nintendo_ds` and one for the DSi set in `nintendo_ds/dsi`, since the
+    two share file names. The instruction says where in the app, what to turn on there (whether melonDS uses a BIOS of yours is
+    a private setting reap can't read), and that a DSi console needs the DS set too.
+  - Where some of the files are there, and not all as they must be, one warning says what's wrong, and there is no pick:
+    `<yours> isn't asked for yet: bios7.bin is 64 KiB, not 16 KiB, bios9.bin isn't there and firmware.bin is empty`. Case counts
+    here, since the app looks in the folder by exact name: `BIOS7.BIN isn't named bios7.bin`.
+  - A pick reap can see is done isn't asked for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. While
+    yours is picked and isn't complete, even with none of the files in it, the warning is `<yours> is picked, but bios9.bin isn't
+    there`. Nothing is said of yours while one of your own is picked. A DS set you picked elsewhere looks like any other folder,
+    so yours is asked for once.
+  - Where your folder has files and none is one the app looks for at its top, a note says so: `melonds: 2 files in <yours> not
+    used: melonds looks for bios7.bin, bios9.bin and firmware.bin at its top`. What is in `dsi` isn't counted for `nintendo_ds`.
+    An empty folder that isn't picked says nothing.
 - **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
   `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
   anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in

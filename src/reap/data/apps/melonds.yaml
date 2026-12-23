@@ -6,7 +6,7 @@ system_files:
     also: "Settings > System > Custom BIOS and firmware: DS BIOS directory, with Use custom BIOS and firmware on"
     systems: {nintendo_ds: {}}
   bios_dsi:
-    also: "Settings > System > Custom BIOS and firmware: DSi BIOS directory"
+    also: "Settings > System > Custom BIOS and firmware: DSi BIOS directory; a DSi console needs the DS set picked too"
     systems: {nintendo_ds: {from: dsi}}
 settings:
   hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}

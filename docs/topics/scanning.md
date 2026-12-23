@@ -201,8 +201,8 @@ scanner); left out where the scanner doesn't read the writer.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
    bytes the app accepts, or no `sizes` where any file of that name will do. A `.zip` stands for the `.7z` of that name too:
    Flycast looks for both, and its scanner lists one. Where a folder has `holds`, reap copies only these files into it, and those
-   its mapping's `needs` name; a folder you pick is asked for once yours holds one of them
-   ([writing.md](writing.md#system-files)).
+   its mapping's `needs` name; a folder you pick is asked for once yours holds every one of them, by its exact name and of a
+   size the app accepts ([writing.md](writing.md#system-files)).
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
