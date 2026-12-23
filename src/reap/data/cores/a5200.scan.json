@@ -3,6 +3,8 @@
   "core": "a5200",
   "source": {"repository": "https://github.com/libretro/a5200.git", "branch": "master", "commit": "40c6f2f1ad4a3145b328d5baaf010fae6c7e752b"},
   "library_name": "a5200",
-  "native": {},
+  "native": {
+    "atari_5200": {"size": [320, 224], "aspect": 1.333}
+  },
   "options": null
 }

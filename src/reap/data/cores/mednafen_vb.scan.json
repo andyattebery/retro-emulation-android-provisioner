@@ -1,8 +1,10 @@
 {
   "format": 1,
   "core": "mednafen_vb",
-  "source": {"repository": "https://github.com/libretro/beetle-vb-libretro.git", "branch": "master", "commit": "d5ae54c8e23b573a3b34e888b2d48a588027e92c"},
+  "source": {"repository": "https://github.com/libretro/beetle-vb-libretro.git", "branch": "master", "commit": "3d8052cfee21bf3987545edc684c37f150155d4f"},
   "library_name": "Beetle VB",
-  "native": {},
+  "native": {
+    "nintendo_virtual_boy": {"size": [384, 224], "aspect": 1.714}
+  },
   "options": null
 }

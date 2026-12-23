@@ -3,6 +3,8 @@
   "core": "mednafen_supergrafx",
   "source": {"repository": "https://github.com/libretro/beetle-supergrafx-libretro.git", "branch": "master", "commit": "9c11dcd213a79d57d2c86313971631af801f2cdc"},
   "library_name": "Beetle SuperGrafx",
-  "native": {},
+  "native": {
+    "nec_supergrafx": {"size": [352, 240], "aspect": 1.257}
+  },
   "options": null
 }

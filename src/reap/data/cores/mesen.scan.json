@@ -1,8 +1,11 @@
 {
   "format": 1,
   "core": "mesen",
-  "source": {"repository": "https://github.com/libretro/Mesen.git", "branch": "master", "commit": "0102910c39ad1a62bc3f784466f3f67ca9eae335"},
+  "source": {"repository": "https://github.com/libretro/Mesen.git", "branch": "master", "commit": "db07fcfce64cb09e95b4c61bff39d94c457eeddb"},
   "library_name": "Mesen",
-  "native": {},
+  "native": {
+    "nintendo_famicom_disk_system": {"size": [256, 240], "aspect": 1.219},
+    "nintendo_nes": {"size": [256, 240], "aspect": 1.219}
+  },
   "options": null
 }

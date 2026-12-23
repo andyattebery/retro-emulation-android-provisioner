@@ -1,8 +1,10 @@
 {
   "format": 1,
   "core": "yabasanshiro",
-  "source": {"repository": "https://github.com/libretro/yabause.git", "branch": "yabasanshiro", "commit": "09ed8e5b2e97e7a848ea2514545c34c7b809e399"},
+  "source": {"repository": "https://github.com/libretro/yabause.git", "branch": "yabasanshiro", "commit": "848ad362e946dee15ff6f9fa66a61366913eda8e"},
   "library_name": "YabaSanshiro",
-  "native": {},
+  "native": {
+    "sega_saturn": null
+  },
   "options": null
 }

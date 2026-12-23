@@ -475,7 +475,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 {
   "format": 1,
   "core": "snes9x",
-  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "fae2fea08f74180759ef540ee94259213f503480"},
+  "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "af870e0e46e02c64818d02db221040cc06d4aafc"},
   "library_name": "Snes9x",
   "native": {
     "nintendo_snes": {"size": [256, 224], "aspect": 1.333}

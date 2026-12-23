@@ -5,8 +5,9 @@ import yaml
 
 from reap.appdata import CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
-from reap.scan.apps.native import Reading
+from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
+from reap.scan.corespecs import _default
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
 
@@ -161,3 +162,52 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
         assert spec.branch and spec.file, core
         if spec.macro is not None:
             assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
+
+
+def test_every_core_has_a_frame_for_each_system_it_runs_and_its_patterns_have_the_groups_a_number_needs():
+    systems = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))["systems"]
+    runs = {core: {system for system, entry in systems.items() if entry.get("core") == core} for core in SPECS}
+    assert sum(map(len, runs.values())) == 33
+    for core, spec in SPECS.items():
+        assert runs[core] <= set(spec.native) <= set(systems), core
+        for system, frame in spec.native.items():
+            pins = list(frame.rests_on) if isinstance(frame, PerGame) else []
+            for name in ("width", "height", "aspect") if isinstance(frame, Frame) else ():
+                number = getattr(frame, name)
+                if isinstance(number, Read):
+                    assert re.compile(number.pattern).groups in ((1, 2) if name == "aspect" else (1,)), (core, system, name)
+                else:
+                    pins += number.rests_on
+                    assert number.rests_on, (core, system, name)  # a stated value rests on something
+            for file, pattern in pins:
+                assert file and re.compile(pattern).groups == 0, (core, system, pattern)
+    assert {system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)} == {
+        "arcade_finalburnneo", "arcade_mame2003plus", "sega_saturn", "snk_neo_geo",
+    }
+
+
+@pytest.mark.parametrize("last_row", ["         { NULL, NULL },\n", ""], ids=["closed", "open"])  # Genesis Plus GX leaves one open
+def test_an_options_default_is_its_own_not_a_later_options(last_row):
+    source = "".join(
+        f'   {{\n      "{key}",\n      "Label",\n      {{\n         {{ "disabled", NULL }},\n         {{ "enabled", NULL }},\n{last_row}      }},\n      "{default}"\n   }},\n'
+        for key, default in (("core_filter", "disabled"), ("core_crop", "enabled"))
+    )
+
+    def reads(key, value):
+        file, pattern = _default("o.h", key, value)
+        return file == "o.h" and re.search(pattern, source, re.MULTILINE) is not None
+
+    assert reads("core_filter", "disabled") and reads("core_crop", "enabled")
+    assert not reads("core_filter", "enabled")  # the crop's, further on
+    assert not reads("core_crop", "disabled")
+
+
+def test_an_options_default_is_the_one_in_the_table_named():  # blueMSX lists its options twice
+    option = '   {{\n      "core_crop",\n      {{\n         {{ "disabled", NULL }},\n      }},\n      "{}"\n   }},\n'
+    source = "".join(f"struct option {table}[] = {{\n{option.format(default)}}};\n" for table, default in (("defs_v2", "enabled"), ("defs_v1", "disabled")))
+
+    def reads(value, table):
+        return re.search(_default("o.h", "core_crop", value, table=table)[1], source, re.MULTILINE) is not None
+
+    assert reads("enabled", "defs_v2") and reads("disabled", "defs_v1")
+    assert not reads("disabled", "defs_v2") and not reads("enabled", "defs_v1")  # the other table's

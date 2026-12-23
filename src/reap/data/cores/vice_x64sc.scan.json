@@ -1,8 +1,10 @@
 {
   "format": 1,
   "core": "vice_x64sc",
-  "source": {"repository": "https://github.com/libretro/vice-libretro.git", "branch": "master", "commit": "76cde0b2cc4e52106618f2cc5d9d1112d9205c89"},
+  "source": {"repository": "https://github.com/libretro/vice-libretro.git", "branch": "master", "commit": "cd72607de795d70fee50b77b8ada053c7847ef55"},
   "library_name": "VICE x64sc",
-  "native": {},
+  "native": {
+    "commodore_64": {"size": [384, 272], "aspect": 1.322}
+  },
   "options": null
 }

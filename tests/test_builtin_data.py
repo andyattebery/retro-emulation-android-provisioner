@@ -6,6 +6,8 @@ import yaml
 
 from reap.appdata import controller_from, data_dir, dump_controller, save_controller
 from reap.config.builtin import load_builtin, system_ids
+from reap.scan.apps.native import PerGame
+from reap.scan.cores import SPECS
 from reap.errors import ConfigError
 from tests.test_appdata import NOVA, NOVA_WITHOUT_FORMAT_AND_PROFILE
 
@@ -147,6 +149,15 @@ def test_every_core_has_stored_facts_with_a_library_name():
     facts = {core: builtin.apps.core(core) for core in cores}
     assert [core for core, stored in facts.items() if stored is None or not stored.library_name] == []
     assert len(cores) == 24 and len({stored.library_name for stored in facts.values()}) == 24
+
+
+def test_every_core_s_facts_hold_the_frames_its_spec_reads():
+    apps = load_builtin().apps
+    natives = {core: apps.core(core).native for core in SPECS}
+    assert {core: set(native) for core, native in natives.items()} == {core: set(spec.native) for core, spec in SPECS.items()}
+    assert {system for native in natives.values() for system, frame in native.items() if frame is None} == {
+        system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)
+    }
 
 
 def shipped_data(tmp_path):
