@@ -53,7 +53,8 @@ class PerGame:
 
 @dataclass(frozen=True)
 class Reading:
-    """What was read, and the path:line of each fact behind it, for the report."""
+    """What was read, and the path:line of each number, for the report: a stated one's is the first of the lines it rests
+    on."""
 
     native: Native | None
     where: str
@@ -122,7 +123,9 @@ def _whole(value: float) -> float:
 
 
 def _at(file: str, text: str, match: re.Match[str]) -> str:
-    return f"{file}:{text.count(chr(10), 0, match.start()) + 1}"
+    """The path:line of the match's first character that isn't a space: a `^\\s*` can start on a blank line above."""
+    start = match.end() - len(match[0].lstrip())
+    return f"{file}:{text.count(chr(10), 0, start) + 1}"
 
 
 @lru_cache(maxsize=16)  # a Frame's numbers often share a file

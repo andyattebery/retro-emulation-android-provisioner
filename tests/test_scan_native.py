@@ -84,3 +84,8 @@ def test_the_files_are_fetched_in_one_go_and_nothing_for_no_frames():
 
 def test_a_space_or_a_carriage_return_at_a_lines_end_doesnt_hide_it():  # Beetle NeoPop's #define has one
     assert read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("102\n", "102 \n").replace("\n", "\r\n")).native == Native((160, 102), 1.569)
+
+
+def test_the_line_named_is_the_texts_own_not_a_blank_one_above():  # where a pattern's ^\s* can start
+    pinned = PerGame((("l.c", r"^\s*info->geometry"),))
+    assert read(pinned, SOURCE.replace("   info->", "\n// why\n   info->")).where == "l.c:7"
