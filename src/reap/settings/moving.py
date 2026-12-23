@@ -18,7 +18,7 @@ from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
-from reap.settings.places import AppContext, FolderMove, Located, is_volume_root, locate, move, within
+from reap.settings.places import AppContext, FolderMove, Located, _plain, is_volume_root, locate, move, within
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
 _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)
@@ -44,7 +44,14 @@ def _count(n: int) -> str:
     return f"{n} item{'' if n == 1 else 's'}"
 
 
+def _alike(path: str) -> str:
+    """A path as this module compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
+    shared storage."""
+    return _plain(path).casefold()
+
+
 def _inside(path: str, folder: str) -> bool:
+    path, folder = _alike(path), _alike(folder)
     return path == folder or path.startswith(folder + "/")
 
 
@@ -70,7 +77,7 @@ def _picked_before(
 def _names(dev: DeviceLike, old: str, new: str) -> list[str]:
     """What a folder holds that a move takes, by name: everything but the entry the new folder is in, when the new
     folder is inside the old one."""
-    return [name for name in _listing(dev, old) if not f"{new}/".startswith(f"{old}/{name}/")]
+    return [name for name in _listing(dev, old) if not _inside(new, f"{_plain(old)}/{name}")]
 
 
 def _asked(ctx: AppContext, purpose: str, folder: str, roms: dict[str, str]) -> list[tuple[str, str | None, str]]:
@@ -137,7 +144,7 @@ def _left(
     moves ROMs, so --move-files changes nothing for it."""
     old, new = located.path, moved.folder
     stays = reads.facts.places[name].purpose == "roms"
-    if old is None or new is None or old == new or not reads.exists(old):
+    if old is None or new is None or _alike(old) == _alike(new) or not reads.exists(old):
         return
     if is_volume_root(old):
         work.notes.append(
@@ -218,16 +225,21 @@ def _roms_in(folder: FolderMove, roots: list[str], names: set[str]) -> str | Non
             return f"is in the ROM folder {root}"
         if _inside(root, old) and not (_inside(new, old) and _inside(root, new)):
             return f"holds the ROM folder {root}"
-    return "has the name of a system's ROM folder" if posixpath.basename(old) in names else None
+    return "has the name of a system's ROM folder" if posixpath.basename(_plain(old)) in names else None
 
 
 def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str, str]) -> str | None:
     """What else the folder a place leaves holds, outside the folder it moves to: one of your folders, a place of any
     app in this run that is neither the moving place, a place inside it, nor moving to the same folder, or a folder you
-    picked in an app, whatever it is for (a DS BIOS set looks like any other). None when it holds only the moving place."""
+    picked in an app, whatever it is for (a DS BIOS set looks like any other). A pick of the old folder itself is none in an
+    app with a place in the new folder or moving to it, as the moving app has: it is that place's own, from before. None when
+    it holds only the moving place."""
 
     def other(path: str) -> bool:
         return _inside(path, folder.old) and not _inside(path, folder.new)
+
+    def is_new(path: str | None) -> bool:
+        return path is not None and _alike(path) == _alike(folder.new)
 
     for path, what in yours.items():
         if other(path):
@@ -235,13 +247,15 @@ def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str
     facts = apps.stored(folder.app).facts
     for work in works:
         for place, path in work.located.items():
-            if not other(path) or work.moving.get(place) == folder.new:
+            if not other(path) or is_new(work.moving.get(place)):
                 continue
             if work.key == folder.app and (place == folder.place or within(facts, place, folder.place)):
                 continue
             return f"{work.key}'s {place}"
-        if any(other(path) and (work.key, path) != (folder.app, folder.old) for path in work.picked):
-            return f"a folder picked in {work.key}"
+        follows = any(is_new(path) for path in [*work.moving.values(), *work.located.values()])
+        for path in work.picked:
+            if other(path) and not (follows and _alike(path) == _alike(folder.old)):
+                return f"{path}, picked in {work.key}"
     return None
 
 

@@ -340,6 +340,13 @@ def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself(nova, tmp_path
     assert [c for c in b.dev.commands if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm {inside}/a.srm"]
 
 
+def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself_by_another_name(nova, tmp_path):
+    old, inside = "/sdcard/Kept", f"{STORAGE}/Kept/all"
+    nova.dev.remote_files[f"{old}/all/b.srm"] = b"b"
+    saves_at(nova, tmp_path, old, "settings: {folders: {saves: Kept/all}}\n")
+    assert [c for c in nova.dev.commands if c.startswith("mv ")] == [f"mv {old}/{name} {inside}/{name}" for name in ("a.sfc", "a.srm")]
+
+
 def test_a_folder_that_cannot_be_listed_is_a_note_or_with_the_flag_keeps_its_key(nova):
     nova.dev.remote_files[f"{RA_SAVES}/a.srm"] = b"a"
 
@@ -1910,6 +1917,34 @@ def test_nothing_moves_out_of_a_rom_folder_or_takes_one_along(nova, tmp_path, fo
     plan = saves_at(nova, tmp_path, folder, config)
     assert f"retroarch's saves folder, {folder}, {why}: reap doesn't count or move what's in it" in plan.notes
     assert not any(c.startswith("mv ") for c in nova.dev.commands) and f"{folder}/a.sfc" in nova.dev.remote_files
+
+
+MINE = "settings: {folders: {system_files: Emulation/BIOS}}\n"
+
+
+@pytest.mark.parametrize("folder, config, why", [
+    (f"{STORAGE}/emulation", MINE, "also holds folders.system_files"),
+    ("/sdcard/Emulation", MINE, "also holds folders.system_files"),
+    (f"{STORAGE}/Emulation/", MINE, "also holds folders.system_files"),
+    ("/sdcard/ROMs/megadrive", "", f"is in the ROM folder {ROMS}"),
+    (f"{STORAGE}/Old/snes/", "", "has the name of a system's ROM folder"),
+])
+def test_a_folder_is_never_moved_from_by_any_of_its_names(nova, tmp_path, folder, config, why):
+    nova.dev.remote_dirs.add(folder)
+    nova.dev.remote_files[f"{folder.rstrip('/')}/b.srm"] = b"save"
+    plan = saves_at(nova, tmp_path, folder, config)
+    assert f"retroarch's saves folder, {folder}, {why}: reap doesn't count or move what's in it" in plan.notes
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+
+
+@pytest.mark.parametrize("old", ["/sdcard/Save Files", f"{STORAGE}/save files", f"{SAVE_FILES}/"])
+def test_a_folder_leaves_nothing_behind_for_another_of_its_names(nova, tmp_path, old):
+    nova.dev.remote_dirs.add(old)
+    nova.dev.remote_files[f"{old.rstrip('/')}/b.srm"] = b"save"
+    plan = saves_at(nova, tmp_path, old, "")
+    assert not [line for line in plan.lines if line.split()[0] in ("move", "warning") and old in line]
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+    assert f'savefile_directory = "{SAVE_FILES}"'.encode() in nova.dev.remote_files[CFG_PATH]
 
 
 def test_a_folder_inside_the_one_it_leaves_may_hold_the_rom_folder(nova, tmp_path):  # that entry stays where it is

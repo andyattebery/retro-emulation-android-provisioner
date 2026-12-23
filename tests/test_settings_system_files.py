@@ -3,6 +3,7 @@ about, on a made-up Retroid Pocket Nova whose files live in `remote_files`."""
 
 import shutil
 from dataclasses import replace
+from urllib.parse import quote
 
 import pytest
 
@@ -996,7 +997,7 @@ def test_an_app_that_does_not_make_the_folder_is_opened_once_and_you_are_asked(t
     b = sega_bench(tmp_path)
     outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     waits = Outcome(True, f"flycast: {DATA} isn't there yet; open flycast once and leave it, then run again", pending=True)
-    assert outcomes == [waits, waits] and len(b.opens) == 1
+    assert outcomes == [waits] and len(b.opens) == 1  # said once, though both systems wait for it
 
 
 def test_a_first_run_that_needs_you_is_not_opened(tmp_path):
@@ -1443,7 +1444,7 @@ def nds_bench(tmp_path, app, files, grants=(), config=""):
 def picks(b, *folders):
     """You pick each of `folders`, under internal storage, in the app."""
     for folder in folders:
-        b.dev.grant_table += f"    UriPermission{{1a2b {TREE}primary%3A{folder.replace('/', '%2F')} [user 0]}}\n"
+        b.dev.grant_table += f"    UriPermission{{1a2b {TREE}primary%3A{quote(folder, safe='')} [user 0]}}\n"
 
 
 def but(files, folder, changes):
@@ -1494,8 +1495,8 @@ def test_a_set_in_capitals_is_not_the_set_the_app_looks_for(tmp_path, app):  # i
 
 @pytest.mark.parametrize("folder, file, others, holds", [
     ("dsi", "nand.bin", [], "melonds's bios_dsi"),
-    ("dsi", "nand.bin", ["BIOS/nintendo_ds"], "a folder picked in melonds"),  # which holds a `nand.bin` too, so reap can't tell which is the DSi's
-    ("ds", "bios7.bin", [], "a folder picked in melonds"),  # and nothing marks a DS set
+    ("dsi", "nand.bin", ["BIOS/nintendo_ds"], f"{STORAGE}/Emulation/dsi, picked in melonds"),  # which holds a `nand.bin` too, so reap can't tell which is the DSi's
+    ("ds", "bios7.bin", [], f"{STORAGE}/Emulation/ds, picked in melonds"),  # and nothing marks a DS set
 ])
 def test_move_files_never_moves_a_data_folder_that_holds_a_folder_you_picked(tmp_path, folder, file, others, holds):
     """PPSSPP's data in `Emulation`, and one of melonDS's BIOS folders picked inside it."""
@@ -1514,6 +1515,59 @@ def test_move_files_never_moves_a_data_folder_that_holds_a_folder_you_picked(tmp
     assert of(plan, "move") == [] and any(f"also holds {holds}: " in note for note in plan.notes)
     b.step.apply(b.run, plan, b.earlier)
     assert theirs in dev.remote_files
+
+
+SAVES, SAVE_FILES = f"{STORAGE}/Saves", f"{STORAGE}/Save Files"  # where the saves are, and where `folders.saves` has them now
+OTHER_NAMES = ["/sdcard/Saves", f"{STORAGE}/saves", f"{SAVES}/"]
+
+
+def shared_saves(tmp_path, app, old, *folders, config=""):
+    """RetroArch, its saves in `Saves`, which its key calls `old`, beside a DS app with `folders` picked; with --move-files."""
+    config = enabled("nintendo_snes", nintendo_ds=app) + config
+    ds = rom_bench(tmp_path / "ds", app, config)
+    picks(ds, *folders)
+    dev = ds.dev
+    install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    dev.remote_files.update({CFG_PATH: CFG.replace(b'"default"', f'"{old}"'.encode()), f"{SAVES}/a.srm": b"a", f"{SAVES}/ds/bios7.bin": b"7"})
+    dev.remote_dirs.add(SAVE_FILES)
+    if old != SAVES:  # the device knows the folder by that name too
+        exists = dev.exists
+        dev.exists = lambda path: exists(f"{SAVES}/{path[len(old):].lstrip('/')}".rstrip("/") if path.startswith(old) else path)
+        dev.on(f"ls -A1 {old}", lambda command: dev.shell(f"ls -A1 {SAVES}"))
+    apps = [*ds.earlier["apps"].data, planned(tmp_path, "retroarch", RETROARCH)]
+    return bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
+
+
+def saves_move(old):
+    return f"  {'move':<16} {'retroarch':<14} 2 items {old} -> {SAVE_FILES}"
+
+
+@BOTH_APPS
+@pytest.mark.parametrize("folders", [["Saves"], ["Saves", "Save Files"]])  # the second: picked since, with the old grant left
+def test_a_shared_saves_folder_moves_though_a_ds_app_has_it_picked(tmp_path, app, folders):
+    b = shared_saves(tmp_path, app, SAVES, *folders)
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "move") == [saves_move(SAVES)] and not any("also holds" in note for note in plan.notes)
+    b.step.apply(b.run, plan, b.earlier)
+    assert {f"{SAVE_FILES}/a.srm", f"{SAVE_FILES}/ds/bios7.bin"} <= set(b.dev.remote_files)
+    assert f'savefile_directory = "{SAVE_FILES}"'.encode() in b.dev.remote_files[CFG_PATH]
+
+
+@pytest.mark.parametrize("old, config", [
+    *((name, "") for name in OTHER_NAMES), (SAVES, "apps: {melonds: {settings: {folders: {saves: save files}}}}\n")])
+def test_a_shared_saves_folder_is_the_one_picked_by_any_of_its_names(tmp_path, old, config):
+    b = shared_saves(tmp_path, "melonds", old, "Saves", config=config)
+    assert of(b.step.plan(b.run, b.earlier), "move") == [saves_move(old)]
+
+
+@pytest.mark.parametrize("old", [SAVES, *OTHER_NAMES])
+def test_a_folder_picked_inside_a_shared_saves_folder_keeps_it_where_it_is(tmp_path, old):
+    b = shared_saves(tmp_path, "melonds", old, "Saves/ds")
+    plan = b.step.plan(b.run, b.earlier)
+    note = f"retroarch's saves folder, {old}, also holds {SAVES}/ds, picked in melonds: reap doesn't count or move what's in it"
+    assert of(plan, "move") == [] and note in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert f"{SAVES}/ds/bios7.bin" in b.dev.remote_files and not any(c.startswith("mv ") for c in b.dev.commands)
 
 
 @BOTH_APPS
@@ -1746,6 +1800,29 @@ def test_flycasts_two_systems_share_a_folder_and_naomi_needs_its_bios(tmp_path):
         warned("flycast", f"sega_naomi may not work without naomi.zip or naomi.7z: none in {folders}")]
     dev.remote_files[f"{STORAGE}/ROMs/naomi/naomi.zip"] = b"zip"  # beside the games
     assert of(b.step.plan(b.run, b.earlier), "warning") == []
+
+
+@pytest.mark.parametrize("folder, holds, lacks", [
+    ("MyBios", "naomi.zip", None),  # one it looks in for a BIOS
+    ("Arcade", "naomi.7z", None),  # a game folder, of another name than reap asks for
+    ("MyBios", "dc/naomi.zip", " or a folder you picked in flycast"),  # it looks at the top
+    ("MyBios", None, ""),  # gone: the grant is left
+])
+def test_naomis_bios_in_a_folder_you_picked_in_flycast_is_found(tmp_path, folder, holds, lacks):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "org.example.flycast", 34, "1.0", uid=10160)
+    own, roms = f"{STORAGE}/Android/data/org.example.flycast/files/data", f"{STORAGE}/ROMs/naomi"
+    dev.remote_dirs.add(own)
+    dev.grant_table = "  * UID 10160 holds:\n"
+    apps = [planned(tmp_path, "flycast", "org.example.flycast", target_sdk=34, permissions=())]
+    b = bench(tmp_path, dev, apps, config=enabled("sega_naomi"), step=SettingsStep(apps=Apps()))
+    picks(b, folder)
+    if holds is not None:
+        dev.remote_files[f"{STORAGE}/{folder}/{holds}"] = b"zip"
+    looked = f"{BIOS}/sega_naomi, {own}, {roms}{lacks}" if lacks else f"{BIOS}/sega_naomi, {own} or {roms}"
+    missed = [warned("flycast", f"sega_naomi may not work without naomi.zip or naomi.7z: none in {looked}")]
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == ([] if lacks is None else missed)
 
 
 def test_a_flycast_that_has_not_run_gets_its_files_after_you_open_it(tmp_path):

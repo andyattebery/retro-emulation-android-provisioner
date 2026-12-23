@@ -594,19 +594,28 @@ same with `--move-files` or without:
 - **A folder that holds more than the moving place is never moved from.** The old folder may be, or hold,
   another of your folders (a `folders.*` value or an app's `data_folder`), another place of any app in this
   run, one that isn't inside the moving place (ES-DE's `es_settings.xml` is inside its data folder) and isn't
-  moving to the same folder, or any other folder you picked in an app, whatever it's for. Then reap can't tell the moving place's items from the rest: PPSSPP's data
-  folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder share it when only one
-  moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
-  the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
-  count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+  moving to the same folder, or a folder you picked in an app. Then reap can't tell the moving place's items
+  from the rest: PPSSPP's data folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder
+  share it when only one moves. A volume's root is one case: it holds everything on the volume, and is never
+  listed. In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>:
+  reap doesn't count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+  - **The picks reap sees** are those Android's grant table holds for an app in this run whose stored scan keeps
+    a pick there (`kept: grant`), whatever the folder is for: `also holds <folder>, picked in <app>`. It sees none
+    of an app set by hand, of one that isn't in your config, or of one that keeps its picks in a key (Dolphin's
+    game folders).
+  - **A pick of the old folder itself doesn't keep it** in an app with a place in the new folder or moving to it, as
+    the moving app has: melonDS with RetroArch's saves folder picked for its own saves, or with that grant still
+    there after you picked the new one.
+  - **A folder is the same by any of its names:** `/sdcard` is `/storage/emulated/0`, a slash at the end counts for
+    nothing, and nor does case, as on Android's shared storage.
 - **Nothing is moved out of a ROM folder reap knows,** nor is a folder that holds one: an app may keep its saves
   beside the games, in `ROMs/snes`, and reap can't tell the two apart. The ROM folders it knows are:
   - each app's `folders.roms`, with everything in it (with a volume's root as `folders.roms`, everything on the
     volume);
   - the folder a frontend's `roms` place is in now, such as the one ES-DE still has picked after `folders.roms`
     changed;
-  - any folder named as a system's is in the folder table, such as `snes`: it may be one from before `folders.roms`
-    or `device.storage` changed.
+  - any folder named as a system's is in the folder table, such as `snes` (not `SNES`: case counts for the name): it
+    may be one from before `folders.roms` or `device.storage` changed.
 
   In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the ROM folder <folder>:
   reap doesn't count or move what's in it` (`holds the ROM folder <folder>`, for one around it; `has the name of a
@@ -685,17 +694,19 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     own gets a note to move the files there.
   - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
     read, say.
-  - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games, one in
-    the system's ROM folder (`beside_rom`). When all that would meet it is a file of yours that isn't copied, the warning says
-    so: `<system> may not work without <file>: yours in <folder> isn't copied`.
+  - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
+    (`beside_rom`), one in the system's ROM folder or at the top of any folder you picked in the app: Flycast looks in each game
+    and BIOS folder you add. Where you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
+    all that would meet the need is a file of yours that isn't copied, the warning says so: `<system> may not work without
+    <file>: yours in <folder> isn't copied`.
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
   storage`. When the app's folder itself isn't there yet, the app's first run makes it, where that needs no taps ([Files that
   don't exist yet](#files-that-dont-exist-yet)) and the folder is where the app puts it by default, not one that a key names,
   which may be on a card that is out or in another app's storage. Otherwise, `plan` notes `<app>: its system files are copied
-  once it has made <folder>`. While the folder isn't there, the outcome is pending: `open <app> once and leave it, then run
-  again`.
+  once it has made <folder>`. While the folder isn't there, the outcome is pending, once for all the systems that wait for it:
+  `open <app> once and leave it, then run again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
@@ -734,8 +745,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
 - **A folder the device won't list,** yours or the app's, is a note, and what depends on it is left alone.
 - **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places is never moved from ([Moving
-  files when a folder changes](#moving-files-when-a-folder-changes)). Nor is one that holds any folder you picked in an
-  app: nothing in Android's grant table says what it's for, and a DS set looks like any other.
+  files when a folder changes](#moving-files-when-a-folder-changes)). Nor is one with a folder in it that reap sees you picked
+  in an app: nothing in Android's grant table says what it's for, and a DS set looks like any other.
 
 ## When the app is newer than its mapping
 

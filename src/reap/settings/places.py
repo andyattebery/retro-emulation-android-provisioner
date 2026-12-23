@@ -109,6 +109,12 @@ def volume_of(path: str) -> str:
     return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
 
 
+def _plain(folder: str) -> str:
+    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, or end in a slash."""
+    folder = folder.rstrip("/")
+    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
+
+
 def is_volume_root(path: str) -> bool:
     """Whether a folder is a volume's root, which holds everything on the volume, not one app's files."""
     return re.fullmatch(_VOLUME_ROOT, path.rstrip("/")) is not None

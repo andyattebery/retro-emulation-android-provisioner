@@ -289,7 +289,8 @@ class SystemFeed:
     """What one system's files are to a place: `needs`, groups of files of which each must have one for the system's
     games to start, read at `source`; `hint`, where else to get them; `from_`, the subfolder of your folder for the
     system they are in; `into`, the subfolder of the place they go in; whether a file also works in the system's ROM
-    folder (`beside_rom`); and `only_beside_rom`, the names, which may be patterns, of files that work nowhere else."""
+    folder, or at the top of one you picked in the app (`beside_rom`); and `only_beside_rom`, the names, which may be
+    patterns, of files that work nowhere else."""
 
     needs: tuple[tuple[NeededFile, ...], ...] = ()
     source: str | None = None

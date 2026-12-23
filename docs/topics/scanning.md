@@ -363,7 +363,7 @@ A system's entry in `system_files`, all of it optional; `{}` is a system that st
 | `source` | where `needs` was read, a file and line at a commit; required with it. No machine-readable source says what a system needs: libretro's core info files mark a file optional for the whole core, and its docs have been wrong. So a person reads it, and nothing notices when a release changes it |
 | `hint` | where else to get what's needed, added to the warning |
 | `from`, `into` | the subfolder of your folder for the system the files are in, such as WatermelonDS's `dsi`; the subfolder of the place they go in |
-| `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name, with no pattern and no `/` |
+| `beside_rom` | `true` where the file also works in the system's ROM folder, and at the top of any folder you picked in the app; then every file in `needs` has a plain name, with no pattern and no `/` |
 | `only_beside_rom` | the files the core looks for only in the system's ROM folder, such as MAME 2003-Plus's `*.zip`: a list of at least one name, which may be a pattern, with no `/`. One at the top of your folder for the system, or of a folder in it named as `into`, is never copied, and `plan` says where it goes |
 
 RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:

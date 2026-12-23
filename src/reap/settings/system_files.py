@@ -18,7 +18,7 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, Copies, Reads, _lost
 from reap.settings.moving import _FOUND
-from reap.settings.places import PRIMARY, SYSTEM_PURPOSES, _by, locate, picker_refuses, system_files
+from reap.settings.places import SYSTEM_PURPOSES, _by, _plain, locate, picker_refuses, system_files
 from reap.settings.scoped import _runs, _system_file_folders
 from reap.settings.wanted import Instruction, Note, join_and, join_or
 
@@ -199,8 +199,9 @@ def _system_files(
             if folder is not None:
                 mine = _beside_games(dev, work, system, feed, source, mine, rom_folders(system))
                 needs.append((folder, system, feed, source, _copied(dev, work, folder, system, feed, source, mine)))
+    picked = [grant for grant in reads.ctx.grants if reads.exists(grant)] if needs else []
     for folder, system, feed, source, supplied in needs:
-        _still_needs(dev, work, folder, system, feed, source, supplied, rom_folders(system))
+        _still_needs(dev, work, folder, system, feed, source, supplied, rom_folders(system), picked)
     for each in [each for each in filling.values() if each is not None]:
         for feed, source, over in each.over:
             work.notes += _passed_over(key, each, feed, source, over, "copied")
@@ -334,12 +335,6 @@ def _own(path: str) -> bool:
     able to write in a folder adb made, and an app can keep its saves in the same one (Flycast's `data`). On any volume,
     by any name for it: RetroArch's key can name a card's, or one under `/sdcard`."""
     return "/android/data/" in f"{path}/".casefold()
-
-
-def _plain(folder: str) -> str:
-    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, or end in a slash."""
-    folder = folder.rstrip("/")
-    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
 
 
 def _unread(reads: Reads, file: str) -> bool:
@@ -508,18 +503,20 @@ def _copied(
 
 def _still_needs(
     dev: DeviceLike, work: AppWork, folder: _Filling, system: str, feed: SystemFeed, source: str, supplied: set[str],
-    roms: list[str],
+    roms: list[str], picked: list[str],
 ) -> None:
     """The warning for a system whose needs aren't met by what is in the place, what will be, whichever system it comes
-    with, or, `beside_rom`, a file in its ROM folder. One that a file of yours would have met, had it been copied, says so."""
+    with, or, `beside_rom`, a file in its ROM folder or at the top of one you `picked` in the app. One that a file of yours
+    would have met, had it been copied, says so."""
     files = {**folder.held, **folder.coming}
     if feed.into is not None:
         files |= _under(files, feed.into)
     unmet = _unmet(feed, files)
     looked = [source, f"{folder.path}/{feed.into}" if feed.into is not None else folder.path]
     if feed.beside_rom and unmet:
-        unmet = [group for group in unmet if not any(dev.exists(f"{rom}/{item.name}") for rom in roms for item in group)]
-        looked += roms
+        beside = [*roms, *picked]
+        unmet = [group for group in unmet if not any(dev.exists(f"{each}/{item.name}") for each in beside for item in group)]
+        looked += [*roms, *([f"a folder you picked in {work.key}"] if picked else [])]
     kept = [group for group in unmet if any(item.named(name) for item in group for name in supplied)]
     if kept:
         what = join_and([join_or([_what(item) for item in group]) for group in kept])
@@ -554,11 +551,12 @@ def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[
 def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
     """The copies made (`apply`): each file beside its place as `<file>.reap-tmp`, which gets the name once its size is
     right, and only while nothing has it. A folder in the app's own storage that still isn't there waits for you to open
-    the app. A file the device refuses stops that system's. Returns the outcomes, and whether adb lost the device, when
-    the rest aren't attempted."""
+    the app, said once for all the systems whose files go there. A file the device refuses stops that system's. Returns the
+    outcomes, and whether adb lost the device, when the rest aren't attempted."""
     dev, key = run.device, work.key
     outcomes: list[Outcome] = []
     made: set[str] = set()  # the folders copied into, each made once
+    waits: set[str] = set()  # those only the app makes, and hasn't
     for index, copies in enumerate(work.copies):
         put = 0
         wrong: list[str] = []
@@ -567,8 +565,10 @@ def _copy(run: DeviceRun, work: AppWork) -> tuple[list[Outcome], bool]:
         tmp = None
         try:
             if _own(copies.target) and not dev.exists(copies.target):
-                message = f"{key}: {copies.target} isn't there yet; open {key} once and leave it, then run again"
-                outcomes.append(Outcome(True, message, pending=True))
+                if copies.target not in waits:
+                    message = f"{key}: {copies.target} isn't there yet; open {key} once and leave it, then run again"
+                    outcomes.append(Outcome(True, message, pending=True))
+                    waits.add(copies.target)
                 continue
             for name, target, size in copies.files:
                 path = f"{copies.target}/{target}"
