@@ -1733,14 +1733,14 @@ def picked_but(app, folder, what):
 
 
 @pytest.mark.parametrize("app, dsi", DSI_PICKS.items())
-def test_each_set_you_supplied_is_picked_once(tmp_path, app, dsi):
+def test_each_set_you_supplied_is_asked_for_while_it_is_not_picked(tmp_path, app, dsi):
     b = rom_bench(tmp_path, app, enabled(nintendo_ds=app))
     assert bios_picks(b.step.plan(b.run, b.earlier)) == []  # DS games start without one, so there's nothing to say
     b.dev.remote_files.update({path: bytes(size) for path, size in {**DS_FILES, **DSI_FILES}.items()})
     plan = b.step.plan(b.run, b.earlier)
     assert bios_picks(plan) == [DS_PICK % app, dsi] and of(plan, "warning") == []  # nand.bin, the marker, is yours: no pick yet
     b.step.apply(b.run, plan, b.earlier)
-    assert bios_picks(b.step.plan(b.run, b.earlier)) == []
+    assert bios_picks(b.step.plan(b.run, b.earlier)) == [DS_PICK % app, dsi]
 
 
 @pytest.mark.parametrize("grant, left", [
@@ -1906,20 +1906,20 @@ def test_folders_of_your_own_that_you_picked_are_left_alone(tmp_path, app):
     (f"{NDS}/dsi", {"bios7.bin": None, "bios9.bin": None, "firmware.bin": None}, "bios7.bin isn't there, bios9.bin isn't there and firmware.bin isn't there"),
 ])
 def test_a_set_that_is_not_complete_is_not_asked_for_and_what_is_wrong_is_said(tmp_path, app, folder, changes, wrong):
-    """Beside the other set, complete, which is asked for; then put right, and asked for once."""
+    """Beside the other set, complete, which is asked for; then put right, and asked for too. Neither is ever picked."""
     b = nds_bench(tmp_path, app, but({**DS_FILES, **DSI_FILES}, folder, changes))
     ds, dsi = DS_PICK % app, DSI_PICKS[app]
-    for asked in ([dsi if folder == NDS else ds], []):
+    for _run in range(2):
         plan = b.step.plan(b.run, b.earlier)
-        assert said_of(plan) == (asked, [incomplete(app, folder, wrong)], [])
+        assert said_of(plan) == ([dsi if folder == NDS else ds], [incomplete(app, folder, wrong)], [])
         b.step.apply(b.run, plan, b.earlier)
     for name in changes:
         b.dev.remote_files.pop(f"{folder}/{name}", None)
     b.dev.remote_files.update({path: bytes(size) for path, size in {**DS_FILES, **DSI_FILES}.items()})
     plan = b.step.plan(b.run, b.earlier)
-    assert said_of(plan) == ([ds if folder == NDS else dsi], [], [])
+    assert said_of(plan) == ([ds, dsi], [], [])
     b.step.apply(b.run, plan, b.earlier)
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([ds, dsi], [], [])
 
 
 @BOTH_APPS
@@ -1975,7 +1975,7 @@ def test_the_ds_folder_picked_as_asked_is_not_a_dsi_folder_of_your_own(tmp_path,
     b.dev.remote_files[f"{NDS}/dsi/nand.bin"] = b"n"
     assert run() == ([DSI_PICKS[app]], [], stray)
     del b.dev.remote_files[f"{NDS}/nand.bin"]
-    assert run() == ([], [], [])
+    assert run() == ([DSI_PICKS[app]], [], [])
 
 
 @BOTH_APPS

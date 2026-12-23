@@ -361,6 +361,9 @@ def test_data_folder_only_where_the_app_lets_it_move(apps):
     for folder in ("Emulators/PSP", "Emulators/PSP/", "/storage/emulated/0/PSP"):
         assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in problems(
             {"apps": {"ppsspp": {"data_folder": folder}}}, apps=apps)
+    for none in ("none", "None"):
+        assert ("apps.ppsspp.data_folder: expected a path on the device, not none; leave data_folder out to keep the app's data where"
+                " it is") in problems({"apps": {"ppsspp": {"data_folder": none}}}, apps=apps)
 
 
 def mine(match=None, **facts):

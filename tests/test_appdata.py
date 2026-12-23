@@ -73,6 +73,7 @@ from reap.appdata import (
 )
 from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
+from reap.settings.wanted import your_folder
 
 CFG = "retroarch.cfg"
 PLACES = {
@@ -746,8 +747,16 @@ def test_a_setting_checks_its_value():
     assert Setting("device.storage", "absolute_path").check("sdcard") == "expected an absolute path, starting with /"
 
 
+def test_only_a_folder_that_can_stay_put_takes_none():
+    settings = load_settings()
+    for none in ("none", "None"):  # as people write YAML's nothing
+        assert settings["folders.saves"].check(none) is None and your_folder("/storage/emulated/0", none) is None
+        assert settings["folders.system_files"].check(none) == "expected a path on the device, not none"
+    assert settings["folders.saves"].check(None) == "expected a path on the device, as text, or none"  # an empty `saves:`
+
+
 def test_a_setting_outside_the_vocabulary_is_refused():
-    with pytest.raises(ValueError, match="type must be one of button, enum, path, absolute_path"):
+    with pytest.raises(ValueError, match="type must be one of button, enum, path, folder, absolute_path"):
         Setting("x.y", "text")
     with pytest.raises(ValueError, match="an enum needs values, and only an enum does"):
         Setting("x.y", "enum")

@@ -14,7 +14,7 @@ Import from `reap.appdata`: every name the rest of reap uses is here. A new publ
 from __future__ import annotations
 
 from reap.appdata.apps import Apps
-from reap.appdata.common import BUTTONS, SLOTS, Probed, data_dir, text
+from reap.appdata.common import BUTTONS, SLOTS, Probed, data_dir, no_folder, text
 from reap.appdata.controller import (
     ARRANGEMENTS,
     LABELS,
