@@ -1751,7 +1751,7 @@ index f1cda82..9f9c88f 100644
 
 ```diff
 diff --git a/tests/test_scan_cores.py b/tests/test_scan_cores.py
-index 528643e..2d49be6 100644
+index 528643e..6fdb5e5 100644
 --- a/tests/test_scan_cores.py
 +++ b/tests/test_scan_cores.py
 @@ -5,8 +5,9 @@ import yaml
@@ -1765,7 +1765,7 @@ index 528643e..2d49be6 100644
  from reap.scan.release import Release
  from reap.scan.tree import DictTree
  
-@@ -161,3 +162,41 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
+@@ -161,3 +162,52 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
          assert spec.branch and spec.file, core
          if spec.macro is not None:
              assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
@@ -1807,13 +1807,24 @@ index 528643e..2d49be6 100644
 +    assert reads("core_filter", "disabled") and reads("core_crop", "enabled")
 +    assert not reads("core_filter", "enabled")  # the crop's, further on
 +    assert not reads("core_crop", "disabled")
++
++
++def test_an_options_default_is_the_one_in_the_table_named():  # blueMSX lists its options twice
++    option = '   {{\n      "core_crop",\n      {{\n         {{ "disabled", NULL }},\n      }},\n      "{}"\n   }},\n'
++    source = "".join(f"struct option {table}[] = {{\n{option.format(default)}}};\n" for table, default in (("defs_v2", "enabled"), ("defs_v1", "disabled")))
++
++    def reads(value, table):
++        return re.search(_default("o.h", "core_crop", value, table=table)[1], source, re.MULTILINE) is not None
++
++    assert reads("enabled", "defs_v2") and reads("disabled", "defs_v1")
++    assert not reads("disabled", "defs_v2") and not reads("enabled", "defs_v1")  # the other table's
 ```
 
 `tests/test_builtin_data.py`:
 
 ```diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index 0ea62b8..0797813 100644
+index 0ea62b8..7ffa0b3 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
 @@ -6,6 +6,8 @@ import yaml
@@ -1825,7 +1836,7 @@ index 0ea62b8..0797813 100644
  from reap.errors import ConfigError
  from tests.test_appdata import NOVA, NOVA_WITHOUT_FORMAT_AND_PROFILE
  
-@@ -149,6 +151,16 @@ def test_every_core_has_stored_facts_with_a_library_name():
+@@ -149,6 +151,15 @@ def test_every_core_has_stored_facts_with_a_library_name():
      assert len(cores) == 24 and len({stored.library_name for stored in facts.values()}) == 24
  
  
@@ -1836,7 +1847,6 @@ index 0ea62b8..0797813 100644
 +    assert {system for native in natives.values() for system, frame in native.items() if frame is None} == {
 +        system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)
 +    }
-+
 +
 +
  def shipped_data(tmp_path):
@@ -2400,7 +2410,7 @@ it to run.
 
 ```diff
 diff --git a/tests/test_scan_cores.py b/tests/test_scan_cores.py
-index 2d49be6..a35a2c7 100644
+index 6fdb5e5..892af7d 100644
 --- a/tests/test_scan_cores.py
 +++ b/tests/test_scan_cores.py
 @@ -3,7 +3,7 @@ import re
@@ -2853,7 +2863,7 @@ index 7e254f5..9059e9f 100644
 
 ```diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index 0797813..ee51cf7 100644
+index 7ffa0b3..ee51cf7 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
 @@ -6,6 +6,7 @@ import yaml
@@ -2864,7 +2874,7 @@ index 0797813..ee51cf7 100644
  from reap.scan.apps.native import PerGame
  from reap.scan.cores import SPECS
  from reap.errors import ConfigError
-@@ -160,6 +161,11 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
+@@ -160,6 +161,12 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
      }
  
  
@@ -2873,9 +2883,10 @@ index 0797813..ee51cf7 100644
 +    native = {app: apps.stored(app).facts.native for app in SCANNERS}
 +    assert {app for app, size in native.items() if size is not None} == {"dolphin", "flycast", "ppsspp"}
 +
- 
++
  def shipped_data(tmp_path):
      """A copy of the package's data, for a test to add a models file to."""
+     data = tmp_path / "data"
 ```
 
 - [ ] **Step 2: Run them to see them fail**
@@ -3068,7 +3079,7 @@ for app in ppsspp dolphin flycast; do uv run reap-scan apps scan "$app" --review
 
 Expected: `<app> <release>: reproduces the stored scan`, three times.
 
-- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,178 and 1 skipped, at `0148e72`).
+- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,179 and 1 skipped, at `0148e72`).
 
 - [ ] **Step 7: Commit:** `git commit -m "PPSSPP, Dolphin and Flycast: the 1x size, read by each scanner"`
 
