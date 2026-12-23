@@ -767,7 +767,7 @@ def test_a_copy_that_goes_wrong_names_the_folder_its_core_looks_in(tmp_path):
         f"copying {BIOS}/snk_neo_geo_cd to {SYSTEM}/neocd: Permission denied; 0 files copied"]
 
 
-# A7: nothing is asked of a file's place before the copy, since what gives it its name looks for itself.
+# Nothing is asked of a file's place before the copy, since what gives it its name looks for itself.
 @pytest.mark.parametrize("there", [[], ["bios_CD_E.bin"], ["bios_CD_E.bin/inside.bin"]])  # nothing, a file, or a folder of that name
 def test_a_files_place_is_looked_at_once_when_it_gets_its_name(tmp_path, there):
     cd = f"{BIOS}/sega_cd"

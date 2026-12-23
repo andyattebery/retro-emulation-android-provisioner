@@ -354,8 +354,9 @@ A place already in your folder needs nothing:
 
 A place that nothing can move on this device stays put:
 - **inside the data folder:** moving the data folder, where the app allows it, moves it too;
-- **system files** (a `bios` or `firmware` place): never moved, even where a key could (RetroArch's `system_directory`):
-  see [System files](#system-files);
+- **system files** (a `bios` or `firmware` place): a folder of the app's own is never moved, even where a key could
+  (RetroArch's `system_directory`). Your files are brought to a `bios` place instead, and one with no folder until you pick it
+  gets yours as a pick: see [System files](#system-files);
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
 A ROM folder that moves by the picker is asked for system by system ([The ROM folder an app is asked
@@ -707,9 +708,10 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
     listed that can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan
     again`.
-  - When `system_directory` names your own folder for a system, nothing is copied into it from itself. A core with a folder of its
-    own gets a note to move the files there, unless what the system needs is at the top of yours: FinalBurn Neo
-    looks for `neogeo.zip` there too.
+  - When `system_directory` names `folders.system_files` itself or a folder in it, that is where the cores look, so your files
+    are copied there. When it is your own folder for one system, the other systems' files are, and nothing is copied into it
+    from itself. A core with a folder of its own then gets a note to move the files there, unless what the system needs is at
+    the top of yours: FinalBurn Neo looks for `neogeo.zip` there too.
   - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
     read, say.
   - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
@@ -881,12 +883,14 @@ These add to the rules in [install.md](install.md#safety-rules):
 - reap writes only the keys it manages, and keeps the original of every file it changes;
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
   copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
-  or is removed when the copy fails), and the files it moves with `--move-files`, never over a file already there and never
-  out of a folder something else uses ([Moving files when a folder changes](#moving-files-when-a-folder-changes)). It writes
-  into an app's file rather than replacing it, so the file keeps the app's owner and mode; a file of a core, a folder or a
-  system that it creates is the shell user's ([The file route](#the-file-route));
-- it adds files to a `bios` place, never over one already there, and only reads your folder, unless `system_directory`
-  names one in it ([System files](#system-files)). It never writes a `firmware` place;
+  or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
+  moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
+  a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
+  keeps the app's owner and mode; a file of a core, a folder or a system that it creates is the shell user's ([The file
+  route](#the-file-route));
+- it adds files to a `bios` place, never over one already there. It only reads your system-files folder, unless RetroArch's
+  `system_directory` names that folder or one in it: your files for the other systems are then copied there ([System
+  files](#system-files)). It never writes a `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads

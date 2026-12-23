@@ -244,8 +244,9 @@ the app's own launcher passes.
   `marker` found in a folder reap knows about ([writing.md](writing.md#where-a-place-is-now)), among them
   the folder a mover's `to` names.
 - **Moving it to your folder:** reap takes the first of `moved_by` that works there, either a key it
-  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app. A `bios` place isn't
-  moved: your files are brought to it ([writing.md](writing.md#system-files)).
+  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app. A `bios` place with a
+  folder of its own isn't moved: your files are brought to it. One with none until you pick it gets your folder as a pick
+  ([writing.md](writing.md#system-files)).
 
 **The cases behind it:**
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
