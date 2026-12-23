@@ -46,12 +46,12 @@ def test_a_pattern_that_matches_nothing_is_a_scanner_problem_naming_the_file_and
 def test_a_pattern_that_gives_two_numbers_is_a_scanner_problem():  # which one the build takes isn't the reader's to guess
     with pytest.raises(ScanError, match="which gives lynx width, matches 2 different numbers"):
         read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 320\n")
-    assert read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 160\n").native.size == (160, 102)
+    assert read(Frame(WIDTH, HEIGHT, Stated(1.5, (("l.c", "ASPECT"),))), SOURCE + "#define WIDTH 160\n").native.size == (160, 102)
 
 
 @pytest.mark.parametrize("gone", ["(float)WIDTH / (float)HEIGHT", "#define WIDTH 160"])
 def test_a_stated_value_needs_every_line_it_rests_on(gone):
-    fixed = Frame(Stated(160, (("l.c", "HEIGHT"),)), HEIGHT, SHAPE)
+    fixed = Frame(Stated(160, (("l.c", "^#define HEIGHT"),)), HEIGHT, SHAPE)
     with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches nothing: read how the source works it out now, and fix its Frame"):
         read(fixed, SOURCE.replace(gone, "gone"))
 
@@ -62,6 +62,11 @@ def test_a_number_that_is_read_may_rest_on_lines_too():  # the ones that carry i
     assert read_natives(DictTree(tree), {"lynx": Frame(carried, HEIGHT, SHAPE)})["lynx"] == Reading(Native((160, 102), 1.569), "l.c:2, l.c:3, l.c:5")
     with pytest.raises(ScanError, match=r"m\.c: .*, which lynx width rests on, matches nothing"):
         read_natives(DictTree(tree | {"m.c": "draw(WIDTH * 2);\n"}), {"lynx": Frame(carried, HEIGHT, SHAPE)})
+
+
+def test_a_line_that_matches_twice_is_a_scanner_problem():  # the one that counts could change and the other still match
+    with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches 2 places: start it at the function or the branch that runs"):
+        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 160\n")
 
 
 def test_a_line_in_a_comment_doesnt_count():
@@ -85,14 +90,14 @@ def test_a_stated_value_or_a_per_game_system_with_no_line_is_a_scanner_problem()
 
 def test_a_size_that_isnt_whole_is_a_scanner_problem():
     with pytest.raises(ScanError, match="lynx: size is a width and a height, two whole numbers above 0"):
-        read(Frame(Stated(160.5, (("l.c", "WIDTH"),)), HEIGHT, SHAPE))
+        read(Frame(Stated(160.5, (("l.c", "^#define WIDTH"),)), HEIGHT, SHAPE))
 
 
 def test_the_files_are_fetched_in_one_go_and_nothing_for_no_frames():
     asked = []
     tree = DictTree({"l.c": SOURCE, "m.c": "ASPECT\n"})
     tree.fetch = asked.append
-    read_natives(tree, {"a": Frame(WIDTH, HEIGHT, Stated(1.5, (("m.c", "ASPECT"),))), "b": PerGame((("l.c", "WIDTH"),))})
+    read_natives(tree, {"a": Frame(WIDTH, HEIGHT, Stated(1.5, (("m.c", "ASPECT"),))), "b": PerGame((("l.c", "^#define WIDTH"),))})
     assert asked == [["l.c", "m.c"]]
     assert read_natives(tree, {}) == {} and len(asked) == 1
 

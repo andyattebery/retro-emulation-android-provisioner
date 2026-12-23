@@ -100,7 +100,7 @@ _GX_16_BIT = Frame(  # the 320-wide mode; the 256-wide one has the same height a
 )
 _GX_AT_RESET = (
     ("core/vdp_ctrl.c", r"^\s*bitmap\.viewport\.w\s+= 256;\s*bitmap\.viewport\.h\s+= 192;"),
-    _default(_GX_OPTIONS, "genesis_plus_gx_system_hw", "auto"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_system_hw", "auto"),  # with a console set, every 8-bit game is drawn as that one would draw it
 )
 _GX_8_BIT = Frame(  # a Master System game in its 224-line mode is 256x224, so 1.306
     Stated(256, (*_GX_AT_RESET, *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_left_border", "disabled"))),
@@ -116,6 +116,8 @@ _GX_GAME_GEAR = Frame(  # a cartridge in the console's Master System mode is 256
 
 _HANDY = "libretro/libretro.cpp"
 _HANDY_OUT = (
+    (_HANDY, r"case MIKIE_NO_ROTATE:\s*lynx_width_next  = RETRO_LYNX_WIDTH;\s*lynx_height_next = RETRO_LYNX_HEIGHT;"),
+    (_HANDY, r"^\s*lynx_rotate\(\);\s*lynx_width  = lynx_width_next;\s*lynx_height = lynx_height_next;"),
     (_HANDY, r"^\s*video_cb\(framebuffer, lynx_width, lynx_height,"),
     _default("libretro/libretro_core_options.h", "handy_rot", "Auto"),
 )
@@ -165,7 +167,7 @@ _SUPERGRAFX_PC_ENGINE = Frame(  # the 256-wide mode, as in the PC Engine's own c
 
 _VIRTUAL_BOY_OUT = (  # vb_vr is on by default, and draws the eyes side by side only on a headset or a stereo display
     ("mednafen/vb/vip.c", r"default:\s*espec->DisplayRect\.w = 384;\s*espec->DisplayRect\.h = 224;"),
-    ("libretro.cpp", r"^\s*video_cb\(pix, width, height,"),
+    ("libretro.cpp", r"^#if defined\(WANT_32BPP\)\s*const uint32_t \*pix = surf\.pixels;\s*video_cb\(pix, width, height,"),  # the Android build's
     ("libretro.cpp", r'^\s*VB3DMode\s+= stereo_screen \? VB3DMODE_SIDEBYSIDE : MDFN_GetSettingUI\("vb\.3dmode"\);'),
     ("libretro_vr.cpp", r"^\s*set_stereo_map\(vr_option != VB_VR_OFF && \(status & both\) == both\);"),
     _default("libretro_core_options.h", "vb_3dmode", "anaglyph"),
@@ -301,6 +303,10 @@ _SNES9X_OUT = (
     (_SNES9X, r"^\s*else\s*\{\s*video_cb\(GFX\.Screen \+ \(\(int\)\(GFX\.Pitch >> 1\) \* overscan_offset\), width, height, GFX\.Pitch\);"),
     _default(_SNES9X_OPTIONS, "snes9x_mode7_hires", "disabled"),
 )
+_SNES9X_LINES = (  # set at reset, and again when the game writes the register that could ask for 239
+    ("ppu.cpp", r"^void S9xSoftResetPPU \(void\)(?:(?!^\}$)[\s\S])*^\s*PPU\.ScreenHeight = SNES_HEIGHT;"),
+    ("ppu.cpp", r"^\s*else\s*\{\s*PPU\.ScreenHeight = SNES_HEIGHT;"),
+)
 
 _STELLA = "src/os/libretro/libretro.cxx"
 _STELLA_HEADER = "src/os/libretro/StellaLIBRETRO.hxx"
@@ -356,7 +362,7 @@ SPECS: dict[str, Spec] = {
         macro=("src/burner/title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"'),
         native=dict.fromkeys(
             ("arcade_finalburnneo", "arcade_mame2003plus", "snk_neo_geo"),
-            PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);"),)),
+            PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);\s*SetRotation\(\);"),)),
         ),
     ),
     "gambatte": Spec(
@@ -507,7 +513,7 @@ SPECS: dict[str, Spec] = {
         native={"nintendo_snes": Frame(  # a game in a hi-res mode draws 512 wide, and 448 high where it interlaces, at the same aspect
             Stated(256, (("snes9x.h", r"^#define SNES_WIDTH\s+256$"), ("gfx.cpp", r"^\s*IPPU\.RenderedScreenWidth = SNES_WIDTH \* width_factor;"), *_SNES9X_OUT, _default(_SNES9X_OPTIONS, "snes9x_blargg", "disabled"))),
             Stated(224, (
-                ("snes9x.h", r"^#define SNES_HEIGHT\s+224$"), ("ppu.cpp", r"^\s*PPU\.ScreenHeight = SNES_HEIGHT;"), ("gfx.cpp", r"^\s*IPPU\.RenderedScreenHeight = PPU\.ScreenHeight;"),
+                ("snes9x.h", r"^#define SNES_HEIGHT\s+224$"), *_SNES9X_LINES, ("gfx.cpp", r"^\s*IPPU\.RenderedScreenHeight = PPU\.ScreenHeight;"),
                 *_SNES9X_OUT, _default(_SNES9X_OPTIONS, "snes9x_overscan", "enabled"),
             )),
             Stated(4 / 3, ((_SNES9X, r"^#define SNES_4_3 4\.0f / 3\.0f$"), _default(_SNES9X_OPTIONS, "snes9x_aspect", "4:3"))),

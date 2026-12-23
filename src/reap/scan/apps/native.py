@@ -2,7 +2,7 @@
 scanners, driven by a Frame, which says where each number is.
 
 A number is given one of two ways. Read: the source spells it out, and a pattern finds it. Stated: the source works it
-out as it runs, so the Frame states the value. Either names the lines it rests on, each a pattern that must still match:
+out as it runs, so the Frame states the value. Either names the lines it rests on, each a pattern that must match once:
 a Stated one has to, a Read one where its own line doesn't show that the frame is that size. A system with no one size
 has none, and PerGame names the lines that say so."""
 
@@ -111,16 +111,18 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
 
 
 def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
-    """The first pin's path:line, once every pin still matches."""
+    """The first pin's path:line, once every pin matches. One that matches twice could hold by the line that doesn't count."""
     if not pins:
         raise ScanError(f"{what} names no line it rests on")
     first = ""
     for file, pattern in pins:
         text = _plain(tree.read(file))
-        match = re.search(pattern, text, re.MULTILINE)
-        if match is None:
+        found = list(re.finditer(pattern, text, re.MULTILINE))
+        if len(found) > 1:
+            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches {len(found)} places: start it at the function or the branch that runs")
+        if not found:
             raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
-        first = first or _at(file, text, match.end() - len(match[0].lstrip()))  # a `^\s*` can start on a blank line above
+        first = first or _at(file, text, found[0].end() - len(found[0][0].lstrip()))  # a `^\s*` can start on a blank line above
     return first
 
 
