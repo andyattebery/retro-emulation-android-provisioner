@@ -1102,7 +1102,8 @@ def test_a_file_that_cannot_be_parsed_fails_that_file_only(nova, tmp_path):
     assert not any("es_settings.xml" in l for l in plan.lines) and len(set_lines(plan)) == 13  # RetroArch's lines
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
     outcomes = nova.step.apply(nova.run, plan, nova.earlier)
-    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert outcomes[1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert outcomes[-1] == Outcome(True, f"esde: pick {STORAGE}/ROMs as esde's roms folder", pending=True)  # after its problem
     assert list(nova.dev.pushed) == [f"{CFG_PATH}.reap-tmp"]
 
 
@@ -1824,7 +1825,7 @@ def enabled(*systems, **emulators):
     ("armsx2", enabled("sony_playstation_2"), [pick_line("armsx2", f"{ROMS}/ps2")]),
     ("hakux", enabled("microsoft_xbox"), [pick_line("hakux", f"{ROMS}/xbox")]),
     ("flycast", enabled("sega_dreamcast", "sega_naomi"), [pick_line("flycast", f"{ROMS}/dreamcast"), pick_line("flycast", f"{ROMS}/naomi")]),
-    ("esde", enabled("nintendo_gamecube"), []),  # it runs no system: ROMs, where it is by default
+    ("esde", enabled("nintendo_gamecube"), [pick_line("esde", ROMS)]),  # it runs no system: ROMs, though that's its default
     ("esde", enabled("nintendo_gamecube") + "settings: {folders: {roms: Games}}\n", [pick_line("esde", f"{STORAGE}/Games")]),
 ])
 def test_each_app_is_asked_for_its_enabled_systems_own_rom_folders(tmp_path, app, config, lines):

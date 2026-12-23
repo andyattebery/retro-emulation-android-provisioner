@@ -311,9 +311,10 @@ through the pick, on either volume. The app's own folders always are.
     `settings/es_settings.xml`, its ROM folder `.nomedia`;
   - **otherwise reap can't name it** (melonDS's `roms`, `saves` and `bios_ds` have no marker): the place is
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
-    The pick is listed as an instruction, on every run until your folder is among the grants, unless your folder is the
-    place's `at` or the app's own in `Android/data`. The marker in your folder isn't enough: it says that the place's files
-    are there, not that the app holds the folder.
+    The pick is listed as an instruction, on every run until your folder is among the grants. The marker in your folder isn't
+    enough: it says that the place's files are there, not that the app holds the folder. An app can use a data, saves or
+    states folder without a pick where yours is the place's `at` or the app's own in `Android/data`, so none is listed then. A
+    ROM folder always needs its pick: ES-DE is asked for `ROMs`, its default, until it holds it.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
   folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, picks of
@@ -352,8 +353,10 @@ reap takes the first of the place's `moved_by` that works on this device, for ea
 you set a folder for, and for the data place when you set `data_folder`. The data place's is listed
 first: a fresh PPSSPP without path access asks for its data folder before you can pick a ROM folder in it.
 A place already in your folder needs nothing. Where a pick moves it, the folder counts by [any of its
-names](#moving-files-when-a-folder-changes), but its marker there isn't enough for a pick reap can read back: the app has to
-hold the folder. A key that has another name for the folder is written again, as reap writes it. For any other place:
+names](#moving-files-when-a-folder-changes). For a pick reap can read back, the app has to hold the folder: its marker there
+isn't enough, and nor is it enough for a ROM folder to be the app's default. Any other folder needs no pick where it's the app's
+default or its own in `Android/data`. A key that has another name for the folder is written again, as reap writes it. For any
+other place:
 
 | `by` | what reap does | it works when |
 |---|---|---|

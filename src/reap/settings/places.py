@@ -479,15 +479,17 @@ def system_files(app: str, located: list[Located]) -> Note:
     return Note(f"{app} expects its system files in {join_and(wheres)}")
 
 
-def _in_place(ctx: AppContext, mover: Mover, located: Located, wanted: str) -> bool:
-    """Whether a place is in `wanted` already, so that `mover` has nothing to do. A folder to pick counts by any of its names;
-    a key is still written in the form reap writes. A place's marker in `wanted` says its files are there, not that the app
-    holds the folder, so a pick reap can read back is still to make; the app's own folder needs none."""
+def _in_place(ctx: AppContext, place: Place, mover: Mover, located: Located, wanted: str) -> bool:
+    """Whether `place` is in `wanted` already, so that `mover` has nothing to do. A folder to pick counts by any of its names;
+    a key is still written in the form reap writes. Where reap can read a pick back and it isn't there, a ROM folder is still to
+    pick, even one that is the app's default. Any other place can be in use without a pick, at its default or in the app's own
+    folder; elsewhere, its marker in `wanted` says its files are there, not that the app holds the folder."""
     if mover.by != "picker" or located.path is None:
         return located.path == wanted
-    own, _ = _base(ctx, "app_external", frozenset())
-    if located.how == "marker" and _reads_back(mover) and _alike(wanted) != _alike(own):
-        return False
+    if _reads_back(mover) and located.how in ("at", "marker"):  # found, but not by its pick
+        own, _ = _base(ctx, "app_external", frozenset())
+        if place.purpose == "roms" or (located.how == "marker" and _alike(wanted) != _alike(own)):
+            return False
     return _alike(located.path) == _alike(wanted)
 
 
@@ -498,7 +500,7 @@ def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange
     place = ctx.facts.places[name]
     label = _label(ctx, name, place)
     for mover in place.moved_by:
-        if _in_place(ctx, mover, located, wanted):
+        if _in_place(ctx, place, mover, located, wanted):
             return None
         got = _by(ctx, name, place, mover, located, wanted, label)
         if got is not None:
