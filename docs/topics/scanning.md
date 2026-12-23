@@ -546,8 +546,8 @@ of two ways:
   matches nothing, or that gives two different numbers, is a scanner problem.
 - **`Stated`:** the value, written as the arithmetic that gives it, with the lines it rests on: each a file and a pattern
   that must still match, holding the numbers and the option defaults it depends on. It's for a number the source works
-  out, or one that's right only at an option's default. The Genesis's aspect is the TV's sample rate over the VDP's dot
-  clock, so its `Spec` states 1.306 and names the lines of the formula and the clock.
+  out, or one that's right only at an option's default. The Genesis's aspect is worked out from the TV's sample rate, the
+  VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names the lines of the formula and the clock.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
 the game.
