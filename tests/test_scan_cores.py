@@ -179,11 +179,10 @@ def test_every_core_has_a_frame_for_each_system_it_may_run_and_its_patterns_have
             pins = list(frame.rests_on) if isinstance(frame, PerGame) else []
             for name in ("width", "height", "aspect") if isinstance(frame, Frame) else ():
                 number = getattr(frame, name)
+                pins += number.rests_on
                 if isinstance(number, Read):
                     assert re.compile(number.pattern).groups in ((1, 2) if name == "aspect" else (1,)), (core, system, name)
-                else:
-                    pins += number.rests_on
-                    assert number.rests_on, (core, system, name)  # a stated value rests on something
+                assert number.rests_on or (isinstance(number, Read) and name == "aspect"), (core, system, name)  # a size, on the line that hands it over
             for file, pattern in pins:
                 assert file and re.compile(pattern).groups == 0, (core, system, pattern)
     assert {system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)} == {

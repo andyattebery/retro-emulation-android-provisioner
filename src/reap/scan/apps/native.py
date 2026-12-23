@@ -2,8 +2,9 @@
 scanners, driven by a Frame, which says where each number is.
 
 A number is given one of two ways. Read: the source spells it out, and a pattern finds it. Stated: the source works it
-out as it runs, so the Frame states the value with the lines it rests on, each a pattern that must still match. A
-system whose games each have their own size has none, and PerGame names the lines that say so."""
+out as it runs, so the Frame states the value. Either names the lines it rests on, each a pattern that must still match:
+a Stated one has to, a Read one where its own line doesn't show that the frame is that size. A system with no one size
+has none, and PerGame names the lines that say so."""
 
 from __future__ import annotations
 
@@ -23,10 +24,11 @@ Pin = tuple[str, str]  # a file, and a regex searched in it with re.MULTILINE, /
 @dataclass(frozen=True)
 class Read:
     """A number the source spells out. `pattern` has one group, the number, or two for an aspect the source writes as a
-    ratio (`20.0 / 19.0`)."""
+    ratio (`20.0 / 19.0`). `rests_on` names the lines that carry it from there to the frame."""
 
     file: str
     pattern: str
+    rests_on: tuple[Pin, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,7 @@ def _files(frame: Frame | PerGame) -> set[str]:
         return {file for file, _pattern in frame.rests_on}
     files: set[str] = set()
     for number in (frame.width, frame.height, frame.aspect):
-        files |= {number.file} if isinstance(number, Read) else {file for file, _pattern in number.rests_on}
+        files |= {file for file, _pattern in number.rests_on} | ({number.file} if isinstance(number, Read) else set())
     return files
 
 
@@ -103,6 +105,8 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     numerator, denominator = (*values.pop(), 1.0)[:2]  # one group is the number itself, two are a ratio
     if not denominator:
         raise ScanError(f"{number.file}: {what} divides by 0")
+    if number.rests_on:
+        _held(tree, what, number.rests_on)
     return numerator / denominator, _at(number.file, text, found[0].start(1))
 
 

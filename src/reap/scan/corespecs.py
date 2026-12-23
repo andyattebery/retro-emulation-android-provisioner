@@ -34,12 +34,12 @@ def _default(file: str, key: str, value: str, table: str = "") -> Pin:
     return file, rf'{start}"{re.escape(key)}",(?:(?!^\s*\}},$)[\s\S])*^\s*\}},\s*"{value}"'
 
 
-# What the stated numbers rest on: the lines a running game goes through, from what sets a size to the call that hands the
-# frame to RetroArch, and the default of each option that changes it. A line that only gives what a core reports before
-# its first frame isn't one of them.
+# What the numbers rest on: the lines a running game goes through, from what sets a size to the call that hands the frame to
+# RetroArch, and the default of each option that changes it. A line that only gives what a core reports before its first
+# frame isn't one of them, but for the Jaguar's.
 
 _A5200 = "libretro/libretro.c"
-_A5200_OUT = (_A5200, r"^\s*video_cb\(video_buffer, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT,")
+_A5200_OUT = ((_A5200, r"^\s*video_cb\(video_buffer, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT,"),)
 
 _BLUEMSX_OPTIONS = ("libretro_core_options.h", "option_defs_us_v2")  # of its two lists, the one RetroArch takes
 _BLUEMSX_OUT = (
@@ -50,10 +50,10 @@ _BLUEMSX_OUT = (
 )
 
 _GAMBATTE = "libgambatte/libretro/libretro.cpp"
-_GAMBATTE_OUT = (_GAMBATTE, r"^\s*video_cb\(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT,")
+_GAMBATTE_OUT = ((_GAMBATTE, r"^#define VIDEO_WIDTH \(GB_SCREEN_WIDTH \* NUM_GAMEBOYS\)$"), (_GAMBATTE, r"^void retro_run\(\)(?:(?!^\}$)[\s\S])*^\s*video_cb\(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT,"))
 _GAMBATTE_GAME_BOY = Frame(
-    Stated(160, ((_GAMBATTE, r"^#define GB_SCREEN_WIDTH 160$"), (_GAMBATTE, r"^#define VIDEO_WIDTH \(GB_SCREEN_WIDTH \* NUM_GAMEBOYS\)$"), _GAMBATTE_OUT)),
-    Stated(144, ((_GAMBATTE, r"^#define VIDEO_HEIGHT 144$"), _GAMBATTE_OUT)),
+    Read(_GAMBATTE, r"^#define GB_SCREEN_WIDTH (\d+)$", _GAMBATTE_OUT),
+    Read(_GAMBATTE, r"^#define VIDEO_HEIGHT (\d+)$", _GAMBATTE_OUT),
     Stated(160 / 144, (
         (_GAMBATTE, r"^\s*info->geometry\.aspect_ratio = \(float\)GB_SCREEN_WIDTH / \(float\)VIDEO_HEIGHT;"),
         (_GAMBATTE, r"^#define GB_SCREEN_WIDTH 160$"),
@@ -86,34 +86,54 @@ _GX_ASPECT = (
     _default(_GX_OPTIONS, "genesis_plus_gx_region_detect", "auto"),
     _default(_GX_OPTIONS, "genesis_plus_gx_vdp_mode", "auto"),
 )
+
+
+def _gx_viewport(line: str) -> tuple[Pin, ...]:
+    """A line of the functions that draw a Genesis's frame and a Sega CD's: every console's has it in the same words."""
+    return tuple(("core/system.c", rf"^void system_frame_{console}\(int do_skip\)(?:(?!^\}}$)[\s\S])*^\s*bitmap\.viewport\.{line}") for console in ("gen", "scd"))
+
+
 _GX_16_BIT = Frame(  # the 320-wide mode; the 256-wide one has the same height and aspect
-    Stated(320, (("core/system.c", r"^\s*bitmap\.viewport\.w = 256 \+ \(\(reg\[12\] & 0x01\) << 6\);"), *_GX_OUT)),
-    Stated(224, (("core/system.c", r"^\s*bitmap\.viewport\.h = 224;"), *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_render", "single field"))),
+    Stated(320, (*_gx_viewport(r"w = 256 \+ \(\(reg\[12\] & 0x01\) << 6\);"), *_GX_OUT)),
+    Stated(224, (*_gx_viewport(r"h = 224;"), *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_render", "single field"))),
     Stated((135000000 / 11) / (53693175 / 8) * 320 / (224 * 2), _GX_ASPECT),
 )
-_GX_AT_RESET = ("core/vdp_ctrl.c", r"^\s*bitmap\.viewport\.w\s+= 256;\s*bitmap\.viewport\.h\s+= 192;")
+_GX_AT_RESET = (
+    ("core/vdp_ctrl.c", r"^\s*bitmap\.viewport\.w\s+= 256;\s*bitmap\.viewport\.h\s+= 192;"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_system_hw", "auto"),
+)
 _GX_8_BIT = Frame(  # a Master System game in its 224-line mode is 256x224, so 1.306
-    Stated(256, (_GX_AT_RESET, *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_left_border", "disabled"))),
-    Stated(192, (_GX_AT_RESET, *_GX_OUT)),
+    Stated(256, (*_GX_AT_RESET, *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_left_border", "disabled"))),
+    Stated(192, (*_GX_AT_RESET, *_GX_OUT)),
     Stated((135000000 / 11) / (53693175 / 10) * 256 / (192 * 2), _GX_ASPECT),
 )
 _GX_GG_EXTRA = _default(_GX_OPTIONS, "genesis_plus_gx_gg_extra", "disabled")
 _GX_GAME_GEAR = Frame(  # a cartridge in the console's Master System mode is 256x192, so 1.6
-    Stated(256 - 2 * 48, (_GX_AT_RESET, (_GX, r"^\s*bitmap\.viewport\.x = \(config\.overscan & 2\) \? 14 : -48;"), *_GX_OUT, _GX_GG_EXTRA)),
-    Stated(192 - 2 * 24, (_GX_AT_RESET, ("core/vdp_ctrl.c", r"^\s*bitmap\.viewport\.y = \(config\.overscan & 1\) \? \(24 \* \(vdp_pal \+ 1\)\) : -24;"), *_GX_OUT, _GX_GG_EXTRA)),
+    Stated(256 - 2 * 48, (*_GX_AT_RESET, (_GX, r"^\s*bitmap\.viewport\.x = \(config\.overscan & 2\) \? 14 : -48;"), *_GX_OUT, _GX_GG_EXTRA)),
+    Stated(192 - 2 * 24, (*_GX_AT_RESET, ("core/vdp_ctrl.c", r"^\s*bitmap\.viewport\.y = \(config\.overscan & 1\) \? \(24 \* \(vdp_pal \+ 1\)\) : -24;"), *_GX_OUT, _GX_GG_EXTRA)),
     Stated((6 / 5) * (160 / 144), (*_GX_AUTO_ASPECT, _GX_OVERSCAN, _GX_GG_EXTRA)),
 )
 
+_HANDY = "libretro/libretro.cpp"
+_HANDY_OUT = (
+    (_HANDY, r"^\s*video_cb\(framebuffer, lynx_width, lynx_height,"),
+    _default("libretro/libretro_core_options.h", "handy_rot", "Auto"),
+)
+
+_NEO_GEO_POCKET_OUT = (
+    ("libretro.c", r"^\s*width  = spec\.DisplayRect\.w;\s*height = spec\.DisplayRect\.h;"),
+    ("libretro.c", r"^\s*video_cb\(surf->pixels, width, height,"),
+)
 _NEO_GEO_POCKET = Frame(
-    Read("libretro.c", r"^\s*spec\.DisplayRect\.w\s+= (\d+);"),
-    Read("libretro.c", r"^\s*spec\.DisplayRect\.h\s+= (\d+);"),
+    Read("libretro.c", r"^\s*spec\.DisplayRect\.w\s+= (\d+);", _NEO_GEO_POCKET_OUT),
+    Read("libretro.c", r"^\s*spec\.DisplayRect\.h\s+= (\d+);", _NEO_GEO_POCKET_OUT),
     Read("libretro.c", r"^#define MEDNAFEN_CORE_GEOMETRY_ASPECT_RATIO \(([\d.]+) / ([\d.]+)\)$"),
 )
 
 # The two PC Engine cores draw lines 3 to 242 at their options' defaults, and a width by the clock the game sets.
 _PCE_OPTIONS = "libretro_core_options.h"
 _PCE_WIDTHS = r"^static int defined_width\[3\] = \{256, 352, 512\};"
-_PCE_WIDTH = r"DisplayRect->w = defined_width\[vce\.dot_clock\];"
+_PCE_WIDTH = r"\} while ?\(frame_counter != VBlankFL\);\s*DisplayRect->w = defined_width\[vce\.dot_clock\];"
 _PCE_HEIGHT = r'DisplayRect->h = MDFN_GetSettingUI\("pce_fast\.slend"\) - DisplayRect->y \+ 1;'
 _PCE_FAST = "mednafen/pce_fast/vdc.c"
 _PCE_FAST_OUT = ("libretro.c", r"^\s*video_cb\(surf->pixels \+ surf->pitch \* spec\.DisplayRect\.y,\s*video_width, video_height,")
@@ -143,7 +163,7 @@ _SUPERGRAFX_PC_ENGINE = Frame(  # the 256-wide mode, as in the PC Engine's own c
     Stated(256 * (8 / 7) / 240, _SUPERGRAFX_ASPECT),
 )
 
-_VIRTUAL_BOY_OUT = (  # vb_vr is on by default, and draws both eyes side by side only where RetroArch shows them on a headset
+_VIRTUAL_BOY_OUT = (  # vb_vr is on by default, and draws the eyes side by side only on a headset or a stereo display
     ("mednafen/vb/vip.c", r"default:\s*espec->DisplayRect\.w = 384;\s*espec->DisplayRect\.h = 224;"),
     ("libretro.cpp", r"^\s*video_cb\(pix, width, height,"),
     ("libretro.cpp", r'^\s*VB3DMode\s+= stereo_screen \? VB3DMODE_SIDEBYSIDE : MDFN_GetSettingUI\("vb\.3dmode"\);'),
@@ -179,7 +199,7 @@ _MESEN_S_OUT = ((_MESEN_S_RENDERER, r"^\s*_sendFrame\(frameBuffer, width, height
 _MESEN_S_OVERSCAN = ((_MESEN_S, r'\{ MesenOverscanVertical, "Vertical Overscan; None\|'), (_MESEN_S, r'\{ MesenOverscanHorizontal, "Horizontal Overscan; None\|'))
 _MESEN_S_ASPECT = (
     (_MESEN_S_RENDERER, r"^\s*int width = \(256 - overscan\.Left - overscan\.Right\);\s*int height = \(239 - overscan\.Top - overscan\.Bottom\);"),
-    (_MESEN_S_RENDERER, r"^\s*info\.geometry\.aspect_ratio = \(float\)\(width \* aspectRatio / height\);"),
+    (_MESEN_S_RENDERER, r"^\s*bool usePar = .*aspect == VideoAspectRatio::Auto;\s*if\(usePar\) \{\s*info\.geometry\.aspect_ratio = \(float\)\(width \* aspectRatio / height\);"),
     ("Core/EmuSettings.cpp", r"case VideoAspectRatio::Auto: return region == ConsoleRegion::Pal \? \(11\.0 / 8\.0\) : \(8\.0 / 7\.0\);"),
     (_MESEN_S, r'\{ MesenAspectRatio, "Aspect Ratio; Auto\|'),
     (_MESEN_S, r'\{ MesenRegion, "Region; Auto\|'),
@@ -194,45 +214,63 @@ _MESEN_S_AS_SUPER_GAME_BOY = (  # what makes a game without colour a Super Game 
     _MESEN_S_MODEL,
     ("Core/Gameboy.cpp", r"model = GameboyModel::GameboyColor;\s*\} else \{\s*model = GameboyModel::SuperGameboy;"),
 )
-_MESEN_S_SUPER_GAME_BOY = Frame(  # with the Super Game Boy's BIOS in place; without it, a Game Boy's 160x144
-    Stated(256, (*_MESEN_S_SNES.width.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)),
-    Stated(239, (*_MESEN_S_SNES.height.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)),
-    Stated(256 * (8 / 7) / 239, (*_MESEN_S_SNES.aspect.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)),
-)
-_MESEN_S_RIGHT, _MESEN_S_BOTTOM = ("Core/EmuSettings.cpp", r"^\s*overscan\.Right = 256 - 160;"), ("Core/EmuSettings.cpp", r"^\s*overscan\.Bottom = 239 - 144;")
+_MESEN_S_SUPER_GAME_BOY = Frame(*(  # the SNES's frame, with the Super Game Boy's BIOS in place; without it, a Game Boy's 160x144
+    Stated(number.value, (*number.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)) for number in (_MESEN_S_SNES.width, _MESEN_S_SNES.height, _MESEN_S_SNES.aspect)
+))
+_MESEN_S_SIDES = ("Core/EmuSettings.cpp", r"if\(CheckFlag\(EmulationFlags::GameboyMode\)\) \{\s*overscan\.Left = 0;\s*overscan\.Right = 256 - 160;\s*overscan\.Top = 0;\s*overscan\.Bottom = 239 - 144;")
 _MESEN_S_CUT = (  # a Game Boy's picture, drawn at the corner of a 256x239 one and cut out of it
+    _MESEN_S_SIDES,
     ("Core/GbPpu.cpp", r"UpdateFrameSync\(_currentBuffer, 256, 239, _state\.FrameCount, false\);"),
     ("Core/BaseVideoFilter.cpp", r"^\s*frameInfo\.Width -= overscan\.Left \* overscanMultiplier \+ overscan\.Right \* overscanMultiplier;\s*frameInfo\.Height -= overscan\.Top \* overscanMultiplier \+ overscan\.Bottom \* overscanMultiplier;"),
     *_MESEN_S_OUT, _MESEN_S_MODEL,
 )
 _MESEN_S_GAME_BOY = Frame(  # where the Super Game Boy's BIOS is there, a game without colour gets that system's frame
-    Stated(256 - 96, (_MESEN_S_RIGHT, *_MESEN_S_CUT)),
-    Stated(239 - 95, (_MESEN_S_BOTTOM, *_MESEN_S_CUT)),
-    Stated(160 * (8 / 7) / 144, (*_MESEN_S_ASPECT, _MESEN_S_RIGHT, _MESEN_S_BOTTOM, _MESEN_S_MODEL)),
+    Stated(256 - (256 - 160), _MESEN_S_CUT),
+    Stated(239 - (239 - 144), _MESEN_S_CUT),
+    Stated(160 * (8 / 7) / 144, (*_MESEN_S_ASPECT, _MESEN_S_SIDES, _MESEN_S_MODEL)),
 )
 
 _MGBA = "src/platform/libretro/libretro.c"
 _MGBA_OPTIONS = "src/platform/libretro/libretro_core_options.h"
+_MGBA_OUT = (_MGBA, r"^\s*videoCallback\(outputBuffer, width, height,")
+_MGBA_ADVANCE = (("src/gba/core.c", r"^\s*\*width = GBA_VIDEO_HORIZONTAL_PIXELS \* scale;\s*\*height = GBA_VIDEO_VERTICAL_PIXELS \* scale;"), _MGBA_OUT)
+_MGBA_BORDER = (  # which of the two sizes a Game Boy game gets
+    ("src/gb/core.c", r"if \(gb && \(!\(gb->model & GB_MODEL_SGB\) \|\| !gb->video\.sgbBorders\)\) \{\s*\*width = GB_VIDEO_HORIZONTAL_PIXELS;\s*\*height = GB_VIDEO_VERTICAL_PIXELS;\s*"
+                      r"\} else \{\s*\*width = SGB_VIDEO_HORIZONTAL_PIXELS;\s*\*height = SGB_VIDEO_VERTICAL_PIXELS;"),
+    _MGBA_OUT,
+)
 _MGBA_ASPECT = (_MGBA, r"^\s*info->geometry\.aspect_ratio = width / \(double\) height;")
 _GBA_VIDEO = "include/mgba/gba/interface.h"
 _GB_VIDEO = "include/mgba/internal/gb/video.h"
 _MGBA_MODEL = _default(_MGBA_OPTIONS, "mgba_gb_model", "Autodetect")
-_MGBA_GAME_BOY = Frame(  # a game with Super Game Boy features gets a border, so that system's frame
-    Read(_GB_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
-    Read(_GB_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = (\d+),"),
+_MGBA_GAME_BOY = Frame(  # a game without colour that has Super Game Boy features gets a border, so that system's frame
+    Read(_GB_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = (\d+),", _MGBA_BORDER),
+    Read(_GB_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = (\d+),", _MGBA_BORDER),
     Stated(160 / 144, (
         _MGBA_ASPECT, (_GB_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = 160,"), (_GB_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = 144,"), _MGBA_MODEL,
-        ("src/gb/core.c", r"if \(gb && \(!\(gb->model & GB_MODEL_SGB\) \|\| !gb->video\.sgbBorders\)\) \{\s*\*width = GB_VIDEO_HORIZONTAL_PIXELS;"),
     )),
 )
 
 _N64_OPTIONS = "libretro/libretro_core_options.h"
+_N64_OUT = (
+    ("libretro/libretro.c", r'^\s*sscanf\(var\.value, "%dx%d", &retro_screen_width, &retro_screen_height\);'),
+    ("libretro/libretro.c", r"^\s*video_cb\(RETRO_HW_FRAME_BUFFER_VALID, retro_screen_width, retro_screen_height, 0\);"),
+    _default(_N64_OPTIONS, "-aspect", "4:3"),  # another aspect takes its size from another option
+    _default(_N64_OPTIONS, "-rdp-plugin", "gliden64"),  # ParaLLEl-RDP sizes its own frames
+)
 
 _NEOCD_OPTIONS = "src/libretro_variables.cpp"
 _NEOCD_WIDTH = (("src/video.h", r"FRAMEBUFFER_WIDTH = 320;"), (_NEOCD_OPTIONS, r'CATEGORY_VIDEO, "8", VALUES_OVERSCAN_H\);'))
+_NEOCD_OUT = (("src/libretro.cpp", r"^\s*Video::FRAMEBUFFER_WIDTH - \(globals\.overscanH \* 2\),\s*Video::FRAMEBUFFER_HEIGHT,"),)
 
 _PICO = "platform/libretro/libretro.c"
 _PICO_OPTIONS = "platform/libretro/libretro_core_options.h"
+_PICO_OUT = (
+    (_PICO, r"^\s*PicoIn\.opt &= ~\(POPT_ALT_RENDERER\|POPT_EN_SOFTSCALE\);"),  # softscaled, every mode is 320 wide
+    (_PICO, r"^\s*vout_width = col_count;"),
+    (_PICO, r"^\s*vout_height = line_count;"),
+    (_PICO, r"^\s*video_cb\(\(short \*\)buff, vout_width, vout_height,"),
+)
 _PICO_ASPECT = (  # square pixels, the aspect option's default
     (_PICO, r"^\s*common_width = vout_width;\s*if \(vout_aspect != 0\)\s*common_width = vout_aspect \* tv_height;"),
     (_PICO, r"^\s*info->geometry\.aspect_ratio = common_width / vout_height;"),
@@ -240,8 +278,8 @@ _PICO_ASPECT = (  # square pixels, the aspect option's default
     _default(_PICO_OPTIONS, "picodrive_aspect", "PAR"),
 )
 _PICO_16_BIT = Frame(  # a Genesis or Sega CD game in the 256-wide mode is 1.143; a 32X one is always 320 wide
-    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = \d+, coffs = \d+, columns = (\d+);"),
-    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = (\d+), coffs = \d+, columns = \d+;"),
+    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = \d+, coffs = \d+, columns = (\d+);", _PICO_OUT),
+    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = (\d+), coffs = \d+, columns = \d+;", _PICO_OUT),
     Stated(320 / 224, (*_PICO_ASPECT, ("pico/draw.c", r"^\s*int loffs = 8, lines = 224, coffs = 0, columns = 320;"))),
 )
 _PICO_8_BIT = _default(_PICO_OPTIONS, "picodrive_smstype", "Auto")  # with it set, one console's frame for both's games
@@ -260,7 +298,7 @@ _PROSYSTEM_OUT = (("core/Region.c", r"^static const rect REGION_VISIBLE_AREA_NTS
 _SNES9X = "libretro/libretro.cpp"
 _SNES9X_OPTIONS = "libretro/libretro_core_options.h"
 _SNES9X_OUT = (
-    (_SNES9X, r"^\s*video_cb\(GFX\.Screen \+ \(\(int\)\(GFX\.Pitch >> 1\) \* overscan_offset\), width, height, GFX\.Pitch\);"),
+    (_SNES9X, r"^\s*else\s*\{\s*video_cb\(GFX\.Screen \+ \(\(int\)\(GFX\.Pitch >> 1\) \* overscan_offset\), width, height, GFX\.Pitch\);"),
     _default(_SNES9X_OPTIONS, "snes9x_mode7_hires", "disabled"),
 )
 
@@ -295,8 +333,8 @@ SPECS: dict[str, Spec] = {
     "a5200": Spec(
         "https://github.com/libretro/a5200.git", "master", _A5200,
         native={"atari_5200": Frame(
-            Stated(320, ((_A5200, r"^#define A5200_VIDEO_WIDTH 320$"), _A5200_OUT)),
-            Stated(224, ((_A5200, r"^#define A5200_VIDEO_HEIGHT 224$"), _A5200_OUT)),
+            Read(_A5200, r"^#define A5200_VIDEO_WIDTH (\d+)$", _A5200_OUT),
+            Read(_A5200, r"^#define A5200_VIDEO_HEIGHT (\d+)$", _A5200_OUT),
             Read(_A5200, r"^\s*info->geometry\.aspect_ratio = ([\d.]+)f / ([\d.]+)f;"),
         )},
     ),
@@ -333,15 +371,14 @@ SPECS: dict[str, Spec] = {
         },
     ),
     "handy": Spec(
-        "https://github.com/libretro/libretro-handy.git", "master", "libretro/libretro.cpp",
+        "https://github.com/libretro/libretro-handy.git", "master", _HANDY,
         native={"atari_lynx": Frame(  # a cartridge that asks to be turned is drawn 102 wide and 160 high
-            Read("libretro/libretro.cpp", r"^#define RETRO_LYNX_WIDTH\s+(\d+)$"),
-            Read("libretro/libretro.cpp", r"^#define RETRO_LYNX_HEIGHT\s+(\d+)$"),
+            Read(_HANDY, r"^#define RETRO_LYNX_WIDTH\s+(\d+)$", _HANDY_OUT),
+            Read(_HANDY, r"^#define RETRO_LYNX_HEIGHT\s+(\d+)$", _HANDY_OUT),
             Stated(160 / 102, (
-                ("libretro/libretro.cpp", r"^\s*info->geometry\.aspect_ratio = \(float\)lynx_width / \(float\)lynx_height;"),
-                ("libretro/libretro.cpp", r"^#define RETRO_LYNX_WIDTH\s+160$"),
-                ("libretro/libretro.cpp", r"^#define RETRO_LYNX_HEIGHT\s+102$"),
-                _default("libretro/libretro_core_options.h", "handy_rot", "Auto"),
+                (_HANDY, r"^\s*info->geometry\.aspect_ratio = \(float\)lynx_width / \(float\)lynx_height;"),
+                (_HANDY, r"^#define RETRO_LYNX_WIDTH\s+160$"),
+                (_HANDY, r"^#define RETRO_LYNX_HEIGHT\s+102$"),
             )),
         )},
     ),
@@ -370,7 +407,7 @@ SPECS: dict[str, Spec] = {
     ),
     "mednafen_vb": Spec(
         "https://github.com/libretro/beetle-vb-libretro.git", "master", "libretro.cpp",
-        native={"nintendo_virtual_boy": Frame(  # both eyes in one picture, in two colours; the other 3D modes draw other sizes
+        native={"nintendo_virtual_boy": Frame(  # both eyes in one picture, the left in red and the right in black; the other 3D modes draw other sizes
             Stated(384, _VIRTUAL_BOY_OUT),
             Stated(224, _VIRTUAL_BOY_OUT),
             Stated(384 / 224, (("libretro.cpp", r"^\s*info\.geometry\.aspect_ratio = \(float\) width / \(float\) height;"), *_VIRTUAL_BOY_OUT)),
@@ -393,13 +430,13 @@ SPECS: dict[str, Spec] = {
         native={
             "nintendo_game_boy": _MGBA_GAME_BOY, "nintendo_game_boy_color": _MGBA_GAME_BOY,
             "nintendo_game_boy_advance": Frame(
-                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
-                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),"),
+                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),", _MGBA_ADVANCE),
+                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),", _MGBA_ADVANCE),
                 Stated(240 / 160, (_MGBA_ASPECT, (_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = 240,"), (_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = 160,"))),
             ),
-            "nintendo_super_game_boy": Frame(  # with its border, an option that's on by default
-                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
-                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = (\d+),"),
+            "nintendo_super_game_boy": Frame(  # with its border, an option that's on by default; a game that has colour too is 160x144
+                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = (\d+),", _MGBA_BORDER),
+                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = (\d+),", _MGBA_BORDER),
                 Stated(256 / 224, (
                     _MGBA_ASPECT, (_GB_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = 256,"), (_GB_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = 224,"), _MGBA_MODEL,
                     _default(_MGBA_OPTIONS, "mgba_sgb_borders", "ON"),
@@ -411,21 +448,19 @@ SPECS: dict[str, Spec] = {
     "mupen64plus_next": Spec(
         "https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c",
         native={"nintendo_64": Frame(  # the size the core renders at, an option, not the console's 240 lines
-            Read(*_default(_N64_OPTIONS, "-43screensize", r"(\d+)x\d+")),
-            Read(*_default(_N64_OPTIONS, "-43screensize", r"\d+x(\d+)")),
+            Read(*_default(_N64_OPTIONS, "-43screensize", r"(\d+)x\d+"), _N64_OUT),
+            Read(*_default(_N64_OPTIONS, "-43screensize", r"\d+x(\d+)"), _N64_OUT),
             Stated(4 / 3, (
                 ("libretro/libretro.c", r'^\s*retro_screen_aspect = 4\.0 / 3\.0;\s*screen_size_key = CORE_NAME "-43screensize";'),
-                ("libretro/libretro.c", r"^\s*video_cb\(RETRO_HW_FRAME_BUFFER_VALID, retro_screen_width, retro_screen_height, 0\);"),
                 _default(_N64_OPTIONS, "-aspect", "4:3"),
-                _default(_N64_OPTIONS, "-rdp-plugin", "gliden64"),  # ParaLLEl-RDP sizes its own frames
             )),
         )},
     ),
     "neocd": Spec(
         "https://github.com/libretro/neocd_libretro.git", "master", "src/libretro.cpp",
         native={"snk_neo_geo_cd": Frame(
-            Stated(320 - 2 * 8, (*_NEOCD_WIDTH, ("src/libretro.cpp", r"^\s*Video::FRAMEBUFFER_WIDTH - \(globals\.overscanH \* 2\),"))),
-            Read("src/video.h", r"FRAMEBUFFER_HEIGHT = (\d+);"),
+            Stated(320 - 2 * 8, (*_NEOCD_OUT, *_NEOCD_WIDTH)),
+            Read("src/video.h", r"FRAMEBUFFER_HEIGHT = (\d+);", _NEOCD_OUT),
             Stated((320 - 2 * 8) / 224, (  # square pixels, the aspect option's default
                 ("src/libretro.cpp", r"^\s*const auto effectiveWidth = Video::FRAMEBUFFER_WIDTH - \(globals\.overscanH \* 2\);"),
                 ("src/libretro.cpp", r"^\s*info->geometry\.aspect_ratio = effectiveWidth / static_cast<float>\(Video::FRAMEBUFFER_HEIGHT\);"),
@@ -439,13 +474,14 @@ SPECS: dict[str, Spec] = {
         native={
             "sega_32x": _PICO_16_BIT, "sega_cd": _PICO_16_BIT, "sega_genesis": _PICO_16_BIT,
             "sega_game_gear": Frame(  # a cartridge in the console's Master System mode is 256x192, so 1.333
-                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = \d+;\s*columns = (\d+);"),
-                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = (\d+);\s*columns = \d+;"),
+                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = \d+;\s*columns = (\d+);", _PICO_OUT),
+                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = (\d+);\s*columns = \d+;", _PICO_OUT),
                 Stated(160 / 144, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*lines = 144;\s*columns = 160;"), (_PICO, r"\|POPT_EN_GG_LCD$"))),
             ),
-            "sega_master_system": Frame(  # a game that blanks its left column is 248 wide, so 1.292; one in the 224-line mode is 256x224, so 1.143
-                Read("pico/mode4.c", r"^\s*int lines = \d+, columns = (\d+), loffs, coffs;"),
-                Read("pico/mode4.c", r"^\s*int lines = (\d+), columns = \d+, loffs, coffs;"),
+            "sega_master_system": Frame(  # a game that shows its left column. The console starts with it blank, which is 248 wide, so
+                # 1.292. The 224-line mode is 256x224, so 1.143
+                Read("pico/mode4.c", r"^\s*int lines = \d+, columns = (\d+), loffs, coffs;", _PICO_OUT),
+                Read("pico/mode4.c", r"^\s*int lines = (\d+), columns = \d+, loffs, coffs;", _PICO_OUT),
                 Stated(256 / 192, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*int lines = 192, columns = 256, loffs, coffs;"))),
             ),
         },
@@ -502,7 +538,8 @@ SPECS: dict[str, Spec] = {
         "https://github.com/libretro/vice-libretro.git", "master", _VICE,
         # "VICE " CORE_NAME: the Makefile passes -DCORE_NAME=\"$(EMUTYPE)\", and the Android recipe EMUTYPE=x64sc
         defines={"CORE_NAME": "x64sc"},
-        native={"commodore_64": Frame(  # a PAL C64, the default model, with its normal borders; an NTSC one is 247 high
+        native={"commodore_64": Frame(  # a PAL C64 with its normal borders. By default a game whose path says (USA), (Japan) or
+            # NTSC runs on an NTSC one, which is 384x247, so 1.166
             Stated(320 + 2 * 32, (
                 (_VICE_CANVAS, r"MIN\(canvas->draw_buffer->canvas_width,\s*geometry->screen_size\.width - viewport->first_x\)"),
                 (_VICE_TIMING, r"^#define VICII_SCREEN_PAL_NORMAL_LEFTBORDERWIDTH\s+0x20$"),
@@ -524,7 +561,8 @@ SPECS: dict[str, Spec] = {
     ),
     "virtualjaguar": Spec(
         "https://github.com/libretro/virtualjaguar-libretro.git", "master", _JAGUAR,
-        native={"atari_jaguar": Frame(  # the exception to PerGame: each game sets its own size, and this is what the core starts at
+        native={"atari_jaguar": Frame(  # the exception to PerGame: each game sets its own size, none of them 320 wide, and this is what
+            # the core starts at, or twice this in the few games it doubles by default
             Stated(320, ((_JAGUAR, r"^\s*game_width\s+= 320 \* shadowHiresN;"), _JAGUAR_SCALE)),
             Stated(240, ((_JAGUAR, r"^\s*game_height\s+= 240 \* shadowHiresN;"), _JAGUAR_SCALE)),
             Stated(4 / 3, (

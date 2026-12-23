@@ -56,6 +56,14 @@ def test_a_stated_value_needs_every_line_it_rests_on(gone):
         read(fixed, SOURCE.replace(gone, "gone"))
 
 
+def test_a_number_that_is_read_may_rest_on_lines_too():  # the ones that carry it to the frame
+    carried = Read("l.c", r"^#define WIDTH (\d+)$", (("m.c", r"^draw\(WIDTH\);$"),))
+    tree = {"l.c": SOURCE, "m.c": "draw(WIDTH);\n"}
+    assert read_natives(DictTree(tree), {"lynx": Frame(carried, HEIGHT, SHAPE)})["lynx"] == Reading(Native((160, 102), 1.569), "l.c:2, l.c:3, l.c:5")
+    with pytest.raises(ScanError, match=r"m\.c: .*, which lynx width rests on, matches nothing"):
+        read_natives(DictTree(tree | {"m.c": "draw(WIDTH * 2);\n"}), {"lynx": Frame(carried, HEIGHT, SHAPE)})
+
+
 def test_a_line_in_a_comment_doesnt_count():
     with pytest.raises(ScanError, match="which lynx aspect rests on, matches nothing"):
         read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("   info->", "// info->"))

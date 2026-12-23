@@ -543,19 +543,21 @@ One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `F
 of two ways:
 
 - **`Read`:** a file and a pattern, for a number the source spells out (`#define VIDEO_HEIGHT 144`). A pattern that
-  matches nothing, or that gives two different numbers, is a scanner problem.
+  matches nothing, or that gives two different numbers, is a scanner problem. A core's size also names the lines it rests
+  on, below: the ones that carry the number to the frame.
 - **`Stated`:** the value, written as the arithmetic that gives it, with the lines it rests on: each a file and a pattern
   that must still match, holding the numbers and the option defaults it depends on. It's for a number the source works
   out, or one that's right only at an option's default. The Genesis's aspect is worked out from the TV's sample rate, the
   VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names the lines of the formula and the clock.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
-the game. The Jaguar is the exception: its games set their own size too, but it's stored at the 320x240 its core starts
-at.
+the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
+320x240 its core starts at (twice that in the few games it doubles by default).
 
 **What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner. It's which of
-a core's sizes is the one a game runs at, and the stated values. An NTSC game is meant throughout, but for the Commodore
-64, whose default model is PAL. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
+a core's sizes is the one a game runs at, the stated values, and Dolphin's 4:3. An NTSC game is meant throughout, but for
+the Commodore 64: its frame is a PAL machine's, the default, and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs
+on an NTSC one, 384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
 so. The PC Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so
 RetroArch shows them alike. In Beetle SuperGrafx and PicoDrive the aspect goes with the width. A SNES game in a hi-res
 mode keeps its aspect, but may be twice as high.
