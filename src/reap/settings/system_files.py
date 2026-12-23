@@ -179,7 +179,7 @@ def _system_files(
 ) -> list[Instruction]:
     """What the app's system-files places get, for the systems it runs, from your folder `root`: the instructions
     returned, and copies, warnings and notes in `work`. `reads` is None for an app set by hand, which has no place reap
-    knows. `rom_folders` gives where a system's ROMs may be."""
+    knows. `rom_folders` gives where a system's ROMs may be: no folder, with `folders.roms` set to `none`."""
     dev, key, block, root = run.device, work.key, work.mapping.system_files, _plain(root)
     if reads is not None:  # each located, needed here or not: a folder that holds one is never moved from
         places = {name: reads.located(name) for name, place in reads.facts.places.items() if place.purpose in SYSTEM_PURPOSES}
@@ -429,14 +429,16 @@ def _beside_games(
     dev: DeviceLike, work: AppWork, system: str, feed: SystemFeed, source: str, mine: _Files, roms: list[str]
 ) -> _Files:
     """Your files less those the core looks for only beside its games (`only_beside_rom`), at the top of your folder or of
-    one in it named as the feed's `into`, with a note while any of those isn't in one of the system's ROM folders, `roms`."""
+    one in it named as the feed's `into`, with a note while any of those isn't in one of the system's ROM folders, `roms`: it
+    names the first to put them in, where there is one."""
     only = [NeededFile(name) for name in feed.only_beside_rom or ()]
     plain = {name: _in_place(name, feed.into) for name in mine}
     beside = [name for name, size in mine.items() if any(item.named(plain[name]) and item.fits(size) for item in only)]
     if missing := sum(not any(dev.exists(f"{rom}/{plain[name]}") for rom in roms) for name in beside):
         them = "it" if missing == 1 else "them"
+        put = f"; put {them} in {roms[0]}" if roms else ""
         work.notes.append(f"{work.key}: {_count_files(missing)} in {source} not copied: {system} looks for {them} only beside its"
-                          f" games; put {them} in {roms[0]}")
+                          f" games{put}")
     return {name: size for name, size in mine.items() if name not in beside}
 
 

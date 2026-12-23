@@ -100,6 +100,13 @@ def absolute(storage: str, folder: str) -> str:
     return folder if folder.startswith("/") else f"{storage.rstrip('/')}/{folder}"
 
 
+def your_folder(storage: str, value: Any) -> str | None:
+    """A `folders.*` value on the device, as `absolute` gives it; None for `none`, which leaves the folder where the app
+    keeps it (docs/topics/settings.md#folders)."""
+    folder = text(value)
+    return None if folder == "none" else absolute(storage, folder)
+
+
 def join_and(items: list[str]) -> str:
     """`a`, `a and b`, `a, b and c`."""
     return _join(items, "and")
@@ -118,16 +125,18 @@ def _by_hand(
     by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
     system_files: list[str],
 ) -> list[Instruction]:
-    """Every setting's value once, with where the app sets them all. `roms` and `system_files` are the folders
-    `folders.roms` and `folders.system_files` name for the app, its systems' own; empty, the setting's value is the
-    folder."""
+    """Every setting's value once, with where the app sets them all, but for a folder set to `none`. `roms` and
+    `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty, the
+    setting's value is the folder."""
     own = {"folders.roms": roms, "folders.system_files": system_files}
     got = []
     for name, setting in settings.items():
         if setting.device_wide:
             continue
-        value = text(effective[name][0])
-        shown = absolute(storage, value) if setting.group == "folders" else value
+        value = effective[name][0]
+        shown = your_folder(storage, value) if setting.group == "folders" else text(value)
+        if shown is None:
+            continue
         if own.get(name):
             shown = join_and(own[name])
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))

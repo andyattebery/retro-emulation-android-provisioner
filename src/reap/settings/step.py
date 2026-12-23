@@ -32,7 +32,7 @@ from reap.settings.scoped import (
     _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
 from reap.settings.system_files import _count_files, _loose_notes, _system_files
-from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 
 sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
@@ -266,9 +266,11 @@ class SettingsStep:
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
         yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
-        whole = absolute(storage, text(effects["folders.roms"][0]))
+        whole = your_folder(storage, effects["folders.roms"][0])
 
         def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
+            if whole is None:  # `none`: reap doesn't know where they are
+                return []
             return [roms[system]] if system in roms else [whole, *([f"{whole}/{table[system]}"] if system in table else [])]
 
         wanted = app_wanted(
@@ -321,8 +323,8 @@ class SettingsStep:
         """The app's Reads, holding its AppContext on this device."""
         key = app_plan.want.key
         folders = {
-            self.settings[name].leaf: absolute(storage, text(value))
-            for name, (value, _where) in effects.items() if self.settings[name].group == "folders"
+            self.settings[name].leaf: folder for name, (value, _where) in effects.items()
+            if self.settings[name].group == "folders" and (folder := your_folder(storage, value)) is not None
         }
         data_folder = (run.values["apps"].get(key) or {}).get("data_folder")
         picks = any(mover.kept == "grant" for place in facts.places.values() for mover in place.moved_by)

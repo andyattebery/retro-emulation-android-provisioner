@@ -196,11 +196,11 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   modifier's own button, [with a note](#hotkeys)), and records that it did.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
-  `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
-  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)), and so does its
-  `folders.system_files` ([System files](#system-files)). A wanted emulator (an app a
-  system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
-  settings`. Any other app with no mapping, such as Obtainium, gets none.
+  `<setting> = <value>, <where>`, and records it as for a by-hand route. A folder set to `none` is left out. Its
+  `folders.roms` names its systems' own folders ([The ROM folder an app is asked
+  for](#the-rom-folder-an-app-is-asked-for)), and so does its `folders.system_files` ([System files](#system-files)). A
+  wanted emulator (an app a system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no
+  facts about its settings`. Any other app with no mapping, such as Obtainium, gets none.
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
 and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps a
@@ -359,6 +359,9 @@ A place that nothing can move on this device stays put:
   gets yours as a pick: see [System files](#system-files);
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
+A place whose folder you set to `none` ([settings.md](settings.md#folders)) stays put too: reap writes no key for it, lists
+no instruction and gives it no note of its own. A key reap wrote for it earlier keeps its value.
+
 A ROM folder that moves by the picker is asked for system by system ([The ROM folder an app is asked
 for](#the-rom-folder-an-app-is-asked-for)).
 
@@ -382,6 +385,7 @@ by-hand app gets one line naming them all:
 
 - **An app that runs no enabled system** is asked for `folders.roms` itself, which covers a frontend such as ES-DE.
 - **A `folders.roms` you set for one app** (`apps.<app>.settings`) is used as you wrote it.
+- **With `folders.roms: none`,** for one app or for all, an app is asked for no ROM folder.
 - **A system the folder table has no folder for** gets the note `<app>: no folder known for <system>; reap-scan folders
   import`, as for any app that runs it, and the app's other systems are still asked for; with no other, the app is
   asked for `folders.roms`.
@@ -608,6 +612,8 @@ same with `--move-files` or without:
   reap doesn't count or move what's in it` (`is a volume's root`, for a root). The change is still made.
   - **What is in the folder the place moves to** doesn't count when that folder is inside the old one: it stays where
     it is. On a move up into a parent folder, from `Saves/retro` to `Saves`, everything in the old one counts.
+  - **A place whose folder is `none` counts too.** With `folders.saves: none`, a folder that holds RetroArch's saves and its
+    states isn't emptied when the states move: the note says it `also holds retroarch's saves`.
   - **The picks reap sees** are those Android's grant table holds for an app in this run whose stored scan keeps
     a pick there (`kept: grant`), whatever the folder is for: `also holds <folder>, picked in <app>`, or, for the old
     folder itself, `is also picked in <app>`. It sees none of an app set by hand, of one that isn't in your config,
@@ -620,17 +626,17 @@ same with `--move-files` or without:
     one in a row counts for nothing, and nor does case, as on Android's shared storage.
 - **Nothing is moved out of a ROM folder reap knows,** nor is a folder that holds one: an app may keep its saves
   beside the games, in `ROMs/snes`, and reap can't tell the two apart. The ROM folders it knows are:
-  - each app's `folders.roms`, with everything in it (with a volume's root as `folders.roms`, everything on the
-    volume);
+  - each app's `folders.roms`, unless it's `none`, with everything in it (with a volume's root as `folders.roms`,
+    everything on the volume);
   - the folder a frontend's `roms` place is in now, such as the one ES-DE still has picked after `folders.roms`
-    changed;
+    changed, or has with `folders.roms: none`;
   - any folder named as a system's is in the folder table, such as `snes` (not `SNES`: case counts for the name): it
     may be one from before `folders.roms` or `device.storage` changed.
 
   In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the ROM folder <folder>:
   reap doesn't count or move what's in it` (`holds the ROM folder <folder>`, for one around it; `has the name of a
   system's ROM folder`, for the last). The change is still made. A former ROM folder under any other name, which no
-  frontend in the run still has, isn't one reap knows.
+  frontend in the run still has, isn't one reap knows. With `folders.roms: none`, the same goes for the one you use.
 - **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
   its warning:
 
@@ -692,7 +698,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     them share a note, which names one.
   - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
     them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
-    only beside its games; put it in <ROM folder>`.
+    only beside its games; put it in <ROM folder>`. With `folders.roms: none`, reap knows none of those folders: the note
+    stays, and ends at `only beside its games`.
   - A file already there is never written over. `plan` compares it with yours, byte by byte on the device, and notes one
     that isn't the same: `<file> isn't the same file as <yours>; reap leaves it. Delete it to have yours copied`.
   - When two of your files go to one place, two systems' or one's own, the first is the one copied: by the systems' order, then
@@ -718,11 +725,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     read, say.
   - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
     (`beside_rom`), one in the system's ROM folder or at the top of any folder you picked in the app: Flycast looks in each game
-    and BIOS folder you add. Such a file counts by its name alone, whatever its size, and only at the top of those folders. Where
-    you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
-    all that would meet the need is a file of yours that isn't copied, the warning says so: `<system> may not work without
-    <file>: yours in <folder> isn't copied`. When that file is a bad one and a good one is in a deeper folder, it ends as the
-    first warning above does: `; <yours>/fixed/disksys.rom would do as <yours>/disksys.rom`.
+    and BIOS folder you add. With `folders.roms: none`, reap looks only in those you picked. Such a file counts by its name
+    alone, whatever its size, and only at the top of those folders. Where you picked any, the warning's list of folders ends
+    with `a folder you picked in <app>`. When all that would meet the need is a file of yours that isn't copied, the warning
+    says so: `<system> may not work without <file>: yours in <folder> isn't copied`. When that file is a bad one and a good one
+    is in a deeper folder, it ends as the first warning above does: `; <yours>/fixed/disksys.rom would do as
+    <yours>/disksys.rom`.
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own

@@ -54,6 +54,7 @@ CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
 CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
 assert CFG != TASK_1_CFG
 SNES = "systems: {nintendo_snes: {enabled: true}}\n"
+NO_FOLDERS = "settings: {folders: {roms: none, saves: none, states: none}}\n"
 
 
 def nova_device():
@@ -2048,3 +2049,59 @@ def test_a_system_the_folder_table_lacks_is_a_note_and_the_others_are_asked_for(
     plan = b.step.plan(b.run, b.earlier)
     assert rom_lines(plan) == [pick_line("dolphin", f"{ROMS}/gc")]
     assert "dolphin: no folder known for nintendo_wii; reap-scan folders import" in plan.notes
+
+
+# A folder set to `none` stays where the app keeps it (settings.md#folders).
+
+
+def test_none_leaves_a_folder_where_the_app_keeps_it(nova, tmp_path):
+    b = bench(tmp_path, nova.dev, [planned(tmp_path, "retroarch", RETROARCH)], config=SNES + NO_FOLDERS)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not [line for line in plan.lines if "savefile_directory" in line or "savestate_directory" in line]
+    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)  # with both folders set
+    assert b.step.plan(b.run, b.earlier).lines == []  # the keys reap wrote for them stay as they are
+
+
+@pytest.mark.parametrize("system, yours, said", [
+    ("snk_neo_geo", ["neogeo.zip"], f"  {'copy':<16} {'retroarch':<14} 1 file {STORAGE}/BIOS/snk_neo_geo -> {STORAGE}/RetroArch/system/fbneo"),
+    ("snk_neo_geo", [], f"  {'warning':<16} {'retroarch':<14} snk_neo_geo may not work without neogeo.zip: none in"
+     f" {STORAGE}/BIOS/snk_neo_geo or {STORAGE}/RetroArch/system/fbneo"),  # the ROM folders looked in come last, where there are any
+    ("arcade_mame2003plus", ["neogeo.zip"], f"retroarch: 1 file in {STORAGE}/BIOS/arcade_mame2003plus not copied: arcade_mame2003plus"
+     " looks for it only beside its games"),  # and so does the ROM folder to put it in
+], ids=["copied", "missing", "only beside its games"])
+def test_none_is_never_a_folders_name(nova, tmp_path, system, yours, said):
+    nova.dev.remote_files.update({f"{STORAGE}/BIOS/{system}/{name}": b"zip" for name in yours})
+    b = bench(tmp_path, nova.dev, [planned(tmp_path, "retroarch", RETROARCH)], config=enabled(system) + NO_FOLDERS)
+    plan = b.step.plan(b.run, b.earlier)
+    b.step.apply(b.run, plan, b.earlier)
+    assert said in [*plan.lines, *plan.notes]
+    assert not any("/none" in text for text in [*plan.lines, *plan.notes, *nova.dev.commands])
+
+
+def test_a_by_hand_app_is_told_nothing_of_a_folder_set_to_none(tmp_path):
+    b = rom_bench(tmp_path, "duckstation", enabled("sony_playstation") + NO_FOLDERS)
+    named = [line.split()[3] for line in b.step.plan(b.run, b.earlier).lines if " folders." in line]
+    assert named == ["folders.system_files"]
+
+
+def test_a_folder_that_holds_a_place_set_to_none_is_never_moved_from(nova, tmp_path):
+    shared = f'"{SHARED}"'.encode()
+    nova.dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', shared) + b"savestate_directory = " + shared + b"\n"
+    nova.dev.remote_files.update({f"{SHARED}/a.srm": b"save", f"{SHARED}/a.state": b"state"})
+    b = bench(tmp_path, nova.dev, nova.earlier["apps"].data, config=SNES + "settings: {folders: {saves: none}}\n",
+              step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)  # only the states move away
+    assert f"retroarch's states folder, {SHARED}, also holds retroarch's saves: reap doesn't count or move what's in it" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert {f"{SHARED}/a.srm", f"{SHARED}/a.state"} <= set(nova.dev.remote_files)
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+    assert list(b.run.state.places_found("retroarch")) == ["states"]  # where the saves are is looked at, not recorded
+
+
+def test_the_rom_folder_a_frontend_has_is_never_moved_from_with_yours_set_to_none(nova, tmp_path):
+    esde_picked(nova.dev, "ES-DE", "ROMs")
+    nova.dev.remote_files.update({ES_SETTINGS: ES, f"{ROMS}/.nomedia": b""})
+    esde = planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))
+    plan = saves_at(nova, tmp_path, f"{ROMS}/megadrive", "settings: {folders: {roms: none}}\n", others=[esde])
+    assert f"retroarch's saves folder, {ROMS}/megadrive, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)

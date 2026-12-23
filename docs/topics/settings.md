@@ -52,7 +52,8 @@ systems:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `folders.roms`, `folders.system_files`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where your games and your system files (BIOS, firmware and disk images) are, and where each app keeps saves and states |
+| `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
+| `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -130,6 +131,11 @@ every app keeps saves and save states. For each app and each purpose:
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
+- **You set it to `none`:** the folder stays where the app keeps it. reap writes no key and lists no instruction for it. A
+  key reap wrote earlier stays as it is: reap doesn't move the folder back.
+  - `folders.roms`, `folders.saves` and `folders.states` take `none`, for every app under `settings`, or for one app:
+    `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder.
+  - `folders.system_files` doesn't: it says where your own files are.
 - **System files** (BIOS, firmware and disk images) are yours to supply. reap copies them where the app looks, or says
   where in the app to pick your folder. `plan` warns when an app's mapping says a system can't work without one and none is
   there ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
@@ -271,7 +277,8 @@ since JSON has no trailing comma:
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
 | `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
-| `path` | non-empty text: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+| `path` | non-empty text other than `none`: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
+| `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are

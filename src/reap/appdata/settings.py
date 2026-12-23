@@ -10,7 +10,7 @@ from typing import Any
 from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, text
 from reap.errors import ConfigError
 
-SETTING_TYPES = ("button", "enum", "path", "absolute_path")
+SETTING_TYPES = ("button", "enum", "path", "folder", "absolute_path")
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,8 @@ class Setting:
             if isinstance(value, str) and value.startswith("/"):
                 return None
             return "expected an absolute path, starting with /"
+        if self.type == "path" and value == "none":  # only a `folder` can stay where the app keeps it
+            return "expected a path on the device, not none"
         if isinstance(value, str) and value:
             return None
         return "expected a path on the device, as text"

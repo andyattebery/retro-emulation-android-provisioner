@@ -230,7 +230,8 @@ checked, and on which device.
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
     reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
-    keeps them, and `plan` says where.
+    keeps them, and `plan` says where. A ROM, save or state folder set to `none`, for one app or for all, stays where
+    the app keeps it.
   - BIOS and other system files are yours to supply, in a folder for each system. reap copies them where each app
     looks, or says where in the app to bring them in. `plan` warns when an app's mapping says a system can't work
     without one and none is there.

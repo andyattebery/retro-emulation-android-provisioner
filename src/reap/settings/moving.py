@@ -18,8 +18,10 @@ from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
-from reap.settings.places import AppContext, FolderMove, Located, _plain, is_volume_root, locate, move, within
-from reap.settings.wanted import Instruction, KeyChange, Note, absolute
+from reap.settings.places import (
+    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _plain, is_volume_root, locate, move, within,
+)
+from reap.settings.wanted import Instruction, KeyChange, Note, absolute, your_folder
 
 _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)
 
@@ -99,7 +101,8 @@ def _moves(
     """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
     first of its movers that works: a key to write or an instruction, and what it leaves behind in `work.moves`;
     a note goes to `work.notes`. A place whose items moved to your folder before you picked it (its pick `recorded`,
-    its marker there) goes in `pending`, with a note. System-files places aren't here (`reap.settings.system_files`).
+    its marker there) goes in `pending`, with a note. One whose folder you set to `none` stays where it is: it is located,
+    and that's all. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
     moves by the picker is asked for one by one, each its own instruction and none leaving anything behind."""
     ctx = reads.ctx
@@ -130,6 +133,9 @@ def _moves(
                                       " its settings can be written")
                 elif rom_system is None:  # else reap doesn't know what else was picked
                     _left(reads, work, name, located, moved, held, move_files)
+    for name, place in ctx.facts.places.items():  # and each set to `none`: a folder that holds one is never moved from
+        if place.purpose not in (None, "data", *SYSTEM_PURPOSES, *ctx.folders):
+            reads.located(name)
     return got
 
 
@@ -166,15 +172,15 @@ def _left(
 
 
 def _yours(run: DeviceRun, settings: dict[str, Setting]) -> dict[str, str]:
-    """Your folders on this device, absolute, each with what it is: every `folders.*` value, the device's and
+    """Your folders on this device, absolute, each with what it is: every `folders.*` value but `none`, the device's and
     each app's, and each app's `data_folder`."""
     storage = text(run.values["device"]["storage"])
     apps = run.values.get("apps") or {}
     got: dict[str, str] = {}
     for app in [None, *apps]:
         for name, (value, _where) in effective(run.values, settings, app=app).items():
-            if settings[name].group == "folders":
-                got.setdefault(absolute(storage, text(value)), name)
+            if settings[name].group == "folders" and (folder := your_folder(storage, value)) is not None:
+                got.setdefault(folder, name)
     for app, entry in apps.items():
         folder = entry.get("data_folder") if isinstance(entry, dict) else None
         if folder:
@@ -183,10 +189,11 @@ def _yours(run: DeviceRun, settings: dict[str, Setting]) -> dict[str, str]:
 
 
 def _rom_roots(run: DeviceRun, settings: dict[str, Setting], apps: Apps, works: list[AppWork]) -> list[str]:
-    """The ROM folders reap knows: every app's `folders.roms`, and the folder each `roms` place in this run is in now."""
+    """The ROM folders reap knows: every app's `folders.roms`, unless it's `none`, and the folder each `roms` place in this
+    run is in now."""
     storage = text(run.values["device"]["storage"])
     values = [effective(run.values, settings, app=app).get("folders.roms") for app in [None, *(run.values.get("apps") or {})]]
-    roots = [absolute(storage, text(value[0])) for value in values if value is not None]
+    roots = [root for value in values if value is not None and (root := your_folder(storage, value[0])) is not None]
     for work in works:
         for place, path in work.located.items():
             if apps.stored(work.key).facts.places[place].purpose == "roms":

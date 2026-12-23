@@ -2,7 +2,7 @@
 
 from reap.appdata import data_dir, load_controller, load_mapping, load_stored
 from reap.settings.wanted import SWAP
-from tests.test_settings_step import TREE, bench, install, nova_device, planned
+from tests.test_settings_step import NO_FOLDERS, TREE, bench, install, nova_device, planned
 
 ARMSX2 = "com.armsx2"
 ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
@@ -43,6 +43,13 @@ def test_with_ps2_enabled_the_pick_is_its_own_folder(tmp_path):
     b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n")
     picks = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
     assert len(picks) == 1 and f"pick {STORAGE}/ROMs/ps2 as armsx2's" in picks[0]
+
+
+def test_none_asks_for_no_pick(tmp_path):
+    b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n" + NO_FOLDERS)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not [line for line in plan.lines if line.startswith("  pick ")]
+    assert plan.notes == []  # nor does it say where the saves and states stay
 
 
 def holding(b, *folders):
