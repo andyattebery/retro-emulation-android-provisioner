@@ -1,0 +1,131 @@
+"""Reading a native size from source (docs/topics/scanning.md#native-sizes): one reader for the cores and the app
+scanners, driven by a Frame, which says where each number is.
+
+A number is given one of two ways. Read: the source spells it out, and a pattern finds it. Stated: the source works it
+out as it runs, so the Frame states the value with the lines it rests on, each a pattern that must still match. A
+system whose games each have their own size has none, and PerGame names the lines that say so."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import lru_cache
+
+from reap.appdata import Native
+from reap.errors import ScanError
+from reap.scan.apps.cpp import strip_comment
+from reap.scan.tree import Tree
+
+Pin = tuple[str, str]  # a file, and a regex searched in it with re.MULTILINE, // comments aside
+
+
+@dataclass(frozen=True)
+class Read:
+    """A number the source spells out. `pattern` has one group, the number, or two for an aspect the source writes as a
+    ratio (`20.0 / 19.0`)."""
+
+    file: str
+    pattern: str
+
+
+@dataclass(frozen=True)
+class Stated:
+    """A number the source works out: the value, written as the arithmetic that gives it, and the lines it rests on."""
+
+    value: float
+    rests_on: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Frame:
+    width: Read | Stated
+    height: Read | Stated
+    aspect: Read | Stated
+
+
+@dataclass(frozen=True)
+class PerGame:
+    """No one size: each game has its own. `rests_on` names the lines that take it from the game."""
+
+    rests_on: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What was read, and the path:line of each fact behind it, for the report."""
+
+    native: Native | None
+    where: str
+
+
+def read_natives(tree: Tree, frames: Mapping[str, Frame | PerGame]) -> dict[str, Reading]:
+    """Each named frame's reading. The files are fetched in one go. A pattern that matches nothing, or one that gives
+    two different numbers, is a ScanError naming the file, the frame and the pattern."""
+    if frames:
+        tree.fetch(sorted({file for frame in frames.values() for file in _files(frame)}))
+    return {name: _reading(tree, name, frame) for name, frame in frames.items()}
+
+
+def _files(frame: Frame | PerGame) -> set[str]:
+    if isinstance(frame, PerGame):
+        return {file for file, _pattern in frame.rests_on}
+    files: set[str] = set()
+    for number in (frame.width, frame.height, frame.aspect):
+        files |= {number.file} if isinstance(number, Read) else {file for file, _pattern in number.rests_on}
+    return files
+
+
+def _reading(tree: Tree, name: str, frame: Frame | PerGame) -> Reading:
+    if isinstance(frame, PerGame):
+        return Reading(None, _held(tree, name, frame.rests_on))
+    width, width_at = _value(tree, f"{name} width", frame.width)
+    height, height_at = _value(tree, f"{name} height", frame.height)
+    aspect, aspect_at = _value(tree, f"{name} aspect", frame.aspect)
+    try:
+        native = Native((_whole(width), _whole(height)), aspect)
+    except ValueError as exc:
+        raise ScanError(f"{name}: {exc}") from exc
+    return Reading(native, ", ".join(dict.fromkeys((width_at, height_at, aspect_at))))
+
+
+def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
+    if isinstance(number, Stated):
+        return number.value, _held(tree, what, number.rests_on)
+    text = _plain(tree.read(number.file))
+    found = list(re.finditer(number.pattern, text, re.MULTILINE))
+    if not found:
+        raise ScanError(f"{number.file}: {number.pattern!r}, which gives {what}, matches nothing")
+    values = {tuple(float(group) for group in match.groups()) for match in found}
+    if len(values) > 1:
+        raise ScanError(f"{number.file}: {number.pattern!r}, which gives {what}, matches {len(values)} different numbers")
+    numerator, denominator = (*values.pop(), 1.0)[:2]  # one group is the number itself, two are a ratio
+    if not denominator:
+        raise ScanError(f"{number.file}: {what} divides by 0")
+    return numerator / denominator, _at(number.file, text, found[0])
+
+
+def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
+    """The first pin's path:line, once every pin still matches."""
+    first = ""
+    for file, pattern in pins:
+        text = _plain(tree.read(file))
+        match = re.search(pattern, text, re.MULTILINE)
+        if match is None:
+            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame")
+        first = first or _at(file, text, match)
+    return first
+
+
+def _whole(value: float) -> float:
+    return int(value) if float(value).is_integer() else value  # Native refuses what isn't whole
+
+
+def _at(file: str, text: str, match: re.Match[str]) -> str:
+    return f"{file}:{text.count(chr(10), 0, match.start()) + 1}"
+
+
+@lru_cache(maxsize=16)  # a Frame's numbers often share a file
+def _plain(text: str) -> str:
+    """The text without its // comments or the spaces at the ends of its lines, each line still at its number."""
+    return "\n".join(strip_comment(line).rstrip() for line in text.splitlines())

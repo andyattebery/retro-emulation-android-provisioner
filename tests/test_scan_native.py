@@ -1,0 +1,86 @@
+import re
+
+import pytest
+
+from reap.appdata import Native
+from reap.errors import ScanError
+from reap.scan.apps.native import Frame, PerGame, Read, Reading, Stated, read_natives
+from reap.scan.tree import DictTree
+
+SOURCE = """// #define WIDTH 999
+#define WIDTH 160 // pixels
+#define HEIGHT 102
+#define ASPECT (20.0 / 19.0)
+   info->geometry.aspect_ratio = (float)WIDTH / (float)HEIGHT;
+"""
+WIDTH, HEIGHT = Read("l.c", r"^#define WIDTH (\d+)$"), Read("l.c", r"^#define HEIGHT (\d+)$")
+SHAPE = Stated(160 / 102, (("l.c", r"aspect_ratio = \(float\)WIDTH / \(float\)HEIGHT;"), ("l.c", r"^#define WIDTH 160$")))
+
+
+def read(frame, source=SOURCE):
+    return read_natives(DictTree({"l.c": source}), {"lynx": frame})["lynx"]
+
+
+def test_numbers_are_read_from_their_lines_and_a_stated_one_from_the_spec():
+    assert read(Frame(WIDTH, HEIGHT, SHAPE)) == Reading(Native((160, 102), 1.569), "l.c:2, l.c:3, l.c:5")
+
+
+def test_an_aspect_may_be_a_ratio():
+    ratio = Read("l.c", r"^#define ASPECT \(([\d.]+) / ([\d.]+)\)$")
+    assert read(Frame(WIDTH, HEIGHT, ratio)).native.aspect == 1.053
+    with pytest.raises(ScanError, match=r"l\.c: lynx aspect divides by 0"):
+        read(Frame(WIDTH, HEIGHT, ratio), SOURCE.replace("19.0", "0.0"))
+
+
+def test_a_number_that_moved_reads_differently():
+    assert read(Frame(WIDTH, HEIGHT, Stated(1.5, (("l.c", "ASPECT"),))), SOURCE.replace("160", "320")).native.size == (320, 102)
+
+
+def test_a_pattern_that_matches_nothing_is_a_scanner_problem_naming_the_file_and_the_number():
+    with pytest.raises(ScanError, match=re.escape("l.c: '^#define WIDTH (\\\\d+)$', which gives lynx width, matches nothing")):
+        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("#define WIDTH", "#define W"))
+    with pytest.raises(ScanError, match=r"l\.c isn't in the source"):
+        read_natives(DictTree({}), {"lynx": Frame(WIDTH, HEIGHT, SHAPE)})
+
+
+def test_a_pattern_that_gives_two_numbers_is_a_scanner_problem():  # which one the build takes isn't the reader's to guess
+    with pytest.raises(ScanError, match="which gives lynx width, matches 2 different numbers"):
+        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 320\n")
+    assert read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 160\n").native.size == (160, 102)
+
+
+@pytest.mark.parametrize("gone", ["(float)WIDTH / (float)HEIGHT", "#define WIDTH 160"])
+def test_a_stated_value_needs_every_line_it_rests_on(gone):
+    fixed = Frame(Stated(160, (("l.c", "HEIGHT"),)), HEIGHT, SHAPE)
+    with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches nothing: read how the source works it out now, and fix its Frame"):
+        read(fixed, SOURCE.replace(gone, "gone"))
+
+
+def test_a_line_in_a_comment_doesnt_count():
+    with pytest.raises(ScanError, match="which lynx aspect rests on, matches nothing"):
+        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("   info->", "// info->"))
+
+
+def test_a_per_game_system_has_none_while_its_line_holds():
+    per_game = PerGame((("l.c", r"^#define WIDTH 160$"),))
+    assert read(per_game) == Reading(None, "l.c:2")
+    with pytest.raises(ScanError, match="which lynx rests on, matches nothing"):
+        read(per_game, SOURCE.replace("160", "320"))
+
+
+def test_a_size_that_isnt_whole_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="lynx: size is a width and a height, two whole numbers above 0"):
+        read(Frame(Stated(160.5, (("l.c", "WIDTH"),)), HEIGHT, SHAPE))
+
+
+def test_the_files_are_fetched_in_one_go_and_nothing_for_no_frames():
+    asked = []
+    tree = DictTree({"l.c": SOURCE, "m.c": "ASPECT\n"})
+    tree.fetch = asked.append
+    read_natives(tree, {"a": Frame(WIDTH, HEIGHT, Stated(1.5, (("m.c", "ASPECT"),))), "b": PerGame((("l.c", "WIDTH"),))})
+    assert asked == [["l.c", "m.c"]]
+    assert read_natives(tree, {}) == {} and len(asked) == 1
+
+
+def test_a_space_or_a_carriage_return_at_a_lines_end_doesnt_hide_it():  # Beetle NeoPop's #define has one
+    assert read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("102\n", "102 \n").replace("\n", "\r\n")).native == Native((160, 102), 1.569)
