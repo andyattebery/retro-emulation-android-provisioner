@@ -292,6 +292,8 @@ class SettingsStep:
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
             work.located = reads.found()
+            known = set(work.located.values())
+            work.picked = [grant for grant in reads.ctx.grants if grant not in known and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]

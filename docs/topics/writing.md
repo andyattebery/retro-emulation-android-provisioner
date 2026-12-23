@@ -592,9 +592,9 @@ same with `--move-files` or without:
   is made: once for a key, and on every run for a pick you haven't made yet. A folder reap can't list gets a
   note, `<app>: can't list <old>, so reap can't say what's left in it: <why>`.
 - **A folder that holds more than the moving place is never moved from.** The old folder may be, or hold,
-  another of your folders (a `folders.*` value or an app's `data_folder`) or another place of any app in this
+  another of your folders (a `folders.*` value or an app's `data_folder`), another place of any app in this
   run, one that isn't inside the moving place (ES-DE's `es_settings.xml` is inside its data folder) and isn't
-  moving to the same folder. Then reap can't tell the moving place's items from the rest: PPSSPP's data
+  moving to the same folder, or any other folder you picked in an app, whatever it's for. Then reap can't tell the moving place's items from the rest: PPSSPP's data
   folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder share it when only one
   moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
   the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
@@ -659,9 +659,10 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
     never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
     only for IPL.bin there`, or, where the app looks for more than three names, `<app> doesn't look for them there`.
-    A file with a name the app looks for that is only in a deeper folder of yours is said by itself: `<yours> not copied: dolphin
-    looks for IPL.bin only at the top of <folder>; move it there`. It counts with the rest when a good one of that name is at
-    the top of your folder for this system or another, or in the app's folder. More than three of them share a note, which names one.
+    A file with a name the app looks for, and of a size it takes, that is only in a deeper folder of yours is said by itself:
+    `<yours> not copied: dolphin looks for IPL.bin only at the top of <folder>; move it there`. It counts with the rest when a
+    good one of that name is at the top of your folder for this system or another, or in the app's folder. More than three of
+    them share a note, which names one.
   - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
     them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
     only beside its games; put it in <ROM folder>`.
@@ -733,8 +734,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
 - **A folder the device won't list,** yours or the app's, is a note, and what depends on it is left alone.
 - **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places is never moved from ([Moving
-  files when a folder changes](#moving-files-when-a-folder-changes)). The one it can't know is a DS set you picked outside
-  `folders.system_files`: nothing in Android's grant table says what a picked folder is for.
+  files when a folder changes](#moving-files-when-a-folder-changes)). Nor is one that holds any folder you picked in an
+  app: nothing in Android's grant table says what it's for, and a DS set looks like any other.
 
 ## When the app is newer than its mapping
 

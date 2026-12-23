@@ -142,7 +142,7 @@ class _Filling:
     clashes: list[_Clash] = field(default_factory=list)
     coming: _Files = field(default_factory=dict)
     sought: list[tuple[str, int]] = field(default_factory=list)
-    over: list[tuple[SystemFeed, str, list[str]]] = field(default_factory=list)
+    over: list[tuple[SystemFeed, str, _Files]] = field(default_factory=list)
     folders: dict[str, bool] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -251,8 +251,8 @@ def _picked(place: Place) -> bool:
 
 
 def _less(source: str, mine: _Files, others: list[str]) -> _Files:
-    """Your files in `source` less those in a folder inside it that is one of `others`, those the system's other entries take
-    (`dsi`)."""
+    """Your files in `source` less those in a folder inside it that is one of `others`: those the system's other entries take
+    (`dsi`), and any you picked."""
     inner = [other for other in others if _inside(other, source) is not None]
     return {name: size for name, size in mine.items() if all(_inside(f"{source}/{name}", other) is None for other in inner)}
 
@@ -264,17 +264,18 @@ def _picks(
     """A place you pick in Android's picker: your folder for the system, `source`, once it holds every file the app looks for
     there (the place's `holds`), since the app takes no part of a set. Where some are there and not all as they must be, or
     yours is picked already, a warning says what's wrong, and notes say which of your files aren't used. One the picker
-    refuses is a note and no more. Nothing is said where reap can see one of your own picked, by the place's marker.
+    refuses is a note and no more. Nothing is said where reap can see one of your own picked, by the place's marker, nor of
+    the files in a folder inside yours that you picked.
     `folders` are your folder for the system and those in it that its entries take: another's is none of your own, and what
     it holds is not counted here."""
     place, others = reads.facts.places[name], {folder.casefold() for folder in folders} - {source.casefold()}
-    grants = [grant for grant in reads.ctx.grants if _plain(grant).casefold() not in others]
-    ctx = replace(reads.ctx, folders={**reads.ctx.folders, place.purpose: source}, grants=grants)
-    located = locate(ctx, name)
-    picked = located.how in ("grant", "key")  # its marker in your folder says only that you supplied it
-    if picked and (located.path or "").casefold() != source.casefold():
+    grants = [grant for grant in map(_plain, reads.ctx.grants) if grant.casefold() not in others and reads.exists(grant)]
+    picked = source.casefold() in {grant.casefold() for grant in grants}
+    if not picked and place.marker is not None and any(reads.exists(f"{grant}/{place.marker}") for grant in grants):
         return []
-    mine = _less(source, mine, folders)
+    ctx = replace(reads.ctx, folders={**reads.ctx.folders, place.purpose: source}, grants=grants)
+    located = locate(ctx, name)  # its marker in your folder says only that you supplied it
+    mine = _less(source, mine, [*folders, *grants])
     mover = next(mover for mover in place.moved_by if mover.by == "picker")
     pick = _by(ctx, name, place, mover, located, source, f"folders.system_files.{system}.{name}")
     if isinstance(pick, Note) and mine and not picked:  # refused; a grant on yours says it isn't
@@ -415,20 +416,21 @@ def _sought(folder: _Filling, feed: SystemFeed, source: str, mine: _Files) -> _F
         return mine
     found = {name: size for name, size in mine.items() if _looks_for(folder, feed, _in_place(name, feed.into))}
     folder.sought += [(_in_place(name, feed.into), size) for name, size in found.items()]
-    folder.over.append((feed, source, sorted(name for name in mine if name not in found)))
+    folder.over.append((feed, source, {name: size for name, size in sorted(mine.items()) if name not in found}))
     return found
 
 
-def _passed_over(app: str, folder: _Filling, feed: SystemFeed, source: str, over: list[str], done: str) -> list[str]:
+def _passed_over(app: str, folder: _Filling, feed: SystemFeed, source: str, over: _Files, done: str) -> list[str]:
     """The notes on your files the app doesn't look for, which aren't `done`: `copied`, or `used` in a folder you pick. One counts
-    them. One that has a name it looks for, but is in a deeper folder of yours, is said by itself, or in one note for them all
-    where there are many (`_ONE_EACH`), unless a good one of that name is at the top of your folder for a system, or in the
-    app's."""
-    good = {
-        name.casefold() for name, size in [*folder.held.items(), *folder.sought]
-        if any(item.fits(size) for item in folder.known if item.name.casefold() == name.casefold() or item.named(name))
-    }
-    lasts = {name: posixpath.basename(name) for name in over}
+    them. A good one with a name it looks for, but in a deeper folder of yours, is said by itself, or in one note for them all
+    where there are many (`_ONE_EACH`), unless another good one of that name is at the top of your folder for a system, or in
+    the app's."""
+
+    def fits(name: str, size: int) -> bool:
+        return any(item.fits(size) for item in folder.known if item.name.casefold() == name.casefold() or item.named(name))
+
+    good = {name.casefold() for name, size in [*folder.held.items(), *folder.sought] if fits(name, size)}
+    lasts = {name: posixpath.basename(name) for name, size in over.items() if fits(posixpath.basename(name), size)}
     deeper = {name: last for name, last in lasts.items() if last.casefold() not in good and _looks_for(folder, feed, last)}
     looks = [*folder.holds, *(item for group in feed.needs for item in group)]
     if len(deeper) > _ONE_EACH:

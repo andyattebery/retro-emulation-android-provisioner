@@ -1069,6 +1069,7 @@ BOOT = 2 * MIB
     ({"dc_boot.bin": MIB, "dc/dc_boot.bin": BOOT}, {}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin")]),  # not a good one
     ({"dc/dc_boot.bin": BOOT}, {"dc_boot.bin": BOOT}, 0, [not_looked_for("1 file")]),  # the app has a good one
     ({"dc/dc_boot.bin": BOOT}, {"dc_boot.bin": 0}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin")]),
+    ({"dc/dc_boot.bin": MIB, "dc/naomi.zip": 0}, {}, 0, [not_looked_for("2 files")]),  # no good where it would go either
 ])
 def test_a_file_the_app_looks_for_in_a_deeper_folder_is_said_to_be_there(tmp_path, yours, theirs, copies, said):
     files = {f"{BIOS}/sega_dreamcast/{name}": size for name, size in yours.items()} | {f"{DATA}/{name}": size for name, size in theirs.items()}
@@ -1491,21 +1492,39 @@ def test_a_set_in_capitals_is_not_the_set_the_app_looks_for(tmp_path, app):  # i
     assert said_of(b.step.plan(b.run, b.earlier)) == ([], [incomplete(app, NDS, wrong)], [])
 
 
-def test_move_files_never_moves_a_data_folder_that_holds_a_dsi_set_you_picked(tmp_path):
-    """PPSSPP's data in `Emulation`, and melonDS's DSi folder picked inside it."""
-    old, nand = f"{STORAGE}/Emulation", f"{STORAGE}/Emulation/dsi/nand.bin"
+@pytest.mark.parametrize("folder, file, others, holds", [
+    ("dsi", "nand.bin", [], "melonds's bios_dsi"),
+    ("dsi", "nand.bin", ["BIOS/nintendo_ds"], "a folder picked in melonds"),  # which holds a `nand.bin` too, so reap can't tell which is the DSi's
+    ("ds", "bios7.bin", [], "a folder picked in melonds"),  # and nothing marks a DS set
+])
+def test_move_files_never_moves_a_data_folder_that_holds_a_folder_you_picked(tmp_path, folder, file, others, holds):
+    """PPSSPP's data in `Emulation`, and one of melonDS's BIOS folders picked inside it."""
+    old, theirs = f"{STORAGE}/Emulation", f"{STORAGE}/Emulation/{folder}/{file}"
     config = enabled("sony_playstation_portable", nintendo_ds="melonds") + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
-    melon = rom_bench(tmp_path / "melon", "melonds", config, grants=["primary%3AEmulation%2Fdsi"])
+    melon = rom_bench(tmp_path / "melon", "melonds", config)
+    picks(melon, f"Emulation/{folder}", *others)
     dev = melon.dev
+    dev.remote_files.update({f"{STORAGE}/{other}/nand.bin": b"n" for other in others})
     install(dev, "org.example.ppsspp", 34, "1.0", uid=10161)
     dev.grant_table += f"  * UID 10161 holds:\n    UriPermission{{1a2b {TREE}primary%3AEmulation [user 0]}}\n"
-    dev.remote_files.update({nand: b"n", f"{old}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{old}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\n"})
+    dev.remote_files.update({theirs: b"n", f"{old}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{old}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\n"})
     apps = [*melon.earlier["apps"].data, planned(tmp_path, "ppsspp", "org.example.ppsspp", target_sdk=34, permissions=())]
     b = bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
     plan = b.step.plan(b.run, b.earlier)
-    assert of(plan, "move") == [] and any("also holds melonds's bios_dsi" in note for note in plan.notes)
+    assert of(plan, "move") == [] and any(f"also holds {holds}: " in note for note in plan.notes)
     b.step.apply(b.run, plan, b.earlier)
-    assert nand in dev.remote_files
+    assert theirs in dev.remote_files
+
+
+@BOTH_APPS
+def test_folders_of_your_own_that_you_picked_are_left_alone(tmp_path, app):
+    mine = ["One", "Two"]  # two DSi sets: WatermelonDS takes several profiles
+    b = nds_bench(tmp_path / "two", app, {**DSI_FILES, **{f"{STORAGE}/{folder}/nand.bin": 1 for folder in mine}}, mine)
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [], [])
+    inside = "BIOS/nintendo_ds/mine"  # one in the DS set's folder
+    files = {path.replace(f"{NDS}/dsi", f"{STORAGE}/{inside}"): size for path, size in DSI_FILES.items()}
+    b = nds_bench(tmp_path / "inside", app, files, [inside])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [], [])
 
 
 @BOTH_APPS
@@ -1709,3 +1728,40 @@ def test_a_set_on_a_card_is_picked_there(tmp_path):
     b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds") + f"settings: {{folders: {{system_files: {card}}}}}\n")
     b.dev.remote_files.update({path.replace(BIOS, card): bytes(size) for path, size in DS_FILES.items()})
     assert [pick.split(" as ")[0] for pick in bios_picks(b.step.plan(b.run, b.earlier))] == [f"{card}/nintendo_ds"]
+
+
+def test_flycasts_two_systems_share_a_folder_and_naomi_needs_its_bios(tmp_path):
+    """Flycast as shipped, with the folder its first run makes."""
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "org.example.flycast", 34, "1.0", uid=10160)
+    own, yours = f"{STORAGE}/Android/data/org.example.flycast/files/data", f"{BIOS}/sega_dreamcast"
+    dev.remote_dirs.add(own)
+    dev.remote_files.update({f"{yours}/dc_boot.bin": bytes(2 * MIB), f"{yours}/dc/vmu.bin": b"v"})
+    apps = [planned(tmp_path, "flycast", "org.example.flycast", target_sdk=34, permissions=())]
+    b = bench(tmp_path, dev, apps, config=enabled("sega_dreamcast", "sega_naomi"), step=SettingsStep(apps=Apps()))
+    folders = f"{BIOS}/sega_naomi, {own} or {STORAGE}/ROMs/naomi"
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [
+        copied(yours, own, 1, "flycast"),
+        warned("flycast", f"sega_naomi may not work without naomi.zip or naomi.7z: none in {folders}")]
+    dev.remote_files[f"{STORAGE}/ROMs/naomi/naomi.zip"] = b"zip"  # beside the games
+    assert of(b.step.plan(b.run, b.earlier), "warning") == []
+
+
+def test_a_flycast_that_has_not_run_gets_its_files_after_you_open_it(tmp_path):
+    """Its first run asks for a tap, so reap doesn't open it for the folder."""
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, "org.example.flycast", 34, "1.0", uid=10160)
+    own, yours = f"{STORAGE}/Android/data/org.example.flycast/files/data", f"{BIOS}/sega_naomi"
+    dev.remote_files[f"{yours}/naomi.zip"] = b"zip"
+    apps = [planned(tmp_path, "flycast", "org.example.flycast", target_sdk=34, permissions=())]
+    b = bench(tmp_path, dev, apps, config=enabled("sega_naomi"), step=SettingsStep(apps=Apps()))
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(yours, own, 1, "flycast")]
+    assert f"flycast: its system files are copied once it has made {own}" in plan.notes
+    waits = Outcome(True, f"flycast: {own} isn't there yet; open flycast once and leave it, then run again", pending=True)
+    assert waits in b.step.apply(b.run, plan, b.earlier) and not any(c.startswith("monkey") for c in dev.commands)
+    dev.remote_dirs.add(own)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert dev.remote_files[f"{own}/naomi.zip"] == b"zip"

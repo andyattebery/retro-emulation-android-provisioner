@@ -67,7 +67,8 @@ class AppWork:
     outcome in `apply`. `moves` are the folders a place leaves that hold anything
     (writing.md#moving-files-when-a-folder-changes): `plan` warns about them, and `apply --move-files` moves them.
     `located` maps each place reap located to its folder or file, and `moving` each place a key or a pick moves to the
-    folder it moves to: what tells a folder that holds only the moving place from one another place shares. `copies` are
+    folder it moves to: what tells a folder that holds only the moving place from one another place shares, with `picked`,
+    the folders you picked in the app that reap can't tell the place of. `copies` are
     the system files to copy to the app, and `warnings` what `plan` warns about them."""
 
     key: str
@@ -85,6 +86,7 @@ class AppWork:
     moves: list[FolderMove] = field(default_factory=list)
     located: dict[str, str] = field(default_factory=dict)
     moving: dict[str, str] = field(default_factory=dict)
+    picked: list[str] = field(default_factory=list)
     copies: list[Copies] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 

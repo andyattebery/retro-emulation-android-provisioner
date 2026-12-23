@@ -222,9 +222,9 @@ def _roms_in(folder: FolderMove, roots: list[str], names: set[str]) -> str | Non
 
 
 def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str, str]) -> str | None:
-    """What else the folder a place leaves holds, outside the folder it moves to: one of your folders, or a place
-    of any app in this run that is neither the moving place, a place inside it, nor moving to the same folder.
-    None when it holds only the moving place."""
+    """What else the folder a place leaves holds, outside the folder it moves to: one of your folders, a place of any
+    app in this run that is neither the moving place, a place inside it, nor moving to the same folder, or a folder you
+    picked in an app, whatever it is for (a DS BIOS set looks like any other). None when it holds only the moving place."""
 
     def other(path: str) -> bool:
         return _inside(path, folder.old) and not _inside(path, folder.new)
@@ -240,6 +240,8 @@ def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str
             if work.key == folder.app and (place == folder.place or within(facts, place, folder.place)):
                 continue
             return f"{work.key}'s {place}"
+        if any(other(path) and (work.key, path) != (folder.app, folder.old) for path in work.picked):
+            return f"a folder picked in {work.key}"
     return None
 
 
