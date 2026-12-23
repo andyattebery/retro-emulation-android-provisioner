@@ -598,3 +598,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
   the app's first run was refused, or never made the settings file that key is in. The app then looks in the old folder until a later
   `apply` writes the key, so RetroArch shows no saves. The first run now comes before the moves, so they could wait for the file.
   (src/reap/settings/step.py, `_apply_app`)
+- 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
+  the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
+  folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)

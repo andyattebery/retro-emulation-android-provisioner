@@ -658,6 +658,9 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
     never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
     only for IPL.bin there`, or, where the app looks for more than three names, `<app> looks for none of those names there`.
+    A file with a name the app looks for that is only in a deeper folder of yours is said by itself: `<yours> not copied: dolphin
+    looks for IPL.bin only at the top of <folder>; move it there`. It counts with the rest when a good one of that name is at
+    the top, or in the app's folder. More than three of them share a note, which names one.
   - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
     them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
     only beside its games; put it in <ROM folder>`.

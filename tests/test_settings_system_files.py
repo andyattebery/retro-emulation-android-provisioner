@@ -1052,14 +1052,60 @@ def test_an_app_that_looks_for_many_files_does_not_have_them_all_named(tmp_path,
     assert of(plan, "copy", "warning") == [] and about_files(plan) == [said]
 
 
+def too_deep(yours, name, source=f"{BIOS}/sega_dreamcast"):
+    return f"flycast: {source}/{yours} not copied: flycast looks for {name} only at the top of {source}; move it there"
+
+
+THE_REST = {f"dc/{n}.bin": 3 for n in range(42)}
+BOOT = 2 * MIB
+
+
+@pytest.mark.parametrize("yours, theirs, copies, said", [
+    ({"dc/dc_boot.bin": BOOT}, {}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin")]),  # RetroArch's layout
+    ({"dc/dc_boot.bin": BOOT, **THE_REST}, {}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin"), not_looked_for("42 files")]),
+    ({"DC/DC_BOOT.BIN": BOOT, "sets/old/naomi.7Z": 1}, {}, 0, [
+        too_deep("DC/DC_BOOT.BIN", "dc_boot.bin"), too_deep("sets/old/naomi.7Z", "naomi.7z")]),
+    ({"DC_Boot.bin": BOOT, "dc/DC_BOOT.BIN": BOOT}, {}, 1, [not_looked_for("1 file")]),  # a good one is at the top
+    ({"dc_boot.bin": MIB, "dc/dc_boot.bin": BOOT}, {}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin")]),  # not a good one
+    ({"dc/dc_boot.bin": BOOT}, {"dc_boot.bin": BOOT}, 0, [not_looked_for("1 file")]),  # the app has a good one
+    ({"dc/dc_boot.bin": BOOT}, {"dc_boot.bin": 0}, 0, [too_deep("dc/dc_boot.bin", "dc_boot.bin")]),
+])
+def test_a_file_the_app_looks_for_in_a_deeper_folder_is_said_to_be_there(tmp_path, yours, theirs, copies, said):
+    files = {f"{BIOS}/sega_dreamcast/{name}": size for name, size in yours.items()} | {f"{DATA}/{name}": size for name, size in theirs.items()}
+    b = sega_bench(tmp_path, {**files, f"{DATA}/emu": 1, f"{STORAGE}/ROMs/naomi/naomi.zip": 1})
+    plan = b.step.plan(b.run, b.earlier)
+    assert about_files(plan) == said and len(of(plan, "copy")) == copies
+    b.step.apply(b.run, plan, b.earlier)
+    assert about_files(b.step.plan(b.run, b.earlier)) == said
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_many_files_in_deeper_folders_are_one_note(tmp_path, n):
+    names, source = [f"{i}/naomi.zip" for i in range(n)], f"{BIOS}/sega_dreamcast"
+    b = sega_bench(tmp_path, {f"{source}/{name}": 1 for name in [*names, "notes.txt"]} | {f"{DATA}/emu": 1})
+    one = (f"flycast: 4 files in {source} not copied: flycast looks for them only at the top of that folder, {source}/0/naomi.zip for"
+           " one; move them there")
+    each = [too_deep(name, "naomi.zip") for name in names]
+    assert about_files(b.step.plan(b.run, b.earlier)) == [*(each if n == 3 else [one]), not_looked_for("1 file")]
+
+
+def test_a_needed_file_in_a_deeper_folder_is_still_missed_and_said_to_be_there(tmp_path):
+    naomi, rom = f"{BIOS}/sega_naomi", f"{STORAGE}/ROMs/naomi"
+    b = sega_bench(tmp_path, {f"{naomi}/dc/naomi.zip": 1, f"{naomi}/dc/naomi.7z": 1, f"{DATA}/emu": 1}, holds=(BiosFile("dc_boot.bin"),))
+    plan = b.step.plan(b.run, b.earlier)
+    assert about_files(plan) == [too_deep(f"dc/{name}", name, naomi) for name in ("naomi.7z", "naomi.zip")]
+    lacks = f"sega_naomi may not work without naomi.zip or naomi.7z: none in {naomi}, {DATA} or {rom}"
+    assert of(plan, "copy", "warning") == [warned("flycast", lacks)]
+
+
 def test_a_zip_the_app_looks_for_may_be_a_7z(tmp_path):
-    dreamcast, holds = f"{BIOS}/sega_dreamcast", (BiosFile("set.zip", (2,)), BiosFile("other.zip"))
-    files = {f"{dreamcast}/SET.7Z": 2, f"{dreamcast}/other.7z": 3, f"{DATA}/naomi.zip": 1}
+    dreamcast, holds = f"{BIOS}/sega_dreamcast", (BiosFile("set.zip", (2,)), BiosFile("[BIOS] other.zip"))  # a name in it is no pattern
+    files = {f"{dreamcast}/SET.7Z": 2, f"{dreamcast}/[BIOS] other.7z": 3, f"{DATA}/naomi.zip": 1}
     b = sega_bench(tmp_path, files, holds=holds)
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [copied(dreamcast, DATA, 2, "flycast")] and about_files(plan) == []
     b.step.apply(b.run, plan, b.earlier)
-    assert {f"{DATA}/set.7z", f"{DATA}/other.7z", f"{DATA}/naomi.zip"} == {path for path in b.dev.remote_files if path.startswith(DATA)}
+    assert {f"{DATA}/set.7z", f"{DATA}/[BIOS] other.7z", f"{DATA}/naomi.zip"} == {path for path in b.dev.remote_files if path.startswith(DATA)}
     b = sega_bench(tmp_path / "size", {**files, f"{dreamcast}/SET.7Z": 3}, holds=holds)
     assert of(b.step.plan(b.run, b.earlier), "warning") == [warned("flycast", f"{dreamcast}/SET.7Z is 3 bytes, not 2 bytes: not copied")]
 
@@ -1081,20 +1127,23 @@ def test_a_file_only_the_system_needs_is_copied_for_that_system(tmp_path):
 DS = f"{BIOS}/nintendo_ds"
 
 
-def ds_bench(tmp_path, config, files):
-    """A stand-in for the DS apps: the DS set at the top of your folder and the DSi set in `dsi`, each in a folder you pick."""
+def ds_bench(tmp_path, config, files, places=("bios_ds", "bios_dsi")):
+    """A stand-in for the DS apps: the DS set at the top of your folder and the DSi set in `dsi`, each in a folder you pick;
+    `places` in the order the mapping lists them."""
     picked = Place("folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
-    block = "system_files: {bios_ds: {systems: {nintendo_ds: {}}}, bios_dsi: {systems: {nintendo_ds: {from: dsi}}}}\n"
-    return system_bench(tmp_path, "melonds", {"bios_ds": picked, "bios_dsi": picked}, block, config, files)
+    feeds = {"bios_ds": "{}", "bios_dsi": "{from: dsi}"}
+    block = "system_files:\n" + "".join(f"  {name}: {{systems: {{nintendo_ds: {feeds[name]}}}}}\n" for name in places)
+    return system_bench(tmp_path, "melonds", {name: picked for name in places}, block, config, files)
 
 
 def takes(plan):
     return [note for note in plan.notes if " takes " in note]
 
 
-def test_a_place_that_takes_your_whole_folder_leaves_nothing_in_it_out(tmp_path):
+@pytest.mark.parametrize("places", [("bios_ds", "bios_dsi"), ("bios_dsi", "bios_ds")])
+def test_a_place_that_takes_your_whole_folder_leaves_nothing_in_it_out(tmp_path, places):
     files = {f"{DS}/{name}": 1 for name in ("bios7.bin", "dsi/nand.bin", "old/bios7.bin")}
-    b = ds_bench(tmp_path, enabled(nintendo_ds="melonds"), files)
+    b = ds_bench(tmp_path, enabled(nintendo_ds="melonds"), files, places)
     assert takes(b.step.plan(b.run, b.earlier)) == []
 
 
@@ -1312,6 +1361,18 @@ def test_an_app_is_opened_before_its_files_move_and_is_closed_once(tmp_path, mon
     outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     assert all(outcome.ok and not outcome.pending for outcome in outcomes)
     assert did(b, "org.example.flycast") == ["open", "close", "move", "write", "copy"]
+
+
+def test_an_app_whose_only_key_is_held_is_not_opened_nor_said_to_be(tmp_path):
+    b = moving_bench(tmp_path)
+    del b.dev.remote_files[f"{FLYCAST}/a.ini"]  # its first run would make it, but its one key waits
+    b.dev.remote_dirs.add(f"{FLYCAST}/bios")
+    b.dev.on(f"ls -A1 {FLYCAST}/saves", refuse)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.problems == [f"flycast: can't list {FLYCAST}/saves, so its saves folder stays as it is: Permission denied"]
+    assert closes(plan) == [] and not any("opens it once" in note for note in plan.notes)
+    b.step.apply(b.run, plan, b.earlier)
+    assert did(b, "org.example.flycast") == ["copy"]
 
 
 def test_a_device_lost_as_the_app_is_opened_marks_its_moves_not_attempted_too(tmp_path):

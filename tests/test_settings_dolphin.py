@@ -173,6 +173,12 @@ def test_only_an_ipl_is_copied_from_a_regions_folder_and_a_save_is_never_compare
     assert about_yours(b.step.plan(b.run, b.earlier)) == [note]
 
 
+def test_an_ipl_one_folder_too_deep_is_said_to_be(tmp_path):
+    b = played(tmp_path, {f"{YOURS}/USA/GC/IPL.bin": b"usa"})
+    assert about_yours(b.step.plan(b.run, b.earlier)) == [
+        f"dolphin: {YOURS}/USA/GC/IPL.bin not copied: dolphin looks for IPL.bin only at the top of {YOURS}/USA; move it there"]
+
+
 @pytest.mark.parametrize("names, left", [
     (["IPL.bin"], "1 file"),
     (["JPN/IPL.bin", "PAL/IPL.bin", "MemoryCardA.USA.raw"], "3 files"),

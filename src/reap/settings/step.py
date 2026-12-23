@@ -296,7 +296,7 @@ class SettingsStep:
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
-        if work.first_run == "launch":
+        if work.first_run == "launch" and _to_make(work):  # nothing, where each key of the missing file is held
             what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
             work.notes.append(f"{key}: its {what} appear on its first run; apply opens it once and closes it")
         if work.waits:
