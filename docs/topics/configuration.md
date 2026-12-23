@@ -80,6 +80,7 @@ match the device, which is circular.
 
 - **Maps** merge key by key.
 - **Scalars and lists** are replaced whole by the higher tier.
+- **`controller` and `screen`,** a model's facts, are replaced whole too: each is one device's record.
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
@@ -152,8 +153,9 @@ reap validates each tier and each device's merged result before doing anything:
   - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
-- **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
-  describes one model's pad, or one unit's ([devices.md](devices.md#controllers)).
+- **`controller` and `screen`:** each is allowed only in a profile that matches by model or by serial, because it
+  describes one model's pad or screens, or one unit's ([devices.md](devices.md#controllers)). Each is checked as
+  the same block of a models file is ([scanning.md](scanning.md#the-facts)).
 
 ## `reap config show`
 
@@ -165,6 +167,9 @@ pack.version                       latest         built-in defaults
 systems.nintendo_ds.enabled        true           config.yaml top level
 systems.nintendo_ds.emulator       watermelonds   built-in defaults
 ```
+
+A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
+model and each screen's size as held.
 
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
@@ -203,6 +208,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
+| `profiles[].screen` | screen facts | built in for a target model that has been read, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's built-in screens: each one's size as held, its panel and its refresh rates ([devices.md](devices.md#screens); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
 | `profiles[].<any key above except chipsets, profiles>` | — | — | Values for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated
@@ -221,7 +227,7 @@ systems:
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2: no built-in chipset profiles in revision 1
-# tier 3, built-in model profile "thor": no settings, only its controller facts (data/models/thor.json); it marks the Thor as a target model
+# tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
 ```
 
 **Your `config.yaml`** (tiers 4–7):

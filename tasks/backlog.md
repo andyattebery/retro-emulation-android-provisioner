@@ -486,7 +486,7 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-10-19 impl-06: `reap.appdata` controller minors: `format: true` passes as 1 (unreachable through the byte
   check); a `Switch` with equal values is accepted; YAML-retyped ints and dates in a hand-written `controller:` block
   are refused without the quote-it hint; messages name the absolute path or `models/<name>`; `config show` prints a
-  user block's arrangements in typed order; `validate.py:314`'s comment overclaims. (tasks/2026-10-19-impl-06-model-probe.md)
+  user block's arrangements in typed order. (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: `reap.scan.models` parser minors: a bare `getevent` capture merges devices (the probe always
   passes a path); an Event Hub block with no `Descriptor:` gives ""; `parse_key_layout` half-records a split line
   with a non-numeric value; the split `+` rule assumes rest at the split value; untested edge cases (release before

@@ -7,7 +7,7 @@ import yaml
 from reap.appdata import data_dir, dump_model, model_from, save_model
 from reap.config.builtin import load_builtin, system_ids
 from reap.errors import ConfigError
-from tests.test_appdata import NOVA, NOVA_CONTROLLER
+from tests.test_appdata import NOVA, NOVA_CONTROLLER, NOVA_SCREEN
 
 SYSTEM_IDS = {
     "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
@@ -161,14 +161,14 @@ def test_a_models_file_attaches_to_its_profile(tmp_path):
     data = shipped_data(tmp_path)
     save_model(data / "models", model_from(NOVA))
     nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
-    assert nova["controller"] == NOVA_CONTROLLER
+    assert nova["controller"] == NOVA_CONTROLLER and nova["screen"] == NOVA_SCREEN
 
 
 def test_a_models_block_that_is_null_isnt_attached(tmp_path):
     data = shipped_data(tmp_path)
     save_model(data / "models", model_from({**NOVA, "controller": None}))
     nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
-    assert "controller" not in nova
+    assert "controller" not in nova and nova["screen"] == NOVA_SCREEN
 
 
 def test_a_models_file_for_no_profile_is_refused(tmp_path):
@@ -178,13 +178,14 @@ def test_a_models_file_for_no_profile_is_refused(tmp_path):
         load_builtin(data)
 
 
-def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
+@pytest.mark.parametrize("facts, block", [("controller", NOVA_CONTROLLER), ("screen", NOVA_SCREEN)])
+def test_a_profiles_yaml_block_beside_a_models_file_is_refused(tmp_path, facts, block):
     data = shipped_data(tmp_path)
     profiles = yaml.safe_load((data / "profiles.yaml").read_text(encoding="utf-8"))
-    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")["controller"] = NOVA_CONTROLLER
+    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")[facts] = block
     (data / "profiles.yaml").write_text(yaml.safe_dump(profiles), encoding="utf-8")
-    save_model(data / "models", model_from(NOVA))
-    with pytest.raises(ConfigError, match=re.escape("built-in profiles.yaml: rp-nova's controller facts live in models/rp-nova.json")):
+    save_model(data / "models", model_from({**NOVA, "screen": None}))  # refused even where the file's own block is null
+    with pytest.raises(ConfigError, match=re.escape(f"built-in profiles.yaml: rp-nova's {facts} facts live in models/rp-nova.json")):
         load_builtin(data)
 
 

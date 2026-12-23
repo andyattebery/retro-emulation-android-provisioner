@@ -38,10 +38,10 @@ To support another model:
 3. If its SoC part number is missing, add it to a chipset family.
 4. Probe its controller and read its screens with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
    - For a built-in model profile, `reap-scan models accept <profile>` stores the facts in
-     `src/reap/data/models/<profile>.json`. No `controller:` goes into `profiles.yaml` by hand: one there
+     `src/reap/data/models/<profile>.json`. No `controller:` or `screen:` goes into `profiles.yaml` by hand: one there
      beside a models file is refused.
-   - For a profile of your own in `config.yaml`, copy the `controller` block of the session's `facts.json` (under
-     `var/probes/`) into the profile's `controller:`
+   - For a profile of your own in `config.yaml`, copy each block of the session's `facts.json` (under
+     `var/probes/`) that isn't `null` into the profile, as `controller:` or `screen:`
      ([configuration.md](configuration.md#validation)).
 
    Without the facts, reap writes no controller binds on that model
@@ -145,7 +145,9 @@ For each:
 
 They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
 ([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
-model:
+model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
+hold one ([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings
+([spec.md](../spec.md#planned-later-revisions)).
 
 | model | screen facts |
 |---|---|

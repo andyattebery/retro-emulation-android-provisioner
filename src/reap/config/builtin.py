@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from reap.appdata import Apps, Setting, controller_json, data_dir, load_model, load_settings
+from reap.appdata import Apps, Setting, controller_json, data_dir, load_model, load_settings, screen_json
 from reap.config.validate import validate_layer
 from reap.errors import ConfigError
 
@@ -28,7 +28,8 @@ def _read(name: str, data: Path | None) -> Any:
 
 
 def _attach_models(profiles: list[dict[str, Any]], models: Path) -> None:
-    """Each models/<profile>.json's controller facts, as its profile's `controller:` block (docs/topics/defaults.md#model-profiles)."""
+    """Each models/<profile>.json, as its profile's `controller:` and `screen:` blocks (docs/topics/defaults.md#model-profiles).
+    A block that is null in the file isn't attached."""
     by_name = {profile.get("name"): profile for profile in profiles if isinstance(profile, dict)}
     for path in sorted(models.glob("*.json")):
         model = load_model(models, path.stem)
@@ -37,10 +38,11 @@ def _attach_models(profiles: list[dict[str, Any]], models: Path) -> None:
         if model.profile != path.stem:
             raise ConfigError(f"models/{path.name}: it is {model.profile}'s, not {path.stem}'s")
         profile = by_name[model.profile]
-        if "controller" in profile:
-            raise ConfigError(f"built-in profiles.yaml: {model.profile}'s controller facts live in models/{path.name}")
-        if model.controller is not None:
-            profile["controller"] = controller_json(model.controller)
+        for name, block, as_json in (("controller", model.controller, controller_json), ("screen", model.screen, screen_json)):
+            if name in profile:
+                raise ConfigError(f"built-in profiles.yaml: {model.profile}'s {name} facts live in models/{path.name}")
+            if block is not None:
+                profile[name] = as_json(block)
 
 
 def load_builtin(data: Path | None = None) -> Builtin:
