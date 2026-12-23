@@ -151,7 +151,7 @@ _SCALED = ((TRANSFORM, r"^\s*if \(!rendCtx\.isRTT\)\s*\{\s*if \(!config::Emulate
 FRAME = Frame(  # the Dreamcast's picture, which rend.Resolution is a multiple of
     Read(VIDEO_UI, r'^\s*resLabels\[i\] = std::to_string\(\(int\)\(scalings\[i\] \* (\d+)\)\) \+ "x"', _SCALED),
     Read(VIDEO_UI, r"^\s*vres\[i\] = scalings\[i\] \* (\d+);", _SCALED),
-    Read(TRANSFORM, r"^\s*aspectRatio = ([\d.]+)f / ([\d.]+)f;\s*\}\s*\}\s*return aspectRatio \* config::ScreenStretching / 100\.f;"),
+    Read(TRANSFORM, r"^\s*else\s*\{\s*aspectRatio = ([\d.]+)f / ([\d.]+)f;"),  # not the turned screen's, nor the wide one's
 )
 
 

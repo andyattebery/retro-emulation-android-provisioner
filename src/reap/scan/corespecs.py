@@ -34,9 +34,18 @@ def _default(file: str, key: str, value: str, table: str = "") -> Pin:
     return file, rf'{start}"{re.escape(key)}",(?:(?!^\s*\}},$)[\s\S])*^\s*\}},\s*"{value}"'
 
 
+def _within(file: str, function: str, line: str) -> Pin:
+    """The pin of a line in one function, for a line the file has in others too. `function` and `line` are regexes: `function`
+    from the start of its definition, `line` from after its indent. The function ends at the first line that is a `}` with no
+    indent. A line it has twice is reported as matching nothing: of the two, the one that counts could change unseen."""
+    ahead = rf"(?:(?!^\}}$|^\s*{line})[\s\S])*"  # up to the line, or to the function's end
+    return file, rf"^{function}{ahead}^\s*{line}(?!{ahead}^\s*{line})"
+
+
 # What the numbers rest on: the lines a running game goes through, from what sets a size to the call that hands the frame to
-# RetroArch, and the default of each option that changes it. A line that only gives what a core reports before its first
-# frame isn't one of them, but for the Jaguar's.
+# RetroArch, or to the line that reports the aspect, and the default of each option that changes it. A size never rests on
+# what a core only reports before its first frame, but for the Jaguar's. Where a file has a line twice, its pattern takes in
+# lines above or below it too, so that it meets one place.
 
 _A5200 = "libretro/libretro.c"
 _A5200_OUT = ((_A5200, r"^\s*video_cb\(video_buffer, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT,"),)
@@ -50,7 +59,7 @@ _BLUEMSX_OUT = (
 )
 
 _GAMBATTE = "libgambatte/libretro/libretro.cpp"
-_GAMBATTE_OUT = ((_GAMBATTE, r"^#define VIDEO_WIDTH \(GB_SCREEN_WIDTH \* NUM_GAMEBOYS\)$"), (_GAMBATTE, r"^void retro_run\(\)(?:(?!^\}$)[\s\S])*^\s*video_cb\(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT,"))
+_GAMBATTE_OUT = ((_GAMBATTE, r"^#define VIDEO_WIDTH \(GB_SCREEN_WIDTH \* NUM_GAMEBOYS\)$"), _within(_GAMBATTE, r"void retro_run\(\)", r"video_cb\(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT,"))
 _GAMBATTE_GAME_BOY = Frame(
     Read(_GAMBATTE, r"^#define GB_SCREEN_WIDTH (\d+)$", _GAMBATTE_OUT),
     Read(_GAMBATTE, r"^#define VIDEO_HEIGHT (\d+)$", _GAMBATTE_OUT),
@@ -75,6 +84,8 @@ _GX_OUT = (
 _GX_AUTO_ASPECT = (  # what the aspect option's `auto` does: the Game Gear's own rule, and else the formula under it
     (_GX, r"^\s*if \(config\.aspect_ratio == 0\)\s*\{\s*if \(\(system_hw == SYSTEM_GG \|\| system_hw == SYSTEM_GGMS\) && config\.overscan == 0 && config\.gg_extra == 0\)\s*"
           r"return \(6\.0 / 5\.0\) \* \(\(double\)vwidth / \(double\)vheight\);\s*\}\s*is_h40  = bitmap\.viewport\.w == 320;"),
+    (_GX, r"^\s*vaspect_ratio = calculate_display_aspect_ratio\(\);"),
+    (_GX, r"^\s*info->geometry\.aspect_ratio  = vaspect_ratio;"),
     _default(_GX_OPTIONS, "genesis_plus_gx_aspect_ratio", "auto"),
 )
 _GX_ASPECT = (
@@ -90,11 +101,16 @@ _GX_ASPECT = (
 
 def _gx_viewport(line: str) -> tuple[Pin, ...]:
     """A line of the functions that draw a Genesis's frame and a Sega CD's: every console's has it in the same words."""
-    return tuple(("core/system.c", rf"^void system_frame_{console}\(int do_skip\)(?:(?!^\}}$)[\s\S])*^\s*bitmap\.viewport\.{line}") for console in ("gen", "scd"))
+    return tuple(_within("core/system.c", rf"void system_frame_{console}\(int do_skip\)", rf"bitmap\.viewport\.{line}") for console in ("gen", "scd"))
 
 
 _GX_16_BIT = Frame(  # the 320-wide mode; the 256-wide one has the same height and aspect
-    Stated(320, (*_gx_viewport(r"w = 256 \+ \(\(reg\[12\] & 0x01\) << 6\);"), *_GX_OUT)),
+    Stated(320, (
+        *_gx_viewport(r"w = 256 \+ \(\(reg\[12\] & 0x01\) << 6\);"), *_GX_OUT,
+        # where the game sets the mode in the vertical blank
+        ("core/vdp_ctrl.c", r"^\s*max_sprite_pixels = 320;"),
+        ("core/vdp_ctrl.c", r"^\s*if \(v_counter >= bitmap\.viewport\.h\)\s*\{\s*bitmap\.viewport\.w = max_sprite_pixels;"),
+    )),
     Stated(224, (*_gx_viewport(r"h = 224;"), *_GX_OUT, _default(_GX_OPTIONS, "genesis_plus_gx_render", "single field"))),
     Stated((135000000 / 11) / (53693175 / 8) * 320 / (224 * 2), _GX_ASPECT),
 )
@@ -129,7 +145,9 @@ _NEO_GEO_POCKET_OUT = (
 _NEO_GEO_POCKET = Frame(
     Read("libretro.c", r"^\s*spec\.DisplayRect\.w\s+= (\d+);", _NEO_GEO_POCKET_OUT),
     Read("libretro.c", r"^\s*spec\.DisplayRect\.h\s+= (\d+);", _NEO_GEO_POCKET_OUT),
-    Read("libretro.c", r"^#define MEDNAFEN_CORE_GEOMETRY_ASPECT_RATIO \(([\d.]+) / ([\d.]+)\)$"),
+    Read("libretro.c", r"^#define MEDNAFEN_CORE_GEOMETRY_ASPECT_RATIO \(([\d.]+) / ([\d.]+)\)$", (
+        ("libretro.c", r"^\s*info->geometry\.aspect_ratio = MEDNAFEN_CORE_GEOMETRY_ASPECT_RATIO;"),
+    )),
 )
 
 # The two PC Engine cores draw lines 3 to 242 at their options' defaults, and a width by the clock the game sets.
@@ -157,6 +175,7 @@ _SUPERGRAFX_ASPECT = (
     ("libretro.cpp", r"exact_par_per_freq\[\] = \{ 8\.0f / 7\.0f, 6\.0f / 7\.0f, 4\.0f / 7\.0f \};"),
     ("libretro.cpp", r"^\s*par = exact_par_per_freq\[vce\.dot_clock\];"),
     ("libretro.cpp", r"^\s*return \(float\)width \* par / \(float\)height;"),
+    ("libretro.cpp", r"^\s*system_av_info\.geometry\.aspect_ratio = get_aspect_ratio\(width, height\);"),
     _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"),
 )
 _SUPERGRAFX_PC_ENGINE = Frame(  # the 256-wide mode, as in the PC Engine's own core; the 352-wide one is 1.257
@@ -187,6 +206,7 @@ _MESEN = Frame(
     Stated(128 / 105, (
         ("Core/EmulationSettings.cpp", r"\(model == NesModel::PAL \|\| model == NesModel::Dendy\) \? \(9440000\.0 / 6384411\.0\) : \(128\.0 / 105\.0\);"),
         ("Core/VideoRenderer.h", r"^\s*ratio \*= \(float\)_console->GetSettings\(\)->GetOverscanDimensions\(\)\.GetScreenWidth\(\) / _console->GetSettings\(\)->GetOverscanDimensions\(\)\.GetScreenHeight\(\) / 256 \* 240;"),
+        ("Core/VideoRenderer.h", r"^\s*info\.geometry\.aspect_ratio = ratio;"),
         _default(_MESEN_OPTIONS, "mesen_aspect_ratio", "Auto"),
         _default(_MESEN_OPTIONS, "mesen_region", "Auto"),
         _default(_MESEN_OPTIONS, "mesen_screenrotation", "None"),
@@ -304,7 +324,7 @@ _SNES9X_OUT = (
     _default(_SNES9X_OPTIONS, "snes9x_mode7_hires", "disabled"),
 )
 _SNES9X_LINES = (  # set at reset, and again when the game writes the register that could ask for 239
-    ("ppu.cpp", r"^void S9xSoftResetPPU \(void\)(?:(?!^\}$)[\s\S])*^\s*PPU\.ScreenHeight = SNES_HEIGHT;"),
+    _within("ppu.cpp", r"void S9xSoftResetPPU \(void\)", r"PPU\.ScreenHeight = SNES_HEIGHT;"),
     ("ppu.cpp", r"^\s*else\s*\{\s*PPU\.ScreenHeight = SNES_HEIGHT;"),
 )
 
@@ -458,6 +478,7 @@ SPECS: dict[str, Spec] = {
             Read(*_default(_N64_OPTIONS, "-43screensize", r"\d+x(\d+)"), _N64_OUT),
             Stated(4 / 3, (
                 ("libretro/libretro.c", r'^\s*retro_screen_aspect = 4\.0 / 3\.0;\s*screen_size_key = CORE_NAME "-43screensize";'),
+                ("libretro/libretro.c", r"^\s*info->geometry\.aspect_ratio = retro_screen_aspect;"),
                 _default(_N64_OPTIONS, "-aspect", "4:3"),
             )),
         )},
@@ -516,7 +537,12 @@ SPECS: dict[str, Spec] = {
                 ("snes9x.h", r"^#define SNES_HEIGHT\s+224$"), *_SNES9X_LINES, ("gfx.cpp", r"^\s*IPPU\.RenderedScreenHeight = PPU\.ScreenHeight;"),
                 *_SNES9X_OUT, _default(_SNES9X_OPTIONS, "snes9x_overscan", "enabled"),
             )),
-            Stated(4 / 3, ((_SNES9X, r"^#define SNES_4_3 4\.0f / 3\.0f$"), _default(_SNES9X_OPTIONS, "snes9x_aspect", "4:3"))),
+            Stated(4 / 3, (
+                (_SNES9X, r"^#define SNES_4_3 4\.0f / 3\.0f$"),
+                (_SNES9X, r"^\s*if \(aspect_ratio_mode == ASPECT_RATIO_4_3\)\s*\{\s*return SNES_4_3;"),
+                (_SNES9X, r"^\s*info->geometry\.aspect_ratio = get_aspect_ratio\(width, height\);"),
+                _default(_SNES9X_OPTIONS, "snes9x_aspect", "4:3"),
+            )),
         )},
     ),
     "stella": Spec(
@@ -533,7 +559,7 @@ SPECS: dict[str, Spec] = {
             )),
             Stated(228, ((_STELLA, r"^\s*stella\.getVideoHeight\(\) - crop_top \* 2,"), *_STELLA_LINES)),
             Stated((6.1363635 / 3.579545454) / 2 * (160 * 2) / 228, (
-                (_STELLA, r"\(float\)\(160 - crop_width\) \* 2 / \(float\)\(stella\.getVideoHeight\(\) - \(crop_top \* 2\)\);"),
+                (_STELLA, r"^\s*info->geometry\.aspect_ratio = stella\.getVideoAspectPar\(.*\) \*\s*\(float\)\(160 - crop_width\) \* 2 / \(float\)\(stella\.getVideoHeight\(\) - \(crop_top \* 2\)\);"),
                 ("src/os/libretro/StellaLIBRETRO.cxx", r"^\s*par = \(6\.1363635F / 3\.579545454F\) / 2\.0;"),
                 _default(_STELLA, "stella_ntsc_aspect", "par"),
                 _STELLA_ACROSS, *_STELLA_LINES,
@@ -561,6 +587,7 @@ SPECS: dict[str, Spec] = {
             Stated(384 / 272 * 0.93650794, (
                 (_VICE, r"^\s*ar = \(\(float\)width / \(float\)height\) \* par;\n#elif defined\(__XVIC__\)$"),  # x64sc's branch
                 (_VICE, r"case RETRO_REGION_PAL:\s*par = 0\.93650794f;"),
+                (_VICE, r"^\s*system_av_info\.geometry\.aspect_ratio = retro_get_aspect_ratio\(retrow_crop, retroh_crop, false\);"),
                 _default(_VICE, "vice_aspect_ratio", "auto"), _VICE_MODEL,
             )),
         )},

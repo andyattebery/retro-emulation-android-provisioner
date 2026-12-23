@@ -313,6 +313,8 @@ def test_the_1x_size_is_the_dreamcast_s_picture():
     screen_only = FILES[flycast.TRANSFORM].replace("config::RenderResolution / 480.f", "scale()", 1)  # render-to-texture has the line too
     with pytest.raises(ScanError, match=r"transform_matrix\.cpp: .*, which native width rests on, matches nothing"):
         flycast.scan(tree(**{flycast.TRANSFORM: screen_only}))
+    fills = edit(flycast.TRANSFORM, "\treturn aspectRatio", "\tif (config::StretchToFill)\n\t\treturn 1.f;\n\treturn aspectRatio")
+    assert flycast.scan(fills).facts.native == Native((640, 480), 1.333)  # the lines under the number may change
 
 
 @pytest.mark.parametrize(

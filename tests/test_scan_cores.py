@@ -7,7 +7,7 @@ from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
-from reap.scan.corespecs import _default
+from reap.scan.corespecs import _default, _within
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
 
@@ -190,6 +190,15 @@ def test_every_core_has_a_frame_for_each_system_it_may_run_and_its_patterns_have
     }
 
 
+def test_every_aspect_names_the_line_that_reports_it():  # else a core that comes to report another reads as no change
+    def names_it(number):
+        patterns = [pattern for _file, pattern in number.rests_on] + ([number.pattern] if isinstance(number, Read) else [])
+        return any(r"geometry\.aspect_ratio" in pattern for pattern in patterns)
+
+    frames = {(core, system): frame for core, spec in SPECS.items() for system, frame in spec.native.items() if isinstance(frame, Frame)}
+    assert [at for at, frame in frames.items() if not names_it(frame.aspect)] == []
+
+
 @pytest.mark.parametrize("last_row", ["         { NULL, NULL },\n", ""], ids=["closed", "open"])  # Genesis Plus GX leaves one open
 def test_an_options_default_is_its_own_not_a_later_options(last_row):
     source = "".join(
@@ -215,3 +224,16 @@ def test_an_options_default_is_the_one_in_the_table_named():  # blueMSX lists it
 
     assert reads("enabled", "defs_v2") and reads("disabled", "defs_v1")
     assert not reads("disabled", "defs_v2") and not reads("enabled", "defs_v1")  # the other table's
+
+
+def test_a_functions_line_is_its_own_and_none_where_it_has_the_line_twice():  # of two, the one that counts could change unseen
+    source = "void draw(void)\n{\n   if (wide)\n   {\n      w = 320;\n   }\n   h = 224;\n}\n\nvoid turn(void)\n{\n   w = 256;\n   h = 224;\n   h = 224;\n}\n"
+
+    def places(function, line):
+        file, pattern = _within("o.c", rf"void {function}\(void\)", line)
+        assert file == "o.c"
+        return len(re.findall(pattern, source, re.MULTILINE))
+
+    assert places("draw", "w = 320;") == places("draw", "h = 224;") == places("turn", "w = 256;") == 1
+    assert places("draw", "w = 256;") == places("turn", "w = 320;") == 0  # the other function's
+    assert places("turn", "h = 224;") == 0
