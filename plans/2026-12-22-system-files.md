@@ -24,7 +24,7 @@
 | 8 | Flycast's block | **NAOMI**; Dreamcast's optional file | now that Flycast is in `main` |
 | 9 | closing | `spec.md`, the device checks, the backlog | after Task 8 |
 
-**Meeting Flycast's stage 2.** It merged first (`bdc6121`), and this branch took `main` after Task 3. Stage 2 edited `places.AppContext`, `step._reads` and one outcome in `step._write_files`. This plan changes neither of the first two, but for a line of `AppContext`'s docstring (Task 2). In `_write_files`, Task 5 replaces two pieces with calls: the `missing = …` line and the launch block, which end just above stage 2's outcome.
+**Meeting Flycast's stage 2.** It merged first (`bdc6121`), and this branch took `main` after Task 3. Stage 2 edited `places.AppContext`, `step._reads` and one outcome in `step._write_files`. This plan changes neither of the first two, but for a line of `AppContext`'s docstring (Task 2). Task 5 moves the launch out of `_write_files`, from just above stage 2's outcome.
 
 ## Global Constraints
 
@@ -66,7 +66,7 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 14. **More than three files of one folder that differ are one note.**
 15. **NetherSX2's by-hand line names its folder too,** since the rule is for every app set by hand.
 
-**The two functions asked of the Dolphin step thread do what this needs.** `scoped._system_folders(values, table, app, root)` is called with the ids. `step._wait_for(dev, paths)` takes a folder; Task 5 puts the launch around it in `_open_once`, for both callers.
+**The two functions asked of the Dolphin step thread do what this needs.** `scoped._system_folders(values, table, app, root)` is called with the ids. `step._wait_for(dev, paths)` takes a folder; Task 5 puts the launch around it in `_open_once`.
 
 ## Known limits
 
@@ -98,9 +98,9 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 | `settings/step.py`: `_work` | 1, 2, 4 | calls the module; keeps listing an instruction that `repeats` |
 | `settings/step.py`: `_lines` | 2, 4 | the warnings; the `copy` line |
 | `settings/step.py`: `plan`, `apply` | 4 | copies are a change |
-| `settings/step.py`: `_apply_app` | 4, 5 | copies are kept to the plan's and made after the files and moves; the app is opened for a folder it has still to make |
+| `settings/step.py`: `_apply_app` | 4, 5, 6 | copies are kept to the plan's and made after the files and moves; the app's first run, once, before its files move or are written |
 | `settings/step.py`: `_closes` | 5 | an app opened for its folder is one `apply` closes |
-| `settings/step.py`: `_write_files` | 5 | the launch moves to `_open_once`, the missing files to `_to_make` |
+| `settings/step.py`: `_write_files` | 5 | it no longer launches the app: `_open_once` does, for all that `_to_make` gives |
 | `tests/fakes.py`: `FakeDevice` | 2, 4 | answers the `find … stat` listing and `cmp` |
 
 ## Applying a diff
@@ -3107,6 +3107,8 @@ git commit -m "system files: copied where RetroArch's cores look, never over a f
 
 ### Task 5: An app's own storage before its first run
 
+**Built in `9751865`, then rebuilt in `b9f6023` as the design has it: one first run, before anything is written, for all that waits for it. `_copy` takes no `first_run`.**
+
 Flycast and Dolphin make their folders at their first start. When a copy waits for one and the app's first run needs no taps, `apply` opens the app once, and `plan` names it among the apps it closes. The launch in `_write_files` becomes a function both callers use. Two small things Task 4's second review found are here too: a folder that takes a file's name while `cp` runs, and a set in a folder of yours named as the core's.
 
 **Files:**
@@ -3571,15 +3573,23 @@ git add -A docs src tasks tests
 git commit -m "system files: an app whose first run makes its folder is opened once for it"
 ```
 
-### Task 6: Dolphin's block
+### Task 6: Dolphin's block, and what Task 5's review left
 
 Dolphin needs none, and its stored scan can't say so. A block with no `needs` keeps it silent until you supply one. Two backlog lines about the old note are done.
 
+Four small corrections to the first run come first, since Dolphin rests on it: the app is opened before its files move, so it's closed once; a launch that adb reports as failed is followed by a close; a folder inside one that a key names isn't waited for; and the note says `folders` when only folders are missing.
+
 **Files:**
 
+- Modify: `docs/topics/writing.md`
 - Modify: `src/reap/data/apps/dolphin.yaml`
+- Modify: `src/reap/settings/step.py`
+- Modify: `src/reap/settings/system_files.py`
 - Modify: `tasks/backlog.md`
+- Modify: `tests/fakes.py`
 - Modify: `tests/test_settings_dolphin.py`
+- Modify: `tests/test_settings_step.py`
+- Modify: `tests/test_settings_system_files.py`
 
 **Interfaces:**
 - Consumes: `SystemFeed.from_` (Task 2); copying (Tasks 4 and 5); `on` in Dolphin's own test file.
@@ -3589,6 +3599,19 @@ Dolphin needs none, and its stored scan can't say so. A block with no `needs` ke
 
 <!-- diff 6-docs -->
 `````diff
+diff --git a/docs/topics/writing.md b/docs/topics/writing.md
+index 9e329df..49c7cb8 100644
+--- a/docs/topics/writing.md
++++ b/docs/topics/writing.md
+@@ -211,7 +211,7 @@ writes `settings.xml` on exit, not at first launch (from the earlier project).
+ For one of an app's own files that isn't there, `plan` lists every managed key as `(absent) -> <value>`.
+ What `apply` does follows the mapping's `first_run.asks`:
+ 
+-- **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's files, for the files
++- **The first run needs no taps:** `apply` launches the app once, before it moves or writes any of that app's files, for the files
+   that aren't there and the folders its [system files](#system-files) wait for. It looks once a second for all of them, for up
+   to 30 seconds: Dolphin copies thousands of files before it makes its settings, while RetroArch makes `retroarch.cfg` as it
+   starts. It then closes the app ([Closing an app](#closing-an-app)) and checks for each again, since an app may make one only
 diff --git a/tasks/backlog.md b/tasks/backlog.md
 index abc2b98..fd0f6a1 100644
 --- a/tasks/backlog.md
@@ -3618,6 +3641,19 @@ index abc2b98..fd0f6a1 100644
 
 <!-- diff 6-tests -->
 `````diff
+diff --git a/tests/fakes.py b/tests/fakes.py
+index a08f505..a7b3a7d 100644
+--- a/tests/fakes.py
++++ b/tests/fakes.py
+@@ -31,7 +31,7 @@ class FakeDevice:
+     `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
+     (each file and folder in the folder, by name), the `find … stat` that lists each file under a folder with its size,
+     `cmp -s <a> <b> || echo <n>` for each of some pairs, a `mv` of a file or folder onto a path that isn't there, and a
+-    `mv -n`, which moves nothing onto a file that is, which act on `remote_dirs` and `remote_files` as the device would,
++    `mv -n`, which moves nothing onto a file that is, also inside `if [ ! -e <path> ]; then …; fi`, which act on `remote_dirs` and `remote_files` as the device would,
+     each alone or followed by `&& stat -c %s <file>` (its size) or `&& if [ -e <path> ]; then echo <word>; fi`, and
+     `true`, which answers: the probe a step sends
+     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
 diff --git a/tests/test_settings_dolphin.py b/tests/test_settings_dolphin.py
 index e841c8d..87cd51f 100644
 --- a/tests/test_settings_dolphin.py
@@ -3642,12 +3678,143 @@ index e841c8d..87cd51f 100644
 +    assert said() == [f"  {'copy':<16} {'dolphin':<14} 1 file {yours}/{region} -> {gc}/{region}" for region in ("USA", "JAP")]
 +    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
 +    assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"usa", b"jap") and said() == []
+diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
+index 4120425..3ee1e2d 100644
+--- a/tests/test_settings_step.py
++++ b/tests/test_settings_step.py
+@@ -619,13 +619,6 @@ def test_the_wait_takes_a_folder_as_well_as_files(monkeypatch):
+     assert waits == [1]
+ 
+ 
+-def test_an_app_a_move_closed_is_closed_again_after_its_first_run():
+-    close = _Closing(dev := nova_device(), DOLPHIN)
+-    close()
+-    _open_once(dev, DOLPHIN, [], close)
+-    assert [c.split()[0] for c in dev.commands] == ["input", "am", "monkey", "input", "am"] and close.done
+-
+-
+ def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
+     b, plan = installed_this_run(tmp_path, first_run_writes=True)
+     del b.dev.packages[RETROARCH]
+diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
+index 4442a5b..28f9c8d 100644
+--- a/tests/test_settings_system_files.py
++++ b/tests/test_settings_system_files.py
+@@ -6,7 +6,7 @@ from dataclasses import replace
+ 
+ import pytest
+ 
+-from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
++from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
+ from reap.errors import DeviceError
+ from reap.install.apply import NOT_ATTEMPTED
+ from reap.run import Outcome
+@@ -53,14 +53,16 @@ ASK = """system_files:
+ """
+ 
+ 
+-def system_bench(tmp_path, app, places, block, config, files=(), first_run="nothing", outcome="unchanged"):
++def system_bench(tmp_path, app, places, block, config, files=(), first_run="nothing", outcome="unchanged", keys=(),
++                 legacy=False, move_files=False):
+     """`app` with `places` and a mapping holding `block`, on scoped storage with the controller mode set, and `files`,
+-    each path with its size. `outcome="install"`: planned for install and not on the device yet."""
++    each path with its size. `outcome="install"`: planned for install and not on the device yet. `keys`: those
++    its settings files hold. `legacy`: with the storage permission instead, so it can use a folder of yours."""
+     apps_dir = tmp_path / "data" / "apps"
+     apps_dir.mkdir(parents=True)
+     shutil.copy(data_dir() / "folders.json", apps_dir.parent / "folders.json")
+-    package = f"org.example.{app}"
+-    facts = Facts(Build(package, None, 34), "1.0", places, None, ())
++    package, sdk, granted = f"org.example.{app}", 28 if legacy else 34, (READ, WRITE) if legacy else ()
++    facts = Facts(Build(package, None, sdk), "1.0", places, None, keys)
+     save_stored(apps_dir, StoredScan(app, Source("r", "v1", "c"), facts))
+     (apps_dir / f"{app}.yaml").write_text(
+         "reviewed: {release: v1, commit: c, version: '1.0'}\n"
+@@ -68,10 +70,10 @@ def system_bench(tmp_path, app, places, block, config, files=(), first_run="noth
+     dev = nova_device()
+     dev.switch = "1"
+     if outcome == "unchanged":
+-        install(dev, package, 34, "1.0", uid=10160)
++        install(dev, package, sdk, "1.0", granted=granted, uid=10160)
+     dev.remote_files.update({path: bytes(size) for path, size in dict(files).items()})
+-    step = SettingsStep(apps=Apps(apps_dir))
+-    return bench(tmp_path, dev, [planned(tmp_path, app, package, outcome=outcome, target_sdk=34, permissions=())], config=config, step=step)
++    step = SettingsStep(apps=Apps(apps_dir), move_files=move_files)
++    return bench(tmp_path, dev, [planned(tmp_path, app, package, outcome=outcome, target_sdk=sdk, permissions=granted)], config=config, step=step)
+ 
+ 
+ def ps2_bench(tmp_path, files=(), config=PS2, at=("app_external", "bios"), block=ASK, **kwargs):
+@@ -977,7 +979,7 @@ def test_a_first_run_that_needs_no_taps_makes_the_folder_and_both_systems_are_co
+     assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_dreamcast", DATA, 1, "flycast"), copied(f"{BIOS}/sega_naomi", DATA, 1, "flycast")]
+     assert plan.changes  # copies alone are a change
+     assert closes(plan) == ["flycast"]  # it's opened and closed
+-    assert "flycast: its files appear on its first run; apply opens it once and closes it" in plan.notes
++    assert "flycast: its folders appear on its first run; apply opens it once and closes it" in plan.notes
+     assert f"flycast: 1 file in {BIOS}/sega_dreamcast not copied: it goes in {DATA}/dc, which isn't there, and only flycast makes folders in its own storage" in plan.notes
+     outcomes = b.step.apply(b.run, plan, b.earlier)
+     assert all(outcome.ok and not outcome.pending for outcome in outcomes) and len(b.opens) == 1
+@@ -1072,8 +1074,8 @@ def first_run(b, monkeypatch, makes):
+ 
+ 
+ def did(b, package):
+-    """What `apply` did for the app, in order: opened it, closed it, wrote a file of its own, copied one of yours."""
+-    names = {f"monkey -p {package} ": "open", f"am force-stop {package}": "close", f"cp {STORAGE}/Android/": "write", f"cp {BIOS}/": "copy"}
++    """What `apply` did for the app, in order: opened it, closed it, moved a file, wrote a file of its own, copied one of yours."""
++    names = {f"monkey -p {package} ": "open", f"am force-stop {package}": "close", f"mv {STORAGE}/Android/": "move", f"cp {STORAGE}/Android/": "write", f"cp {BIOS}/": "copy"}
+     return [name for command in b.dev.commands for start, name in names.items() if command.startswith(start)]
+ 
+ 
+@@ -1127,7 +1129,7 @@ def test_a_launch_the_device_refuses_is_said_once_and_the_rest_goes_on(tmp_path)
+     plan = b.step.plan(b.run, b.earlier)
+     cfg = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
+     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(False, f"retroarch: {OPENING}"), Outcome(True, cfg, pending=True), SYSTEM_WAITS]
+-    assert did(b, RETROARCH) == ["open"]  # nothing to close
++    assert did(b, RETROARCH) == ["open", "close"]  # it may be open all the same
+ 
+ 
+ @pytest.mark.parametrize("times, said", [(1, []), (2, [Outcome(False, f"flycast: {OPENING}")])])
+@@ -1173,3 +1175,35 @@ def test_an_app_is_never_opened_for_a_folder_a_key_names(tmp_path, folder):
+         assert b.step.apply(b.run, plan, b.earlier)[-1] == waits and did(b, RETROARCH) == writes
+     work = plan.data.apps[0]
+     assert step_module._to_make(replace(work, first_run="launch")) == []  # nor waited for, when it's opened for a file
++
++
++FLYCAST = f"{STORAGE}/Android/data/org.example.flycast/files"
++INI = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.ini"),))
++ONE_BIOS = "system_files: {bios: {systems: {sega_dreamcast: {}}}}\n"
++
++
++def test_an_app_is_opened_before_its_files_move_and_is_closed_once(tmp_path, monkeypatch):
++    saves = Mover("key", file="a.ini", key=("Dirs", "Saves"))
++    places = {
++        "a.ini": INI, "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),)),
++        "saves": Place("folder", purpose="saves", at=(Alternative("app_external", "saves"),), moved_by=(saves,))}
++    files = {f"{FLYCAST}/a.ini": 0, f"{FLYCAST}/saves/game.srm": 1, f"{BIOS}/sega_dreamcast/dc_boot.bin": 1}
++    b = system_bench(
++        tmp_path, "flycast", places, ONE_BIOS, enabled("sega_dreamcast"), files, keys=(Key("a.ini", ("Dirs", "Saves"), "path"),),
++        legacy=True, move_files=True)
++    first_run(b, monkeypatch, {f"{FLYCAST}/bios": 1})
++    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
++    assert all(outcome.ok and not outcome.pending for outcome in outcomes)
++    assert did(b, "org.example.flycast") == ["open", "close", "move", "write", "copy"]
++
++
++def test_an_app_is_never_opened_for_a_folder_inside_one_a_key_names(tmp_path):
++    data = Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=(Mover("key", file="a.ini", key=("Dirs", "Data")),))
++    places = {"a.ini": INI, "data": data, "bios": Place("folder", purpose="bios", at=(Alternative("data", "bios"),))}
++    card = "/storage/1234-ABCD/Android/data/org.example.flycast/files"  # out
++    b = system_bench(
++        tmp_path, "flycast", places, ONE_BIOS, enabled("sega_dreamcast"), {f"{BIOS}/sega_dreamcast/dc_boot.bin": 1},
++        keys=(Key("a.ini", ("Dirs", "Data"), "path"),))
++    b.dev.remote_files[f"{FLYCAST}/a.ini"] = f"[Dirs]\nData = {card}\n".encode()
++    waits = Outcome(True, f"flycast: {card}/bios isn't there yet; open flycast once and leave it, then run again", pending=True)
++    assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier) == [waits] and did(b, "org.example.flycast") == []
 `````
 
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 1 failed, 1937 passed, 1 skipped: `plan` notes where Dolphin expects its system files.
+Expected: 5 failed, 1945 passed, 1 skipped: `plan` notes where Dolphin expects its system files, and the four corrections.
 
 - [ ] **Step 4: The code**
 
@@ -3666,18 +3833,116 @@ index 540476c..5300db0 100644
 +  bios_eur: {systems: {nintendo_gamecube: {from: EUR}}}
 +  bios_jap: {systems: {nintendo_gamecube: {from: JAP}}}
  settings: {}
+diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
+index bea4b13..0e67387 100644
+--- a/src/reap/settings/step.py
++++ b/src/reap/settings/step.py
+@@ -117,8 +117,12 @@ def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing)
+     """An app's first run, one that needs no taps: opened, then closed once each of `paths` is there or it has had long
+     enough. Which of them came is for the caller to look for. A close the device refuses is asked for once more, so an app
+     reap opened isn't left running without a word."""
+-    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
+-    close.done = False  # a move may have closed it before
++    try:
++        dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
++    except DeviceError:  # it may be open all the same
++        if not _lost(dev):
++            close()
++        raise
+     try:
+         _wait_for(dev, paths)
+     except DeviceError:  # one look refused: the app is still closed, and each path looked for again
+@@ -291,7 +295,8 @@ class SettingsStep:
+             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
+             _system_files(run, None, work, yours, rom_folders)
+         if work.first_run == "launch":
+-            work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
++            what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
++            work.notes.append(f"{key}: its {what} appear on its first run; apply opens it once and closes it")
+         if work.waits:
+             work.notes.append(work.waits)
+         work.notes = list(dict.fromkeys(work.notes))
+@@ -428,7 +433,7 @@ class SettingsStep:
+     ) -> tuple[list[Outcome], bool]:
+         """One app: its work again from the device as it is now, which decides the values, kept to the files,
+         instructions and, with --move-files, folders to move that the plan listed (you see every change first); then
+-        its folders made, a key's folder moved, its first run, its files written, a pick's folder moved, its system files
++        its folders made, its first run, a key's folder moved, its files written, a pick's folder moved, its system files
+         copied, its instructions listed and recorded. A key or a pick whose folder didn't all move, or whose move the
+         plan didn't list, is held: the key isn't written and the pick isn't listed, so the app keeps seeing what's there.
+         `works` are every app's, as planned. Returns the outcomes, and whether adb lost the device. A command the device
+@@ -484,19 +489,22 @@ class SettingsStep:
+             except DeviceError as exc:
+                 held[folder] = str(exc)
+         close = _Closing(run.device, work.package)
+-        moved, lost = _move_folders(run, work, first, close, held)  # before the keys that change the folders
+-        outcomes += moved
+-        if not lost:
+-            work = replace(work, files=_keeping(work.files, held))
+-            if work.first_run == "launch" and (to_make := _to_make(work)):  # once, for all of it, before a file is written
+-                try:
+-                    _open_once(run.device, work.package, to_make, close)
+-                except DeviceError as exc:
+-                    outcomes.append(Outcome(False, f"{key}: opening it once for its first run: {exc}"))
+-                    lost = _lost(run.device)
++        lost = False
++        if work.first_run == "launch" and (to_make := _to_make(work)):  # once, for all of it, before anything of its changes
++            try:
++                _open_once(run.device, work.package, to_make, close)
++            except DeviceError as exc:
++                outcomes.append(Outcome(False, f"{key}: opening it once for its first run: {exc}"))
++                lost = _lost(run.device)
++        if lost:
++            outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
++        else:
++            moved, lost = _move_folders(run, work, first, close, held)  # before the keys that change the folders
++            outcomes += moved
+         if lost:
+             outcomes += [Outcome(False, f"{key}: {file.shown}: {NOT_ATTEMPTED}") for file in work.files]
+         else:
++            work = replace(work, files=_keeping(work.files, held))
+             written, lost = self._write_files(run, work, close)
+             outcomes += written
+         if lost:
+diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
+index 6987f7a..dede1bf 100644
+--- a/src/reap/settings/system_files.py
++++ b/src/reap/settings/system_files.py
+@@ -239,6 +239,13 @@ def _unread(reads: Reads, file: str) -> bool:
+     return path is not None and reads.document(file) is None and reads.exists(path)
+ 
+ 
++def _by_default(reads: Reads, name: str) -> bool:
++    """Whether a place is where the app puts it by itself: at its default, and so is any place it's inside."""
++    places = reads.facts.places
++    inside = {alternative.base for alternative in places[name].at if alternative.base in places}
++    return reads.located(name).how == "at" and all(_by_default(reads, each) for each in inside)
++
++
+ def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: list[SystemFeed]) -> _Filling | None:
+     """The app's folder for a place, and what the enabled systems it's for look for in it; None, with a note, when reap
+     can't tell where it is (the file whose key names it can't be read, say) or can't list it."""
+@@ -253,7 +260,7 @@ def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: lis
+     if held is None:
+         return None
+     needed = [item for feed in feeds for group in feed.needs for item in group]
+-    return _Filling(path, held, _own(path), located.how == "at", [*_looked_for(reads, name), *needed])
++    return _Filling(path, held, _own(path), _by_default(reads, name), [*_looked_for(reads, name), *needed])
+ 
+ 
+ def _empty(source: str, name: str) -> str:
 `````
 
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1938 passed, 1 skipped, on each.
+Expected: 1950 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add -A docs src tasks tests
-git commit -m "Dolphin: your IPL files are copied to their regions' folders, and nothing is said without them"
+git commit -m "Dolphin: your IPL files are copied to their regions' folders, and nothing is said without them; an app is opened before its files move"
 ```
 
 ### Task 7: Picks: WatermelonDS and melonDS
@@ -3704,16 +3969,16 @@ A place with no folder until you pick one gets the pick as an instruction, once 
 <!-- diff 7-docs -->
 `````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index e519f9d..838ed24 100644
+index e130034..cebe101 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -113,7 +113,7 @@ pack release ──────fetch──────────────
  | `settings/files.py` | an app's files on the device, a scoped place's by each of its files: `Reads`, each file read and parsed once, with where each place is (and `found`, those it has placed) and whether a path is there; `same`, whether a key holds its wanted value (an absent key as the value below it, its default or the unbound word); `rewrite`, one file with only its managed keys changed, its original kept, pushed beside the old one and copied into it (keeping the app's owner), or a scoped file created, then read back and compared with the bytes pushed; `FileWork`, one file's work, `Copies`, one system's files to copy, `AppWork`, one app's work, which the step, `scoped`, `moving` and `system_files` pass between them, and `shown_name`, a file as `plan` names it | [writing.md](topics/writing.md#the-file-route) |
  | `settings/moving.py` | moving an app's files when a folder changes: `_moves`, each place your folders move, with the key or the instruction that moves it and what it leaves behind, a picked ROM folder once for each system the app runs (`_asked`); `_refusals`, the folders never moved from, since another place of any app uses them, one of your folders (`_yours`) is in them, or they are in or around a ROM folder (`_rom_roots`, `_roms_in`); `_key_folders` and `_keeping`, the keys held back until a folder's items have all moved; `_move_folders`, `--move-files`' moves, never over a file already there | [writing.md](topics/writing.md#moving-files-when-a-folder-changes) |
  | `settings/scoped.py` | the files with one per core, content folder or system (`_scoped`, once the app's own files are there): a frontend's emulator for each enabled system (`_frontend`), and the cores' and systems' files of a layered place (`_layered`, `_core_files`, with `_listed` and `_layers` reading the rest of each core's folder); the helpers that work out which files, folders and values from the config and the facts alone, with no device call: `_written`, `_stacked`, `_enabled`, `_runs`, `_system_folders` (the systems an app runs, each with its folder under a given root), `_rom_folders` (the ROM folders an app is asked for), `_system_file_folders` (the folders your system files for them are in), `_cores`, `_below`, `_sets`, `_no_folder_notes`, which a `by_hand` app gets too, `_no_folder_known`, `_with_settings`, `_level_notes` | [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
--| `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, and `_taken`, the notes on your files whose place another has; `apply`'s copies, kept to the plan's (`_planned_copies`) and made (`_copy`, which has the step open an app whose first run makes the folder), never in a folder made in an app's own storage (`_own`) | [writing.md](topics/writing.md#system-files) |
-+| `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one you pick (`_picks`) or only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, and `_taken`, the notes on your files whose place another has; `apply`'s copies, kept to the plan's (`_planned_copies`) and made (`_copy`, which has the step open an app whose first run makes the folder), never in a folder made in an app's own storage (`_own`) | [writing.md](topics/writing.md#system-files) |
- | `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file; `apply` works each app out again, kept to the files, instructions, moves and copies the plan listed, closes the app (or launches it once for a first run, and waits for the files and folders it makes: `_open_once`, `_wait_for`), with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, writes each file, copies the system files, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
+-| `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, and `_taken`, the notes on your files whose place another has; `apply`'s copies, kept to the plan's (`_planned_copies`) and made (`_copy`), never in a folder made in an app's own storage (`_own`) | [writing.md](topics/writing.md#system-files) |
++| `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one you pick (`_picks`) or only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, and `_taken`, the notes on your files whose place another has; `apply`'s copies, kept to the plan's (`_planned_copies`) and made (`_copy`), never in a folder made in an app's own storage (`_own`) | [writing.md](topics/writing.md#system-files) |
+ | `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file; `apply` works each app out again, kept to the files, instructions, moves and copies the plan listed, with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, launches the app once for a first run and waits for the files and folders it makes (`_to_make`, `_open_once`, `_wait_for`), or else closes it, writes each file, copies the system files, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
  | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
  | `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
@@ -3751,10 +4016,10 @@ index fb8b5f7..d19450a 100644
  | `only_beside_rom` | the files the core looks for only in the system's ROM folder, such as MAME 2003-Plus's `*.zip`: a list of at least one name, which may be a pattern, with no `/`. One at the top of your folder for the system, or of a folder in it named as `into`, is never copied, and `plan` says where it goes |
  
 diff --git a/docs/topics/writing.md b/docs/topics/writing.md
-index 35c4e56..28482e6 100644
+index 49c7cb8..7bb63da 100644
 --- a/docs/topics/writing.md
 +++ b/docs/topics/writing.md
-@@ -691,6 +691,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
+@@ -693,6 +693,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
    already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
    folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
    yours gets the same warning as where reap copies.
@@ -3774,10 +4039,10 @@ index 35c4e56..28482e6 100644
 <!-- diff 7-tests -->
 `````diff
 diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
-index 120d518..9d7038d 100644
+index 3ee1e2d..e611263 100644
 --- a/tests/test_settings_step.py
 +++ b/tests/test_settings_step.py
-@@ -795,7 +795,7 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
+@@ -799,7 +799,7 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
      b = melonds_bench(tmp_path / "default")
      plan = b.step.plan(b.run, b.earlier)
      assert plan.notes[0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
@@ -3787,13 +4052,13 @@ index 120d518..9d7038d 100644
      assert plan.lines == MELON_LINES and plan.changes and not plan.failed
      b = melonds_bench(tmp_path / "none", MELON_NONE)
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 22a521c..5f8f33d 100644
+index 28f9c8d..25628c8 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -1041,3 +1041,97 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
-     b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
-     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-     assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"USA", b"JAP")
+@@ -1207,3 +1207,97 @@ def test_an_app_is_never_opened_for_a_folder_inside_one_a_key_names(tmp_path):
+     b.dev.remote_files[f"{FLYCAST}/a.ini"] = f"[Dirs]\nData = {card}\n".encode()
+     waits = Outcome(True, f"flycast: {card}/bios isn't there yet; open flycast once and leave it, then run again", pending=True)
+     assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier) == [waits] and did(b, "org.example.flycast") == []
 +
 +
 +# Picks: WatermelonDS and melonDS, as shipped.
@@ -3893,7 +4158,7 @@ index 22a521c..5f8f33d 100644
 - [ ] **Step 3: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 10 failed, 1939 passed, 1 skipped: no pick is listed, and an empty file isn't said.
+Expected: 10 failed, 1951 passed, 1 skipped: no pick is listed, and an empty file isn't said.
 
 - [ ] **Step 4: The code**
 
@@ -3936,7 +4201,7 @@ index 5e5bd63..56b1abd 100644
    hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}
    hotkeys.save_state:   {route: by_hand, where: "Settings > Input > Key mapping: Quick Save"}
 diff --git a/src/reap/settings/system_files.py b/src/reap/settings/system_files.py
-index 6cd6a7c..19d1f25 100644
+index dede1bf..be9b51f 100644
 --- a/src/reap/settings/system_files.py
 +++ b/src/reap/settings/system_files.py
 @@ -1,8 +1,8 @@
@@ -3970,7 +4235,7 @@ index 6cd6a7c..19d1f25 100644
  
  _Files = dict[str, int]  # each file's path under a folder, with its size in bytes
  _AT_ONCE = 50  # the pairs of files compared in one command, well under what a command line holds
-@@ -179,6 +179,8 @@ def _system_files(
+@@ -180,6 +180,8 @@ def _system_files(
                  work.warnings.append(_lacks(system, feed, unmet, [source]))
          elif files.ask is not None:
              got += _asked(dev, reads, work, name, files.ask, system, feed, source, mine)
@@ -3979,7 +4244,7 @@ index 6cd6a7c..19d1f25 100644
          else:
              if name not in filling:
                  filling[name] = _filling(dev, reads, work, name, [each for other, _, _, each in feeds if other == name])
-@@ -214,6 +216,41 @@ def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
+@@ -215,6 +217,41 @@ def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
      return got
  
  
@@ -4026,7 +4291,7 @@ index 6cd6a7c..19d1f25 100644
 - [ ] **Step 5: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1949 passed, 1 skipped, on each.
+Expected: 1961 passed, 1 skipped, on each.
 
 - [ ] **Step 6: Commit**
 
@@ -4053,10 +4318,10 @@ One folder serves both systems, and Flycast keeps its saves in it. NAOMI can't s
 <!-- diff 8-tests -->
 `````diff
 diff --git a/tests/test_settings_system_files.py b/tests/test_settings_system_files.py
-index 5f8f33d..3f77153 100644
+index 25628c8..127262a 100644
 --- a/tests/test_settings_system_files.py
 +++ b/tests/test_settings_system_files.py
-@@ -1135,3 +1135,40 @@ def test_a_set_on_a_card_is_picked_there(tmp_path):
+@@ -1301,3 +1301,40 @@ def test_a_set_on_a_card_is_picked_there(tmp_path):
      b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds") + f"settings: {{folders: {{system_files: {card}}}}}\n")
      b.dev.remote_files[f"{card}/nintendo_ds/bios9.bin"] = bytes(4 * KIB)
      assert [pick.split(" as ")[0] for pick in bios_picks(b.step.plan(b.run, b.earlier))] == [f"{card}/nintendo_ds"]
@@ -4102,7 +4367,7 @@ index 5f8f33d..3f77153 100644
 - [ ] **Step 2: See them fail**
 
 Run: `uv run --isolated --python 3.13 pytest -q`
-Expected: 2 failed, 1949 passed, 1 skipped: no `copy` line for Flycast.
+Expected: 2 failed, 1961 passed, 1 skipped: no `copy` line for Flycast.
 
 - [ ] **Step 3: The code**
 
@@ -4132,7 +4397,7 @@ index 9ab7a34..378c4da 100644
 - [ ] **Step 4: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1951 passed, 1 skipped, on each.
+Expected: 1963 passed, 1 skipped, on each.
 
 - [ ] **Step 5: Commit**
 
@@ -4268,7 +4533,7 @@ index fd0f6a1..ef5873f 100644
 - [ ] **Step 3: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 1951 passed, 1 skipped, on each.
+Expected: 1963 passed, 1 skipped, on each.
 
 - [ ] **Step 4: The task file's status and progress,** stamped from `date`.
 
