@@ -1,9 +1,10 @@
 # Display plan 2, native sizes: the run
 
 ## Status: Done
-Started: 2026-12-23 09:12 CST · Updated: 2026-12-23 12:15 CST
+Started: 2026-12-23 09:12 CST · Updated: 2026-12-23 12:20 CST
 Built, reviewed and checked at `69dc63a`; all 47 sizes are stored as approved. The branch waits for the user to merge it.
-Six questions for the user are in the backlog, five of them about a size.
+The user keeps the five open sizes as stored for now. One question for the user is in the backlog: whether the nightly
+run should scan the cores.
 
 ## Goal
 
@@ -39,7 +40,8 @@ the branch ready for the user to merge.
 
 Decisions made during the run on the user's behalf, each with what it costs if wrong.
 
-**Numbers kept as you approved them, where the source gives another**
+**Numbers kept as you approved them, where the source gives another** (the user, afterwards: "Keep them", for now, with the
+SuperGrafx's 352, which the source doesn't settle)
 
 - **The Jaguar at 320x240.** Your decision 3, made knowing each game sets its own size. Cost if wrong: the width matches
   no game.
@@ -132,12 +134,14 @@ Decisions made during the run on the user's behalf, each with what it costs if w
   change for all 24 cores; PPSSPP, Dolphin and Flycast reproduce their stored scans from their real source; of 26
   one-line changes to the cores' source none goes unseen; the 47 stored sizes equal the approved tables; no
   `library_name`, format number, or file under `settings/` or `config/` changed.
+- 2026-12-23 12:20 CST: the user keeps the five open sizes as stored for now. Their backlog lines moved from the user to
+  display plan 4 and its device check D.
 
 ## Open / blocked
 
 - The merge is the user's. The display branches' order is in `tasks/2026-12-23-display-merge-order.md` on
-  `claude/display-research-6a517d`: display plan 1 and two notes branches first, then this one, which takes `main` before
-  it merges. Today it conflicts with `main` (`45ca5af`) in `tasks/backlog.md` alone, and with display plan 1's branch
-  (`1461da8`) in seven files, nine places: neighbouring lines and imports, of which both sides stay.
-- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": six questions for the user, five of them
-  about a size; five notes for display plans 3 and 4; and four for anyone passing.
+  `claude/display-research-6a517d`. Display plan 1 is in `main` (`0818337`); two document branches go next, then this one
+  takes `main`, once, and merges. It conflicts with `main` in seven files, nine places: neighbouring lines and imports, of
+  which both sides stay. Both suites run again after that.
+- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": one question for the user; ten notes for
+  display plans 3 and 4, four of them for the design's device check D; and four for anyone passing.

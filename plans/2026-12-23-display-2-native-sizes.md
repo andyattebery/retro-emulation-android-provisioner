@@ -44,6 +44,9 @@ true to it.
 3. **The Jaguar stays at 320x240.** Every Jaguar game sets its own width and height (`src/tom/tom.c:1876-1944`), and the
    core reports 320x240 until it does; 240 lines is also what the core falls back to. In a game with another height,
    RetroArch may pick another multiple than the one plan 4's rule names.
+4. **Five sizes stay as stored for now,** though the source points elsewhere ("Keep them", after the run): the Jaguar's
+   and the SuperGrafx's width, PicoDrive's Master System, the Commodore 64's PAL frame, and Dolphin's one aspect for the
+   GameCube and the Wii. What a running game shows may change one; the backlog says where each is looked at.
 
 ## The pieces
 

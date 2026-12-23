@@ -148,21 +148,6 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-23 native-sizes run → the SuperGrafx's width, stored 352 at 1.257: Daimakaimura fits it, 1941 fits 256 at 1.219, and
-  no source says what its other games use. Run one: RetroArch's log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect:
-  …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
-- 2026-12-23 native-sizes run → the Jaguar's width, stored 320 as you decided: its core draws 352, 281, 469 or 704, by the game,
-  and six games at twice their size. 352x240 is the mode the console starts in. (plans/2026-12-23-display-2-native-sizes.md,
-  "What the source says that the design doesn't")
-- 2026-12-23 native-sizes run → the Master System on PicoDrive, stored 256x192: the console starts at 248 wide, and a game that
-  shows its left column is 256. It decides whole multiples on a 1240x1080 screen, and only where a config runs that system on
-  PicoDrive. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
-- 2026-12-23 native-sizes run → the Commodore 64, stored as a PAL machine's 384x272 at 1.322: by default a game whose path says
-  `(USA)`, `(Japan)` or `NTSC` runs on an NTSC one, 384x247 at 1.166. (plans/2026-12-23-display-2-native-sizes.md, "What the
-  source says that the design doesn't")
-- 2026-12-23 native-sizes run → Dolphin's aspect, stored 1.333 for the GameCube and the Wii both: a Wii game is about a third
-  wider by default. One stored scan has one shape for an app, so another for the Wii is a change of its shape.
-  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
   says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
   (docs/topics/scanning.md, "Keeping up with releases")
@@ -340,6 +325,22 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → display plan 4: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
   so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
   numbers are found")
+- 2026-12-23 native-sizes run → display plan 4's device check D, with a SuperGrafx game running: its width stays stored as 352,
+  1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
+  log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
+  judgement")
+- 2026-12-23 native-sizes run → the same check, with a Jaguar game: its width stays stored as 320 for now (the user), though its
+  core draws 352, 281, 469 or 704, by the game, and six games at twice their size. 352x240 is the mode the console starts in.
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → the same check, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
+  user). The console starts at 248 wide, and a game that shows its left column is 256. It decides whole multiples on a 1240x1080
+  screen. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
+- 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
+  default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
+  (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
+  change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 
 ## Anyone, when passing
 
