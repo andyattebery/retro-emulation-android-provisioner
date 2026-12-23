@@ -1,9 +1,10 @@
 # Display, the first pieces: writing the design view
 
-## Status: Blocked
-Started: 2026-12-22 18:09 CST · Updated: 2026-12-22 18:17 CST
-The design view is written, `plans/2026-12-22-display-first-pieces-design.md`, and waits on the user's nine decisions.
-No plan is written and nothing is built.
+## Status: Done
+Started: 2026-12-22 18:09 CST · Updated: 2026-12-22 19:03 CST
+The design view is written and the user has answered its nine decisions; `plans/2026-12-22-display-first-pieces-design.md`
+holds the design as decided. No plan is written and nothing is built: the plan waits for the system-files thread to
+merge, since both change `src/reap/settings/`.
 
 ## Goal
 
@@ -23,6 +24,9 @@ native size, and the plain display settings with the two rules. The plan follows
 - **Whole-number scaling as a three-way policy** (`never`, `always`, `when_close`), not a switch with a rule beside it:
   the waterfall has no "unset", so a tier that turned it on could never hand it back to the rule. That leaves no plain
   switch in these pieces, which is put to the user as decision 3 (when the `bool` type is built).
+  **Rejected by the user:** "there should just be a "integer scale" bool setting that uses 0.93 for this when true. and
+  with integer scale off, it should fill the screen". Their shape is simpler and loses nothing: a share of 0 gives
+  "always". My worry came from giving the switch a forced-on state it didn't need.
 - **A rule's share measured against the picture that fills the screen,** not against the panel's height: a GBA picture
   on a 4:3 panel is bound by the width, and 5x of it is 93.8% of what fits, though 83% of the height. The research's
   table used the height; the design's table is the corrected one.
@@ -40,9 +44,17 @@ native size, and the plain display settings with the two rules. The plan follows
   keys against the stored scans (all found), its line numbers against the files. Six corrections made in the check
   (the count of recorded native sizes, three line numbers, PokeMini's multiple, PPSSPP's backend form, since the
   settings step applies no `written_as`).
+- 2026-12-22 19:03 CST: went through the nine decisions with the user, one at a time. Five went as recommended (the models file
+  in two blocks, native sizes per core and app, derived values as a field, a setting with no default, `unsupported`).
+  Four changed the design: no format number is bumped before a release (the user's question); resolution gets its own
+  target, a factor of the panel set by chipset, since it is "tune for the soc capability not only for the panel";
+  whole-number scaling is a `bool`, which brings the `bool` type and each app's words for true and false into this
+  plan; and the target ships at 0.95 on the 865 and 1.5 on the 8 Gen 2. Sections 1 to 5 of the design view rewritten to
+  match, and its data blocks, mapped keys, boolean words and resolution table checked again by script.
 
 ## Open / blocked
 
-- Waits on the user: the nine decisions in the design view.
+- Nothing waits on the user. Next is the plan, after the system-files thread merges.
+- For the other threads: no format number is bumped before reap's first release.
 - Found on the way, not part of this design: the settings step applies no key's `written_as` (only the bind device's),
   so a raw `GraphicsBackend` for PPSSPP would be written without its name. In the backlog.

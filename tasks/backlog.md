@@ -152,10 +152,6 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-22 display first pieces → the design view's nine decisions: the models file's shape, where a native size
-  lives, when the `bool` type is built, derived values as a field of the settings list, one share for both rules, a
-  setting with no default, a route that takes some values, the names, and 0.93 or 0.94.
-  (plans/2026-12-22-display-first-pieces-design.md, "Decisions for you")
 
 ## Waits on a named plan
 
@@ -342,12 +338,19 @@ the item, and where the detail is.
   lives, and an arcade system's; whether the video's stack parameters, set on a Nova, are the default or the Nova's;
   what `plan` does with a Slang shader on a device still on OpenGL; each app's spelling of true and false.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
-- 2026-12-22 display research → the `bool` setting type's plan: reap writes a raw bool key as lower-case `true` or
-  `false` for every app (`appdata/common.py`, `text`), unchecked against PPSSPP's `True` and Flycast's `yes`.
-  (the same file, section 7, answer 4)
+- 2026-12-22 display research, updated by the first-pieces design → the first display plan's `booleans`: reap writes a
+  raw bool key as lower-case `true` or `false` for every app (`appdata/common.py`, `text`). PPSSPP, Dolphin and Flycast
+  each read that (checked in their source), so nothing is misread; the app saves it back in its own spelling, and
+  whether a later `plan` then lists it again is unchecked. (plans/2026-12-22-display-first-pieces-design.md, answer 3)
 - 2026-12-22 display first pieces → the settings step: a stored key's `written_as` is applied nowhere when a key is
   written (`settings/wanted.py` uses only the bind device's), so a raw or mapped value for PPSSPP's `GraphicsBackend`
   is written as `3`, where PPSSPP writes `3 (VULKAN)`. (plans/2026-12-22-display-first-pieces-design.md, section 5)
+- 2026-12-22 display first pieces → the plan for the first display pieces, once the system-files thread has merged
+  (both change `src/reap/settings/`): written from the design view as the user decided it.
+  (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-22 display first pieces → every thread that reshapes a generated file: no format number is bumped before
+  reap's first release (the user, 2026-12-22); docs/topics/scanning.md still describes bumping.
+  (plans/2026-12-22-display-first-pieces-design.md, answer 1)
 
 ## Anyone, when passing
 
