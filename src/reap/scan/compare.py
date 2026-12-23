@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from reap.appdata import Input, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json, system_item, system_json
+from reap.appdata import Input, Native, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json, system_item, system_json
 
 
 @dataclass
@@ -86,6 +86,20 @@ def _place_diff(before: Place, after: Place) -> str:
     return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
 
 
+def native_text(native: Native | None) -> str:
+    return "no one size" if native is None else f"size {list(native.size)}, aspect {native.aspect}"
+
+
+def native_diff(before: Native | None, after: Native | None) -> str:
+    if before is None or after is None:
+        return f"{native_text(before)} -> {native_text(after)}"
+    return ", ".join(
+        f"{name} {_json(old)} -> {_json(new)}"
+        for name, old, new in (("size", list(before.size), list(after.size)), ("aspect", before.aspect, after.aspect))
+        if old != new
+    )
+
+
 def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan: Scan, uses: set[tuple[str, tuple[str, ...]]]) -> Report:
     """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken, and with
     no stored scan, so is a used key the new scan lacks."""
@@ -139,6 +153,8 @@ def compare(app: str, release: str, commit: str, stored: StoredScan | None, scan
         report.changed.append(f"version: {_json(stored.facts.version)} -> {_json(scan.facts.version)}{_at(scan, 'version')}")
     if stored.facts.input != scan.facts.input:
         report.changed.append(f"input: {_json(_input(stored.facts.input))} -> {_json(_input(scan.facts.input))}{_at(scan, 'input')}")
+    if stored.facts.native != scan.facts.native:
+        report.changed.append(f"native: {native_diff(stored.facts.native, scan.facts.native)}{_at(scan, 'native')}")
     return report
 
 

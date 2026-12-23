@@ -3,8 +3,9 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import CoreSource, StoredCore, data_dir
+from reap.appdata import CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
+from reap.scan.apps.native import Reading
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
@@ -120,13 +121,36 @@ def test_newest_is_the_head_of_the_specs_branch():
 
 def test_compare_reports_no_stored_facts_a_change_and_no_change():
     release = Release("master", "refs/heads/master", "1234567890")
-    first = compare("snes9x", release, None, "Snes9x", "libretro/libretro.cpp:4").render()
+    first = compare("snes9x", release, None, "Snes9x", "libretro/libretro.cpp:4", {}).render()
     assert first == 'snes9x master (1234567) against no stored facts\n  No stored facts yet: library_name "Snes9x". Accept to store it.'
     stored = StoredCore("snes9x", CoreSource("u", "master", "abcdef0123"), "Snes9x")
-    assert compare("snes9x", release, stored, "Snes9x", "libretro/libretro.cpp:4").render() == "snes9x master (1234567) against the stored facts (abcdef0)\n  No change."
-    changed = compare("snes9x", release, stored, "Snes9x Next", "libretro/libretro.cpp:5")
+    assert compare("snes9x", release, stored, "Snes9x", "libretro/libretro.cpp:4", {}).render() == "snes9x master (1234567) against the stored facts (abcdef0)\n  No change."
+    changed = compare("snes9x", release, stored, "Snes9x Next", "libretro/libretro.cpp:5", {})
     assert not changed.failed
     assert changed.render().endswith('  Changed (1):\n    library_name: "Snes9x" -> "Snes9x Next" (libretro/libretro.cpp:5)')
+
+
+def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
+    release = Release("master", "refs/heads/master", "1234567890")
+    now = {
+        "arcade": Reading(None, "video.c:66"),
+        "sega_genesis": Reading(Native((320, 240), 1.219), "system.c:1090, libretro.c:1269"),
+        "sega_saturn": Reading(Native((320, 240), 1.333), "libretro.c:46"),
+    }
+    assert compare("gx", release, None, "GX", "l.c:4", now).render().endswith(
+        '  No stored facts yet: library_name "GX", with the frames of 3 systems. Accept to store them.'
+    )
+    stored = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {"sega_cd": None, "sega_genesis": Native((320, 224), 1.306), "sega_saturn": None})
+    report = compare("gx", release, stored, "GX", "l.c:4", now)
+    assert report.new == ["native arcade: no one size (video.c:66)"]
+    assert report.gone == ["native sega_cd (was no one size)"]
+    assert report.changed == [
+        "native sega_genesis: size [320, 224] -> [320, 240], aspect 1.306 -> 1.219 (system.c:1090, libretro.c:1269)",
+        "native sega_saturn: no one size -> size [320, 240], aspect 1.333 (libretro.c:46)",
+    ]
+    assert not report.failed
+    same = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {system: reading.native for system, reading in now.items()})
+    assert compare("gx", release, same, "GX", "l.c:4", now).render().endswith("  No change.")
 
 
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():

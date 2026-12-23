@@ -1,24 +1,28 @@
-"""A libretro core's facts: its library_name, read from the core's source at the head of the branch the libretro
-buildbot builds it from (docs/topics/scanning.md#cores).
+"""A libretro core's facts: its library_name and the frame it draws each system at, read from the core's source at the
+head of the branch the libretro buildbot builds it from (docs/topics/scanning.md#cores).
 
 RetroArch names a core's config, remap and options folders after the library_name the core sets in
 retro_get_system_info, and only the core's source says what it is. One reader serves every core, driven by the core's
 Spec: the file that holds retro_get_system_info, and where the name's value lives when the assignment doesn't spell it
-out: a macro read from another file, or a value the build passes with -D. The Specs were seeded from the earlier
-project's facts and checked against each repository. A file or a macro that has moved is a ScanError naming it, fixed
-in the Spec (docs/topics/scanning.md#building-or-fixing-a-scanner).
+out: a macro read from another file, or a value the build passes with -D. reap.scan.apps.native reads the frames. The
+Specs are in reap.scan.corespecs: the names' were seeded from the earlier project's facts and checked against each
+repository. A file, a macro or a line that has moved is a ScanError naming it, fixed in the Spec
+(docs/topics/scanning.md#building-or-fixing-a-scanner).
 """
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 from reap.appdata import StoredCore
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
-from reap.scan.compare import Report
+from reap.scan.apps.native import Reading
+from reap.scan.compare import Report, _count, native_diff, native_text
+from reap.scan.corespecs import SPECS, Spec
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release
 from reap.scan.tree import Tree
@@ -26,65 +30,6 @@ from reap.scan.tree import Tree
 FUNCTION = "retro_get_system_info"
 _ASSIGNMENT = re.compile(r"library_name\s*=\s*(.+?)\s*;")
 _TOKEN = re.compile(r'\s*(?:"([^"\\]*)"|([A-Za-z_]\w*))')  # a literal with no escape in it, or an identifier
-
-
-@dataclass(frozen=True)
-class Spec:
-    """Where a core's library_name is read. `file` holds retro_get_system_info. `macro` is (file, regex), the regex
-    with one group and searched with re.MULTILINE: it gives the name's value when the assignment's right-hand side is
-    one identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
-    `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
-    #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is."""
-
-    repository: str
-    branch: str
-    file: str
-    macro: tuple[str, str] | None = None
-    defines: dict[str, str] = field(default_factory=dict)
-
-
-# reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
-# aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
-SPECS: dict[str, Spec] = {
-    "a5200": Spec("https://github.com/libretro/a5200.git", "master", "libretro/libretro.c"),
-    "bluemsx": Spec("https://github.com/libretro/blueMSX-libretro.git", "master", "libretro.c"),
-    "fbneo": Spec(
-        "https://github.com/libretro/FBNeo.git", "master", "src/burner/libretro/libretro.cpp",
-        # libretro.cpp redefines APP_TITLE for a subset build; title.h's #ifdef FBNEO_DEBUG branch is the [DEBUG] one
-        macro=("src/burner/title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"'),
-    ),
-    "gambatte": Spec("https://github.com/libretro/gambatte-libretro.git", "master", "libgambatte/libretro/libretro.cpp"),
-    "genesis_plus_gx": Spec("https://github.com/libretro/Genesis-Plus-GX.git", "master", "libretro/libretro.c"),
-    "handy": Spec("https://github.com/libretro/libretro-handy.git", "master", "libretro/libretro.cpp"),
-    "mame2003_plus": Spec("https://github.com/libretro/mame2003-plus-libretro.git", "master", "src/mame2003/mame2003.c"),
-    "mednafen_ngp": Spec("https://github.com/libretro/beetle-ngp-libretro.git", "master", "libretro.c"),
-    "mednafen_pce_fast": Spec("https://github.com/libretro/beetle-pce-fast-libretro.git", "master", "libretro.c"),
-    "mednafen_supergrafx": Spec("https://github.com/libretro/beetle-supergrafx-libretro.git", "master", "libretro.cpp"),
-    "mednafen_vb": Spec("https://github.com/libretro/beetle-vb-libretro.git", "master", "libretro.cpp"),
-    "mesen": Spec("https://github.com/libretro/Mesen.git", "master", "Libretro/libretro.cpp"),
-    "mesen-s": Spec("https://github.com/libretro/Mesen-S.git", "master", "Libretro/libretro.cpp"),
-    "mgba": Spec(
-        "https://github.com/libretro/mgba.git", "master", "src/platform/libretro/libretro.c",
-        macro=("CMakeLists.txt", r"^project\((\w+)"),  # projectName is CMake's PROJECT_NAME
-    ),
-    "mupen64plus_next": Spec("https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c"),
-    "neocd": Spec("https://github.com/libretro/neocd_libretro.git", "master", "src/libretro.cpp"),
-    "picodrive": Spec("https://github.com/libretro/picodrive.git", "master", "platform/libretro/libretro.c"),
-    "pokemini": Spec("https://github.com/libretro/PokeMini.git", "master", "libretro/libretro.c"),
-    "prosystem": Spec("https://github.com/libretro/prosystem-libretro.git", "master", "core/libretro.c"),
-    "snes9x": Spec("https://github.com/libretro/snes9x.git", "master", "libretro/libretro.cpp"),
-    "stella": Spec(
-        "https://github.com/stella-emu/stella.git", "master", "src/os/libretro/libretro.cxx",
-        macro=("src/os/libretro/StellaLIBRETRO.hxx", r'getCoreName\(\)\s*\{\s*return\s*"([^"]+)"'),  # stella.getCoreName()
-    ),
-    "vice_x64sc": Spec(
-        "https://github.com/libretro/vice-libretro.git", "master", "libretro/libretro-core.c",
-        # "VICE " CORE_NAME: the Makefile passes -DCORE_NAME=\"$(EMUTYPE)\", and the Android recipe EMUTYPE=x64sc
-        defines={"CORE_NAME": "x64sc"},
-    ),
-    "virtualjaguar": Spec("https://github.com/libretro/virtualjaguar-libretro.git", "master", "libretro.c"),
-    "yabasanshiro": Spec("https://github.com/libretro/yabause.git", "yabasanshiro", "yabause/src/libretro/libretro.c"),
-}
 
 
 def newest(cache: GitCache, spec: Spec) -> Release:
@@ -182,13 +127,25 @@ class CoreReport(Report):
         return f"the stored facts ({self.against[:7]})" if self.against else "no stored facts"
 
     def _nothing_stored(self) -> str:
-        return f"No stored facts yet: library_name {_json(self.name)}. Accept to store it."
+        if not self.systems:
+            return f"No stored facts yet: library_name {_json(self.name)}. Accept to store it."
+        return f"No stored facts yet: library_name {_json(self.name)}, with the frames of {_count(self.systems, 'system')}. Accept to store them."
 
 
-def compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str) -> CoreReport:
-    """The name read at the branch's head against the stored one. A different name is Changed, never Broken: reap
-    writes the stored name until the new one is accepted."""
-    report = CoreReport(core, release.name, release.commit, stored.source.commit if stored else None, name=name)
-    if stored is not None and stored.library_name != name:
+def compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str, natives: Mapping[str, Reading]) -> CoreReport:
+    """The name and the frames read at the branch's head against the stored ones. A difference is New, Gone or Changed,
+    never Broken: reap goes by the stored facts until the new ones are accepted."""
+    report = CoreReport(core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives), name=name)
+    if stored is None:
+        return report
+    if stored.library_name != name:
         report.changed.append(f"library_name: {_json(stored.library_name)} -> {_json(name)} ({where})")
+    for system in sorted(natives.keys() - stored.native.keys()):
+        report.new.append(f"native {system}: {native_text(natives[system].native)} ({natives[system].where})")
+    for system in sorted(stored.native.keys() - natives.keys()):
+        report.gone.append(f"native {system} (was {native_text(stored.native[system])})")
+    for system in sorted(natives.keys() & stored.native.keys()):
+        before, now = stored.native[system], natives[system]
+        if before != now.native:
+            report.changed.append(f"native {system}: {native_diff(before, now.native)} ({now.where})")
     return report
