@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Place, data_folder_moves, key_item, place_item
+from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Native, Place, data_folder_moves, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -290,7 +290,7 @@ def test_a_missing_file_is_a_scanner_problem():
 
 def test_where_covers_every_fact():
     scan = flycast.scan(tree())
-    expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
+    expected = {"build", "version", "input", "native"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
     assert set(scan.where) == expected
     assert len(scan.facts.places) == 9
     assert scan.where[key_item(PAD, ("btn_menu",))] == line_of(flycast.MAPPING_CPP, '"btn_menu"')
@@ -298,9 +298,18 @@ def test_where_covers_every_fact():
     assert scan.where["input"] == line_of(flycast.ANDROID_PAD, "DC_BTN_X")  # the Dreamcast's map, not the arcade one
     assert scan.where[place_item("data")] == line_of(flycast.ACTIVITY, "getExternalFilesDir")
     assert scan.where[place_item("bios")] == line_of(flycast.OSLIB, "std::string findNaomiBios(")
-    for item, at in scan.where.items():
-        path, _colon, line = at.rpartition(":")
-        assert path in FILES and 1 <= int(line) <= len(FILES[path].splitlines()), item
+    for item, places in scan.where.items():
+        for at in places.split(", "):  # the 1x size has a line for each of its numbers
+            path, _colon, line = at.rpartition(":")
+            assert path in FILES and 1 <= int(line) <= len(FILES[path].splitlines()), item
+
+
+def test_the_1x_size_is_the_dreamcast_s_picture():
+    scan = flycast.scan(tree())
+    assert scan.facts.native == Native((640, 480), 1.333)
+    assert scan.where["native"] == f"{flycast.VIDEO_UI}:3, {flycast.VIDEO_UI}:1, {flycast.TRANSFORM}:3"
+    with pytest.raises(ScanError, match=r"settings_video\.cpp: .*, which gives native height, matches nothing"):
+        flycast.scan(edit(flycast.VIDEO_UI, "vres[i] = scalings[i] * 480;", "vres[i] = heights[i];"))
 
 
 @pytest.mark.parametrize(

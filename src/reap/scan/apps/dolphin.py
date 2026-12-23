@@ -13,6 +13,7 @@ At the release's commit it reads:
 - InputCommon/ControllerInterface: how Android's controls and pads are named, which the mapping's encoder writes;
 - DirectoryInitialization.kt, MainPresenter.kt, GameFileCache.kt and MainSettings.{h,cpp}: the data folder,
   the picked ROM folders, the saves, and where the GameCube's BIOS is looked for;
+- VideoCommon/VideoCommon.h and Core/HW/VideoInterface.cpp: the 1x size, and the aspect it's shown at;
 - app/build.gradle.kts, CMakeLists.txt and CMake/ScmRevGen.cmake: the build, the features it turns on, and the
   version. The source spells no `2609b`: it holds 2609 and 2, and the second number is the tag's letter.
 
@@ -31,6 +32,7 @@ from reap.appdata import Alternative, BiosFile, Build, Facts, Input, Key, ListRu
 from reap.errors import ScanError
 from reap.scan.apps import android
 from reap.scan.apps.cpp import compiled_lines, enum, method, strip_comment
+from reap.scan.apps.native import Frame, Read, read_natives
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
@@ -126,6 +128,9 @@ GRADLE = f"{APP}app/build.gradle.kts"
 CMAKE = "CMakeLists.txt"
 SCM = "CMake/ScmRevGen.cmake"
 REGIONS = "const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle style)"
+
+VIDEO_COMMON_H = f"{CORE}VideoCommon/VideoCommon.h"
+VIDEO_INTERFACE = f"{CORE}Core/HW/VideoInterface.cpp"
 
 DOLPHIN = "Dolphin.ini"
 NO_FILE = frozenset({"SYSCONF", "Session", "GameSettingsOnly"})  # settings the config system keeps in no INI file
@@ -273,6 +278,14 @@ class _Source(NamedTuple):
         return self.line(offset)
 
 
+FRAME = Frame(  # the console's framebuffer, which InternalResolution multiplies, at the 4:3 of a full TV picture. Each game is
+    # shown a little narrower, by the borders its video mode leaves, and one drawn for a wide TV at 16:9
+    Read(VIDEO_COMMON_H, r"^constexpr u32 EFB_WIDTH = (\d+)u;"),
+    Read(VIDEO_COMMON_H, r"^constexpr u32 EFB_HEIGHT = (\d+)u;"),
+    Read(VIDEO_INTERFACE, r"^\s*return ratio \* \(([\d.]+)f / ([\d.]+)f\);"),
+)
+
+
 def newest(cache: GitCache) -> Release:
     """The highest YYMM tag on GitHub, with the letter of a hotfix after it (2609 < 2609a < 2609b); the 5.0 tags of
     the older releases don't fit."""
@@ -314,7 +327,9 @@ def scan(tree: Tree) -> Scan:
     input_, where["input"] = _input(read)
     build, where["build"] = _build(read(GRADLE).splitlines())
     version, where["version"] = _version(read(SCM).splitlines())
-    return Scan(Facts(build, version, places, input_, tuple(keys)), where)
+    native = read_natives(tree, {"native": FRAME})["native"]
+    where["native"] = native.where
+    return Scan(Facts(build, version, places, input_, tuple(keys), native=native.native), where)
 
 
 # --- reading the source ------------------------------------------------------------------------------

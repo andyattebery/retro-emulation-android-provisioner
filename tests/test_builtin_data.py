@@ -6,6 +6,7 @@ import yaml
 
 from reap.appdata import controller_from, data_dir, dump_controller, save_controller
 from reap.config.builtin import load_builtin, system_ids
+from reap.scan.apps import SCANNERS
 from reap.scan.apps.native import PerGame
 from reap.scan.cores import SPECS
 from reap.errors import ConfigError
@@ -158,6 +159,12 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
     assert {system for native in natives.values() for system, frame in native.items() if frame is None} == {
         system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)
     }
+
+
+def test_the_apps_whose_scanner_reads_a_1x_size():
+    apps = load_builtin().apps
+    native = {app: apps.stored(app).facts.native for app in SCANNERS}
+    assert {app for app, size in native.items() if size is not None} == {"dolphin", "flycast", "ppsspp"}
 
 
 def shipped_data(tmp_path):

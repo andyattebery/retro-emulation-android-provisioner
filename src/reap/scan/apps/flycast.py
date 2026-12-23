@@ -22,6 +22,7 @@ from reap.scan.apps import android
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.flycastoptions import FILES as OPTION_FILES
 from reap.scan.apps.flycastoptions import DEFINED, KINDS, KNOWN, OPTION_CPP, OPTION_H, STRING, Option, compiled, read_options
+from reap.scan.apps.native import Frame, Read, read_natives
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
@@ -42,6 +43,8 @@ EMULATOR_CPP = "core/emulator.cpp"
 NAOMI_ROMS = "core/hw/naomi/naomi_roms.cpp"
 NAOMI_CART = "core/hw/naomi/naomi_cart.cpp"
 SETTINGS_UI = "core/ui/settings_general.cpp"
+VIDEO_UI = "core/ui/settings_video.cpp"
+TRANSFORM = "core/rend/transform_matrix.cpp"
 GUI = "core/ui/gui.cpp"
 GUI_H = "core/ui/gui.h"
 NULLDC = "core/nullDC.cpp"
@@ -144,6 +147,13 @@ _DEFINES_AN_OPTION = re.compile(r"\bOption(?:String|<.+>)\s+\w+\s*[({]")
 _OPTION_CLASS = re.compile(r": public (?:config::)?Option<")  # option.h has two, which its reader takes
 
 
+FRAME = Frame(  # the Dreamcast's picture, which rend.Resolution is a multiple of
+    Read(VIDEO_UI, r'^\s*resLabels\[i\] = std::to_string\(\(int\)\(scalings\[i\] \* (\d+)\)\) \+ "x"'),
+    Read(VIDEO_UI, r"^\s*vres\[i\] = scalings\[i\] \* (\d+);"),
+    Read(TRANSFORM, r"^\s*aspectRatio = ([\d.]+)f / ([\d.]+)f;\s*\}\s*\}\s*return aspectRatio \* config::ScreenStretching / 100\.f;"),
+)
+
+
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
     """The release the pack installs for com.flycast.emulator, at its tag's commit. The pack is cached under
     var/cache/packs beside the source caches, where `reap pack` keeps it."""
@@ -179,7 +189,9 @@ def scan(tree: Tree) -> Scan:
     where["input"] = f"{ANDROID_PAD}:{pad}"
     _native(tree, native)
     android.sweep(tree, SPEC, {ACTIVITY, APPLICATION, CONFIG_JAVA}, set(), layout=LAYOUT)
-    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
+    native = read_natives(tree, {"native": FRAME})["native"]
+    where["native"] = native.where
+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native.native), where)
 
 
 def _keys(options: dict[str, Option], ui: list[str], where: dict[str, str]) -> list[Key]:

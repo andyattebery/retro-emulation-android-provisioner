@@ -29,6 +29,7 @@ At the release's commit it reads:
   the same folder picker, whose grant the app keeps;
 - Core/Util/PathUtil.cpp and Core/Util/RecentFiles.cpp: the folders under the memstick, the PSP folder-name
   rule, the per-game file, the recent-files keys;
+- GPU/Common/PresentationCommon.cpp: the 1x size, and the aspect it's shown at;
 - android/build.gradle.kts and README.md: the build, and the version. The tree holds no version string; the
   README's "What's new in" heading names the release, and the APK's versionName keeps the tag's v.
 
@@ -48,6 +49,7 @@ from typing import Callable, NamedTuple
 from reap.appdata import Alternative, Build, Facts, Input, Key, ListRule, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps.cpp import compiled_lines, find, strip_comment
+from reap.scan.apps.native import Frame, Read, read_natives
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
@@ -83,6 +85,7 @@ GAME_BROWSER = "UI/GameBrowser.cpp"
 GRADLE = "android/build.gradle.kts"
 README = "README.md"
 ENGLISH = "assets/lang/en_US.ini"
+PRESENTATION = "GPU/Common/PresentationCommon.cpp"
 INI = "ppsspp.ini"
 CONTROLS = "controls.ini"
 GAME_CONFIG = "game_config"
@@ -185,6 +188,13 @@ class _Constants(NamedTuple):
     cut: set[str]  # the enums the reader stopped inside
 
 
+FRAME = Frame(  # the PSP's screen, which InternalResolution multiplies
+    Read(PRESENTATION, r"^\s*\*width = (\d+) \* zoom;\s*\*height = \d+ \* zoom;\s*\}\s*\*scaleFactor = zoom;"),
+    Read(PRESENTATION, r"^\s*\*height = (\d+) \* zoom;\s*\}\s*\*scaleFactor = zoom;"),
+    Read(PRESENTATION, r"^\s*CalculateDisplayOutputRect\(config, &rc_, ([\d.]+)f, ([\d.]+)f, frame, uvRotation, output\.orientation\);"),
+)
+
+
 def newest(cache: GitCache) -> Release:
     """The highest vN.N or vN.N.N tag on GitHub; git-describe shapes such as v1.5.4-1041-ga16a7f0 don't fit."""
     return highest_tag(cache, SOURCE, r"v(\d+)\.(\d+)(?:\.(\d+))?")
@@ -232,7 +242,9 @@ def scan(tree: Tree) -> Scan:
     build, where["build"] = _build(read(GRADLE).splitlines())
     version, where["version"] = _version(read(README).splitlines())
     input, where["input"] = _input(read(INPUT_DEVICE).splitlines(), keymap)
-    return Scan(Facts(build, version, places, input, tuple(keys)), where)
+    native = read_natives(tree, {"native": FRAME})["native"]
+    where["native"] = native.where
+    return Scan(Facts(build, version, places, input, tuple(keys), native=native.native), where)
 
 
 # --- the build's #ifs ---------------------------------------------------------------------------------

@@ -15,7 +15,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "PSP/PPSSPP_STATE", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "by_keycode", "modifier": null},
-  "native": null,
+  "native": {"size": [480, 272], "aspect": 1.765},
   "systems": null,
   "keys": [
     {"file": "controls.ini", "key": ["ControlMapping", "Alt speed 1"], "type": "binding"},

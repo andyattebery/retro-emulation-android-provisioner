@@ -705,6 +705,13 @@ RECEIVER = """\
 import android.content.SharedPreferences;
 """
 
+VIDEO_UI = """        	vres[i] = scalings[i] * 480;
+        	if (!config::Widescreen)
+        		resLabels[i] = std::to_string((int)(scalings[i] * 640)) + "x" + std::to_string((int)(scalings[i] * 480));
+        	else
+        		resLabels[i] = std::to_string((int)(scalings[i] * 480 * 16 / 9)) + "x" + std::to_string((int)(scalings[i] * 480));
+"""
+
 FILES = {
     flycastoptions.OPTION_CPP: OPTION_CPP,
     flycastoptions.OPTION_H: OPTION_H,
@@ -722,6 +729,8 @@ FILES = {
     flycast.NAOMI_ROMS: NAOMI_ROMS,
     flycast.NAOMI_CART: NAOMI_CART,
     flycast.SETTINGS_UI: SETTINGS_UI,
+    flycast.VIDEO_UI: VIDEO_UI,
+    flycast.TRANSFORM: "\t\telse\n\t\t{\n\t\t\taspectRatio = 4.f / 3.f;\n\t\t}\n\t}\n\treturn aspectRatio * config::ScreenStretching / 100.f;\n",
     flycast.GUI: GUI,
     flycast.GUI_H: GUI_H,
     flycast.NULLDC: NULLDC,
