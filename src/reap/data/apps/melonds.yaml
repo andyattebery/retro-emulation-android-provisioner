@@ -1,6 +1,13 @@
 # melonds's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
 reviewed: {"release": "2.0.1", "commit": "5ec3648d68382dea9c17d6fbf02544e5c2c0afed", "version": "2.0.1"}
 first_run: {asks: nothing, checked_on: "2.0.1"}
+system_files:
+  bios_ds:
+    also: "Settings > System > Custom BIOS and firmware: DS BIOS directory, with Use custom BIOS and firmware on"
+    systems: {nintendo_ds: {}}
+  bios_dsi:
+    also: "Settings > System > Custom BIOS and firmware: DSi BIOS directory; a DSi console needs the DS set picked too"
+    systems: {nintendo_ds: {from: dsi}}
 settings:
   hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}
   hotkeys.save_state:   {route: by_hand, where: "Settings > Input > Key mapping: Quick Save"}

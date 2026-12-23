@@ -10,7 +10,7 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
   every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
   says what else a scanner promises).
 - **`reap-scan cores`:** reads each RetroArch core's `library_name` from its source ([Cores](#cores)).
-- **`reap-scan models`:** probes a model's controller on a device you hold.
+- **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
 - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
   table](#the-folder-table)).
 
@@ -36,7 +36,12 @@ maintainer decides about the app goes in the mapping.
   fixed order. Since there are no line numbers, the diff of an `accept` is exactly that release's
   changes.
 - **Closed:** each field takes only the values listed here. A scanner that needs a new one adds it to
-  `reap.appdata`, and to this doc, in the same change. `format` versions the schema itself.
+  `reap.appdata`, and to this doc, in the same change.
+- **`format` says which version of the schema the file is in,** so that a file in another version is refused rather than
+  misread. No format number is bumped before reap's first release: until then a schema change keeps the number, and the
+  files it affects are reshaped in the same change. One left in a shape the schema no longer has is refused anyway, since
+  it isn't in the form `accept` writes. The same goes for the `format` of the [cores' facts](#cores), the [models'
+  facts](#the-facts) and the [folder table](#the-folder-table).
 
 | field | holds |
 |---|---|
@@ -70,8 +75,8 @@ there ([install.md](install.md#storage-access)).
   | `hex` | hexadecimal digits, written in the app's own form (PPSSPP writes a `0x` prefix and a fixed width); the encoder owns the form |
   | `string` | any text |
   | `path` | a path on the device |
-  | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences, which the `preferences` encoder owns. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
-  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file, which the `preferences` encoder owns. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
+  | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
+  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
@@ -142,15 +147,14 @@ name, such as `retroarch.cfg`, and other places get a name where a rule needs on
 RetroArch's `core_options` ([Cores](#cores)). A folder that reap's rules use also has a `purpose`, and
 more than one place can share one, so melonDS has a `bios` place for DS and another for DSi:
 - `data`: the app's data folder;
-- `bios`, `saves`, `states` and `roms`: the purpose folders behind `settings.folders`
-  ([settings.md](settings.md#folders));
-- `firmware`: firmware the app installs itself, which placing system files, a later revision, can't copy
-  in.
+- `saves`, `states` and `roms`: the purpose folders behind `settings.folders` ([settings.md](settings.md#folders));
+- `bios`: where the app looks for system files, which come from yours ([writing.md](writing.md#system-files));
+- `firmware`: firmware the app installs itself, which reap can't copy in ([writing.md](writing.md#system-files)).
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
-DataStore file; the encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key
+DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one element per key
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
 gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
 only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
@@ -161,7 +165,7 @@ write, `keeps_foreign`: `true` where a save loads the file and changes only the 
 does, `false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its
 scanner); left out where the scanner doesn't read the writer.
 
-**Four facts describe where a place is, how it moves, and what it must hold:**
+**Four facts describe where a place is, how it moves, and what the app looks for in it:**
 
 1. **`at`:** where the place is unless something moves it. It's a list of alternatives, in order,
    each with:
@@ -200,8 +204,10 @@ scanner); left out where the scanner doesn't read the writer.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
-   bytes the app accepts, or no `sizes` where any file of that name will do. Placing system files, a later
-   revision, copies these in.
+   bytes the app accepts, or no `sizes` where any file of that name but an empty one will do. A `.zip` stands for
+   the `.7z` of that name too: Flycast looks for both, and its scanner lists one. Where a folder has `holds`, reap copies only
+   these files into it, and those its mapping's `needs` name; a folder you pick is asked for once yours holds every one of them, by its exact name and of a
+   size the app accepts ([writing.md](writing.md#system-files)).
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
@@ -243,7 +249,9 @@ the app's own launcher passes.
   `marker` found in a folder reap knows about ([writing.md](writing.md#where-a-place-is-now)), among them
   the folder a mover's `to` names.
 - **Moving it to your folder:** reap takes the first of `moved_by` that works there, either a key it
-  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app.
+  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app. A `bios` place with a
+  folder of its own isn't moved: your files are brought to it. One with none until you pick it gets your folder as a pick
+  ([writing.md](writing.md#system-files)).
 
 **The cases behind it:**
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
@@ -265,7 +273,9 @@ the app's own launcher passes.
   ([settings.md](settings.md#an-apps-own-keys));
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
-- Vita3K's moves by the key `pref-path`, ARMSX1–3's by a first-run pick;
+- Vita3K's moves by the key `pref-path`, ARMSX1's and ARMSX3's by a first-run pick;
+- ARMSX2's data folder is `Android/data/com.armsx2/files`, or one picked in Android's folder picker, kept in the grant table
+  and marked by `PCSX2-Android.ini`. Its BIOS folder stays in `Android/data` wherever the data folder is;
 - Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
   lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
   follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
@@ -348,10 +358,37 @@ settings:
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
 | `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
-| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; the one block a mapping with no stored scan may hold |
+| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; with `system_files`, all a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
+| `system_files.<place>` | whose system files a `bios` place takes ([writing.md](writing.md#system-files)): `systems`, a map from each system to its entry, or `cores`, a map from each core to its systems' entries, for an app whose cores all look in one folder; `ask`, where in the app you bring them in, when only the app can; `also`, text added to a pick. Absent: `plan` notes where the app expects them | `<place>` is a `bios` place of the stored scan; `systems` or `cores`, one of the two; `ask` goes without `also`, `cores`, `into`, `beside_rom` and `only_beside_rom`, and with no `/` in a name in `needs`, since the app takes the top of the folder you pick; without `ask`, a place with no folder until you pick one goes without `needs`, `into`, `beside_rom` and `only_beside_rom`, since reap copies nothing there and asks for a set by the place's `holds`, and any other goes without `also`, since nothing is picked. In a `by_hand` mapping the place's name is free, and it takes only `systems`, each with `needs` and without `into`, `beside_rom` and `only_beside_rom` |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
+
+A system's entry in `system_files`, all of it optional; `{}` is a system that starts without any:
+
+| field | holds |
+|---|---|
+| `needs` | groups of files; the system's games don't start unless one of each group is there. A file has a `name`, a path under the folder in which `*`, `?` and `[…]` are patterns (absent: any name; a name with no `/` is at the folder's top; case doesn't matter), and `sizes`, the byte counts the emulator takes, or `range`, the smallest and the largest (absent: any size but 0) |
+| `source` | where `needs` was read, a file and line at a commit; required with it. No machine-readable source says what a system needs: libretro's core info files mark a file optional for the whole core, and its docs have been wrong. So a person reads it, and nothing notices when a release changes it |
+| `hint` | where else to get what's needed, added to the warning |
+| `from`, `into` | the subfolder of your folder for the system the files are in, such as WatermelonDS's `dsi`; the subfolder of the place they go in |
+| `beside_rom` | `true` where the file also works in the system's ROM folder, and at the top of any folder you picked in the app; then every file in `needs` has a plain name, with no pattern and no `/` |
+| `only_beside_rom` | the files the core looks for only in the system's ROM folder, such as MAME 2003-Plus's `*.zip`: a list of at least one name, which may be a pattern, with no `/`. One at the top of your folder for the system, or of a folder in it named as `into`, is never copied, and `plan` says where it goes, unless `folders.roms` is `none` |
+
+RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
+
+```yaml
+system_files:
+  bios:
+    cores:
+      fbneo:
+        snk_neo_geo: {needs: [[{name: neogeo.zip}]], source: "…", into: fbneo, beside_rom: true}
+---
+system_files:
+  bios:
+    systems:
+      sony_playstation: {needs: [[{sizes: [524288, 4089584, 4194304]}]], source: "not read: …"}
+```
 
 Each route:
 
@@ -423,8 +460,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
 
-Until its device probe exists, an app with no public source has a mapping of one block, `by_hand`: every
-setting is set in the app ([Apps with no public source](#apps-with-no-public-source)).
+Until its device probe exists, an app with no public source has a mapping of `by_hand`, since every setting is set in
+the app, and at most `system_files` beside it ([Apps with no public source](#apps-with-no-public-source)).
 
 ### Cores
 
@@ -498,7 +535,7 @@ reaches their data folders.
 
   Its `source` is the device instead of a commit: the model, its Android version, the app's version name
   and code, and the date. A new version of the app is what makes it due again.
-- **Until the probe exists,** each has a mapping of one block, `by_hand: {where: …}`, and no stored scan: `plan`
+- **Until the probe exists,** each has a mapping of `by_hand: {where: …}`, DuckStation's with what PS1 needs in `system_files`, and no stored scan: `plan`
   lists every setting's value for the app once, with where to set it, and `apps.<app>.raw` is refused, since
   there are no keys to check it against. The probe is Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, not run.
 
@@ -553,7 +590,7 @@ For each app:
 
 | where the APK comes from | the newest release is |
 |---|---|
-| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. ARMSX2's rule is the pack's pick too: its workflow tags a commit before it builds, and leaves a draft for a person to publish |
+| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. The pack's pick is also hakuX's rule; ARMSX2's, whose workflow tags a commit before it builds, and leaves a draft for a person to publish; and Flycast's, since a tag may have no APK (its `v2.3.2` had none) |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -580,17 +617,37 @@ Each app's exact rule is written with its scanner.
 
 ## The model probe
 
-A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for
-one press at a time. It records the model's controller facts, which `accept` stores in
-`data/models/<profile>.json`; reap attaches them to the model's built-in profile as its `controller:` block
-when it loads ([devices.md](devices.md#controllers)). The probe works on the one device adb lists, or the one
-whose connection id `-d` gives.
+A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for one press
+at a time. It records the model's controller facts and its screen facts, which `accept` stores in
+`data/models/<profile>.json` ([devices.md](devices.md#controllers)). The probe works on the one device adb lists,
+or the one whose connection id `-d` gives.
+
+Two options probe a part: `--slots l2,r2` presses only the slots named (step 5), and `--screen` reads only the
+screens (step 2), with nothing to press. Given together, both parts are probed. What isn't probed comes from that
+day's session, if there is one, or else from the stored facts; the probe says which. So a model's parts can be
+probed one after another on one day and accepted once.
 
 1. **Identity:** `getprop` gives the model (`ro.product.model`), `ro.build.fingerprint`, so a firmware update
    shows, and the Android version. The profile is the first built-in one whose `match.model` is the model.
    A model with none is named by its model string, lower case with `-` between words (`Retroid Pocket 9` is
    `retroid-pocket-9`), and the probe warns that there's nothing to accept into.
-2. **The pad:**
+2. **The screens,** before anything is pressed, from `dumpsys display`:
+   - each `DisplayDeviceInfo` line gives a display's name, its modes' size and rates, its type and its flags. Each
+     logical display's `mOverrideDisplayInfo` line gives its name, its `displayId`, its size as held (`real 1920 x
+     1080`) and its rotation. The two are joined by name and listed in `displayId` order;
+   - only a built-in display (type `INTERNAL`) is recorded. Any other, such as a monitor or a screen mirror, is
+     left out with a warning;
+   - a rate is recorded to two places, and as a whole number where that is one: `60.000004` is `60`, `59.94` stays;
+   - the size as held is the one the device has when it's read, so the probe prints each screen with its rotation
+     (`Built-in Screen: 1920x1080 as held (rotation 1), panel 1080x1920, 60 Hz`), and warns of one that is taller
+     than it's wide, as a handheld turned upright gives. Turn it and probe with `--screen` the same day, which
+     keeps the presses;
+   - nothing is guessed. A built-in display whose modes differ in size, one that shares its name with another
+     display (stock Android gives every built-in screen the same one), a size as held that is missing or isn't the
+     panel's own two numbers (`wm size` changes it), a logical display with no display device of its name, and a
+     line that doesn't parse each stop a `--screen` probe. A full probe warns, leaves what's known of the screens
+     as it is, and goes on.
+3. **The pad:**
    - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler, or whose block in
      `dumpsys input` has a `Classes:` line naming `GAMEPAD` or `JOYSTICK` (Android 12 and later name the
      classes; earlier builds print hex flags, which this rule doesn't read). With more than one, you pick it
@@ -599,11 +656,11 @@ whose connection id `-d` gives.
    - `dumpsys input` gives the node's descriptor and the key layout file Android uses for it, which the
      probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
      probe.
-3. **The arrangement switch:**
-   - you say which arrangement the controller style is in now, `xbox` or `retro`; with stored facts whose
-     pads tell the two apart, the probe reads it off the pad instead;
-   - with stored facts that hold the switch, that's all: the probe sets the other arrangement itself, as in
-     step 4. Otherwise it has to find the key: it reads `settings list` for Android's system, secure and
+4. **The arrangement switch:**
+   - you say which arrangement the controller style is in now, `xbox` or `retro`. With `--slots`, the probe
+     reads it off the pad instead, where the pads in the facts it copies tell the two apart;
+   - with `--slots` those facts hold the switch, so that's all: the probe sets the other arrangement itself, as in
+     step 5. A full probe has to find the key: it reads `settings list` for Android's system, secure and
      global tables, asks you to set the controller style to the other arrangement and press Enter, and reads
      them again;
    - a key whose value changed is the switch, with its two values. A key set on one side of the change only
@@ -614,8 +671,8 @@ whose connection id `-d` gives.
      key's other value then.
 
    On a model with one arrangement you answer `n` instead of changing the style, and its one arrangement is
-   named `xbox`; stored facts with one arrangement skip the question.
-4. **Each slot, in each arrangement:**
+   named `xbox`; with `--slots`, facts with one arrangement skip the question.
+5. **Each slot, in each arrangement:**
    - the arrangement the device is in comes first, then the other, which the probe sets with
      `settings put`;
    - the pad's name, product, node and key layout can change with the arrangement, so the probe reads the
@@ -646,15 +703,15 @@ whose connection id `-d` gives.
    Nothing is timed but the 15 s give-up: the session takes as long as the presses do.
 
    **`--slots l2,r2`** presses only the slots named, in each arrangement, and copies every other slot, the switch
-   and the faceplate from the stored facts, so one question (do the triggers send a key?) costs four presses, no
+   and the faceplate, so one question (do the triggers send a key?) costs four presses, no
    change of style by hand, and lands in `data/models/` through `accept` like any probe. It's refused when there
-   are no stored facts for the profile.
-5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
+   is no controller to copy them from.
+6. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
    instructions need it.
-6. **Restore:** once the probe has set the switch, it puts back the arrangement the device was in, even when
+7. **Restore:** once the probe has set the switch, it puts back the arrangement the device was in, even when
    the probe stops part way. When that `settings put` fails (adb gone, say), the probe says the switch
    wasn't put back; if it had already stopped on an error, that first error is the one reported.
-7. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
+8. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
 
 Apart from the arrangement switch and the notification it posts and clears, the probe only reads.
 
@@ -664,32 +721,36 @@ Apart from the arrangement switch and the notification it posts and clears, the 
 |---|---|
 | `var/probes/<profile>-<date>/facts.json` | the facts the session recorded, in the form `data/models/` holds them |
 | `var/probes/<profile>-<date>/warnings.txt` | the session's warnings, one per line; empty when there are none |
-| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`03-dumpsys-input.txt`, `13-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
+| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`02-dumpsys-display.txt`, `14-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
 | `src/reap/data/models/<profile>.json` | the stored facts, written by `accept` |
 
-A second probe on the same day replaces that day's folder whole. A probe that stops on a refusal writes
-`raw/` only, under `var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's
-session stays as it was, and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a
-question) does the same under `var/probes/<profile>-<date>-aborted/`, so captures that went wrong can be
-read; it writes no `facts.json`, and the next stop replaces the folder. A Ctrl-C before the probe has read
-the model writes nothing.
+A second full probe on the same day replaces that day's folder whole. A probe of a part adds to it: its raw files
+are numbered on from the last, and its warnings follow the earlier ones. On a later day it starts from the stored
+facts, so accept a session the day it's made. A probe that stops on a refusal writes `raw/` only, under
+`var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's session stays as it was,
+and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a question) does the same under
+`var/probes/<profile>-<date>-aborted/`, so captures that went wrong can be read; it writes no `facts.json`, and
+the next stop replaces the folder. A Ctrl-C before the probe has read the model writes nothing.
 
-**The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
-`probed.model` and `probed.android`: `Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105,
-axis: 22, sign: +}`. A slot that is `null` on one side, an arrangement on one side, or a switch on one side
-is one New or Gone line. The date and the fingerprint aren't compared, since they change with every probe or
-firmware. With nothing stored yet, it says `accept` would store the facts. A model no built-in profile
+**The comparison** names each difference by its path in the file. In the controller it prints a line for each
+slot, pad field and switch field that differs, and for `labels`, `probed.model` and `probed.android`: `Changed
+controller.arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}`. A slot that is
+`null` on one side, an arrangement on one side, a switch on one side, or the whole controller on one side is one
+New or Gone line. In the screens it prints a line for each field that differs, one for a screen on one side only
+(`New screen.screens.Built-in Screen: {held: [1920, 1080], panel: [1080, 1920], rates: [60]}`), and one when the
+same screens are in another order. The date and the fingerprint aren't compared, since they change with every
+probe or firmware. With nothing stored yet, it says `accept` would store the facts. A model no built-in profile
 matches isn't compared, even when the name it's given is a profile's (a model string `Thor` is named `thor`).
 
 **`reap-scan models accept <profile>`** copies the latest session's `facts.json`, by the date in the
-folder's name, into `data/models/<profile>.json`. It writes one slot per line in a fixed order, so the
+folder's name, into `data/models/<profile>.json`. It writes one slot and one screen per line in a fixed order, so the
 diff of an `accept` is exactly what changed. It refuses:
 
 - a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command.
   The refusal lists the built-in model profiles with their models, so a model string (`Retroid Pocket Nova`)
   leads to its profile's name (`rp-nova`);
 - a profile with no session under `var/probes/`;
-- a session whose facts are another profile's, or another model's: a `probed.model` other than the
+- a session whose facts are another profile's, or another model's: a block's `probed.model` other than the
   profile's `match.model`, as for that `Thor`;
 - a session whose `facts.json` isn't in the form the probe writes, or is missing.
 
@@ -702,10 +763,29 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
 |---|---|---|
 | `format` | the schema version, `1` | exact |
 | `profile` | the built-in model profile's name | a built-in profile of that name, and the file's own name |
+| `controller` | the controller facts (below); `null` until they've been probed | not both blocks `null` |
+| `screen` | the screen facts (below); `null` until they've been read | |
+
+`controller` ([devices.md](devices.md#controllers)):
+
+| field | holds | checked |
+|---|---|---|
 | `probed` | what the facts were probed on: the model string, `ro.build.fingerprint`, the Android version and the date | non-empty text; a whole number; `YYYY-MM-DD` |
 | `labels` | where the letters are printed: `nintendo` (A east) or `xbox` (A south) | one of the two |
 | `switch` | the settings table, the key, and its value in each arrangement; `null` on a model with one arrangement | `system`, `secure` or `global`; a value for `xbox` and for `retro` |
 | `arrangements` | one for each of the switch's values, or one with no switch (the probe names it `xbox`), each with its `pad` (`name`, `vendor`, `product`, `descriptor`) and its 24 `slots` | `xbox` or `retro`; every slot, each `{key}` (a keycode), `{axis, sign}` (`+` or `-`), both, or `null` |
+
+`screen` ([devices.md](devices.md#screens)):
+
+| field | holds | checked |
+|---|---|---|
+| `probed` | as the controller's; the two blocks can be from different days | as the controller's |
+| `screens` | one for each built-in screen, in Android's display order | at least one; no name twice |
+| `screens[].name` | Android's name for it | non-empty text |
+| `screens[].held` | width and height as the handheld is held | two whole numbers |
+| `screens[].panel` | width and height of the panel's modes | two whole numbers; the same two as `held`, in either order |
+| `screens[].rates` | each mode's refresh rate | at least one, ascending, each once, to two decimal places at most |
+| `screens[].presentation` | `true` where Android flags the display for presentations; left out otherwise | true or false |
 
 ## The folder table
 
@@ -749,8 +829,8 @@ shipped-data test checks that every folder is an ES-DE system named for its own 
 
 These are from the earlier project (`retro-emulation-scripts`, scanned 2026-09-22 to 09-25), unless
 marked otherwise. Each app's first scan is checked against its row. Once an app has its mapping, the
-mapping wins, and the row is corrected from it. "Private" means adb can't write it. There are 20 apps:
-8 file, 5 split, 7 private.
+mapping wins, and the row is corrected from it. "Private" means adb can't write it. There are 21 apps:
+8 file, 4 split, 9 private.
 
 | app | config | adb reach | notes |
 |---|---|---|---|
@@ -786,7 +866,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan cores scan [CORE ...]` | reads the `library_name` at the head of each core's branch, of each core named or of every core with a `Spec`, and reports against its stored facts ([Cores](#cores)) |
 | `reap-scan cores accept CORE` | stores the `library_name` at the head of the core's branch in `data/cores/<CORE>.scan.json` |
 | `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
-| `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
+| `reap-scan models probe [-d DEVICE] [--slots SLOT,…] [--screen]` | reads a device's screens and probes its controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those, `--screen` reads only the screens, and the rest comes from that day's session or the stored facts |
 | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
@@ -807,7 +887,7 @@ number of keys, places and systems that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
-a refusal, adb failing, or you stopping it) or the stored facts can't be read; differences from them don't. `reap-scan models accept` exits
+a refusal, adb failing, or you stopping it) or the facts it copies or compares with can't be read; differences from them don't. `reap-scan models accept` exits
 1 when it refuses, and so does `reap-scan folders import`. A core's changed `library_name` isn't Broken, so it
 doesn't make `reap-scan cores scan` exit 1. Otherwise `reap-scan` exits 0.
 
@@ -815,14 +895,14 @@ An accepted scan's stored scan and mapping, and any change to its scanner, belon
 accepted core's stored facts and any change to its `Spec`.
 
 `reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
-branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS, hakuX, ARMSX2) reaches the
+branches and files with `git`; only an app whose release rule is the pack's pick ([Release rules](#release-rules)) reaches the
 GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
 already in the cache, fails, so the commit is fetched again on every run.
 
 ## Keeping up with releases
 
 The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
-yet built; the sweep is built, in the Android readers.
+yet built; the sweep is built, in the Android readers, and so is a second one, for Dolphin.
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -846,13 +926,14 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Broken | gives that setting another route in the mapping, or asks the user |
-| New or Changed | decides whether the key is a route candidate; accepts the release either way |
+| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
 accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
 scanner may add marks of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
-screen's values somewhere else, and ARMSX2's also marks `MainActivityRuntime.prefs`, the accessor its app shares, which
+screen's values somewhere else, hakuX's and Flycast's mark `datastore`, Flycast's also `pref_home` and
+`saveandroidsettings`, and ARMSX2's also marks `MainActivityRuntime.prefs`, the accessor its app shares, which
 is all that most of the files touching its preferences name. A scanner for such an app lists the source sets its flavor
 and build type include and the rest, and reads every Kotlin and Java file in the built sets of every module the build
 includes. A marked file the scanner neither

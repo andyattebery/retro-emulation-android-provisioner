@@ -26,7 +26,7 @@ settings:                     # every app
   hotkeys:  {modifier: select, menu: west, save_state: r1, load_state: l1,
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
-  folders:  {roms: ROMs, bios: BIOS, saves: Save Files, states: Save States}
+  folders:  {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # settings, for this app only
@@ -52,7 +52,8 @@ systems:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `folders.roms`, `folders.bios`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where each app looks for games and BIOS files, and where it keeps saves and states |
+| `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
+| `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -96,13 +97,8 @@ user's earlier work.
 
 **Exit in RetroArch:** `hotkeys.exit` quits RetroArch (`input_exit_emulator_btn`), rather than closing the
 game and staying in RetroArch's menu (`input_close_content_btn`). RetroArch's `quit_press_twice` is on by
-default, so it quits on the second press. To quit on the first, set RetroArch's own key
-([An app's own keys](#an-apps-own-keys)):
-
-```yaml
-apps:
-  retroarch: {raw: {retroarch.cfg: {quit_press_twice: false}}}
-```
+default, so it quits on the second press. To quit on the first, turn that off in RetroArch: it's one of RetroArch's own
+keys, which reap doesn't write yet ([An app's own keys](#an-apps-own-keys)).
 
 ### Controls
 
@@ -124,8 +120,8 @@ app's mapping names, which are the ones the app wouldn't get right by itself
 
 ### Folders
 
-The four `folders.*` settings name the **purpose folders**: where every app looks for games and BIOS files,
-and where it keeps saves and save states. For each app and each purpose:
+The four `folders.*` settings name the **purpose folders**: where your games and your system files are, and where
+every app keeps saves and save states. For each app and each purpose:
 
 - **The app lets reap move it:** reap points the app at your folder. It writes a key when the app can
   use paths on that device and its file can be reached; otherwise it lists an instruction, usually a
@@ -135,10 +131,18 @@ and where it keeps saves and save states. For each app and each purpose:
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
-- **System files** (BIOS, firmware and disk images) are placed by a later revision
-  ([spec.md](../spec.md#planned-later-revisions)). Until then reap writes no such folder, even where the
-  app would let reap move it (RetroArch's `system_directory`), so `folders.bios` is declared but not used
-  yet, and `plan` notes, once for each app, where it expects them.
+- **You set it to `none`:** the folder stays where the app keeps it. reap writes no key and lists no instruction for it. A
+  key reap wrote earlier stays as it is: reap doesn't move the folder back.
+  - `folders.roms`, `folders.saves` and `folders.states` take `none`, for every app under `settings`, or for one app:
+    `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder. Case
+    doesn't count: `None` is the same.
+  - `folders.system_files` doesn't: it says where your own files are.
+  - With `folders.roms: none`, reap isn't told where your games are, so `reap apply --move-files` moves an app's files only
+    out of a folder the app uses by default: any other may hold your games
+    ([writing.md](writing.md#moving-files-when-a-folder-changes)).
+- **System files** (BIOS, firmware and disk images) are yours to supply. reap copies them where the app looks, or says
+  where in the app to pick your folder. `plan` warns when an app's mapping says a system can't work without one and none is
+  there ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
 
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
@@ -147,6 +151,10 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   [scanning.md](scanning.md#the-folder-table) holds all 49). That's what makes a per-system file of
   RetroArch's a content-folder file, and names ES-DE's system for each of reap's
   ([writing.md](writing.md#es-de-and-retroarchs-cores)).
+- **`folders.system_files` has one folder per system too, named by reap's own name for the system:**
+  `BIOS/sony_playstation_2`, `BIOS/sega_cd`. That is where copy-library puts them. Two systems have more than one set, each in a
+  folder of its own: `nintendo_ds` holds the DS files, with the DSi's in `nintendo_ds/dsi`, and `nintendo_gamecube` holds `USA`,
+  `EUR` and `JAP`. A `folders.system_files` you set for one app holds the same folders.
 - **An app that takes its ROM folder by a pick, or by hand,** is asked for each enabled system's own folder under
   `folders.roms`, such as `ROMs/gc` for Dolphin, not for `ROMs` itself
   ([writing.md](writing.md#the-rom-folder-an-app-is-asked-for)). A `folders.roms` you set for that app is used as you
@@ -157,12 +165,15 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
     risks an app normalising it, so that `plan` never settles.
   - A folder is relative to `device.storage` unless it starts with `/`, so `Save Files` means
     `/storage/emulated/0/Save Files`.
+  - **With your games on a card and saves on internal storage,** which is where RetroArch can write them, leave
+    `device.storage` alone and give the two folders that are on the card their full paths:
+    `folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`.
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
-  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
-  ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
-  ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
-  why instead of listing the pick.
+  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick. It stays listed until the
+  app holds the folder, where reap can read the pick back ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a
+  folder must be one the picker takes ([install.md](install.md#by-volume) lists the folders it refuses); for one it would
+  refuse, `plan` notes why instead of listing the pick.
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
@@ -172,10 +183,11 @@ Some apps let you choose where they keep their own data:
 
 - ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in Android's folder picker;
 - Vita3K's `pref-path`, which is a key in its `config.yml`;
-- ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own.
+- ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own. ARMSX2's can be reopened.
 
-That's 8 of the 20 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
-goes. For those 8, set `apps.<app>.data_folder`:
+That's 7 of the 21 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
+goes. reap can move the data folder of the three it has a stored scan for, ES-DE, PPSSPP and ARMSX2, when you set
+`apps.<app>.data_folder`:
 
 ```yaml
 apps:
@@ -183,11 +195,13 @@ apps:
 ```
 
 - **Only apps that support it:** validation accepts `data_folder` only for an app whose stored scan says
-  its data folder can move ([scanning.md](scanning.md#places)).
+  its data folder can move ([scanning.md](scanning.md#places)), so it's refused for Azahar, Vita3K, ARMSX1 and ARMSX3
+  until each has one.
 - **No built-in value:** reap moves an app's data folder only when you set one.
-- **How it's set:** by whatever moves that app's data place. Vita3K's is a key reap writes; PPSSPP's is a
-  pick you make. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
-- **Leaving it out** means reap looks where the app keeps its data by default.
+- **How it's set:** by whatever moves that app's data place, a key reap writes or a pick you make. For ES-DE, PPSSPP and
+  ARMSX2 it's a pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
+- **Leaving it out** means reap looks where the app keeps its data by default, and leaves it there. `data_folder` doesn't take
+  `none` for that: it would be a folder's name, so validation refuses it.
 - **PPSSPP's memstick must not be a folder named `PSP`:** PPSSPP treats such a folder as the `PSP` folder
   itself and moves every path beneath it up a level, so validation refuses that `data_folder` with the
   reason.
@@ -221,7 +235,10 @@ validation says so.
 
 ## An app's own keys
 
-Anything the settings don't cover, you write in the app's or core's own terms:
+Anything the settings don't cover, you write in the app's or core's own terms.
+
+**Not written yet:** reap checks `apps.<app>.raw` and shows it in `reap config show`, and that's all. `plan` doesn't list
+these keys or say that they're skipped, and `apply` leaves them as they are in the app.
 
 - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
   names for YAML, TOML and XML, and just the name for RetroArch's `retroarch.cfg`. The names are the ones
@@ -238,10 +255,10 @@ Rules:
   its values when it's an enum.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
-- **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`
-  names both.
-- **Private keys:** a raw key that the app keeps in private storage can't be written over adb, so its
-  route is by hand ([writing.md](writing.md#routes)).
+- **Once raw keys are written:**
+  - a raw key beats a setting that writes the same key, and `plan` names both;
+  - one that the app keeps in private storage can't be written over adb, so its route is by hand
+    ([writing.md](writing.md#routes)).
 
 ## How a setting is defined
 
@@ -265,7 +282,8 @@ since JSON has no trailing comma:
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
 | `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
-| `path` | non-empty text: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+| `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
+| `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are

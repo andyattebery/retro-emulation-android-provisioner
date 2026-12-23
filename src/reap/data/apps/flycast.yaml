@@ -8,6 +8,14 @@ binds:
   file: pad_map
   encoder: flycast_binding
   slots: {south: [btn_a], east: [btn_b], west: [btn_x], north: [btn_y]}
+system_files:
+  bios:  # one folder for both systems, where it keeps its saves too; it looks at that folder's top alone
+    systems:
+      sega_dreamcast: {}
+      sega_naomi:  # unless the game's own set, or its parent's, holds the BIOS
+        needs: [[{name: naomi.zip}, {name: naomi.7z}]]
+        source: "core/hw/naomi/naomi_cart.cpp:193-210, core/oslib/oslib.cpp:168-196 at 5aa091fd"
+        beside_rom: true
 settings:
   hotkeys.menu:         {route: file, file: pad_map, key: [btn_menu], encoder: flycast_binding}
   hotkeys.save_state:   {route: file, file: pad_map, key: [btn_quick_save], encoder: flycast_binding}

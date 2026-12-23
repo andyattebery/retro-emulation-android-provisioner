@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text,
+    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, no_folder, text,
 )
 from reap.settings.encoders import Unencodable, encode
 
@@ -68,11 +68,14 @@ class KeyChange:
 @dataclass(frozen=True)
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
-    it (a picker move)."""
+    it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
+    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared."""
 
     label: str
     text: str
     folder: str | None = None
+    repeats: bool = False
+    has: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,30 +96,50 @@ def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangeme
 
 
 def absolute(storage: str, folder: str) -> str:
-    """A `folders.*` value on the device: relative to `device.storage` unless it starts with `/`, without trailing
-    slashes (the folder's or the storage's), so it compares equal to the same folder found on the device."""
+    """A path of yours on the device: relative to `device.storage` unless it starts with `/`, without trailing slashes (the
+    folder's or the storage's), so it compares equal to the same folder found on the device."""
     folder = folder.rstrip("/") or folder
     return folder if folder.startswith("/") else f"{storage.rstrip('/')}/{folder}"
 
 
+def your_folder(storage: str, value: Any) -> str | None:
+    """A `folders.*` value on the device, as `absolute` gives it; None for `none`, which leaves the folder where the app
+    keeps it (docs/topics/settings.md#folders)."""
+    return None if no_folder(value) else absolute(storage, text(value))
+
+
 def join_and(items: list[str]) -> str:
     """`a`, `a and b`, `a, b and c`."""
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+    return _join(items, "and")
+
+
+def join_or(items: list[str]) -> str:
+    """`a`, `a or b`, `a, b or c`."""
+    return _join(items, "or")
+
+
+def _join(items: list[str], word: str) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
 def _by_hand(
-    by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str]
+    by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
+    system_files: list[str],
 ) -> list[Instruction]:
-    """Every setting's value once, with where the app sets them all. `roms` are the folders `folders.roms` names for
-    the app, its systems' own; empty, the setting's value is the folder."""
+    """Every setting's value once, with where the app sets them all, but for a folder set to `none`. `roms` and
+    `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty, the
+    setting's value is the folder."""
+    own = {"folders.roms": roms, "folders.system_files": system_files}
     got = []
     for name, setting in settings.items():
         if setting.device_wide:
             continue
-        value = text(effective[name][0])
-        shown = absolute(storage, value) if setting.group == "folders" else value
-        if name == "folders.roms" and roms:
-            shown = join_and(roms)
+        value = effective[name][0]
+        shown = your_folder(storage, value) if setting.group == "folders" else text(value)
+        if shown is None:
+            continue
+        if own.get(name):
+            shown = join_and(own[name])
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
     return got
 
@@ -263,13 +286,14 @@ def app_wanted(
     arrangement: Arrangement | None,
     storage: str = "/storage/emulated/0",
     roms: list[str] | None = None,
+    system_files: list[str] | None = None,
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
     for each setting it has no route for (one for all its hotkeys when it routes none), then its binds. A mapping's
-    `by_hand` block gives one instruction per setting instead, its folders on `storage` and its ROM folder the ones in
-    `roms`, where there are any."""
+    `by_hand` block gives one instruction per setting instead, its folders on `storage`, and its ROM and system-files
+    folders the ones in `roms` and `system_files`, where there are any."""
     if mapping.by_hand is not None:
-        return _by_hand(mapping.by_hand, settings, effective, storage, roms or [])
+        return _by_hand(mapping.by_hand, settings, effective, storage, roms or [], system_files or [])
     shape = _shape(mapping, stored)
     mod = text(effective["hotkeys.modifier"][0])
     got: list[KeyChange | Instruction | Note] = []

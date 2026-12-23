@@ -51,11 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan_cores.add_argument("cores", nargs="*", metavar="CORE", help="cores to scan (default: every core with a Spec)")
     accept_core = core_actions.add_parser("accept", help="store the facts read at the head of the core's branch in data/cores/")
     accept_core.add_argument("core", metavar="CORE")
-    model_part = parts.add_parser("models", help="probe a model's controller on a device you hold")
+    model_part = parts.add_parser("models", help="probe a model's controller and screens on a device you hold")
     model_actions = model_part.add_subparsers(dest="action", metavar="ACTION")
-    probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
+    probe = model_actions.add_parser("probe", help="read the connected device's screens, and probe its controller one press at a time")
     probe.add_argument("-d", "--device", help="the ADB connection id, when more than one device is connected")
-    probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from the stored facts")
+    probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from today's session or the stored facts")
+    probe.add_argument("--screen", action="store_true", help="read only the screens, with nothing to press; the controller's facts come from today's session or the stored facts")
     accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
     accept_model.add_argument("profile", metavar="PROFILE", help="the built-in model profile the session is named for: rp-nova, not Retroid Pocket Nova")
     folder_part = parts.add_parser("folders", help="import each system's folder under the ROM folder from a layout file")
@@ -281,7 +282,7 @@ def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: 
             return _accept_model(args.profile, profiles, probes_dir, data_dir / "models", out)
         today = clock() if clock else datetime.date.today().isoformat()
         slots = _slots(args.slots)
-        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err, slots)
+        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err, slots, args.screen)
     except ReapError as exc:
         print(f"reap-scan: error: {exc}", file=err)
         return 1
@@ -321,11 +322,11 @@ def _slots(given: str | None) -> tuple[str, ...] | None:
 
 def _probe(
     device: str | None, profiles: list[dict], probes_dir: Path, models_dir: Path, adb: Any, ask: Any, today: str, out: TextIO, err: TextIO,
-    slots: tuple[str, ...] | None = None,
+    slots: tuple[str, ...] | None = None, screen: bool = False,
 ) -> int:
     dev = models.choose_device(adb, device)
     try:
-        session = models.probe(dev, ask, out, profiles, today, slots, lambda profile: appdata.load_controller(models_dir, profile))
+        session = models.probe(dev, ask, out, profiles, today, slots, lambda profile, model: models.known_facts(probes_dir, models_dir, profile, model, today), screen)
     except models.Refused as exc:
         folder = models.write_refused(probes_dir, exc)
         raise ScanError(f"{exc}; what it read is in {folder / 'raw'}") from None
@@ -340,10 +341,10 @@ def _probe(
     print(f"wrote {folder}", file=out)
     for warning in session.warnings:
         print(f"warning: {warning}", file=out)
-    controller = session.controller
+    facts = session.facts
     # Only a model a built-in profile matches is compared: an unknown model's slug can still be a profile's name.
-    if _matched_model(profiles, controller.profile) == controller.probed.model:
-        for line in models.compare_controller(controller, appdata.load_controller(models_dir, controller.profile)):
+    if _other_model(facts, _matched_model(profiles, facts.profile)) is None:
+        for line in models.compare_model(facts, appdata.load_model(models_dir, facts.profile)):
             print(line, file=out)
     return 0
 
@@ -351,6 +352,11 @@ def _probe(
 def _matched_model(profiles: list[dict], name: str) -> str | None:
     """The model string the built-in profile `name` matches, or None."""
     return next(((entry.get("match") or {}).get("model") for entry in profiles if entry.get("name") == name), None)
+
+
+def _other_model(facts: appdata.StoredModel, model: str | None) -> str | None:
+    """The model string of a block that wasn't probed on `model`, or None when each was."""
+    return next((each for each in facts.probed_on() if each != model), None)
 
 
 def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
@@ -363,18 +369,14 @@ def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_d
     if folder is None:
         raise ScanError(f"no probe session for {profile} under {probes_dir}")
     facts = folder / "facts.json"
-    try:
-        controller = appdata.load_controller(folder, "facts")
-    except ConfigError as exc:
-        # load_controller's advice is to accept again, which can't help with a session's file; its detail can.
-        detail = str(exc).removeprefix(f"{facts}: ").removesuffix("; accept it again")
-        raise ScanError(f"{facts} isn't what the probe wrote; probe again ({detail})") from None
-    if controller is None:  # write_session always writes it, so only a hand deletion gets here
+    model = models.session_facts(folder)
+    if model is None:  # write_session always writes it, so only a hand deletion gets here
         raise ScanError(f"{folder} has no facts.json; probe again")
-    if controller.profile != profile:
-        raise ScanError(f"{facts} is for {controller.profile}, not {profile}")
-    if controller.probed.model != _matched_model(profiles, profile):
-        raise ScanError(f"{facts} is for model {controller.probed.model}, not {profile}'s {_matched_model(profiles, profile)}")
-    appdata.save_controller(models_dir, controller)
+    if model.profile != profile:
+        raise ScanError(f"{facts} is for {model.profile}, not {profile}")
+    matched = _matched_model(profiles, profile)
+    if (other := _other_model(model, matched)) is not None:
+        raise ScanError(f"{facts} is for model {other}, not {profile}'s {matched}")
+    appdata.save_model(models_dir, model)
     print(f"{profile}: accepted {folder / 'facts.json'} into {models_dir / f'{profile}.json'}", file=out)
     return 0

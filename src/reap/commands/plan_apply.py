@@ -20,7 +20,7 @@ def add_apply_parser(sub) -> None:
     parser.add_argument(
         "--move-files", action="store_true",
         help="when a folder setting changes, move the files in the old folder into the new one, but nothing out of a ROM"
-             " folder reap knows",
+             " folder reap knows, or, with folders.roms: none, out of one that may hold your games",
     )
 
 

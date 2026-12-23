@@ -8,10 +8,10 @@ from typing import Any
 
 SourcePath = tuple[str, ...]
 
-# Maps a higher tier replaces whole, never key by key. A profile's controller facts are complete in every tier
-# (validation checks each block), so a key-by-key merge of two of them could be an invalid mix, such as
+# Maps a higher tier replaces whole, never key by key. A profile's controller and screen facts are complete in every
+# tier (validation checks each block), so a key-by-key merge of two of them could be an invalid mix, such as
 # `switch: null` beside two arrangements.
-ATOMIC: frozenset[SourcePath] = frozenset({("controller",)})
+ATOMIC: frozenset[SourcePath] = frozenset({("controller",), ("screen",)})
 
 
 @dataclass(frozen=True)

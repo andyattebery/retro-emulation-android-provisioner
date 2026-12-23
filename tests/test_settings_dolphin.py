@@ -81,7 +81,7 @@ def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     assert [outcome.message for outcome in outcomes if not outcome.ok] == []
     assert dev.remote_files[PADS] == PAD.encode()
     assert dev.remote_files[INI] == b"[Analytics]\nID = 1\n"  # nothing of reap's goes there
-    assert b.step.plan(b.run, b.earlier).lines == []
+    assert b.step.plan(b.run, b.earlier).lines == [pick]  # it isn't in Dolphin's list yet
 
 
 def test_dolphins_own_save_leaves_nothing_to_write(tmp_path):
@@ -116,8 +116,98 @@ def test_a_picked_folder_is_found_anywhere_in_dolphins_list(tmp_path):
         return [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
 
     assert picks("Other", "ROMs%2Fgc") == []
-    assert len(picks("ROMs")) == 1  # the folder that holds it isn't it
+    got = picks("ROMs")
+    assert len(got) == 1 and got[0].endswith(" (it has ROMs)")  # the folder that holds it isn't it
+
+
+@pytest.mark.parametrize("picked, listed", [(None, 1), ("ROMs%2Fgc", 0), ("roms%2FGC", 0)])
+def test_a_pick_is_listed_until_it_is_in_dolphins_list(tmp_path, picked, listed):
+    b = on(tmp_path)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    if picked:
+        b.dev.remote_files[INI] = f"[General]\nISOPaths = 1\nISOPath0 = {TREE}primary%3A{picked}\n".encode()
+    plan = b.step.plan(b.run, b.earlier)
+    assert len([line for line in plan.lines if line.startswith("  pick ")]) == listed
+    assert plan.changes == bool(listed)
 
 
 def test_every_name_the_encoder_writes_is_one_the_scanner_checks():
     assert DOLPHIN_KEYS and DOLPHIN_KEYS.items() <= dolphin.CONTROL_NAMES.items()
+
+
+def test_your_ipls_are_copied_each_to_its_region_and_nothing_is_said_without_them(tmp_path):
+    b = on(tmp_path)
+    gc, yours = f"{STORAGE}/Android/data/{DOLPHIN}/files/GC", f"{STORAGE}/BIOS/nintendo_gamecube"
+    b.dev.remote_dirs.update(f"{gc}/{region}" for region in ("USA", "EUR", "JAP"))  # its first launch makes them
+
+    def said():
+        plan = b.step.plan(b.run, b.earlier)
+        return [line for line in plan.lines if "BIOS" in line] + [note for note in plan.notes if "system files" in note]
+
+    assert said() == []  # a game starts without one, though the stored scan can't say so
+    b.dev.remote_files.update({f"{yours}/USA/IPL.bin": b"usa", f"{yours}/JAP/IPL.bin": b"jap"})
+    assert said() == [f"  {'copy':<16} {'dolphin':<14} 1 file {yours}/{region} -> {gc}/{region}" for region in ("USA", "JAP")]
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"usa", b"jap") and said() == []
+
+
+YOURS, GC = f"{STORAGE}/BIOS/nintendo_gamecube", f"{STORAGE}/Android/data/{DOLPHIN}/files/GC"
+BOTH = "systems: {nintendo_gamecube: {enabled: true}, nintendo_wii: {enabled: true}}\n"
+
+
+def played(tmp_path, files, config=GAMECUBE):
+    """Dolphin in use, with the region folders each start makes, and `files`, each with its bytes."""
+    b = on(tmp_path, config=config)
+    b.dev.remote_dirs.update(f"{GC}/{region}" for region in ("USA", "EUR", "JAP"))
+    b.dev.remote_files.update(files)
+    return b
+
+
+def about_yours(plan):
+    """What the plan copies, and its notes that name a file or a folder of your system files."""
+    return [line for line in plan.lines if line.startswith("  copy ")] + [note for note in plan.notes if "/BIOS/" in note]
+
+
+@pytest.mark.parametrize("yours, theirs, left", [
+    ({"USA/gc-ntsc-12.bin": b"another revision"}, {}, "1 file"),
+    ({"USA/Card A/x.gci": b"older", "USA/Card A/y.gci": b"y"}, {"USA/Card A/x.gci": b"newer"}, "2 files"),  # a PC Dolphin's GC folder
+])
+def test_only_an_ipl_is_copied_from_a_regions_folder_and_a_save_is_never_compared(tmp_path, yours, theirs, left):
+    b = played(tmp_path, {f"{YOURS}/USA/IPL.bin": b"usa", **{f"{YOURS}/{name}": data for name, data in yours.items()},
+                          **{f"{GC}/{name}": data for name, data in theirs.items()}})
+    held = dict(b.dev.remote_files)
+    note = f"dolphin: {left} in {YOURS}/USA not copied: dolphin looks only for IPL.bin there"
+    plan = b.step.plan(b.run, b.earlier)
+    assert about_yours(plan) == [f"  {'copy':<16} {'dolphin':<14} 1 file {YOURS}/USA -> {GC}/USA", note]
+    b.step.apply(b.run, plan, b.earlier)
+    assert {path: data for path, data in b.dev.remote_files.items() if path.startswith(GC)} == {
+        f"{GC}/USA/IPL.bin": b"usa", **{path: data for path, data in held.items() if path.startswith(GC)}}
+    assert about_yours(b.step.plan(b.run, b.earlier)) == [note]
+
+
+def test_an_ipl_one_folder_too_deep_is_said_to_be(tmp_path):
+    b = played(tmp_path, {f"{YOURS}/USA/GC/IPL.bin": b"usa"})
+    assert about_yours(b.step.plan(b.run, b.earlier)) == [
+        f"dolphin: {YOURS}/USA/GC/IPL.bin not copied: dolphin looks for IPL.bin only at the top of {YOURS}/USA; move it there"]
+
+
+@pytest.mark.parametrize("names, left", [
+    (["IPL.bin"], "1 file"),
+    (["JPN/IPL.bin", "PAL/IPL.bin", "MemoryCardA.USA.raw"], "3 files"),
+    (["usa/IPL.bin"], None),  # the same folder in Android's shared storage
+])
+def test_an_ipl_in_no_regions_folder_is_said(tmp_path, names, left):
+    plan = (b := played(tmp_path, {f"{YOURS}/{name}": b"ipl" for name in names})).step.plan(b.run, b.earlier)
+    notes = [note for note in plan.notes if "takes" in note]
+    assert notes == ([f"dolphin: {left} in {YOURS} not copied: dolphin takes only what is in USA, EUR and JAP there"] if left else [])
+    assert any(line.startswith("  copy ") for line in plan.lines) == (left is None)
+
+
+@pytest.mark.parametrize("config", [BOTH, "systems: {nintendo_wii: {enabled: true}}\n"])
+def test_a_file_for_a_system_dolphin_takes_none_for_is_said(tmp_path, config):
+    wii = f"{STORAGE}/BIOS/nintendo_wii"
+    b = played(tmp_path, {f"{wii}/keys.bin": b"k", f"{YOURS}/USA/IPL.bin": b"usa"}, config)
+    said = f"dolphin: 1 file in {wii} not copied: dolphin takes none for nintendo_wii"
+    assert [note for note in b.step.plan(b.run, b.earlier).notes if "/BIOS/" in note] == [said]
+    del b.dev.remote_files[f"{wii}/keys.bin"]
+    assert [note for note in b.step.plan(b.run, b.earlier).notes if "/BIOS/" in note] == []

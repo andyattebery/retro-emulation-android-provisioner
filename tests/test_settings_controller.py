@@ -1,10 +1,10 @@
-from reap.appdata import data_dir, load_controller
+from reap.appdata import data_dir, load_model
 from reap.run import Outcome
 from reap.settings.controller import apply_mode, plan_mode
 from tests.fakes import FakeDevice
 
-NOVA = load_controller(data_dir() / "models", "rp-nova")
-DMG = load_controller(data_dir() / "models", "pocket-dmg")
+NOVA = load_model(data_dir() / "models", "rp-nova").controller
+DMG = load_model(data_dir() / "models", "pocket-dmg").controller
 GET = "settings get system flip_button_layout"
 PUT = "settings put system flip_button_layout 1"
 

@@ -34,12 +34,13 @@ _PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)
 _CONTROLLER = "{controller}"  # in an unscoped file's path: the pad's name
 _NOT_IN_A_NAME = re.compile(r'[/\\:?*|"<>]')  # an app puts another character for one of these in a file's name, its own
 
-SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
+SYSTEM_PURPOSES = ("bios", "firmware")  # system files, which reap.settings.system_files brings to each place
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "named_after_pad", "switched_off", "system_files", "volume_of", "within",
+    "holds_instead", "is_default", "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses",
+    "switched_off", "system_files", "volume_of", "within",
 ]
 
 
@@ -49,7 +50,8 @@ class FolderMove:
     changes): `count` items in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
     `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
     app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed. `stays`
-    is for a ROM folder, whose items reap never moves: `plan` only warns about them."""
+    is for a ROM folder, whose items reap never moves: `plan` only warns about them. `default` is whether the app uses `old`
+    by itself (`is_default`): any other folder may have your games in it."""
 
     app: str
     place: str
@@ -58,6 +60,7 @@ class FolderMove:
     count: int
     by: str
     stays: bool = False
+    default: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,12 +85,12 @@ class Located:
 
 @dataclass
 class AppContext:
-    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
-    absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
-    file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
-    table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
-    folder where reap last found its marker (`state.json`). `controller` is the pad's name in the arrangement the binds
-    use, for a file named after it; None for a model with no controller facts."""
+    """What `locate` and `move` read for one app on one device. `folders` maps each `folders.*` setting to your folder,
+    absolute, but for one set to `none`; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is
+    the key's value in the file as reap read it, None when the file can't be read or lacks the key. `grants` are the
+    folders Android's grant table holds for the app's uid; `exists` asks the device whether a path is there; `last_found`
+    maps a place to the folder where reap last found its marker (`state.json`). `controller` is the pad's name in the
+    arrangement the binds use, for a file named after it; None for a model with no controller facts."""
 
     app: str
     package: str
@@ -106,6 +109,19 @@ class AppContext:
 def volume_of(path: str) -> str:
     """`primary` for a path on the primary volume, `removable` for anything else."""
     return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
+
+
+def _plain(folder: str) -> str:
+    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, end in a slash, or have two in
+    a row."""
+    folder = re.sub("/+", "/", folder).rstrip("/")
+    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
+
+
+def _alike(path: str) -> str:
+    """A path as reap compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
+    shared storage."""
+    return _plain(path).casefold()
 
 
 def is_volume_root(path: str) -> bool:
@@ -188,14 +204,13 @@ def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None
     return f"{folder}/{value}" if folder is not None else None
 
 
-def _grant(ctx: AppContext, place: Place) -> str | None:
-    """The grant that is this place: the one on your folder for it, else the one grant holding its marker. A grant
-    whose folder isn't there is none: Android keeps a grant on a folder that was renamed, or picked again elsewhere
-    (ES-DE runs its setup again when its folder is gone), and the place is then found as one reap can't name."""
-    grants = [grant for grant in ctx.grants if ctx.exists(grant)]
+def _grant(ctx: AppContext, place: Place, grants: list[str]) -> str | None:
+    """The one of the app's `grants` that is this place, as the app holds it: the one on your folder for it, by any of that
+    folder's names, else the only one holding its marker."""
     wanted = _wanted(ctx, place)
-    if wanted is not None and wanted in grants:
-        return wanted
+    yours = [grant for grant in grants if wanted is not None and _alike(grant) == _alike(wanted)]
+    if yours:
+        return yours[0]
     if place.marker is not None:
         marked = [grant for grant in grants if ctx.exists(f"{grant}/{place.marker}")]
         if len(marked) == 1:
@@ -221,6 +236,21 @@ def _entries(ctx: AppContext, file: str, key: Key) -> list[str]:
     return got
 
 
+def _picked(ctx: AppContext, mover: Mover) -> list[str]:
+    """The folders the app holds by `mover`'s pick, where reap can read it: each grant whose folder is there, or each entry of
+    the key that keeps the pick, a list's or the only one. A grant whose folder isn't there is none: Android keeps a grant on a
+    folder that was renamed, or picked again elsewhere (ES-DE runs its setup again when its folder is gone), and the place is
+    then found as one reap can't name."""
+    if mover.kept == "grant":
+        return [grant for grant in ctx.grants if ctx.exists(grant)]
+    if mover.kept != "key":
+        return []
+    stored = find_key(ctx.facts, mover.file, mover.key)
+    listed = stored is not None and stored.list_ is not None
+    entries = _entries(ctx, mover.file, stored) if listed else [ctx.read_key(mover.file, mover.key) or ""]
+    return [path for entry in entries if (path := uri_to_path(entry)) is not None]
+
+
 def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> tuple[str, str] | None:
     """The path a mover reap can read gives, and how; None when it gives none."""
     if mover.by == "key":
@@ -231,16 +261,13 @@ def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> 
         path = value if value.startswith("/") else _under_data(ctx, value, seen)
         return (path, "key") if path is not None else None
     if mover.by == "picker" and mover.kept == "key":
-        stored = find_key(ctx.facts, mover.file, mover.key)
+        picked, stored = _picked(ctx, mover), find_key(ctx.facts, mover.file, mover.key)
         if stored is not None and stored.list_ is not None:  # each pick adds one: yours is there, or it isn't
             wanted = _wanted(ctx, place)
-            picked = [uri_to_path(entry) for entry in _entries(ctx, mover.file, stored)]
-            return (wanted, "key") if wanted is not None and wanted in picked else None
-        value = ctx.read_key(mover.file, mover.key)
-        path = uri_to_path(value) if value else None
-        return (path, "key") if path is not None else None
+            return (wanted, "key") if wanted is not None and _alike(wanted) in map(_alike, picked) else None
+        return (picked[0], "key") if picked else None
     if mover.by == "picker" and mover.kept == "grant":
-        grant = _grant(ctx, place)
+        grant = _grant(ctx, place, _picked(ctx, mover))
         return (grant, "grant") if grant is not None else None
     return None
 
@@ -413,10 +440,23 @@ def _label(ctx: AppContext, name: str, place: Place) -> str:
     return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
 
 
+def picker_refuses(app: str, what: str, folder: str) -> Note | None:
+    """What to say of a folder to pick as the app's `what` folder when Android's picker won't grant it; None when it will."""
+    if _PICKER_REFUSES.fullmatch(folder.rstrip("/")):
+        return Note(f"{app}'s {what} folder can't be {folder}: the picker refuses it")
+    return None
+
+
+def _reads_back(mover: Mover) -> bool:
+    """Whether reap can see a pick once it's made: one kept in the grant table or in a key."""
+    return mover.by == "picker" and mover.kept in ("grant", "key")
+
+
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
-    """What one mover does to move the place to `wanted`; None when it doesn't work here."""
+    """What one mover does to move the place to `wanted`; None when it doesn't work here. A pick that reap can read back is
+    listed until it's made."""
     what = place.purpose or "data"
     if mover.by == "key":
         volume = volume_of(wanted)
@@ -427,11 +467,12 @@ def _by(
             return Note(f"{ctx.app}'s {name} is a list key; adding to it isn't built")
         return KeyChange(mover.file, mover.key, wanted, label, folder=wanted)
     if mover.by == "picker":
-        if _PICKER_REFUSES.fullmatch(wanted.rstrip("/")):
-            return Note(f"{ctx.app}'s {what} folder can't be {wanted}: the picker refuses it")
+        if refused := picker_refuses(ctx.app, what, wanted):
+            return refused
         needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
-        return Instruction(label, f"pick {wanted} as {ctx.app}'s {what} folder{first}", folder=wanted)
+        text = f"pick {wanted} as {ctx.app}'s {what} folder{first}"
+        return Instruction(label, text, folder=wanted, repeats=_reads_back(mover))
     if mover.by == "preference":
         return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app")
     if mover.by == "first_run":
@@ -447,22 +488,52 @@ def system_files(app: str, located: list[Located]) -> Note:
     return Note(f"{app} expects its system files in {join_and(wheres)}")
 
 
+def _in_place(ctx: AppContext, place: Place, mover: Mover, located: Located, wanted: str) -> bool:
+    """Whether `place` is in `wanted` already, so that `mover` has nothing to do. A folder to pick counts by any of its names;
+    a key is still written in the form reap writes. Where reap can read a pick back and it isn't there, a ROM folder is still to
+    pick, even one that is the app's default. Any other place can be in use without a pick, at its default or in the app's own
+    folder; elsewhere, its marker in `wanted` says its files are there, not that the app holds the folder."""
+    if mover.by != "picker" or located.path is None:
+        return located.path == wanted
+    if _reads_back(mover) and located.how in ("at", "marker"):  # found, but not by its pick
+        own, _ = _base(ctx, "app_external", frozenset())
+        if place.purpose == "roms" or (located.how == "marker" and _alike(wanted) != _alike(own)):
+            return False
+    return _alike(located.path) == _alike(wanted)
+
+
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
-    first of its movers that works here. A system-files place (`bios`, `firmware`) is never moved: a note says where
-    the app expects them, which the step joins into one per app. A place nothing moves stays put, with a note; the
+    first of its movers that works here; None when it's there already. A place nothing moves stays put, with a note; the
     data place stays put without one."""
-    if located.path == wanted:
-        return None
     place = ctx.facts.places[name]
-    if place.purpose in SYSTEM_PURPOSES:
-        return system_files(ctx.app, [located])
     label = _label(ctx, name, place)
     for mover in place.moved_by:
+        if _in_place(ctx, place, mover, located, wanted):
+            return None
         got = _by(ctx, name, place, mover, located, wanted, label)
         if got is not None:
             return got
-    if place.purpose == "data":
+    if located.path == wanted or place.purpose == "data":
         return None
     unseen = "a folder reap can't see"
     return Note(f"{ctx.app} keeps its {place.purpose} in {located.path or unseen}")
+
+
+def is_default(ctx: AppContext, name: str, folder: str) -> bool:
+    """Whether the app uses `folder` for place `name` by itself: it's in the app's own storage, or where the place's `at` puts it
+    here, which a key or a pick may name all the same (RetroArch writes the folders it uses by default into its cfg)."""
+    if f"{_alike(folder)}/".startswith(_alike(f"{PRIMARY}/Android/data/{ctx.package}") + "/"):
+        return True
+    alternative = _holding(ctx, ctx.facts.places[name])
+    base = _base(ctx, alternative.base, frozenset({name}))[0] if alternative is not None else None
+    return base is not None and _alike(folder) == _alike(_under(base, alternative.path))
+
+
+def holds_instead(ctx: AppContext, name: str, known: dict[str, str], asked: set[str]) -> list[str]:
+    """The folders in `known` that the app holds by a pick for place `name` and isn't `asked` for, by the name each has there, in
+    that order. `known` has each folder as `_alike` gives it, so one counts by any of its names. One that isn't in it is left out:
+    it may be one you added yourself, or another place's, since a grant doesn't say what it's for."""
+    held = {_alike(folder) for mover in ctx.facts.places[name].moved_by for folder in _picked(ctx, mover)}
+    instead = held - {_alike(folder) for folder in asked}
+    return [shown for folder, shown in known.items() if folder in instead]

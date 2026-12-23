@@ -27,10 +27,12 @@ from reap.appdata import (
     Facts,
     ListRule,
     Mapping,
+    NeededFile,
     Place,
     Refusal,
     Reviewed,
     Scan,
+    Screen,
     Setting,
     Signal,
     Key,
@@ -38,6 +40,8 @@ from reap.appdata import (
     StoredCore,
     StoredScan,
     System,
+    SystemFeed,
+    SystemFiles,
     check_mapping,
     check_raw_value,
     controller_from,
@@ -47,24 +51,29 @@ from reap.appdata import (
     dump_stored,
     find_key,
     key_json,
-    load_controller,
     load_core,
     load_folders,
     load_mapping,
+    load_model,
     load_settings,
     load_stored,
+    model_from,
     place_item,
     place_json,
-    save_controller,
     save_core,
     save_folders,
+    save_model,
     save_reviewed,
     save_stored,
+    screen_from,
+    stored_rate,
     key_item,
     system_item,
     text,
 )
+from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
+from reap.settings.wanted import your_folder
 
 CFG = "retroarch.cfg"
 PLACES = {
@@ -715,7 +724,7 @@ def test_the_shipped_settings_list_has_the_14_settings():
     assert sorted(settings) == sorted([
         "device.controller_mode", "device.storage", "hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state",
         "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps", "controls.layout",
-        "folders.roms", "folders.bios", "folders.saves", "folders.states"])
+        "folders.roms", "folders.system_files", "folders.saves", "folders.states"])
     assert settings["device.controller_mode"] == Setting("device.controller_mode", "enum", ("xbox", "retro"))
     assert settings["device.storage"].type == "absolute_path" and settings["device.storage"].device_wide
     assert settings["hotkeys.menu"].type == "button" and not settings["hotkeys.menu"].device_wide
@@ -738,8 +747,16 @@ def test_a_setting_checks_its_value():
     assert Setting("device.storage", "absolute_path").check("sdcard") == "expected an absolute path, starting with /"
 
 
+def test_only_a_folder_that_can_stay_put_takes_none():
+    settings = load_settings()
+    for none in ("none", "None"):  # as people write YAML's nothing
+        assert settings["folders.saves"].check(none) is None and your_folder("/storage/emulated/0", none) is None
+        assert settings["folders.system_files"].check(none) == "expected a path on the device, not none"
+    assert settings["folders.saves"].check(None) == "expected a path on the device, as text, or none"  # an empty `saves:`
+
+
 def test_a_setting_outside_the_vocabulary_is_refused():
-    with pytest.raises(ValueError, match="type must be one of button, enum, path, absolute_path"):
+    with pytest.raises(ValueError, match="type must be one of button, enum, path, folder, absolute_path"):
         Setting("x.y", "text")
     with pytest.raises(ValueError, match="an enum needs values, and only an enum does"):
         Setting("x.y", "enum")
@@ -830,6 +847,35 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
+    ("system_files: {bios: {ask: in setup}}\n", "system_files: bios: takes systems or cores, and one of them"),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}]]}}}}\n", "system_files: bios.systems.s: needs and source go together"),
+    ("system_files: {bios: {systems: {s: {source: x}}}}\n", "system_files: bios.systems.s: needs and source go together"),
+    ("system_files: {bios: {systems: {s: {needs: [{name: a}], source: x}}}}\n", "system_files: bios.systems.s: needs is a list of groups, each a list of files"),
+    ("system_files: {bios: {systems: {s: {needs: [[]], source: x}}}}\n", "system_files: bios.systems.s: needs: each group lists at least one file"),
+    ("system_files: {bios: {systems: {s: {needs: [[{sizes: [1], range: [1, 2]}]], source: x}}}}\n", "system_files: bios.systems.s: a file has sizes or a range, not both"),
+    ("system_files: {bios: {systems: {s: {needs: [[{range: [2, 1]}]], source: x}}}}\n", "system_files: bios.systems.s: range is the smallest size and the largest, not [2, 1]"),
+    ("system_files: {bios: {systems: {s: {needs: [[{sizes: 1}]], source: x}}}}\n", "system_files: bios.systems.s: sizes is a list of byte counts, not 1"),
+    ("system_files: {bios: {systems: {s: {needs: [[{range: [1, 2]}]], source: x, beside_rom: true}}}}\n", "system_files: bios.systems.s: beside_rom goes with needs that name their files"),
+    *((f"system_files: {{bios: {{systems: {{s: {{needs: [[{{name: '{name}'}}]], source: x, beside_rom: true}}}}}}}}\n",
+       "system_files: bios.systems.s: beside_rom goes with needs that name their files, with no pattern and no /")
+      for name in ("*.bin", "a?.bin", "[ab].bin", "sub/a.bin")),
+    *((f"system_files: {{bios: {{systems: {{s: {{needs: [[{{name: '{name}'}}]], source: x}}}}}}}}\n",
+       f"system_files: bios.systems.s: name is a file's path under a folder, not '{name}'")
+      for name in ("", "/a.bin", "a/", "a//b", "./a.bin", "sub/../a.bin")),
+    ("system_files: {bios: {systems: {s: {from: ../x}}}}\n", "system_files: bios.systems.s: from is a folder's path under another, not '../x'"),
+    ("system_files: {bios: {systems: {s: {into: /x}}}}\n", "system_files: bios.systems.s: into is a folder's path under another, not '/x'"),
+    ("system_files: {bios: {systems: {s: {hint: x}}}}\n", "system_files: bios.systems.s: hint says where to get what a system needs, so it goes with needs"),
+    ("system_files: {bios: {systems: {s: {}}, ask: x, also: y}}\n", "system_files: bios: ask leaves the copying to the app"),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}]], source: x, beside_rom: true}}, ask: x}}\n",
+     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into, beside_rom or only_beside_rom"),
+    ("system_files: {bios: {systems: {s: {only_beside_rom: ['*.zip']}}, ask: x}}\n",
+     "system_files: bios: ask leaves the copying to the app, so it takes no also, cores, into, beside_rom or only_beside_rom"),
+    *((f"system_files: {{bios: {{systems: {{s: {{only_beside_rom: {names}}}}}}}}}\n",
+       "system_files: bios.systems.s: only_beside_rom is a list of file names, each with no /")
+      for names in ("[]", "'*.zip'", "true", "[1]", "['']", "['.']", "[sub/a.zip]", "['*.zip', /a.zip]")),
+    ("system_files: {bios: {systems: {s: {needs: [[{name: a}], [{name: sub/a}]], source: x}}, ask: x}}\n",
+     "system_files: bios: ask is for an app that takes the top of the folder you pick, so no name in needs has a /, as 'sub/a' does"),
+    ("system_files: {bios: {cores: {c: {s: {from: 1}}}}}\n", "system_files: bios.cores.c.s: from is a folder's path under another, not 1"),
     ("emulator: {file: gamelist.xml}\n", "emulator: Emulator.__init__() missing 1 required positional argument: 'key'"),
     ("emulator: {file: gamelist.xml, key: [a], prefer: {aps3e: [x]}}\n", "emulator: prefer maps an app to a command's label, as text"),
 ])
@@ -851,6 +897,88 @@ def test_a_bind_slot_takes_one_key_path_or_a_list_of_them(tmp_path):
     with pytest.raises(ConfigError) as info:  # each of a slot's keys is checked, the second as well as the first
         check_mapping(bad, stored, SETTINGS)
     assert str(info.value) == "retroarch.yaml:\n  binds.l2: retroarch.cfg has no key input_save_state_bt (did you mean `input_save_state_btn`?)"
+
+
+def test_a_mapping_says_whose_system_files_each_place_takes(tmp_path):
+    mapping = write(tmp_path,
+        "system_files:\n  bios:\n    cores:\n"
+        "      mesen: {fds: {needs: [[{name: disksys.rom, sizes: [8192]}, {name: FdsBios.bin}]], source: here, hint: there}}\n"
+        "      neocd: {ngcd: {from: cd, into: neocd}}\n"
+        "      mame: {arcade: {only_beside_rom: ['*.zip', neogeo.7z]}}\n")
+    files = mapping.system_files["bios"]
+    fds = SystemFeed(needs=((NeededFile("disksys.rom", (8192,)), NeededFile("FdsBios.bin")),), source="here", hint="there")
+    assert files.cores == {
+        "mesen": {"fds": fds}, "neocd": {"ngcd": SystemFeed(from_="cd", into="neocd")},
+        "mame": {"arcade": SystemFeed(only_beside_rom=("*.zip", "neogeo.7z"))}} and files.systems == {}
+    systems = [("fds", {"core": "mesen"}), ("nes", {"core": "mesen"}), ("ngcd", {"core": "neocd"}), ("snes", {"core": "snes9x"})]
+    assert files.feeds(systems) == [("fds", fds), ("nes", SystemFeed()), ("ngcd", SystemFeed(from_="cd", into="neocd")), ("snes", SystemFeed())]
+    one = SystemFiles(systems={"ps2": SystemFeed()})  # an app that loads no cores takes only the systems it names
+    assert one.feeds([("ps2", {}), ("ps1", {})]) == [("ps2", SystemFeed())]
+
+
+def test_a_needed_file_is_found_by_its_name_and_its_size():
+    assert NeededFile("a.bin").named("a.bin") and not NeededFile("a.bin").named("sub/a.bin")
+    assert NeededFile("bios_CD_U.bin").named("BIOS_CD_U.BIN")  # as Android's shared storage finds it
+    assert NeededFile().named("anything") and not NeededFile().named("sub/anything")  # the top of the folder
+    assert NeededFile("COL/coleco.rom").named("COL/coleco.rom")
+    assert [NeededFile(range=(4, 8)).fits(size) for size in (3, 4, 8, 9)] == [False, True, True, False]
+    assert [NeededFile(sizes=(4, 8)).fits(size) for size in (4, 5, 8)] == [True, False, True] and NeededFile().fits(1)
+    assert not NeededFile().fits(0) and not NeededFile(range=(1, 8)).fits(0)  # an empty file is no BIOS
+
+
+def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)
+    check_mapping(write(tmp_path, "system_files: {bios_dsi: {systems: {s: {}}}}\n"), stored, SETTINGS)
+    with pytest.raises(ConfigError) as info:
+        check_mapping(write(tmp_path, "system_files: {bios_ds: {systems: {s: {}}}, data: {systems: {s: {}}}}\n"), stored, SETTINGS)
+    assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_ds: not a bios place (did you mean `bios_dsi`?)\n"
+                               "  system_files.data: not a bios place")
+    by_hand = "by_hand: {where: in its settings}\nsystem_files: {bios: {%s}}\n"
+    needs = "needs: [[{name: a}]], source: x"
+    check_mapping(write(tmp_path, by_hand % f"systems: {{s: {{from: x, {needs}}}}}"), None, SETTINGS)
+    for body in (f"cores: {{c: {{s: {{{needs}}}}}}}", f"systems: {{s: {{{needs}}}}}, ask: x", f"systems: {{s: {{{needs}}}}}, also: x",
+                 f"systems: {{s: {{{needs}, into: x}}}}", f"systems: {{r: {{{needs}}}, s: {{}}}}",
+                 f"systems: {{s: {{{needs}, only_beside_rom: ['*.zip']}}}}", "systems: {s: {from: x}}"):  # reap would do nothing with it
+        with pytest.raises(ConfigError) as info:
+            check_mapping(write(tmp_path, by_hand % body), None, SETTINGS)
+        assert str(info.value) == "retroarch.yaml:\n  system_files.bios: by_hand says where, so it takes systems, each with needs"
+
+
+NEEDS = "needs: [[{name: a}]], source: x"
+ON_A_PICK = ("system_files.bios_dsi: a folder you pick is asked for by its place's holds, so without ask it takes no needs, into,"
+             " beside_rom or only_beside_rom")
+
+
+@pytest.mark.parametrize("block, problem", [
+    ("bios_dsi: {systems: {s: {from: x}}, also: y}", None),
+    (f"bios_dsi: {{systems: {{s: {{{NEEDS}}}}}, ask: in it}}", None),  # the app asks for them itself
+    (f"bios_dsi: {{systems: {{r: {{}}, s: {{{NEEDS}}}}}}}", ON_A_PICK),
+    ("bios_dsi: {systems: {s: {into: x}}}", ON_A_PICK),
+    ("bios_dsi: {cores: {c: {s: {into: x}}}}", ON_A_PICK),
+    (f"bios_dsi: {{systems: {{s: {{{NEEDS}, beside_rom: true}}}}}}", ON_A_PICK),
+    ("bios_dsi: {systems: {s: {only_beside_rom: ['*.zip']}}}", ON_A_PICK),
+    (f"bios: {{systems: {{s: {{{NEEDS}, into: x, beside_rom: true}}}}}}", None),
+    ("bios: {systems: {s: {}}, also: y}", "system_files.bios: also is added to a pick, and this isn't a folder you pick"),
+])
+def test_what_would_do_nothing_with_a_place_is_refused(tmp_path, block, problem):
+    places = {**FACTS.places, "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),))}
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), replace(FACTS, places=places))
+    mapping = write(tmp_path, f"system_files: {{{block}}}\n")
+    if problem is None:
+        check_mapping(mapping, stored, SETTINGS)
+    else:
+        with pytest.raises(ConfigError) as info:
+            check_mapping(mapping, stored, SETTINGS)
+        assert str(info.value) == f"retroarch.yaml:\n  {problem}"
+
+
+def test_every_shipped_system_files_block_names_systems_and_cores_reap_has():
+    defaults = load_builtin().defaults
+    for path in sorted((data_dir() / "apps").glob("*.yaml")):
+        for files in load_mapping(data_dir() / "apps", path.stem).system_files.values():
+            assert set(files.cores) <= set(defaults["cores"]), path.stem
+            for systems in (files.systems, *files.cores.values()):
+                assert set(systems) <= set(defaults["systems"]), path.stem
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):
@@ -1029,8 +1157,7 @@ def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
         apps.mapping("retroarch")
 
 
-NOVA = {  # the design view's example, abridged to one arrangement plus the switch
-    "format": 1, "profile": "rp-nova",
+NOVA_CONTROLLER = {  # a controller block, abridged: most slots send nothing
     "probed": {"model": "Retroid Pocket Nova", "fingerprint": "f", "android": 13, "date": "2026-09-19"},
     "labels": "nintendo",
     "switch": {"table": "system", "key": "flip_button_layout", "values": {"xbox": "1", "retro": "0"}},
@@ -1038,54 +1165,107 @@ NOVA = {  # the design view's example, abridged to one arrangement plus the swit
                               "slots": {**{s: None for s in SLOTS}, "south": {"key": 96}, "r2": {"axis": 22, "sign": "+"}, "l2": {"key": 104, "axis": 23, "sign": "+"}}},
                      "retro": {"pad": {"name": "Retroid Pocket Controller", "vendor": "2022", "product": "3001", "descriptor": "e"},
                               "slots": {s: None for s in SLOTS}}}}
-NOVA_WITHOUT_FORMAT_AND_PROFILE = {k: v for k, v in NOVA.items() if k not in ("format", "profile")}  # a profile's block
+NOVA_SCREEN = {  # the size as held is made up: the Nova's capture doesn't hold it
+    "probed": {"model": "Retroid Pocket Nova", "fingerprint": "g", "android": 13, "date": "2026-12-23"},
+    "screens": [{"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},
+                {"name": "Screen-2", "held": [1240, 1080], "panel": [1080, 1240], "rates": [59.94, 60], "presentation": True}]}
+NOVA = {"format": 1, "profile": "rp-nova", "controller": NOVA_CONTROLLER, "screen": NOVA_SCREEN}
 
 
-def test_a_controller_round_trips_through_its_json(tmp_path):
-    c = controller_from(NOVA)
-    assert c.arrangements["xbox"].slots["l2"] == Signal(key=104, axis=23, sign="+")
-    save_controller(tmp_path, c)
+def test_a_model_round_trips_through_its_json(tmp_path):
+    model = model_from(NOVA)
+    assert model.controller.arrangements["xbox"].slots["l2"] == Signal(key=104, axis=23, sign="+")
+    assert model.screen.screens[1] == Screen("Screen-2", (1240, 1080), (1080, 1240), (59.94, 60), presentation=True)
+    save_model(tmp_path, model)
     text = (tmp_path / "rp-nova.json").read_text(encoding="utf-8")
-    assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n')
-    assert '        "south": {"key": 96},\n' in text and len(text.splitlines()) == 67  # one slot per line, both arrangements
-    assert load_controller(tmp_path, "rp-nova") == c and load_controller(tmp_path, "thor") is None
+    assert json.loads(text) == NOVA
+    assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n  "controller": {\n    "probed": {')
+    assert '          "south": {"key": 96},\n' in text  # one slot per line, and one screen
+    assert '      {"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},\n' in text
+    assert load_model(tmp_path, "rp-nova") == model and load_model(tmp_path, "thor") is None
+
+
+@pytest.mark.parametrize("block", ["controller", "screen"])
+def test_a_models_block_may_be_null_but_not_both(tmp_path, block):
+    model = model_from({**NOVA, block: None})
+    assert getattr(model, block) is None
+    save_model(tmp_path, model)
+    assert f'  "{block}": null' in (tmp_path / "rp-nova.json").read_text(encoding="utf-8").replace(",", "").splitlines()
+    assert load_model(tmp_path, "rp-nova") == model
+    with pytest.raises(ValueError, match="holds neither controller nor screen facts"):
+        model_from({**NOVA, "controller": None, "screen": None})
 
 
 @pytest.mark.parametrize("edit", [
     lambda text: text.replace('\n  "format": 1,', '\n    "format": 1,'),
-    lambda text: text.replace('"labels": "nintendo",\n  "switch"', '"switch"', 1).replace('\n  "arrangements"', '\n  "labels": "nintendo",\n  "arrangements"'),
-], ids=["format-line-re-indented", "labels-moved-after-switch"])
+    lambda text: text.replace('"labels": "nintendo",\n    "switch"', '"switch"', 1).replace('\n    "arrangements"', '\n    "labels": "nintendo",\n    "arrangements"'),
+    lambda text: text.replace('"held": [1280, 960], "panel": [960, 1280]', '"panel": [960, 1280], "held": [1280, 960]'),
+], ids=["format-line-re-indented", "labels-moved-after-switch", "held-moved-after-panel"])
 def test_a_hand_edited_models_file_is_refused(tmp_path, edit):
-    save_controller(tmp_path, controller_from(NOVA))
+    save_model(tmp_path, model_from(NOVA))
     path = tmp_path / "rp-nova.json"
-    edited = edit(path.read_text(encoding="utf-8"))
-    assert json.loads(edited) == NOVA  # the same facts, laid out differently
+    text = path.read_text(encoding="utf-8")
+    edited = edit(text)
+    assert edited != text and json.loads(edited) == NOVA  # the same facts, laid out differently
     path.write_text(edited, encoding="utf-8")
     with pytest.raises(ConfigError, match=r"rp-nova.json: not exactly what accept writes, so it was edited by hand; accept it again"):
-        load_controller(tmp_path, "rp-nova")
+        load_model(tmp_path, "rp-nova")
 
 
 @pytest.mark.parametrize("change, message", [
     ({"labels": "sega"}, "labels must be one of nintendo, xbox"),
     ({"switch": None}, "arrangements: one arrangement without a switch, not xbox, retro"),
     ({"switch": {"table": "system", "key": "k", "values": {"xbox": "1"}}}, "switch: values names both arrangements"),
-    ({"arrangements": {"xbox": {"pad": NOVA["arrangements"]["xbox"]["pad"], "slots": {"south": {"key": 96}}}, "retro": NOVA["arrangements"]["retro"]}}, "arrangements.xbox.slots: missing north, east, west, "),
-    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {"axis": 22}}}}}, "arrangements.xbox.slots.south: an axis needs a sign"),
-    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {}}}}}, "arrangements.xbox.slots.south: a signal has a key, an axis or both"),
-    ({"format": 2}, "format 2 isn't 1; accept it again"),
+    ({"arrangements": {"xbox": {"pad": NOVA_CONTROLLER["arrangements"]["xbox"]["pad"], "slots": {"south": {"key": 96}}}, "retro": NOVA_CONTROLLER["arrangements"]["retro"]}}, "arrangements.xbox.slots: missing north, east, west, "),
+    ({"arrangements": {**NOVA_CONTROLLER["arrangements"], "xbox": {**NOVA_CONTROLLER["arrangements"]["xbox"], "slots": {**NOVA_CONTROLLER["arrangements"]["xbox"]["slots"], "south": {"axis": 22}}}}}, "arrangements.xbox.slots.south: an axis needs a sign"),
+    ({"arrangements": {**NOVA_CONTROLLER["arrangements"], "xbox": {**NOVA_CONTROLLER["arrangements"]["xbox"], "slots": {**NOVA_CONTROLLER["arrangements"]["xbox"]["slots"], "south": {}}}}}, "arrangements.xbox.slots.south: a signal has a key, an axis or both"),
 ])
 def test_a_malformed_controller_is_refused_with_its_reason(change, message):
     with pytest.raises(ValueError, match=re.escape(message)):
-        controller_from({**NOVA, **change})
+        controller_from({**NOVA_CONTROLLER, **change}, profile="rp-nova")
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"name": ""}, "screens[0]: name is non-empty text"),
+    ({"held": [1280]}, "screens[0]: held is a width and a height, two whole numbers, not [1280]"),
+    ({"panel": [960.0, 1280]}, "screens[0]: panel is a width and a height, two whole numbers, not [960.0, 1280]"),
+    ({"held": [1280, 720]}, "screens[0]: held and panel are the same two numbers in either order, not (1280, 720) and (960, 1280)"),
+    ({"rates": []}, "screens[0]: rates lists at least one refresh rate, not []"),
+    ({"rates": [120, 60]}, "screens[0]: rates are ascending, each once, not [120, 60]"),
+    ({"rates": [60.000004]}, "screens[0]: a rate is a number above 0 with at most two decimal places, not 60.000004"),
+    ({"rates": [float("inf")]}, "screens[0]: a rate is a number above 0 with at most two decimal places, not inf"),
+    ({"presentation": "yes"}, "screens[0]: presentation is true or false, not 'yes'"),
+    ({"dpi": 320}, "screens[0]: unknown field dpi; it holds name, held, panel, rates, presentation"),
+])
+def test_a_malformed_screen_is_refused_with_its_reason(change, message):
+    first = {**NOVA_SCREEN["screens"][0], **change}
+    with pytest.raises(ValueError, match=re.escape(message)):
+        screen_from({**NOVA_SCREEN, "screens": [first]})
+
+
+def test_screens_are_at_least_one_each_with_its_own_name():
+    with pytest.raises(ValueError, match="screens lists at least one screen"):
+        screen_from({**NOVA_SCREEN, "screens": []})
+    with pytest.raises(ValueError, match="screens: two are named Built-in Screen"):
+        screen_from({**NOVA_SCREEN, "screens": NOVA_SCREEN["screens"][:1] * 2})
+
+
+@pytest.mark.parametrize("given, stored", [(60.000004, "60"), (120.00001, "120"), (59.94, "59.94"), (90, "90")])
+def test_a_rate_is_stored_to_two_places_and_whole_where_it_is_one(given, stored):
+    assert str(stored_rate(given)) == stored
 
 
 def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
-    (tmp_path / "rp-nova.json").write_text('{"format": 1,', encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"rp-nova.json: not readable JSON"):
-        load_controller(tmp_path, "rp-nova")
-    (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
-        load_controller(tmp_path, "rp-nova")
+    def refused(text):
+        (tmp_path / "rp-nova.json").write_text(text, encoding="utf-8")
+        with pytest.raises(ConfigError) as caught:
+            load_model(tmp_path, "rp-nova")
+        return str(caught.value)
+
+    assert "rp-nova.json: not readable JSON" in refused('{"format": 1,')
+    assert "rp-nova.json: controller: labels must be one of nintendo, xbox" in refused(json.dumps({**NOVA, "controller": {**NOVA_CONTROLLER, "labels": "sega"}}))
+    assert "rp-nova.json: screen: needs screens" in refused(json.dumps({**NOVA, "screen": {"probed": NOVA_SCREEN["probed"]}}))
+    assert "rp-nova.json: format 2 isn't 1; accept it again" in refused(json.dumps({**NOVA, "format": 2}))
 
 
 def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):

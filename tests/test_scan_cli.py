@@ -3,12 +3,13 @@ import json
 import re
 import shutil
 import types
+from dataclasses import replace
 
 import pytest
 
 from reap.appdata import (
-    Alternative, Build, Facts, Place, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, load_controller, load_core, load_folders,
-    load_mapping, load_stored, place_item, key_item, save_stored,
+    Alternative, Build, Facts, Place, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
+    load_mapping, load_model, load_stored, place_item, key_item, save_model, save_stored,
 )
 from reap.errors import ScanError
 from reap.scan import models
@@ -16,7 +17,8 @@ from reap.scan.cli import main
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
 from tests.fakes import FakeAdb, FakeDevice
-from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers
+from tests.test_scan_display import NOVA_DISPLAY
+from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers, press
 
 URL = "https://example.invalid/app.git"
 
@@ -307,8 +309,8 @@ def test_models_accept_stores_the_latest_session(tmp_path, no_waiting):
     run_models(tmp_path, "probe")
     code, out, err = run_models(tmp_path, "accept", "rp-nova")
     assert (code, err) == (0, "")
-    session = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
-    assert load_controller(tmp_path / "data" / "models", "rp-nova") == session
+    session = load_model(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
+    assert load_model(tmp_path / "data" / "models", "rp-nova") == session
     assert f"rp-nova: accepted {probes(tmp_path) / 'rp-nova-2026-10-19'}/facts.json" in out
     code, out, _err = run_models(tmp_path, "probe")
     assert code == 0 and out.endswith(f"wrote {probes(tmp_path) / 'rp-nova-2026-10-19'}\n")  # nothing changed
@@ -335,7 +337,7 @@ def test_models_accept_refuses_a_session_file_edited_by_hand(tmp_path, no_waitin
     facts.write_text(facts.read_text(encoding="utf-8").replace('"labels": "nintendo"', '"labels":  "nintendo"'), encoding="utf-8")
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
     assert code == 1
-    assert f"{facts} isn't what the probe wrote; probe again (not exactly what accept writes, so it was edited by hand)" in err
+    assert f"{facts} isn't what the probe wrote; delete it and probe again (not exactly what accept writes, so it was edited by hand)" in err
     assert "accept it again" not in err
     facts.unlink()
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
@@ -377,16 +379,16 @@ def test_models_accept_takes_a_profile_name_and_lists_them_for_a_model_string(tm
 
 def test_a_refused_probe_writes_what_it_read_beside_that_days_session(tmp_path, no_waiting):
     run_models(tmp_path, "probe")
-    good = load_controller(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
+    good = load_model(probes(tmp_path) / "rp-nova-2026-10-19", "facts")
     code, _out, err = run_models(tmp_path, "probe", nova=Nova([], dumpsys=NOVA_DUMPSYS))
     refused = probes(tmp_path) / "rp-nova-2026-10-19-refused"
     assert code == 1
     assert f"reap-scan: error: dumpsys input has no block for /dev/input/event6; what it read is in {refused / 'raw'}" in err
     assert sorted(p.name for p in refused.iterdir()) == ["raw"]
-    assert sorted(p.name for p in (refused / "raw").iterdir()) == ["01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"]
+    assert sorted(p.name for p in (refused / "raw").iterdir()) == ["01-getprop.txt", "02-dumpsys-display.txt", "03-input-devices.txt", "04-dumpsys-input.txt"]
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
     assert (code, err) == (0, "")
-    assert load_controller(tmp_path / "data" / "models", "rp-nova") == good
+    assert load_model(tmp_path / "data" / "models", "rp-nova") == good
 
 
 def test_an_abort_mid_probe_restores_the_switch_and_keeps_what_it_read(tmp_path, no_waiting):
@@ -398,7 +400,7 @@ def test_an_abort_mid_probe_restores_the_switch_and_keeps_what_it_read(tmp_path,
     assert nova.dev.commands[-2:] == ["settings put system flip_button_layout 1", "cmd notification cancel reap-probe"]
     assert f"reap-scan: the probe was stopped; what it read is in {aborted / 'raw'}\n" in err
     assert sorted(p.name for p in probes(tmp_path).iterdir()) == ["rp-nova-2026-10-19-aborted"]
-    assert sorted(p.name for p in aborted.iterdir()) == ["raw"] and (aborted / "raw" / "36-xbox-right_stick_right.txt").exists()
+    assert sorted(p.name for p in aborted.iterdir()) == ["raw"] and (aborted / "raw" / "37-xbox-right_stick_right.txt").exists()
     code, _out, err = run_models(tmp_path, "accept", "rp-nova")
     assert code == 1 and f"no probe session for rp-nova under {probes(tmp_path)}" in err
 
@@ -428,17 +430,63 @@ def test_models_probe_picks_a_device_with_d(tmp_path, no_waiting):
 
 def test_models_probe_slots_presses_only_those_and_needs_stored_facts(tmp_path, no_waiting):
     code, _out, err = run_models(tmp_path, "probe", "--slots", "l2,r2")
-    assert code == 1 and "--slots needs stored facts to fill the other slots from, and there are none for rp-nova" in err
+    assert code == 1 and "--slots needs the other slots from today's session or the stored facts, and neither has them for Retroid Pocket Nova" in err
     run_models(tmp_path, "probe")
     run_models(tmp_path, "accept", "rp-nova")
     both = "0001 0139 00000001\n0003 0009 000000ff\n0000 0000 00000000\n0001 0139 00000000\n0003 0009 00000000\n0000 0000 00000000\n"
     nova = Nova([NOVA_PRESSES["l2"], both] * 2)
     code, out, err = run_models(tmp_path, "probe", "--slots", "l2,r2", nova=nova)
     assert (code, err) == (0, "")
-    assert "Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}" in out
+    assert "Changed controller.arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}" in out
     assert len(nova.dev.streams) == 4
     code, _out, err = run_models(tmp_path, "probe", "--slots", "r2,r9")
     assert code == 1 and "--slots: unknown slot r9; the slots are north, south," in err
+
+
+def test_models_probe_screen_then_accept_changes_only_the_screen(tmp_path, no_waiting):
+    models_dir = tmp_path / "data" / "models"
+    run_models(tmp_path, "probe")
+    run_models(tmp_path, "accept", "rp-nova")
+    before = load_model(models_dir, "rp-nova")
+    save_model(models_dir, replace(before, screen=None))
+    nova = Nova([])
+    code, out, err = run_models(tmp_path, "probe", "--screen", nova=nova)
+    assert (code, err) == (0, "") and nova.dev.commands == ["getprop", "dumpsys display"]
+    assert out.splitlines()[-1] == "New screen.screens.Built-in Screen: {held: [1280, 960], panel: [960, 1280], rates: [60, 120]}"
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert (code, err) == (0, "") and load_model(models_dir, "rp-nova") == before
+
+
+def test_a_probe_of_a_part_goes_on_with_that_days_session(tmp_path, no_waiting):
+    # a model's first full probe, with one press wrong and the handheld upright: both are put right with nothing pressed twice
+    upright = NOVA_DISPLAY.replace("real 1280 x 960", "real 960 x 1280").replace("rotation 3,", "rotation 0,")
+    run_models(tmp_path, "probe", nova=Nova([press(999), *XBOX_CAPTURES[1:], *RETRO_CAPTURES], display=upright))
+    folder = probes(tmp_path) / "rp-nova-2026-10-19"
+    first, raw = load_model(folder, "facts"), {path.name for path in (folder / "raw").iterdir()}
+    warned = (folder / "warnings.txt").read_text(encoding="utf-8")
+    last = max(int(name[:2]) for name in raw if name[:2].isdigit())
+    code, out, err = run_models(tmp_path, "probe", "--screen", nova=Nova([]))
+    assert (code, err) == (0, "") and "warning" not in out  # the first probe's aren't this one's
+    assert out.startswith("what isn't probed comes from today's session\n")
+    assert {path.name for path in (folder / "raw").iterdir()} == raw | {f"{last + 1}-getprop.txt", f"{last + 2}-dumpsys-display.txt"}
+    assert len(warned.splitlines()) == 2 and (folder / "warnings.txt").read_text(encoding="utf-8") == warned
+    run_models(tmp_path, "probe", "--slots", "north", nova=Nova([NOVA_PRESSES["north"]] * 2))
+    run_models(tmp_path, "accept", "rp-nova")
+    stored = load_model(tmp_path / "data" / "models", "rp-nova")
+    assert stored.screen.screens[0].held == (1280, 960)
+    for name, arrangement in stored.controller.arrangements.items():
+        assert arrangement.slots["north"] is not None
+        assert {**arrangement.slots, "north": None} == {**first.controller.arrangements[name].slots, "north": None}
+
+
+def test_models_accept_refuses_a_session_whose_blocks_are_two_models(tmp_path, no_waiting):
+    run_models(tmp_path, "probe")
+    folder = probes(tmp_path) / "rp-nova-2026-10-19"
+    facts = load_model(folder, "facts")
+    other = replace(facts, screen=replace(facts.screen, probed=replace(facts.screen.probed, model="AYN Thor")))
+    (folder / "facts.json").write_text(dump_model(other), encoding="utf-8")
+    code, _out, err = run_models(tmp_path, "accept", "rp-nova")
+    assert code == 1 and "facts.json is for model AYN Thor, not rp-nova's Retroid Pocket Nova" in err
 
 
 # --- reap-scan folders ---------------------------------------------------------------------------------

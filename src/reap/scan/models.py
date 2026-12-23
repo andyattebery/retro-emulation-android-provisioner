@@ -1,8 +1,10 @@
 """The model probe: its readers, for what a device prints about its pad, its presses and its settings tables, and
-the session that drives them, one press at a time (docs/topics/scanning.md#the-model-probe)."""
+the session that drives them, one press at a time, with its screens read by reap.scan.display
+(docs/topics/scanning.md#the-model-probe)."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -20,13 +22,18 @@ from reap.appdata import (
     Controller,
     Pad,
     Probed,
+    Screen,
+    ScreenFacts,
     Signal,
+    StoredModel,
     Switch,
-    dump_controller,
+    dump_model,
+    load_model,
 )
 from reap.device.adb import DeviceLike
 from reap.device.facts import parse_getprop
-from reap.errors import DeviceError, ScanError
+from reap.errors import ConfigError, DeviceError, ScanError
+from reap.scan.display import Shown, parse_screens
 
 # Android's KeyEvent keycodes and MotionEvent axes, by the names key layout files use.
 KEYCODES: dict[str, int] = {
@@ -369,11 +376,23 @@ class Aborted(Exception):
 
 @dataclass(frozen=True)
 class Session:
-    """One probe: the facts, every command's output by its file name under raw/, and the warnings."""
+    """One probe: the name of its folder (<profile>-<date>), the facts, every command's output by its file name under
+    raw/, and the warnings. `continues`: it probed a part, and goes on with that day's session, already in the folder."""
 
-    controller: Controller
+    folder: str
+    facts: StoredModel
     raw: dict[str, str]
     warnings: list[str]
+    continues: bool = False
+
+
+@dataclass(frozen=True)
+class Known:
+    """What's known of a model before a probe of a part, which copies what it doesn't probe: that day's session, with the
+    number of its last raw file, or the stored facts, with None."""
+
+    facts: StoredModel
+    last: int | None = None
 
 
 @dataclass(frozen=True)
@@ -451,10 +470,10 @@ class _Probe:
     """One session, named `folder` (<profile>-<date>): its device, prompts and record: each command's output kept
     under a numbered name, in the order read, and the warnings."""
 
-    def __init__(self, dev: DeviceLike, ask: Callable[[str], str], out: TextIO, folder: str):
+    def __init__(self, dev: DeviceLike, ask: Callable[[str], str], out: TextIO, folder: str, kept: int = 0):
         self.dev, self.ask, self.out, self.folder = dev, ask, out, folder
         self.raw: dict[str, str] = {}
-        self.kept = 0
+        self.kept = kept  # how many are numbered already: a probe that goes on with a session numbers on from its last
         self.warnings: list[str] = []
         self.notify, self.posted = True, False
 
@@ -493,6 +512,19 @@ class _Probe:
                 self.dev.shell(f"cmd notification cancel {_NOTIFY_TAG}")
             except DeviceError:
                 pass
+
+    def screens(self, probed: Probed) -> ScreenFacts:
+        """The built-in screens, each printed as it was read, for the user to judge its size as held by. A ValueError says
+        what can't be told from the text."""
+        shown, left_out = parse_screens(self.read("dumpsys display", "dumpsys-display.txt"))
+        for each in shown:
+            print(_shown_text(each), file=self.out)
+            width, height = each.screen.held
+            if height > width:
+                self.warn(f"{each.screen.name} is taller than it's wide; if the handheld isn't held that way, turn it and probe with --screen the same day")
+        for warning in left_out:
+            self.warn(warning)
+        return ScreenFacts(probed, tuple(each.screen for each in shown))
 
     def choose(self, prompt: str, choices: tuple[str, ...]) -> str:
         while True:
@@ -704,6 +736,7 @@ class _Probe:
                 return None
             text = f"press {_control(slot)}"
 
+
 def probe(
     dev: DeviceLike,
     ask: Callable[[str], str],
@@ -711,12 +744,14 @@ def probe(
     profiles: list[dict],
     today: str,
     slots: tuple[str, ...] | None = None,
-    stored_for: Callable[[str], Controller | None] | None = None,
+    known_for: Callable[[str, str], Known | None] | None = None,
+    screen: bool = False,
 ) -> Session:
-    """A probe session (docs/topics/scanning.md#the-model-probe). It only reads, apart from the arrangement switch,
-    which it puts back to the arrangement the device was in, once it has put it. An EOFError or KeyboardInterrupt
-    once the session has its name is raised as Aborted, with what was read, after that restore. With `slots`, only
-    those are pressed; the other slots and the labels come from the stored facts `stored_for(profile)` gives."""
+    """A probe session (docs/topics/scanning.md#the-model-probe): the screens, then the controller. With `slots`, only
+    those slots are pressed, and with `screen` only the screens are read, or both; what isn't probed comes from what
+    `known_for(profile, model)` gives. A full probe goes on to the controller when the screens can't be read, and what's
+    known of them stays. An EOFError or KeyboardInterrupt once the session has its name is raised as Aborted, with what
+    was read."""
     getprop = dev.shell("getprop")
     props = parse_getprop(getprop)
     model = props.get("ro.product.model", "").strip()
@@ -727,41 +762,64 @@ def probe(
         raise ScanError(f"getprop: {exc}") from None
     matched = next((str(entry["name"]) for entry in profiles if (entry.get("match") or {}).get("model") == model), None)
     profile = matched or _slug(model)
-    p = _Probe(dev, ask, out, f"{profile}-{today}")
+    whole = slots is None and not screen
+    known = known_for(profile, model) if not whole and known_for is not None else None
+    controller, screens = (known.facts.controller, known.facts.screen) if known is not None else (None, None)
+    continues = known is not None and known.last is not None
+    p = _Probe(dev, ask, out, f"{profile}-{today}", known.last if continues else 0)
     p.keep("getprop.txt", getprop)
+    if not whole:
+        source = "today's session" if continues else "the stored facts" if known is not None else "nowhere: nothing is known of this model yet"
+        print(f"what isn't probed comes from {source}", file=out)
     if matched is None:
         p.warnings.append(f"no built-in profile matches {model}; nothing to accept into")
-    only = frozenset(slots) if slots else None
-    fill = stored_for(profile) if only is not None and stored_for is not None else None
-    if only is not None and fill is None:
-        p.refuse(f"--slots needs stored facts to fill the other slots from, and there are none for {profile}")
+    if slots is not None and controller is None:
+        p.refuse(f"--slots needs the other slots from today's session or the stored facts, and neither has them for {model}")
     try:
-        first = p.pad("")
-        found = p.switch(first, fill)
-        if found is None:
-            switch, arrangements = None, {"xbox": p.arrangement("xbox", first, only, fill)}
-        else:
-            switch, now = found
-            # after a change by hand the pad is read again; with the switch from the stored facts nothing changed yet
-            current = first if fill is not None and fill.switch is not None else p.pad(f"{now}-", since=first.nodes)
-            arrangements = {now: p.arrangement(now, current, only, fill)}
-            other = next(name for name in ARRANGEMENTS if name != now)
+        if whole or screen:
             try:
-                command = p.put(switch, other)
-                second = p.pad(f"{other}-", since=current.nodes)
-                if _pad_moved(first, current) and not _pad_moved(current, second):
-                    p.warn(f"{command} didn't change the pad; {other} may be a copy of {now}")
-                arrangements[other] = p.arrangement(other, second, only, fill)
-            except BaseException as exc:
-                p.restore(switch, now, exc)
-                raise
-            p.restore(switch, now, None)
-        labels = fill.labels if fill is not None else _LABELS[p.choose("where is A printed? [east/south]", tuple(_LABELS))]
+                screens = p.screens(probed)
+            except ValueError as exc:
+                if screen:
+                    p.refuse(f"dumpsys display: {exc}")
+                p.warn(f"the screens weren't read, so what's known of them stays: dumpsys display: {exc}")
+                known = known_for(profile, model) if known_for is not None else None
+                screens = known.facts.screen if known is not None else None
+        if whole or slots is not None:
+            controller = _controller(p, profile, probed, frozenset(slots) if slots is not None else None, controller)
     except (EOFError, KeyboardInterrupt) as exc:
         raise Aborted(p.folder, dict(p.raw)) from exc
     finally:
         p.hush()
-    return Session(Controller(profile, probed, labels, switch, arrangements), p.raw, p.warnings)
+    return Session(p.folder, StoredModel(profile, controller, screens), p.raw, p.warnings, continues)
+
+
+def _controller(p: _Probe, profile: str, probed: Probed, only: frozenset[str] | None, fill: Controller | None) -> Controller:
+    """The controller's part of a session. It only reads, apart from the arrangement switch, which it puts back to the
+    arrangement the device was in, once it has put it. With `only`, just those slots are pressed; the other slots and
+    the labels come from `fill`, the facts known before."""
+    first = p.pad("")
+    found = p.switch(first, fill)
+    if found is None:
+        switch, arrangements = None, {"xbox": p.arrangement("xbox", first, only, fill)}
+    else:
+        switch, now = found
+        # after a change by hand the pad is read again; with the switch from the stored facts nothing changed yet
+        current = first if fill is not None and fill.switch is not None else p.pad(f"{now}-", since=first.nodes)
+        arrangements = {now: p.arrangement(now, current, only, fill)}
+        other = next(name for name in ARRANGEMENTS if name != now)
+        try:
+            command = p.put(switch, other)
+            second = p.pad(f"{other}-", since=current.nodes)
+            if _pad_moved(first, current) and not _pad_moved(current, second):
+                p.warn(f"{command} didn't change the pad; {other} may be a copy of {now}")
+            arrangements[other] = p.arrangement(other, second, only, fill)
+        except BaseException as exc:
+            p.restore(switch, now, exc)
+            raise
+        p.restore(switch, now, None)
+    labels = fill.labels if fill is not None else _LABELS[p.choose("where is A printed? [east/south]", tuple(_LABELS))]
+    return Controller(profile, probed, labels, switch, arrangements)
 
 
 def _write_folder(folder: Path, raw: dict[str, str], files: dict[str, str]) -> Path:
@@ -782,10 +840,45 @@ def _write_folder(folder: Path, raw: dict[str, str], files: dict[str, str]) -> P
 
 def write_session(probes_dir: Path, session: Session) -> Path:
     """<probes_dir>/<profile>-<date>/: facts.json, as data/models/ holds them; warnings.txt, one per line and empty
-    when there are none; and raw/."""
-    c = session.controller
-    files = {"facts.json": dump_controller(c), "warnings.txt": "".join(f"{warning}\n" for warning in session.warnings)}
-    return _write_folder(Path(probes_dir) / f"{c.profile}-{c.probed.date}", session.raw, files)
+    when there are none; and raw/. A session that goes on with the folder's only adds to it, its facts.json last, so a
+    stop part way leaves that day's facts as they were."""
+    folder = Path(probes_dir) / session.folder
+    facts, warnings = dump_model(session.facts), "".join(f"{warning}\n" for warning in session.warnings)
+    if not session.continues:
+        return _write_folder(folder, session.raw, {"facts.json": facts, "warnings.txt": warnings})
+    (folder / "raw").mkdir(exist_ok=True)
+    for name, text in session.raw.items():
+        (folder / "raw" / name).write_text(text, encoding="utf-8", newline="\n")
+    with (folder / "warnings.txt").open("a", encoding="utf-8", newline="\n") as file:
+        file.write(warnings)
+    building = folder / "facts.json.tmp"
+    building.write_text(facts, encoding="utf-8", newline="\n")
+    os.replace(building, folder / "facts.json")
+    return folder
+
+
+def session_facts(folder: Path) -> StoredModel | None:
+    """The facts of the session in `folder`, or None when it has no facts.json. One that isn't what the probe writes is
+    refused."""
+    facts = Path(folder) / "facts.json"
+    try:
+        return load_model(folder, "facts")
+    except ConfigError as exc:
+        # load_model's advice is to accept again, which can't help with a session's file; its detail can.
+        detail = str(exc).removeprefix(f"{facts}: ").removesuffix("; accept it again")
+        raise ScanError(f"{facts} isn't what the probe wrote; delete it and probe again ({detail})") from None
+
+
+def known_facts(probes_dir: Path, models_dir: Path, profile: str, model: str, today: str) -> Known | None:
+    """What a probe of a part starts from: that day's session, which it goes on with, or else the stored facts. Those read
+    from another model don't count: an unknown model's name can shorten to a built-in profile's."""
+    folder = Path(probes_dir) / f"{profile}-{today}"
+    session = session_facts(folder)
+    if session is not None and set(session.probed_on()) == {model}:
+        numbers = [int(found[1]) for path in (folder / "raw").glob("*") if (found := re.match(r"(\d+)-", path.name))]
+        return Known(session, max(numbers, default=0))
+    stored = load_model(models_dir, profile)
+    return Known(stored) if stored is not None and set(stored.probed_on()) == {model} else None
 
 
 def write_refused(probes_dir: Path, refused: Refused) -> Path:
@@ -827,16 +920,74 @@ def _switch_text(s: Switch) -> str:
     return _flow({"table": s.table, "key": s.key, "values": s.values})
 
 
-def compare_controller(new: Controller, stored: Controller | None) -> list[str]:
-    """New, Gone and Changed lines, one per slot, pad field, switch field, `labels`, `probed.model` and
-    `probed.android`; the date and fingerprint change with every probe or firmware, so they aren't compared."""
+def _shown_text(shown: Shown) -> str:
+    """`Built-in Screen: 1920x1080 as held (rotation 1), panel 1080x1920, 60 Hz`"""
+    s = shown.screen
+    held, panel = ("x".join(map(str, size)) for size in (s.held, s.panel))
+    text = f"{s.name}: {held} as held (rotation {shown.rotation}), panel {panel}, {', '.join(map(str, s.rates))} Hz"
+    return f"{text}, for presentations" if s.presentation else text
+
+
+_SCREEN_FIELDS = ("held", "panel", "rates", "presentation")
+
+
+def _screen_text(s: Screen) -> str:
+    return _flow({name: _field_text(s, name) for name in _SCREEN_FIELDS if name != "presentation" or s.presentation})
+
+
+def _field_text(s: Screen, name: str) -> str:
+    """A field as its file's JSON has it: `[1920, 1080]`, `true`."""
+    value = getattr(s, name)
+    return json.dumps(list(value) if isinstance(value, tuple) else value)
+
+
+def compare_model(new: StoredModel, stored: StoredModel | None) -> list[str]:
+    """New, Gone and Changed lines for both blocks, each by its path in the models file. A block's date and fingerprint
+    change with every probe or firmware, so they aren't compared."""
     if stored is None:
         return [f"no stored facts for {new.profile}; accept would store them"]
+    return _compare_controller(new.controller, stored.controller) + _compare_screen(new.screen, stored.screen)
+
+
+def _differs(lines: list[str], path: str, old: Any, now: Any) -> None:
+    if old != now:
+        lines.append(f"Changed {path}: {old} -> {now}")
+
+
+def _compare_screen(new: ScreenFacts | None, stored: ScreenFacts | None) -> list[str]:
+    """One line for each screen on one side only, each field that differs, and the order, whose first screen is the one
+    apps open on. The model string and the Android version are compared only when both sides were read."""
+    lines: list[str] = []
+    if new is not None and stored is not None:
+        _differs(lines, "screen.probed.model", stored.probed.model, new.probed.model)
+        _differs(lines, "screen.probed.android", stored.probed.android, new.probed.android)
+    was = {s.name: s for s in stored.screens} if stored is not None else {}
+    now = {s.name: s for s in new.screens} if new is not None else {}
+    for name in [*was, *(name for name in now if name not in was)]:
+        at = f"screen.screens.{name}"
+        if name not in was:
+            lines.append(f"New {at}: {_screen_text(now[name])}")
+        elif name not in now:
+            lines.append(f"Gone {at}: {_screen_text(was[name])}")
+        else:
+            for each in _SCREEN_FIELDS:
+                _differs(lines, f"{at}.{each}", _field_text(was[name], each), _field_text(now[name], each))
+    if set(was) == set(now):
+        _differs(lines, "screen.screens, in order", ", ".join(was), ", ".join(now))
+    return lines
+
+
+def _compare_controller(new: Controller | None, stored: Controller | None) -> list[str]:
+    """One line for each slot, pad field and switch field that differs, `labels`, `probed.model` and `probed.android`."""
+    if new is None or stored is None:
+        if new is stored:
+            return []
+        block = new if new is not None else stored
+        return [f"{'New' if stored is None else 'Gone'} controller: {', '.join(block.arrangements)}"]
     lines: list[str] = []
 
     def differs(path: str, old: Any, now: Any) -> None:
-        if old != now:
-            lines.append(f"Changed {path}: {old} -> {now}")
+        _differs(lines, f"controller.{path}", old, now)
 
     differs("probed.model", stored.probed.model, new.probed.model)
     differs("probed.android", stored.probed.android, new.probed.android)
@@ -847,20 +998,20 @@ def compare_controller(new: Controller, stored: Controller | None) -> list[str]:
         for name in ARRANGEMENTS:
             differs(f"switch.values.{name}", stored.switch.values[name], new.switch.values[name])
     elif new.switch is not None:
-        lines.append(f"New switch: {_switch_text(new.switch)}")
+        lines.append(f"New controller.switch: {_switch_text(new.switch)}")
     elif stored.switch is not None:
-        lines.append(f"Gone switch: {_switch_text(stored.switch)}")
+        lines.append(f"Gone controller.switch: {_switch_text(stored.switch)}")
     for name in ARRANGEMENTS:
         old, now = stored.arrangements.get(name), new.arrangements.get(name)
         if old is None or now is None:
             if old is not None or now is not None:
-                lines.append(f"{'New' if old is None else 'Gone'} arrangements.{name}")
+                lines.append(f"{'New' if old is None else 'Gone'} controller.arrangements.{name}")
             continue
         for pad_field in ("name", "vendor", "product", "descriptor"):
             differs(f"arrangements.{name}.pad.{pad_field}", getattr(old.pad, pad_field), getattr(now.pad, pad_field))
         for slot in SLOTS:
             was, is_ = old.slots[slot], now.slots[slot]
-            at = f"arrangements.{name}.slots.{slot}"
+            at = f"controller.arrangements.{name}.slots.{slot}"
             if was == is_:
                 continue
             if was is None:

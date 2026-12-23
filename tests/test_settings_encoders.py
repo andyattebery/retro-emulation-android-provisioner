@@ -2,13 +2,13 @@ import dataclasses
 
 import pytest
 
-from reap.appdata import ENCODERS, Signal, data_dir, load_controller
+from reap.appdata import ENCODERS, Signal, data_dir, load_model
 from reap.settings.encoders import DOLPHIN_KEYS, HANDLERS, Unencodable, _axis_first, encode
 
-NOVA = load_controller(data_dir() / "models", "rp-nova")
-THOR = load_controller(data_dir() / "models", "thor")
-RP5 = load_controller(data_dir() / "models", "rp5")
-DMG = load_controller(data_dir() / "models", "pocket-dmg")
+NOVA = load_model(data_dir() / "models", "rp-nova").controller
+THOR = load_model(data_dir() / "models", "thor").controller
+RP5 = load_model(data_dir() / "models", "rp5").controller
+DMG = load_model(data_dir() / "models", "pocket-dmg").controller
 
 
 def test_every_encoder_name_has_a_handler():
@@ -143,7 +143,7 @@ def test_a_slot_that_sends_both_is_its_axis_alone_for_the_encoders_that_read_it_
 
 
 def test_dolphin_expression_names_every_keycode_the_models_send():
-    models = [load_controller(data_dir() / "models", path.stem) for path in sorted((data_dir() / "models").glob("*.json"))]
+    models = [load_model(data_dir() / "models", path.stem).controller for path in sorted((data_dir() / "models").glob("*.json"))]
     sent = {signal.key for model in models for arrangement in model.arrangements.values() for signal in arrangement.slots.values() if signal}
     assert len(models) == 4 and sent - {None} == set(DOLPHIN_KEYS)
     assert dolphin("l3") == "`Button L3`" and dolphin("r3") == "`Button R3`"

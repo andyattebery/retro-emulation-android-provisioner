@@ -36,12 +36,12 @@ To support another model:
 2. Put its settings in a profile that matches its model
    ([configuration.md](configuration.md#matching-a-device)), or contribute a built-in model profile.
 3. If its SoC part number is missing, add it to a chipset family.
-4. Probe its controller with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
+4. Probe its controller and read its screens with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
    - For a built-in model profile, `reap-scan models accept <profile>` stores the facts in
-     `src/reap/data/models/<profile>.json`. No `controller:` goes into `profiles.yaml` by hand: one there
+     `src/reap/data/models/<profile>.json`. No `controller:` or `screen:` goes into `profiles.yaml` by hand: one there
      beside a models file is refused.
-   - For a profile of your own in `config.yaml`, copy the session's `facts.json` (under `var/probes/`),
-     less its `format` and `profile`, into the profile's `controller:`
+   - For a profile of your own in `config.yaml`, copy each block of the session's `facts.json` (under
+     `var/probes/`) that isn't `null` into the profile, as `controller:` or `screen:`
      ([configuration.md](configuration.md#validation)).
 
    Without the facts, reap writes no controller binds on that model
@@ -88,11 +88,11 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
 
 ## Controllers
 
-Each target model's controller facts are stored in `src/reap/data/models/<profile>.json`, and reap
-attaches them to the model's built-in profile as its `controller:` block when it loads
+Each target model's controller facts are the `controller` block of `src/reap/data/models/<profile>.json`, which reap
+attaches to the model's built-in profile as `controller:` when it loads
 ([defaults.md](defaults.md#model-profiles)). Their fields are in [scanning.md](scanning.md#the-facts).
 
-- **Imported:** all four files were imported from the earlier project's probe of one device of each model
+- **Imported:** all four models' controller facts, from the earlier project's probe of one device of each model
   (`retro-emulation-scripts/discovered/device_specs.yaml`). That file records no build fingerprint, so
   `probed.fingerprint` is `imported`, and `probed.date` is 2026-09-19, the date it gives for the Thor's
   and the DMG's reads. `probed.android` is 13, which check 1 read on 2026-10-12
@@ -100,9 +100,9 @@ attaches them to the model's built-in profile as its `controller:` block when it
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
 - **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
-  fingerprint and date; the rest of its facts are the imported ones, which the probe's pre-checks confirmed
+  fingerprint and date; the rest of its controller facts are the imported ones, which the probe's pre-checks confirmed
   where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
-  ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file. The probe's record, every
+  ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
   ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
 
@@ -130,12 +130,38 @@ attaches them to the model's built-in profile as its `controller:` block when it
   it's not bound. Its pad powers off when the screen sleeps, and
   `settings put global stay_on_while_plugged_in 7` keeps the screen awake during a session.
 
+## Screens
+
+A model's screen facts are its built-in screens, in Android's display order, so the first is the one apps open on.
+For each:
+
+- **`name`:** Android's name for it, in the device's language.
+- **`held`:** its whole width and height with the handheld as it's held, system bars included.
+- **`panel`:** its panel's own width and height. A handheld's panel is often mounted on its side, so these are the
+  same two numbers, often the other way round. A size changed with `wm size` is another pair, and the probe
+  refuses it.
+- **`rates`:** the refresh rates of its modes.
+- **`presentation`:** set where Android flags the screen for a second picture, as the Thor's lower one is.
+
+They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
+([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
+model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
+hold one ([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings
+([spec.md](../spec.md#planned-later-revisions)).
+
+| model | screen facts |
+|---|---|
+| Retroid Pocket 5 | read by reap: one screen, 1920x1080 as held, 60 Hz |
+| Retroid Pocket Nova, AYN Thor, AYANEO Pocket DMG | none yet |
+
+Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel 6.9". Nor are HDR types and brightness.
+
 ## Open checks
 
 These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
-ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG.
+ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG. No check has the number 31.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -153,21 +179,21 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 12 | adb can write a folder on the SD card | Create a folder and push a file into it on the SD card volume, then read it back. | Folders on the SD card can't be created or filled by reap: `plan` says to create them by hand, or to keep `device.storage` on the primary volume. |
 | 13 | An app reads, and later rewrites, a file reap wrote in its `Android/data` folder | Write RetroArch's `retroarch.cfg` the way reap writes ([writing.md](writing.md#the-file-route)), start RetroArch, change a setting, quit normally, and read the file back; its time changes, its owner stays RetroArch's and its mode stays 660. Then a second `apply` writes it with no failure (at 644 the shell's group couldn't write it, and reap's `cp` would fail). Check 9 showed only that adb can write there. | The file route can't own files in `Android/data`: those settings become by-hand settings. |
 | 14 | Writing an SD card by path | RetroArch (legacy storage) can read a folder on the SD card outside its own folder, but can't write it. An app with all-files access, ES-DE or ARMSX2, can write it ([install.md](install.md#by-volume)). | If all-files access can't write the card, its row in the By volume table changes to read only, and saves and states on the card need the picker. |
-| 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. PPSSPP takes a persistable read-and-write grant on the tree it picks (`DocumentResultProxyActivity.java`, v2.0.2), and never releases an old folder's (`ContentUri.java`). | Where `dumpsys` doesn't show a `kept: grant` place's grant, reap uses its marker, as for a private pick ([writing.md](writing.md#where-a-place-is-now)). Where it does, reap reads the place's folder from the grant table. |
+| 15 | `dumpsys` shows an app's picker grants | After picking a folder in PPSSPP, look for the folder's URI in `dumpsys activity permissions` for PPSSPP's uid. PPSSPP takes a persistable read-and-write grant on the tree it picks (`DocumentResultProxyActivity.java`, v2.0.2), and never releases an old folder's (`ContentUri.java`). | Where `dumpsys` doesn't show a `kept: grant` place's grant, reap finds the place by its marker, its pick stays listed ([writing.md](writing.md#where-a-place-is-now)), and from the second run on its settings wait for the pick ([writing.md](writing.md#moving-files-when-a-folder-changes)). Where it does, reap reads the place's folder from the grant table. |
 | 16 | An app saves over a file reap created in shared storage | With RetroArch's data folder in shared storage (path access) and ES-DE's data folder picked there, let `reap apply` create a core override (`config/Snes9x/Snes9x.cfg`) and a system's gamelist (`gamelists/<system>/gamelist.xml`) the way it creates them ([writing.md](writing.md#the-file-route)), so each is the adb shell user's. Then save a core override from RetroArch's menu and change that system's emulator in ES-DE's menu, and read each file back: its time changes and the app's change is in it. Check 13 asked the same of a file that was already there, in `Android/data`. | Creating a file with `cp` leaves the app unable to save its own: the step needs another way to create one, such as asking you to save it once in the app first. |
 | 17 | RetroArch reads an override at the stored `library_name` | With `cores.snes9x.settings.controls.layout: nintendo`, `reap apply` creates `config/Snes9x/Snes9x.cfg`. Load an SNES game and check A is on the east button, then a game on another core and check it isn't ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)). | The folder RetroArch reads isn't the stored `library_name`, or the override isn't read: the core's `Spec` or RetroArch's place facts are fixed from the source, and accepted again ([scanning.md](scanning.md#cores)). |
 | 18 | ES-DE accepts a gamelist reap created | Enable a system whose wanted emulator isn't ES-DE's default (`sony_playstation` on DuckStation), let `reap apply` create its gamelist, and start ES-DE: no `<INVALID>` dialog at start, and the system's alternative-emulator menu shows the label reap wrote ([writing.md](writing.md#a-frontends-emulator-for-each-system)). | The form reap creates ([writing.md](writing.md#encoders-and-formats)) or the label rule is wrong, and is fixed from ES-DE's source. |
 | 19 | ARMSX2's menu paths and its two-button hotkeys | Follow `plan`'s by-hand lines for ARMSX2: Settings > Hotkeys lists each name as written, and holding Select then pressing R2 on Fast Forward (toggle) binds both and works in a game. | The `where` texts in `armsx2.yaml` are corrected; a trigger that can't be bound gets a note there. |
 | 20 | ARMSX2's default controls match `controls.layout: xbox` | On the RP5 in the `xbox` arrangement, with nothing changed in ARMSX2: Cross is the south button, Circle east, Square west, Triangle north. | The defaults the scan stores aren't what the app uses, or the model's facts are wrong. |
-| 21 | ARMSX2's picks are in the grant table | After its setup, `dumpsys activity permissions` lists the ROM folder under ARMSX2's uid, and the data folder where one was picked. (`plan` doesn't show this: it lists a pick once, made or not.) | reap can't tell where either is, and the places' `kept` changes. |
+| 21 | ARMSX2's picks are in the grant table | After its setup, `dumpsys activity permissions` lists the ROM folder under ARMSX2's uid, and the data folder where one was picked. Run `reap plan` again: it lists no pick for either. | reap can't tell where either is, and the places' `kept` changes. |
 | 22 | ARMSX2 takes `data_folder` | With `apps.armsx2.data_folder` set, setup's Custom folder accepts that folder, `PCSX2-Android.ini` appears in it, and the next `plan` notes `armsx2 keeps its saves in <that folder>/memcards`. | The note still names `Android/data/com.armsx2/files`: the grant, the marker or the mover is wrong. |
-| 23 | ARMSX2 reads a BIOS adb put in its folder | Copy a BIOS to `Android/data/com.armsx2/files/bios` with adb. (a) On an ARMSX2 already set up, its BIOS Location screen lists it, and a game starts with it chosen. (b) On one that was never set up, starting a PS2 game from ES-DE skips setup and boots the game. | (a) fails: placing system files can't reach ARMSX2 that way, and setup's own BIOS pick is the route. Only (b) fails: a placed BIOS works, but setup still has to be gone through first. |
+| 23 | ARMSX2 reads a BIOS adb put in its folder | Copy a BIOS to `Android/data/com.armsx2/files/bios` with adb. (a) On an ARMSX2 already set up, its BIOS Location screen lists it, and a game starts with it chosen. (b) On one that was never set up, starting a PS2 game from ES-DE skips setup and boots the game. | None needed: reap asks for the BIOS pick in ARMSX2's own setup ([writing.md](writing.md#system-files)). If (a) and (b) both pass, a copy could take the pick's place. |
 | 24 | ARMSX2's version name is its tag | `dumpsys package com.armsx2` gives `versionName=3.0.5` for release `3.0.5`. | The scanner's version rule changes: with another version, `plan` notes on every run that the app is newer than its mapping. A suffix after `3.0.5` gives no note, so read the version itself. |
 | 25 | Dolphin's first launch makes its settings files | On a fresh install, open Dolphin once with no tap and look in `Android/data/org.dolphinemu.dolphinemu/files/Config/`: `Dolphin.ini` and `GCPadNew.ini` are there. Note how long they took, and their owner and mode ([writing.md](writing.md#files-that-dont-exist-yet)). | reap has to create `GCPadNew.ini`, once a check shows Dolphin can still save over a file adb made. |
 | 26 | A handheld's own pad is controller number 1 | `ControllerNumber` in the pad's block of `dumpsys input`, in each arrangement. The Nova's is 1 in both. Dolphin's mapping writes it in the pad's `Device`, `Android/1/<name>`. | The number is read from the device on each run. |
 | 27 | Dolphin takes the binds reap writes | In a GameCube game, every button, both sticks, the d-pad, and a light and a full press of each trigger. | The control names the encoder writes, or the mapping's slots, are wrong, and are fixed from Dolphin's source. |
 | 28 | An app needs its system's own ROM folder picked | With ES-DE installed: a GameCube game starts from it with `ROMs/gc` picked in Dolphin, and doesn't with only `ROMs` picked. | If it starts with `ROMs` alone, a pick of `ROMs` counts as enough. If it doesn't start with `ROMs/gc`, the rule's reason is wrong. |
-| 29 | reap reads the folders picked in Dolphin | After picking `ROMs/gc`, `[General]` in `Dolphin.ini` has `ISOPaths = 1` and an `ISOPath0` whose address is that folder's. `plan` can't show this: a pick is listed once, made or not. | How reap reads the list is wrong. |
+| 29 | reap reads the folders picked in Dolphin | After picking `ROMs/gc`, `[General]` in `Dolphin.ini` has `ISOPaths = 1` and an `ISOPath0` whose address is that folder's. Run `reap plan` again: it lists no pick for that folder. | How reap reads the list is wrong. |
 | 30 | Dolphin and reap can both write Dolphin's files | After an `apply`, change a setting in Dolphin and leave it, then run `plan` and change `controls.layout` and `apply`: reap's keys are still there, and the write succeeds. Dolphin saves by renaming a new file over the old one. | The file route can't own Dolphin's files, and its binds go by hand. |
 | 32 | Flycast's first launch asks nothing | Launch it once after the install, with no taps: no dialog, and `Android/data/com.flycast.emulator/files/` holds an empty `emu.cfg` and a `data` folder, and no `mappings`. | What reap says about its first run ([writing.md](writing.md#files-that-dont-exist-yet)) is corrected. |
 | 33 | Flycast makes the pad's file at the first press | On the RP5 in the `xbox` arrangement, open Flycast, press any button on the pad and leave it: `mappings/Android_Xbox Wireless Controller.cfg` is there, with `triggers = 17,18` and `version = 4`. In the `retro` arrangement the same makes `Android_Retroid Pocket Controller.cfg`. | The place's path is wrong, or the file needs more than a press. |
@@ -183,6 +209,12 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 43 | hakuX's first start asks only for the games folder | Start hakuX on a device it has never run on. One setup screen asks for the folder; at most one dialog follows, recommending a Turnip GPU driver, and can be dismissed. | The mapping's `first_run` is corrected. |
 | 44 | A launch from ES-DE before hakuX's setup opens the setup | Start an Xbox game from ES-DE before picking a games folder in hakuX. | None needed: `plan` lists the pick either way. The answer goes into what `plan` says about the first run. |
 | 45 | The Back button opens hakuX's menu | In a game, press Back on the RP5. | Leaving a game and saving a state then need another way in, and hakuX's row in [scanning.md](scanning.md#starting-facts) is corrected. |
+| 46 | adb can list, compare and copy files | `adb shell "find /storage/emulated/0/BIOS -type f -exec stat -c '%s %n' {} +"` prints each file's size and path, and `cmp -s` on two files answers by its exit code. Then, on internal storage and on a card, with `A` a file of yours, `P` the place it goes and `T` a name beside it, `P.reap-tmp`: `cp A T && stat -c %s T` prints the copy's size, `mv -n T P` gives it a free name and leaves both files alone where `P` is there, and `ls` finds `P` asked for in another case ([writing.md](writing.md#system-files)). | List with `ls -lR`, compare sizes alone, and look for `P` again just before a plain `mv`. Where `ls` doesn't find a name in another case, names on that storage are matched as they are written: reap would otherwise look for `sega_cd` where the folder is `Sega_CD`, and take `BIOS_CD_U.BIN` in an app's folder for the `bios_CD_U.bin` its core looks for. |
+| 47 | A core reads a file reap copied | With a Sega CD and a Saturn BIOS in `BIOS/sega_cd` and `BIOS/sega_saturn`, each of the region of the game you'll start, `reap apply` copies them into RetroArch's system folder. Start a game of each. | The copy needs another way in, such as RetroArch's own. |
+| 48 | An app reads a file adb put in its own storage, and still saves beside it | Open a fresh Flycast once. With `naomi.zip` in `BIOS/sega_naomi` and nowhere else, start a NAOMI game whose set, and its parent's, has no BIOS in it: Flycast can't load it, so what comes next is the copy's doing. Run `reap apply` and start the game again: it starts. Leave it, and look for its `.nvmem` in `Android/data/com.flycast.emulator/files/data`, where the BIOS went. | Flycast's becomes a pick. |
+| 49 | ARMSX2's setup takes the folder reap names | Pick `BIOS/sony_playstation_2` on the BIOS page of its setup. A BIOS appears in `Android/data/com.armsx2/files/bios`, the next `plan` no longer asks, and a game starts. | The instruction is listed once: reap can't see whether it's done. |
+| 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. With `bios7.bin` renamed `BIOS7.BIN`, the app doesn't take the folder. | The path in its mapping changes, or case stops counting for a folder you pick. |
+| 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
 
 ### Results
 

@@ -5,24 +5,38 @@ it works that way. Each feature links to the topic doc that holds the details. W
 change it here first and then in its topic doc. Every fact lives in exactly one topic doc, so this file
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
-**Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14),
-is specified and partly built: of feature 13, `reap-scan apps`, RetroArch's, ES-DE's, PPSSPP's,
-melonDS's and WatermelonDS's scanners and stored scans are built, and so is the model probe,
-`reap-scan models`; so are the 24 cores' facts (`reap-scan cores`: each core's `library_name`, read from its
-source) and the folder table (`reap-scan folders import`: each system's folder under `folders.roms`). The four
-target models' controller facts are imported from the earlier probe; reap has probed the Nova's triggers. Of
-feature 12, declaring settings is built: `settings.json`, the default scheme, validation of settings, overrides,
-raw keys and `data_folder`, and `reap config show`; the mapping has its schema, the five scanned apps' mappings
-have their routes, ES-DE's names where it keeps each system's emulator, and DuckStation's and NetherSX2's say every
-setting is by hand. The settings step (feature 14) is built for the file and by-hand routes, the controller binds,
-the folders and the controller mode, RetroArch's per-core and per-system files, and ES-DE's emulator for each
-enabled system, with `plan`'s warning about files left in an old folder and `reap apply --move-files`. Not built
-yet: the import and automation routes; core options (`cores.<core>.options` is refused until the core options plan
-reads each core's options from its source); placing system files (`folders.bios` is declared, but no `bios` or
-`firmware` place is written yet); the set-of-folders rule for an app with several ROM folders; moving a folder
-that a list key holds; the `binds.device` key; the rest of 13 (the device probe for apps with no public
-source, and the other apps' scanners and mappings); and the nightly run in [Maintenance](#maintenance). Updated
-2026-11-09.
+**Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
+partly built. Updated 2026-12-23.
+
+- **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
+  keys and `data_folder`, and `reap config show`.
+- **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
+  Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
+  have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
+  (`reap-scan folders import`) and the model probe (`reap-scan models`). The four target models' controller facts are
+  imported from the earlier probe; reap has probed the Nova's triggers and read the RP5's screen.
+- **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
+  Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
+  - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
+  - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
+  - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
+  - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
+    DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
+  - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
+    --move-files`.
+- **Not built yet:**
+  - writing an app's own keys: `apps.<app>.raw` is checked and shown by `reap config show`, then never written, and `plan`
+    doesn't say so;
+  - core options: `cores.<core>.options` is refused until each core's options are read from its source;
+  - the import and automation routes;
+  - writing a folder into a key that holds a list of them;
+  - the device probe for apps with no public source;
+  - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
+    emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
+  - the nightly run in [Maintenance](#maintenance);
+  - the display settings in [Planned](#planned-later-revisions).
+
+What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
 ## What reap is
 
@@ -42,7 +56,7 @@ checked, and on which device.
 - **Chipset family:** every SoC part number built from the same silicon, such as
   `snapdragon_8_gen_2`.
 - **Profile:** settings plus a `match:` on a chipset family, a model or a serial. reap has built-in
-  profiles for chipsets and models, and yours can also match a serial.
+  profiles for its target models and none for a chipset yet, and yours can match any of the three.
 - **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
@@ -53,6 +67,7 @@ checked, and on which device.
   `reap-scan` records.
 - **Place:** a folder or file of an app that reap finds or changes. A folder's **purpose** says what reap
   uses it for: `data`, `roms`, `bios`, `saves`, `states` or `firmware`.
+- **System files:** the BIOS, firmware and disk images an emulator needs, which you supply.
 - **Stored scan:** `<app>.scan.json`, an app's places and keys, and for a frontend such as ES-DE the systems
   it lists, as `reap-scan` read them from its source at a release.
 - **Mapping:** `<app>.yaml`, for one app, the **route** each setting takes to reach it: a file reap writes,
@@ -70,7 +85,7 @@ checked, and on which device.
 
 - **How:** `config.yaml` says what each device should have. `reap plan` lists every change and why it
   is needed. `reap apply` makes exactly those changes once you confirm. Run `plan` again afterwards
-  and it lists nothing.
+  and it lists nothing but what is left for you to do, such as a folder you haven't picked yet.
 - **Why:** running reap again is always safe, and nothing happens to a device that you didn't see first.
 - **Details:** [install.md](topics/install.md), [cli.md](topics/cli.md)
 
@@ -186,6 +201,8 @@ checked, and on which device.
   - it deletes no file on the device except its own staged copies, and moves files only when you tell it
     to, with `--move-files`, never over a file already there and never out of a folder something else uses
     ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
+  - it copies your system files to an app, never over a file already there
+    ([writing.md](topics/writing.md#system-files));
   - a signer mismatch blocks that app and says why;
   - downloads use HTTPS only and send the headers a browser sends.
 - **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
@@ -206,18 +223,22 @@ checked, and on which device.
 - **How:**
   - `settings:` holds the settings: hotkeys, controls and folders, in reap's own terms. Buttons
     are named by their position on the handheld. reap ships a default scheme, so a near-empty config
-    configures every app.
-  - Each app, core and system can override the settings for itself (folders only per app), and an app or
-    core can set its own keys.
+    configures every app reap has a mapping for.
+  - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
+    own keys, and a core its options; neither is written yet.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
-    reap points each app at your folders where the app allows it. BIOS and other system files are
-    placed by a later revision; until then `plan` says where each app expects them. Saves and states an
-    app fixes stay where it keeps them, and `plan` says where.
+    reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
+    keeps them, and `plan` says where. A ROM, save or state folder set to `none`, for one app or for all, stays where
+    the app keeps it.
+  - BIOS and other system files are yours to supply, in a folder for each system. reap copies them where each app
+    looks, or says where in the app to bring them in. `plan` warns when an app's mapping says a system can't work
+    without one and none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
-    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
+    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
+    one that may hold your games.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
     own keys against its stored scan (feature 13).
 - **Why:**
@@ -236,16 +257,17 @@ checked, and on which device.
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
-      the launcher; and the files each BIOS folder must hold;
+      the launcher; and the files the app looks for in each BIOS folder;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
       commands that launch it.
 
     reap ships that stored scan. It keeps the facts and the commit they came from, which is enough to
-    compare the next release. An app with no public source gets the same scan from a device probe.
+    compare the next release. An app with no public source is to get the same scan from a device
+    probe, which isn't built yet.
   - Each app's mapping says how each setting reaches it. The routes are a file adb can write,
-    the app's own settings import, scripted taps over adb, or by hand.
+    the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
-    model offers.
+    model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
   - `reap-scan cores` reads each RetroArch core's `library_name` from its source, at the head of the
     branch the libretro buildbot builds it from. RetroArch names a core's own folder and files after it.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
@@ -273,14 +295,17 @@ checked, and on which device.
     each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file.
-  - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
-    moves a place to first, before the pick or the key that moves it. An app that takes its ROM folder by a pick, or
-    by hand, is asked for each enabled system's own, such as `ROMs/gc`.
+  - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
+    where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
+    moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
+    `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
+  - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
+    only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
-  - a second `plan` lists nothing;
+  - a second `plan` lists nothing but what is left for you to do;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 
@@ -295,7 +320,7 @@ The cost of reap over time is keeping its facts about each app true as the apps 
 exist to make that cost small: code checks each release, and a person or an agent reads source only
 where the check points.
 
-- **A nightly run** scans every app's newest release against its stored scan and opens one issue per app
+- **A nightly run** (not built yet) scans every app's newest release against its stored scan and opens one issue per app
   and release when the report needs attention: a scanner problem, a Broken key, or a New, Gone or Changed
   item. A clean report opens nothing.
 - **An agent triages the issue.** It reads the report, the stored scan and the file and line the report
@@ -311,7 +336,7 @@ where the check points.
 - **Why:**
   - the apps release more often than reap changes, and a full read of each source on each release
     costs more than reap is worth;
-  - what reap writes is the mapping's keys and the raw keys you name yourself (feature 12). The scan
+  - what reap writes is the mapping's keys and, once that is built, the raw keys you name yourself (feature 12). The scan
     checks the mapping's on every release, and a raw key is checked against the stored scan on every
     `reap plan`, so a key a release took away is Broken or fails validation before it is written;
   - a new key a release adds is a candidate for a route, and it has to reach a person without that
@@ -320,12 +345,9 @@ where the check points.
 
 ## Planned (later revisions)
 
-These list what each feature does and why. How it works is decided when each one is specified. Both
-build on features 12–14.
+This lists what the feature does and why. How it works is decided when it is specified. It builds on
+features 12–14.
 
-- **System files:** the BIOS, firmware and disk images you supply reach every place each app looks for
-  them (an app may look in several), so the systems that need them start. Until then `plan` says where
-  each app expects them (feature 12).
 - **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
   core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
   looks and runs right on each chipset.

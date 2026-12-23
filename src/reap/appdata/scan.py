@@ -604,6 +604,11 @@ def data_folder_moves(facts: Facts) -> bool:
     return any(place.purpose == "data" and any(mover.by != "launcher" for mover in place.moved_by) for place in facts.places.values())
 
 
+def you_pick(place: Place) -> bool:
+    """Whether a place has no folder until you pick one in Android's picker."""
+    return all(alternative.base == "none" for alternative in place.at) and any(mover.by == "picker" for mover in place.moved_by)
+
+
 def _numbered(part: str, given: Any) -> bool:
     """Whether `given` is a list key's part with a number in place of its {n}."""
     pattern = "[0-9]+".join(re.escape(piece) for piece in part.split("{n}"))

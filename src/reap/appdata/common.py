@@ -1,10 +1,13 @@
-"""What every module of reap.appdata uses: the buttons and slots, the checks of one value, a scalar as text, the JSON
-forms, the atomic write, and where the shipped data is."""
+"""What every module of reap.appdata uses: the buttons and slots, the checks of one value, what a model's facts were
+read from, a scalar as text, the JSON forms, the atomic write, and where the shipped data is."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -48,11 +51,46 @@ def _record(data: Any, path: str, required: tuple[str, ...], optional: tuple[str
     return data
 
 
+def _built(path: str, build: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    try:
+        return build(*args, **kwargs)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+@dataclass(frozen=True)
+class Probed:
+    """What a model's facts were read from, which a firmware update changes: the model string, ro.build.fingerprint, the
+    Android version, and the date."""
+
+    model: str
+    fingerprint: str
+    android: int
+    date: str
+
+    def __post_init__(self) -> None:
+        _text_field("model", self.model)
+        _text_field("fingerprint", self.fingerprint)
+        if not isinstance(self.android, int) or isinstance(self.android, bool) or self.android < 1:
+            raise ValueError(f"android is the Android version, a whole number, not {self.android!r}")
+        if not isinstance(self.date, str) or not _DATE.fullmatch(self.date):
+            raise ValueError(f"date is YYYY-MM-DD, not {self.date!r}")
+
+
 def text(value: Any) -> str:
     """A YAML scalar as reap writes it: a bool as true or false, anything else as str gives it."""
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
+
+
+def no_folder(value: Any) -> bool:
+    """Whether a folder's value is `none`, in any case: people write YAML's nothing as `None` too, and Android's shared storage
+    takes `None` and `none` for one folder."""
+    return isinstance(value, str) and value.casefold() == "none"
 
 
 # Added to a refusal of a value YAML retyped (config/user.py keeps YAML 1.1's bools and ints), which would

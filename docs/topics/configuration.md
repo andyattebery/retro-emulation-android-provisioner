@@ -80,6 +80,7 @@ match the device, which is circular.
 
 - **Maps** merge key by key.
 - **Scalars and lists** are replaced whole by the higher tier.
+- **`controller` and `screen`,** a model's facts, are replaced whole too: each is one device's record.
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
@@ -93,9 +94,10 @@ profile would have to repeat the entire list.
 reap validates each tier and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
-  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
-  suggests the new key. For `pack.variant`, it says that the pack has shipped one file since `v8.0.0`
-  and that the key should be removed ([pack.md](pack.md#releases)).
+  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, and
+  `settings.folders.bios`, now `settings.folders.system_files`, it suggests the new key. For `pack.variant`, it
+  says that the pack has shipped one file since `v8.0.0` and that the key should be removed
+  ([pack.md](pack.md#releases)).
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
@@ -148,11 +150,14 @@ reap validates each tier and each device's merged result before doing anything:
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
+  - `roms`, `saves` and `states` under `settings.folders` also take `none` in place of a path, in any case (`None`).
+    `system_files` and `data_folder` refuse it: to keep an app's data where it is, leave `data_folder` out;
   - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
-- **`controller`:** it's allowed only in a profile that matches by model or by serial, because it
-  describes one model's pad, or one unit's ([devices.md](devices.md#controllers)).
+- **`controller` and `screen`:** each is allowed only in a profile that matches by model or by serial, because it
+  describes one model's pad or screens, or one unit's ([devices.md](devices.md#controllers)). Each is checked as
+  the same block of a models file is ([scanning.md](scanning.md#the-facts)).
 
 ## `reap config show`
 
@@ -164,6 +169,9 @@ pack.version                       latest         built-in defaults
 systems.nintendo_ds.enabled        true           config.yaml top level
 systems.nintendo_ds.emulator       watermelonds   built-in defaults
 ```
+
+A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
+model and each screen's size as held.
 
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
@@ -185,7 +193,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
-| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.<app>.raw` | map: file, then key path | none | The app's own keys; checked and shown, not written yet ([settings.md](settings.md#an-apps-own-keys)). |
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |
@@ -198,10 +206,11 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `device.storage` | absolute path | `/storage/emulated/0` | The storage the folders live on; every relative folder is under it ([settings.md](settings.md#folders)). |
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
-| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/` | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
+| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
+| `profiles[].screen` | screen facts | built in for a target model that has been read, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's built-in screens: each one's size as held, its panel and its refresh rates ([devices.md](devices.md#screens); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
 | `profiles[].<any key above except chipsets, profiles>` | — | — | Values for the devices it matches. |
 
 A string counts as a package name when it has the Java package form: two or more dot-separated
@@ -220,7 +229,7 @@ systems:
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2: no built-in chipset profiles in revision 1
-# tier 3, built-in model profile "thor": no settings, only its controller facts (data/models/thor.json); it marks the Thor as a target model
+# tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
 ```
 
 **Your `config.yaml`** (tiers 4–7):
