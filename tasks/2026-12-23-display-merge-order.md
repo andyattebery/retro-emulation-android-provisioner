@@ -1,0 +1,60 @@
+# Display: the order its branches merge in
+
+## Status: In progress
+Started: 2026-12-23 12:12 CST · Updated: 2026-12-23 12:13 CST
+The order is set and sent to the sessions that own each branch and to the orchestration thread. No merge has been made
+by this thread; each merge into `main` still needs the user's yes.
+
+## Goal
+
+The user, 2026-12-23: "you handle the order the merges should be done in". Five display branches are waiting. Set the
+order they go into `main` in, from how they actually conflict, and tell each session its part.
+
+## Decisions
+
+- **The order:**
+  1. `claude/sad-goldwasser-6a9925`, display plan 1 (screen facts), built. It is level with `main` and merges
+     clean, so it goes first and nothing built has to be merged twice.
+  2. `claude/display-research-6a517d`, the research and the approved design, documents only. It conflicts with
+     `main` in `tasks/backlog.md` alone; this thread merges `main` into it first, once plan 1 is in.
+  3. `claude/display-design-review-d615d1`, the design's review, documents only. The design cites it. It was cut from
+     the design branch, so it follows it.
+  4. `claude/keen-curran-2933d7`, display plan 2 (native sizes), when its run closes. It conflicts with plan 1 in six
+     files, so it merges `main` into itself after steps 1 to 3, keeps both sides, and reruns both suites.
+  5. `claude/nice-vaughan-4d550f`, display plan 3 (ARMSX2 and hakuX), which is a plan today, not a build. Once the
+     user approves the plan and step 4 is in, it merges `main` into itself, builds (its 1x sizes need plan 2's
+     reader), and then goes in.
+  6. Display plan 4 is written from `main` after step 5, on a new branch.
+- **Why plan 1 before the documents:** the documents conflict with plan 1 in `tasks/backlog.md`. Whichever goes second
+  resolves it. The document branch is mine and has no tests to rerun, so it goes second.
+- **Why plan 2 after plan 1 and not before:** plan 1 is finished and level with `main`; plan 2 is still in its last
+  fix round. The one that merges second resolves the six files.
+- **This thread merges nothing into `main`.** The orchestration thread does that, on the user's yes for each.
+
+## Progress
+
+- 2026-12-23 12:13 CST: read each branch against `main` (`35d8fc2`) and trial-merged each pair with `git merge-tree --write-tree`,
+  which changes no branch:
+
+  | pair | result |
+  |---|---|
+  | `main` + plan 1 | clean; plan 1 is 10 ahead, 0 behind |
+  | `main` + plan 2 | clean; 22 ahead, 19 behind |
+  | `main` + plan 3 | conflict in `tasks/backlog.md` only; 3 ahead, 19 behind; 4 files, none code |
+  | `main` + the design branch | conflict in `tasks/backlog.md` only; 9 ahead, 78 behind; 7 files, none code |
+  | `main` + the review branch | clean; 8 files, none code |
+  | plan 1 + plan 2 | conflicts in `docs/spec.md`, `docs/topics/scanning.md`, `src/reap/appdata/__init__.py`, `tests/test_appdata.py`, `tests/test_builtin_data.py`, `tests/test_scan_cli.py` |
+  | plan 1 + plan 3 | conflict in `tasks/backlog.md` only |
+  | plan 2 + plan 3 | clean |
+  | plan 1 + the design branch | conflict in `tasks/backlog.md` only |
+  | plan 2 + the design branch | clean |
+
+  The system-files branch is already in `main` (`90a9353`), so plan 4 no longer waits on it.
+- 2026-12-23 12:13 CST: sent the order to the orchestration thread and to the three plan sessions.
+
+## Open / blocked
+
+- Waits on the user: a yes for each merge into `main`, given in the orchestration thread; the approval of plan 3; and
+  whether this thread may merge `main` into its own branch for step 2.
+- Not checked by this thread: that plan 1's and plan 2's six conflicts are all "keep both sides", which both sessions
+  report; and any test run on a merged result. The session that merges second runs the suites.
