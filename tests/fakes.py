@@ -27,16 +27,16 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 
 class FakeDevice:
-    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
-    (each file and folder in the folder, by name), the `find … stat` that lists each file under a folder with its size,
-    `cmp -s <a> <b> || echo <n>` for each of some pairs, a `mv` of a file or folder onto a path that isn't there, and a
-    `mv -n`, which moves nothing onto a file that is, also inside `if [ ! -e <path> ]; then …; fi`, which act on `remote_dirs` and `remote_files` as the device would,
-    each alone or followed by `&& stat -c %s <file>` (its size) or `&& if [ -e <path> ]; then echo <word>; fi`, and
-    `true`, which answers: the probe a step sends
-    after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
-    handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
-    test unless the test lets it. `deleted` lists each copy `rm -f` removed."""
+    """A scripted device, its files in `remote_files` and `remote_dirs`. It answers a command a test gave a handler (`on`), and:
+
+    - `getprop`, `pm list packages` and `dumpsys package`, from `props`, `packages` and `dumpsys`;
+    - `mkdir -p`; `cp` with no flags; `mv`, onto a path that isn't there; `mv -n`; and `rm -f`, of a `.reap-tmp` copy only,
+      each listed in `deleted`;
+    - `ls -A1`; `find <folder> -type f`, with each file's size; `stat -c %s`; and `cmp -s`, for some pairs;
+    - `if [ -e … ]` with an `echo`, and `if [ ! -e … ]` with one of the commands above;
+    - `true`, which a step sends to tell a refused command from a lost device: a test that loses it has `true` raise.
+
+    Any other command fails the test, and so does removing another file or moving one over another: nothing goes unnoticed."""
 
     def __init__(
         self,

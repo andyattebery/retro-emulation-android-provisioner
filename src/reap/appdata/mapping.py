@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
-from reap.appdata.scan import Place, StoredScan, data_folder_moves, find_key, own_files
+from reap.appdata.scan import StoredScan, data_folder_moves, find_key, own_files, you_pick
 from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
@@ -586,11 +586,6 @@ def _hint(word: str, choices: Iterable[str]) -> str:
     return f" (did you mean `{close[0]}`?)" if close else ""
 
 
-def _you_pick(place: Place) -> bool:
-    """Whether a place has no folder until you pick one in Android's picker."""
-    return all(alternative.base == "none" for alternative in place.at) and any(mover.by == "picker" for mover in place.moved_by)
-
-
 def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
@@ -645,7 +640,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if place is None or place.purpose != "bios":
                 named = [other for other, each in facts.places.items() if each.purpose == "bios"]
                 problems.append(f"system_files.{name}: not a bios place{_hint(name, named)}")
-            elif not _you_pick(place):
+            elif not you_pick(place):
                 if files.also is not None:
                     problems.append(f"system_files.{name}: also is added to a pick, and this isn't a folder you pick")
             elif files.ask is None and any(
