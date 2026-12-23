@@ -1339,7 +1339,7 @@ def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places()
         with pytest.raises(ValueError, match="size is a width and a height, two whole numbers above 0"):
             Native(size, 1.5)
     for aspect in (0, 0.0004, -1, "4:3", True, float("nan"), float("inf"), None):
-        with pytest.raises(ValueError, match="aspect is a number above 0"):
+        with pytest.raises(ValueError, match="aspect is a finite number above 0, to three places, not "):
             Native((320, 224), aspect)
     with pytest.raises(ValueError, match="native.x: needs aspect"):
         native_from({"size": [240, 160]}, "native.x")

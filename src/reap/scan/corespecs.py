@@ -38,8 +38,8 @@ def _within(file: str, function: str, line: str) -> Pin:
     """The pin of a line in one function, for a line the file has in others too. `function` and `line` are regexes: `function`
     from the start of its definition, `line` from after its indent. The function ends at the first line that is a `}` with no
     indent. A line it has twice is reported as matching nothing: of the two, the one that counts could change unseen."""
-    ahead = rf"(?:(?!^\}}$|^\s*{line})[\s\S])*"  # up to the line, or to the function's end
-    return file, rf"^{function}{ahead}^\s*{line}(?!{ahead}^\s*{line})"
+    body = r"(?:(?!^\}$)[\s\S])*"  # on through the function, and never past its end
+    return file, rf"^{function}(?>{body}?^\s*{line})(?!{body}^\s*{line})"  # the first such line, which (?>…) keeps to, with no second after it
 
 
 # What the numbers rest on: the lines a running game goes through, from what sets a size to the call that hands the frame to
@@ -81,7 +81,7 @@ _GX_OUT = (
     _GX_OVERSCAN,
     _default(_GX_OPTIONS, "genesis_plus_gx_blargg_ntsc_filter", "disabled"),
 )
-_GX_AUTO_ASPECT = (  # what the aspect option's `auto` does: the Game Gear's own rule, and else the formula under it
+_GX_AUTO_ASPECT = (  # what the aspect option's `auto` does, the Game Gear's own rule and else the formula under it, and what reports it
     (_GX, r"^\s*if \(config\.aspect_ratio == 0\)\s*\{\s*if \(\(system_hw == SYSTEM_GG \|\| system_hw == SYSTEM_GGMS\) && config\.overscan == 0 && config\.gg_extra == 0\)\s*"
           r"return \(6\.0 / 5\.0\) \* \(\(double\)vwidth / \(double\)vheight\);\s*\}\s*is_h40  = bitmap\.viewport\.w == 320;"),
     (_GX, r"^\s*vaspect_ratio = calculate_display_aspect_ratio\(\);"),

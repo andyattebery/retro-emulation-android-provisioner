@@ -24,7 +24,7 @@ Pin = tuple[str, str]  # a file, and a regex searched in it with re.MULTILINE, /
 @dataclass(frozen=True)
 class Read:
     """A number the source spells out. `pattern` has one group, the number, or two for an aspect the source writes as a
-    ratio (`20.0 / 19.0`). `rests_on` names the lines that carry it from there to the frame."""
+    ratio (`20.0 / 19.0`). `rests_on` names the lines that show the frame has that size or shape, where its own doesn't."""
 
     file: str
     pattern: str
@@ -63,8 +63,9 @@ class Reading:
 
 
 def read_natives(tree: Tree, frames: Mapping[str, Frame | PerGame]) -> dict[str, Reading]:
-    """Each named frame's reading. The files are fetched in one go. A pattern that matches nothing, or one that gives
-    two different numbers, is a ScanError naming the file, the frame and the pattern."""
+    """Each named frame's reading. The files are fetched in one go. A pattern that matches nothing is a ScanError naming
+    the file, the frame and the pattern. So is a number's that gives two different numbers, or what isn't one, and a line's
+    that matches two places."""
     if frames:
         tree.fetch(sorted({file for frame in frames.values() for file in _files(frame)}))
     return {name: _reading(tree, name, frame) for name, frame in frames.items()}
@@ -104,16 +105,23 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     text = _plain(tree.read(number.file))
     found = list(re.finditer(number.pattern, text, re.MULTILINE))
     if not found:
-        raise ScanError(f"{number.file}: {number.pattern!r}, which gives {what}, matches nothing")
-    values = {tuple(float(group) for group in match.groups()) for match in found}
+        raise ScanError(f"{number.file}: '{number.pattern}', which gives {what}, matches nothing")
+    values = {tuple(_float(number, what, group) for group in match.groups()) for match in found}
     if len(values) > 1:
-        raise ScanError(f"{number.file}: {number.pattern!r}, which gives {what}, matches {len(values)} different numbers")
+        raise ScanError(f"{number.file}: '{number.pattern}', which gives {what}, matches {len(values)} different numbers")
     numerator, denominator = (*values.pop(), 1.0)[:2]  # one group is the number itself, two are a ratio
     if not denominator:
         raise ScanError(f"{number.file}: {what} divides by 0")
     if number.rests_on:
         _held(tree, what, number.rests_on)
     return numerator / denominator, _at(number.file, text, found[0].start(1))
+
+
+def _float(number: Read, what: str, text: str) -> float:
+    try:
+        return float(text)
+    except ValueError as exc:
+        raise ScanError(f"{number.file}: '{number.pattern}', which gives {what}, matches {text!r}, not a number") from exc
 
 
 def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
@@ -125,9 +133,9 @@ def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
         text = _plain(tree.read(file))
         found = list(re.finditer(pattern, text, re.MULTILINE))
         if len(found) > 1:
-            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches {len(found)} places: start it at the function or the branch that runs")
+            raise ScanError(f"{file}: '{pattern}', which {what} rests on, matches {len(found)} places: start it at the function or the branch that runs")
         if not found:
-            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
+            raise ScanError(f"{file}: '{pattern}', which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
         first = first or _at(file, text, found[0].end() - len(found[0][0].lstrip()))  # a `^\s*` can start on a blank line above
     return first
 

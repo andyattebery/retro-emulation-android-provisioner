@@ -16,7 +16,7 @@ from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
 from reap.scan import cores, folders, models
 from reap.scan.apps import SCANNERS
-from reap.scan.apps.native import Reading, read_natives
+from reap.scan.apps.native import read_natives
 from reap.scan.compare import Report, _count, compare, reproduce
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
@@ -227,15 +227,10 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     return specs[core]
 
 
-def _read_core(spec: cores.Spec, cache: Any, commit: str) -> tuple[str, str, dict[str, Reading]]:
-    """The core's library_name, where it was read, and the frame it draws each system of its Spec at."""
-    tree = GitTree(cache, spec.repository, commit)
-    return *cores.library_name(tree, spec), read_natives(tree, spec.native)
-
-
 def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
     """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
-    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't."""
+    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. A name that was read is still
+    compared when a frame can't be read."""
     failed = False
     for core in names:
         spec = _spec(specs, core)
@@ -247,13 +242,14 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
             print(f"{core}: couldn't fetch its source: {exc}", file=out)
             failed = True
             continue
+        tree = GitTree(cache, spec.repository, commit)
+        report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
         try:
-            name, where, natives = _read_core(spec, cache, commit)
+            name, where = cores.library_name(tree, spec)
+            report = cores.compare(core, release, stored, name, where, None)  # stands when a frame can't be read
+            report = cores.compare(core, release, stored, name, where, read_natives(tree, spec.native))
         except ScanError as exc:
-            report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
             report.problems.append(str(exc))
-        else:
-            report = cores.compare(core, release, stored, name, where, natives)
         print(report.render(), file=out)
         failed |= report.failed
     return 1 if failed else 0
@@ -270,11 +266,12 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
         print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
-    name, _where, natives = _read_core(spec, cache, commit)
-    native = {system: reading.native for system, reading in natives.items()}
+    tree = GitTree(cache, spec.repository, commit)
+    name, _where = cores.library_name(tree, spec)
+    native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
     appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native))
-    frames = f", with the frames of {_count(len(native), 'system')}" if native else ""
-    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{frames}", file=out)
+    systems = f", with {_count(len(native), 'system')}" if native else ""
+    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{systems}", file=out)
     return 0
 
 

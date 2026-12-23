@@ -6,8 +6,8 @@ retro_get_system_info, and only the core's source says what it is. One reader se
 Spec: the file that holds retro_get_system_info, and where the name's value lives when the assignment doesn't spell it
 out: a macro read from another file, or a value the build passes with -D. reap.scan.apps.native reads the frames. The
 Specs are in reap.scan.corespecs: the names' were seeded from the earlier project's facts and checked against each
-repository. A file, a macro or a line that has moved is a ScanError naming it, fixed in the Spec
-(docs/topics/scanning.md#building-or-fixing-a-scanner).
+repository. A missing file, a macro that matches nothing, or a line that matches nothing or two places is a ScanError
+naming it, fixed in the Spec (docs/topics/scanning.md#building-or-fixing-a-scanner).
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def _macro(tree: Tree, spec: Spec, where: str) -> str:
     file, pattern = spec.macro
     found = re.search(pattern, tree.read(file), re.MULTILINE)
     if found is None:
-        raise ScanError(f"{file}: the Spec's macro {pattern!r} matches nothing; it reads {where}'s library_name")
+        raise ScanError(f"{file}: the Spec's macro '{pattern}' matches nothing; it reads {where}'s library_name")
     return found.group(1)
 
 
@@ -129,17 +129,20 @@ class CoreReport(Report):
     def _nothing_stored(self) -> str:
         if not self.systems:
             return f"No stored facts yet: library_name {_json(self.name)}. Accept to store it."
-        return f"No stored facts yet: library_name {_json(self.name)}, with the frames of {_count(self.systems, 'system')}. Accept to store them."
+        return f"No stored facts yet: library_name {_json(self.name)}, with {_count(self.systems, 'system')}. Accept to store them."
 
 
-def compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str, natives: Mapping[str, Reading]) -> CoreReport:
+def compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str, natives: Mapping[str, Reading] | None) -> CoreReport:
     """The name and the frames read at the branch's head against the stored ones. A difference is New, Gone or Changed,
-    never Broken: reap goes by the stored facts until the new ones are accepted."""
-    report = CoreReport(core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives), name=name)
+    never Broken: reap goes by the stored facts until the new ones are accepted. With `natives` None, for frames that
+    can't be read, the name alone is compared."""
+    report = CoreReport(core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives or {}), name=name)
     if stored is None:
         return report
     if stored.library_name != name:
         report.changed.append(f"library_name: {_json(stored.library_name)} -> {_json(name)} ({where})")
+    if natives is None:
+        return report
     for system in sorted(natives.keys() - stored.native.keys()):
         report.new.append(f"native {system}: {native_text(natives[system].native)} ({natives[system].where})")
     for system in sorted(stored.native.keys() - natives.keys()):

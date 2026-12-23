@@ -199,5 +199,5 @@ def test_a_changed_1x_size_is_changed():
     after = replace(OLD, facts=replace(OLD.facts, native=Native((480, 272), 1.778)), where={**OLD.where, "native": "Screen.cpp:416"})
     stored = replace(STORED, facts=before)
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == ["native: aspect 1.765 -> 1.778 (Screen.cpp:416)"]
-    assert compare("app", "v2", "c2c2c2c2", STORED, after, set()).changed == ["native: no one size -> size [480, 272], aspect 1.778 (Screen.cpp:416)"]
+    assert compare("app", "v2", "c2c2c2c2", STORED, after, set()).changed == ["native: null -> size [480, 272], aspect 1.778 (Screen.cpp:416)"]
     assert reproduce(stored, after) != [] and reproduce(stored, replace(OLD, facts=before)) == []

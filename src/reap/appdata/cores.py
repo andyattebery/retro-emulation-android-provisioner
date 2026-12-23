@@ -33,8 +33,8 @@ class CoreSource:
 class StoredCore:
     """A core's stored facts: its library_name, which RetroArch names the core's config, remap and options folders
     after, read from retro_get_system_info, and `native`, the frame it draws each of reap's systems at, None for a system
-    whose games each have their own size. `options` is reserved for the core's options, which aren't read yet, so it
-    is None. `reap-scan cores accept` writes it, and Apps.core gives it to the settings step."""
+    with no one size; a system with no entry wasn't read. `options` is reserved for the core's options, which aren't read
+    yet, so it is None. `reap-scan cores accept` writes it, and Apps.core gives it to the settings step."""
 
     core: str
     source: CoreSource

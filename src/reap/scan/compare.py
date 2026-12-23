@@ -87,7 +87,7 @@ def _place_diff(before: Place, after: Place) -> str:
 
 
 def native_text(native: Native | None) -> str:
-    return "no one size" if native is None else f"size {list(native.size)}, aspect {native.aspect}"
+    return "null" if native is None else f"size {list(native.size)}, aspect {native.aspect}"
 
 
 def native_diff(before: Native | None, after: Native | None) -> str:

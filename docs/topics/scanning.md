@@ -490,7 +490,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `core` | reap's key for the core; it must be the file's own name |
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
-| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn) |
+| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn). A system with no entry wasn't read |
 | `options` | `null`: the scanner doesn't read a core's options yet |
 
 It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
@@ -522,10 +522,11 @@ ls-remote`, and a branch that isn't there fails the fetch.
 
 **The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
 `library_name` or frame is Changed, with the files and lines it was read at, a system only one side has is New or Gone,
-and none is ever Broken: reap goes by the stored facts until the new ones are accepted. A line a stated number rests on
-that no longer matches is a scanner problem. With no stored facts, it gives the name `accept` would store, and how many
-systems' frames. There's no `--reviewed`: a branch's head isn't a release. `accept` stores the facts at the branch's
-head, and replaces a stored file it can't read, saying so.
+and none is ever Broken: reap goes by the stored facts until the new ones are accepted. A line a number rests on that
+matches nothing or two places is a scanner problem. Where a frame can't be read, the report still compares the name, and
+says nothing of the frames. With no stored facts, it gives the name `accept` would store, and with how many systems.
+There's no `--reviewed`: a branch's head isn't a release. `accept` stores the facts at the branch's head, and replaces a
+stored file it can't read, saying so.
 
 ### Native sizes
 
@@ -543,13 +544,14 @@ One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `F
 of two ways:
 
 - **`Read`:** a file and a pattern, for a number the source spells out (`#define VIDEO_HEIGHT 144`). A pattern that
-  matches nothing, or that gives two different numbers, is a scanner problem. A core's size also names the lines it rests
-  on, below: the ones that carry the number to the frame.
+  matches nothing, or that gives two different numbers or what isn't one, is a scanner problem. Where its own line doesn't
+  show that the picture is that size, it also names the lines that do, as below: every core's size does.
 - **`Stated`:** the value, written as the arithmetic that gives it, with the lines it rests on: each a file and a pattern
   that must match one place in it, holding the numbers and the option defaults it depends on. It's for a number the source
-  works out, or one that's right only at an option's default. A pattern that matches nothing or two places is a scanner
-  problem: of two, the one that counts could change unseen. The Genesis's aspect is worked out from the TV's sample rate, the
-  VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names the lines of the formula and the clock.
+  works out, or one that's right only at an option's default. A `Read`'s lines may hold option defaults too. A pattern that
+  matches nothing or two places is a scanner problem: of two, the one that counts could change unseen. The Genesis's aspect
+  is worked out from the TV's sample rate, the VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names
+  the lines of the formula and the clock, and, as every core's aspect does, the one that reports it.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
 the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
@@ -625,7 +627,8 @@ For each app:
      exactly. If it doesn't, the scanner or the stored scan has changed (a value edited in the form
      `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
-     parse, the scan finds no keys, the sweep finds a file or a build it can't account for
+     parse, the scan finds no keys, a line that gives a size, or that one rests on, matches nothing or more
+     than it may ([Native sizes](#native-sizes)), the sweep finds a file or a build it can't account for
      ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's one-go fetch fails or leaves a file
      missing. The report shows the problem instead of a comparison, so an app that moved its files doesn't look
      like one that removed every key.
@@ -882,7 +885,8 @@ reap. Its git caches go under `var/sources/` in the workspace, and probe session
 
 The report has these sections:
 
-- **Scanner problem:** fix the scanner. There's no comparison until it's fixed.
+- **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
+  can't be read, the name is still compared.
 - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan. Give that
   setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
@@ -931,7 +935,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, or more than one place (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |

@@ -37,16 +37,22 @@ def test_a_number_that_moved_reads_differently():
 
 
 def test_a_pattern_that_matches_nothing_is_a_scanner_problem_naming_the_file_and_the_number():
-    with pytest.raises(ScanError, match=re.escape("l.c: '^#define WIDTH (\\\\d+)$', which gives lynx width, matches nothing")):
+    with pytest.raises(ScanError, match=re.escape(r"l.c: '^#define WIDTH (\d+)$', which gives lynx width, matches nothing")):  # the pattern as it is written
         read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("#define WIDTH", "#define W"))
     with pytest.raises(ScanError, match=r"l\.c isn't in the source"):
         read_natives(DictTree({}), {"lynx": Frame(WIDTH, HEIGHT, SHAPE)})
 
 
 def test_a_pattern_that_gives_two_numbers_is_a_scanner_problem():  # which one the build takes isn't the reader's to guess
-    with pytest.raises(ScanError, match="which gives lynx width, matches 2 different numbers"):
+    with pytest.raises(ScanError, match=re.escape(r"l.c: '^#define WIDTH (\d+)$', which gives lynx width, matches 2 different numbers")):
         read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 320\n")
     assert read(Frame(WIDTH, HEIGHT, Stated(1.5, (("l.c", "ASPECT"),))), SOURCE + "#define WIDTH 160\n").native.size == (160, 102)
+
+
+def test_a_pattern_that_gives_no_number_is_a_scanner_problem():
+    named = Read("l.c", r"^#define WIDTH (\w+)$")
+    with pytest.raises(ScanError, match=re.escape(r"l.c: '^#define WIDTH (\w+)$', which gives lynx width, matches '0xA0', not a number")):
+        read(Frame(named, HEIGHT, SHAPE), SOURCE.replace("160", "0xA0"))
 
 
 @pytest.mark.parametrize("gone", ["(float)WIDTH / (float)HEIGHT", "#define WIDTH 160"])
@@ -65,12 +71,14 @@ def test_a_number_that_is_read_may_rest_on_lines_too():  # the ones that carry i
 
 
 def test_a_line_that_matches_twice_is_a_scanner_problem():  # the one that counts could change and the other still match
-    with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches 2 places: start it at the function or the branch that runs"):
-        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "#define WIDTH 160\n")
+    with pytest.raises(ScanError, match=re.escape(
+        r"l.c: 'aspect_ratio = \(float\)WIDTH / \(float\)HEIGHT;', which lynx aspect rests on, matches 2 places: start it at the function or the branch that runs"
+    )):
+        read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE + "aspect_ratio = (float)WIDTH / (float)HEIGHT;\n")
 
 
 def test_a_line_in_a_comment_doesnt_count():
-    with pytest.raises(ScanError, match="which lynx aspect rests on, matches nothing"):
+    with pytest.raises(ScanError, match=re.escape(r"l.c: 'aspect_ratio = \(float\)WIDTH / \(float\)HEIGHT;', which lynx aspect rests on, matches nothing")):
         read(Frame(WIDTH, HEIGHT, SHAPE), SOURCE.replace("   info->", "// info->"))
 
 
@@ -95,10 +103,11 @@ def test_a_size_that_isnt_whole_is_a_scanner_problem():
 
 def test_the_files_are_fetched_in_one_go_and_nothing_for_no_frames():
     asked = []
-    tree = DictTree({"l.c": SOURCE, "m.c": "ASPECT\n"})
+    tree = DictTree({"l.c": SOURCE, "m.c": "ASPECT\n", "n.c": "draw(WIDTH);\n", "o.c": "draw(game->width);\n"})
     tree.fetch = asked.append
-    read_natives(tree, {"a": Frame(WIDTH, HEIGHT, Stated(1.5, (("m.c", "ASPECT"),))), "b": PerGame((("l.c", "^#define WIDTH"),))})
-    assert asked == [["l.c", "m.c"]]
+    drawn = Read("l.c", WIDTH.pattern, (("n.c", r"^draw\(WIDTH\);$"),))
+    read_natives(tree, {"a": Frame(drawn, HEIGHT, Stated(1.5, (("m.c", "ASPECT"),))), "b": PerGame((("o.c", "^draw"),))})
+    assert asked == [["l.c", "m.c", "n.c", "o.c"]]
     assert read_natives(tree, {}) == {} and len(asked) == 1
 
 
@@ -109,6 +118,11 @@ def test_a_space_or_a_carriage_return_at_a_lines_end_doesnt_hide_it():  # Beetle
 def test_the_line_named_is_the_texts_own_not_a_blank_one_above():  # where a pattern's ^\s* can start
     pinned = PerGame((("l.c", r"^\s*info->geometry"),))
     assert read(pinned, SOURCE.replace("   info->", "\n// why\n   info->")).where == "l.c:7"
+
+
+def test_two_numbers_on_one_line_name_it_once():
+    both = Frame(Read("l.c", r"^draw\((\d+), \d+\);$"), Read("l.c", r"^draw\(\d+, (\d+)\);$"), SHAPE)
+    assert read(both, SOURCE + "draw(160, 102);\n").where == "l.c:6, l.c:5"
 
 
 def test_a_number_below_its_patterns_first_line_is_named_at_its_own():  # an option's default is far under the option's key

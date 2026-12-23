@@ -100,7 +100,7 @@ def test_no_assignment_or_a_macro_that_matches_nothing_is_a_scanner_problem():
     with pytest.raises(ScanError, match=r"f\.c: no library_name assignment after retro_get_system_info \(line 1\)"):
         library_name(no_name, Spec("u", "master", "f.c"))
     mgba = DictTree({"f.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "project(mGBA C)\n"})
-    with pytest.raises(ScanError, match=re.escape("CMakeLists.txt: the Spec's macro '^PROJECT\\\\((\\\\w+)' matches nothing; it reads f.c:2's library_name")):
+    with pytest.raises(ScanError, match=re.escape(r"CMakeLists.txt: the Spec's macro '^PROJECT\((\w+)' matches nothing; it reads f.c:2's library_name")):
         library_name(mgba, Spec("u", "master", "f.c", macro=("CMakeLists.txt", r"^PROJECT\((\w+)")))
     with pytest.raises(ScanError, match=r"title\.h isn't in the source"):
         library_name(mgba, Spec("u", "master", "f.c", macro=("title.h", r"(x)")))
@@ -139,19 +139,22 @@ def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
         "sega_saturn": Reading(Native((320, 240), 1.333), "libretro.c:46"),
     }
     assert compare("gx", release, None, "GX", "l.c:4", now).render().endswith(
-        '  No stored facts yet: library_name "GX", with the frames of 3 systems. Accept to store them.'
+        '  No stored facts yet: library_name "GX", with 3 systems. Accept to store them.'
     )
     stored = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {"sega_cd": None, "sega_genesis": Native((320, 224), 1.306), "sega_saturn": None})
     report = compare("gx", release, stored, "GX", "l.c:4", now)
-    assert report.new == ["native arcade: no one size (video.c:66)"]
-    assert report.gone == ["native sega_cd (was no one size)"]
+    assert report.new == ["native arcade: null (video.c:66)"]
+    assert report.gone == ["native sega_cd (was null)"]
     assert report.changed == [
         "native sega_genesis: size [320, 224] -> [320, 240], aspect 1.306 -> 1.219 (system.c:1090, libretro.c:1269)",
-        "native sega_saturn: no one size -> size [320, 240], aspect 1.333 (libretro.c:46)",
+        "native sega_saturn: null -> size [320, 240], aspect 1.333 (libretro.c:46)",
     ]
     assert not report.failed
     same = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {system: reading.native for system, reading in now.items()})
     assert compare("gx", release, same, "GX", "l.c:4", now).render().endswith("  No change.")
+    assert compare("gx", release, same, "GX", "l.c:4", now | {"sega_saturn": Reading(None, "libretro.c:50")}).changed == [
+        "native sega_saturn: size [320, 240], aspect 1.333 -> null (libretro.c:50)"
+    ]
 
 
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
