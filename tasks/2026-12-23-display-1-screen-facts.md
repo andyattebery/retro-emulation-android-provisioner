@@ -1,9 +1,8 @@
 # Display plan 1, screen facts: the plan and its run
 
 ## Status: In progress
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 09:02 CST
-The user approved the plan with both recommendations ("Approve both", 2026-12-23). Next: a pre-flight by a fresh subagent, then the three
-tasks on this branch.
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 09:48 CST
+The plan is approved, reviewed twice by a fresh subagent, and corrected. Building its three tasks from its text.
 
 ## Goal
 Write `plans/2026-12-23-display-1-screen-facts.md` from section 1 of the approved design
@@ -30,6 +29,12 @@ independent review's findings settled, and the leftovers in the backlog. The mer
 - **Corrected after approval, before building:** the plan lists it under "Corrected after approval". The one I should have caught
   while writing: the user's rule on formats says no test is written for an old shape, and I had read only its one-line summary.
 
+- **What the pre-flight changed** is in the plan, under "Corrected after approval", with the cost of each. The one that departs from the
+  approved design: a probe of a part goes on with that day's session, not with the stored file. I had seen the case while writing
+  the plan and left it to "the docs say to accept first"; the reviewer showed that it deletes 48 presses without a word.
+- **The RP5's screen comes from the session of 08:05 CST,** since the RP5 was unplugged by 09:31. The finished code gives the same `facts.json`,
+  byte for byte, from that session's raw output. The session is in this worktree's `var/probes/rp5-2026-12-23`.
+
 ## Progress
 - 2026-12-23 08:01 CST — read the design, the docs and the code. Baseline at `0148e72`: 2145 passed, 1 skipped (3.13).
   Read from the connected RP5, read-only: `dumpsys display`, `wm size`, `getprop`. One screen, `real 1920 x 1080`,
@@ -49,7 +54,14 @@ independent review's findings settled, and the leftovers in the backlog. The mer
   rounded corners, a mirror and Android 14's extra fields: it reads them all. The corrected plan replayed from its text in a
   fresh clone: the predicted failures, then the same three trees.
 
+- 2026-12-23 09:48 CST — pre-flight done, two passes. First: 1 Critical, 4 Important, 7 Minor; every claim I acted on was reproduced first. Second,
+  on the changes only: nothing Critical, 3 Important, 6 Minor, "ready to build" once the three were in. After them, its own scripts
+  ran on the new code: 2,244 chains of probes in one day, faults while writing, two models of one short name; one leftover, in the
+  backlog. The plan replayed from its text again: 2180, 2194, 2204 passed, 1 skipped each, on 3.13 and 3.11.
+
 ## Open / blocked
-- The merge into `main` is the user's.
+- The merge into `main` is the user's. With `claude/folder-check-2d9bba` it conflicts in one place, the imports of `tests/test_armsx2_plan.py`: keep
+  its `import pytest` and this branch's `load_model`.
+- At the merge, before this worktree goes: copy `var/probes/rp5-2026-12-23` into the main checkout's `var/probes/`, beside the Nova's.
 - Not checked: the parser on a whole dump from a Nova, a Thor or a Pocket DMG. Their captures hold the panel lines only, or
   nothing.
