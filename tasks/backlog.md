@@ -148,6 +148,9 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-23 display plan 3 → display plan 4: hakuX's ceiling for `display.resolution_scale: auto`. The approved chipset
+  profiles give it none, since it had no 1x size then, so it would get 2x on the RP5, 3x or 4x on the rest, where ARMSX2
+  is held to 1 and 2. Unmeasured. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 
 ## Waits on a named plan
 
@@ -309,6 +312,13 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-23 display plan 3 → display plan 4: an app's own largest scale. hakuX stops at 4x and the setting takes 8; the
+  stored scan's `values` say so. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: a by-hand display line whose value is the app's own default (the original
+  shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default.
+  (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: if the user takes `screen`, melonDS's and WatermelonDS's readers don't give
+  it, so their display lines keep a typed path. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 
 ## Anyone, when passing
 
