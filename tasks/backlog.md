@@ -713,3 +713,7 @@ From the folder check, 2026-12-23 (`tasks/2026-12-23-folder-check-run.md`):
   .../Emulators/PPSSPP/PSP/SAVEDATA` while PPSSPP still uses the old one. It stands beside the pick and its note.
 - 2026-12-23 folder-check (older than it): PPSSPP reinstalled with `data_folder: /sdcard/...` and its folder still there is told its data folder
   "is in two places": `_candidates` takes `/sdcard/...` and `/storage/emulated/0/...` for two. (src/reap/settings/places.py)
+- 2026-12-23 gc-ps2-rp5 (the display design's review) → whoever next edits `plans/2026-12-22-display-first-pieces-design.md`: the
+  review's eleven minor findings got no lines here (its run was limited to two files). Three were answered in the revision
+  (0.2, 3.6, 3.7: R10, R8, R9); check the other eight against the design as revised: 0.1, P.1, 1.4, 2.6, 3.8, 4.7, 5.2, 6.2.
+  (tasks/2026-12-22-display-design-review.md; tasks/2026-12-22-display-design-revision.md)
