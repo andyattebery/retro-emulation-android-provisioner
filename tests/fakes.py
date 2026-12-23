@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 from typing import Callable
@@ -27,13 +28,19 @@ def device_props(**overrides: str) -> dict[str, str]:
 
 
 class FakeDevice:
-    """A scripted device. A shell command with no handler fails the test, so nothing goes unnoticed, except
-    `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
-    (each file and folder in the folder, by name) and a `mv` of a file or folder onto a path that isn't there, which
-    act on `remote_dirs` and `remote_files` as the device would, and `true`, which answers: the probe a step sends
-    after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a
-    handler that raises). So a step that removes or replaces any other file, or moves one over another, fails every
-    test unless the test lets it. `deleted` lists each copy `rm -f` removed."""
+    """A scripted device, its files in `remote_files` and `remote_dirs`. It answers a command a test gave a handler (`on`), and:
+
+    - `getprop`, `pm list packages` and `dumpsys package`, from `props`, `packages` and `dumpsys`;
+    - `mkdir -p`; `cp` with no flags; `mv`, onto a path that isn't there; `mv -n`; and `rm -f`, of a `.reap-tmp` copy only,
+      each listed in `deleted`;
+    - `ls -A1`; `find <folder> -type f`, with each file's size; `stat -c %s`; and `cmp -s`, for some pairs;
+    - `if [ -e … ]` with an `echo`, and `if [ ! -e … ]` with one of the commands above;
+    - `true`, which a step sends to tell a refused command from a lost device: a test that loses it has `true` raise.
+
+    Any other command fails the test, and so does removing another file or moving one over another: nothing goes unnoticed.
+
+    With `shared_storage`, a path is found by any of its names, as in Android's shared storage: in any case, each file and
+    folder keeping the one it was made with, under `/sdcard`, and with a slash too many."""
 
     def __init__(
         self,
@@ -41,8 +48,10 @@ class FakeDevice:
         props: dict[str, str] | None = None,
         packages: dict[str, int] | None = None,
         dumpsys: dict[str, str] | None = None,
+        shared_storage: bool = False,
     ):
         self.connection_id = connection_id
+        self.shared_storage = shared_storage
         self.props = dict(props if props is not None else device_props())
         self.packages = dict(packages or {})
         self.dumpsys = dict(dumpsys or {})
@@ -76,33 +85,71 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ")):
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ", "if [ ! -e ")):
+            words, _, then = command.partition(" && ")
+            said = [self._on_files(shlex.split(each)) for each in (words, then) if each]
+            if None not in said:
+                return "".join(said)
+        if command.startswith("cmp -s "):
+            words = shlex.split(command.replace("; cmp -s ", " ; cmp -s "))
+            pairs = [words[at : at + 7] for at in range(0, len(words), 8)]
+            if all(pair[:2] == ["cmp", "-s"] and pair[4:6] == ["||", "echo"] for pair in pairs):
+                files = self.remote_files
+                return "".join(f"{n}\n" for *_, a, b, _or, _echo, n in pairs if files[self._real(a)] != files[self._real(b)])
+        if command.startswith("find "):
             words = shlex.split(command)
-            if words[0] == "mkdir" and len(words) == 3:
-                self.remote_dirs.add(words[2])
-                return ""
-            if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
-                self.remote_files[words[2]] = self.remote_files[words[1]]
-                return ""
-            if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
-                if self.remote_files.pop(words[2], None) is not None:
-                    self.deleted.append(words[2])
-                return ""
-            if words[0] == "ls" and len(words) == 3:
-                inside = words[2].rstrip("/") + "/"
-                paths = [*self.remote_files, *self.remote_dirs]
-                names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
-                return "".join(f"{name}\n" for name in sorted(names))
-            if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
-                    and not self.exists(words[2]):
-                source, target = words[1:]
-                for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
-                    self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
-                for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
-                    self.remote_dirs.discard(path)
-                    self.remote_dirs.add(target + path[len(source) :])
-                return ""
+            if words[2:] == ["-type", "f", "-exec", "stat", "-c", "%s %n", "{}", "+"]:
+                asked, inside = words[1], f"{self._real(words[1])}/"  # it prints the folder by the name it was given
+                files = [(path, data) for path, data in self.remote_files.items() if path.startswith(inside)]
+                return "".join(f"{len(data)} {asked}/{path.removeprefix(inside)}\n" for path, data in files)
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
+
+    def _real(self, path: str) -> str:
+        """The path a file or folder was made with, where `shared_storage` finds it by another; a part that isn't there as it is."""
+        if not self.shared_storage or not path.startswith("/"):
+            return path
+        real, known = "", [*self.remote_files, *self.remote_dirs]
+        for part in re.sub("^/sdcard(?=/|$)", "/storage/emulated/0", re.sub("/+", "/", path)).strip("/").split("/"):
+            here = {each[len(real) + 1 :].split("/")[0] for each in known if each.startswith(f"{real}/")}
+            real += "/" + next((name for name in sorted(here) if name.casefold() == part.casefold()), part)
+        return real
+
+    def _on_files(self, words: list[str]) -> str | None:
+        """What one command on files does and prints; None for a command this device doesn't know."""
+        words = [self._real(word) for word in words]
+        if words[0] == "mkdir" and len(words) == 3:
+            self.remote_dirs.add(words[2])
+            return ""
+        if words[0] == "cp" and len(words) == 3 and not words[1].startswith("-"):
+            self.remote_files[words[2]] = self.remote_files[words[1]]
+            return ""
+        if words[:3] == ["stat", "-c", "%s"] and len(words) == 4:
+            return f"{len(self.remote_files[words[3]])}\n"
+        if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
+            if self.remote_files.pop(words[2], None) is not None:
+                self.deleted.append(words[2])
+            return ""
+        if words[0] == "ls" and len(words) == 3:
+            inside = words[2].rstrip("/") + "/"
+            paths = [*self.remote_files, *self.remote_dirs]
+            names = {path[len(inside) :].split("/")[0] for path in paths if path.startswith(inside)}
+            return "".join(f"{name}\n" for name in sorted(names))
+        if words[:2] == ["mv", "-n"] and len(words) == 4:
+            return "" if words[3] in self.remote_files else self._on_files(["mv", *words[2:]])
+        if words[0] == "mv" and len(words) == 3 and not words[1].startswith("-") and self.exists(words[1]) \
+                and not self.exists(words[2]):
+            source, target = words[1:]
+            for path in [path for path in self.remote_files if path == source or path.startswith(source + "/")]:
+                self.remote_files[target + path[len(source) :]] = self.remote_files.pop(path)
+            for path in [path for path in self.remote_dirs if path == source or path.startswith(source + "/")]:
+                self.remote_dirs.discard(path)
+                self.remote_dirs.add(target + path[len(source) :])
+            return ""
+        if words[:4] == ["if", "[", "!", "-e"] and words[5:7] == ["];", "then"] and words[-1] == "fi":
+            return "" if self.exists(words[4]) else self._on_files([*words[7:-2], words[-2].removesuffix(";")])
+        if words[:3] == ["if", "[", "-e"] and words[4:7] == ["];", "then", "echo"] and words[8:] == ["fi"]:
+            return f"{words[7].removesuffix(';')}\n" if self.exists(words[3]) else ""
+        return None
 
     def stream(self, command: str, seconds: int):
         """A scripted command's output line by line; `streams` records each call with how many of its lines the reader
@@ -126,20 +173,20 @@ class FakeDevice:
         return gen()
 
     def push(self, local: Path, remote: str) -> None:
-        self.pushed[remote] = self.remote_files[remote] = Path(local).read_bytes()
+        self.pushed[remote] = self.remote_files[self._real(remote)] = Path(local).read_bytes()
 
     def pull(self, remote: str, local: Path) -> None:
         self.pulled.append((remote, Path(local)))
-        Path(local).write_bytes(self.remote_files[remote])
+        Path(local).write_bytes(self.remote_files[self._real(remote)])
 
     def read(self, remote: str) -> bytes:
         self.reads.append(remote)
-        if remote not in self.remote_files:
+        if self._real(remote) not in self.remote_files:
             raise MissingFile(f"{self.connection_id}: {remote} doesn't exist")
-        return self.remote_files[remote]
+        return self.remote_files[self._real(remote)]
 
     def exists(self, remote: str) -> bool:
-        files = self.remote_files
+        files, remote = self.remote_files, self._real(remote)
         return remote in files or remote in self.remote_dirs or any(f.startswith(remote + "/") for f in files)
 
     def install(self, apk: Path) -> InstallResult:

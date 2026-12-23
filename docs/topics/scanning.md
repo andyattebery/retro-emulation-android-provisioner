@@ -142,10 +142,9 @@ name, such as `retroarch.cfg`, and other places get a name where a rule needs on
 RetroArch's `core_options` ([Cores](#cores)). A folder that reap's rules use also has a `purpose`, and
 more than one place can share one, so melonDS has a `bios` place for DS and another for DSi:
 - `data`: the app's data folder;
-- `bios`, `saves`, `states` and `roms`: the purpose folders behind `settings.folders`
-  ([settings.md](settings.md#folders));
-- `firmware`: firmware the app installs itself, which placing system files, a later revision, can't copy
-  in.
+- `saves`, `states` and `roms`: the purpose folders behind `settings.folders` ([settings.md](settings.md#folders));
+- `bios`: where the app looks for system files, which come from yours ([writing.md](writing.md#system-files));
+- `firmware`: firmware the app installs itself, which reap can't copy in ([writing.md](writing.md#system-files)).
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
@@ -161,7 +160,7 @@ write, `keeps_foreign`: `true` where a save loads the file and changes only the 
 does, `false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its
 scanner); left out where the scanner doesn't read the writer.
 
-**Four facts describe where a place is, how it moves, and what it must hold:**
+**Four facts describe where a place is, how it moves, and what the app looks for in it:**
 
 1. **`at`:** where the place is unless something moves it. It's a list of alternatives, in order,
    each with:
@@ -200,8 +199,10 @@ scanner); left out where the scanner doesn't read the writer.
 3. **`marker`:** a file the app keeps in the place, which shows the place is in use. PPSSPP's
    `PSP/SYSTEM/ppsspp.ini` in its data folder is one. A file place is its own marker.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
-   bytes the app accepts, or no `sizes` where any file of that name will do. Placing system files, a later
-   revision, copies these in.
+   bytes the app accepts, or no `sizes` where any file of that name but an empty one will do. A `.zip` stands for
+   the `.7z` of that name too: Flycast looks for both, and its scanner lists one. Where a folder has `holds`, reap copies only
+   these files into it, and those its mapping's `needs` name; a folder you pick is asked for once yours holds every one of them, by its exact name and of a
+   size the app accepts ([writing.md](writing.md#system-files)).
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
@@ -243,7 +244,9 @@ the app's own launcher passes.
   `marker` found in a folder reap knows about ([writing.md](writing.md#where-a-place-is-now)), among them
   the folder a mover's `to` names.
 - **Moving it to your folder:** reap takes the first of `moved_by` that works there, either a key it
-  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app.
+  writes (on a `list` key, your folder joins the list) or an instruction you follow in the app. A `bios` place with a
+  folder of its own isn't moved: your files are brought to it. One with none until you pick it gets your folder as a pick
+  ([writing.md](writing.md#system-files)).
 
 **The cases behind it:**
 - RetroArch's data folder is `<SDCARD>/RetroArch` with path access and its `Android/data` folder
@@ -348,10 +351,37 @@ settings:
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
 | `binds` | where reap writes the app's controller binds ([writing.md](writing.md#controller-binds)): `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
-| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; the one block a mapping with no stored scan may hold |
+| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; with `system_files`, all a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
+| `system_files.<place>` | whose system files a `bios` place takes ([writing.md](writing.md#system-files)): `systems`, a map from each system to its entry, or `cores`, a map from each core to its systems' entries, for an app whose cores all look in one folder; `ask`, where in the app you bring them in, when only the app can; `also`, text added to a pick. Absent: `plan` notes where the app expects them | `<place>` is a `bios` place of the stored scan; `systems` or `cores`, one of the two; `ask` goes without `also`, `cores`, `into`, `beside_rom` and `only_beside_rom`, and with no `/` in a name in `needs`, since the app takes the top of the folder you pick; without `ask`, a place with no folder until you pick one goes without `needs`, `into`, `beside_rom` and `only_beside_rom`, since reap copies nothing there and asks for a set by the place's `holds`, and any other goes without `also`, since nothing is picked. In a `by_hand` mapping the place's name is free, and it takes only `systems`, each with `needs` and without `into`, `beside_rom` and `only_beside_rom` |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
+
+A system's entry in `system_files`, all of it optional; `{}` is a system that starts without any:
+
+| field | holds |
+|---|---|
+| `needs` | groups of files; the system's games don't start unless one of each group is there. A file has a `name`, a path under the folder in which `*`, `?` and `[…]` are patterns (absent: any name; a name with no `/` is at the folder's top; case doesn't matter), and `sizes`, the byte counts the emulator takes, or `range`, the smallest and the largest (absent: any size but 0) |
+| `source` | where `needs` was read, a file and line at a commit; required with it. No machine-readable source says what a system needs: libretro's core info files mark a file optional for the whole core, and its docs have been wrong. So a person reads it, and nothing notices when a release changes it |
+| `hint` | where else to get what's needed, added to the warning |
+| `from`, `into` | the subfolder of your folder for the system the files are in, such as WatermelonDS's `dsi`; the subfolder of the place they go in |
+| `beside_rom` | `true` where the file also works in the system's ROM folder, and at the top of any folder you picked in the app; then every file in `needs` has a plain name, with no pattern and no `/` |
+| `only_beside_rom` | the files the core looks for only in the system's ROM folder, such as MAME 2003-Plus's `*.zip`: a list of at least one name, which may be a pattern, with no `/`. One at the top of your folder for the system, or of a folder in it named as `into`, is never copied, and `plan` says where it goes |
+
+RetroArch's lists its cores; one of them, and DuckStation's, which has no public Android source to read:
+
+```yaml
+system_files:
+  bios:
+    cores:
+      fbneo:
+        snk_neo_geo: {needs: [[{name: neogeo.zip}]], source: "…", into: fbneo, beside_rom: true}
+---
+system_files:
+  bios:
+    systems:
+      sony_playstation: {needs: [[{sizes: [524288, 4089584, 4194304]}]], source: "not read: …"}
+```
 
 Each route:
 
@@ -423,8 +453,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
 
-Until its device probe exists, an app with no public source has a mapping of one block, `by_hand`: every
-setting is set in the app ([Apps with no public source](#apps-with-no-public-source)).
+Until its device probe exists, an app with no public source has a mapping of `by_hand`, since every setting is set in
+the app, and at most `system_files` beside it ([Apps with no public source](#apps-with-no-public-source)).
 
 ### Cores
 
@@ -498,7 +528,7 @@ reaches their data folders.
 
   Its `source` is the device instead of a commit: the model, its Android version, the app's version name
   and code, and the date. A new version of the app is what makes it due again.
-- **Until the probe exists,** each has a mapping of one block, `by_hand: {where: …}`, and no stored scan: `plan`
+- **Until the probe exists,** each has a mapping of `by_hand: {where: …}`, DuckStation's with what PS1 needs in `system_files`, and no stored scan: `plan`
   lists every setting's value for the app once, with where to set it, and `apps.<app>.raw` is refused, since
   there are no keys to check it against. The probe is Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, not run.
 

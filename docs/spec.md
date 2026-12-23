@@ -53,6 +53,7 @@ checked, and on which device.
   `reap-scan` records.
 - **Place:** a folder or file of an app that reap finds or changes. A folder's **purpose** says what reap
   uses it for: `data`, `roms`, `bios`, `saves`, `states` or `firmware`.
+- **System files:** the BIOS, firmware and disk images an emulator needs, which you supply.
 - **Stored scan:** `<app>.scan.json`, an app's places and keys, and for a frontend such as ES-DE the systems
   it lists, as `reap-scan` read them from its source at a release.
 - **Mapping:** `<app>.yaml`, for one app, the **route** each setting takes to reach it: a file reap writes,
@@ -186,6 +187,8 @@ checked, and on which device.
   - it deletes no file on the device except its own staged copies, and moves files only when you tell it
     to, with `--move-files`, never over a file already there and never out of a folder something else uses
     ([writing.md](topics/writing.md#moving-files-when-a-folder-changes));
+  - it copies your system files to an app, never over a file already there
+    ([writing.md](topics/writing.md#system-files));
   - a signer mismatch blocks that app and says why;
   - downloads use HTTPS only and send the headers a browser sends.
 - **Why:** saves live inside the apps, so uninstalling destroys them. A public tool must not do
@@ -212,9 +215,11 @@ checked, and on which device.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
-    reap points each app at your folders where the app allows it. BIOS and other system files are
-    placed by a later revision; until then `plan` says where each app expects them. Saves and states an
-    app fixes stay where it keeps them, and `plan` says where.
+    reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
+    keeps them, and `plan` says where.
+  - BIOS and other system files are yours to supply, in a folder for each system. reap copies them where each app
+    looks, or says where in the app to bring them in, and `plan` warns when a system can't work without one and
+    none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
@@ -236,7 +241,7 @@ checked, and on which device.
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
-      the launcher; and the files each BIOS folder must hold;
+      the launcher; and the files the app looks for in each BIOS folder;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
       commands that launch it.
 
@@ -276,6 +281,8 @@ checked, and on which device.
   - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
     moves a place to first, before the pick or the key that moves it. An app that takes its ROM folder by a pick, or
     by hand, is asked for each enabled system's own, such as `ROMs/gc`.
+  - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
+    only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -320,12 +327,9 @@ where the check points.
 
 ## Planned (later revisions)
 
-These list what each feature does and why. How it works is decided when each one is specified. Both
-build on features 12–14.
+This lists what the feature does and why. How it works is decided when it is specified. It builds on
+features 12–14.
 
-- **System files:** the BIOS, firmware and disk images you supply reach every place each app looks for
-  them (an app may look in several), so the systems that need them start. Until then `plan` says where
-  each app expects them (feature 12).
 - **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
   core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
   looks and runs right on each chipset.

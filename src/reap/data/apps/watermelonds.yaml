@@ -2,6 +2,13 @@
 reviewed: {"release": "0.8.1", "commit": "5545a7585ea015253fcd68b7c743409f967a5ea2", "version": "0.8.1"}
 first_run: {asks: nothing, checked_on: "0.8.1"}
 chords: {takes: true, checked_on: "0.8.1"}
+system_files:
+  bios_ds:
+    also: "Settings > System > Custom BIOS and firmware: DS BIOS directory, with Use custom BIOS and firmware on"
+    systems: {nintendo_ds: {}}
+  bios_dsi:
+    also: "Settings > System > Custom BIOS and firmware > DSi profiles: Add profile; a DSi console needs the DS set picked too"
+    systems: {nintendo_ds: {from: dsi}}
 settings:
   hotkeys.menu:         {route: by_hand, where: "Settings > Input > Key mapping: Pause"}
   hotkeys.save_state:   {route: by_hand, where: "Settings > Input > Key mapping: Quick Save"}

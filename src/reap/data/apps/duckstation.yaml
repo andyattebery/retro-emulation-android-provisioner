@@ -1,3 +1,9 @@
 # duckstation's mapping (docs/topics/scanning.md#apps-with-no-public-source).
 # No public Android source and no stored scan yet: every setting is set in the app.
 by_hand: {where: "in DuckStation's settings"}
+system_files:
+  bios:
+    systems:
+      sony_playstation:
+        needs: [[{sizes: [524288, 4089584, 4194304]}]]  # a PS1's BIOS, the PS3's ps1_rom.bin, a PS2's BIOS
+        source: "not read: no public Android source; the desktop version's src/core/bios.cpp:194 at a3ebf773"

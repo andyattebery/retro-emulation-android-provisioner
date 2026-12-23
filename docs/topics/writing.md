@@ -1,7 +1,8 @@
 # Writing settings
 
 This doc covers how `reap plan` and `reap apply` write the settings you declared
-([settings.md](settings.md)), following each app's mapping ([scanning.md](scanning.md)).
+([settings.md](settings.md)), following each app's mapping ([scanning.md](scanning.md)), and bring each app your
+system files ([System files](#system-files)).
 
 ## The settings step
 
@@ -35,16 +36,17 @@ Within the step:
       ([Closing an app](#closing-an-app)).
    5. **Changes:** each setting by its mapping's route, in the mapping's order, each folder by
       [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
-      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)).
-   6. **Write,** in `apply` only: the managed keys, then a read-back. An instruction is listed once for
-      each text ([What reap records](#what-reap-records)).
+      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), and your [system
+      files](#system-files).
+   6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
+      listed once for each text ([What reap records](#what-reap-records)).
 
    Steps 1 to 5 only read the device and work out changes, so `plan` runs them too; only `apply` writes.
    A failure in one app stops that app only.
 
 `apply` works each app out again from the device as it is then, which decides the values, and keeps to
-the files and instructions the plan listed, so you see every change first; each file of a core, a folder or a
-system is matched on its own. A file or an instruction the plan didn't list fails with "not in the plan; run
+the files, copies and instructions the plan listed, so you see every change first; each file of a core, a folder or a
+system is matched on its own. A file, a copy or an instruction the plan didn't list fails with "not in the plan; run
 plan again", and nothing is written for it. An app the plan listed that is no longer installed gets one failed
 outcome.
 
@@ -63,6 +65,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
+  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
+  warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
   note             esde: no hotkey keys
@@ -76,10 +80,12 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
+- **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
-- **`warning`:** for an app, the items left in a folder a place leaves; for the step, once, the apps
-  `apply` closes.
+- **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
+  a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
+  closes.
 - **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
 
 ## The controller mode
@@ -191,7 +197,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
-  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)). A wanted emulator (an app a
+  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)), and so does its
+  `folders.system_files` ([System files](#system-files)). A wanted emulator (an app a
   system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
   settings`. Any other app with no mapping, such as Obtainium, gets none.
 
@@ -207,12 +214,13 @@ writes `settings.xml` on exit, not at first launch (from the earlier project).
 For one of an app's own files that isn't there, `plan` lists every managed key as `(absent) -> <value>`.
 What `apply` does follows the mapping's `first_run.asks`:
 
-- **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's
-  files, and looks once a second for the files it will write, for up to 30 seconds: Dolphin copies thousands of files
-  before it makes its settings, while RetroArch makes `retroarch.cfg` as it starts. It then closes the app ([Closing an
-  app](#closing-an-app)) and checks for each file again, since an app may write one only as it closes, at the cost of
-  the full 30 seconds. `plan` notes that it will. If a file still isn't there, the outcome is pending and asks you to
-  open the app once and leave it.
+- **The first run needs no taps:** `apply` launches the app once, before it moves or writes any of that app's files, for the files
+  that aren't there and the folders its [system files](#system-files) wait for. It looks once a second for all of them, for up
+  to 30 seconds: Dolphin copies thousands of files before it makes its settings, while RetroArch makes `retroarch.cfg` as it
+  starts. It then closes the app ([Closing an app](#closing-an-app)) and checks for each again, since an app may make one only
+  as it closes, at the cost of the full 30 seconds. `plan` notes that it will. If a file or a folder still isn't there, the
+  outcome is pending and asks you to open the app once and leave it. When the device refuses the launch, or refuses to close
+  the app twice, that fails as `<app>: opening it once for its first run: <what the device said>`, and the rest goes on.
 - **The first run needs you,** such as PPSSPP's folder pick on Android 11+: nothing is launched or closed,
   and the outcome is pending and asks you to open the app once and leave it. Where the pick that comes
   first is the data folder's, `plan` lists the pick instead, and notes that the file's settings follow on a
@@ -242,9 +250,10 @@ notes are listed as usual.
 ### Closing an app
 
 In `apply`, before reap writes an app's files, or moves them with `--move-files`, it closes the app gently,
-once; an app whose first run needs no taps is launched once first, then closed the same way. A file waiting
-for a first run that needs you closes nothing. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file
-again once the app is closed.
+once. Where its first run has files or folders to make and needs no taps, it is launched once first, then closed the same
+way. A file or a copy waiting for a first run that needs you closes nothing, and nor does a copy alone, whose file is new to
+the app. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file again once the
+app is closed.
 
 The gentle close:
 
@@ -297,7 +306,7 @@ through the pick, on either volume. The app's own folders always are.
     `settings/es_settings.xml`, its ROM folder `.nomedia`;
   - **otherwise reap can't name it** (melonDS's `roms`, `saves` and `bios_ds` have no marker): the place is
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
-    Unless that finds your folder, the pick is listed as an instruction, once for each text, and recorded.
+    Unless that finds the place in your folder, the pick is listed as an instruction, once for each text, and recorded.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
   folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
@@ -312,7 +321,8 @@ through the pick, on either volume. The app's own folders always are.
   - the folder where reap last found the marker, which `state.json` keeps.
 
   What it finds decides:
-  - **the marker in your folder:** the place is there;
+  - **the marker in your folder:** the place is there, except for a [system-files](#system-files) folder you pick, whose marker
+    is a file you supplied yourself;
   - **only in another folder:** the place is there for now. reap uses it, and notes `<app>'s <purpose> is
     in <folder>, not yet in <your folder>`;
   - **in two folders:** reap reports both and changes neither;
@@ -344,10 +354,9 @@ A place already in your folder needs nothing:
 
 A place that nothing can move on this device stays put:
 - **inside the data folder:** moving the data folder, where the app allows it, moves it too;
-- **system files** (a `bios` or `firmware` place): never moved or written, even where a key could
-  (RetroArch's `system_directory`). Placing them is a later revision
-  ([spec.md](../spec.md#planned-later-revisions)). Until then `plan` notes, once for each app, where it
-  expects them: `<app> expects its system files in <folder>`, or `in a folder you pick in the app`;
+- **system files** (a `bios` or `firmware` place): a folder of the app's own is never moved, even where a key could
+  (RetroArch's `system_directory`). Your files are brought to a `bios` place instead, and one with no folder until you pick it
+  gets yours as a pick: see [System files](#system-files);
 - **otherwise:** `plan` notes where the app keeps it: `<app> keeps its <purpose> in <folder>`.
 
 A ROM folder that moves by the picker is asked for system by system ([The ROM folder an app is asked
@@ -588,21 +597,33 @@ same with `--move-files` or without:
   is made: once for a key, and on every run for a pick you haven't made yet. A folder reap can't list gets a
   note, `<app>: can't list <old>, so reap can't say what's left in it: <why>`.
 - **A folder that holds more than the moving place is never moved from.** The old folder may be, or hold,
-  another of your folders (a `folders.*` value or an app's `data_folder`) or another place of any app in this
+  another of your folders (a `folders.*` value or an app's `data_folder`), another place of any app in this
   run, one that isn't inside the moving place (ES-DE's `es_settings.xml` is inside its data folder) and isn't
-  moving to the same folder. Then reap can't tell the moving place's items from the rest: PPSSPP's data
-  folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder share it when only one
-  moves. A volume's root is one case: it holds everything on the volume, and is never listed. In place of
-  the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>: reap doesn't
-  count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+  moving to the same folder, or a folder you picked in an app. Then reap can't tell the moving place's items
+  from the rest: PPSSPP's data folder picked as `Emulation` holds `Emulation/roms`, and two keys at one folder
+  share it when only one moves. A volume's root is one case: it holds everything on the volume, and is never
+  listed. In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>:
+  reap doesn't count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+  - **What is in the folder the place moves to** doesn't count when that folder is inside the old one: it stays where
+    it is. On a move up into a parent folder, from `Saves/retro` to `Saves`, everything in the old one counts.
+  - **The picks reap sees** are those Android's grant table holds for an app in this run whose stored scan keeps
+    a pick there (`kept: grant`), whatever the folder is for: `also holds <folder>, picked in <app>`, or, for the old
+    folder itself, `is also picked in <app>`. It sees none of an app set by hand, of one that isn't in your config,
+    or of one that keeps its picks in a key (Dolphin's game folders).
+  - **A pick of the old folder itself doesn't keep it** in an app with a place in the new folder or moving to it, as
+    the moving app has: melonDS with RetroArch's saves folder picked for its own saves, or with that grant still
+    there after you picked the new one. The folder is emptied whatever you picked it for, since reap can't tell: a DS
+    set kept right in RetroArch's saves folder, and picked there, goes along.
+  - **A folder is the same by any of its names:** `/sdcard` is `/storage/emulated/0`, a slash at the end or a second
+    one in a row counts for nothing, and nor does case, as on Android's shared storage.
 - **Nothing is moved out of a ROM folder reap knows,** nor is a folder that holds one: an app may keep its saves
   beside the games, in `ROMs/snes`, and reap can't tell the two apart. The ROM folders it knows are:
   - each app's `folders.roms`, with everything in it (with a volume's root as `folders.roms`, everything on the
     volume);
   - the folder a frontend's `roms` place is in now, such as the one ES-DE still has picked after `folders.roms`
     changed;
-  - any folder named as a system's is in the folder table, such as `snes`: it may be one from before `folders.roms`
-    or `device.storage` changed.
+  - any folder named as a system's is in the folder table, such as `snes` (not `SNES`: case counts for the name): it
+    may be one from before `folders.roms` or `device.storage` changed.
 
   In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the ROM folder <folder>:
   reap doesn't count or move what's in it` (`holds the ROM folder <folder>`, for one around it; `has the name of a
@@ -637,6 +658,132 @@ same with `--move-files` or without:
   while its grant (or its `at`) still names the old one. Until you pick, reap reads and writes none of the
   place's files, since the app still looks in the old folder, and `plan` notes `<app>: <place>'s files are in
   <new>; pick it in the app before its settings can be written`.
+
+## System files
+
+System files are the BIOS, firmware and disk images an emulator needs. You supply them, in `folders.system_files`: a
+folder for each system, named by its id ([settings.md](settings.md#folders)). For each enabled system, reap lists what you
+put there, and an app's mapping says whose files each of its system-files places takes, and what a system can't do
+without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and those in a hidden folder, are passed over.
+
+- **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
+  naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
+  has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
+  - A file of yours with a name and a size that would do, in a deeper folder than the app looks in, is named at the warning's
+    end: `; <yours>/SCPH-90001/SCPH-90001.bin would do as <yours>/SCPH-90001.bin`. Up to three are, by path. Where the app looks
+    for the file in a folder (ColecoVision's `Machines`), one of its files stands for the whole of a folder that is too deep:
+    `; <yours>/blueMSX/Machines/<path> would do as <yours>/Machines/<path>`. A file that has a note of its own on this, where
+    reap knows which files the app looks for (below), isn't named here too.
+- **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names; Dolphin and
+  Flycast, into their own.
+  - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
+    its own (`into`: `fbneo`, `neocd`), which `plan` and `apply` then name: `1 file <yours> -> <storage>/RetroArch/system/fbneo`.
+    Yours may have that folder in it already: `fbneo/neogeo.zip` and `neogeo.zip` go to the same place. A core of RetroArch's,
+    or a system on one, that the mapping has no entry for gets its files too.
+  - Where the app's stored scan lists the files it looks for in a folder ([`holds`](scanning.md#places)), only those are copied,
+    and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
+    never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
+    only for IPL.bin there`, or, where the app looks for more than three names, `<app> doesn't look for them there`.
+    A file with a name the app looks for, and of a size it takes, that is only in a deeper folder of yours is said by itself:
+    `<yours> not copied: dolphin looks for IPL.bin only at the top of <folder>; move it there`. It counts with the rest when a
+    good one of that name is at the top of your folder for this system or another, or in the app's folder. More than three of
+    them share a note, which names one.
+  - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
+    them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
+    only beside its games; put it in <ROM folder>`.
+  - A file already there is never written over. `plan` compares it with yours, byte by byte on the device, and notes one
+    that isn't the same: `<file> isn't the same file as <yours>; reap leaves it. Delete it to have yours copied`.
+  - When two of your files go to one place, two systems' or one's own, the first is the one copied: by the systems' order, then
+    by name. A second that isn't the same as what's there, or as the first while nothing is, gets a note on every run:
+    `<yours> isn't copied: <the first> goes to the same place, and comes first`.
+  - Up to three such files of one of your folders get a note each. More share one, which names one of them.
+  - Files and folders are matched without case, as Android's shared storage does (check 46 in
+    [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
+  - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
+    copied`. It would never work, and it would keep a good one out. Nor is an empty file: `<file> is empty: not copied`. One whose
+    name the app doesn't look for is only counted, with the rest above. An empty file in the app's folder meets no need either.
+  - `apply` copies each file beside its place, as `<file>.reap-tmp`, and looks at the copy's size. Only a copy of the right size
+    gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
+    <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. When the device refuses a
+    command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
+    listed that can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan
+    again`.
+  - When `system_directory` names `folders.system_files` itself or a folder in it, that is where the cores look, so your files
+    are copied there. When it is your own folder for one system, the other systems' files are, and nothing is copied into it
+    from itself. A core with a folder of its own then gets a note to move the files there, unless what the system needs is at
+    the top of yours: FinalBurn Neo looks for `neogeo.zip` there too.
+  - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
+    read, say.
+  - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
+    (`beside_rom`), one in the system's ROM folder or at the top of any folder you picked in the app: Flycast looks in each game
+    and BIOS folder you add. Such a file counts by its name alone, whatever its size, and only at the top of those folders. Where
+    you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
+    all that would meet the need is a file of yours that isn't copied, the warning says so: `<system> may not work without
+    <file>: yours in <folder> isn't copied`. When that file is a bad one and a good one is in a deeper folder, it ends as the
+    first warning above does: `; <yours>/fixed/disksys.rom would do as <yours>/disksys.rom`.
+- **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
+  made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
+  such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
+  storage`. More than three such folders share one: `<n> files in <yours> not copied: they go in <n> folders that aren't there,
+  <folder> for one, and only <app> makes folders in its own storage`. When the app's folder itself isn't there yet, the app's
+  first run makes it, where that needs no taps ([Files that don't exist yet](#files-that-dont-exist-yet)) and the folder is
+  where the app puts it by default, not one that a key names, which may be on a card that is out or in another app's storage.
+  Otherwise, `plan` notes `<app>: its system files are copied once it has made <folder>; open <app> once and leave it, then run
+  again`. While the folder isn't there, the outcome is pending, once for all the systems that wait for it: `open <app> once and
+  leave it, then run again`.
+- **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
+  <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
+  app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
+  already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
+  folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
+  yours gets a warning, `<file> is empty`.
+- **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
+  once your folder is complete: it holds, at its top, every file the app looks for there ([`holds`](scanning.md#places)), each
+  by its exact name and of a size the app takes. melonDS starts DS games without a BIOS of yours, but not with its custom BIOS
+  switched on and part of a set.
+  - WatermelonDS and melonDS get one for the DS set in `nintendo_ds` and one for the DSi set in `nintendo_ds/dsi`, since the
+    two share file names. The instruction says where in the app, what to turn on there (whether melonDS uses a BIOS of yours is
+    a private setting reap can't read), and that a DSi console needs the DS set too.
+  - Where some of the files are there, and not all as they must be, one warning says what's wrong, and there is no pick:
+    `<yours> isn't complete: bios7.bin is 64 KiB, not 16 KiB, bios9.bin isn't there and firmware.bin is empty`. Case counts
+    here, since the app looks in the folder by exact name: `BIOS7.BIN isn't named bios7.bin`.
+  - Where the system's other set has a folder of its own in yours, the warning for a set that isn't complete, and the note that
+    counts the files not used, end with it: `; the other set goes in <yours>/dsi`.
+  - A pick reap can see is done isn't asked for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. While
+    yours is picked and isn't complete, even with none of the files in it, the warning is `<yours> is picked, but bios9.bin isn't
+    there`. Nothing is said of yours while one of your own is picked. `nintendo_ds` is none of your own for the DSi set, whatever
+    it holds. A DS set you picked elsewhere looks like any other folder, so yours is asked for once.
+  - A file the app doesn't look for gets the notes it gets where reap copies, with `not used`: `melonds: 2 files in <yours> not
+    used: melonds looks only for bios7.bin, bios9.bin and firmware.bin there`, or `<file> not used: melonds looks for bios7.bin
+    only at the top of <yours>; move it there`. What is in `dsi` isn't counted for `nintendo_ds`, nor is what is in a
+    folder inside yours that you picked. An empty folder that isn't picked says nothing.
+  - For a folder with files in it that the picker refuses, `plan` notes that alone.
+- **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
+  `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
+  anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in
+  the folder of a system whose files the app doesn't take, as Dolphin takes no Wii ones: `dolphin takes none for nintendo_wii`.
+  For an app whose folder you pick, or that asks for the files itself, the note says `not used`. An app whose mapping has no
+  `system_files`, such as PPSSPP, doesn't get this note, nor does one set by hand, whose folder reap can't see.
+- **Files of yours in no system's folder** get one note for the whole run, where an app in it takes system files: `<n> files in
+  <folder> are in no system's folder: reap looks in one for each system, named by its id, such as <folder>/sega_cd`. The folder
+  is `folders.system_files`, and the system is the first of those enabled, in reap's order.
+  - It counts the files at the top of the folder, and those in a folder there that isn't named by a system's id, such as `gc`.
+    The folder of a system you haven't enabled is a system's all the same.
+  - It doesn't count the files in a folder there that is an app's, that you picked in one, or that is another of your folders.
+    Where RetroArch's `system_directory` names `folders.system_files` itself, it leaves out those that reap copies there, and
+    counts the rest.
+  - A `folders.system_files` you set for one app has a note of its own.
+- **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
+  its folder, so its warnings go by yours alone.
+- **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
+  a folder you pick in the app`.
+- **A file is judged by its name and size,** never by a hash: an emulator takes more revisions of a BIOS than any list has,
+  so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
+- **A folder the device won't list,** yours or the app's, is a note, and what depends on it is left alone.
+- **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places isn't moved from, nor
+  is one with a folder in it that reap sees you picked in an app, but for what [Moving files when a folder
+  changes](#moving-files-when-a-folder-changes) lets through. Nothing in Android's grant table says what a picked folder is
+  for, and a DS set looks like any other.
 
 ## When the app is newer than its mapping
 
@@ -693,19 +840,21 @@ isn't a failure, so the run's exit code doesn't change.
   - `listed.<setting>`: `text`, the instruction as `plan` printed it, and `at`, when it was listed. A
     folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
     where the app has more than one place of that purpose), or `data_folder`. A ROM folder asked for a system adds
-    the system: `folders.roms.nintendo_gamecube`.
+    the system: `folders.roms.nintendo_gamecube`. A pick of your system files adds the system and the place:
+    `folders.system_files.nintendo_ds.bios_dsi`.
 
   `folders.roms` and `folders.roms.<system>` ask for one place in two ways, so recording either drops the other: going
   back to the first way lists its pick again.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
-  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. An app
-  reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
+  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. One that reap can see
+  isn't done, an app's own folder still without the BIOS a system needs ([System files](#system-files)), is listed on every
+  run. An app reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
   everything is listed again. An instruction that failed, because its folder couldn't be made or the
   device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
-  (and the data place, when you set `data_folder`) that reap found by its marker, a grant or a key:
-  `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
+  (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a
+  key: `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
   search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
@@ -719,14 +868,14 @@ recorded.
   carry on.
 - **A file that can't be found, read, parsed or written** fails that file's settings.
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
-  for: a file, a folder's move, the controller mode, or, while `apply` works an app out again, that app. The
-  rest carry on.
-  After a failed command reap sends `true`; when that fails too, adb has lost the device.
+  for: a file, a folder's move, the copying of a system's files, the controller mode, or, while `apply` works an app out
+  again, that app. The rest carry on. After a failed command reap sends `true`; when that fails too, adb has lost the
+  device.
 - **An app's mapping that doesn't load** is that app's problem; the other apps carry on.
 - **A failure every app shares,** such as reap's data being unreadable, is reported once as
   the step's own problem ([architecture.md](../architecture.md#steps)).
-- **adb losing the device** stops that device. The file being written or the folder being moved fails, and
-  the app's other files and moves, its instructions not yet listed and the apps reap hadn't reached are
+- **adb losing the device** stops that device. The file being written or copied or the folder being moved fails, and
+  the app's other files, moves and copies, its instructions not yet listed and the apps reap hadn't reached are
   reported as not attempted, as for installs ([install.md](install.md#order-of-an-apply)).
 
 ## Safety
@@ -734,14 +883,19 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes;
-- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
-  into the file), and the files it moves with `--move-files`, never over a file already there and never
-  from a folder that holds anything but the moving place. It writes into an app's file rather than replacing
-  it, so the file keeps the app's owner and mode; a file of a core, a folder or a system that it creates is
-  the shell user's ([The file route](#the-file-route));
-- it never writes a `bios` or `firmware` place;
+- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
+  copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
+  or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
+  moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
+  a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
+  keeps the app's owner and mode; a file of a core, a folder or a system that it creates is the shell user's ([The file
+  route](#the-file-route));
+- it adds files to a `bios` place, never over one already there. It only reads your system-files folder, unless RetroArch's
+  `system_directory` names that folder, where every system's files are then copied, or one in it: your own folder for a system
+  gets the other systems' ([System files](#system-files)). It never writes a `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads
   them again, and the app stays closed until reap is done. A normal exit can rewrite the app's files:
-  RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit.
+  RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit. A system file reap copies in is new to
+  the app, so a copy alone closes nothing.

@@ -27,4 +27,8 @@ binds:
     right_stick_down: [GCPad1, C-Stick/Down]
     right_stick_left: [GCPad1, C-Stick/Left]
     right_stick_right: [GCPad1, C-Stick/Right]
+system_files:  # none needed: an IPL.bin is for the boot animation, which SkipIPL leaves out by default
+  bios_usa: {systems: {nintendo_gamecube: {from: USA}}}
+  bios_eur: {systems: {nintendo_gamecube: {from: EUR}}}
+  bios_jap: {systems: {nintendo_gamecube: {from: JAP}}}
 settings: {}

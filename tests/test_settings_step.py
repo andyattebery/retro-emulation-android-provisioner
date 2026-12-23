@@ -29,7 +29,7 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings import step as step_module
 from reap.settings.files import FileWork, Reads, rewrite, same
 from reap.settings.places import AppContext
-from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep, _wait_for
+from reap.settings.step import CLOSE_WAIT, LAUNCH_WAIT, AppWork, SettingsStep, _Closing, _open_once, _to_make, _wait_for
 from reap.settings.wanted import KeyChange, Scoped, app_wanted, rescope
 from reap.state import DeviceState
 from reap.workspace import Workspace
@@ -141,7 +141,7 @@ def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     assert any("input_player1_a_btn" in l and l.endswith("-> '96'") for l in plan.lines)
     assert any("savefile_directory" in l and l.endswith("'default' -> '/storage/emulated/0/Save Files'") for l in plan.lines)
     assert plan.changes and not plan.failed and any(l.startswith("  warning          writing settings closes retroarch:") for l in plan.lines)
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    assert not any("system files" in note for note in plan.notes)  # you supplied none, and SNES needs none
     assert len(set_lines(plan)) == 13  # 7 hotkeys, 4 face binds, savefile_directory, savestate_directory
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
 
@@ -150,7 +150,9 @@ def test_a_storage_written_with_a_trailing_slash_finds_the_same_places(nova, tmp
     slash = bench(tmp_path / "slash", nova.dev, nova.earlier["apps"].data, config=SNES + "device: {storage: /storage/emulated/0/}\n")
     plan = slash.step.plan(slash.run, slash.earlier)
     assert plan.lines == nova.step.plan(nova.run, nova.earlier).lines and len(set_lines(plan)) == 13
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    nova.dev.remote_files[f"{STORAGE}/BIOS/nintendo_snes/BS-X.bin"] = b"b"
+    copy = f"  copy             retroarch      1 file {STORAGE}/BIOS/nintendo_snes -> {STORAGE}/RetroArch/system"
+    assert copy in slash.step.plan(slash.run, slash.earlier).lines and copy in nova.step.plan(nova.run, nova.earlier).lines
 
 
 def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
@@ -158,12 +160,13 @@ def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
     dev.allowed.add((RETROARCH, "MANAGE_EXTERNAL_STORAGE"))  # all-files access: it can write the SD card
     dev.remote_files[CFG_PATH] = CFG
+    dev.remote_files["/storage/1234-ABCD/BIOS/nintendo_snes/BS-X.bin"] = b"b"
     retroarch = planned(tmp_path, "retroarch", RETROARCH, permissions=(READ, WRITE, MANAGE))
     b = bench(tmp_path, dev, [retroarch], config=SNES + "device: {storage: /storage/1234-ABCD}\n")
     plan = b.step.plan(b.run, b.earlier)
     assert len(set_lines(plan)) == 13 and plan.problems == []  # retroarch.cfg found where Android keeps it
     assert any(l.endswith("'default' -> '/storage/1234-ABCD/Save Files'") for l in set_lines(plan))
-    assert "retroarch expects its system files in /storage/emulated/0/RetroArch/system" in plan.notes
+    assert f"  copy             retroarch      1 file /storage/1234-ABCD/BIOS/nintendo_snes -> {STORAGE}/RetroArch/system" in plan.lines
     b.step.apply(b.run, plan, b.earlier)
     assert b'savefile_directory = "/storage/1234-ABCD/Save Files"\n' in dev.remote_files[CFG_PATH]
 
@@ -335,6 +338,13 @@ def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself(nova, tmp_path
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert Outcome(True, f"retroarch: moved 1 item from {RA_SAVES} to {inside}") in outcomes
     assert [c for c in b.dev.commands if c.startswith("mv ")] == [f"mv {RA_SAVES}/a.srm {inside}/a.srm"]
+
+
+def test_a_new_folder_inside_the_old_one_is_not_moved_into_itself_by_another_name(nova, tmp_path):
+    old, inside = "/sdcard/Kept", f"{STORAGE}/Kept/all"
+    nova.dev.remote_files[f"{old}/all/b.srm"] = b"b"
+    saves_at(nova, tmp_path, old, "settings: {folders: {saves: Kept/all}}\n")
+    assert [c for c in nova.dev.commands if c.startswith("mv ")] == [f"mv {old}/{name} {inside}/{name}" for name in ("a.sfc", "a.srm")]
 
 
 def test_a_folder_that_cannot_be_listed_is_a_note_or_with_the_flag_keeps_its_key(nova):
@@ -539,7 +549,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
-def test_a_device_lost_while_it_waits_fails_the_file_and_stops(tmp_path, monkeypatch):
+def test_a_device_lost_while_it_waits_fails_the_first_run_and_stops(tmp_path, monkeypatch):
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
@@ -554,7 +564,9 @@ def test_a_device_lost_while_it_waits_fails_the_file_and_stops(tmp_path, monkeyp
         return ""
 
     b.dev.on(f"monkey -p {RETROARCH}", launched)
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(False, f"retroarch: retroarch.cfg: {lost}")
+    assert b.step.apply(b.run, plan, b.earlier)[-2:] == [
+        Outcome(False, f"retroarch: opening it once for its first run: {lost}"),
+        Outcome(False, f"retroarch: retroarch.cfg: {NOT_ATTEMPTED}")]
     assert b.dev.commands[-1] == "true" and not b.dev.pushed and waits == []  # the first look failed, so no more
 
 
@@ -579,7 +591,9 @@ def first_run_of_two(tmp_path, monkeypatch, appears, refuse_look=None):
 
     monkeypatch.setattr(step_module, "sleep", second)
     monkeypatch.setattr(b.dev, "exists", look)
-    outcomes, lost = b.step._write_files(b.run, work, step_module._Closing(b.dev, DOLPHIN))
+    close = _Closing(b.dev, DOLPHIN)
+    _open_once(b.dev, DOLPHIN, _to_make(work), close)
+    outcomes, lost = b.step._write_files(b.run, work, close)
     assert not lost and b.dev.commands.count(f"am force-stop {DOLPHIN}") == 1
     return [outcome.message for outcome in outcomes], waits
 
@@ -768,6 +782,22 @@ def test_ppsspp_with_its_memstick_picked_writes_controls_ini(tmp_path):
     assert b.run.state.places_found("ppsspp") == {"data": EMULATORS_PPSSPP}
 
 
+@pytest.mark.parametrize("wanted, picked", [
+    ("Emulators/PPSSPP", "emulators/PPSSPP"),  # the name it has on the device
+    ("/sdcard/Emulators/PPSSPP", "Emulators/PPSSPP"),
+])
+def test_a_data_folder_picked_by_another_of_its_names_is_written_in_on_every_run(tmp_path, wanted, picked):
+    b = ppsspp_bench(tmp_path, PSP.replace("Emulators/PPSSPP", wanted))
+    b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3A{picked.replace('/', '%2F')} [user 0]}}\n"
+    system, by_yours = f"{STORAGE}/{picked}/PSP/SYSTEM", wanted if wanted.startswith("/") else f"{STORAGE}/{wanted}"
+    b.dev.remote_files.update({f"{folder}/ppsspp.ini": b"[General]\n" for folder in (system, f"{by_yours}/PSP/SYSTEM")})
+    for _run in range(2):  # the pick is on record on the second, and the folder has the marker
+        b.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"  # as you changed it in the app
+        plan = b.step.plan(b.run, b.earlier)
+        assert not any("pick it in the app before" in note for note in plan.notes)
+        assert Outcome(True, "ppsspp: wrote 9 keys in controls.ini") in b.step.apply(b.run, plan, b.earlier)
+
+
 MELONDS = "me.magnum.melonds"
 MELON = "apps: {melonds: {install: true}}\n"
 MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: none}}}}\n"
@@ -792,7 +822,7 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     b = melonds_bench(tmp_path / "default")
     plan = b.step.plan(b.run, b.earlier)
     assert plan.notes[0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
-    assert "melonds expects its system files in a folder you pick in the app" in plan.notes  # its two bios places, one note
+    assert not any("system files" in note for note in plan.notes)  # DS games start without any
     assert "melonds keeps saves for a game under its ROM folder beside the game; a folder it picks for the rest" in plan.notes
     assert plan.lines == MELON_LINES and plan.changes and not plan.failed
     b = melonds_bench(tmp_path / "none", MELON_NONE)
@@ -1892,7 +1922,7 @@ def saves_at(nova, tmp_path, folder, config, others=()):
 @pytest.mark.parametrize("folder, config, why", [
     (f"{ROMS}/megadrive", "", f"is in the ROM folder {ROMS}"),  # a folder ES-DE scans and the folder table doesn't name
     (f"{ROMS}/snes", "settings: {folders: {saves: ROMs}}\n", f"is in the ROM folder {ROMS}"),  # up, into the ROM folder
-    (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", f"holds the ROM folder {STORAGE}/Emu/RA/ROMs"),
+    (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", "also holds folders.roms"),  # up, into its parent
     (f"{STORAGE}/Mix/snes", "settings: {folders: {states: Mix}}\napps: {duckstation: {settings: {folders: {roms: Mix}}}}\n",
      f"is in the ROM folder {STORAGE}/Mix"),  # one app's own, which is another of your folders too
     (f"{ROMS}/snes", "settings: {folders: {roms: Games}}\n", "has the name of a system's ROM folder"),  # a former one
@@ -1903,6 +1933,34 @@ def test_nothing_moves_out_of_a_rom_folder_or_takes_one_along(nova, tmp_path, fo
     plan = saves_at(nova, tmp_path, folder, config)
     assert f"retroarch's saves folder, {folder}, {why}: reap doesn't count or move what's in it" in plan.notes
     assert not any(c.startswith("mv ") for c in nova.dev.commands) and f"{folder}/a.sfc" in nova.dev.remote_files
+
+
+MINE = "settings: {folders: {system_files: Emulation/BIOS}}\n"
+
+
+@pytest.mark.parametrize("folder, config, why", [
+    (f"{STORAGE}/emulation", MINE, "also holds folders.system_files"),
+    ("/sdcard/Emulation", MINE, "also holds folders.system_files"),
+    (f"{STORAGE}/Emulation/", MINE, "also holds folders.system_files"),
+    ("/sdcard/ROMs/megadrive", "", f"is in the ROM folder {ROMS}"),
+    (f"{STORAGE}/Old/snes/", "", "has the name of a system's ROM folder"),
+])
+def test_a_folder_is_never_moved_from_by_any_of_its_names(nova, tmp_path, folder, config, why):
+    nova.dev.remote_dirs.add(folder)
+    nova.dev.remote_files[f"{folder.rstrip('/')}/b.srm"] = b"save"
+    plan = saves_at(nova, tmp_path, folder, config)
+    assert f"retroarch's saves folder, {folder}, {why}: reap doesn't count or move what's in it" in plan.notes
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+
+
+@pytest.mark.parametrize("old", ["/sdcard/Save Files", f"{STORAGE}/save files", f"{SAVE_FILES}/"])
+def test_a_folder_leaves_nothing_behind_for_another_of_its_names(nova, tmp_path, old):
+    nova.dev.remote_dirs.add(old)
+    nova.dev.remote_files[f"{old.rstrip('/')}/b.srm"] = b"save"
+    plan = saves_at(nova, tmp_path, old, "")
+    assert not [line for line in plan.lines if line.split()[0] in ("move", "warning") and old in line]
+    assert not any(c.startswith("mv ") for c in nova.dev.commands)
+    assert f'savefile_directory = "{SAVE_FILES}"'.encode() in nova.dev.remote_files[CFG_PATH]
 
 
 def test_a_folder_inside_the_one_it_leaves_may_hold_the_rom_folder(nova, tmp_path):  # that entry stays where it is

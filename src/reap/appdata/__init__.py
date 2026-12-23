@@ -46,9 +46,12 @@ from reap.appdata.mapping import (
     Emulator,
     FirstRun,
     Mapping,
+    NeededFile,
     Refusal,
     Reviewed,
     Route,
+    SystemFeed,
+    SystemFiles,
     check_mapping,
     load_mapping,
     save_reviewed,
@@ -103,5 +106,6 @@ from reap.appdata.scan import (
     save_stored,
     system_item,
     system_json,
+    you_pick,
 )
 from reap.appdata.settings import SETTING_TYPES, Setting, load_settings

@@ -45,16 +45,33 @@ class FileWork:
         return shown_name(self.place, self.path, self.scoped)
 
 
+@dataclass(frozen=True)
+class Copies:
+    """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
+    under `source`, your folder for the system, its path under `target`, and its size. `target` is the app's folder, or the
+    one in it that the system's core looks in. `to_make`: it isn't there yet, and the app makes it in its first run, which
+    needs no taps."""
+
+    system: str
+    source: str
+    target: str
+    files: tuple[tuple[str, str, int], ...]
+    to_make: bool = False
+
+
 @dataclass
 class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
-    (recorded in apply); `first_run` is `launch` (a missing file the app's first run creates with no taps), `pending`
-    (a missing file whose first run needs you), or None. `waits` is what to do in an app installed this run whose
-    first run needs you before reap can place its files: a note in `plan`, a pending outcome in `apply`. `moves` are
-    the folders a place leaves that hold anything (writing.md#moving-files-when-a-folder-changes): `plan` warns about
-    them, and `apply --move-files` moves them. `located` maps each place reap located to its folder or file, and
-    `moving` each place a key or a pick moves to the folder it moves to: what tells a folder that holds only the
-    moving place from one another place shares."""
+    (recorded in apply); `first_run` is `launch` (a missing file, or a missing folder that copies go to, which the app's
+    first run makes with no taps), `pending` (a missing file whose first run needs you), or None. `waits` is what to do
+    in an app installed this run whose first run needs you before reap can place its files: a note in `plan`, a pending
+    outcome in `apply`. `moves` are the folders a place leaves that hold anything
+    (writing.md#moving-files-when-a-folder-changes): `plan` warns about them, and `apply --move-files` moves them.
+    `located` maps each place reap located to its folder or file, and `moving` each place a key or a pick moves to the
+    folder it moves to: what tells a folder that holds only the moving place from one another place shares, with `picked`,
+    the folders you picked in the app that reap can't tell the place of. `copies` are
+    the system files to copy to the app, `warnings` what `plan` warns about them, and `loose` your folder they come from with
+    the files there, and their sizes, that are in no system's folder, as far as this app can tell; None where it takes none."""
 
     key: str
     package: str
@@ -71,6 +88,10 @@ class AppWork:
     moves: list[FolderMove] = field(default_factory=list)
     located: dict[str, str] = field(default_factory=dict)
     moving: dict[str, str] = field(default_factory=dict)
+    picked: list[str] = field(default_factory=list)
+    copies: list[Copies] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    loose: tuple[str, dict[str, int]] | None = None
 
 
 def _lost(dev: DeviceLike) -> bool:

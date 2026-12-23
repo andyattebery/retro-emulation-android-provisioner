@@ -34,12 +34,13 @@ _PICKER_REFUSES = re.compile(_VOLUME_ROOT + r"(?:/Download|/Android/(?:data|obb)
 _CONTROLLER = "{controller}"  # in an unscoped file's path: the pad's name
 _NOT_IN_A_NAME = re.compile(r'[/\\:?*|"<>]')  # an app puts another character for one of these in a file's name, its own
 
-SYSTEM_PURPOSES = ("bios", "firmware")  # system files: never moved; placing them is a later revision (design decision 9)
+SYSTEM_PURPOSES = ("bios", "firmware")  # system files, which reap.settings.system_files brings to each place
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "named_after_pad", "switched_off", "system_files", "volume_of", "within",
+    "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses", "switched_off", "system_files",
+    "volume_of", "within",
 ]
 
 
@@ -82,7 +83,7 @@ class Located:
 
 @dataclass
 class AppContext:
-    """What `locate` and `move` read for one app on one device. `folders` maps a purpose to the folder you want it in,
+    """What `locate` and `move` read for one app on one device. `folders` maps each `folders.*` setting to your folder,
     absolute; `data_folder` is the app's, absolute, when you set one. `read_key(file, key)` is the key's value in the
     file as reap read it, None when the file can't be read or lacks the key. `grants` are the folders Android's grant
     table holds for the app's uid; `exists` asks the device whether a path is there; `last_found` maps a place to the
@@ -106,6 +107,13 @@ class AppContext:
 def volume_of(path: str) -> str:
     """`primary` for a path on the primary volume, `removable` for anything else."""
     return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
+
+
+def _plain(folder: str) -> str:
+    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, end in a slash, or have two in
+    a row."""
+    folder = re.sub("/+", "/", folder).rstrip("/")
+    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
 
 
 def is_volume_root(path: str) -> bool:
@@ -413,6 +421,13 @@ def _label(ctx: AppContext, name: str, place: Place) -> str:
     return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
 
 
+def picker_refuses(app: str, what: str, folder: str) -> Note | None:
+    """What to say of a folder to pick as the app's `what` folder when Android's picker won't grant it; None when it will."""
+    if _PICKER_REFUSES.fullmatch(folder.rstrip("/")):
+        return Note(f"{app}'s {what} folder can't be {folder}: the picker refuses it")
+    return None
+
+
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
@@ -427,8 +442,8 @@ def _by(
             return Note(f"{ctx.app}'s {name} is a list key; adding to it isn't built")
         return KeyChange(mover.file, mover.key, wanted, label, folder=wanted)
     if mover.by == "picker":
-        if _PICKER_REFUSES.fullmatch(wanted.rstrip("/")):
-            return Note(f"{ctx.app}'s {what} folder can't be {wanted}: the picker refuses it")
+        if refused := picker_refuses(ctx.app, what, wanted):
+            return refused
         needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
         return Instruction(label, f"pick {wanted} as {ctx.app}'s {what} folder{first}", folder=wanted)
@@ -449,14 +464,11 @@ def system_files(app: str, located: list[Located]) -> Note:
 
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
-    first of its movers that works here. A system-files place (`bios`, `firmware`) is never moved: a note says where
-    the app expects them, which the step joins into one per app. A place nothing moves stays put, with a note; the
-    data place stays put without one."""
+    first of its movers that works here. A place nothing moves stays put, with a note; the data place stays put
+    without one."""
     if located.path == wanted:
         return None
     place = ctx.facts.places[name]
-    if place.purpose in SYSTEM_PURPOSES:
-        return system_files(ctx.app, [located])
     label = _label(ctx, name, place)
     for mover in place.moved_by:
         got = _by(ctx, name, place, mover, located, wanted, label)

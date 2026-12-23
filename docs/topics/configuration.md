@@ -93,9 +93,10 @@ profile would have to repeat the entire list.
 reap validates each tier and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
-  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
-  suggests the new key. For `pack.variant`, it says that the pack has shipped one file since `v8.0.0`
-  and that the key should be removed ([pack.md](pack.md#releases)).
+  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, and
+  `settings.folders.bios`, now `settings.folders.system_files`, it suggests the new key. For `pack.variant`, it
+  says that the pack has shipped one file since `v8.0.0` and that the key should be removed
+  ([pack.md](pack.md#releases)).
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
@@ -198,7 +199,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `device.storage` | absolute path | `/storage/emulated/0` | The storage the folders live on; every relative folder is under it ([settings.md](settings.md#folders)). |
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
-| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/` | the default scheme | `<name>` is `roms`, `bios`, `saves` or `states` ([settings.md](settings.md#folders)). |
+| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |

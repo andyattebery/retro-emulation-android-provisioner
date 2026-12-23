@@ -18,9 +18,7 @@ from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
-from reap.settings.places import (
-    SYSTEM_PURPOSES, AppContext, FolderMove, Located, is_volume_root, locate, move, system_files, within,
-)
+from reap.settings.places import AppContext, FolderMove, Located, _plain, is_volume_root, locate, move, within
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute
 
 _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)
@@ -46,7 +44,14 @@ def _count(n: int) -> str:
     return f"{n} item{'' if n == 1 else 's'}"
 
 
+def _alike(path: str) -> str:
+    """A path as this module compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
+    shared storage."""
+    return _plain(path).casefold()
+
+
 def _inside(path: str, folder: str) -> bool:
+    path, folder = _alike(path), _alike(folder)
     return path == folder or path.startswith(folder + "/")
 
 
@@ -64,7 +69,7 @@ def _picked_before(
     marker = reads.facts.places[name].marker
     return (
         isinstance(moved, Instruction) and moved.folder is not None and recorded.get(moved.label) == moved.text
-        and marker is not None and located.path is not None and located.path != moved.folder
+        and marker is not None and located.path is not None and _alike(located.path) != _alike(moved.folder)
         and reads.exists(f"{moved.folder}/{marker}")
     )
 
@@ -72,7 +77,7 @@ def _picked_before(
 def _names(dev: DeviceLike, old: str, new: str) -> list[str]:
     """What a folder holds that a move takes, by name: everything but the entry the new folder is in, when the new
     folder is inside the old one."""
-    return [name for name in _listing(dev, old) if not f"{new}/".startswith(f"{old}/{name}/")]
+    return [name for name in _listing(dev, old) if not _inside(new, f"{old}/{name}")]
 
 
 def _asked(ctx: AppContext, purpose: str, folder: str, roms: dict[str, str]) -> list[tuple[str, str | None, str]]:
@@ -93,14 +98,13 @@ def _moves(
 ) -> list[KeyChange | Instruction]:
     """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
     first of its movers that works: a key to write or an instruction, and what it leaves behind in `work.moves`;
-    a note goes to `work.notes`, the system-files places' as one note for the app. A place whose items moved to
-    your folder before you picked it (its pick `recorded`, its marker there) goes in `pending`, with a note.
+    a note goes to `work.notes`. A place whose items moved to your folder before you picked it (its pick `recorded`,
+    its marker there) goes in `pending`, with a note. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
     moves by the picker is asked for one by one, each its own instruction and none leaving anything behind."""
     ctx = reads.ctx
     wanted = [*([("data", ctx.data_folder)] if ctx.data_folder else []), *ctx.folders.items()]  # data: asked for first
     got: list[KeyChange | Instruction] = []
-    system: list[Located] = []
     for purpose, folder in wanted:
         for name, rom_system, target in _asked(ctx, purpose, folder, roms):
             if rom_system is None:
@@ -114,9 +118,7 @@ def _moves(
             moved = move(ctx, name, located, target)
             if rom_system is not None and isinstance(moved, Instruction):
                 moved = replace(moved, label=f"{moved.label}.{rom_system}")
-            if purpose in SYSTEM_PURPOSES and isinstance(moved, Note):
-                system.append(located)
-            elif isinstance(moved, Note):
+            if isinstance(moved, Note):
                 work.notes.append(moved.text)
             elif moved is not None:
                 got.append(moved)
@@ -128,8 +130,6 @@ def _moves(
                                       " its settings can be written")
                 elif rom_system is None:  # else reap doesn't know what else was picked
                     _left(reads, work, name, located, moved, held, move_files)
-    if system:
-        work.notes.append(system_files(ctx.app, system).text)
     return got
 
 
@@ -144,7 +144,7 @@ def _left(
     moves ROMs, so --move-files changes nothing for it."""
     old, new = located.path, moved.folder
     stays = reads.facts.places[name].purpose == "roms"
-    if old is None or new is None or old == new or not reads.exists(old):
+    if old is None or new is None or _alike(old) == _alike(new) or not reads.exists(old):
         return
     if is_volume_root(old):
         work.notes.append(
@@ -206,8 +206,7 @@ def _refusals(
     for folder in work.moves:
         if folder.stays:
             continue
-        holds = _holds(apps, folder, works, yours)
-        why = f"also holds {holds}" if holds is not None else _roms_in(folder, roots, names)
+        why = _holds(apps, folder, works, yours) or _roms_in(folder, roots, names)
         if why is not None:
             got[folder] = (
                 f"{work.key}'s {folder.place} folder, {folder.old}, {why}: reap doesn't count or move what's in it"
@@ -225,28 +224,41 @@ def _roms_in(folder: FolderMove, roots: list[str], names: set[str]) -> str | Non
             return f"is in the ROM folder {root}"
         if _inside(root, old) and not (_inside(new, old) and _inside(root, new)):
             return f"holds the ROM folder {root}"
-    return "has the name of a system's ROM folder" if posixpath.basename(old) in names else None
+    return "has the name of a system's ROM folder" if posixpath.basename(_plain(old)) in names else None
 
 
 def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str, str]) -> str | None:
-    """What else the folder a place leaves holds, outside the folder it moves to: one of your folders, or a place
-    of any app in this run that is neither the moving place, a place inside it, nor moving to the same folder.
-    None when it holds only the moving place."""
+    """What else the folder a place leaves holds, in words: one of your folders, a place of any app in this run that is
+    neither the moving place, a place inside it, nor moving to the same folder, or a folder you picked in an app, whatever it
+    is for (a DS BIOS set looks like any other). What is in the folder it moves to doesn't count where that is inside the old
+    one, since it stays (`_names`). A pick of the old folder itself is none in an app with a place in the new folder or moving
+    to it, as the moving app has: most likely it is that place's own, from before. None when it holds only the moving place."""
+    stays = _inside(folder.new, folder.old)
 
     def other(path: str) -> bool:
-        return _inside(path, folder.old) and not _inside(path, folder.new)
+        return _inside(path, folder.old) and not (stays and _inside(path, folder.new))
+
+    def is_new(path: str | None) -> bool:
+        return path is not None and _alike(path) == _alike(folder.new)
 
     for path, what in yours.items():
         if other(path):
-            return what
+            return f"also holds {what}"
     facts = apps.stored(folder.app).facts
     for work in works:
         for place, path in work.located.items():
-            if not other(path) or work.moving.get(place) == folder.new:
+            if not other(path) or is_new(work.moving.get(place)):
                 continue
             if work.key == folder.app and (place == folder.place or within(facts, place, folder.place)):
                 continue
-            return f"{work.key}'s {place}"
+            return f"also holds {work.key}'s {place}"
+        follows = any(is_new(path) for path in [*work.moving.values(), *work.located.values()])
+        for path in work.picked:
+            if _alike(path) != _alike(folder.old):
+                if other(path):
+                    return f"also holds {path}, picked in {work.key}"
+            elif not follows:
+                return f"is also picked in {work.key}"
     return None
 
 

@@ -65,6 +65,12 @@ def _rom_folders(values: dict, effects: dict, table: dict[str, str], app: str, s
     return _system_folders(values, table, app, absolute(storage, text(value)))
 
 
+def _system_file_folders(values: dict, app: str, root: str) -> dict[str, str]:
+    """The folder each enabled system `app` runs has your system files in, under `root` (`folders.system_files`): named
+    by the system's id, as copy-library names it (docs/topics/writing.md#system-files)."""
+    return _system_folders(values, {system: system for system in values["systems"]}, app, root)
+
+
 def _cores(systems: list[tuple[str, dict]]) -> list[str]:
     """The cores these systems run on, each once, sorted."""
     return sorted({spec["core"] for _system, spec in systems if spec.get("core")})
