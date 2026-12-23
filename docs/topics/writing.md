@@ -1,7 +1,8 @@
 # Writing settings
 
 This doc covers how `reap plan` and `reap apply` write the settings you declared
-([settings.md](settings.md)), following each app's mapping ([scanning.md](scanning.md)).
+([settings.md](settings.md)), following each app's mapping ([scanning.md](scanning.md)), and bring each app your
+system files ([System files](#system-files)).
 
 ## The settings step
 
@@ -44,8 +45,8 @@ Within the step:
    A failure in one app stops that app only.
 
 `apply` works each app out again from the device as it is then, which decides the values, and keeps to
-the files and instructions the plan listed, so you see every change first; each file of a core, a folder or a
-system is matched on its own. A file or an instruction the plan didn't list fails with "not in the plan; run
+the files, copies and instructions the plan listed, so you see every change first; each file of a core, a folder or a
+system is matched on its own. A file, a copy or an instruction the plan didn't list fails with "not in the plan; run
 plan again", and nothing is written for it. An app the plan listed that is no longer installed gets one failed
 outcome.
 
@@ -82,8 +83,9 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
 - **`by hand`:** any other instruction.
-- **`warning`:** for an app, the items left in a folder a place leaves, and a system that needs a system file and has none
-  ([System files](#system-files)); for the step, once, the apps `apply` closes.
+- **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
+  a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
+  closes.
 - **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
 
 ## The controller mode
@@ -195,7 +197,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. Its `folders.roms` names its systems' own
-  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)). A wanted emulator (an app a
+  folders ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)), and so does its
+  `folders.system_files` ([System files](#system-files)). A wanted emulator (an app a
   system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no facts about its
   settings`. Any other app with no mapping, such as Obtainium, gets none.
 
@@ -247,9 +250,10 @@ notes are listed as usual.
 ### Closing an app
 
 In `apply`, before reap writes an app's files, or moves them with `--move-files`, it closes the app gently,
-once; an app whose first run needs no taps is launched once first, then closed the same way. A file or a copy waiting
-for a first run that needs you closes nothing. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file
-again once the app is closed.
+once. Where its first run has files or folders to make and needs no taps, it is launched once first, then closed the same
+way. A file or a copy waiting for a first run that needs you closes nothing, and nor does a copy alone, whose file is new to
+the app. `plan` changes nothing, so it reads files as they are and closes nothing. `apply` reads each file again once the
+app is closed.
 
 The gentle close:
 
@@ -659,14 +663,16 @@ same with `--move-files` or without:
 System files are the BIOS, firmware and disk images an emulator needs. You supply them, in `folders.system_files`: a
 folder for each system, named by its id ([settings.md](settings.md#folders)). For each enabled system, reap lists what you
 put there, and an app's mapping says whose files each of its system-files places takes, and what a system can't do
-without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passed over.
+without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and those in a hidden folder, are passed over.
 
 - **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
   naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
   has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
-- **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names.
+- **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names; Dolphin and
+  Flycast, into their own.
   - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
-    its own (`into`: `fbneo`, `neocd`). A core or a system the mapping has no entry for gets its files too.
+    its own (`into`: `fbneo`, `neocd`). Yours may have that folder in it already: `fbneo/neogeo.zip` and `neogeo.zip` go to the
+    same place. A core of RetroArch's, or a system on one, that the mapping has no entry for gets its files too.
   - Where the app's stored scan lists the files it looks for in a folder ([`holds`](scanning.md#places)), only those are copied,
     and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
     never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
@@ -687,14 +693,17 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
     [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
   - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
-    copied`. It would never work, and it would keep a good one out. The same goes for an empty file, whatever its name:
-    `<file> is empty: not copied`. An empty file in the app's folder meets no need either.
+    copied`. It would never work, and it would keep a good one out. Nor is an empty file: `<file> is empty: not copied`. One whose
+    name the app doesn't look for is only counted, with the rest above. An empty file in the app's folder meets no need either.
   - `apply` copies each file beside its place, as `<file>.reap-tmp`, and looks at the copy's size. Only a copy of the right size
     gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
-    <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. A file the plan listed that
-    can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan again`.
+    <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. When the device refuses a
+    command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
+    listed that can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan
+    again`.
   - When `system_directory` names your own folder for a system, nothing is copied into it from itself. A core with a folder of its
-    own gets a note to move the files there.
+    own gets a note to move the files there, unless what the system needs is at the top of yours: FinalBurn Neo
+    looks for `neogeo.zip` there too.
   - Nothing is copied, and a note says so, while reap can't tell where the app's folder is: the file whose key names it can't be
     read, say.
   - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
@@ -733,14 +742,15 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     it holds. A DS set you picked elsewhere looks like any other folder, so yours is asked for once.
   - A file the app doesn't look for gets the notes it gets where reap copies, with `not used`: `melonds: 2 files in <yours> not
     used: melonds looks only for bios7.bin, bios9.bin and firmware.bin there`, or `<file> not used: melonds looks for bios7.bin
-    only at the top of <yours>; move it there`. What is in `dsi` isn't counted for `nintendo_ds`. An empty folder that isn't
-    picked says nothing.
+    only at the top of <yours>; move it there`. What is in `dsi` isn't counted for `nintendo_ds`, nor is what is in a
+    folder inside yours that you picked. An empty folder that isn't picked says nothing.
   - For a folder with files in it that the picker refuses, `plan` notes that alone.
 - **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
   `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
   anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in
   the folder of a system whose files the app doesn't take, as Dolphin takes no Wii ones: `dolphin takes none for nintendo_wii`.
-  For an app whose folder you pick, or that asks for the files itself, the note says `not used`.
+  For an app whose folder you pick, or that asks for the files itself, the note says `not used`. An app whose mapping has no
+  `system_files`, such as PPSSPP, doesn't get this note, nor does one set by hand, whose folder reap can't see.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
@@ -748,9 +758,10 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **A file is judged by its name and size,** never by a hash: an emulator takes more revisions of a BIOS than any list has,
   so a hash that isn't known says nothing. A file with the right name and size and the wrong contents isn't noticed.
 - **A folder the device won't list,** yours or the app's, is a note, and what depends on it is left alone.
-- **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places is never moved from ([Moving
-  files when a folder changes](#moving-files-when-a-folder-changes)). Nor is one with a folder in it that reap sees you picked
-  in an app: nothing in Android's grant table says what it's for, and a DS set looks like any other.
+- **`--move-files` leaves them alone:** a folder that holds one of an app's system-files places isn't moved from, nor
+  is one with a folder in it that reap sees you picked in an app, but for what [Moving files when a folder
+  changes](#moving-files-when-a-folder-changes) lets through. Nothing in Android's grant table says what a picked folder is
+  for, and a DS set looks like any other.
 
 ## When the app is newer than its mapping
 
@@ -807,20 +818,21 @@ isn't a failure, so the run's exit code doesn't change.
   - `listed.<setting>`: `text`, the instruction as `plan` printed it, and `at`, when it was listed. A
     folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
     where the app has more than one place of that purpose), or `data_folder`. A ROM folder asked for a system adds
-    the system: `folders.roms.nintendo_gamecube`.
+    the system: `folders.roms.nintendo_gamecube`. A pick of your system files adds the system and the place:
+    `folders.system_files.nintendo_ds.bios_dsi`.
 
   `folders.roms` and `folders.roms.<system>` ask for one place in two ways, so recording either drops the other: going
   back to the first way lists its pick again.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
   so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. One that reap can see
-  isn't done, a system-files folder still empty ([System files](#system-files)), is listed on every run. An app
-  reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
+  isn't done, an app's own folder still without the BIOS a system needs ([System files](#system-files)), is listed on every
+  run. An app reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
   everything is listed again. An instruction that failed, because its folder couldn't be made or the
   device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
-  (and the data place, when you set `data_folder`) that reap found by its marker, a grant or a key:
-  `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
+  (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a
+  key: `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
   search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
@@ -834,14 +846,14 @@ recorded.
   carry on.
 - **A file that can't be found, read, parsed or written** fails that file's settings.
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
-  for: a file, a folder's move, the controller mode, or, while `apply` works an app out again, that app. The
-  rest carry on.
-  After a failed command reap sends `true`; when that fails too, adb has lost the device.
+  for: a file, a folder's move, the copying of a system's files, the controller mode, or, while `apply` works an app out
+  again, that app. The rest carry on. After a failed command reap sends `true`; when that fails too, adb has lost the
+  device.
 - **An app's mapping that doesn't load** is that app's problem; the other apps carry on.
 - **A failure every app shares,** such as reap's data being unreadable, is reported once as
   the step's own problem ([architecture.md](../architecture.md#steps)).
-- **adb losing the device** stops that device. The file being written or the folder being moved fails, and
-  the app's other files and moves, its instructions not yet listed and the apps reap hadn't reached are
+- **adb losing the device** stops that device. The file being written or copied or the folder being moved fails, and
+  the app's other files, moves and copies, its instructions not yet listed and the apps reap hadn't reached are
   reported as not attempted, as for installs ([install.md](install.md#order-of-an-apply)).
 
 ## Safety
@@ -849,13 +861,14 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes;
-- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`, removed once copied
-  into the file, or when a copy fails), and the files it moves with `--move-files`, never over a file already there and never
-  from a folder that holds anything but the moving place. It writes into an app's file rather than replacing
-  it, so the file keeps the app's owner and mode; a file of a core, a folder or a system that it creates is
-  the shell user's ([The file route](#the-file-route));
-- it adds files to a `bios` place, never over one already there, and only reads your folder ([System
-  files](#system-files)). It never writes a `firmware` place;
+- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
+  copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
+  or is removed when the copy fails), and the files it moves with `--move-files`, never over a file already there and never
+  out of a folder something else uses ([Moving files when a folder changes](#moving-files-when-a-folder-changes)). It writes
+  into an app's file rather than replacing it, so the file keeps the app's owner and mode; a file of a core, a folder or a
+  system that it creates is the shell user's ([The file route](#the-file-route));
+- it adds files to a `bios` place, never over one already there, and only reads your folder, unless `system_directory`
+  names one in it ([System files](#system-files)). It never writes a `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads

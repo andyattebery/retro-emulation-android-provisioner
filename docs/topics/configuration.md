@@ -93,9 +93,10 @@ profile would have to repeat the entire list.
 reap validates each tier and each device's merged result before doing anything:
 
 - **Unknown keys:** an unknown key at any level is an error. reap suggests the closest valid key
-  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, it
-  suggests the new key. For `pack.variant`, it says that the pack has shipped one file since `v8.0.0`
-  and that the key should be removed ([pack.md](pack.md#releases)).
+  ("did you mean `emulator`?"). For `obtainium.install`, which is now `apps.obtainium.install`, and
+  `settings.folders.bios`, now `settings.folders.system_files`, it suggests the new key. For `pack.variant`, it
+  says that the pack has shipped one file since `v8.0.0` and that the key should be removed
+  ([pack.md](pack.md#releases)).
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that

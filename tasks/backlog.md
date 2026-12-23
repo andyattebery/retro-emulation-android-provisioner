@@ -41,13 +41,6 @@ the item, and where the detail is.
 - 2026-11-09 impl-09 → invoking copy-library from reap to copy a library (the user, 2026-10-14: reap may call it later);
   not designed. The folder table's import is the only use of copy-library's data. (plans/2026-11-08-impl-09-design.md,
   "Not in this plan")
-- 2026-10-20 impl-08 design → the system-files design: the user's framing. "System files" is the umbrella (BIOS, firmware,
-  disk images); apps need several places for them (Dolphin's region boot files, the Xbox emulators' disk image and other
-  files; melonDS's DS and DSi sets share file names, and `nintendo_dsi` is no system id); copy-library will copy system
-  files to destinations, so the choice is a central `system_files/<system>/`, with reap pointing an emulator at the
-  system's folder where it supports that or copying the files where it doesn't; `folders.bios` likely renamed. Until
-  then reap writes no `bios` or `firmware` place and `plan` notes where each app expects them.
-  (plans/2026-10-20-impl-08-design.md, decision 9)
 - 2026-10-20 impl-06: Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, the device probe for an app with no public
   source (`reap-scan apps probe`, `Source`'s device form, format 6, `accept --reviewed`), was not run: the user wanted
   "configure these manually" without a probe, which the `by_hand` mapping block now gives DuckStation and NetherSX2.
@@ -196,9 +189,6 @@ the item, and where the detail is.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
-- 2026-10-15 melonds-scanner → the system-files design: melonDS's BIOS folders are used only while `use_custom_bios`
-  is on or the console is DSi; the user put that "in use" condition with the BIOS placement spec.
-  (tasks/2026-10-15-melonds-scanner.md)
 - 2026-10-15 ppsspp-scanner, melonds-scanner → phase 3's routes: stored defaults that aren't what a device shows
   (melonDS's and WatermelonDS's `theme` and `enable_jit`, the random MAC; PPSSPP's 58 touch `Show…` keys store none);
   WatermelonDS's receiver writes `frame_limit_speed_multiplier` as `1.0` where the stored value is `1`.
@@ -232,10 +222,9 @@ the item, and where the detail is.
   line, and `where[bios_dsi]` names only the verifier row; no test for `BiosPick.__post_init__`'s ValueError or for
   the code shape with the profile getter missing; the rc3 sweep test repeats the base one. All zero incidence at rc3.
   (tasks/2026-10-17-watermelonds-rc3-run.md)
-- 2026-10-18 watermelonds-rc3 → the system-files design: rc3 keeps several DSi profiles (`DSiProfileSettings.profiles[]`,
-  each folder holding `nand.bin` in the grant table) while the scan has one `bios_dsi` place; impl-08 writes no `bios`
-  place, so this waits for that design. How a `string_set` value is written stays open: `apps.<app>.raw` validates
-  it as a list of text, and no file reap writes holds one yet. (tasks/2026-10-17-watermelonds-rc3-run.md)
+- 2026-10-18 watermelonds-rc3 → the plan that writes raw keys: how a `string_set` value is written stays open:
+  `apps.<app>.raw` validates it as a list of text, and no file reap writes holds one yet.
+  (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
   row and writing.md's hotkeys bullet), against "every fact lives in one topic doc". (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
@@ -254,8 +243,6 @@ the item, and where the detail is.
   all "optional" or "none" (6, 9, 14, 17-19, 23, 26, 29-31 and the four cores with no info entry). The docs were wrong for
   two of the cores read in source, so a system of these that won't start on the RP5 is first a question for its core's
   source. (tasks/2026-12-22-system-files-research.md)
-- 2026-12-22 system-files plan → Flycast's stage 2: once its `first_run` says `tap`, reap won't open a fresh Flycast for the folder
-  its BIOS goes in, so NAOMI's is copied on the `apply` after you've opened it. (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files plan → whoever updates a core: a `needs` entry in a mapping's `system_files` block can go stale, and
   no scan compares it with the core's source. (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files design → a later plan, if `plan` should list every optional file a core knows: import the core info
@@ -279,9 +266,6 @@ the item, and where the detail is.
 - 2026-12-22 ppsspp-2-0-2 → phase 6, on the RP5 with PPSSPP 2.0.2: after the first-run pick both ini files are there with no
   further tap; Select+R1 saves a state without also pressing R; `plan` is empty after `apply` and after PPSSPP has saved
   its files. (tasks/2026-12-22-ppsspp-2-0-2.md)
-- 2026-12-22 hakux-research, for the system-files plan: hakuX needs no BIOS; three optional console dumps can reach it
-  through `Android/data/com.rfandango.haku_x/files/x1box/`, and `holds.sizes`, a list of exact sizes, can't state its
-  `bios.bin`'s range (256 KiB to 4 MiB). (tasks/2026-12-22-hakux-research.md)
 - 2026-12-22 hakux-plan → the next change to the Android readers: a scan doesn't notice a Gradle flavor in a second file
   (`apply(from = …)`) or source added with `java.srcDir(…)`, and takes a `Bundle`'s `putBoolean`/`getInt` in a code
   file for a preference's (it shows as New). (plans/2026-12-22-hakux-scanner.md, "What the scanner doesn't see")
@@ -583,8 +567,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin run: Dolphin draws its on-screen buttons over a game by default even with a pad mapped
   (`[Android] ShowInputOverlay`); no setting of reap's covers it. (src/reap/data/apps/dolphin.scan.json)
 - 2026-12-22 dolphin run: `docs/topics/writing.md`'s list of apps with no `binds` doesn't name hakuX.
-- 2026-12-22 system-files plan: a DS set picked outside `folders.system_files` isn't known to be one, so `--move-files` can move it with
-  the folder it's in, as it can today. (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files plan: a file whose name has a line break in it isn't copied right; that system's copy fails.
   (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files plan: a folder standing where a system file should go is listed again on every run.
@@ -601,3 +583,13 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
   the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
   folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)
+- 2026-12-22 system-files Task 8: `places.py` (`_grant`, `move`) compares folders exactly, where Android's shared storage doesn't look at
+  case: with ES-DE's data folder picked as `es-de` and `data_folder: ES-DE`, `plan` asks once for a pick that is made already.
+  (src/reap/settings/places.py)
+- 2026-12-22 system-files Task 8: `--move-files` moves `Old/SNES`, games included, where it leaves `Old/snes` alone: a system's folder is known
+  by its exact name, since a data folder named `PS2` or `PSP` would otherwise never move. (src/reap/settings/moving.py, `_roms_in`)
+- 2026-12-22 system-files Task 8 (older than its plan): two places, one inside the other, that both move to one folder with `--move-files`: with
+  PPSSPP's data in `Emu/PPSSPP`, RetroArch's saves in `Emu/PPSSPP/saves` and both wanted in `All`, the saves end up in `All/saves`, where
+  RetroArch doesn't look, and nothing says so. (src/reap/settings/moving.py, `_holds`)
+- 2026-12-22 system-files Task 3: for an app set by hand, `plan` names your system-files folder even when Android's picker would refuse it,
+  and an empty file in it gets only the "none in" warning. (src/reap/settings/wanted.py, `_by_hand`)
