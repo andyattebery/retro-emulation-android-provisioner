@@ -66,7 +66,7 @@ The inputs the design doesn't spell out that are likeliest to bite a person, eac
 14. **More than three files of one folder that differ are one note.**
 15. **Where the stored scan lists the files an app looks for (`holds`), only those are copied.** Dolphin and Flycast keep their saves in the same folders. A file of yours that isn't used is said: one an app doesn't look for, one a folder too deep, and one in no folder the app takes.
 16. **A folder is asked for once its set is complete.** The design said once it holds a file the app looks for, but both DS apps check for every file, by exact name: with half a set and custom BIOS on, games that start today would stop. Until then a warning says what's wrong with the set.
-17. **`--move-files` never moves from a folder that holds any folder you picked in an app.** This closes a limit of today's: a DS set has nothing that marks it.
+17. **`--move-files` never moves from a folder with one in it that you picked in an app,** where reap reads the app's grants. This closes a limit of today's: a DS set has nothing that marks it. Folders are compared as Android does, whatever their case, and a move into a parent folder takes nothing of yours along.
 18. **NetherSX2's by-hand line names its folder too,** since the rule is for every app set by hand.
 
 **The two functions asked of the Dolphin step thread do what this needs.** `scoped._system_folders(values, table, app, root)` is called with the ids. `step._wait_for(dev, paths)` takes a folder; Task 5 puts the launch around it in `_open_once`.
@@ -4463,6 +4463,8 @@ git commit -m "system files: the DS and DSi sets are picked in WatermelonDS and 
 
 ### Task 8: Flycast's block, and what Task 7's review left
 
+**Built in `67b090c`. Then `c9b00d3`: a saves folder shared with a DS app still moves, NAOMI's BIOS in a folder picked in Flycast counts, and folders are compared as Android does. What the review found is fixed in `cc90cc8`.**
+
 One folder serves both systems, and Flycast keeps its saves in it. NAOMI can't start without its BIOS, unless the game's own set holds it. Flycast's first run asks for a tap, so reap doesn't open it for the folder: on a fresh device the files are copied on the `apply` after you've opened it.
 
 Three corrections come with it. `--move-files` never moves from a folder that holds a folder you picked in an app, whatever it's for (`AppWork.picked`, used by `moving._holds`): a DSi set could be moved, since a stray `nand.bin` made two folders look like it, and a DS set has no marker at all. A file in a deeper folder is said to go to the top only when its size is one the app takes. The files in a folder of your own that you picked inside `nintendo_ds` aren't counted as unused, and yours isn't asked for while any DSi folder of your own is picked.
@@ -4835,10 +4837,10 @@ git commit -m "Flycast: your Dreamcast and NAOMI files are copied where it looks
 
 ### Task 9: Closing
 
-`spec.md` gains the term, and system files leave its planned list; the device checks take numbers 46 to 51; five backlog lines are done and one is cut to what's left of it.
+`spec.md` gains the term, and system files leave its planned list; the device checks take numbers 46 to 51; five backlog lines are done, one is cut to what's left of it, and four are new; the research's row for DuckStation has the sizes its source takes.
 
 **Files:**
-- Modify: `docs/spec.md`, `docs/topics/devices.md`, `tasks/backlog.md`, `tasks/2026-12-22-system-files-design.md`
+- Modify: `docs/spec.md`, `docs/topics/devices.md`, `tasks/2026-12-22-system-files-research.md`, `tasks/backlog.md`, `tasks/2026-12-22-system-files-design.md`
 
 - [ ] **Step 1: The docs and the backlog**
 
@@ -4876,7 +4878,7 @@ index e1eaf13..b4f67cd 100644
    core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
    looks and runs right on each chipset.
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index fcee179..f669db5 100644
+index fcee179..99e6ba1 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
 @@ -183,6 +183,12 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
@@ -4887,13 +4889,26 @@ index fcee179..f669db5 100644
 +| 47 | A core reads a file reap copied | With a Sega CD and a Saturn BIOS in `BIOS/sega_cd` and `BIOS/sega_saturn`, `reap apply` copies them into RetroArch's system folder. Start a game of each. | The copy needs another way in, such as RetroArch's own. |
 +| 48 | An app reads a file adb put in its own storage, and still saves beside it | Open a fresh Flycast once. With `naomi.zip` in `BIOS/sega_naomi` and no copy beside the games, run `reap apply`. Start a NAOMI game, leave it, and look for its `.nvmem` in the same folder. | Flycast's becomes a pick. |
 +| 49 | ARMSX2's setup takes the folder reap names | Pick `BIOS/sony_playstation_2` on the BIOS page of its setup. A BIOS appears in `Android/data/com.armsx2/files/bios`, the next `plan` no longer asks, and a game starts. | The instruction is recorded like any other pick. |
-+| 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. | The path in its mapping changes. |
++| 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. With `bios7.bin` renamed `BIOS7.BIN`, the app doesn't take the folder. | The path in its mapping changes, or case stops counting for a folder you pick. |
 +| 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
  
  ### Results
  
+diff --git a/tasks/2026-12-22-system-files-research.md b/tasks/2026-12-22-system-files-research.md
+index 1cd42cf..7ee4f00 100644
+--- a/tasks/2026-12-22-system-files-research.md
++++ b/tasks/2026-12-22-system-files-research.md
+@@ -76,7 +76,7 @@ on), **none**. Where the app looks: RetroArch's `system/` is its `bios` place (s
+ | 38 | `snk_neo_geo_pocket_color` | RetroArch / `mednafen_ngp` | none | — | — | info, docs |
+ | 39 | `sony_playstation_2` | ARMSX2 | **required**: its setup can't be finished without one | any file name; 4 to 8 MiB; recognised by its contents. `.nvm` and `.mec` files of the same name go with it | `Android/data/com.armsx2/files/bios`, fixed, wherever its data folder is. **Setup's BIOS page has you pick a folder and copies every BIOS at the top of it in** (not from subfolders), then selects the first by name | R1; read again: `OnboardingViewModel.kt:236-282`, `:381-386`, `pcsx2/ps2/BiosTools.cpp:18-19`, `:450-477` |
+ | 40 | `sony_playstation_portable` | PPSSPP | none | — | — | scan (no `bios` place), scanning.md's PPSSPP row ("no BIOS") |
+-| 41 | `sony_playstation` | DuckStation | **required** (upstream DuckStation boots nothing without a BIOS image) | a PS1 BIOS (512 KiB; dat lists 22, `scph5501.bin` etc.) | **unknown**: no public Android source and no stored scan (mapping `by_hand`); upstream keeps a `bios/` folder in its user folder and a BIOS-folder setting | upstream; dat |
++| 41 | `sony_playstation` | DuckStation | **required** (upstream DuckStation boots nothing without a BIOS image) | a PS1 BIOS: 512 KiB, a PS2 image (4 MiB) or the PS3's `ps1_rom.bin` (4,089,584 bytes), as the desktop version takes (`src/core/bios.h:24-26`, `bios.cpp:194` at `a3ebf773`); dat lists 22, `scph5501.bin` etc. | **unknown**: no public Android source and no stored scan (mapping `by_hand`); upstream keeps a `bios/` folder in its user folder and a BIOS-folder setting | upstream; dat |
+ 
+ **Counts:** required 9 (#8, 13, 16, 27, 32, 33, 35, 39, 41), per game 1 (#1), optional 17, none 14; 41 in all. Of the 9
+ required, 6 are on RetroArch (ColecoVision, TurboGrafx-CD, Famicom Disk System, Sega CD, Saturn, Neo Geo), and the others
 diff --git a/tasks/backlog.md b/tasks/backlog.md
-index 6c900cd..3240564 100644
+index 6c900cd..bba5772 100644
 --- a/tasks/backlog.md
 +++ b/tasks/backlog.md
 @@ -41,13 +41,6 @@ the item, and where the detail is.
@@ -4962,6 +4977,20 @@ index 6c900cd..3240564 100644
  - 2026-12-22 system-files plan: a file whose name has a line break in it isn't copied right; that system's copy fails.
    (plans/2026-12-22-system-files.md, "Known limits")
  - 2026-12-22 system-files plan: a folder standing where a system file should go is listed again on every run.
+@@ -601,3 +583,13 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
+ - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
+   the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
+   folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)
++- 2026-12-22 system-files Task 8: `places.py` (`_grant`, `move`) compares folders exactly, where Android's shared storage doesn't look at
++  case: with ES-DE's data folder picked as `es-de` and `data_folder: ES-DE`, `plan` asks once for a pick that is made already.
++  (src/reap/settings/places.py)
++- 2026-12-22 system-files Task 8: `--move-files` moves `Old/SNES`, games included, where it leaves `Old/snes` alone: a system's folder is known
++  by its exact name, since a data folder named `PS2` or `PSP` would otherwise never move. (src/reap/settings/moving.py, `_roms_in`)
++- 2026-12-22 system-files Task 8 (older than its plan): two places, one inside the other, that both move to one folder with `--move-files`: with
++  PPSSPP's data in `Emu/PPSSPP`, RetroArch's saves in `Emu/PPSSPP/saves` and both wanted in `All`, the saves end up in `All/saves`, where
++  RetroArch doesn't look, and nothing says so. (src/reap/settings/moving.py, `_holds`)
++- 2026-12-22 system-files Task 3: for an app set by hand, `plan` names your system-files folder even when Android's picker would refuse it,
++  and an empty file in it gets only the "none in" warning. (src/reap/settings/wanted.py, `_by_hand`)
 `````
 
 - [ ] **Step 2: Read each changed section of `docs/` against the code,** and `docs/architecture.md`'s row for the module against its functions.
@@ -4969,7 +4998,7 @@ index 6c900cd..3240564 100644
 - [ ] **Step 3: See everything pass**
 
 Run at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`
-Expected: 2067 passed, 1 skipped, on each.
+Expected: 2101 passed, 1 skipped, on each.
 
 - [ ] **Step 4: The task file's status and progress,** stamped from `date`.
 
