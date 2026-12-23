@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.11 and 3.13, PyYAML, pytest, uv, adb through `reap.device`. No new dependency.
 
-**Spec:** section 1 of `plans/2026-12-22-display-first-pieces-design.md`, on branch `claude/display-research-6a517d` at `c0e3bf2` until that merges (`git show claude/display-research-6a517d:plans/2026-12-22-display-first-pieces-design.md`). Approved by the user on 2026-12-23. Plans 2, 3 and 4 are separate.
+**Spec:** section 1 of `plans/2026-12-22-display-first-pieces-design.md`, on branch `claude/display-research-6a517d` at `c0e3bf2` until that merges (`git show claude/display-research-6a517d:plans/2026-12-22-display-first-pieces-design.md`). The user approved the design on 2026-12-23, and this plan the same day ("Approve both", of its two recommendations). Plans 2, 3 and 4 are separate.
 
 ## The case set
 
@@ -57,19 +57,26 @@ screen    Retroid Pocket 5: Built-in Screen 1920x1080    built-in model profile 
 
 `screen:` in a profile is the file's `screen` block as it is. `controller:` stays as it was.
 
-## Decisions for the user
+## The user's decisions
 
-The plan is written to the recommendation in each. Another answer to 1 changes Task 1's parser; to 2, adds a task in `src/reap/settings/`.
+Both as recommended, on 2026-12-23:
 
-1. **A display that isn't built in (type other than `INTERNAL`: a monitor, a screen mirror).** The design has the probe read the type
-   and stores none, and doesn't say what it's for. **Recommended: leave it out, with a warning naming it.** The facts are the
-   model's, and a monitor plugged in that day isn't. Cost: a device whose own second screen reports another type would lose it
-   to a warning, and be seen only by someone reading it; none of the four screens read so far does. The alternative, refusing, means
-   unplugging a dock or stopping a mirror before every probe.
-2. **The note `no screen facts for this model: nothing that depends on the screen is worked out`** is in the design's section 1.
-   **Recommended: build it in plan 4.** It prints from the settings step (`src/reap/settings/`), which this plan doesn't touch, and
-   until plan 4 nothing is worked out from a screen, so it would tell the user of a loss they don't have. Cost: until then the one sign
-   that a model has no screen facts is that `reap config show` has no `screen` row.
+1. **A display that isn't built in (type other than `INTERNAL`: a monitor, a screen mirror) is left out, with a warning naming it.** The
+   facts are the model's, and a monitor plugged in that day isn't. Known cost: a device whose own second screen reports another
+   type would lose it to a warning. Not taken: refusing, which means unplugging a dock or stopping a mirror before every probe.
+2. **The note `no screen facts for this model: nothing that depends on the screen is worked out` is built in plan 4,** though the design has it in
+   section 1. It prints from the settings step (`src/reap/settings/`), which this plan doesn't touch, and nothing is worked out from
+   a screen before plan 4. Known cost: until then the one sign is that `reap config show` has no `screen` row. The backlog holds it for plan 4.
+
+## Corrected after approval
+
+Found by reading the project's rules and Android's source again before building:
+
+- **No test of the models file's shape before this plan.** The user's rule on formats is that none is written, and the plan had one. A file in that shape is still refused, as any malformed one is.
+- **No test that the RP5's stored screen is what it is.** Two tests compared one copy of the data with another. That the four files are right is Task 2's steps 4 and 5; that a file's blocks reach a profile is tested on a made-up one.
+- **Two doc sentences.** `held` was called "what an app gets", which is what device check D is there to find out. And devices.md said all four *files* were imported, which is true of their controller facts only.
+- **Three names:** `StoredModel.probed_on()`, `validate.MODEL_FACTS`, `show.MODEL_ROWS`.
+- **The parser against Android's source** (`android13-release`: `DisplayDeviceInfo.toString`, `DisplayInfo.toString`, `LogicalDisplay.dumpLocked`, `Display.Mode.toString`, `Display.typeToString`). It reads every line those can print, the optional parts the three outputs don't have (a cutout, rounded corners, an owner) included. One fact changes what a limit means: stock Android calls every built-in screen `Built-in Screen`, in the device's language (`LocalDisplayAdapter.java:699-700`); it's AYN who named the Thor's second. See the join, below.
 
 ## How the design is read
 
@@ -80,8 +87,7 @@ Where it left a detail, and each follows from something it decided:
 - **The screens are read before any press,** so a display that can't be read costs nothing. The raw file is `02-dumpsys-display.txt`, numbered like every other, and the later ones move up by one.
 - **The comparison names a field by its path in the file,** so the controller's lines now start `controller.`: both blocks have a `probed`.
 - **A display with no logical display of its name is refused too,** the converse of the design's case: its size as held isn't known.
-- **The join is by name, as designed.** Both lines also carry Android's `uniqueId`. A device with two screens of one name is refused, and would be the reason to join by that instead.
-- **A models file in the old shape is refused** as any malformed one is (`unknown field probed, …; it holds format, profile, controller, screen`). So is an old session under `var/probes/`: probe again.
+- **The join is by name, as designed.** A handheld with two built-in screens under stock Android's one name is refused, not misread. Both lines also carry `uniqueId`, which would join them, but the file would then have to allow two screens of one name. None of the four models is affected; a backlog line holds it for the first device that is.
 
 ## Global Constraints
 
@@ -93,7 +99,7 @@ Where it left a detail, and each follows from something it decided:
 - Docs before code in each task. `docs/` holds current facts only.
 - Commits on the plan's own branch, a subject line only: no body, no trailers. Never merge, push or rebase without the user's word.
 - Every subagent runs on Opus.
-- Both suites are green at the end of each task. They're independent, so run them at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Baseline at `0148e72`: 2145 passed, 1 skipped. After Tasks 1 to 3: 2178, 2190, 2197 passed, 1 skipped each.
+- Both suites are green at the end of each task. They're independent, so run them at the same time: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Baseline at `0148e72`: 2145 passed, 1 skipped. After Tasks 1 to 3: 2178, 2189, 2196 passed, 1 skipped each.
 
 ## Review Focus
 
@@ -166,7 +172,7 @@ index ab06dfe..9752bd7 100644
  | `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, `reap-scan cores scan` and `accept`, `reap-scan folders import`, `reap-scan models probe` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
  | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants (each APK's storage grants, from its storage model on this device, and Obtainium's by key), installing | [install.md](topics/install.md) |
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index bde82a7..7fffa68 100644
+index bde82a7..1efc174 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
 @@ -131,4 +131,17 @@ attaches them to the model's built-in profile as its `controller:` block when it
@@ -176,8 +182,8 @@ index bde82a7..7fffa68 100644
 +
 +A model's screen facts are its built-in screens, in Android's display order, so the first is the one apps open on. For each:
 +
-+- **`name`:** Android's name for it.
-+- **`held`:** its width and height with the handheld as it's held, which is what an app gets.
++- **`name`:** Android's name for it, in the device's language.
++- **`held`:** its whole width and height with the handheld as it's held, system bars included.
 +- **`panel`:** its panel's own width and height. A handheld's panel is often mounted on its side, so these are the same two
 +  numbers, often the other way round. A device whose size was changed with `wm size` shows another pair, and is refused.
 +- **`rates`:** the refresh rates of its modes.
@@ -259,12 +265,12 @@ index 2c04ab1..f2c2551 100644
      f = Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes", "sony_playstation": "psx"})
 diff --git a/tests/test_scan_display.py b/tests/test_scan_display.py
 new file mode 100644
-index 0000000..7c626be
+index 0000000..87b6cfe
 --- /dev/null
 +++ b/tests/test_scan_display.py
 @@ -0,0 +1,75 @@
-+"""reap.scan.display on real `dumpsys display` output, in tests/data/dumpsys-display/: rp5.txt is a whole dump, read by
-+reap on 2026-12-23; nova.txt and thor.txt are the earlier project's captures, their DisplayDeviceInfo lines only."""
++"""reap.scan.display on real `dumpsys display` output, in tests/data/dumpsys-display/: rp5.txt is a whole dump;
++nova.txt and thor.txt are the earlier project's captures, their DisplayDeviceInfo lines only."""
 +
 +import re
 +from pathlib import Path
@@ -732,7 +738,7 @@ One commit, since the loader and the four files change together and the RP5's sc
 
 **Interfaces:**
 - Consumes: Task 1's names.
-- Produces, in `reap.appdata`: `StoredModel(profile: str, controller: Controller | None, screen: ScreenFacts | None)`, whose `models()` gives each block's model string; `load_model(models_dir, profile) -> StoredModel | None`, `save_model(models_dir, model)`, `dump_model(model) -> str`, `model_from(data) -> StoredModel`, `MODEL_FORMAT`. Gone: `load_controller`, `save_controller`, `dump_controller`, `CONTROLLER_FORMAT`. `controller_from(data, *, profile: str)` takes a block only, no longer a file.
+- Produces, in `reap.appdata`: `StoredModel(profile: str, controller: Controller | None, screen: ScreenFacts | None)`, whose `probed_on()` gives the model string each block was read from; `load_model(models_dir, profile) -> StoredModel | None`, `save_model(models_dir, model)`, `dump_model(model) -> str`, `model_from(data) -> StoredModel`, `MODEL_FORMAT`. Gone: `load_controller`, `save_controller`, `dump_controller`, `CONTROLLER_FORMAT`. `controller_from(data, *, profile: str)` takes a block only, no longer a file.
 - Produces, in `reap.scan.models`: `probe(dev, ask, out, profiles, today, slots=None, stored_for=None, screen=False) -> Session`; `Session(folder: str, facts: StoredModel, raw, warnings)`; `compare_model(new, stored) -> list[str]`, in place of `compare_controller`.
 - Produces, in tests: `tests.test_appdata.NOVA_CONTROLLER` (was `NOVA_WITHOUT_FORMAT_AND_PROFILE`) and a two-block `NOVA`.
 
@@ -841,7 +847,7 @@ index ba8c4cb..6b9f8fc 100644
  [scanning.md](scanning.md#the-facts).
  
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index 7fffa68..2a2bd03 100644
+index 1efc174..d30d38f 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
 @@ -37,10 +37,10 @@ To support another model:
@@ -858,7 +864,7 @@ index 7fffa68..2a2bd03 100644
 +     `var/probes/`) into the profile's `controller:`
       ([configuration.md](configuration.md#validation)).
  
-@@ -89,6 +89,6 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
+@@ -89,9 +89,9 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
  ## Controllers
  
 -Each target model's controller facts are stored in `src/reap/data/models/<profile>.json`, and reap
@@ -867,6 +873,10 @@ index 7fffa68..2a2bd03 100644
 +attaches to the model's built-in profile as `controller:` when it loads
  ([defaults.md](defaults.md#model-profiles)). Their fields are in [scanning.md](scanning.md#the-facts).
  
+-- **Imported:** all four files were imported from the earlier project's probe of one device of each model
++- **Imported:** all four models' controller facts were imported from the earlier project's probe of one device of each model
+   (`retro-emulation-scripts/discovered/device_specs.yaml`). That file records no build fingerprint, so
+   `probed.fingerprint` is `imported`, and `probed.date` is 2026-09-19, the date it gives for the Thor's
 @@ -101,7 +101,7 @@ attaches them to the model's built-in profile as its `controller:` block when it
    pulled trigger. Every direction it did record agrees.
  - **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
@@ -891,7 +901,7 @@ index 7fffa68..2a2bd03 100644
  Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel 6.9". Nor are HDR types and brightness.
  
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 4290c0a..23b5dc0 100644
+index 4290c0a..fa75648 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -11,5 +11,5 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
@@ -901,7 +911,7 @@ index 4290c0a..23b5dc0 100644
 +- **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
  - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
    table](#the-folder-table)).
-@@ -619,14 +619,26 @@ Each app's exact rule is written with its scanner.
+@@ -619,14 +619,27 @@ Each app's exact rule is written with its scanner.
  
  A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for
 -one press at a time. It records the model's controller facts, which `accept` stores in
@@ -925,14 +935,15 @@ index 4290c0a..23b5dc0 100644
 +     rotation. The two are joined by name and listed in `displayId` order;
 +   - only a built-in display (type `INTERNAL`) is recorded. Any other, such as a monitor or a screen mirror, is left out with a warning;
 +   - a rate is recorded to two places, and as a whole number where that is one: `60.000004` is `60`, `59.94` stays;
-+   - the size as held is whatever the device shows when it's read, asleep or awake, so the probe prints each screen with its rotation
++   - the size as held is the one the device has when it's read, so the probe prints each screen with its rotation
 +     (`Built-in Screen: 1920x1080 as held (rotation 1), panel 1080x1920, 60 Hz`): check it before you accept;
-+   - nothing is guessed. A display whose modes differ in size, a name on one kind of line only or used twice, a size as held that isn't the
++   - nothing is guessed. A display whose modes differ in size, a name on one kind of line only or used twice (stock Android gives every
++     built-in screen the same one), a size as held that isn't the
 +     panel's own two numbers (`wm size` changes it), or a line that doesn't parse stops the probe.
 +3. **The pad:**
     - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler, or whose block in
       `dumpsys input` has a `Classes:` line naming `GAMEPAD` or `JOYSTICK` (Android 12 and later name the
-@@ -637,9 +649,9 @@ whose connection id `-d` gives.
+@@ -637,9 +650,9 @@ whose connection id `-d` gives.
       probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
       probe.
 -3. **The arrangement switch:**
@@ -944,14 +955,14 @@ index 4290c0a..23b5dc0 100644
 +     step 5. Otherwise it has to find the key: it reads `settings list` for Android's system, secure and
       global tables, asks you to set the controller style to the other arrangement and press Enter, and reads
       them again;
-@@ -653,5 +665,5 @@ whose connection id `-d` gives.
+@@ -653,5 +666,5 @@ whose connection id `-d` gives.
     On a model with one arrangement you answer `n` instead of changing the style, and its one arrangement is
     named `xbox`; stored facts with one arrangement skip the question.
 -4. **Each slot, in each arrangement:**
 +5. **Each slot, in each arrangement:**
     - the arrangement the device is in comes first, then the other, which the probe sets with
       `settings put`;
-@@ -686,11 +698,11 @@ whose connection id `-d` gives.
+@@ -686,11 +699,11 @@ whose connection id `-d` gives.
     and the faceplate from the stored facts, so one question (do the triggers send a key?) costs four presses, no
     change of style by hand, and lands in `data/models/` through `accept` like any probe. It's refused when there
 -   are no stored facts for the profile.
@@ -967,7 +978,7 @@ index 4290c0a..23b5dc0 100644
 +8. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
  
  Apart from the arrangement switch and the notification it posts and clears, the probe only reads.
-@@ -702,8 +714,9 @@ Apart from the arrangement switch and the notification it posts and clears, the
+@@ -702,8 +715,9 @@ Apart from the arrangement switch and the notification it posts and clears, the
  | `var/probes/<profile>-<date>/facts.json` | the facts the session recorded, in the form `data/models/` holds them |
  | `var/probes/<profile>-<date>/warnings.txt` | the session's warnings, one per line; empty when there are none |
 -| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`03-dumpsys-input.txt`, `13-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
@@ -979,7 +990,7 @@ index 4290c0a..23b5dc0 100644
 +session before you probe another part: the next one copies what it doesn't probe from the stored facts. A probe that stops on a refusal writes
  `raw/` only, under `var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's
  session stays as it was, and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a
-@@ -712,13 +725,15 @@ read; it writes no `facts.json`, and the next stop replaces the folder. A Ctrl-C
+@@ -712,13 +726,15 @@ read; it writes no `facts.json`, and the next stop replaces the folder. A Ctrl-C
  the model writes nothing.
  
 -**The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
@@ -1000,14 +1011,14 @@ index 4290c0a..23b5dc0 100644
 +folder's name, into `data/models/<profile>.json`. It writes one slot and one screen per line in a fixed order, so the
  diff of an `accept` is exactly what changed. It refuses:
  
-@@ -727,5 +742,5 @@ diff of an `accept` is exactly what changed. It refuses:
+@@ -727,5 +743,5 @@ diff of an `accept` is exactly what changed. It refuses:
    leads to its profile's name (`rp-nova`);
  - a profile with no session under `var/probes/`;
 -- a session whose facts are another profile's, or another model's: a `probed.model` other than the
 +- a session whose facts are another profile's, or another model's: a block's `probed.model` other than the
    profile's `match.model`, as for that `Thor`;
  - a session whose `facts.json` isn't in the form the probe writes, or is missing.
-@@ -740,4 +755,11 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
+@@ -740,4 +756,11 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
  | `format` | the schema version, `1` | exact |
  | `profile` | the built-in model profile's name | a built-in profile of that name, and the file's own name |
 +| `controller` | the controller facts (below); `null` until they've been probed | not both blocks `null` |
@@ -1019,7 +1030,7 @@ index 4290c0a..23b5dc0 100644
 +|---|---|---|
  | `probed` | what the facts were probed on: the model string, `ro.build.fingerprint`, the Android version and the date | non-empty text; a whole number; `YYYY-MM-DD` |
  | `labels` | where the letters are printed: `nintendo` (A east) or `xbox` (A south) | one of the two |
-@@ -745,4 +767,16 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
+@@ -745,4 +768,16 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
  | `arrangements` | one for each of the switch's values, or one with no switch (the probe names it `xbox`), each with its `pad` (`name`, `vendor`, `product`, `descriptor`) and its 24 `slots` | `xbox` or `retro`; every slot, each `{key}` (a keycode), `{axis, sign}` (`+` or `-`), both, or `null` |
  
 +`screen` ([devices.md](devices.md#screens)):
@@ -1036,7 +1047,7 @@ index 4290c0a..23b5dc0 100644
 +
  ## The folder table
  
-@@ -824,5 +858,5 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
+@@ -824,5 +859,5 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
  | `reap-scan cores accept CORE` | stores the `library_name` at the head of the core's branch in `data/cores/<CORE>.scan.json` |
  | `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
 -| `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
@@ -1057,11 +1068,11 @@ index 4269c97..492f18a 100644
    triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
 ````
 
-- [ ] **Step 2: The failing tests.** Apply:
+- [ ] **Step 2: The failing tests.** The models file's round trip takes over from the screens' own in Task 1. Apply:
 
 ````diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
-index f2c2551..0652c0a 100644
+index f2c2551..3799ae5 100644
 --- a/tests/test_appdata.py
 +++ b/tests/test_appdata.py
 @@ -52,19 +52,19 @@ from reap.appdata import (
@@ -1197,7 +1208,7 @@ index f2c2551..0652c0a 100644
 +        controller_from({**NOVA_CONTROLLER, **change}, profile="rp-nova")
  
  
-@@ -1250,4 +1247,19 @@ def test_a_rate_is_stored_to_two_places_and_whole_where_it_is_one(given, stored)
+@@ -1250,4 +1247,17 @@ def test_a_rate_is_stored_to_two_places_and_whole_where_it_is_one(given, stored)
  
  
 +def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
@@ -1211,8 +1222,6 @@ index f2c2551..0652c0a 100644
 +    assert "rp-nova.json: controller: labels must be one of nintendo, xbox" in refused(json.dumps({**NOVA, "controller": {**NOVA_CONTROLLER, "labels": "sega"}}))
 +    assert "rp-nova.json: screen: needs screens" in refused(json.dumps({**NOVA, "screen": {"probed": NOVA_SCREEN["probed"]}}))
 +    assert "rp-nova.json: format 2 isn't 1; accept it again" in refused(json.dumps({**NOVA, "format": 2}))
-+    one_block = {"format": 1, "profile": "rp-nova", **NOVA_CONTROLLER}  # the shape before the two blocks
-+    assert "rp-nova.json: unknown field probed, labels, switch, arrangements; it holds format, profile, controller, screen" in refused(json.dumps(one_block))
 +
 +
  def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
@@ -1236,30 +1245,21 @@ index 2a30e82..9980ae6 100644
      position = {str(slots[name].key): name for name in ("south", "east", "west", "north")}
      places = [(name, position[defaults[name]]) for name in ("Cross", "Circle", "Square", "Triangle")]
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index 0ea62b8..7952676 100644
+index 0ea62b8..168834c 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
 @@ -5,8 +5,8 @@ import pytest
  import yaml
  
 -from reap.appdata import controller_from, data_dir, dump_controller, save_controller
-+from reap.appdata import Screen, data_dir, dump_model, load_model, model_from, save_model
++from reap.appdata import data_dir, dump_model, model_from, save_model
  from reap.config.builtin import load_builtin, system_ids
  from reap.errors import ConfigError
 -from tests.test_appdata import NOVA, NOVA_WITHOUT_FORMAT_AND_PROFILE
 +from tests.test_appdata import NOVA, NOVA_CONTROLLER
  
  SYSTEM_IDS = {
-@@ -95,4 +95,8 @@ def test_every_target_model_profile_has_controller_facts():
- 
- 
-+def test_the_rp5s_screen_is_stored():
-+    assert load_model(data_dir() / "models", "rp5").screen.screens == (Screen("Built-in Screen", (1920, 1080), (1080, 1920), (60,)),)
-+
-+
- def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
-     thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
-@@ -160,14 +164,19 @@ def shipped_data(tmp_path):
+@@ -160,14 +160,19 @@ def shipped_data(tmp_path):
  def test_a_models_file_attaches_to_its_profile(tmp_path):
      data = shipped_data(tmp_path)
 -    save_controller(data / "models", controller_from(NOVA))
@@ -1284,7 +1284,7 @@ index 0ea62b8..7952676 100644
 +    save_model(data / "models", model_from({**NOVA, "profile": "rp-nine"}))
      with pytest.raises(ConfigError, match="models/rp-nine.json: no built-in profile named rp-nine"):
          load_builtin(data)
-@@ -177,7 +186,7 @@ def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
+@@ -177,7 +182,7 @@ def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
      data = shipped_data(tmp_path)
      profiles = yaml.safe_load((data / "profiles.yaml").read_text(encoding="utf-8"))
 -    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")["controller"] = NOVA_WITHOUT_FORMAT_AND_PROFILE
@@ -1294,7 +1294,7 @@ index 0ea62b8..7952676 100644
 +    save_model(data / "models", model_from(NOVA))
      with pytest.raises(ConfigError, match=re.escape("built-in profiles.yaml: rp-nova's controller facts live in models/rp-nova.json")):
          load_builtin(data)
-@@ -186,5 +195,5 @@ def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
+@@ -186,5 +191,5 @@ def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
  def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
      data = shipped_data(tmp_path)
 -    (data / "models" / "thor.json").write_text(dump_controller(controller_from(NOVA)), encoding="utf-8")
@@ -2088,7 +2088,7 @@ index 602d6d4..6541bf2 100644
      if not path.exists():
 diff --git a/src/reap/appdata/model.py b/src/reap/appdata/model.py
 new file mode 100644
-index 0000000..25ae824
+index 0000000..ce54d70
 --- /dev/null
 +++ b/src/reap/appdata/model.py
 @@ -0,0 +1,88 @@
@@ -2124,8 +2124,8 @@ index 0000000..25ae824
 +        if self.controller is None and self.screen is None:
 +            raise ValueError("holds neither controller nor screen facts")
 +
-+    def models(self) -> list[str]:
-+        """The model string each block was probed on."""
++    def probed_on(self) -> list[str]:
++        """The model string of the device each block was read from."""
 +        return [block.probed.model for block in (self.controller, self.screen) if block is not None]
 +
 +
@@ -2219,7 +2219,7 @@ index c4e9c2f..1288cc9 100644
  
  
 diff --git a/src/reap/scan/cli.py b/src/reap/scan/cli.py
-index f1cda82..86fa81d 100644
+index f1cda82..d8be061 100644
 --- a/src/reap/scan/cli.py
 +++ b/src/reap/scan/cli.py
 @@ -52,9 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
@@ -2271,7 +2271,7 @@ index f1cda82..86fa81d 100644
  
 +def _other_model(facts: appdata.StoredModel, model: str | None) -> str | None:
 +    """The model string of a block that wasn't probed on `model`, or None when each was."""
-+    return next((each for each in facts.models() if each != model), None)
++    return next((each for each in facts.probed_on() if each != model), None)
 +
 +
  def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
@@ -2590,10 +2590,10 @@ for path in sorted(models.glob("*.json")):
     save_model(models, StoredModel(old["profile"], controller_from(block, profile=old["profile"]), None))
     assert json.loads(path.read_text(encoding="utf-8")) == {"format": 1, "profile": old["profile"], "controller": block, "screen": None}
 PY
-uv run --isolated --python 3.13 pytest -q tests/test_builtin_data.py
+git diff --stat -- src/reap/data/models
 ```
 
-Expected: 1 failed, `test_the_rp5s_screen_is_stored`; the rest pass.
+Expected: four files changed. Each now holds a `controller` block and ends `"screen": null`.
 
 - [ ] **Step 5: The RP5's screen, from a probe session.** With the RP5 connected (add `-d <connection id>` if another device is too):
 
@@ -2626,7 +2626,7 @@ uv run --isolated --python 3.13 reap-scan models accept rp5
   }
 ```
 
-- [ ] **Step 6: Both suites, at the same time.** Expected: 2190 passed, 1 skipped on each.
+- [ ] **Step 6: Both suites, at the same time.** Expected: 2189 passed, 1 skipped on each.
 
 - [ ] **Step 7: Commit.** `var/` is ignored, so the session stays out:
 
@@ -2716,7 +2716,7 @@ index 6b9f8fc..f7ea4c4 100644
  
  There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index 2a2bd03..dbcc776 100644
+index d30d38f..bc9dcd4 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
 @@ -39,8 +39,8 @@ To support another model:
@@ -2737,54 +2737,51 @@ index 2a2bd03..dbcc776 100644
 -([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the model:
 +([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the model.
 +reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may hold one
-+([configuration.md](configuration.md#validation)). Nothing reads it yet: the display settings will.
++([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings ([spec.md](../spec.md#planned-later-revisions)).
  
  | model | screen facts |
+diff --git a/tasks/backlog.md b/tasks/backlog.md
+index 492f18a..fa7f41e 100644
+--- a/tasks/backlog.md
++++ b/tasks/backlog.md
+@@ -480,5 +480,5 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
+   check); a `Switch` with equal values is accepted; YAML-retyped ints and dates in a hand-written `controller:` block
+   are refused without the quote-it hint; messages name the absolute path or `models/<name>`; `config show` prints a
+-  user block's arrangements in typed order; `validate.py:314`'s comment overclaims. (tasks/2026-10-19-impl-06-model-probe.md)
++  user block's arrangements in typed order. (tasks/2026-10-19-impl-06-model-probe.md)
+ - 2026-10-19 impl-06: `reap.scan.models` parser minors: a bare `getevent` capture merges devices (the probe always
+   passes a path); an Event Hub block with no `Descriptor:` gives ""; `parse_key_layout` half-records a split line
 ````
 
 - [ ] **Step 2: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index 7952676..277e8e5 100644
+index 168834c..90d3210 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
-@@ -5,8 +5,8 @@ import pytest
- import yaml
- 
--from reap.appdata import Screen, data_dir, dump_model, load_model, model_from, save_model
-+from reap.appdata import data_dir, dump_model, model_from, save_model
+@@ -8,5 +8,5 @@ from reap.appdata import data_dir, dump_model, model_from, save_model
  from reap.config.builtin import load_builtin, system_ids
  from reap.errors import ConfigError
 -from tests.test_appdata import NOVA, NOVA_CONTROLLER
 +from tests.test_appdata import NOVA, NOVA_CONTROLLER, NOVA_SCREEN
  
  SYSTEM_IDS = {
-@@ -95,6 +95,7 @@ def test_every_target_model_profile_has_controller_facts():
- 
- 
--def test_the_rp5s_screen_is_stored():
--    assert load_model(data_dir() / "models", "rp5").screen.screens == (Screen("Built-in Screen", (1920, 1080), (1080, 1920), (60,)),)
-+def test_the_rp5s_screen_reaches_its_profile():
-+    screens = {p["name"]: p["screen"]["screens"] for p in load_builtin().profiles if "screen" in p}
-+    assert screens["rp5"] == [{"name": "Built-in Screen", "held": [1920, 1080], "panel": [1080, 1920], "rates": [60]}]
- 
- 
-@@ -166,5 +167,5 @@ def test_a_models_file_attaches_to_its_profile(tmp_path):
+@@ -162,5 +162,5 @@ def test_a_models_file_attaches_to_its_profile(tmp_path):
      save_model(data / "models", model_from(NOVA))
      nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
 -    assert nova["controller"] == NOVA_CONTROLLER
 +    assert nova["controller"] == NOVA_CONTROLLER and nova["screen"] == NOVA_SCREEN
  
  
-@@ -173,5 +174,5 @@ def test_a_models_block_that_is_null_isnt_attached(tmp_path):
+@@ -169,5 +169,5 @@ def test_a_models_block_that_is_null_isnt_attached(tmp_path):
      save_model(data / "models", model_from({**NOVA, "controller": None}))
      nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
 -    assert "controller" not in nova
 +    assert "controller" not in nova and nova["screen"] == NOVA_SCREEN
  
  
-@@ -183,11 +184,12 @@ def test_a_models_file_for_no_profile_is_refused(tmp_path):
+@@ -179,11 +179,12 @@ def test_a_models_file_for_no_profile_is_refused(tmp_path):
  
  
 -def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
@@ -2907,7 +2904,7 @@ index c19b53e..0c10c85 100644
 ````
 
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_builtin_data.py tests/test_config_show.py tests/test_resolve.py tests/test_validate.py`
-Expected: 12 failed: in `test_builtin_data.py` the RP5's screen, a file's two blocks attached, the null block, and `screen` in `profiles.yaml`; the `screen` row; the merge; and in `test_validate.py` the `screen` cases and the two of a `controller:` block holding `format` or `profile`, whose message changes.
+Expected: 11 failed: in `test_builtin_data.py` a file's two blocks attached, the null block, and `screen` in `profiles.yaml`; the `screen` row; the merge; and in `test_validate.py` the `screen` cases and the two of a `controller:` block holding `format` or `profile`, whose message changes.
 
 - [ ] **Step 3: The code.** Apply:
 
@@ -2962,7 +2959,7 @@ index e707cba..356c495 100644
  
  
 diff --git a/src/reap/config/show.py b/src/reap/config/show.py
-index c5c8842..3eed9b1 100644
+index c5c8842..2ee1a3c 100644
 --- a/src/reap/config/show.py
 +++ b/src/reap/config/show.py
 @@ -12,8 +12,4 @@ KEY_WIDTH_MAX = 48
@@ -2978,7 +2975,7 @@ index c5c8842..3eed9b1 100644
          value = values[key]
          path = prefix + (key,)
 -        if isinstance(value, dict) and value and path != CONTROLLER:
-+        if isinstance(value, dict) and value and path not in FACTS:
++        if isinstance(value, dict) and value and path not in MODEL_ROWS:
              yield from _leaves(value, path)
          else:
 @@ -41,4 +37,14 @@ def _controller(value: dict) -> str:
@@ -2991,7 +2988,7 @@ index c5c8842..3eed9b1 100644
 +
 +# A model's facts are one row for each block: the model probed and its arrangements, or its screens as held. A higher
 +# tier replaces a block whole (reap.config.merge.ATOMIC), so one tier sets all of its leaves.
-+FACTS = {("controller",): _controller, ("screen",): _screen}
++MODEL_ROWS = {("controller",): _controller, ("screen",): _screen}
 +
 +
  def _unused(path: tuple[str, ...], values: dict) -> bool:
@@ -3008,12 +3005,12 @@ index c5c8842..3eed9b1 100644
              text = "(secret)"
 -        elif path == CONTROLLER:
 -            text = _controller(value)
-+        elif path in FACTS:
-+            text = FACTS[path](value)
++        elif path in MODEL_ROWS:
++            text = MODEL_ROWS[path](value)
          else:
              text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
 diff --git a/src/reap/config/validate.py b/src/reap/config/validate.py
-index 211decd..0beece0 100644
+index 211decd..cd35264 100644
 --- a/src/reap/config/validate.py
 +++ b/src/reap/config/validate.py
 @@ -16,4 +16,5 @@ from reap.appdata import (
@@ -3026,7 +3023,7 @@ index 211decd..0beece0 100644
  BUILD_KEYS = ("id", "min_gles")
  _RENAMED = {"folders.bios": "system_files"}  # a setting's old name, and the leaf it has now
 +# A model's facts in a profile (docs/topics/configuration.md#validation), each with what reads its block.
-+FACTS = {"controller": lambda block, name: controller_from(block, profile=name), "screen": lambda block, name: screen_from(block)}
++MODEL_FACTS = {"controller": lambda block, name: controller_from(block, profile=name), "screen": lambda block, name: screen_from(block)}
  MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
  BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
 @@ -318,28 +321,18 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps)
@@ -3041,17 +3038,17 @@ index 211decd..0beece0 100644
 -            named = name if isinstance(name, str) and name else "unnamed"
 -            _check_controller(profile["controller"], f"{here}.controller", named, problems)
 -        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", "controller")}
-+        for facts in [each for each in FACTS if each in profile]:
++        for facts in [each for each in MODEL_FACTS if each in profile]:
 +            if isinstance(match, dict) and match and match_tier(match) == "chipset":
-+                # one model's pad or screens, or one unit's; an empty or malformed match is reported above
++                # one model's pad or screens, or one unit's; a match that is empty or no map has its own message above
 +                problems.add(f"{here}.{facts}: only a profile that matches by model or serial carries {facts} facts")
 +                continue
 +            try:
 +                # a name that isn't text is reported above; the block is still checked, under a stand-in name
-+                FACTS[facts](profile[facts], name if isinstance(name, str) and name else "unnamed")
++                MODEL_FACTS[facts](profile[facts], name if isinstance(name, str) and name else "unnamed")
 +            except ValueError as exc:
 +                problems.add(f"{here}.{facts}: {exc}")
-+        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", *FACTS)}
++        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", *MODEL_FACTS)}
          _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings, apps=apps)
  
  
@@ -3071,7 +3068,7 @@ index 211decd..0beece0 100644
      if not isinstance(match, dict) or not match:
 ````
 
-- [ ] **Step 4: Both suites, at the same time.** Expected: 2197 passed, 1 skipped on each.
+- [ ] **Step 4: Both suites, at the same time.** Expected: 2196 passed, 1 skipped on each.
 
 - [ ] **Step 5: What a person sees.** With the RP5 connected, `uv run --isolated --python 3.13 reap config show | grep '^screen'` prints one row: `Retroid Pocket 5: Built-in Screen 1920x1080`, from `built-in model profile "rp5"`. It reads the device's properties only.
 
@@ -3097,4 +3094,4 @@ git commit -m "a profile carries screen:, attached from its models file, as it c
 
 ## Not in this plan
 
-The no-screen note (decision 2); anything that reads `screen:`; the Nova's, the Thor's and the Pocket DMG's screens, each a `probe --screen` when it's at hand (a backlog line, Task 2); device check D, whether RetroArch gets `real` or `app` as its size.
+The no-screen note (decision 2, plan 4); anything that reads `screen:`; the Nova's, the Thor's and the Pocket DMG's screens, each a `probe --screen` when it's at hand (a backlog line, Task 2); device check D, whether RetroArch gets `real` or `app` as its size.
