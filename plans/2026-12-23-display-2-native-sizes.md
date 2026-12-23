@@ -192,8 +192,8 @@ The apps, each at its reviewed release:
   the aspect. In Beetle SuperGrafx it changes the aspect (1.219 for 1.257), and in PicoDrive (1.143 for the Genesis's
   1.429, 1.292 for the Master System's 1.333).
 - **Modes of another height:** a SNES game in a hi-res mode is 512 wide, and 448 high in Snes9x where it interlaces or 478
-  in Mesen-S, at the same aspect. In Genesis Plus GX a Master System game in the 224-line mode is 256x224 at 1.306, and a
-  Game Gear cartridge in the Master System's mode 256x192 at 1.6.
+  in Mesen-S, at the same aspect. A Master System game in the 224-line mode is 256x224: 1.306 in Genesis Plus GX, 1.143 in
+  PicoDrive. A Game Gear cartridge in the Master System's mode is 256x192: 1.6 and 1.333.
 - **The SuperGrafx's mode isn't settled from source:** 352 is the width of the clock that Daimakaimura's 320 columns take
   (FBNeo draws it 320 wide), but no source says which of its games use which. RetroArch logs the size a running game sets,
   so running one settles it: Task 7 puts it in the backlog.
@@ -207,7 +207,7 @@ The apps, each at its reviewed release:
 |---|---|
 | both files' shape, and no edit by hand | code: `Native`, `dump_core`, `dump_stored`; the loaders refuse anything `accept` wouldn't write |
 | every core has a frame for each system it runs by default or ES-DE has a command for, and the stored facts match the `Spec`s | code: two tests |
-| a stated value rests on at least one line | code: a test |
+| a stated value, and a per-game system, rests on at least one line | code: the reader refuses one with none |
 | a line that gives or backs a number is still there | code: every `reap-scan cores scan` and `apps scan` |
 | an option's default is the one the frame assumes | code: for a core, `_default` matches that option's own default; for an app, its stored scan holds each setting's default and reports a changed one |
 | a stated value is right, and its lines are all of what it rests on | a person, in review. A core that adds a new condition beside the pinned lines isn't seen |
@@ -986,6 +986,13 @@ def test_a_per_game_system_has_none_while_its_line_holds():
         read(per_game, SOURCE.replace("160", "320"))
 
 
+def test_a_stated_value_or_a_per_game_system_with_no_line_is_a_scanner_problem():  # nothing would check it
+    with pytest.raises(ScanError, match="lynx width names no line it rests on"):
+        read(Frame(Stated(160, ()), HEIGHT, SHAPE))
+    with pytest.raises(ScanError, match="lynx names no line it rests on"):
+        read(PerGame(()))
+
+
 def test_a_size_that_isnt_whole_is_a_scanner_problem():
     with pytest.raises(ScanError, match="lynx: size is a width and a height, two whole numbers above 0"):
         read(Frame(Stated(160.5, (("l.c", "WIDTH"),)), HEIGHT, SHAPE))
@@ -1007,6 +1014,11 @@ def test_a_space_or_a_carriage_return_at_a_lines_end_doesnt_hide_it():  # Beetle
 def test_the_line_named_is_the_texts_own_not_a_blank_one_above():  # where a pattern's ^\s* can start
     pinned = PerGame((("l.c", r"^\s*info->geometry"),))
     assert read(pinned, SOURCE.replace("   info->", "\n// why\n   info->")).where == "l.c:7"
+
+
+def test_a_number_below_its_patterns_first_line_is_named_at_its_own():  # an option's default is far under the option's key
+    below = Read("l.c", r"^#define HEIGHT 102\s*#define ASPECT \(([\d.]+) / ([\d.]+)\)$")
+    assert read(Frame(WIDTH, HEIGHT, below)).where == "l.c:2, l.c:3, l.c:4"
 ```
 
 - [ ] **Step 2: Run them to see them fail**
@@ -1072,8 +1084,8 @@ class PerGame:
 
 @dataclass(frozen=True)
 class Reading:
-    """What was read, and the path:line of each number, for the report: a stated one's is the first of the lines it rests
-    on."""
+    """What was read, None for a PerGame, with the path:line of each number for the report. A stated one's, and a
+    PerGame's, is the first of the lines it rests on."""
 
     native: Native | None
     where: str
@@ -1122,18 +1134,20 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     numerator, denominator = (*values.pop(), 1.0)[:2]  # one group is the number itself, two are a ratio
     if not denominator:
         raise ScanError(f"{number.file}: {what} divides by 0")
-    return numerator / denominator, _at(number.file, text, found[0])
+    return numerator / denominator, _at(number.file, text, found[0].start(1))
 
 
 def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
     """The first pin's path:line, once every pin still matches."""
+    if not pins:
+        raise ScanError(f"{what} names no line it rests on")
     first = ""
     for file, pattern in pins:
         text = _plain(tree.read(file))
         match = re.search(pattern, text, re.MULTILINE)
         if match is None:
-            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame")
-        first = first or _at(file, text, match)
+            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
+        first = first or _at(file, text, match.end() - len(match[0].lstrip()))  # a `^\s*` can start on a blank line above
     return first
 
 
@@ -1141,9 +1155,7 @@ def _whole(value: float) -> float:
     return int(value) if float(value).is_integer() else value  # Native refuses what isn't whole
 
 
-def _at(file: str, text: str, match: re.Match[str]) -> str:
-    """The path:line of the match's first character that isn't a space: a `^\\s*` can start on a blank line above."""
-    start = match.end() - len(match[0].lstrip())
+def _at(file: str, text: str, start: int) -> str:
     return f"{file}:{text.count(chr(10), 0, start) + 1}"
 
 
@@ -1153,7 +1165,7 @@ def _plain(text: str) -> str:
     return "\n".join(strip_comment(line).rstrip() for line in text.splitlines())
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 13 passed. Then the suite on both Pythons.
+- [ ] **Step 4: Run them again.** Expected: 15 passed. Then the suite on both Pythons.
 
 - [ ] **Step 5: Commit:** `git commit -m "Native sizes: one reader for a core's and an app's, by a pattern or a stated value's lines"`
 
@@ -2436,7 +2448,7 @@ Expected: 1 failed, `test_every_core_has_a_frame_for_each_system_it_may_run_…`
 
 ```diff
 diff --git a/src/reap/scan/corespecs.py b/src/reap/scan/corespecs.py
-index 2ef0396..e56928f 100644
+index 2ef0396..ba456c8 100644
 --- a/src/reap/scan/corespecs.py
 +++ b/src/reap/scan/corespecs.py
 @@ -137,6 +137,11 @@ _SUPERGRAFX_ASPECT = (
@@ -2600,12 +2612,12 @@ index 2ef0396..e56928f 100644
 -        native={"sega_32x": _PICO_16_BIT},
 +        native={
 +            "sega_32x": _PICO_16_BIT, "sega_cd": _PICO_16_BIT, "sega_genesis": _PICO_16_BIT,
-+            "sega_game_gear": Frame(
++            "sega_game_gear": Frame(  # a cartridge in the console's Master System mode is 256x192, so 1.333
 +                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = \d+;\s*columns = (\d+);"),
 +                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = (\d+);\s*columns = \d+;"),
 +                Stated(160 / 144, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*lines = 144;\s*columns = 160;"), (_PICO, r"\|POPT_EN_GG_LCD$"))),
 +            ),
-+            "sega_master_system": Frame(  # a game that blanks its left column is 248 wide, so 1.292
++            "sega_master_system": Frame(  # a game that blanks its left column is 248 wide, so 1.292; one in the 224-line mode is 256x224, so 1.143
 +                Read("pico/mode4.c", r"^\s*int lines = \d+, columns = (\d+), loffs, coffs;"),
 +                Read("pico/mode4.c", r"^\s*int lines = (\d+), columns = \d+, loffs, coffs;"),
 +                Stated(256 / 192, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*int lines = 192, columns = 256, loffs, coffs;"))),
@@ -3056,7 +3068,7 @@ for app in ppsspp dolphin flycast; do uv run reap-scan apps scan "$app" --review
 
 Expected: `<app> <release>: reproduces the stored scan`, three times.
 
-- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,176 and 1 skipped, at `0148e72`).
+- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,178 and 1 skipped, at `0148e72`).
 
 - [ ] **Step 7: Commit:** `git commit -m "PPSSPP, Dolphin and Flycast: the 1x size, read by each scanner"`
 
