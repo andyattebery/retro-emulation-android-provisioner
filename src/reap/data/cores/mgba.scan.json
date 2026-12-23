@@ -4,7 +4,10 @@
   "source": {"repository": "https://github.com/libretro/mgba.git", "branch": "master", "commit": "0756cfb071bf1031b60777cfa02efa360a015c32"},
   "library_name": "mGBA",
   "native": {
-    "nintendo_game_boy_advance": {"size": [240, 160], "aspect": 1.5}
+    "nintendo_game_boy": {"size": [160, 144], "aspect": 1.111},
+    "nintendo_game_boy_advance": {"size": [240, 160], "aspect": 1.5},
+    "nintendo_game_boy_color": {"size": [160, 144], "aspect": 1.111},
+    "nintendo_super_game_boy": {"size": [256, 224], "aspect": 1.143}
   },
   "options": null
 }

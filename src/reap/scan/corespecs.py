@@ -137,6 +137,11 @@ _SUPERGRAFX_ASPECT = (
     ("libretro.cpp", r"^\s*return \(float\)width \* par / \(float\)height;"),
     _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"),
 )
+_SUPERGRAFX_PC_ENGINE = Frame(  # the 256-wide mode, as in the PC Engine's own core; the 352-wide one is 1.257
+    Stated(256, ((_SUPERGRAFX, _PCE_WIDTHS), (_SUPERGRAFX, _PCE_WIDTH), _SUPERGRAFX_OUT)),
+    _SUPERGRAFX_HEIGHT,
+    Stated(256 * (8 / 7) / 240, _SUPERGRAFX_ASPECT),
+)
 
 _VIRTUAL_BOY_OUT = (  # vb_vr is on by default, and draws both eyes side by side only where RetroArch shows them on a headset
     ("mednafen/vb/vip.c", r"default:\s*espec->DisplayRect\.w = 384;\s*espec->DisplayRect\.h = 224;"),
@@ -184,8 +189,9 @@ _MESEN_S_SNES = Frame(  # a game in a hi-res mode draws twice both, at the same 
     Stated(239, (("Core/Ppu.cpp", r"^\s*uint16_t height = _useHighResOutput \? 478 : 239;"), *_MESEN_S_OUT, *_MESEN_S_OVERSCAN)),
     Stated(256 * (8 / 7) / 239, (*_MESEN_S_ASPECT, *_MESEN_S_OVERSCAN)),
 )
+_MESEN_S_MODEL = (_MESEN_S, r'\{ MesenGbModel, "Game Boy Model; Auto\|')
 _MESEN_S_AS_SUPER_GAME_BOY = (  # what makes a game without colour a Super Game Boy one
-    (_MESEN_S, r'\{ MesenGbModel, "Game Boy Model; Auto\|'),
+    _MESEN_S_MODEL,
     ("Core/Gameboy.cpp", r"model = GameboyModel::GameboyColor;\s*\} else \{\s*model = GameboyModel::SuperGameboy;"),
 )
 _MESEN_S_SUPER_GAME_BOY = Frame(  # with the Super Game Boy's BIOS in place; without it, a Game Boy's 160x144
@@ -193,10 +199,32 @@ _MESEN_S_SUPER_GAME_BOY = Frame(  # with the Super Game Boy's BIOS in place; wit
     Stated(239, (*_MESEN_S_SNES.height.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)),
     Stated(256 * (8 / 7) / 239, (*_MESEN_S_SNES.aspect.rests_on, *_MESEN_S_AS_SUPER_GAME_BOY)),
 )
+_MESEN_S_RIGHT, _MESEN_S_BOTTOM = ("Core/EmuSettings.cpp", r"^\s*overscan\.Right = 256 - 160;"), ("Core/EmuSettings.cpp", r"^\s*overscan\.Bottom = 239 - 144;")
+_MESEN_S_CUT = (  # a Game Boy's picture, drawn at the corner of a 256x239 one and cut out of it
+    ("Core/GbPpu.cpp", r"UpdateFrameSync\(_currentBuffer, 256, 239, _state\.FrameCount, false\);"),
+    ("Core/BaseVideoFilter.cpp", r"^\s*frameInfo\.Width -= overscan\.Left \* overscanMultiplier \+ overscan\.Right \* overscanMultiplier;\s*frameInfo\.Height -= overscan\.Top \* overscanMultiplier \+ overscan\.Bottom \* overscanMultiplier;"),
+    *_MESEN_S_OUT, _MESEN_S_MODEL,
+)
+_MESEN_S_GAME_BOY = Frame(  # where the Super Game Boy's BIOS is there, a game without colour gets that system's frame
+    Stated(256 - 96, (_MESEN_S_RIGHT, *_MESEN_S_CUT)),
+    Stated(239 - 95, (_MESEN_S_BOTTOM, *_MESEN_S_CUT)),
+    Stated(160 * (8 / 7) / 144, (*_MESEN_S_ASPECT, _MESEN_S_RIGHT, _MESEN_S_BOTTOM, _MESEN_S_MODEL)),
+)
 
 _MGBA = "src/platform/libretro/libretro.c"
+_MGBA_OPTIONS = "src/platform/libretro/libretro_core_options.h"
 _MGBA_ASPECT = (_MGBA, r"^\s*info->geometry\.aspect_ratio = width / \(double\) height;")
 _GBA_VIDEO = "include/mgba/gba/interface.h"
+_GB_VIDEO = "include/mgba/internal/gb/video.h"
+_MGBA_MODEL = _default(_MGBA_OPTIONS, "mgba_gb_model", "Autodetect")
+_MGBA_GAME_BOY = Frame(  # a game with Super Game Boy features gets a border, so that system's frame
+    Read(_GB_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
+    Read(_GB_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = (\d+),"),
+    Stated(160 / 144, (
+        _MGBA_ASPECT, (_GB_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = 160,"), (_GB_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = 144,"), _MGBA_MODEL,
+        ("src/gb/core.c", r"if \(gb && \(!\(gb->model & GB_MODEL_SGB\) \|\| !gb->video\.sgbBorders\)\) \{\s*\*width = GB_VIDEO_HORIZONTAL_PIXELS;"),
+    )),
+)
 
 _N64_OPTIONS = "libretro/libretro_core_options.h"
 
@@ -211,11 +239,12 @@ _PICO_ASPECT = (  # square pixels, the aspect option's default
     (_PICO, r"^static const float VOUT_PAR = 0\.0;"),
     _default(_PICO_OPTIONS, "picodrive_aspect", "PAR"),
 )
-_PICO_16_BIT = Frame(
+_PICO_16_BIT = Frame(  # a Genesis or Sega CD game in the 256-wide mode is 1.143; a 32X one is always 320 wide
     Read("pico/draw.c", r"^\s*int loffs = \d+, lines = \d+, coffs = \d+, columns = (\d+);"),
     Read("pico/draw.c", r"^\s*int loffs = \d+, lines = (\d+), coffs = \d+, columns = \d+;"),
     Stated(320 / 224, (*_PICO_ASPECT, ("pico/draw.c", r"^\s*int loffs = 8, lines = 224, coffs = 0, columns = 320;"))),
 )
+_PICO_8_BIT = _default(_PICO_OPTIONS, "picodrive_smstype", "Auto")  # with it set, one console's frame for both's games
 
 _POKEMINI = "libretro/libretro.c"
 _POKEMINI_OUT = (
@@ -273,7 +302,7 @@ SPECS: dict[str, Spec] = {
     ),
     "bluemsx": Spec(
         "https://github.com/libretro/blueMSX-libretro.git", "master", "libretro.c",
-        native={"cbs_colecovision": Frame(
+        native=dict.fromkeys(("cbs_colecovision", "sega_sg_1000"), Frame(
             Stated(272, (("libretro.c", r"^\s*image_buffer_base_width\s+=\s+272;"), *_BLUEMSX_OUT)),
             Stated(240, (("Src/VideoChips/VDP.c", r"^\s*frameBufferSetLineCount\(frameBuffer, 240\);"), *_BLUEMSX_OUT)),
             Stated(272 / 240, (  # it reports 0, for which RetroArch takes the width it reports over the height
@@ -281,14 +310,14 @@ SPECS: dict[str, Spec] = {
                 ("libretro.c", r"^\s*width  = use_overscan \? 272 : \(272 - 16\);\s*height = use_overscan \? 240 : "),
                 *_BLUEMSX_OUT[1:],
             )),
-        )},
+        )),
     ),
     "fbneo": Spec(
         "https://github.com/libretro/FBNeo.git", "master", "src/burner/libretro/libretro.cpp",
         # libretro.cpp redefines APP_TITLE for a subset build; title.h's #ifdef FBNEO_DEBUG branch is the [DEBUG] one
         macro=("src/burner/title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"'),
         native=dict.fromkeys(
-            ("arcade_finalburnneo", "snk_neo_geo"),
+            ("arcade_finalburnneo", "arcade_mame2003plus", "snk_neo_geo"),
             PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);"),)),
         ),
     ),
@@ -330,11 +359,14 @@ SPECS: dict[str, Spec] = {
     ),
     "mednafen_supergrafx": Spec(
         "https://github.com/libretro/beetle-supergrafx-libretro.git", "master", "libretro.cpp",
-        native={"nec_supergrafx": Frame(  # the 352-wide mode, which Daimakaimura's 320 columns take; the others are 1.219
-            Stated(352, ((_SUPERGRAFX, _PCE_WIDTHS), (_SUPERGRAFX, _PCE_WIDTH), _default(_PCE_OPTIONS, "sgx_hoverscan", "352"), _SUPERGRAFX_OUT)),
-            _SUPERGRAFX_HEIGHT,
-            Stated(352 * (6 / 7) / 240, _SUPERGRAFX_ASPECT),
-        )},
+        native={
+            "nec_supergrafx": Frame(  # the 352-wide mode, which Daimakaimura's 320 columns take; the others are 1.219
+                Stated(352, ((_SUPERGRAFX, _PCE_WIDTHS), (_SUPERGRAFX, _PCE_WIDTH), _default(_PCE_OPTIONS, "sgx_hoverscan", "352"), _SUPERGRAFX_OUT)),
+                _SUPERGRAFX_HEIGHT,
+                Stated(352 * (6 / 7) / 240, _SUPERGRAFX_ASPECT),
+            ),
+            "nec_turbografx_16": _SUPERGRAFX_PC_ENGINE, "nec_turbografx_cd": _SUPERGRAFX_PC_ENGINE,
+        },
     ),
     "mednafen_vb": Spec(
         "https://github.com/libretro/beetle-vb-libretro.git", "master", "libretro.cpp",
@@ -350,16 +382,31 @@ SPECS: dict[str, Spec] = {
     ),
     "mesen-s": Spec(
         "https://github.com/libretro/Mesen-S.git", "master", _MESEN_S,
-        native={"nintendo_super_game_boy": _MESEN_S_SUPER_GAME_BOY},
+        native={
+            "nintendo_game_boy": _MESEN_S_GAME_BOY, "nintendo_game_boy_color": _MESEN_S_GAME_BOY, "nintendo_snes": _MESEN_S_SNES,
+            "nintendo_super_game_boy": _MESEN_S_SUPER_GAME_BOY,
+        },
     ),
     "mgba": Spec(
         "https://github.com/libretro/mgba.git", "master", _MGBA,
         macro=("CMakeLists.txt", r"^project\((\w+)"),  # projectName is CMake's PROJECT_NAME
-        native={"nintendo_game_boy_advance": Frame(
-            Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
-            Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),"),
-            Stated(240 / 160, (_MGBA_ASPECT, (_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = 240,"), (_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = 160,"))),
-        )},
+        native={
+            "nintendo_game_boy": _MGBA_GAME_BOY, "nintendo_game_boy_color": _MGBA_GAME_BOY,
+            "nintendo_game_boy_advance": Frame(
+                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
+                Read(_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),"),
+                Stated(240 / 160, (_MGBA_ASPECT, (_GBA_VIDEO, r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = 240,"), (_GBA_VIDEO, r"^\s*GBA_VIDEO_VERTICAL_PIXELS = 160,"))),
+            ),
+            "nintendo_super_game_boy": Frame(  # with its border, an option that's on by default
+                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
+                Read(_GB_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = (\d+),"),
+                Stated(256 / 224, (
+                    _MGBA_ASPECT, (_GB_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = 256,"), (_GB_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = 224,"), _MGBA_MODEL,
+                    _default(_MGBA_OPTIONS, "mgba_sgb_borders", "ON"),
+                    ("src/gb/gb.c", r"cart->sgb == 0x03 && cart->oldLicensee == 0x33\) \{\s*gb->model = GB_MODEL_SGB;"),
+                )),
+            ),
+        },
     ),
     "mupen64plus_next": Spec(
         "https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c",
@@ -389,7 +436,19 @@ SPECS: dict[str, Spec] = {
     ),
     "picodrive": Spec(
         "https://github.com/libretro/picodrive.git", "master", _PICO,
-        native={"sega_32x": _PICO_16_BIT},
+        native={
+            "sega_32x": _PICO_16_BIT, "sega_cd": _PICO_16_BIT, "sega_genesis": _PICO_16_BIT,
+            "sega_game_gear": Frame(  # a cartridge in the console's Master System mode is 256x192, so 1.333
+                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = \d+;\s*columns = (\d+);"),
+                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = (\d+);\s*columns = \d+;"),
+                Stated(160 / 144, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*lines = 144;\s*columns = 160;"), (_PICO, r"\|POPT_EN_GG_LCD$"))),
+            ),
+            "sega_master_system": Frame(  # a game that blanks its left column is 248 wide, so 1.292; one in the 224-line mode is 256x224, so 1.143
+                Read("pico/mode4.c", r"^\s*int lines = \d+, columns = (\d+), loffs, coffs;"),
+                Read("pico/mode4.c", r"^\s*int lines = (\d+), columns = \d+, loffs, coffs;"),
+                Stated(256 / 192, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*int lines = 192, columns = 256, loffs, coffs;"))),
+            ),
+        },
     ),
     "pokemini": Spec(
         "https://github.com/libretro/PokeMini.git", "master", _POKEMINI,

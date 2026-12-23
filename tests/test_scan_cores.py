@@ -3,7 +3,7 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import CoreSource, Native, StoredCore, data_dir
+from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
@@ -164,12 +164,17 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
             assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
 
 
-def test_every_core_has_a_frame_for_each_system_it_runs_and_its_patterns_have_the_groups_a_number_needs():
-    systems = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))["systems"]
-    runs = {core: {system for system, entry in systems.items() if entry.get("core") == core} for core in SPECS}
-    assert sum(map(len, runs.values())) == 33
+def test_every_core_has_a_frame_for_each_system_it_may_run_and_its_patterns_have_the_groups_a_number_needs():
+    defaults, apps = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8")), Apps()
+    builds = {build["id"]: core for core, entry in defaults["cores"].items() for build in entry["builds"]}
+    listed, folders = apps.stored("esde").facts.systems, apps.folders()
+    runs = {core: set() for core in SPECS}
+    for system, entry in defaults["systems"].items():
+        for core in {entry.get("core"), *(builds.get(command.core) for command in listed[folders[system]].commands)} - {None}:
+            runs[core].add(system)
+    assert "nintendo_game_boy" in runs["gambatte"] & runs["mgba"]  # by default, and by one of ES-DE's commands
     for core, spec in SPECS.items():
-        assert runs[core] <= set(spec.native) <= set(systems), core
+        assert runs[core] <= set(spec.native) <= set(defaults["systems"]), core
         for system, frame in spec.native.items():
             pins = list(frame.rests_on) if isinstance(frame, PerGame) else []
             for name in ("width", "height", "aspect") if isinstance(frame, Frame) else ():

@@ -4,7 +4,8 @@
   "source": {"repository": "https://github.com/libretro/blueMSX-libretro.git", "branch": "master", "commit": "75de53a3c851e1e951f09add6b59314cdf06b46b"},
   "library_name": "blueMSX",
   "native": {
-    "cbs_colecovision": {"size": [272, 240], "aspect": 1.133}
+    "cbs_colecovision": {"size": [272, 240], "aspect": 1.133},
+    "sega_sg_1000": {"size": [272, 240], "aspect": 1.133}
   },
   "options": null
 }

@@ -5,6 +5,7 @@
   "library_name": "FinalBurn Neo",
   "native": {
     "arcade_finalburnneo": null,
+    "arcade_mame2003plus": null,
     "snk_neo_geo": null
   },
   "options": null

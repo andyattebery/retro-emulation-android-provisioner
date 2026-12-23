@@ -4,7 +4,11 @@
   "source": {"repository": "https://github.com/libretro/picodrive.git", "branch": "master", "commit": "dbdec263599e9aed2a845899ee7e2c32ee74ef0c"},
   "library_name": "PicoDrive",
   "native": {
-    "sega_32x": {"size": [320, 224], "aspect": 1.429}
+    "sega_32x": {"size": [320, 224], "aspect": 1.429},
+    "sega_cd": {"size": [320, 224], "aspect": 1.429},
+    "sega_game_gear": {"size": [160, 144], "aspect": 1.111},
+    "sega_genesis": {"size": [320, 224], "aspect": 1.429},
+    "sega_master_system": {"size": [256, 192], "aspect": 1.333}
   },
   "options": null
 }
