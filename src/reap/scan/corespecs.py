@@ -587,7 +587,7 @@ SPECS: dict[str, Spec] = {
             Stated(384 / 272 * 0.93650794, (
                 (_VICE, r"^\s*ar = \(\(float\)width / \(float\)height\) \* par;\n#elif defined\(__XVIC__\)$"),  # x64sc's branch
                 (_VICE, r"case RETRO_REGION_PAL:\s*par = 0\.93650794f;"),
-                (_VICE, r"^\s*system_av_info\.geometry\.aspect_ratio = retro_get_aspect_ratio\(retrow_crop, retroh_crop, false\);"),
+                (_VICE, r"^\s*info->geometry\.aspect_ratio = retro_get_aspect_ratio\(retrow, retroh, false\);"),  # update_geometry's is sent only once a crop is picked
                 _default(_VICE, "vice_aspect_ratio", "auto"), _VICE_MODEL,
             )),
         )},

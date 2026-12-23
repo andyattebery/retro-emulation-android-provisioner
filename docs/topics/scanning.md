@@ -935,7 +935,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, or more than one place (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
