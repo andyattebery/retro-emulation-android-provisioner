@@ -104,7 +104,7 @@ An app's stored scan gains one line after `input` (PPSSPP's shown). The other si
 
 ## How each core's numbers are found
 
-Read at each core's stored commit, then again at its branch's head on 2026-12-23. 17 of the 24 heads had moved, and
+Read at each core's stored commit, then again at its branch's head on 2026-12-23. 16 of the 24 heads had moved, and
 all 47 pairs of core and system read the same at both. **R** is read by a pattern, **S** stated with the lines it rests
 on; the letters are width, height, aspect. Every option that changes an ordinary game's frame is pinned at its default.
 

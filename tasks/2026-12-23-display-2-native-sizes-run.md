@@ -1,8 +1,8 @@
 # Display plan 2, native sizes: the run
 
 ## Status: In progress
-Started: 2026-12-23 09:12 CST · Updated: 2026-12-23 09:43 CST
-Tasks 1 and 2 are built and in review. The fact reviews are in, and Tasks 4 to 6 of the plan hold what they found.
+Started: 2026-12-23 09:12 CST · Updated: 2026-12-23 09:59 CST
+Tasks 1 and 2 are done, Task 3 is in review, and Task 4 is being built.
 
 ## Goal
 
@@ -42,5 +42,10 @@ the branch ready for the user to merge.
 - 2026-12-23 09:41 CST: the plan's Tasks 4 to 6 rebuilt on the reviews and replayed: each task's tree is the one tested,
   and the last passes 2,176 with 1 skipped on both.
 - 2026-12-23 09:43 CST: Task 1's nine fixes are in (`5506ea5`); 2,164 passed and 1 skipped on both.
+- 2026-12-23 09:49 CST: Task 1's re-review is clean. Task 2's review found that a number read by a pattern that starts higher
+  up was named at the pattern's line, up to 22 lines off, and that a value with no line at all passed. Both fixed.
+- 2026-12-23 09:59 CST: Task 2's re-review is clean (`1c046c6`, `123c4da`, `800ec0f`). Task 3 is built (`682c55a`): the scan, the report and
+  `accept` carry the frames; 2,170 passed and 1 skipped on both. My own read of Task 4's block before it was built found an
+  argument with no test; the plan has one now.
 
 ## Open / blocked
