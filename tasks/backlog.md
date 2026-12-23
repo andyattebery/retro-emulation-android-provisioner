@@ -56,8 +56,9 @@ the item, and where the detail is.
   (tasks/2026-10-12-spec-installation.md)
 - 2026-10-14 impl-05: `reap-scan apps accept APP --reviewed`, to store the reviewed commit again. The trigger set on
   2026-10-14 (an app's newest release past its reviewed one) fired with WatermelonDS rc3, and rc2 was re-stored by a
-  one-off script. (tasks/2026-10-14-impl-05-run.md, 2026-10-14-esde-scanner.md,
-  2026-10-16-scanner-sweep-task-4-accept.md)
+  one-off script. Display plans 2 and 3 (2026-12-23) each do the same by hand or by script: the scanner changed and the
+  release didn't. (tasks/2026-10-14-impl-05-run.md, 2026-10-14-esde-scanner.md,
+  2026-10-16-scanner-sweep-task-4-accept.md, plans/2026-12-23-display-3-armsx2-hakux.md)
 - 2026-10-14 impl-05: where type corrections live for the ten `retroarch.cfg` keys RetroArch declares `SETTING_PATH`
   (URLs, passwords, an IP, a nickname): the mapping, or a list in the scanner. (tasks/2026-10-14-impl-05-run.md)
 - 2026-10-14 impl-05: whether `netplay_nickname` is a secret; whether a successful `accept` prints the report (a tag
@@ -315,10 +316,17 @@ the item, and where the detail is.
 - 2026-12-23 display plan 3 → display plan 4: an app's own largest scale. hakuX stops at 4x and the setting takes 8; the
   stored scan's `values` say so. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 - 2026-12-23 display plan 3 → display plan 4: a by-hand display line whose value is the app's own default (the original
-  shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default.
+  shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default. One isn't what
+  every new install has: ARMSX2's renderer, stored as `vulkan`, starts at `auto` without Vulkan 1.1.
   (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-23 display plan 3 → display plan 4: if the user takes `menu_path`, melonDS's and WatermelonDS's readers don't give
-  it, so their display lines keep a typed path. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
+  lines keep a typed path, or their readers gain it first. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: a by-hand line that names a key should be Broken when a release takes the key's
+  `menu_path` away. A row that leaves the app's screen is only Changed today, and `accept` stores the loss.
+  (plans/2026-12-23-display-3-armsx2-hakux.md, "What the two readers leave")
+- 2026-12-23 display plan 3 → display plan 4's device step: follow ARMSX2's and hakuX's display lines in the apps. Their
+  labels and menu paths come from the source alone; nobody has seen them on a device.
+  (plans/2026-12-23-display-3-armsx2-hakux.md)
 
 ## Anyone, when passing
 

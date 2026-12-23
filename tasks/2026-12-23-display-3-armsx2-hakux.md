@@ -1,9 +1,9 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
-## Status: Blocked
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 08:27 CST
-The report below and the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`) are done. The plan waits on the
-user's three answers. Nothing is built.
+## Status: Done
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 10:13 CST
+The report below, the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`, answered) and the plan
+(`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The plan waits for the user's approval. Nothing is built.
 
 Written for plan 3 of the approved display design, `plans/2026-12-22-display-first-pieces-design.md` on branch
 `claude/display-research-6a517d` (commit `c0e3bf2`, not on `main`), its sections 3, 4 and 6.
@@ -45,11 +45,15 @@ Each is a property of a settings class, a name in the JSON string `config.global
   API; "Display Effects" (`:450`, `I18n.kt:1915`) holds Display Filter; "Display Fixes" (`I18n.kt:781`) Integer Scaling.
 - **A row names its setting:** every one of the five has `field = "<name>"`, the same name as in `config.global`. In all of
   `ui/` 216 rows have one, and in `ui/settings/` all 202 distinct names are in `config.global`.
-- **`config.global` in full:** `toJson()` (`Settings.kt:2007`) writes 264 names. (`tasks/2026-12-22-armsx2-research.md`
-  says 268: it counted the 4 fields of each entry in one list.) 262 are written from a property, one to a line, and 242 of
-  those have a literal default; 16 go through a nested class, 3 default to a constant and 1 to a sum. The other 2 hold
-  more than one value: `dev9EthHosts`, a list, and `shaderChainParams`, a map (`:706`, `:828`). None is a password or a
-  token, going by their names.
+- **`config.global` in full:** 263 names. `toJson()` (`Settings.kt:2007`) writes 264, and what is saved is
+  `toGlobalJson()` (`:2005`; `A/config/ConfigStore.kt:254`), which takes out `dynamicPacing`, a setting only a game can
+  have. (`tasks/2026-12-22-armsx2-research.md` says 268: it counted the 4 fields of each entry in one list.) 261 of the 263
+  are written from a property, one to a line. The other 2 hold more than one value: `dev9EthHosts`, a list, and
+  `shaderChainParams`, a map (`:706`, `:828`). None is a password or a token, going by their names.
+- **A new install starts with the defaults,** but for `renderer`, which is `auto` on a device without Vulkan 1.1
+  (`freshInstallSettings`, `ConfigStore.kt:290-293`).
+- **13 of the Renderer tab's 50 labelled rows show only while another setting is on,** such as Shade Boost's four sliders.
+  None is in the table above.
 - **How regular the rows are:** 23 of the 216 have options or a selected index that isn't a literal list and the plain
   property. Of the five above, that is Upscale (its own list of options) and Graphics API (a list of ids).
 - **The app's own search index isn't a source to trust.** `A/ui/settingshub/SettingsSearchIndex.kt:28-302` lists each row
@@ -105,7 +109,8 @@ All in the private `x1box_prefs.xml`, already in the stored scan with their defa
   them (the language) with a label but no values, since its option labels are built as the app runs. Two more switches show
   only in a debug build (`:207`, `:243`). Two more choices, the clock and the theme, don't set a property that way. The
   network settings are on another screen.
-- **The shapes are the same** at v1.0.0 to v1.3.0, but v1.0.0 has no `SCALES` list.
+- **The shapes are the same** at v1.1.0 to v1.3.0. v1.0.0's screen is built another way, with no `SubScreen` and no
+  `SCALES` list.
 
 ### hakuX: the 1x size
 
@@ -129,37 +134,37 @@ All in the private `x1box_prefs.xml`, already in the stored scan with their defa
 
 ### Tried in a scratch copy
 
-Prototypes of both readers (`proto_armsx2.py`, `proto_hakux.py`, with the Kotlin shapes both use in `kotlin.py`; 162 lines
-in all) ran over the real sources and wrote their keys into a scratch copy of reap's stored scans.
+Prototypes of both readers ran over the real sources first, and then the readers the plan has. The numbers here are the
+readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed that `dynamicPacing` is taken out.
 
-- **ARMSX2:** 262 keys from `config.global`, the 2 that hold more than one value left out; one has no default the source
-  spells out (`customAspectRatio`, a sum). The Renderer tab and the graphics section it shows give 50 of them a label and 15
-  their values. 8 rows there don't read as they stand: 7 choices whose selection is worked out in code, and the slider for
-  a custom resolution, a second row for the same setting.
+- **ARMSX2:** 261 keys from `config.global`; one has no default the source spells out (`customAspectRatio`, a sum). The
+  Renderer tab and the graphics section it shows give 50 of them a label and 15 their values. 8 rows there don't read as
+  they stand: 7 choices whose values aren't spelled out beside their labels, and the slider for a custom resolution, a
+  second row for the same setting.
 - **hakuX:** the 15 keys above.
 - **Both stored scans load again as written,** and a raw key `ARMSX2.xml: {config.global: {upscaleFloat: 2}}` is checked
-  against its values, with no change to the checks. With one extra field on a key (the design's `menu_path`), the whole
-  test suite passes but one test, which lists the names ARMSX2's private file may hold: 2144 passed, 1 failed, 1
-  skipped.
-- **On earlier releases:** ARMSX2 2.9.7, 3.0 and 3.0.4 read the same way, all four display settings each time (256, 258 and
-  260 keys). hakuX v1.1.0 and v1.2.0 read; v1.0.0 stops the prototype, having no `SCALES`.
-- **The 1x sizes, with plan 2's reader** (`reap.scan.apps.native`, built from the text of its plan at `97f26d5`): ARMSX2
-  640x448 at 1.333, hakuX 640x480 at 1.333. ARMSX2's width and shape are read and its height stated, a field's 224 lines
-  twice; hakuX's width and height are read and its shape stated, one over the other. Each line they rest on (7 and 6) was
-  taken away in turn, and each time the scan stopped.
-- **What ARMSX2's releases changed in `config.global`:** names added or dropped, 2 from 2.9.7 to 3.0, 12 to 3.0.4
+  against its values, with no change to the checks.
+- **On earlier releases:** ARMSX2 3.0.4 reads, 259 keys, all four display settings. 3.0 and 2.9.7 stop the reader: they had
+  no `toGlobalJson`. The prototype read all three. hakuX v1.1.0 and v1.2.0 read; v1.0.0 stops it, its screen built another way. Only
+  the reviewed release and newer ones are ever scanned.
+- **The 1x sizes, with plan 2's reader** (`reap.scan.apps.native`, on its branch at `2738518`): ARMSX2 640x448
+  at 1.333, hakuX 640x480 at 1.333. ARMSX2's width is read, and its height and shape stated: a field's 224 lines twice, and
+  4:3, each with the lines and the app defaults it rests on. hakuX's width and height are read and its shape stated, one
+  over the other. The plan's tests change those lines one at a time (7 and 3), and each change stops the scan.
+- **What ARMSX2's releases changed in `config.global`:** names added or dropped, 2 from 2.9.7 to 3.0, 11 to 3.0.4
   and 4 to 3.0.5, over four weeks; and one default, `lsfgFp16`'s, to 3.0.5. Nothing recorded about the four display settings
   changed, nor about any of hakuX's 15 rows from v1.1.0 to v1.3.0.
 
 ## Decisions
 
-- **Step 3, the plan, waits for the user.** The design view asks three questions whose answers change what the readers and
-  the stored scan hold.
+- **The user answered the design view's three questions "Yes, all three"** (2026-12-23 08:57 CST), as recommended: every
+  setting of one value in `config.global`, labels and values from the Renderer tab only; the new field `menu_path`; the
+  usual 1x sizes.
 - **The rows, not ARMSX2's search index:** the index is the simpler file, but it is kept by hand and is already wrong about
   the one row (Graphics API) plan 4 needs from it.
 - **`config.global`'s names go in as a key path,** `["config.global", "<name>"]`: nested names are already how a key in
   XML, YAML or TOML is written, and the checks take it as it is.
-- **The new field is `menu_path`,** if the user takes it. First proposed as `screen`; the display design's thread pointed out
+- **The new field is `menu_path`.** First proposed as `screen`; the display design's thread pointed out
   that plan 1 uses `screen` for a handheld's display, in each models file, in a profile, and as `Screen` in `reap.appdata`,
   the package the stored scan is in. The docs already say "menu path" for this (devices.md, checks 19 and 50). `where` was
   the other candidate, a by-hand route's word: its text ends with the setting's name, which the scan keeps in `label`, and
@@ -167,6 +172,38 @@ in all) ran over the real sources and wrote their keys into a scratch copy of re
 - **`dev9EthHosts` and `shaderChainParams` are left out,** and named among what the scanner doesn't read. The stored scan has
   no type for a list or a map inside a value, and `string`, which the first prototype gave them, would be false.
 - **A choice with a fixed list is an `enum`,** though the app stores a number, as melonDS's resolution already is.
+- **ARMSX2's rows are found by walking the tab's functions from `RendererTab`,** not by the heading last seen above a row in
+  the file. The prototype did the second, and put Overlay Artwork's two rows straight under Renderer: they are in a
+  function of their own, called under that heading. hakuX's screen is one list in one function, so there the last heading
+  is right, and a row outside the list is a scanner problem.
+- **`toJson` is read statement by statement, and anything but a `put` of a name stops the scan.** A search for `put(` lines
+  would miss a setting saved some other way, silently.
+- **What a reader leaves is a list in the scanner, each entry with its reason** (`LEFT`), as the sweep's unread files are. An
+  entry for something the source no longer has is ignored, for the sweep's reason too: one scanner reads the reviewed
+  release and the newest.
+- **A row of ARMSX2's has to change the setting it names, and a switch has to save what it shows.** `field` is there for the
+  app's own marks, so a row that names one setting and changes another would give the wrong one its label; `!it` would turn
+  the label around.
+- **Each reader lists the parts of the screen that show no setting, and any other part stops the scan** (`PLAIN`, `PARTS`).
+  First ARMSX2's looked only at functions named `…Section` or `…Row`, and hakuX's at those given its settings. A row moved
+  into `HdrCard(state)`, or a new kind of heading in hakuX's list, would have gone by unseen, the second putting the rows
+  after it under the wrong heading. The cost: a purely decorative new part stops the scan too, until its name is listed.
+  ARMSX2's updates to 3.0 and to 3.0.4 each had one, its update to 3.0.5 none; none of hakuX's did.
+- **`localLinkRoomCode` is `secret`,** the only one. ARMSX2 calls the code "not security", but it authenticates the packets
+  two devices exchange, and the app's bug reports leave it out (`A/bugreport/Scrubber.kt:261`). A text setting named like a
+  secret that the scanner doesn't list stops the scan, as Flycast's and PPSSPP's do.
+- **The app's own defaults a 1x size depends on are checked against the keys the scan has read** (`FRAME_AT`,
+  `at_defaults`), not pinned as source lines. Plan 2 decided that an app's `FRAME` pins no option default, since the stored
+  scan reports a changed one. But a report that says `video_720p`'s default changed says nothing of the size.
+- **A default the reader can't read stops the scan, but for the one named** (`NO_DEFAULT`): before the review, a text given
+  by a constant, `0xFF` or `1 shl 3` gave none in silence.
+- **A row that leaves the screen doesn't stop the scan.** Its setting loses its label, its values and its `menu_path`, and
+  the report says Changed. Stopping would need a list of every setting that isn't on the screen: 13 for hakuX, 211 for
+  ARMSX2. Plan 4's by-hand lines name a key, so there the loss can count as Broken; it is in the backlog for plan 4.
+- **The scans are stored by a short script that runs the scanner on the reviewed release,** not by `accept`, which takes a
+  newer one if there is one. `accept --reviewed` is in the backlog already, and this is its second use this week.
+- **`docs/architecture.md`'s edits are given as text to insert,** not as a diff: they are inside table rows of over a
+  thousand characters that plan 2 changes too, so either plan's diff would fail after the other's.
 
 ## Progress
 
@@ -180,13 +217,33 @@ in all) ran over the real sources and wrote their keys into a scratch copy of re
   and the suite run again with the new name, with the same results.
 - 2026-12-23 08:27 CST: every recorded fact compared across four ARMSX2 releases and three of hakuX's; the two
   settings that hold more than one value taken out of the prototype, and the counts and the suite run again.
+- 2026-12-23 08:57 CST: the user's three answers. The plan begun, its code first, in a scratch clone of this branch.
+- ~2026-12-23 09:21 CST: the readers, their tests and both stored scans finished in the scratch clone, a commit a task. The
+  261 found, by reading how `config.global` is saved. Whole suite on 3.11 and 3.14: 2224 passed, 1 skipped (2145 before).
+  `reap-scan apps scan armsx2 hakux --reviewed` reproduces both. Breaking each line of the new code in turn: of 154 breaks
+  the tests noticed 128; the other 26 change nothing, or are caught a step later.
+- ~2026-12-23 09:27 CST: the two 1x sizes built on plan 2's branch (`f821213`), with the rest of that plan applied from its
+  text: 2271 passed, 1 skipped, on both Pythons.
+- ~2026-12-23 09:35 CST: the plan written, every code block taken from those commits, and applied again from its own text on
+  four fresh clones: this branch, plan 2's, plan 1's (`41ef527`) and the folder check's (`934bb21`). Each gave the tested
+  code, and every suite passed.
+- ~2026-12-23 09:50 CST: ARMSX2's own loader (`fromJson`) checked against the 261 stored settings: the same types and
+  properties for all, one of them under an older name too.
+- ~2026-12-23 10:05 CST: a pre-flight by a reviewer on Opus who saw only the plan and the sources. Tasks 1 to 4 replayed as
+  written and every fact stored was right, by a reader of its own. It found ten things: Task 5 no longer fitted plan 2's
+  branch, which had moved; changes a release could make to either screen that gave a wrong or missing fact and no error; and
+  a few untrue sentences. While it ran, my own reading had found three of the same, and two more (a `Float` saved some other
+  way, a settings group given values of its own). All are fixed, each with a test. One of its commands, `reap config show`,
+  lists devices through adb, which this task rules out: no device was connected, and nothing was changed.
+- 2026-12-23 10:13 CST: the plan made again from the final commits and replayed from its text on four fresh
+  clones: this branch (2246 passed, 1 skipped, on 3.11 and 3.14), plan 2's at `2738518` with the rest of its plan (2294, on
+  both), the folder check's at `6e4aae9` (2273) and plan 1's at `0efb29e` (2305). Each task's commit passes alone.
+  `--reviewed` reproduces both scans.
 
 ## Open / blocked
 
-- **The user's three answers,** in the design view: how many of ARMSX2's settings the scan records; whether a key gains
-  `menu_path`; what 1x size the two apps get.
-- **Then the plan,** `plans/2026-12-23-display-3-armsx2-hakux.md`, with its full code and tests. The prototypes are in the
-  session group's notes folder, outside the repo, under `display-plan-3-prototypes/`; the shapes they read are in the report.
-- **`native` and its reader are plan 2's** (branch `claude/keen-curran-2933d7`): the two 1x sizes go in after it is
-  merged. Its test `test_the_apps_whose_scanner_reads_a_1x_size` then needs both apps added.
-- For plan 4: four lines in `tasks/backlog.md`.
+- **The plan waits for the user's approval,** `plans/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built.
+- **Its Task 5, the 1x sizes, needs plan 2 on the branch** (`claude/keen-curran-2933d7`, being built). The other tasks don't.
+- For plan 4: six lines in `tasks/backlog.md`.
+- The scratch commits and the scripts that made and replayed the plan are in the session group's notes folder, outside the
+  repo, under `display-plan-3-code/`.

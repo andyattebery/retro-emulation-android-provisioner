@@ -1,13 +1,15 @@
 # Display plan 3: reading ARMSX2's and hakuX's display settings
 
-A design view, for the user to answer. Plan 3 of `plans/2026-12-22-display-first-pieces-design.md` (branch
+The design view of plan 3 of `plans/2026-12-22-display-first-pieces-design.md` (branch
 `claude/display-research-6a517d`), whose section 3 asks for it. The facts, each with its file and line, are in
-`tasks/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built. Three questions below are yours, and the plan is written
-after them.
+`tasks/2026-12-23-display-3-armsx2-hakux.md`.
 
-Revised 2026-12-23 08:27 CST: the new field is `menu_path`. It was `screen`, which display plan 1 uses for a
-handheld's display. The 1x sizes are now read with plan 2's reader, and question 1 counts 262 settings where it said 264.
-The three questions are the same.
+**Answered 2026-12-23: "Yes, all three",** the recommended answer to each question below. The plan is
+`plans/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built.
+
+**The numbers below are the finished readers',** and one differs from what the user was asked: ARMSX2's scan records 261
+settings, not 262. The one less, `dynamicPacing`, is a setting only a game can have, which ARMSX2 takes out before it saves
+the global ones (`config/Settings.kt:2005`).
 
 ## In short
 
@@ -34,12 +36,12 @@ Both apps keep these in private storage, so every line is by hand, as you chose.
 
 | piece | change |
 |---|---|
-| `reap.scan.apps.kotlin` | new and small: finds a Kotlin call's arguments and a list's items. Both readers need it |
-| `reap.scan.apps.armsx2` | reads the settings, the Renderer tab's rows, their English text, and the 1x size |
+| `reap.scan.apps.kotlin` | new: finds a Kotlin call's arguments and a list's items. Both readers need it |
+| `reap.scan.apps.armsx2settings` | new: reads ARMSX2's settings, the Renderer tab's rows and their English text, for `reap.scan.apps.armsx2`, which gains the 1x size |
 | `reap.scan.apps.hakux` | reads the settings screen's switches and choices, their text, and the 1x size |
-| `reap.scan.apps.native` | plan 2's reader of a 1x size, used as it is |
-| `reap.appdata`'s stored scan | a key gains `menu_path`, if you agree (question 2). `native` comes from plan 2 |
-| `armsx2.scan.json`, `hakux.scan.json` | accepted again |
+| `reap.scan.apps.native` | plan 2's reader of a 1x size, which gains a check of the app's own defaults the size depends on |
+| `reap.appdata`'s stored scan | a key gains `menu_path` (question 2). `native` comes from plan 2 |
+| `armsx2.scan.json`, `hakux.scan.json` | written again by the scanners |
 | the two mappings | untouched: their lines are plan 4's |
 
 Nothing in `src/reap/settings/` changes.
@@ -48,11 +50,11 @@ Nothing in `src/reap/settings/` changes.
 
 ```
 ARMSX2
-  config/Settings.kt               the settings it saves  -> 262 of the 264, each with its type and default
-  ui/settings/RendererTab.kt       the Renderer tab       -> each row's label, its values, the section it is in
-  ui/settings/RendererBackendSection.kt                   -> the Graphics API row, shown inside that tab
-  ui/settingshub/SettingsScreen.kt which tab shows it, and the titles above it
-  i18n/I18n.kt                     the English text of each label
+  config/Settings.kt, ConfigStore.kt   the settings it saves  -> 261 of the 264, each with its type and default
+  ui/settings/RendererTab.kt           the Renderer tab       -> each row's label, its values, the section it is in
+  ui/settings/RendererBackendSection.kt                       -> the Graphics API row, shown inside that tab
+  ui/settingshub/SettingsScreen.kt     which tab shows it, and the titles above it
+  i18n/I18n.kt                         the English text of each label
   pcsx2/GS/GSState.cpp, GS.h, Renderers/Common/GSRenderer.cpp  -> 1x: the NTSC mode's size, and what the scale multiplies
 
 hakuX
@@ -60,7 +62,7 @@ hakuX
   data/AppPrefs.kt                 that property          -> its key (already read)
   res/values/strings.xml           the English text of each label
   hw/xbox/hle/pb/pbdraw.c, hw/xbox/hle/vk/back.c, native/app/present.c  -> 1x: the size, what the scale multiplies, the shape
-  data/AppPrefs.kt again           that 720p and 1080i are off by default, which the size rests on
+  data/AppPrefs.kt again           the defaults the size rests on: 720p and 1080i off, and the picture's shape
 ```
 
 In ARMSX2 a row and its setting are tied by name: each row carries `field = "aspectRatio"`, the name the setting is saved
@@ -68,14 +70,14 @@ under. In hakuX they are tied by the property the choice sets.
 
 ## The stored scan
 
-Real output of the prototype, one key from each app. `menu_path` is the new field.
+Real output, one key from each app. `menu_path` is the new field.
 
 ```json
 {"file": "ARMSX2.xml", "key": ["config.global", "displayBilinear"], "type": "enum", "default": "1", "values": [{"value": "0", "label": "Nearest"}, {"value": "1", "label": "Smooth"}, {"value": "2", "label": "Sharp"}], "label": "Display Filter", "menu_path": ["Settings", "Renderer", "Display Effects"]}
 {"file": "x1box_prefs.xml", "key": ["render_scale"], "type": "enum", "default": "1", "values": [{"value": "1", "label": "1x (native)"}, {"value": "2", "label": "2x"}, {"value": "3", "label": "3x"}, {"value": "4", "label": "4x"}], "label": "Resolution scale", "menu_path": ["Settings", "Graphics"]}
 ```
 
-And one line for each app, real output too: plan 2's reader, run from its plan's text on the two sources.
+And one line for each app, real output too, with plan 2's reader.
 
 ```json
 "native": {"size": [640, 448], "aspect": 1.333}      ARMSX2
@@ -86,36 +88,42 @@ And one line for each app, real output too: plan 2's reader, run from its plan's
   own raw keys take it with no change.
 - **hakuX:** 15 of its 35 keys gain a label and a place, and five of those their values. The five become `enum`, where
   they were text or a number.
-- **ARMSX2:** 124 keys become 386 under the recommended answer to question 1. 50 of the new ones have a label, 15 their
-  values.
+- **ARMSX2:** 124 keys become 385. 50 of the new ones have a label, 15 their values.
 
 ## What the readers can't see
 
-- **Two of ARMSX2's 264 settings,** a list of network hosts and each shader preset's parameters: a key in the scan is one
-  value. A third, the custom aspect ratio, is there without its default, which the source works out as 16 / 9.
+- **Three of ARMSX2's 264 settings.** Two hold more than one value, a list of network hosts and each shader preset's
+  parameters, and a key in the scan is one value. The third only a game can have. A fourth, the custom aspect ratio, is
+  there without its default, which the source works out as 16 / 9.
 - **ARMSX2's Custom resolution,** a slider from 25% to 800%. The scan lists the 18 fixed steps.
-- **Seven choices on ARMSX2's Renderer tab** whose values are worked out in code, such as Trilinear and Anisotropic. Each
-  keeps its label. None is a display setting plan 4 needs.
+- **Seven choices on ARMSX2's Renderer tab** whose values aren't spelled out beside their labels, such as Trilinear and
+  Anisotropic. Each keeps its label. None is a display setting plan 4 needs.
+- **That a row shows only while another setting is on.** 13 of ARMSX2's 50 do, and none of hakuX's. None of the 13 is one
+  plan 4 needs.
 - **hakuX's language, clock and theme:** the first keeps its label without values, the other two get nothing. Two switches
   that only a debug build shows are left out.
+- **Where a row went.** One that leaves the screen takes its setting's label, values and place with it. The report says
+  Changed; the scan doesn't stop.
 - **Either app's settings for one game,** which override these and stay out, as today.
 - **The text in any language but English.**
 
 Each row or choice a reader leaves is listed in the scanner with its reason, as files are for the sweep. **A new row it
-can't read stops the scan** and names the line. So does a label with no English text, a default that isn't among the
-values, a row for a setting the app doesn't save, and a tab or a title the reader can't find.
+can't read stops the scan** and names the line. So does a part of the screen it doesn't know, a label with no English text,
+a default that isn't among the values, a row for a setting the app doesn't save, and a tab or a title the reader can't find.
 
 ## Questions for you
 
+All three answered as recommended. They are kept as they were asked, but for the numbers.
+
 ### 1. How many of ARMSX2's settings should the scan record?
 
-- **All of them: 262, every one that is a single value (recommended).** reap's rule is every key in a file a scanner
+- **All of them: 261, every one that is a single value (recommended).** reap's rule is every key in a file a scanner
   reads, so that a new reap setting finds its route without anyone going back to the source. ARMSX2's shaders, its
   anti-aliasing and its frame-rate settings are all in there, and reap's shader and 120 Hz work comes next. Labels and
   values come only for the Renderer tab's rows; the other tabs' settings get a name, a type and a default.
   **The cost:** between the four releases I compared, 2.9.7 to 3.0.5, over four weeks, ARMSX2 added, dropped or changed 2,
-  12 and 5 of these. Each would be a line in a release's report for someone to pass over. And `apps.armsx2.raw` would
-  accept 262 names reap can't write, though no raw key is written for any app today.
+  11 and 5 of these. Each would be a line in a release's report for someone to pass over. And `apps.armsx2.raw` would
+  accept 261 names reap can't write, though no raw key is written for any app today.
 - **Only the four display settings.** Quiet: nothing recorded about the four changed between those releases. The
   next reap setting that touches ARMSX2 needs the scanner changed again, and a display setting ARMSX2 adds goes unnoticed.
 
@@ -132,7 +140,8 @@ values, a row for a setting the app doesn't save, and a tab or a title the reade
   **The cost:** a field that only these two scanners fill at first. melonDS's and WatermelonDS's display lines keep a typed
   path until their readers give it too, and plan 4 gains a by-hand line that names a key.
 - **No: the path stays typed.** No schema change, and plan 4 types seven paths, one for each setting in the table above.
-  The scanner would still stop if a row it reads went, but nothing would say that one had moved to another section.
+  Nothing would say that a setting had moved to another section. (As asked, this also said that the scanner would stop if a
+  row it reads went. It doesn't: the setting loses its label, and the report says Changed.)
 
 ### 3. What is a PS2 or Xbox game's 1x size?
 
@@ -162,7 +171,8 @@ What `auto` gives with the usual sizes and the approved numbers:
 - **hakuX stops at 4x,** and a setting may ask for 8. The scan's values say so, so plan 4 can refuse a 6 rather than list
   it.
 - **Two values are already each app's own default:** the original shape, and 1x where a ceiling gives 1. The scan holds
-  the default, so plan 4 can choose not to ask you to set what is already set.
+  the default, so plan 4 can choose not to ask you to set what is already set. One default isn't what every new install
+  has: ARMSX2's renderer, stored as Vulkan, starts at Auto on a device without Vulkan 1.1.
 - **ARMSX2 has a whole-number scaling switch** (Settings > Advanced > Display Fixes: Integer Scaling). You kept that
   setting to RetroArch, so nothing here reads it beyond its name.
 
@@ -179,16 +189,14 @@ What `auto` gives with the usual sizes and the approved numbers:
 - **`native` and its reader are plan 2's,** so the two 1x sizes go in once plan 2 is merged. Everything else can be built
   before. Both plans change `src/reap/appdata/scan.py` and `src/reap/scan/compare.py`, a few lines each and in different
   places.
-- **No format number changes,** and the two stored scans are accepted again.
+- **No format number changes.** Each stored scan is written again by its scanner, at the release its mapping was reviewed
+  at.
 
 | task | size |
 |---|---|
-| 1. docs: `scanning.md`'s field list and the two apps' rows | small |
-| 2. `menu_path` in the stored scan and the comparison, if you agree | small |
-| 3. `kotlin.py`, and hakuX's reader, with tests on its made-up tree | medium |
-| 4. ARMSX2's reader, with tests on its made-up tree | medium |
-| 5. the two 1x sizes, with plan 2's reader once it is merged | small |
-| 6. accept both scans; the one test that lists ARMSX2's private names | small |
-
-The prototypes of both readers are 162 lines together, without the checks a scanner needs. With their output in place of
-the shipped scans the test suite passes, but for the test in task 6.
+| 1. docs, and `menu_path` in the stored scan and the comparison | small |
+| 2. `kotlin.py`, the readers both apps need | small |
+| 3. hakuX's settings screen, and its scan stored again | medium |
+| 4. ARMSX2's settings and its Renderer tab, and its scan stored again | medium |
+| 5. the two 1x sizes, once plan 2 is on the branch | small |
+| 6. the run's record and the backlog | small |
