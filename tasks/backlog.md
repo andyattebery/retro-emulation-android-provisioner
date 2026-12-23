@@ -147,6 +147,9 @@ the item, and where the detail is.
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
+- 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
+  whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
+  is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
 
 ## Waits on a named plan
 
@@ -314,6 +317,39 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-22 display research → the display plan, before its shader piece: six device checks, none run: what
+  `video_shader_dir` reads as in `retroarch.cfg` and whether a preset reap writes can name the bundled pack; that the
+  first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
+  defaults on a 120 Hz panel; the Thor's bottom screen's and the DMG's modes; mupen64plus_next and yabasanshiro under
+  Vulkan. (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
+- 2026-12-22 display research → the shader piece's design: RetroArch's stored scan has no place for a shader preset,
+  and holds no values for `aspect_ratio_index` and no default for `video_shader_enable`, `video_smooth` or
+  `video_driver` (set under `#if`). (tasks/2026-12-22-display-shaders-core-options-research.md, sections 2 and 6)
+- 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
+  `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
+  neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
+  folder's replaces its core's) and rewrites it with every option when the core closes; handy has 6 or 7 options by
+  one build flag. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
+- 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
+  support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
+  beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
+  `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
+- 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
+  video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
+  device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
+- 2026-12-23 display design revision → display plans 2 to 4, from the design the user approved on 2026-12-23 (plan 1,
+  screen facts, is in `main`): native sizes in the core and app scanners; ARMSX2's and hakuX's scanners; then the
+  settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
+  raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`. The branches go into
+  `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
+  RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
+  multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
+  (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
+- 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
+  version and the date; until then `display.resolution_scale: auto` gives them nothing.
+  (plans/2026-12-22-display-first-pieces-design.md, section 6)
 
 ## Anyone, when passing
 
