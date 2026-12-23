@@ -170,10 +170,10 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
     `folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`.
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
-  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
-  ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
-  ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
-  why instead of listing the pick.
+  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick. It stays listed until the
+  app holds the folder, where reap can read the pick back ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a
+  folder must be one the picker takes ([install.md](install.md#by-volume) lists the folders it refuses); for one it would
+  refuse, `plan` notes why instead of listing the pick.
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 

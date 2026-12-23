@@ -206,8 +206,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   facts about its settings`. Any other app with no mapping, such as Obtainium, gets none.
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
-and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps a
-second `plan` empty.
+and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps those lines out
+of a second `plan`.
 
 ### Files that don't exist yet
 
@@ -411,8 +411,8 @@ by-hand app gets one line naming them all:
   asked for `folders.roms`.
 - **A ROM folder is never moved,** whatever changes it: `--move-files` leaves the ROMs where they are. When
   `folders.roms` changes and a frontend leaves a folder that holds anything, `plan` still warns that it won't see
-  what's in it. An app asked for its systems' own folders gets no such warning: of the other folders picked in it, reap knows
-  only those it has a name for, and the pick names them.
+  what's in it, unless that folder is inside the new one. An app asked for its systems' own folders gets no such warning: of
+  the other folders picked in it, reap knows only those it has a name for, and the pick names them.
 
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At

@@ -150,10 +150,11 @@ def _left(
     folder now that is there and holds anything, a FolderMove in `work.moves`. A volume's root holds more than
     the app's files, so it gets a note instead, and is never listed. A folder reap can't list is a note; with
     --move-files it is a problem, and the key or pick waits in `held`. What a ROM folder leaves `stays`: reap never
-    moves ROMs, so --move-files changes nothing for it."""
+    moves ROMs, so --move-files changes nothing for it. A ROM folder inside the new one leaves nothing behind: the app finds
+    its games there all the same, while it looks for saves only at the top."""
     old, new = located.path, moved.folder
     stays = reads.facts.places[name].purpose == "roms"
-    if old is None or new is None or _alike(old) == _alike(new) or not reads.exists(old):
+    if old is None or new is None or _alike(old) == _alike(new) or (stays and _inside(old, new)) or not reads.exists(old):
         return
     if is_volume_root(old):
         work.notes.append(

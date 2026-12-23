@@ -1878,16 +1878,17 @@ def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_gran
     assert rom_lines(b.step.plan(b.run, b.earlier)) == []
 
 
-@pytest.mark.parametrize("app, config, picked, line", [
-    ("watermelonds", enabled("nintendo_ds"), ["Save%20Files"], pick_line("watermelonds", f"{ROMS}/nds")),
+@pytest.mark.parametrize("app, config, picked, lines", [
+    ("watermelonds", enabled("nintendo_ds"), ["ROMs"], [
+        pick_line("watermelonds", f"{ROMS}/nds") + " (it has ROMs)",
+        f"  {'pick':<16} {'watermelonds':<14} pick {SAVE_FILES} as watermelonds's saves folder; first set use_rom_dir = false in the app",
+    ]),
     ("ppsspp", enabled("sony_playstation_portable") + "apps: {ppsspp: {data_folder: ROMs}}\nsettings: {folders: {saves: ROMs/gc}}\n",
-     ["ROMs", "ROMs%2Fgc"], pick_line("ppsspp", f"{ROMS}/psp") + " (it has ROMs/gc)"),  # its saves can't move: no pick is for them
+     ["ROMs", "ROMs%2Fgc"], [pick_line("ppsspp", f"{ROMS}/psp") + " (it has ROMs/gc)"]),  # its saves can't move: no pick is for them
 ])
-def test_a_rom_pick_says_nothing_of_a_folder_you_picked_for_another_place(tmp_path, app, config, picked, line):
+def test_only_a_rom_pick_names_a_wrong_folder_and_never_one_picked_for_another_place(tmp_path, app, config, picked, lines):
     b = rom_bench(tmp_path, app, config, grants=[f"primary%3A{folder}" for folder in picked])
-    b.dev.remote_dirs.add(SAVE_FILES)
-    picks = [each for each in b.step.plan(b.run, b.earlier).lines if each.startswith("  pick ")]
-    assert picks == [line]  # reap sees the other pick: it isn't asked for
+    assert [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")] == lines
 
 
 def test_a_folder_in_dolphins_list_is_picked_and_the_other_systems_is_still_asked_for(tmp_path):
@@ -2078,6 +2079,13 @@ def test_a_new_rom_folder_with_a_marker_of_its_own_doesnt_hide_the_warning(tmp_p
     again = b.step.plan(b.run, b.earlier)  # listed, not picked yet
     assert again.lines == [roms_left("esde", "1 item", ROMS), pick_line("esde", f"{STORAGE}/Games")]
     assert not any("pick it in the app before" in n for n in again.notes)
+
+
+def test_a_rom_folder_inside_the_new_one_leaves_nothing_behind(tmp_path):
+    b = esde_bench(tmp_path, SNES)
+    b.dev.grant_table = b.dev.grant_table.replace("primary%3AROMs", "primary%3AROMs%2Fsnes")
+    b.dev.remote_files.update({f"{ROMS}/snes/.nomedia": b"", f"{ROMS}/snes/a.sfc": b"rom"})
+    assert b.step.plan(b.run, b.earlier).lines == [pick_line("esde", ROMS) + " (it has ROMs/snes)"]
 
 
 def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_path):
