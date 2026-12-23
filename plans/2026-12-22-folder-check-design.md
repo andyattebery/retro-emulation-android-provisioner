@@ -1,6 +1,6 @@
 # Folder check: a pick stays listed until it's made
 
-**Status:** proposed 2026-12-22. Its one decision is made (`none`, the user, 2026-12-22); the design waits on the user's approval. It builds on system files
+**Status:** approved by the user, 2026-12-23, with `none` as the way to say no to a folder. It builds on system files
 (`claude/system-files-design-9f558c`, read at `0b7891b`), so it starts once that has merged, and lands before the RP5 run.
 It comes from concept 1 of `tasks/2026-12-22-old-project-survey.md`. The user chose "keep listing it" on 2026-12-22.
 
