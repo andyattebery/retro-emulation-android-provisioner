@@ -1,6 +1,7 @@
 # Folder check: a pick stays listed until it's made
 
-**Status:** approved by the user, 2026-12-23, with `none` as the way to say no to a folder. It builds on system files
+**Status:** approved by the user, 2026-12-23, with `none` as the way to say no to a folder. The build
+plan is `plans/2026-12-23-folder-check.md`. It builds on system files
 (`claude/system-files-design-9f558c`, read at `0b7891b`), so it starts once that has merged, and lands before the RP5 run.
 It comes from concept 1 of `tasks/2026-12-22-old-project-survey.md`. The user chose "keep listing it" on 2026-12-22.
 
@@ -67,6 +68,7 @@ With `none`, a key reap wrote earlier stays as it is: reap doesn't move the fold
 |---|---|
 | `settings/places.py` | a picker move whose `kept` is `grant` or `key` sets `repeats` |
 | `settings/moving.py` | works out the folder to name; leaves out a folder set to `none` |
+| `settings/system_files.py` | nothing: a DS or DSi BIOS folder you filled is a pick too, so it also stays listed until picked |
 | `settings/wanted.py`, `step.py` | the words in brackets are a field of their own, printed after the text. The text stays as recorded, because `--move-files` compares it |
 | `data/settings.json`, `appdata/settings.py`, `config/validate.py` | `folders.roms`, `saves` and `states` take `none` |
 | docs | `spec.md` features 12 and 14; `settings.md` "Folders"; `writing.md` "Moving a place" and "What reap records"; `devices.md` checks 21 and 41, which say a pick is listed once |
