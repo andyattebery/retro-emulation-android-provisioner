@@ -1,8 +1,9 @@
 # Survey of the earlier project: the run
 
 ## Status: Done
-Started: ~2026-12-22 17:16 CST · Updated: 2026-12-22 17:32 CST
-The report is `tasks/2026-12-22-old-project-survey.md`. It waits on the user's review; nothing from it is used until then.
+Started: ~2026-12-22 17:16 CST · Updated: 2026-12-22 18:26 CST
+The report is `tasks/2026-12-22-old-project-survey.md`. The user has decided its concepts (section 4, "What you decided"); nothing
+is built from them yet.
 
 ## Goal
 Read `retro-emulation-scripts` whole for facts, capabilities and concepts that could speed up reap, and report them for
@@ -33,8 +34,15 @@ unchanged. This file is the worker's log; the report is the deliverable.
   writes for R2 on each model.
 - 2026-12-22 17:32 CST: report written. A script checked that all 212 file citations exist and are long enough, and the start of each cited
   passage was read. Searched both files for serials, addresses, card ids, host names and account names: none.
+- ~2026-12-22 18:11 CST: went through the concepts with the user. Six of the twelve were already settled or needed nothing. Checked
+  what a second plan says after a missed, wrong and right folder pick, on the tests' simulated device: the same in all three.
+- 2026-12-22 18:26 CST: the user answered the other six on cards. Three as recommended (folder picks, seen working, one check against the apps'
+  files) and one in a better form than first proposed (one line per reason). Two of my recommendations were wrong: a committed list
+  of expected output is the old project's "golden" test, which the user doesn't want; and a typed reason for each missing setting is
+  what filled the old store with prose nobody checked. The report, the backlog and the shared notes are updated.
 
 ## Open / blocked
-- The user's review of the report (section 4's concepts, 2.2's order of apps).
-- Six facts wait on a device or a named plan. They are in `tasks/backlog.md`, dated 2026-12-22, `old-project-survey`.
+- The user: the order of the next app scans (2.2), and whether RetroArch's saves go in a folder per ROM folder (2.1d).
+- Six facts and five decided concepts wait on a device or a plan. They are in `tasks/backlog.md`, dated 2026-12-22,
+  `old-project-survey`.
 - Not read: 20 of the 32 old scanners, most of the plans, the old copies of app source. Counted in the report, section 1.

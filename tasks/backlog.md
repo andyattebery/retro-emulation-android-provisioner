@@ -152,9 +152,8 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-22 old-project-survey → review the report: twelve concepts it recommends for a look, eleven it recommends
-  leaving, and an order for the next app scans (Vita3K, then Eden). Nothing in it is adopted until you say so.
-  (tasks/2026-12-22-old-project-survey.md, section 4 and 2.2)
+- 2026-12-22 old-project-survey → the order of the next app scans. The report proposes Vita3K, Eden, Azahar, ARMSX1 with
+  ARMSX3, Xendroid, Cemu, aPS3e, then Pico8 and DuckStation. (tasks/2026-12-22-old-project-survey.md, 2.2)
 - 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
   rather than per core (`Save Files/Snes9x/`), RetroArch's default and so reap's today: four `sort_…` keys in `retroarch.cfg`
   that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
@@ -338,6 +337,22 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
   process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
   (tasks/2026-12-22-old-project-survey.md, 2.5)
+- 2026-12-22 old-project-survey, decided by the user → a small plan before the RP5 run, once system files has merged (both
+  change `settings/moving.py`, `places.py` and `step.py`): a pick reap can read stays in `plan`'s list until the app holds the
+  right folder, and a wrong one is named. Today it's listed once, made or not, so a second plan says "nothing to do" either
+  way. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → a small plan before the RP5 run: each app's mapping records which
+  settings were seen working, on what app version, device and date, and the scan says when the app is newer. The run gives the
+  first entries. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
+  Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
+  name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
+  reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
+  from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
+  that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
+  line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 
 ## Anyone, when passing
 

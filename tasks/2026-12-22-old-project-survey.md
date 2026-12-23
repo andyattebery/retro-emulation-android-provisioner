@@ -1,7 +1,7 @@
 # What the earlier project holds that could help reap
 
-## Status: Done, for the user to review
-Started: ~2026-12-22 17:16 CST · Updated: 2026-12-22 17:32 CST
+## Status: Done; the user has decided the concepts, and the order of app scans waits
+Started: ~2026-12-22 17:16 CST · Updated: 2026-12-22 18:26 CST
 A survey of `~/Projects/retro-emulation-scripts` ("the earlier project"). Nothing in it has been adopted: no code
 copied, no design carried over, no doc or source of reap changed, and the old repository is as it was.
 
@@ -33,7 +33,7 @@ evidence and a method for reap's own check, not a pass. Facts I checked myself a
 | 7 | RetroArch puts saves in a folder per core unless told not to, and you chose "by ROM folder only" in September | `folders.saves` gives `Save Files/Snes9x/` today, which reap's docs don't say | [2.1](#21-facts-that-settle-or-contradict-something-in-reap-now) |
 | 8 | A sleeping or locked screen makes RetroArch start and do nothing; and its own log names every file it reads | the first explains a failure reap can't tell apart; the second runs several checks with no taps | [2.5](#25-android-and-adb) |
 | 9 | The groundwork for the Display revision: core options and shaders seen loading, 40 native sizes, RetroArch's menu names | most of what that revision needs to know, with its traps | [2.7](#27-cores-and-systems), [3](#3-capabilities) |
-| 10 | Which settings the old project tried to share across apps and gave up on, aspect ratio among them | `spec.md` plans aspect ratio as one setting; this says why that is hard | [4](#4-concepts-for-review), concept 7 |
+| 10 | Which settings the old project tried to share across apps and gave up on, aspect ratio among them | background for the display work, where aspect ratio is now in, with four values | [4](#4-concepts-for-review), concept 7 |
 
 ## 1. The case set
 
@@ -427,23 +427,44 @@ recorded result.
 
 Each is an idea, not code. "Fits" is tested against the feature or rule named. None is adopted by this report.
 
+### What you decided
+
+On 2026-12-22, after this report: on cards, and before that in the display thread. Nothing is built yet.
+
+| concept | your answer | when |
+|---|---|---|
+| 1, folder picks | keep listing a pick until the app holds the right folder, and name a wrong one | before the RP5 run, once system files has merged: both change `settings/moving.py`, `places.py` and `step.py` |
+| 2, why by hand | one line for each reason, under the list | the next change to the settings step |
+| 3, seen working | in each app's mapping: which settings, on what app version, device and date. The scan says when the app has moved on | before the RP5 run, which gives the first entries |
+| 4, expected output in the tests | no | – |
+| 5, 6 and 9: resolution, whole-number scaling, true and false | decided in the display thread, as its decisions 9, 7 and 4 | the display work |
+| 7, which settings are shared | aspect ratio is in, with four values (the display thread). The old project's list of 17 is background for that design | the display work |
+| 8, scans against the apps' own files | once, on the RP5, for the five apps whose files adb can read. Something is built only if a name is missing | the RP5 run |
+| 10, what an app can't do | track it, but nobody types it: a scanner writes it for an app reap can scan, and for the others it comes from someone using the app | the display work, before its settings are added |
+| 11, Cemu's placeholder | nothing to add: the approved system-files design already says that the file differs, and to delete it to have yours copied | when Cemu is added |
+| 12, closed apps | waits until one matters | – |
+
 ### Worth your review
 
 **1. Tell you when you picked the wrong folder.**
-- **What:** `plan` says "ARMSX2 has `ROMs/psx`, not `ROMs/ps2`" in place of asking for the pick again or saying
-  nothing.
-- **Solves:** a wrong pick is silent. It happened (`T/check-picks-against-grants.md:62`).
-- **Fit:** feature 11, honest status. reap already reads the grants (`docs/topics/writing.md:288-303`) and leaves
-  other folders alone, as ones you added.
-- **To change:** one more line for a pick that isn't made while the app holds another system's folder. It must not
-  repeat on every run, or feature 1's empty second plan breaks.
+- **What:** `plan` keeps a pick in its list until the app holds the right folder, and names a wrong one:
+  `pick …/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)`.
+- **Solves:** after the first `apply`, `plan` says nothing about a pick, whether you made it right, wrong or not at
+  all. I ran all three for ARMSX2 on the tests' simulated device on 2026-12-22. A wrong pick happened in the old
+  project (`T/check-picks-against-grants.md:62`). The RP5 run's goal is a second plan that says "nothing to do", so it
+  could pass with a pick missing.
+- **Fit:** features 1 and 11. reap lists an instruction once because it usually can't check it. Here it can: all eight
+  scanned apps that have a pick keep it in Android's grant table or in a key reap reads.
+- **To change:** a pick reap can read is no longer recorded as listed. A folder you keep elsewhere on purpose stays in
+  the list until your config says so.
 
 **2. Say why each by-hand step is by hand.**
 - **What:** each instruction carries its reason: the setting is private, only the app's picker can grant the folder,
   or the app has no such key.
 - **Solves:** "why can't reap do this?", and whether a step is a limit of the app or work reap hasn't done.
 - **Fit:** features 11 and 13. The stored scan already knows the reason, so it is worked out and never typed.
-- **To change:** wording, and one short reason per app rather than per line, or `plan` gets long.
+- **To change:** one line for each reason, printed under the list when it has such steps. Every app's steps share the
+  same two reasons today: the app keeps the setting where adb can't write, or only you can give it a folder.
 
 **3. Record that a setting was seen working.**
 - **What:** for each app and setting, the app version, device and date someone saw it take effect in the app.
@@ -451,18 +472,11 @@ Each is an idea, not code. "Fits" is tested against the feature or rule named. N
   days with none ever loading (`T/graphics-backend.md:63-66`). You asked for this on 2026-09-23: "some state that
   keeps track that a setting actually gets set on a device" (`T/verify-writes.md:26-41`). It was never built.
 - **Fit:** feature 11 exactly. reap's open checks do this by hand, by check rather than by setting.
-- **To change:** decide where it lives (the mapping, beside `reviewed`), and that a new app version makes it old
-  again.
+- **To change:** a block in each app's mapping, beside `reviewed`. Code can check that the settings it names exist,
+  and say when the app is newer than what was seen. That someone really looked is on trust.
 
-**4. Keep what `plan` would write, for each target model, as a file in the tests.**
-- **What:** a committed list of every key and value reap would write to an RP5, a Nova, a Thor and a DMG with the
-  default config. A change that alters it shows as a difference to read.
-- **Solves:** a change moves a key somewhere nothing reads it, and every test stays green. It happened
-  (`old:tests/test_golden.py:1-8`).
-- **Fit:** nothing in `docs/architecture.md` against it. It would have shown that the RP5 gets no fast-forward in
-  RetroArch ([2.1a](#21-facts-that-settle-or-contradict-something-in-reap-now)).
-- **To change:** four short files, regenerated only on purpose. If they change on every commit, people stop reading
-  them.
+**4. Keep what `plan` would write, for each target model, as a file in the tests.** You said no: it's the first row
+under "Leave it", below.
 
 **5. One number for resolution, in every app.** For the Display revision.
 - **What:** you say how sharp, and reap works out each app's value from the screen and the app's native size.
@@ -493,7 +507,8 @@ Each is an idea, not code. "Fits" is tested against the feature or rule named. N
 - **Solves:** a scanner and its test share one author's mistake. 27 of 111 Flycast keys were invented, and 16 tests
   passed. A file from the app caught it on the first run (`D/architecture-history.md:464-494`).
 - **Fit:** feature 13. reap's sweep catches files it doesn't read, not keys it reads wrongly.
-- **To change:** only key names are needed, so nothing private is stored. Private files can't be read this way.
+- **To change:** nothing in reap yet: one throwaway comparison on the RP5, of key names only. Private files can't be
+  read this way. If it finds a missing name, the same check is worth having for each new app's first scan.
 
 **9. Spell raw keys the app's way.**
 - **What:** the scan records how a file writes true and false, and reap uses it when you set an app's own key.
@@ -502,13 +517,22 @@ Each is an idea, not code. "Fits" is tested against the feature or rule named. N
   [2.6](#26-apps-reap-has-already-scanned).
 - **To change:** a fact for each file in the stored scan, so a format change.
 
-**10. "This app has no such setting" needs a source too.**
-- **What:** when a mapping says an app can't do something, it names what was read to establish that. If a later scan
-  reads more files, the claim is listed for another look.
-- **Solves:** a gap nobody checked reads the same as a gap in the app. ARMSX2's BIOS choice was in a file nobody had
-  listed (`S/discovery/scan.py:468-482`).
-- **Fit:** feature 11, and Maintenance.
-- **To change:** small. `plan`'s "no key for it" would cite a source.
+**10. Track what an app can't do.**
+- **What:** for each shared setting an app has no way to do, reap knows that it was looked for, and where. A setting
+  nobody has looked at yet shows as that.
+- **Solves:** a gap nobody checked reads the same as a gap in the app. Seven apps' mappings have 23 of these today,
+  and the display work adds six settings.
+- **Who writes it:** your answer, and the part the old project got wrong. For an app reap can scan, the scanner. For
+  the others, someone using the app, with its version, the device and the date, as in concept 3. I had proposed a
+  reason typed into each mapping, which is what filled the old store with prose nothing checked
+  (`T/audit-work.md:153-155`).
+- **Fit:** features 11 and 13, and reap's rule that its data comes from the scanner. One scanner does this already:
+  Dolphin's stops if the Android app ever names hotkeys (`src/reap/scan/apps/dolphin.py:682-683`). RetroArch's,
+  PPSSPP's, Flycast's and ARMSX2's scans hold every action the app can bind, so what is missing from them can be
+  worked out.
+- **To change:** its design belongs with the display work. One limit: a scanner can list everything an app has, but
+  not know that ARMSX2's "Cycle Perf Stats (OSD)" is reap's show FPS. Someone still matches the names once, in the
+  mapping, as now.
 
 **11. Replace an app's own placeholder file.** For the system-files design.
 - **What:** if Cemu's `keys.txt` is exactly the example Cemu writes, your file may replace it.
@@ -528,6 +552,7 @@ Each is an idea, not code. "Fits" is tested against the feature or rule named. N
 
 | idea | why not |
 |---|---|
+| **A committed list of what reap would write to each device** (`old:tests/test_golden.py`) | I recommended it, and you turned it down: it's the old project's "golden" test, and that project "built up a huge amount of tests that tested nothing". Six deliberate breaks once left all 514 of its tests green (`T/_where-things-stand.md:1249-1250`) |
 | **Acting unless you say `--dry-run`** | breaks feature 1: you see every change before it happens |
 | **`reset`, clearing an app's data to undo a wrong pick** | breaks feature 10: reap never clears an app's data. An instruction naming Android's own "Clear storage" would do |
 | **Extra levels for refresh rate and screen size** (`old:config/display.yaml`) | breaks feature 2's seven tiers. A screen is a fact about a model, so the model profiles hold it |
@@ -554,7 +579,7 @@ Each is an idea, not code. "Fits" is tested against the feature or rule named. N
 | **The same fact in many places drifted.** The list of commands in five; the by-hand list said 6 apps when the tool said 21 | `D/architecture-history.md:71-88`, `T/spec-automation-and-manual.md:33-37` | **Partly.** "One fact, one topic doc" is a rule, not a test. The backlog already lists breaks |
 | **Line numbers in docs rotted.** 19 of 73 were wrong at one check | `T/_where-things-stand.md:479-483` | **Partly.** reap's docs hold few. Its backlog and plans hold many, stale since `refactor-split` |
 | **The index of everything became its own project.** 1,321 lines, and it couldn't say what was next | `T/_where-things-stand.md:39` | **Watch it.** `tasks/backlog.md` is 579 lines and only grows until someone closes lines |
-| **Tests checked the author's own idea of the input.** Six deliberate breaks left 514 tests green | `D/architecture-history.md:471-494`, `T/_where-things-stand.md:1249-1250` | **Partly.** Real files from devices and apps would help (concepts 4 and 8) |
+| **Tests checked the author's own idea of the input.** Six deliberate breaks left 514 tests green | `D/architecture-history.md:471-494`, `T/_where-things-stand.md:1249-1250` | **Partly.** A real file from an app would help (concept 8). reap has 1,327 test functions to that project's 905. Single changes were checked by breaking the code; the whole suite never has been |
 | **An agent's guess was written down as your decision** | `T/core-systems.md:22-28` | **Yes,** as a memory rule. Task files still mix both under "Decisions" |
 | **Side work took over.** The library-layout scan was tried four times before you stopped it | `T/_where-things-stand.md:14` | **Yes.** Copying is outside reap |
 
