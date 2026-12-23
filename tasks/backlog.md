@@ -317,7 +317,7 @@ the item, and where the detail is.
 - 2026-12-23 display plan 3 → display plan 4: a by-hand display line whose value is the app's own default (the original
   shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default.
   (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-23 display plan 3 → display plan 4: if the user takes `screen`, melonDS's and WatermelonDS's readers don't give
+- 2026-12-23 display plan 3 → display plan 4: if the user takes `menu_path`, melonDS's and WatermelonDS's readers don't give
   it, so their display lines keep a typed path. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 
 ## Anyone, when passing

@@ -1,7 +1,7 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
 ## Status: Blocked
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 08:08 CST
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 08:27 CST
 The report below and the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`) are done. The plan waits on the
 user's three answers. Nothing is built.
 
@@ -47,8 +47,9 @@ Each is a property of a settings class, a name in the JSON string `config.global
   `ui/` 216 rows have one, and in `ui/settings/` all 202 distinct names are in `config.global`.
 - **`config.global` in full:** `toJson()` (`Settings.kt:2007`) writes 264 names. (`tasks/2026-12-22-armsx2-research.md`
   says 268: it counted the 4 fields of each entry in one list.) 262 are written from a property, one to a line, and 242 of
-  those have a literal default; 16 go through a nested class, 3 default to a constant and 1 to a sum. The other 2 are
-  lists. None is a password or a token.
+  those have a literal default; 16 go through a nested class, 3 default to a constant and 1 to a sum. The other 2 hold
+  more than one value: `dev9EthHosts`, a list, and `shaderChainParams`, a map (`:706`, `:828`). None is a password or a
+  token, going by their names.
 - **How regular the rows are:** 23 of the 216 have options or a selected index that isn't a literal list and the plain
   property. Of the five above, that is Upscale (its own list of options) and Graphics API (a list of ids).
 - **The app's own search index isn't a source to trust.** `A/ui/settingshub/SettingsSearchIndex.kt:28-302` lists each row
@@ -61,7 +62,8 @@ Each is a property of a settings class, a name in the JSON string `config.global
 
 - **The multiplier applies to the console's video output:** `fs = resolution * GetUpscaleMultiplier()`
   (`pcsx2/GS/Renderers/Common/GSRenderer.cpp:442-444`; the same at `:678-679`).
-- **That output's size is the game's, up to its video mode's** (`GSPCRTCRegs::GetResolution`, `pcsx2/GS/GSState.cpp:9673-9711`).
+- **That output's size is the game's, up to its video mode's** (`GSPCRTCRegs::GetResolution`,
+  `pcsx2/GS/GSState.cpp:9673-9711`).
   The modes' sizes are a table (`:9567-9574`), a field's lines each, doubled when interlaced (`:9678`, `:9703-9708`):
 
   | mode (`pcsx2/GS/GS.h:28-37`) | table | 1x, interlaced |
@@ -73,7 +75,7 @@ Each is a property of a settings class, a name in the JSON string `config.global
   | 720p | 1280, 720 | |
   | 1080i | 1920, 540 | 1920x1080 |
 
-  Within a mode a game may show less: ARMSX2's own comment takes 512x448 as the usual frame (`RendererTab.kt:160-162`).
+  Within a mode a game may show less: ARMSX2's own comment has 512x448 as its example (`RendererTab.kt:160-162`).
 - **Its shape** under Auto is 4:3, 3:2 for a 480p game, or what a widescreen patch asks for (`GSRenderer.cpp:610-626`).
 - **So a PS2 game has no one size;** its NTSC mode has one, 640x448 at 4:3.
 
@@ -127,22 +129,27 @@ All in the private `x1box_prefs.xml`, already in the stored scan with their defa
 
 ### Tried in a scratch copy
 
-Prototypes of both readers (`proto_armsx2.py`, `proto_hakux.py`, with the Kotlin shapes both use in `kotlin.py`; 160 lines
+Prototypes of both readers (`proto_armsx2.py`, `proto_hakux.py`, with the Kotlin shapes both use in `kotlin.py`; 162 lines
 in all) ran over the real sources and wrote their keys into a scratch copy of reap's stored scans.
 
-- **ARMSX2:** 264 keys from `config.global`, 3 with no default the source spells out (`customAspectRatio`,
-  `dev9EthHosts`, `shaderChainParams`). The Renderer tab and the graphics section it shows give 50 of them a label and 15
+- **ARMSX2:** 262 keys from `config.global`, the 2 that hold more than one value left out; one has no default the source
+  spells out (`customAspectRatio`, a sum). The Renderer tab and the graphics section it shows give 50 of them a label and 15
   their values. 8 rows there don't read as they stand: 7 choices whose selection is worked out in code, and the slider for
   a custom resolution, a second row for the same setting.
 - **hakuX:** the 15 keys above.
 - **Both stored scans load again as written,** and a raw key `ARMSX2.xml: {config.global: {upscaleFloat: 2}}` is checked
-  against its values, with no change to the checks. With one extra field on a key (the design's `screen`), the whole test
-  suite passes but one test, which lists the names ARMSX2's private file may hold: 2144 passed, 1 failed, 1
+  against its values, with no change to the checks. With one extra field on a key (the design's `menu_path`), the whole
+  test suite passes but one test, which lists the names ARMSX2's private file may hold: 2144 passed, 1 failed, 1
   skipped.
-- **On earlier releases:** ARMSX2 2.9.7, 3.0 and 3.0.4 read the same way, all four display settings each time (258, 260 and
-  262 keys). hakuX v1.1.0 and v1.2.0 read; v1.0.0 stops the prototype, having no `SCALES`.
-- **What ARMSX2's releases changed in `config.global`:** 2 names from 2.9.7 to 3.0, 12 to 3.0.4, 4 to 3.0.5, over four
-  weeks. None of the four display settings changed.
+- **On earlier releases:** ARMSX2 2.9.7, 3.0 and 3.0.4 read the same way, all four display settings each time (256, 258 and
+  260 keys). hakuX v1.1.0 and v1.2.0 read; v1.0.0 stops the prototype, having no `SCALES`.
+- **The 1x sizes, with plan 2's reader** (`reap.scan.apps.native`, built from the text of its plan at `97f26d5`): ARMSX2
+  640x448 at 1.333, hakuX 640x480 at 1.333. ARMSX2's width and shape are read and its height stated, a field's 224 lines
+  twice; hakuX's width and height are read and its shape stated, one over the other. Each line they rest on (7 and 6) was
+  taken away in turn, and each time the scan stopped.
+- **What ARMSX2's releases changed in `config.global`:** names added or dropped, 2 from 2.9.7 to 3.0, 12 to 3.0.4
+  and 4 to 3.0.5, over four weeks; and one default, `lsfgFp16`'s, to 3.0.5. Nothing recorded about the four display settings
+  changed, nor about any of hakuX's 15 rows from v1.1.0 to v1.3.0.
 
 ## Decisions
 
@@ -152,6 +159,13 @@ in all) ran over the real sources and wrote their keys into a scratch copy of re
   the one row (Graphics API) plan 4 needs from it.
 - **`config.global`'s names go in as a key path,** `["config.global", "<name>"]`: nested names are already how a key in
   XML, YAML or TOML is written, and the checks take it as it is.
+- **The new field is `menu_path`,** if the user takes it. First proposed as `screen`; the display design's thread pointed out
+  that plan 1 uses `screen` for a handheld's display, in each models file, in a profile, and as `Screen` in `reap.appdata`,
+  the package the stored scan is in. The docs already say "menu path" for this (devices.md, checks 19 and 50). `where` was
+  the other candidate, a by-hand route's word: its text ends with the setting's name, which the scan keeps in `label`, and
+  the scanners' code already calls a fact's file and line `where`.
+- **`dev9EthHosts` and `shaderChainParams` are left out,** and named among what the scanner doesn't read. The stored scan has
+  no type for a list or a map inside a value, and `string`, which the first prototype gave them, would be false.
 - **A choice with a fixed list is an `enum`,** though the app stores a number, as melonDS's resolution already is.
 
 ## Progress
@@ -162,12 +176,17 @@ in all) ran over the real sources and wrote their keys into a scratch copy of re
 - 2026-12-23 08:06 CST: prototypes of both readers run on the real sources and on earlier releases, and the suite run on a
   scratch copy holding their output.
 - 2026-12-23 08:08 CST: design view written and read through against this report; four backlog lines added.
+- 2026-12-23 08:24 CST: the field renamed after the display design's thread found the clash; both prototypes, the 1x sizes
+  and the suite run again with the new name, with the same results.
+- 2026-12-23 08:27 CST: every recorded fact compared across four ARMSX2 releases and three of hakuX's; the two
+  settings that hold more than one value taken out of the prototype, and the counts and the suite run again.
 
 ## Open / blocked
 
 - **The user's three answers,** in the design view: how many of ARMSX2's settings the scan records; whether a key gains
-  `screen`; what 1x size the two apps get.
-- **Then the plan,** `plans/2026-12-23-display-3-armsx2-hakux.md`, with its full code and tests. The prototypes were in the
-  session's scratchpad and may be gone; the shapes they read are in the report.
-- **`native` is plan 2's field:** the two 1x sizes go in after plan 2 is merged.
+  `menu_path`; what 1x size the two apps get.
+- **Then the plan,** `plans/2026-12-23-display-3-armsx2-hakux.md`, with its full code and tests. The prototypes are in the
+  session group's notes folder, outside the repo, under `display-plan-3-prototypes/`; the shapes they read are in the report.
+- **`native` and its reader are plan 2's** (branch `claude/keen-curran-2933d7`): the two 1x sizes go in after it is
+  merged. Its test `test_the_apps_whose_scanner_reads_a_1x_size` then needs both apps added.
 - For plan 4: four lines in `tasks/backlog.md`.
