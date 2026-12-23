@@ -19,7 +19,7 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
 from reap.settings.places import (
-    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _plain, is_volume_root, locate, move, within,
+    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _alike, _plain, is_volume_root, locate, move, within,
 )
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute, your_folder
 
@@ -44,12 +44,6 @@ def _keeping(files: list[FileWork], held: dict[str, str]) -> list[FileWork]:
 
 def _count(n: int) -> str:
     return f"{n} item{'' if n == 1 else 's'}"
-
-
-def _alike(path: str) -> str:
-    """A path as this module compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
-    shared storage."""
-    return _plain(path).casefold()
 
 
 def _inside(path: str, folder: str) -> bool:

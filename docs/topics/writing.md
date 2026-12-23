@@ -39,7 +39,8 @@ Within the step:
       per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), and your [system
       files](#system-files).
    6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
-      listed once for each text ([What reap records](#what-reap-records)).
+      listed once for each text, but one reap can see isn't done, such as a folder to pick, on every run until it is
+      ([What reap records](#what-reap-records)).
 
    Steps 1 to 5 only read the device and work out changes, so `plan` runs them too; only `apply` writes.
    A failure in one app stops that app only.
@@ -292,21 +293,24 @@ through the pick, on either volume. The app's own folders always are.
   is empty, at its stored `default`, or RetroArch's `default` leaves the place to its other movers and its
   `at`.
 - **Moved by the picker, with the pick in a key reap can read:** the URI, decoded. Where the key is a list, each pick
-  adding an entry (Dolphin's `ISOPath{n}`), the place is your folder when one of the entries is exactly that folder, in
-  any order. reap reads such a list and never writes it: an entry without the pick behind it gives the app nothing.
+  adding an entry (Dolphin's `ISOPath{n}`), the place is your folder when one of the entries is that folder itself, by [any
+  of its names](#moving-files-when-a-folder-changes), in any order. reap reads such a list and never writes it: an entry
+  without the pick behind it gives the app nothing.
 - **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
   from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
   A grant whose folder isn't there is ignored: Android keeps a grant on a folder that was renamed or picked
   again elsewhere (ES-DE runs its setup again when a picked folder is gone), so the place is found among the
   app's other grants, or else as one reap can't name (below). Where the app holds more than one grant, reap
   tells which grant is which place:
-  - **a grant on the folder you set for the place's purpose** (or on your `data_folder`, for the data
-    place) is that place, so the common case, you picked what `plan` told you to, needs no marker;
+  - **a grant on the folder you set for the place's purpose** (or on your `data_folder`, for the data place) is that
+    place, so the common case, you picked what `plan` told you to, needs no marker. The grant may have another of the
+    folder's [names](#moving-files-when-a-folder-changes), and reap then uses the grant's;
   - **otherwise the one grant holding the place's `marker`:** ES-DE's data folder holds
     `settings/es_settings.xml`, its ROM folder `.nomedia`;
   - **otherwise reap can't name it** (melonDS's `roms`, `saves` and `bios_ds` have no marker): the place is
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
-    Unless that finds the place in your folder, the pick is listed as an instruction, once for each text, and recorded.
+    Unless that finds the place in your folder, the pick is listed as an instruction, on every run until your folder is
+    among the grants.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
   folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
@@ -330,8 +334,9 @@ through the pick, on either volume. The app's own folders always are.
     records it.
 - **With a condition reap can't read,** a `when: key` or a mover's `needs` on a key in a private file: reap
   can't tell whether it holds, so it doesn't take that `at` or a later one. It looks for the place's
-  `marker` as for a place moved privately, and where there is none it lists what to do, once for each
-  text, and records it.
+  `marker` as for a place moved privately, and where there is none it lists what to do. melonDS's saves folder has such a
+  condition, but its pick is in the grant table, so it's listed until it's made. What reap can't read back is listed once
+  for each text, and recorded.
 - **Inside another place:** wherever that place is now.
 
 A copy found in a folder where the place isn't now is reported, never changed. It's likely left over from
@@ -342,12 +347,14 @@ an older install or another storage mode. reap never searches beyond the folders
 reap takes the first of the place's `moved_by` that works on this device, for each place of a purpose
 you set a folder for, and for the data place when you set `data_folder`. The data place's is listed
 first: a fresh PPSSPP without path access asks for its data folder before you can pick a ROM folder in it.
-A place already in your folder needs nothing:
+A place already in your folder needs nothing. Where a pick moves it, the folder counts by [any of its
+names](#moving-files-when-a-folder-changes); a key that has another name for it is written again, as reap writes it.
+Otherwise:
 
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. reap creates the folder first. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
-| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first, and where the pick is kept in the grant table or in a key it can read, it reads the pick back on the next run | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
+| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first. Where the pick is kept in the grant table or in a key it can read, it reads the pick back, and lists it on every run until the app holds the folder; one kept privately is listed once for each text | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
 | `preference` | an instruction: `set <app>'s <preference> to <folder> in the app` | always |
 | `first_run` | an instruction for the app's first run: `when <app> first runs, choose <folder> as its <purpose> folder` | only while reap finds the place nowhere, which means the app hasn't run. Once it finds the place, `plan` notes that the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |
@@ -664,8 +671,8 @@ same with `--move-files` or without:
   The switch applies to one run.
 - **Before you pick.** Once a pick's items have moved, the folder you're to pick holds the place's marker,
   while its grant (or its `at`) still names the old one. Until you pick, reap reads and writes none of the
-  place's files, since the app still looks in the old folder, and `plan` notes `<app>: <place>'s files are in
-  <new>; pick it in the app before its settings can be written`.
+  place's files, since the app still looks in the old folder. `plan` goes on listing the pick, and notes `<app>: <place>'s
+  files are in <new>; pick it in the app before its settings can be written`.
 
 ## System files
 
@@ -762,7 +769,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
   - A pick reap can see is done isn't asked for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. While
     yours is picked and isn't complete, even with none of the files in it, the warning is `<yours> is picked, but bios9.bin isn't
     there`. Nothing is said of yours while one of your own is picked. `nintendo_ds` is none of your own for the DSi set, whatever
-    it holds. A DS set you picked elsewhere looks like any other folder, so yours is asked for once.
+    it holds. A DS set you picked elsewhere looks like any other folder, so yours stays listed: pick it, or take the files
+    out of it.
   - A file the app doesn't look for gets the notes it gets where reap copies, with `not used`: `melonds: 2 files in <yours> not
     used: melonds looks only for bios7.bin, bios9.bin and firmware.bin there`, or `<file> not used: melonds looks for bios7.bin
     only at the top of <yours>; move it there`. What is in `dsi` isn't counted for `nintendo_ds`, nor is what is in a
@@ -854,13 +862,14 @@ isn't a failure, so the run's exit code doesn't change.
     `folders.system_files.nintendo_ds.bios_dsi`.
 
   `folders.roms` and `folders.roms.<system>` ask for one place in two ways, so recording either drops the other: going
-  back to the first way lists its pick again.
+  back to the first way lists its pick again, even one reap can't read back.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
   so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. One that reap can see
-  isn't done, an app's own folder still without the BIOS a system needs ([System files](#system-files)), is listed on every
-  run. An app reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped and
-  everything is listed again. An instruction that failed, because its folder couldn't be made or the
+  isn't done is listed on every run, recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in
+  the grant table or in a key reap can read, and an app's own folder still without the BIOS a system needs ([System
+  files](#system-files)). An app reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped
+  and everything is listed again. An instruction that failed, because its folder couldn't be made or the
   device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a

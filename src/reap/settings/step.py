@@ -308,7 +308,7 @@ class SettingsStep:
         if work.waits:
             work.notes.append(work.waits)
         work.notes = list(dict.fromkeys(work.notes))
-        work.instructions = [  # each listed once for each text, and again after a reinstall
+        work.instructions = [  # one that repeats every time, any other once for each text, and again after a reinstall
             item for item in wanted
             if isinstance(item, Instruction) and item.folder not in held
             and (item.repeats or recorded.get(item.label) != item.text)

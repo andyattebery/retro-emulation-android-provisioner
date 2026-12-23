@@ -733,7 +733,7 @@ def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
     assert outcomes == [Outcome(True, f"ppsspp: {pick}", pending=True) for pick in (PICK_PPSSPP, PICK_PSP)]
     assert b.run.state.listed("ppsspp") == {"folders.roms.sony_playstation_portable": PICK_PSP, "data_folder": PICK_PPSSPP}
     again = b.step.plan(b.run, b.earlier)
-    assert again.lines == [] and not again.changes and WAITS in again.notes and again.problems == []
+    assert again.lines == plan.lines and again.changes and WAITS in again.notes and again.problems == []  # neither is made
 
 
 def test_a_file_waiting_for_a_first_run_that_needs_you_closes_nothing(tmp_path):
@@ -835,11 +835,11 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     assert "mkdir -p /storage/emulated/0/ROMs" in b.dev.commands and "mkdir -p '/storage/emulated/0/Save Files'" in b.dev.commands
     assert len(outcomes) == 8 and all(o.ok and o.pending for o in outcomes)
     assert len(b.run.state.listed("melonds")) == 8
-    assert b.step.plan(b.run, b.earlier).lines == []
+    assert b.step.plan(b.run, b.earlier).lines == MELON_LINES[1:3]  # the picks, which reap can see aren't made
     b.run.state.save()
     b = melonds_bench(tmp_path / "none", MELON_NONE.replace("modifier: none", "modifier: none, menu: north"), dev=b.dev)
     assert b.step.plan(b.run, b.earlier).lines == [
-        f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = north"
+        f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = north", *MELON_LINES[1:3]
     ]
 
 
@@ -847,7 +847,7 @@ def test_a_reinstalled_app_is_listed_again(tmp_path):
     b = melonds_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     b.step.apply(b.run, plan, b.earlier)
-    assert b.step.plan(b.run, b.earlier).lines == []
+    assert b.step.plan(b.run, b.earlier).lines == MELON_LINES[1:3]  # the picks: what is by hand is on record
     install(b.dev, MELONDS, 36, "2.0.1", uid=10130, first_install="2026-10-21 09:00:00")
     again = b.step.plan(b.run, b.earlier)
     assert again.lines == MELON_LINES
@@ -859,9 +859,14 @@ def test_an_instruction_the_plan_didnt_list_is_reported_not_listed(tmp_path):
     b = melonds_bench(tmp_path)
     for label, line in zip(("folders.roms", "folders.saves", "folders.states"), MELON_LINES[1:]):
         b.run.state.record_listed("melonds", label, line[34:], INSTALLED)  # three of its four listed on an earlier run
+    b.dev.remote_dirs.update({f"{STORAGE}/ROMs", SAVE_FILES})  # and done: both folders picked
+    b.dev.grant_table = "  * UID 10130 holds:\n" + "".join(
+        f"    UriPermission{{1a2b {TREE}primary%3A{folder} [user 0]}}\n" for folder in ("ROMs", "Save%20Files")
+    )
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == MELON_LINES[:1]
     install(b.dev, MELONDS, 36, "2.0.1", uid=10130, first_install="2026-10-21 09:00:00")  # reinstalled before apply
+    b.dev.grant_table = ""  # which takes its picks with it
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert [o for o in outcomes if not o.ok] == [Outcome(False, f"melonds: {l[34:]}: not in the plan; run plan again") for l in MELON_LINES[1:]]
     assert not [c for c in b.dev.commands if c.startswith("mkdir -p ")] and list(b.run.state.listed("melonds")) == ["controls.layout"]
@@ -892,7 +897,7 @@ def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
     assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
     assert "mkdir -p /storage/emulated/0/ROMs/xbox" in dev.commands and dev.reads == []  # nothing of hakuX's is read or written
     assert not [c for c in dev.commands if c.startswith(("am force-stop ", "monkey -p "))]  # and it isn't closed or launched
-    assert b.step.plan(b.run, b.earlier).lines == []
+    assert b.step.plan(b.run, b.earlier).lines == plan.lines[1:]  # the pick, until it's made
 
 
 def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
@@ -1016,8 +1021,8 @@ def test_a_folder_you_pick_gets_its_files_after_the_apps_files_are_written_and_w
     assert ES_SETTINGS not in dev.remote_files and b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[moved]
     again = b.step.plan(b.run, b.earlier)  # before you pick: its files are in the new folder, its grant on the old
     assert "esde: data's files are in /storage/emulated/0/Emulators/ES-DE; pick it in the app before its settings can be written" in again.notes
-    assert again.lines == [] and not again.changes and again.problems == []
-    assert b.step.apply(b.run, again, b.earlier) == []  # nothing to open, nothing written
+    assert again.lines == [f"  {'pick':<16} {'esde':<14} {pick}"] and again.changes and again.problems == []
+    assert b.step.apply(b.run, again, b.earlier) == [Outcome(True, f"esde: {pick}", pending=True)]  # nothing opened or written
     dev.grant_table = dev.grant_table.replace("primary%3AES-DE", "primary%3AEmulators%2FES-DE")  # you pick it
     assert b.step.plan(b.run, b.earlier).lines == []  # the setting is already there
 
@@ -1461,7 +1466,8 @@ def test_a_pending_data_folder_holds_back_the_gamelists_without_a_false_note(tmp
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)  # the gamelists written, then moved with the folder
     again = b.step.plan(b.run, b.earlier)  # before you pick: es_settings.xml is in the new folder, the grant on the old
     assert "esde: data's files are in /storage/emulated/0/Emulators/ES-DE; pick it in the app before its settings can be written" in again.notes
-    assert not any("aren't there yet" in note for note in again.notes) and again.problems == [] and again.lines == []
+    assert not any("aren't there yet" in note for note in again.notes) and again.problems == []
+    assert again.lines == [f"  {'pick':<16} {'esde':<14} pick {STORAGE}/Emulators/ES-DE as esde's data folder"]
 
 
 # RetroArch's per-core and per-system settings, in its override files under config/<library_name>/.
@@ -1801,7 +1807,8 @@ def test_each_app_is_asked_for_its_enabled_systems_own_rom_folders(tmp_path, app
     assert sorted(rom_lines(plan)) == sorted(lines)
     b.step.apply(b.run, plan, b.earlier)
     assert all(f"mkdir -p {l.split('pick ')[-1].split(' as ')[0]}" in b.dev.commands for l in lines if "by hand" not in l)
-    assert rom_lines(b.step.plan(b.run, b.earlier)) == []  # each listed once
+    again = rom_lines(b.step.plan(b.run, b.earlier))
+    assert sorted(again) == sorted(line for line in lines if "by hand" not in line)  # each pick until it's made
 
 
 def test_a_rom_folder_set_for_the_app_or_one_with_no_system_enabled_is_the_folder_as_written(tmp_path):
@@ -1854,8 +1861,8 @@ def test_a_changed_rom_folder_warns_and_is_never_moved(tmp_path):
         assert plan.lines == [roms_left("esde", "2 items", ROMS), pick_line("esde", f"{STORAGE}/Games")]  # .nomedia, snes
     step.apply(b.run, plan, b.earlier)
     again = step.plan(b.run, b.earlier)
-    assert again.lines == [roms_left("esde", "2 items", ROMS)] and not again.changes  # until you pick, and nothing to apply
-    assert step.apply(b.run, again, b.earlier) == []
+    assert again.lines == plan.lines and again.changes  # until you pick
+    assert step.apply(b.run, again, b.earlier) == [Outcome(True, f"esde: pick {STORAGE}/Games as esde's roms folder", pending=True)]
     assert f"{ROMS}/snes/a.sfc" in b.dev.remote_files
     assert not any(c.startswith(("mv ", "am force-stop ")) for c in b.dev.commands)  # nothing moved, so nothing closed
 
@@ -2018,7 +2025,8 @@ def test_a_new_rom_folder_with_a_marker_of_its_own_doesnt_hide_the_warning(tmp_p
     b.dev.remote_files[f"{STORAGE}/Games/.nomedia"] = b""
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     again = b.step.plan(b.run, b.earlier)  # listed, not picked yet
-    assert again.lines == [roms_left("esde", "1 item", ROMS)] and not any("pick it in the app before" in n for n in again.notes)
+    assert again.lines == [roms_left("esde", "1 item", ROMS), pick_line("esde", f"{STORAGE}/Games")]
+    assert not any("pick it in the app before" in n for n in again.notes)
 
 
 def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_path):
@@ -2030,11 +2038,16 @@ def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_pat
     assert "roms" not in b.run.state.places_found("esde")
 
 
-def test_going_back_to_the_first_way_of_asking_lists_its_pick_again(tmp_path):
+def test_going_back_to_the_first_way_of_asking_lists_its_pick_again(tmp_path, monkeypatch):
+    """With a pick reap can't read back, so lists once: melonDS's ROM folder, as if the app kept the pick privately."""
     root = enabled(nintendo_ds="melonds") + "apps: {melonds: {settings: {folders: {roms: ROMs}}}}\n"
     b = rom_bench(tmp_path / "a", "melonds", root)
+    stored = b.step.apps.stored("melonds")
+    roms = replace(stored.facts.places["roms"], moved_by=(Mover("picker", kept="private"),))
+    private = replace(stored, facts=replace(stored.facts, places={**stored.facts.places, "roms": roms}))
+    monkeypatch.setattr(b.step.apps, "stored", lambda app: private)
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    own = bench(tmp_path / "b", b.dev, b.earlier["apps"].data, config=enabled(nintendo_ds="melonds"))
+    own = bench(tmp_path / "b", b.dev, b.earlier["apps"].data, config=enabled(nintendo_ds="melonds"), step=b.step)
     own.run.state = b.run.state
     for run, pick in ((own, f"{ROMS}/nds"), (b, ROMS), (own, f"{ROMS}/nds")):  # each listed again after the other
         plan = run.step.plan(run.run, run.earlier)

@@ -23,7 +23,8 @@ APPS = [  # one app reap installs, one it doesn't, one track-only
     {"id": "904332840", "url": "https://github.com/RJNY/Obtainium-Emulation-Pack", "name": "Obtainium Emulation Pack",
      "overrideSource": "GitHub", "additionalSettings": json.dumps({"trackOnly": True})},
 ]
-CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\n"
+# With no ROM folder to pick, what an apply leaves to do is the import alone.
+CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\nsettings: {folders: {roms: none}}\n"
 NO_OBTAINIUM = CONFIG + "apps:\n  obtainium: {install: false}\n"
 
 

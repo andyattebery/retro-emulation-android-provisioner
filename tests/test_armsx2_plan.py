@@ -1,5 +1,7 @@
 """What `reap plan` lists for ARMSX2: every setting by hand, the ROM folder to pick, and where the rest goes."""
 
+import pytest
+
 from reap.appdata import data_dir, load_controller, load_mapping, load_stored
 from reap.settings.wanted import SWAP
 from tests.test_settings_step import NO_FOLDERS, TREE, bench, install, nova_device, planned
@@ -17,7 +19,7 @@ def armsx2_bench(tmp_path, app="install: true", config=None):
     return bench(tmp_path, dev, [planned(tmp_path, "armsx2", ARMSX2, target_sdk=37, permissions=(ALL_FILES,))], config=config or f"apps: {{armsx2: {{{app}}}}}\n")
 
 
-def test_a_first_plan_lists_each_hand_step_once(tmp_path):
+def test_a_first_plan_lists_each_hand_step_and_a_second_the_pick_alone(tmp_path):
     b = armsx2_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [
@@ -36,7 +38,7 @@ def test_a_first_plan_lists_each_hand_step_once(tmp_path):
     ]
     assert not plan.failed and not plan.problems
     b.step.apply(b.run, plan, b.earlier)
-    assert b.step.plan(b.run, b.earlier).lines == []
+    assert b.step.plan(b.run, b.earlier).lines == plan.lines[-1:]  # reap can see it isn't made
 
 
 def test_with_ps2_enabled_the_pick_is_its_own_folder(tmp_path):
@@ -56,6 +58,23 @@ def holding(b, *folders):
     """Each of these folders of shared storage is there, and ARMSX2 holds Android's grant on it."""
     b.dev.remote_dirs.update(f"{STORAGE}/{folder}" for folder in folders)
     b.dev.grant_table = "  * UID 10140 holds:\n" + "".join(f"    UriPermission{{1a2b {TREE}primary%3A{f.replace('/', '%2F')} [user 0]}}\n" for f in folders)
+
+
+PS2 = "systems: {sony_playstation_2: {enabled: true}}\n"
+
+
+@pytest.mark.parametrize("config, picked, listed", [
+    (PS2, (), 1), (PS2, ("ROMs/psx",), 1), (PS2, ("ROMs/ps2",), 0), (PS2, ("roms/PS2",), 0),
+    (PS2 + "device: {storage: /sdcard}\n", ("ROMs/ps2",), 0),  # another name for the same storage
+])
+def test_a_pick_is_listed_until_the_app_holds_it(tmp_path, config, picked, listed):
+    b = armsx2_bench(tmp_path, config=config)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    if picked:
+        holding(b, *picked)
+    plan = b.step.plan(b.run, b.earlier)
+    assert len([line for line in plan.lines if line.startswith("  pick ")]) == listed
+    assert plan.changes == bool(listed)
 
 
 def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):

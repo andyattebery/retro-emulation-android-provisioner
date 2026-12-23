@@ -574,9 +574,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
   the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
   folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)
-- 2026-12-22 system-files Task 8: `places.py` (`_grant`, `move`) compares folders exactly, where Android's shared storage doesn't look at
-  case: with ES-DE's data folder picked as `es-de` and `data_folder: ES-DE`, `plan` asks once for a pick that is made already.
-  (src/reap/settings/places.py)
 - 2026-12-22 system-files Task 8: `--move-files` moves `Old/SNES`, games included, where it leaves `Old/snes` alone: a system's folder is known
   by its exact name, since a data folder named `PS2` or `PSP` would otherwise never move. (src/reap/settings/moving.py, `_roms_in`)
 - 2026-12-22 system-files Task 8 (older than its plan): two places, one inside the other, that both move to one folder with `--move-files`: with

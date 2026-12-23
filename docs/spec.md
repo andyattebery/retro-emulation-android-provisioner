@@ -18,7 +18,7 @@ partly built. Updated 2026-12-23.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
-  - the folders, a picked ROM folder being asked for once for each enabled system;
+  - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
@@ -85,7 +85,7 @@ checked, and on which device.
 
 - **How:** `config.yaml` says what each device should have. `reap plan` lists every change and why it
   is needed. `reap apply` makes exactly those changes once you confirm. Run `plan` again afterwards
-  and it lists nothing.
+  and it lists nothing but what is left for you to do, such as a folder you haven't picked yet.
 - **Why:** running reap again is always safe, and nothing happens to a device that you didn't see first.
 - **Details:** [install.md](topics/install.md), [cli.md](topics/cli.md)
 
@@ -294,16 +294,17 @@ checked, and on which device.
     each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file.
-  - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
-    moves a place to first, before the pick or the key that moves it. An app that takes its ROM folder by a pick, or
-    by hand, is asked for each enabled system's own, such as `ROMs/gc`.
+  - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
+    where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
+    moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
+    `ROMs/gc`.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
-  - a second `plan` lists nothing;
+  - a second `plan` lists nothing but what is left for you to do;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 

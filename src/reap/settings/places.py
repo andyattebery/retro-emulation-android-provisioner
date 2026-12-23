@@ -116,6 +116,12 @@ def _plain(folder: str) -> str:
     return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
 
 
+def _alike(path: str) -> str:
+    """A path as reap compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
+    shared storage."""
+    return _plain(path).casefold()
+
+
 def is_volume_root(path: str) -> bool:
     """Whether a folder is a volume's root, which holds everything on the volume, not one app's files."""
     return re.fullmatch(_VOLUME_ROOT, path.rstrip("/")) is not None
@@ -197,13 +203,15 @@ def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None
 
 
 def _grant(ctx: AppContext, place: Place) -> str | None:
-    """The grant that is this place: the one on your folder for it, else the one grant holding its marker. A grant
-    whose folder isn't there is none: Android keeps a grant on a folder that was renamed, or picked again elsewhere
-    (ES-DE runs its setup again when its folder is gone), and the place is then found as one reap can't name."""
+    """The grant that is this place, as the app holds it: the one on your folder for it, by any of that folder's names, else
+    the one grant holding its marker. A grant whose folder isn't there is none: Android keeps a grant on a folder that was
+    renamed, or picked again elsewhere (ES-DE runs its setup again when its folder is gone), and the place is then found as
+    one reap can't name."""
     grants = [grant for grant in ctx.grants if ctx.exists(grant)]
     wanted = _wanted(ctx, place)
-    if wanted is not None and wanted in grants:
-        return wanted
+    yours = [grant for grant in grants if wanted is not None and _alike(grant) == _alike(wanted)]
+    if yours:
+        return yours[0]
     if place.marker is not None:
         marked = [grant for grant in grants if ctx.exists(f"{grant}/{place.marker}")]
         if len(marked) == 1:
@@ -242,8 +250,8 @@ def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> 
         stored = find_key(ctx.facts, mover.file, mover.key)
         if stored is not None and stored.list_ is not None:  # each pick adds one: yours is there, or it isn't
             wanted = _wanted(ctx, place)
-            picked = [uri_to_path(entry) for entry in _entries(ctx, mover.file, stored)]
-            return (wanted, "key") if wanted is not None and wanted in picked else None
+            picked = [_alike(path) for entry in _entries(ctx, mover.file, stored) if (path := uri_to_path(entry)) is not None]
+            return (wanted, "key") if wanted is not None and _alike(wanted) in picked else None
         value = ctx.read_key(mover.file, mover.key)
         path = uri_to_path(value) if value else None
         return (path, "key") if path is not None else None
@@ -431,7 +439,8 @@ def picker_refuses(app: str, what: str, folder: str) -> Note | None:
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
-    """What one mover does to move the place to `wanted`; None when it doesn't work here."""
+    """What one mover does to move the place to `wanted`; None when it doesn't work here. A pick that reap can read back, from
+    the grant table or a key, is listed until it's made."""
     what = place.purpose or "data"
     if mover.by == "key":
         volume = volume_of(wanted)
@@ -446,7 +455,8 @@ def _by(
             return refused
         needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
-        return Instruction(label, f"pick {wanted} as {ctx.app}'s {what} folder{first}", folder=wanted)
+        text = f"pick {wanted} as {ctx.app}'s {what} folder{first}"
+        return Instruction(label, text, folder=wanted, repeats=mover.kept in ("grant", "key"))
     if mover.by == "preference":
         return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app")
     if mover.by == "first_run":
@@ -465,12 +475,15 @@ def system_files(app: str, located: list[Located]) -> Note:
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
     first of its movers that works here. A place nothing moves stays put, with a note; the data place stays put
-    without one."""
+    without one. One that a pick moves is there already by any of the folder's names; a key is still written in the form
+    reap writes."""
     if located.path == wanted:
         return None
     place = ctx.facts.places[name]
     label = _label(ctx, name, place)
     for mover in place.moved_by:
+        if mover.by == "picker" and located.path is not None and _alike(located.path) == _alike(wanted):
+            return None
         got = _by(ctx, name, place, mover, located, wanted, label)
         if got is not None:
             return got
