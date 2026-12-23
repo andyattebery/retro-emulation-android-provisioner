@@ -4,6 +4,7 @@
 - `settings`: the settings list, data/settings.json;
 - `mapping`: an app's mapping, data/apps/<app>.yaml, and its check against the stored scan and the settings list;
 - `controller`: a model's controller facts, data/models/<profile>.json;
+- `screen`: a model's screen facts, a profile's `screen:` block;
 - `folders`: the folder table, data/folders.json;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
 - `apps`: Apps, which loads each of an app's files once;
@@ -14,7 +15,7 @@ Import from `reap.appdata`: every name the rest of reap uses is here. A new publ
 from __future__ import annotations
 
 from reap.appdata.apps import Apps
-from reap.appdata.common import BUTTONS, SLOTS, data_dir, text
+from reap.appdata.common import BUTTONS, SLOTS, Probed, data_dir, text
 from reap.appdata.controller import (
     ARRANGEMENTS,
     CONTROLLER_FORMAT,
@@ -24,7 +25,6 @@ from reap.appdata.controller import (
     Arrangement,
     Controller,
     Pad,
-    Probed,
     Signal,
     Switch,
     controller_from,
@@ -108,4 +108,5 @@ from reap.appdata.scan import (
     system_json,
     you_pick,
 )
+from reap.appdata.screen import Screen, ScreenFacts, screen_from, screen_json, stored_rate
 from reap.appdata.settings import SETTING_TYPES, Setting, load_settings

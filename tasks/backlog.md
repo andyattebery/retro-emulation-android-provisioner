@@ -315,6 +315,10 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
+  `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
+  leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two
+  screens of one name. None of the four target models is affected: AYN named the Thor's second `Screen-2`. (src/reap/scan/display.py)
 - 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
   folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
   and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`

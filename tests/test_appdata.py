@@ -32,6 +32,7 @@ from reap.appdata import (
     Refusal,
     Reviewed,
     Scan,
+    Screen,
     Setting,
     Signal,
     Key,
@@ -63,6 +64,9 @@ from reap.appdata import (
     save_folders,
     save_reviewed,
     save_stored,
+    screen_from,
+    screen_json,
+    stored_rate,
     key_item,
     system_item,
     text,
@@ -1201,6 +1205,48 @@ def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
     (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
     with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
         load_controller(tmp_path, "rp-nova")
+
+
+NOVA_SCREEN = {  # the size as held is made up: the Nova's capture doesn't hold it
+    "probed": {"model": "Retroid Pocket Nova", "fingerprint": "g", "android": 13, "date": "2026-12-23"},
+    "screens": [{"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},
+                {"name": "Screen-2", "held": [1240, 1080], "panel": [1080, 1240], "rates": [59.94, 60], "presentation": True}]}
+
+
+def test_screens_round_trip_through_their_json():
+    facts = screen_from(NOVA_SCREEN)
+    assert facts.screens[1] == Screen("Screen-2", (1240, 1080), (1080, 1240), (59.94, 60), presentation=True)
+    assert screen_json(facts) == NOVA_SCREEN
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"name": ""}, "screens[0]: name is non-empty text"),
+    ({"held": [1280]}, "screens[0]: held is a width and a height, two whole numbers, not [1280]"),
+    ({"panel": [960.0, 1280]}, "screens[0]: panel is a width and a height, two whole numbers, not [960.0, 1280]"),
+    ({"held": [1280, 720]}, "screens[0]: held and panel are the same two numbers in either order, not (1280, 720) and (960, 1280)"),
+    ({"rates": []}, "screens[0]: rates lists at least one refresh rate, not []"),
+    ({"rates": [120, 60]}, "screens[0]: rates are ascending, each once, not [120, 60]"),
+    ({"rates": [60.000004]}, "screens[0]: a rate is a number above 0 with at most two decimal places, not 60.000004"),
+    ({"rates": [float("inf")]}, "screens[0]: a rate is a number above 0 with at most two decimal places, not inf"),
+    ({"presentation": "yes"}, "screens[0]: presentation is true or false, not 'yes'"),
+    ({"dpi": 320}, "screens[0]: unknown field dpi; it holds name, held, panel, rates, presentation"),
+])
+def test_a_malformed_screen_is_refused_with_its_reason(change, message):
+    first = {**NOVA_SCREEN["screens"][0], **change}
+    with pytest.raises(ValueError, match=re.escape(message)):
+        screen_from({**NOVA_SCREEN, "screens": [first]})
+
+
+def test_screens_are_at_least_one_each_with_its_own_name():
+    with pytest.raises(ValueError, match="screens lists at least one screen"):
+        screen_from({**NOVA_SCREEN, "screens": []})
+    with pytest.raises(ValueError, match="screens: two are named Built-in Screen"):
+        screen_from({**NOVA_SCREEN, "screens": NOVA_SCREEN["screens"][:1] * 2})
+
+
+@pytest.mark.parametrize("given, stored", [(60.000004, "60"), (120.00001, "120"), (59.94, "59.94"), (90, "90")])
+def test_a_rate_is_stored_to_two_places_and_whole_where_it_is_one(given, stored):
+    assert str(stored_rate(given)) == stored
 
 
 def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):

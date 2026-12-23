@@ -4,13 +4,11 @@ written like the stored scan."""
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from reap.appdata.common import SLOTS, _check, _drop_none, _json, _lines, _record, _text_field, _write_atomic
+from reap.appdata.common import SLOTS, Probed, _built, _check, _drop_none, _json, _lines, _record, _text_field, _write_atomic
 from reap.errors import ConfigError
 
 # A model's controller facts (docs/topics/devices.md#controllers), in data/models/<profile>.json. An arrangement is
@@ -26,9 +24,6 @@ SIGNS = ("+", "-")
 def _number(name: str, value: Any) -> None:
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         raise ValueError(f"{name} is a whole number, not {value!r}")
-
-
-_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 @dataclass(frozen=True)
@@ -88,25 +83,6 @@ class Switch:
 
 
 @dataclass(frozen=True)
-class Probed:
-    """What the facts were probed on, which a firmware update changes: the model string, ro.build.fingerprint, the
-    Android version, and the date."""
-
-    model: str
-    fingerprint: str
-    android: int
-    date: str
-
-    def __post_init__(self) -> None:
-        _text_field("model", self.model)
-        _text_field("fingerprint", self.fingerprint)
-        if not isinstance(self.android, int) or isinstance(self.android, bool) or self.android < 1:
-            raise ValueError(f"android is the Android version, a whole number, not {self.android!r}")
-        if not isinstance(self.date, str) or not _DATE.fullmatch(self.date):
-            raise ValueError(f"date is YYYY-MM-DD, not {self.date!r}")
-
-
-@dataclass(frozen=True)
 class Arrangement:
     """The pad in one arrangement, and what each of the 24 slots sends: None for one the pad doesn't send."""
 
@@ -156,13 +132,6 @@ class Controller:
 
 
 _CONTROLLER_FIELDS = ("probed", "labels", "switch", "arrangements")
-
-
-def _built(path: str, build: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-    try:
-        return build(*args, **kwargs)
-    except ValueError as exc:
-        raise ValueError(f"{path}: {exc}") from None
 
 
 def controller_from(data: Any, *, profile: str | None = None) -> Controller:

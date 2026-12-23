@@ -130,6 +130,21 @@ attaches them to the model's built-in profile as its `controller:` block when it
   it's not bound. Its pad powers off when the screen sleeps, and
   `settings put global stay_on_while_plugged_in 7` keeps the screen awake during a session.
 
+## Screens
+
+A model's screen facts are its built-in screens, in Android's display order, so the first is the one apps open on.
+For each:
+
+- **`name`:** Android's name for it, in the device's language.
+- **`held`:** its whole width and height with the handheld as it's held, system bars included.
+- **`panel`:** its panel's own width and height. A handheld's panel is often mounted on its side, so these are the
+  same two numbers, often the other way round. A size changed with `wm size` is another pair, and the probe
+  refuses it.
+- **`rates`:** the refresh rates of its modes.
+- **`presentation`:** set where Android flags the screen for a second picture, as the Thor's lower one is.
+
+Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel 6.9". Nor are HDR types and brightness.
+
 ## Open checks
 
 These are facts reap depends on that need confirming on the target models. Each is listed with how

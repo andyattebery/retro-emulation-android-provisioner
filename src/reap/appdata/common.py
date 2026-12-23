@@ -1,10 +1,13 @@
-"""What every module of reap.appdata uses: the buttons and slots, the checks of one value, a scalar as text, the JSON
-forms, the atomic write, and where the shipped data is."""
+"""What every module of reap.appdata uses: the buttons and slots, the checks of one value, what a model's facts were
+read from, a scalar as text, the JSON forms, the atomic write, and where the shipped data is."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -46,6 +49,35 @@ def _record(data: Any, path: str, required: tuple[str, ...], optional: tuple[str
     if missing:
         raise ValueError(f"{at}needs {', '.join(missing)}")
     return data
+
+
+def _built(path: str, build: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    try:
+        return build(*args, **kwargs)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+@dataclass(frozen=True)
+class Probed:
+    """What a model's facts were read from, which a firmware update changes: the model string, ro.build.fingerprint, the
+    Android version, and the date."""
+
+    model: str
+    fingerprint: str
+    android: int
+    date: str
+
+    def __post_init__(self) -> None:
+        _text_field("model", self.model)
+        _text_field("fingerprint", self.fingerprint)
+        if not isinstance(self.android, int) or isinstance(self.android, bool) or self.android < 1:
+            raise ValueError(f"android is the Android version, a whole number, not {self.android!r}")
+        if not isinstance(self.date, str) or not _DATE.fullmatch(self.date):
+            raise ValueError(f"date is YYYY-MM-DD, not {self.date!r}")
 
 
 def text(value: Any) -> str:
