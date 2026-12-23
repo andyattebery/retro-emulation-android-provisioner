@@ -7,6 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-23 display plan 1 → two decisions in the plan: whether a display that isn't built in is left out with a warning,
+  and whether the note for a model with no screen facts is built in display plan 4, where the settings step first reads a
+  screen. If so, plan 4 has to carry the note. (plans/2026-12-23-display-1-screen-facts.md, "Decisions for the user")
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
