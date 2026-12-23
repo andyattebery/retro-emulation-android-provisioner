@@ -1,7 +1,7 @@
 # Display: the order its branches merge in
 
 ## Status: In progress
-Started: 2026-12-23 12:12 CST · Updated: 2026-12-23 12:13 CST
+Started: 2026-12-23 12:12 CST · Updated: 2026-12-23 12:15 CST
 The order is set and sent to the sessions that own each branch and to the orchestration thread. No merge has been made
 by this thread; each merge into `main` still needs the user's yes.
 
@@ -51,10 +51,13 @@ order they go into `main` in, from how they actually conflict, and tell each ses
 
   The system-files branch is already in `main` (`90a9353`), so plan 4 no longer waits on it.
 - 2026-12-23 12:13 CST: sent the order to the orchestration thread and to the three plan sessions.
+- 2026-12-23 12:15 CST: the user said this thread may merge `main` into its own branch for step 2 ("Yes, merge main in", to "Once plan 1 is
+  in main, may I merge main into my own branch"). Plan 1 isn't in `main` yet (`main` is at `45ca5af`), so nothing is
+  merged; asked the orchestration thread to say when it is.
 
 ## Open / blocked
 
-- Waits on the user: a yes for each merge into `main`, given in the orchestration thread; the approval of plan 3; and
-  whether this thread may merge `main` into its own branch for step 2.
+- Waits on the user: a yes for each merge into `main`, given in the orchestration thread; and the approval of plan 3.
+- Waits on step 1: this thread merges `main` into its own branch as soon as plan 1 is in `main`.
 - Not checked by this thread: that plan 1's and plan 2's six conflicts are all "keep both sides", which both sessions
   report; and any test run on a merged result. The session that merges second runs the suites.
