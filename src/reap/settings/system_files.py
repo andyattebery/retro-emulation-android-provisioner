@@ -11,7 +11,7 @@ import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from reap.appdata import NeededFile, SystemFeed
+from reap.appdata import NeededFile, Place, SystemFeed, SystemFiles
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
@@ -25,6 +25,8 @@ from reap.settings.wanted import Instruction, join_and, join_or
 _Files = dict[str, int]  # each file's path under a folder, with its size in bytes
 _AT_ONCE = 50  # the pairs of files compared in one command, well under what a command line holds
 _ONE_EACH = 3  # the most files of one of your folders that each get a note of their own; more share one
+_NAMED = 3  # the most names a note gives of what an app looks for
+_Feeds = list[tuple[str, SystemFiles, str, SystemFeed]]  # each place, its block, and a system with what its files are to it
 
 
 def _tree(dev: DeviceLike, folder: str) -> _Files:
@@ -133,7 +135,8 @@ class _Filling:
     held: _Files
     own: bool  # in the app's own storage, where only the app makes folders
     default: bool  # where the app puts it by default, so that its first run makes it
-    known: list[NeededFile]  # the files looked for in it, by the stored scan or for a system you've enabled
+    holds: list[NeededFile]  # the files the app looks for in it, by its stored scan; none: it doesn't say, so any may go in
+    known: list[NeededFile]  # those, and what each system you've enabled needs in it
     claimed: dict[str, str] = field(default_factory=dict)
     clashes: list[_Clash] = field(default_factory=list)
     coming: _Files = field(default_factory=dict)
@@ -163,12 +166,15 @@ def _system_files(
         if unsaid:  # until its mapping says whose files they take
             work.notes.append(system_files(key, unsaid).text)
     folders = _system_file_folders(run.values, key, root)
-    feeds = [(name, files, *feed) for name, files in block.items() for feed in files.feeds(_runs(run.values, key))]
-    if not feeds:
+    feeds: _Feeds = [(name, files, *feed) for name, files in block.items() for feed in files.feeds(_runs(run.values, key))]
+    if not block or not folders:  # it takes no files, or runs none of the enabled systems
         return []
     yours = _held(dev, work, root)
     if yours is None:
         return []
+    if reads is not None:
+        copied = any(files.ask is None and not _picked(reads.facts.places[name]) for name, files in block.items())
+        work.notes += _untaken(key, copied, folders, root, feeds, yours)
     got: list[Instruction] = []
     filling: dict[str, _Filling | None] = {}  # by place; None for one reap can't place or list, whose note says so
     needs: list[tuple[_Filling, str, SystemFeed, str, set[str]]] = []  # judged last: one system's file can meet another's
@@ -195,6 +201,22 @@ def _system_files(
     return got
 
 
+def _untaken(app: str, copied: bool, folders: dict[str, str], root: str, feeds: _Feeds, yours: _Files) -> list[str]:
+    """The notes on files of yours that no place of the app takes: those in your folder for a system it runs, `folders`, but in
+    none of the subfolders it takes that system's from (a feed's `from`; one without takes the whole folder). `copied`: reap
+    copies files to the app, rather than the app taking them from a folder you pick, or asking for them itself."""
+    got = []
+    for system, folder in folders.items():
+        parts = list(dict.fromkeys(feed.from_ for _name, _files, each, feed in feeds if each == system))
+        if None in parts:
+            continue
+        mine = _under(yours, folder.removeprefix(f"{root}/"))
+        if left := sum(all(_inside(name, part) is None for part in parts) for name in mine):
+            what = f"only what is in {join_and(parts)} there" if parts else f"none for {system}"
+            got.append(f"{app}: {_count_files(left)} in {folder} not {'copied' if copied else 'used'}: {app} takes {what}")
+    return got
+
+
 def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
     """The notes on files of yours that aren't copied since another file has their place: the app's own, or another of
     yours that comes first. One for each file, or one for them all where one of your folders has many (`_ONE_EACH`)."""
@@ -215,9 +237,19 @@ def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
     return got
 
 
+def _picked(place: Place) -> bool:
+    """Whether the place has no folder until you pick one in Android's picker."""
+    return all(alternative.base == "none" for alternative in place.at) and any(m.by == "picker" for m in place.moved_by)
+
+
 def _looked_for(reads: Reads, name: str) -> list[NeededFile]:
-    """The files the app looks for in a place, by its stored scan's `holds`."""
-    return [NeededFile(file.name, file.sizes or ()) for file in reads.facts.places[name].holds or ()]
+    """The files the app looks for in a place, by its stored scan's `holds`, where a `.zip` stands for the `.7z` of that name
+    too."""
+    got = []
+    for file in reads.facts.places[name].holds or ():
+        names = [file.name, *([f"{file.name[:-4]}.7z"] if file.name.casefold().endswith(".zip") else [])]
+        got += [NeededFile(each, file.sizes or ()) for each in names]
+    return got
 
 
 def _own(path: str) -> bool:
@@ -259,8 +291,8 @@ def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: lis
     held = _held(dev, work, path)
     if held is None:
         return None
-    needed = [item for feed in feeds for group in feed.needs for item in group]
-    return _Filling(path, held, _own(path), _by_default(reads, name), [*_looked_for(reads, name), *needed])
+    holds, needed = _looked_for(reads, name), [item for feed in feeds for group in feed.needs for item in group]
+    return _Filling(path, held, _own(path), _by_default(reads, name), holds, [*holds, *needed])
 
 
 def _empty(source: str, name: str) -> str:
@@ -286,10 +318,11 @@ def _copied(
     dev: DeviceLike, work: AppWork, folder: _Filling, system: str, feed: SystemFeed, source: str, mine: _Files
 ) -> set[str]:
     """A place reap copies into (writing.md#system-files): each of your files it doesn't hold goes in `work.copies`,
-    under the feed's `into` where it has one, which a file already under a folder of that name isn't put in twice. An
-    empty file, or one of a size that no enabled system takes, isn't copied, since it would then keep a good one out; nor
-    is one that would need a folder made in the app's own storage. Returns the names of what you supplied, as the emulator
-    looks for them."""
+    under the feed's `into` where it has one, which a file already under a folder of that name isn't put in twice. Where the
+    stored scan says what the app looks for in the place, only that and what the system needs is copied: the app may keep
+    files of its own there, so the rest of yours is counted in one note and compared with nothing. An empty file, or one of a
+    size that no enabled system takes, isn't copied, since it would then keep a good one out; nor is one that would need a
+    folder made in the app's own storage. Returns the names of what you supplied, as the emulator looks for them."""
     place, into = folder.path, feed.into
     if place.casefold() == source.casefold():  # the app looks in your folder itself
         if into is not None and mine and not _under(mine, into) and (not feed.needs or _unmet(feed, mine)):
@@ -300,10 +333,14 @@ def _copied(
     supplied: set[str] = set()
     files: list[tuple[str, str, int]] = []
     left: dict[str, int] = {}  # how many files would need each folder made in the app's own storage
+    looks, needed, others = [item.name for item in folder.holds], [item for group in feed.needs for item in group], 0
     for name, size in sorted(mine.items()):
         plain = _inside(name, into) if into is not None else None
         plain = name if plain is None else plain
         plain = next((item.name for item in folder.known if item.name.casefold() == plain.casefold()), plain)  # as the app writes it
+        if looks and plain not in looks and not any(item.named(plain) for item in needed):
+            others += 1
+            continue
         supplied.add(plain)
         if not size:
             work.warnings.append(_empty(source, name))
@@ -327,6 +364,11 @@ def _copied(
         else:
             there = f"{place}/{theirs}" if theirs is not None else first
             folder.clashes.append(_Clash(source, yours, there, first if first != yours else None))
+    if others:
+        names = list(dict.fromkeys([*looks, *(item.name for item in needed)]))
+        what = "looks for none of those names" if others > 1 else "doesn't look for that name"
+        what = f"looks only for {join_and(names)}" if len(names) <= _NAMED else what
+        work.notes.append(f"{work.key}: {_count_files(others)} in {source} not copied: {work.key} {what} there")
     for parent, count in left.items():
         goes = "it goes" if count == 1 else "they go"
         work.notes.append(f"{work.key}: {_count_files(count)} in {source} not copied: {goes} in {parent}, which isn't there, and only"

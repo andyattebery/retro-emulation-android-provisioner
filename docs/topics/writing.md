@@ -654,6 +654,10 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
 - **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names.
   - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
     its own (`into`: `fbneo`, `neocd`). A core or a system the mapping has no entry for gets its files too.
+  - Where the app's stored scan lists the files it looks for in a folder ([`holds`](scanning.md#places)), only those are copied,
+    and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
+    never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
+    only for IPL.bin there`, or, where the app looks for more than three names, `<app> looks for none of those names there`.
   - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
     them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
     only beside its games; put it in <ROM folder>`.
@@ -693,6 +697,11 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
   folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
   yours gets the same warning as where reap copies.
+- **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
+  `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
+  anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in
+  the folder of a system whose files the app doesn't take, as Dolphin takes no Wii ones: `dolphin takes none for nintendo_wii`.
+  For an app whose folder you pick, or that asks for the files itself, the note says `not used`.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in

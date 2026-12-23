@@ -8,6 +8,7 @@ from __future__ import annotations
 import posixpath
 import shlex
 import time
+from contextlib import suppress
 from dataclasses import dataclass, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
@@ -119,9 +120,10 @@ def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing)
     reap opened isn't left running without a word."""
     try:
         dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-    except DeviceError:  # it may be open all the same
+    except DeviceError:  # it may be open all the same, so it's closed; what failed is the launch, whatever the close does
         if not _lost(dev):
-            close()
+            with suppress(DeviceError):
+                close()
         raise
     try:
         _wait_for(dev, paths)
