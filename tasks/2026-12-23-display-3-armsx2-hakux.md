@@ -1,7 +1,7 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
 ## Status: Done
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 10:13 CST
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 12:19 CST
 The report below, the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`, answered) and the plan
 (`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The plan waits for the user's approval. Nothing is built.
 
@@ -147,10 +147,10 @@ readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed th
 - **On earlier releases:** ARMSX2 3.0.4 reads, 259 keys, all four display settings. 3.0 and 2.9.7 stop the reader: they had
   no `toGlobalJson`. The prototype read all three. hakuX v1.1.0 and v1.2.0 read; v1.0.0 stops it, its screen built another way. Only
   the reviewed release and newer ones are ever scanned.
-- **The 1x sizes, with plan 2's reader** (`reap.scan.apps.native`, on its branch at `2738518`): ARMSX2 640x448
-  at 1.333, hakuX 640x480 at 1.333. ARMSX2's width is read, and its height and shape stated: a field's 224 lines twice, and
-  4:3, each with the lines and the app defaults it rests on. hakuX's width and height are read and its shape stated, one
-  over the other. The plan's tests change those lines one at a time (7 and 3), and each change stops the scan.
+- **The 1x sizes, with plan 2's reader** (`reap.scan.apps.native`, on its branch at `cdd1d60`): ARMSX2 640x448
+  at 1.333, hakuX 640x480 at 1.333. ARMSX2's width and shape are read and its height stated, a field's 224 lines twice;
+  hakuX's width and height are read and its shape stated, one over the other. Each names the lines that carry it to the
+  picture. The plan's tests change those lines one at a time (9 and 5), and each change stops the scan.
 - **What ARMSX2's releases changed in `config.global`:** names added or dropped, 2 from 2.9.7 to 3.0, 11 to 3.0.4
   and 4 to 3.0.5, over four weeks; and one default, `lsfgFp16`'s, to 3.0.5. Nothing recorded about the four display settings
   changed, nor about any of hakuX's 15 rows from v1.1.0 to v1.3.0.
@@ -239,11 +239,20 @@ readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed th
   clones: this branch (2246 passed, 1 skipped, on 3.11 and 3.14), plan 2's at `2738518` with the rest of its plan (2294, on
   both), the folder check's at `6e4aae9` (2273) and plan 1's at `0efb29e` (2305). Each task's commit passes alone.
   `--reviewed` reproduces both scans.
+- 2026-12-23 12:19 CST: the plan replayed on each branch as it stands now. Task 5 no longer fitted: plan 2's last fixes changed its reader,
+  which wants each line a number rests on to match one place, lets a number that is read name such lines too, and gives an
+  app's scanner a shorter call. Task 5 rewritten for it. Tasks 1 to 4 apply as they were on `main` at `9df816e`, with plan 1
+  and the folder check in (2341 passed, 1 skipped, on both Pythons), and all five on plan 2 at `2027eca` (2305, on both).
+  `--reviewed` reproduces both scans on each. The start of the run is written into the plan.
 
 ## Open / blocked
 
 - **The plan waits for the user's approval,** `plans/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built.
-- **Its Task 5, the 1x sizes, needs plan 2 on the branch** (`claude/keen-curran-2933d7`, being built). The other tasks don't.
+- **Then it waits for plan 2 to be in `main`.** The display design's thread, which the user asked to set the merge order, puts
+  this branch fifth and last (`tasks/2026-12-23-display-merge-order.md` on `claude/display-research-6a517d`). The run starts
+  by merging `main` in, which needs the user's own words. A trial merge conflicts in `tasks/backlog.md` alone.
+- **Not tried: all five tasks on `main` with plan 2 in it.** Plan 2 conflicts with `main` in six files, which its own thread
+  settles.
 - For plan 4: six lines in `tasks/backlog.md`.
 - The scratch commits and the scripts that made and replayed the plan are in the session group's notes folder, outside the
   repo, under `display-plan-3-code/`.

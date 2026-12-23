@@ -25,8 +25,11 @@ device.
 
 **Status: waiting for the user's approval. Nothing is built.** The code below was run in a scratch copy of the repository
 at `536682e`: each task's commit passes the whole suite, and the last passes it on 3.14 and 3.11. Task 5 was run on top of
-plan 2's branch as it stood at `2738518`, with the rest of that plan applied from its text; it is still being built. A
-reviewer who saw only this file and the sources then followed it; its ten findings are in.
+plan 2's branch at `cdd1d60`, which has all of plan 2's code. A reviewer who saw only this file and the sources followed an
+earlier state of it; its ten findings are in, and Task 5 has been fitted to plan 2 as built since.
+
+**When:** once plan 2 is in `main`. It is the last of five display branches to merge
+(`tasks/2026-12-23-display-merge-order.md`, on `claude/display-research-6a517d` until that merges).
 
 ## Decided by the user, 2026-12-23
 
@@ -167,7 +170,8 @@ scanned.
 - Each "Expected" total is for `536682e`, where the suite gives **2145 passed, 1 skipped**. On a branch where more has
   merged, every total is higher by the same number.
 - Tasks 3 to 5 need the network: `reap-scan` fetches from GitHub into this checkout's `var/sources/`.
-- Add a task's files by name. A commit message is a subject line only. Never merge, push or rebase.
+- Add a task's files by name. A commit message is a subject line only. Never merge, push or rebase, but for
+  the one merge before Task 1.
 - Follow the task-file rule: one task file for the run, `tasks/<date +%F>-display-3-armsx2-hakux-run.md`, kept current, and
   every leftover in `tasks/backlog.md` before the run is called done.
 
@@ -195,11 +199,14 @@ scanned.
 
 - [ ] **Read** `CLAUDE.md`, `docs/architecture.md`, `docs/topics/scanning.md` ("The two files for each app", "The app
   scan", "Building or fixing a scanner", "Keeping up with releases"), and the spec.
+- [ ] **Start the run's task file.**
+- [ ] **Merge `main` in, once plan 2 is there.** It needs the user's own words; quote them in the run's task file. Expected:
+  one conflict, in `tasks/backlog.md`, where both sides added lines: keep both, and leave out what either side removed. Run
+  both suites: what they give is the total the "Expected" ones below grow from.
 - [ ] **Check what moved:** `git diff --stat 536682e..HEAD -- src tests docs`. If plan 2 has landed, each stored scan has
   one more line, `native`; the scripts below handle it.
-- [ ] **Is task 5 in reach?** It needs the whole of plan 2 on this branch: `tests/test_builtin_data.py` has
-  `test_the_apps_whose_scanner_reads_a_1x_size`, which its last building task adds. If it doesn't, ask the user whether to
-  merge `main` first; a merge needs their own words. Without it, do tasks 1 to 4 and 6.
+- [ ] **Is all of plan 2 here?** `tests/test_builtin_data.py` has `test_the_apps_whose_scanner_reads_a_1x_size`, which its
+  last building task adds. If not, do tasks 1 to 4 and 6.
 - [ ] **Backlog lines that touch these files.** None is this plan's to do:
   - `scan/compare.py`: one Broken rule for both stored-scan cases (2026-10-14 impl-05); the report's line for a stale
     `checked_on` (2026-10-17 impl-07).
@@ -207,7 +214,6 @@ scanned.
     this plan uses that module and changes one docstring in it.
   - `reap-scan apps accept APP --reviewed` (2026-10-14 impl-05), which would replace the script in tasks 3 to 5.
   - Six of 2026-12-23, display plan 3 → display plan 4: they came out of this plan.
-- [ ] **Start the run's task file.**
 
 ---
 
@@ -2431,13 +2437,16 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 **Only if all of plan 2 is on the branch** (`tests/test_builtin_data.py` has
 `test_the_apps_whose_scanner_reads_a_1x_size`). If it isn't, leave this task, and say so in the backlog (Task 6).
 
-`Frame`, `Read` and `Stated` are plan 2's: a number a pattern finds, or a value stated with the lines it rests on. Here is
-what each app's number comes from:
+`Frame`, `Read` and `Stated` are plan 2's: a number a pattern finds, or a value stated. Each names the lines it rests on,
+and each of those has to match one place in its file. Here is what each app's number comes from:
 
 | | width | height | aspect |
 |---|---|---|---|
-| ARMSX2 | read: 640, the first number of the NTSC mode's row (`pcsx2/GS/GSState.cpp:9568`) | stated: that row's 224 lines, two fields to a frame | stated: 4:3, the Auto shape of a game that isn't progressive |
+| ARMSX2 | read: 640, the first number of the NTSC mode's row (`pcsx2/GS/GSState.cpp:9568`) | stated: that row's 224 lines, two fields to a frame | read: 4:3, the Auto shape of a game that isn't progressive (`pcsx2/GS/Renderers/Common/GSRenderer.cpp:622`) |
 | hakuX | read: 640, the first of the widths a game may show (`hw/xbox/hle/pb/pbdraw.c:472`) | read: 480, for a console that isn't at 50 Hz (`:464`) | stated: the frame's own, 640/480 |
+
+The lines each rests on carry it from there to the picture: in ARMSX2 the mode, the table it picks and the merge that the
+resolution multiplies; in hakuX the display's size and the surface made from it, times the scale.
 
 **Each size is right at the app's own defaults:** in ARMSX2 with overscan off and the shape at Auto, in hakuX with the shape
 at auto, the console set to neither widescreen nor letterbox, and 720p and 1080i off. A `FRAME` pins no such default: plan 2
@@ -2452,9 +2461,9 @@ scan has just read.
 - Test: `tests/test_scan_native.py`, `tests/test_scan_hakux.py`, `tests/test_scan_armsx2.py`, `tests/test_builtin_data.py`
 
 **Interfaces:**
-- Consumes, from plan 2: `reap.scan.apps.native.Frame(width, height, aspect)`, `Read(file, pattern)`, `Stated(value,
-  rests_on)`, `read_natives(tree, {"native": FRAME})["native"]` with `.native` and `.where`; `Facts(..., native=…)`;
-  `reap.appdata.Native(size, aspect)`.
+- Consumes, from plan 2: `reap.scan.apps.native.Frame(width, height, aspect)`, `Read(file, pattern, rests_on=())`,
+  `Stated(value, rests_on)`, `read_native(tree, frame) -> tuple[Native | None, str]`, the size and where it was read;
+  `Facts(..., native=…)`; `reap.appdata.Native(size, aspect)`.
 - Produces: `reap.scan.apps.native.at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str]) -> None`, a
   `ScanError` for a key that no longer has the default named; `hakux.FRAME`, `FRAME_AT`, `DISPLAY`, `DEVICE`, `PRESENT`;
   `armsx2.FRAME`, `FRAME_AT`, `VIDEO`, `MODES`, `RENDERER`.
@@ -2480,26 +2489,26 @@ index 657f281..69e077a 100644
 
 ```diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index c59f8ce..1fc9a51 100644
+index b819345..3efe904 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
-@@ -538,3 +538,5 @@ RetroArch while a game runs, with every option at its default, and the aspect it
+@@ -539,3 +539,5 @@ RetroArch while a game runs, with every option at its default, and the aspect it
  the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
 -its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. No setting uses one yet.
 +its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480, hakuX's 640x480 and ARMSX2's
 +640x448. An Xbox's and a PS2's games differ, so those two are the usual size, each app at its defaults. No setting uses
 +one yet.
  
-@@ -555,2 +557,5 @@ of two ways:
+@@ -559,2 +561,5 @@ of two ways:
  
 +An app's size is the one at the app's own defaults. hakuX's and ARMSX2's scanners name the settings theirs depends on, each
 +with the default it was read at (`FRAME_AT`), and a default that has changed is a scanner problem.
 +
  A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
-@@ -942,3 +947,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+@@ -949,3 +954,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
  | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
--| Scanner problem saying a line that gives a size, or that one rests on, matches nothing (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
-+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
++| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
  | Broken | gives that setting another route in the mapping, or asks the user |
 ```
 
@@ -2529,7 +2538,7 @@ PY
 
 ```diff
 diff --git a/tests/test_scan_native.py b/tests/test_scan_native.py
-index 3827fc1..03370f6 100644
+index e8e3e88..268679f 100644
 --- a/tests/test_scan_native.py
 +++ b/tests/test_scan_native.py
 @@ -2,9 +2,9 @@ import re
@@ -2544,7 +2553,7 @@ index 3827fc1..03370f6 100644
  from reap.scan.tree import DictTree
  
  SOURCE = """// #define WIDTH 999
-@@ -101,3 +101,11 @@ def test_the_line_named_is_the_texts_own_not_a_blank_one_above():  # where a pat
+@@ -128,3 +128,11 @@ def test_two_numbers_on_one_line_name_it_once():
  def test_a_number_below_its_patterns_first_line_is_named_at_its_own():  # an option's default is far under the option's key
      below = Read("l.c", r"^#define HEIGHT 102\s*#define ASPECT \(([\d.]+) / ([\d.]+)\)$")
      assert read(Frame(WIDTH, HEIGHT, below)).where == "l.c:2, l.c:3, l.c:4"
@@ -2562,7 +2571,7 @@ index 3827fc1..03370f6 100644
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index 14fd338..90dfd5e 100644
+index 14fd338..aa019b7 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -6,7 +6,7 @@ import re
@@ -2605,7 +2614,7 @@ index 14fd338..90dfd5e 100644
    }
  }
  """
-@@ -261,6 +278,32 @@ TEXTS_XML = """\
+@@ -261,6 +278,38 @@ TEXTS_XML = """\
    <string name="settings_language">Language</string>
  </resources>
  """
@@ -2620,6 +2629,12 @@ index 14fd338..90dfd5e 100644
 +static bool mode_size(uint32_t cur, uint32_t *w, uint32_t *h, uint32_t *seq)
 +{
 +    static const uint32_t k_w[] = { 640, 720, 1280, 1920 };
++    for (unsigned i = 0; bytes && i < ARRAY_SIZE(k_w); i++) {
++        if (k_w[i] * bytes == pitch) {
++            *w = k_w[i];
++            *h = k_w[i] == 1920 ? 1080 : k_w[i] == 1280 ? 720 : sd_height(cur, hz);
++        }
++    }
 +}
 +"""
 +DEVICE_C = "static void cmd_device(const HleCmdDevice *c, bool reset)\n{\n    hle_disp_init(c->disp_w * scale, c->disp_h * scale);\n}\n"
@@ -2638,7 +2653,7 @@ index 14fd338..90dfd5e 100644
  SETUP_KT = """\
  package com.rfandango.haku_x.ui.setup
  
-@@ -306,6 +349,9 @@ FILES = {
+@@ -306,6 +355,9 @@ FILES = {
      hakux.CORE: CORE_KT,
      hakux.SCREEN: SCREEN_KT,
      hakux.TEXTS: TEXTS_XML,
@@ -2648,7 +2663,7 @@ index 14fd338..90dfd5e 100644
      hakux.SETUP: SETUP_KT,
      hakux.STORAGE: STORAGE_KT,
      hakux.HDD_STORE: HDD_STORE_KT,
-@@ -391,9 +437,33 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
+@@ -391,9 +443,35 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
          Key(PREFS, ("show_hitches",), "bool", "true"),  # shown only by a debug build
          Key(PREFS, ("uncap_fps",), "bool", "false", label="Uncapped frame rate", menu_path=display),
          Key(PREFS, ("upscale_filter",), "enum", "bilinear", values=(("bilinear", "Bilinear"), ("sgsr", "Snapdragon GSR")), label="Upscaling filter", menu_path=graphics),
@@ -2668,9 +2683,11 @@ index 14fd338..90dfd5e 100644
 +    (hakux.PRESENT, "if (g_widescreen && fa < 1.6f) {", "if (fa < 1.6f) {"),
 +    (hakux.DEVICE, "c->disp_h * scale", "c->disp_h * scale / 2"),
 +    (hakux.DISPLAY, "? 576 : 480", "? 576 : lines"),
++    (hakux.DISPLAY, "*w = k_w[i];", "*w = k_w[i] / 2;"),
++    (hakux.DISPLAY, ": sd_height(cur, hz);", ": cur;"),
 +])
 +def test_what_would_change_the_1x_size_is_a_scanner_problem(path, old, new):
-+    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native height|native aspect rests on), matches nothing"):
++    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native height|native (width|height|aspect) rests on), matches nothing"):
 +        scan(replaced(path, old, new))
 +
 +
@@ -2682,7 +2699,7 @@ index 14fd338..90dfd5e 100644
  def test_the_build_the_version_and_the_input():
      facts = scan().facts
      assert facts.build == Build("com.rfandango.haku_x", None, 36)
-@@ -402,7 +472,7 @@ def test_the_build_the_version_and_the_input():
+@@ -402,7 +480,7 @@ def test_the_build_the_version_and_the_input():
  
  def test_where_covers_every_fact():
      got = scan()
@@ -2697,7 +2714,7 @@ index 14fd338..90dfd5e 100644
 
 ```diff
 diff --git a/tests/test_scan_armsx2.py b/tests/test_scan_armsx2.py
-index a332562..3dcb923 100644
+index a332562..36f3ab2 100644
 --- a/tests/test_scan_armsx2.py
 +++ b/tests/test_scan_armsx2.py
 @@ -4,12 +4,12 @@ import json
@@ -2715,7 +2732,7 @@ index a332562..3dcb923 100644
  from reap.scan.tree import DictTree
  from tests.armsx2_tree import SETTINGS_FILES
  from tests.fakenet import FakeWeb
-@@ -114,6 +114,27 @@ Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
+@@ -114,6 +114,30 @@ Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
  ''',
      CORE: '''	Savestates = LoadPathFromSettings(si, DataRoot, "Savestates", "sstates");
  	MemoryCards = LoadPathFromSettings(si, DataRoot, "MemoryCards", "memcards");
@@ -2728,11 +2745,14 @@ index a332562..3dcb923 100644
 +	GSVector4i::cxpr(711, 240, 498, 17),
 +};
 +	videomode = static_cast<int>(videoModeIn) - 1;
++	const GSVector4i offsets = !GSConfig.PCRTCOverscan ? VideoModeOffsets[videomode] : VideoModeOffsetsOverscan[videomode];
 +	const bool is_full_height = interlaced || GSConfig.InterlaceMode == GSInterlaceMode::Off;
++	resolution.x = std::min(resolution.x, offsets.x);
 +	resolution.y = std::min(resolution.y, is_full_height ? offsets.y << 1 : offsets.y);
 +''',
 +    MODES: "enum class GSVideoMode : u8\n{\n\tUnknown,\n\tNTSC,\n\tPAL,\n};\n",
-+    RENDERER: '''	fs = GSVector2i(static_cast<int>(static_cast<float>(resolution.x) * GetUpscaleMultiplier()),
++    RENDERER: '''	const GSVector2i resolution = PCRTCDisplays.GetResolution();
++	fs = GSVector2i(static_cast<int>(static_cast<float>(resolution.x) * GetUpscaleMultiplier()),
 +		static_cast<int>(static_cast<float>(resolution.y) * GetUpscaleMultiplier()));
 +	if (EmuConfig.CurrentAspectRatio == AspectRatioType::RAuto4_3_3_2)
 +	{
@@ -2743,7 +2763,7 @@ index a332562..3dcb923 100644
  ''',
      GRADLE: '''val armsx2ApplicationId = providers.gradleProperty("armsx2.applicationId").orElse("com.armsx2")
          applicationId = armsx2ApplicationId.get()
-@@ -168,10 +189,32 @@ def test_the_places_build_version_and_input():
+@@ -168,10 +192,34 @@ def test_the_places_build_version_and_input():
  
  def test_every_item_says_where_it_was_found():
      scan = scanned()
@@ -2755,7 +2775,7 @@ index a332562..3dcb923 100644
 +def test_a_games_1x_size_is_the_consoles_ntsc_mode():
 +    scan = scanned()
 +    assert scan.facts.native == Native((640, 448), 1.333)
-+    assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:3"
++    assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:9"
 +    with pytest.raises(ScanError, match="^the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
 +        scanned(**edited(CONFIG, "val showOverscan: Boolean = false", "val showOverscan: Boolean = true"))
 +
@@ -2767,17 +2787,19 @@ index a332562..3dcb923 100644
 +    (VIDEO, "(videoModeIn) - 1", "(videoModeIn)"),
 +    (MODES, "\tUnknown,\n\tNTSC,", "\tNTSC,\n\tUnknown,"),
 +    (RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"),
-+    (RENDERER, "targetAr = 4.0f / 3.0f", "targetAr = 16.0f / 9.0f"),
++    (VIDEO, "!GSConfig.PCRTCOverscan ? ", "GSConfig.PCRTCOverscan ? "),
++    (VIDEO, "std::min(resolution.x, offsets.x)", "std::max(resolution.x, offsets.x)"),
++    (RENDERER, "targetAr = 3.0f / 2.0f", "targetAr = 16.0f / 9.0f"),
 +])
 +def test_what_would_change_the_1x_size_is_a_scanner_problem(path, old, new):
-+    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native width|native (height|aspect) rests on), matches nothing"):
++    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native (width|aspect)|native (width|height) rests on), matches nothing"):
 +        scanned(**edited(path, old, new))
 +
 +
  def test_a_scan_that_isnt_told_its_release_is_a_scanner_problem():
      with pytest.raises(ScanError, match="names no version, and the scan wasn't told its release"):
          scanned(release=None)
-@@ -243,7 +286,7 @@ def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
+@@ -243,7 +291,7 @@ def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
              calls.append((sorted(paths), len(self.reads)))
  
      armsx2.scan(Recording(FILES, "3.0.5"))
@@ -2792,10 +2814,10 @@ index a332562..3dcb923 100644
 
 ```diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index ee51cf7..1c31f11 100644
+index f9ffbc1..3a3ade2 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
-@@ -164,7 +164,7 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
+@@ -170,7 +170,7 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
  def test_the_apps_whose_scanner_reads_a_1x_size():
      apps = load_builtin().apps
      native = {app: apps.stored(app).facts.native for app in SCANNERS}
@@ -2819,10 +2841,10 @@ and for `MODES`.
 
 ```diff
 diff --git a/src/reap/scan/apps/native.py b/src/reap/scan/apps/native.py
-index 6bf94c9..aa53b5c 100644
+index 20a33cd..f47d58a 100644
 --- a/src/reap/scan/apps/native.py
 +++ b/src/reap/scan/apps/native.py
-@@ -8,11 +8,11 @@ system whose games each have their own size has none, and PerGame names the line
+@@ -9,11 +9,11 @@ has none, and PerGame names the lines that say so."""
  from __future__ import annotations
  
  import re
@@ -2836,8 +2858,8 @@ index 6bf94c9..aa53b5c 100644
  from reap.errors import ScanError
  from reap.scan.apps.cpp import strip_comment
  from reap.scan.tree import Tree
-@@ -68,6 +68,15 @@ def read_natives(tree: Tree, frames: Mapping[str, Frame | PerGame]) -> dict[str,
-     return {name: _reading(tree, name, frame) for name, frame in frames.items()}
+@@ -77,6 +77,15 @@ def read_native(tree: Tree, frame: Frame) -> tuple[Native | None, str]:
+     return reading.native, reading.where
  
  
 +def at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str]) -> None:
@@ -2858,7 +2880,7 @@ index 6bf94c9..aa53b5c 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
-index 8f35fe4..049fa17 100644
+index 8f35fe4..98d78bd 100644
 --- a/src/reap/scan/apps/hakux.py
 +++ b/src/reap/scan/apps/hakux.py
 @@ -5,9 +5,9 @@ hakuX is a fork of X1 BOX, xemu's Android port, that replaced xemu's core at v1.
@@ -2878,7 +2900,7 @@ index 8f35fe4..049fa17 100644
  from reap.scan.apps import android, kotlin
  from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread
  from reap.scan.apps.kotlin import Row
-+from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_natives
++from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
  from reap.scan.gitcache import GitCache
  from reap.scan.release import Release, pack_release
  from reap.scan.tree import Tree
@@ -2892,19 +2914,20 @@ index 8f35fe4..049fa17 100644
  
  LAYOUT = Layout(settings="android/settings.gradle.kts", strings=TEXTS, values=(TEXTS,))
  SPEC = Spec(
-@@ -99,6 +103,19 @@ SAVES_LINES = (
+@@ -99,6 +103,20 @@ SAVES_LINES = (
  STATES_LINES = ((STATES, 'private val root = File(context.filesDir, "native/states")', "the savestates' folder"),)
  INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the default binds"),)
  
-+# A game's picture, which the resolution scale multiplies, at hakuX's defaults: 480 lines, 640 wide, in its own shape. With
-+# 720p or 1080i on, some games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
++# A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
++# games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
++_HEIGHT = (DISPLAY, r"^            \*h = k_w\[i\] == 1920 \? 1080 : k_w\[i\] == 1280 \? 720 : sd_height\(cur, hz\);$")
++_SCALED = (DEVICE, r"^    hle_disp_init\(c->disp_w \* scale, c->disp_h \* scale\);$")
 +FRAME = Frame(
-+    Read(DISPLAY, r"^    static const uint32_t k_w\[\] = \{ (\d+), 720, 1280, 1920 \};$"),
-+    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$"),
++    Read(DISPLAY, r"^    static const uint32_t k_w\[\] = \{ (\d+), 720, 1280, 1920 \};$", ((DISPLAY, r"^            \*w = k_w\[i\];$"), _SCALED)),
++    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_HEIGHT, _SCALED)),
 +    Stated(640 / 480, (
 +        (PRESENT, r"^    float fa = \(float\)fw / \(float\)fh;$"),
 +        (PRESENT, r"^        if \(g_widescreen && fa < 1\.6f\) \{$"),
-+        (DEVICE, r"^    hle_disp_init\(c->disp_w \* scale, c->disp_h \* scale\);$"),
 +    )),
 +)
 +FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
@@ -2912,15 +2935,14 @@ index 8f35fe4..049fa17 100644
  # A property of AppPrefs, whose getter and setter name one key. The getter may run on for a line.
  _PROPERTY = re.compile(
      r"^  var (?P<name>\w+): [\w<>?]+\n    get\(\) = sp\.get\w+\((?P<key>[\w.]+), .*\n(?:      .*\n)?"
-@@ -157,7 +174,10 @@ def scan(tree: Tree) -> Scan:
+@@ -157,7 +175,9 @@ def scan(tree: Tree) -> Scan:
      for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
          where[place_item(name)] = shown(read, lines)
      where["input"] = shown(read, INPUT_LINES)
 -    return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys)), where)
 +    at_defaults(keys, FRAME_AT)
-+    native = read_natives(tree, {"native": FRAME})["native"]
-+    where["native"] = native.where
-+    return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native.native), where)
++    native, where["native"] = read_native(tree, FRAME)
++    return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
  
  
  # --- the settings screen --------------------------------------------------------------------------------
@@ -2930,7 +2952,7 @@ index 8f35fe4..049fa17 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/armsx2.py b/src/reap/scan/apps/armsx2.py
-index 8501ca4..39f9913 100644
+index 8501ca4..cff193e 100644
 --- a/src/reap/scan/apps/armsx2.py
 +++ b/src/reap/scan/apps/armsx2.py
 @@ -20,6 +20,7 @@ Files read:
@@ -2945,11 +2967,11 @@ index 8501ca4..39f9913 100644
  from reap.scan.apps import android, armsx2settings
  from reap.scan.apps.android import Layout, Spec, Unread
  from reap.scan.apps.cpp import find, strip_comment
-+from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_natives
++from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
  from reap.scan.gitcache import GitCache
  from reap.scan.models import KEYCODES
  from reap.scan.release import Release, pack_release
-@@ -66,12 +68,34 @@ STATES = PKG + "ui/saves/SaveCatalog.kt"
+@@ -66,12 +68,39 @@ STATES = PKG + "ui/saves/SaveCatalog.kt"
  NATIVE = ROOT + "app/src/main/cpp/native-lib.cpp"
  NATIVE_APP = MAIN + "kr/co/iefriends/pcsx2/NativeApp.java"
  CORE = "pcsx2/Pcsx2Config.cpp"
@@ -2962,38 +2984,42 @@ index 8501ca4..39f9913 100644
  PREFS = "ARMSX2.xml"
  INI = "PCSX2-Android.ini"
  
-+# A game's picture in the console's NTSC mode, which the resolution multiplies, at ARMSX2's defaults. The table has a
-+# field's lines, and two fields make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more.
++# A game's picture in the console's NTSC mode, which the resolution multiplies. The table has a field's lines, and two fields
++# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more.
 +_NTSC = r"^static inline constexpr GSVector4i VideoModeOffsets\[6\] = \{\n\tGSVector4i::cxpr\("
++_CARRIED = (  # from the table's first row to the picture: the mode it is for, the table overscan off takes, the resolution
++    (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
++    (VIDEO, r"^\tvideomode = static_cast<int>\(videoModeIn\) - 1;$"),
++    (VIDEO, r"^\tconst GSVector4i offsets = !GSConfig\.PCRTCOverscan \? VideoModeOffsets\[videomode\] : "),
++    (RENDERER, r"^\tconst GSVector2i resolution = PCRTCDisplays\.GetResolution\(\);\n\tfs = GSVector2i\("
++     r"static_cast<int>\(static_cast<float>\(resolution\.x\) \* GetUpscaleMultiplier\(\)\),\n"
++     r"\t\tstatic_cast<int>\(static_cast<float>\(resolution\.y\) \* GetUpscaleMultiplier\(\)\)\);$"),
++)
 +FRAME = Frame(
-+    Read(VIDEO, _NTSC + r"(\d+), 224, "),
++    Read(VIDEO, _NTSC + r"(\d+), 224, ", (*_CARRIED, (VIDEO, r"^\tresolution\.x = std::min\(resolution\.x, offsets\.x\);$"))),
 +    Stated(224 * 2, (
 +        (VIDEO, _NTSC + r"\d+, 224, "),
-+        (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
-+        (VIDEO, r"^\tvideomode = static_cast<int>\(videoModeIn\) - 1;$"),
 +        (VIDEO, r"^\tconst bool is_full_height = interlaced \|\| "),
 +        (VIDEO, r"^\tresolution\.y = std::min\(resolution\.y, is_full_height \? offsets\.y << 1 : offsets\.y\);$"),
-+        (RENDERER, r"^\t\tstatic_cast<int>\(static_cast<float>\(resolution\.y\) \* GetUpscaleMultiplier\(\)\)\);$"),
++        *_CARRIED,
 +    )),
-+    Stated(4 / 3, (
-+        (RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n\t\telse\n\t\t\ttargetAr = 4\.0f / 3\.0f;$"),
-+    )),
++    Read(RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n"
++         r"\t\telse\n\t\t\ttargetAr = ([\d.]+)f / ([\d.]+)f;$"),
 +)
 +FRAME_AT = {(armsx2settings.SAVED_AS, "showOverscan"): "false", (armsx2settings.SAVED_AS, "aspectRatio"): "1"}  # 1 is Auto
 +
  # A label with an escape or a template isn't read: it isn't the text the app shows.
  _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
  _ACTION = re.compile(r'^Action\("(?P<id>\w+)", "(?P<label>[^"\\$]+)", [\w.]+, KeyEvent\.KEYCODE_(?P<code>\w+)\),?$')
-@@ -219,8 +243,11 @@ def scan(tree: Tree) -> Scan:
+@@ -219,8 +248,10 @@ def scan(tree: Tree) -> Scan:
      keys += armsx2settings.keys(tree.read, PREFS, where)
      where["input"] = f"{MAPPINGS}:{find(lines[MAPPINGS], 'put(physical, action.targetKeyCode)', MAPPINGS, 'the bind lookup')}"
      _pins(lines)
 +    at_defaults(keys, FRAME_AT)
-+    native = read_natives(tree, {"native": FRAME})["native"]
-+    where["native"] = native.where
++    native, where["native"] = read_native(tree, FRAME)
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 -    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
-+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native.native), where)
++    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
  
  
  def _lines(text: str, path: str) -> list[str]:
@@ -3028,7 +3054,7 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 14 more than before this task.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 18 more than before this task.
 
 - [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
