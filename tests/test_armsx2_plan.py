@@ -77,6 +77,24 @@ def test_a_pick_is_listed_until_the_app_holds_it(tmp_path, config, picked, liste
     assert plan.changes == bool(listed)
 
 
+@pytest.mark.parametrize("picked, says", [
+    (("ROMs/psx",), " (it has ROMs/psx)"), (("ROMs",), " (it has ROMs)"), (("Emulators/ARMSX2",), ""), ((), ""),
+])
+def test_a_wrong_folder_is_named(tmp_path, picked, says):
+    b = armsx2_bench(tmp_path, config=PS2)
+    if picked:
+        holding(b, *picked)
+    (line,) = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
+    assert line.endswith(f"pick {STORAGE}/ROMs/ps2 as armsx2's roms folder{says}")
+
+
+def test_the_brackets_are_not_in_what_is_recorded(tmp_path):
+    b = armsx2_bench(tmp_path, config=PS2)
+    holding(b, "ROMs/psx")
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert "(it has" not in "".join(b.run.state.listed("armsx2").values())
+
+
 def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):
     b = armsx2_bench(tmp_path, "install: true, data_folder: Emulators/ARMSX2")
     plan = b.step.plan(b.run, b.earlier)

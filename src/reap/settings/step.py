@@ -27,7 +27,7 @@ from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
-from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
+from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, _plain, data_place, join_and, named_after_pad, within
 from reap.settings.scoped import (
     _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
@@ -182,7 +182,8 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
         lines.append(f"  {'copy':<16} {work.key:<14} {what}")
     for instruction in work.instructions:
-        lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {instruction.text}")
+        what = f"{instruction.text} (it has {instruction.has})" if instruction.has is not None else instruction.text
+        lines.append(f"  {'pick' if instruction.folder else 'by hand':<16} {work.key:<14} {what}")
     lines += [f"  {'warning':<16} {work.key:<14} {warning}" for warning in work.warnings]
     return lines
 
@@ -267,6 +268,9 @@ class SettingsStep:
         roms = _rom_folders(run.values, effects, table, key, storage)
         yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
         whole = your_folder(storage, effects["folders.roms"][0])
+        # The folders a ROM pick can name, each by its path on device.storage, or by its whole path where it isn't on it.
+        library = [] if whole is None else [whole, *(f"{whole}/{folder}" for folder in table.values())]
+        named = {folder: _plain(folder).removeprefix(f"{_plain(storage)}/") for folder in library}
 
         def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
             if whole is None:  # `none`: reap doesn't know where they are
@@ -286,7 +290,7 @@ class SettingsStep:
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
-            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
+            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, named)
             wanted += _system_files(run, reads, work, yours, rom_folders)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]

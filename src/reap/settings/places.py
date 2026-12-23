@@ -39,8 +39,8 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses", "switched_off", "system_files",
-    "volume_of", "within",
+    "holds_instead", "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses", "switched_off",
+    "system_files", "volume_of", "within",
 ]
 
 
@@ -505,3 +505,19 @@ def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange
         return None
     unseen = "a folder reap can't see"
     return Note(f"{ctx.app} keeps its {place.purpose} in {located.path or unseen}")
+
+
+def holds_instead(ctx: AppContext, name: str, known: dict[str, str], asked: set[str]) -> list[str]:
+    """The folders in `known` that the app holds for place `name` and isn't `asked` for, by the name each has there, in that
+    order. The app holds a folder by a grant on it, while the folder is there (`_grant` says why), or by an entry in the
+    place's list key; it counts by any of its names. One that isn't in `known` is left out: it may be one you added yourself,
+    or another place's, since a grant doesn't say what it's for."""
+    held: list[str] = []
+    for mover in ctx.facts.places[name].moved_by:
+        stored = find_key(ctx.facts, mover.file, mover.key) if mover.kept == "key" else None
+        if mover.kept == "grant":
+            held += [grant for grant in ctx.grants if ctx.exists(grant)]
+        elif stored is not None and stored.list_ is not None:
+            held += [path for entry in _entries(ctx, mover.file, stored) if (path := uri_to_path(entry)) is not None]
+    instead = {_alike(folder) for folder in held} - {_alike(folder) for folder in asked}
+    return [shown for folder, shown in known.items() if _alike(folder) in instead]

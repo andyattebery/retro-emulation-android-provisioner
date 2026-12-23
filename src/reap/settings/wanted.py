@@ -68,12 +68,14 @@ class KeyChange:
 @dataclass(frozen=True)
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
-    it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is."""
+    it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
+    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared."""
 
     label: str
     text: str
     folder: str | None = None
     repeats: bool = False
+    has: str | None = None
 
 
 @dataclass(frozen=True)

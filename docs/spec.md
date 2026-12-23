@@ -297,7 +297,7 @@ checked, and on which device.
   - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
     where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
     moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
-    `ROMs/gc`.
+    `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.

@@ -66,6 +66,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   set              esde           psx/gamelist.xml         alternativeEmulator/label      (absent) -> 'DuckStation (Standalone)'
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
+  pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
@@ -82,7 +83,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
 - **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
-- **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first.
+- **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first. `(it has ROMs/psx)` at its
+  end names a wrong ROM folder the app holds ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)).
 - **`by hand`:** any other instruction.
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
@@ -314,8 +316,9 @@ through the pick, on either volume. The app's own folders always are.
     are there, not that the app holds the folder.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
-  folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
-  places reap doesn't track.
+  folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, picks of
+  places reap doesn't track, or a wrong ROM folder, which [the pick still to make
+  names](#the-rom-folder-an-app-is-asked-for).
 - **Moved privately,** by a `preference`, a `first_run` pick, or the picker with the pick kept privately: reap
   can't read the pick. Where one of the place's `at` alternatives holds here, the place is there. Otherwise
   reap looks for evidence: the place's `marker`, in the folders reap knows about:
@@ -394,13 +397,18 @@ by-hand app gets one line naming them all:
 - **An app that runs no enabled system** is asked for `folders.roms` itself, which covers a frontend such as ES-DE.
 - **A `folders.roms` you set for one app** (`apps.<app>.settings`) is used as you wrote it.
 - **With `folders.roms: none`,** for one app or for all, an app is asked for no ROM folder.
+- **A wrong folder is named** at the end of a pick that's still to make, where reap can read the app's picks:
+  `(it has ROMs/psx)`, or `(it has ROMs and ROMs/psx)`. A wrong one is a folder the app holds and isn't asked for:
+  `folders.roms` itself, or any system's folder in it, by [any of its names](#moving-files-when-a-folder-changes). It's shown
+  by its path on `device.storage`, or by its whole path when it's elsewhere. reap takes any other folder for one you added
+  yourself, and doesn't name it. Only the plan names a wrong one: `apply`'s outcome and what reap records are the pick alone.
 - **A system the folder table has no folder for** gets the note `<app>: no folder known for <system>; reap-scan folders
   import`, as for any app that runs it, and the app's other systems are still asked for; with no other, the app is
   asked for `folders.roms`.
 - **A ROM folder is never moved,** whatever changes it: `--move-files` leaves the ROMs where they are. When
   `folders.roms` changes and a frontend leaves a folder that holds anything, `plan` still warns that it won't see
-  what's in it. An app asked for its systems' own folders gets no such warning: reap doesn't know which other folders
-  were picked in it.
+  what's in it. An app asked for its systems' own folders gets no such warning: of the other folders picked in it, reap knows
+  only those it has a name for, and the pick names them.
 
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
@@ -857,8 +865,8 @@ isn't a failure, so the run's exit code doesn't change.
 - **`settings` in `state.json`** ([install.md](install.md#state-and-cache)), by app key, for each
   instruction `apply` listed (a by-hand setting, a folder to pick, a preference to set):
   - `first_install_time`: the app's `firstInstallTime` when the records were made;
-  - `listed.<setting>`: `text`, the instruction as `plan` printed it, and `at`, when it was listed. A
-    folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
+  - `listed.<setting>`: `text`, the instruction as `plan` printed it, less any wrong ROM folder it names, and `at`, when it
+    was listed. A folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
     where the app has more than one place of that purpose), or `data_folder`. A ROM folder asked for a system adds
     the system: `folders.roms.nintendo_gamecube`. A pick of your system files adds the system and the place:
     `folders.system_files.nintendo_ds.bios_dsi`.

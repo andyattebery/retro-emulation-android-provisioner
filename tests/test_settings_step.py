@@ -1859,10 +1859,17 @@ def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_gran
     b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=["primary%3AROMs"])
     b.run.state.record_listed("watermelonds", "folders.roms", f"pick {ROMS} as watermelonds's roms folder", INSTALLED)
     plan = b.step.plan(b.run, b.earlier)
-    assert rom_lines(plan) == [pick_line("watermelonds", f"{ROMS}/nds")]
+    assert rom_lines(plan) == [pick_line("watermelonds", f"{ROMS}/nds") + " (it has ROMs)"]
     assert not any("ROMs won't be seen" in l for l in plan.lines)
     b.dev.grant_table += f"    UriPermission{{3c4d {TREE}primary%3AROMs%2Fnds [user 0]}}\n"  # you pick it: it adds a folder
     assert rom_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_rom_pick_says_nothing_of_the_saves_folder_you_picked(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=["primary%3ASave%20Files"])
+    b.dev.remote_dirs.add(SAVE_FILES)
+    picks = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
+    assert picks == [pick_line("watermelonds", f"{ROMS}/nds")]  # reap sees the saves pick: it isn't asked for
 
 
 def test_a_folder_in_dolphins_list_is_picked_and_the_other_systems_is_still_asked_for(tmp_path):
@@ -2059,7 +2066,7 @@ def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_pat
     b = esde_bench(tmp_path, enabled(nintendo_gamecube="esde"))  # a ROM folder reap can see, in an app that runs a system
     b.dev.remote_files[f"{ROMS}/gc/a.iso"] = b"rom"
     plan = b.step.plan(b.run, b.earlier)
-    assert rom_lines(plan) == [pick_line("esde", f"{ROMS}/gc")] and not any("won't be seen" in l for l in plan.lines)
+    assert rom_lines(plan) == [pick_line("esde", f"{ROMS}/gc") + " (it has ROMs)"] and not any("won't be seen" in l for l in plan.lines)
     b.step.apply(b.run, plan, b.earlier)
     assert "roms" not in b.run.state.places_found("esde")
 

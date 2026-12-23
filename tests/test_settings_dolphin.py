@@ -116,7 +116,8 @@ def test_a_picked_folder_is_found_anywhere_in_dolphins_list(tmp_path):
         return [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
 
     assert picks("Other", "ROMs%2Fgc") == []
-    assert len(picks("ROMs")) == 1  # the folder that holds it isn't it
+    got = picks("ROMs")
+    assert len(got) == 1 and got[0].endswith(" (it has ROMs)")  # the folder that holds it isn't it
 
 
 @pytest.mark.parametrize("picked, listed", [(None, 1), ("ROMs%2Fgc", 0), ("roms%2FGC", 0)])

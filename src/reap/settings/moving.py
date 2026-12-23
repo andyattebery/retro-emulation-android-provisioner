@@ -19,9 +19,9 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
 from reap.settings.places import (
-    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _alike, _plain, is_volume_root, locate, move, within,
+    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _alike, _plain, holds_instead, is_volume_root, locate, move, within,
 )
-from reap.settings.wanted import Instruction, KeyChange, Note, absolute, your_folder
+from reap.settings.wanted import Instruction, KeyChange, Note, absolute, join_and, your_folder
 
 _FOUND = ("marker", "grant", "key")  # how a place was found that state.json records (writing.md#what-reap-records)
 
@@ -89,7 +89,7 @@ def _asked(ctx: AppContext, purpose: str, folder: str, roms: dict[str, str]) -> 
 
 def _moves(
     reads: Reads, work: AppWork, recorded: dict[str, str], held: dict[str, str], pending: dict[str, str],
-    move_files: bool, roms: dict[str, str],
+    move_files: bool, roms: dict[str, str], known: dict[str, str],
 ) -> list[KeyChange | Instruction]:
     """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
     first of its movers that works: a key to write or an instruction, and what it leaves behind in `work.moves`;
@@ -97,12 +97,15 @@ def _moves(
     its marker there) goes in `pending`, with a note. One whose folder you set to `none` stays where it is: it is located,
     and that's all. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
-    moves by the picker is asked for one by one, each its own instruction and none leaving anything behind."""
+    moves by the picker is asked for one by one, each its own instruction and none leaving anything behind. `known` holds
+    your ROM folder and each system's in it, with the name `plan` shows it by: a ROM pick reap can see isn't made says
+    which of them the app has instead."""
     ctx = reads.ctx
     wanted = [*([("data", ctx.data_folder)] if ctx.data_folder else []), *ctx.folders.items()]  # data: asked for first
     got: list[KeyChange | Instruction] = []
     for purpose, folder in wanted:
-        for name, rom_system, target in _asked(ctx, purpose, folder, roms):
+        asked = _asked(ctx, purpose, folder, roms)
+        for name, rom_system, target in asked:
             if rom_system is None:
                 located = reads.located(name)
             else:  # where that folder is wanted: found when it's among the picked ones
@@ -114,6 +117,9 @@ def _moves(
             moved = move(ctx, name, located, target)
             if rom_system is not None and isinstance(moved, Instruction):
                 moved = replace(moved, label=f"{moved.label}.{rom_system}")
+            if purpose == "roms" and isinstance(moved, Instruction) and moved.repeats:
+                instead = holds_instead(ctx, name, known, {each for _name, _system, each in asked})
+                moved = replace(moved, has=join_and(instead) if instead else None)
             if isinstance(moved, Note):
                 work.notes.append(moved.text)
             elif moved is not None:
@@ -124,7 +130,7 @@ def _moves(
                     pending[name] = moved.folder
                     work.notes.append(f"{work.key}: {name}'s files are in {moved.folder}; pick it in the app before"
                                       " its settings can be written")
-                elif rom_system is None:  # else reap doesn't know what else was picked
+                elif rom_system is None:  # else reap knows only some of what else was picked
                     _left(reads, work, name, located, moved, held, move_files)
     for name, place in ctx.facts.places.items():  # and each set to `none`: a folder that holds one is never moved from
         if place.purpose not in (None, "data", *SYSTEM_PURPOSES, *ctx.folders):
