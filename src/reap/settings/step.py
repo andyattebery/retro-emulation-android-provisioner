@@ -285,7 +285,7 @@ class SettingsStep:
         held: dict[str, str] = {}  # a folder whose items can't be counted, with --move-files: its key or pick waits
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
-            pending: dict[str, str] = {}  # a place whose items moved to its new folder, before you pick it
+            pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms)
             wanted += _system_files(run, reads, work, yours, rom_folders)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)

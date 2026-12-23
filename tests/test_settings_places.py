@@ -125,6 +125,14 @@ def test_ppsspp_data_picked_in_the_grant_table_is_that_folder():
     assert locate(ctx, "ppsspp.ini").path == f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"
 
 
+def test_its_marker_in_your_folder_is_enough_for_a_private_pick_and_for_the_apps_own_folder():
+    ctx = ppsspp_ctx(data_folder=PPSSPP_FILES, exists={f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
+    assert move(ctx, "data", locate(ctx, "data"), PPSSPP_FILES) is None  # nor would the picker take it
+    data = Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("picker", kept="private"),), marker="app.ini")
+    ctx = context("example", facts=made_up(data=data), data_folder=f"{STORAGE}/Example", exists={f"{STORAGE}/Example/app.ini"})
+    assert move(ctx, "data", locate(ctx, "data"), f"{STORAGE}/Example") is None  # reap could never see it made
+
+
 def test_ppsspp_saves_inside_its_data_folder_stay_put():
     ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[EMULATORS_PPSSPP], exists={EMULATORS_PPSSPP})
     got = move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files")

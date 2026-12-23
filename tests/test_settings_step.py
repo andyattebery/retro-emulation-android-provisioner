@@ -792,11 +792,37 @@ def test_a_data_folder_picked_by_another_of_its_names_is_written_in_on_every_run
     b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3A{picked.replace('/', '%2F')} [user 0]}}\n"
     system, by_yours = f"{STORAGE}/{picked}/PSP/SYSTEM", wanted if wanted.startswith("/") else f"{STORAGE}/{wanted}"
     b.dev.remote_files.update({f"{folder}/ppsspp.ini": b"[General]\n" for folder in (system, f"{by_yours}/PSP/SYSTEM")})
-    for _run in range(2):  # the pick is on record on the second, and the folder has the marker
+    for _run in range(2):  # from the second on, a pick taken for one not made would hold its files back
         b.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"  # as you changed it in the app
         plan = b.step.plan(b.run, b.earlier)
         assert not any("pick it in the app before" in note for note in plan.notes)
         assert Outcome(True, "ppsspp: wrote 9 keys in controls.ini") in b.step.apply(b.run, plan, b.earlier)
+
+
+@pytest.mark.parametrize("held, files, moving", [
+    (["Old/PPSSPP"], f"{STORAGE}/Old/PPSSPP", True),
+    ([], f"{STORAGE}/Android/data/{PPSSPP}/files", True),  # "Skip for now" in its setup
+    ([], EMULATORS_PPSSPP, False),  # PPSSPP reinstalled, or a card from another handheld
+], ids=["moved from another pick", "moved from its own folder", "there from before"])
+def test_a_data_folder_with_its_files_in_it_is_listed_until_the_app_holds_it(tmp_path, held, files, moving):
+    b = ppsspp_bench(tmp_path)
+    b.step = SettingsStep(move_files=moving)
+    b.dev.remote_dirs.update(f"{STORAGE}/{folder}" for folder in (*held, "ROMs/psp"))
+    b.dev.remote_files[f"{files}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"
+    b.dev.remote_files[f"{files}/PSP/SYSTEM/controls.ini"] = b"[ControlMapping]\n"
+
+    def plan(*picked):
+        b.dev.grant_table = "  * UID 10123 holds:\n" + "".join(
+            f"    UriPermission{{3f2a {TREE}primary%3A{folder.replace('/', '%2F')} [user 0]}}\n" for folder in picked)
+        return b.step.plan(b.run, b.earlier)
+
+    for run in range(3):
+        got = plan(*held, "ROMs/psp")
+        assert [line for line in got.lines if line.startswith("  pick ")] == [f"  {'pick':<16} {'ppsspp':<14} {PICK_PPSSPP}"]
+        assert any("pick it in the app before its settings can be written" in note for note in got.notes) == (run > 0)
+        b.step.apply(b.run, got, b.earlier)
+    got = plan(*held, "ROMs/psp", "Emulators/PPSSPP")
+    assert got.lines == [] and not got.changes
 
 
 MELONDS = "me.magnum.melonds"

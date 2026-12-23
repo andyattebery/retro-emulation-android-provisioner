@@ -59,14 +59,13 @@ def _waits(folder: FolderMove) -> str:
 def _picked_before(
     reads: Reads, name: str, located: Located, moved: KeyChange | Instruction, recorded: dict[str, str]
 ) -> bool:
-    """Whether a place's items moved to your folder before you picked it there: its pick listed and recorded, its
-    marker in your folder, and its grant or `at` still on the folder it left. Until you pick it, its files can't be
-    read or written where the app will look."""
+    """Whether a place's files are in your folder before you've picked it, moved there or there already: its pick listed on
+    an earlier run and still to make, and its marker in your folder. Until you pick it, its files can't be read or written
+    where the app will look. One whose marker is in another folder too has no path: it's a problem, and stays one."""
     marker = reads.facts.places[name].marker
     return (
         isinstance(moved, Instruction) and moved.folder is not None and recorded.get(moved.label) == moved.text
-        and marker is not None and located.path is not None and _alike(located.path) != _alike(moved.folder)
-        and reads.exists(f"{moved.folder}/{marker}")
+        and marker is not None and located.path is not None and reads.exists(f"{moved.folder}/{marker}")
     )
 
 
@@ -94,7 +93,7 @@ def _moves(
 ) -> list[KeyChange | Instruction]:
     """Each place of a purpose you set a folder for (and the data place, with a data_folder), moved there by the
     first of its movers that works: a key to write or an instruction, and what it leaves behind in `work.moves`;
-    a note goes to `work.notes`. A place whose items moved to your folder before you picked it (its pick `recorded`,
+    a note goes to `work.notes`. A place whose files are in your folder before you've picked it (its pick `recorded`,
     its marker there) goes in `pending`, with a note. One whose folder you set to `none` stays where it is: it is located,
     and that's all. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that

@@ -124,10 +124,6 @@ the item, and where the detail is.
   is shared with a move that was held (an old folder that couldn't be listed), since `keyed` is computed before
   `_keeping(held)`; a listed move whose `new` another move holds is skipped the same way. Both keys stay unwritten and
   nothing moves; only the outcome is missing. (src/reap/settings/step.py:356-358, :646, :689)
-- 2026-10-21 impl-08 Task 6 re-review → the pending-pick rule covers a place whose grant or `at` still names the old
-  folder, not one found by its marker: PPSSPP with its data in Android/data and no grant, after `--move-files`, gets a
-  silent second plan (no "pick it" note) and "saves in Emulators/PPSSPP" while PPSSPP still uses Android/data until
-  the pick. Nothing is lost. (src/reap/settings/step.py, `_picked_before`)
 - 2026-10-21 impl-08 Task 6 re-review → four doc sentences overclaim the shared-folder guard (spec.md feature 10,
   install.md Safety rules, writing.md Safety, architecture.md): the code refuses a move out of your folders and of
   places located in this run, not of "anything another place uses"; items in `old` that belong to no known place do

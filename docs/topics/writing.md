@@ -309,8 +309,9 @@ through the pick, on either volume. The app's own folders always are.
     `settings/es_settings.xml`, its ROM folder `.nomedia`;
   - **otherwise reap can't name it** (melonDS's `roms`, `saves` and `bios_ds` have no marker): the place is
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
-    Unless that finds the place in your folder, the pick is listed as an instruction, on every run until your folder is
-    among the grants.
+    The pick is listed as an instruction, on every run until your folder is among the grants, unless your folder is the
+    place's `at` or the app's own in `Android/data`. The marker in your folder isn't enough: it says that the place's files
+    are there, not that the app holds the folder.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
   folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
@@ -326,7 +327,7 @@ through the pick, on either volume. The app's own folders always are.
 
   What it finds decides:
   - **the marker in your folder:** the place is there, except for a [system-files](#system-files) folder you pick, whose marker
-    is a file you supplied yourself;
+    is a file you supplied yourself. A pick reap can read back is still listed until the app holds the folder;
   - **only in another folder:** the place is there for now. reap uses it, and notes `<app>'s <purpose> is
     in <folder>, not yet in <your folder>`;
   - **in two folders:** reap reports both and changes neither;
@@ -348,8 +349,8 @@ reap takes the first of the place's `moved_by` that works on this device, for ea
 you set a folder for, and for the data place when you set `data_folder`. The data place's is listed
 first: a fresh PPSSPP without path access asks for its data folder before you can pick a ROM folder in it.
 A place already in your folder needs nothing. Where a pick moves it, the folder counts by [any of its
-names](#moving-files-when-a-folder-changes); a key that has another name for it is written again, as reap writes it.
-Otherwise:
+names](#moving-files-when-a-folder-changes), but its marker there isn't enough for a pick reap can read back: the app has to
+hold the folder. A key that has another name for the folder is written again, as reap writes it. For any other place:
 
 | `by` | what reap does | it works when |
 |---|---|---|
@@ -669,10 +670,11 @@ same with `--move-files` or without:
   run plan again`).
 
   The switch applies to one run.
-- **Before you pick.** Once a pick's items have moved, the folder you're to pick holds the place's marker,
-  while its grant (or its `at`) still names the old one. Until you pick, reap reads and writes none of the
-  place's files, since the app still looks in the old folder. `plan` goes on listing the pick, and notes `<app>: <place>'s
-  files are in <new>; pick it in the app before its settings can be written`.
+- **Before you pick.** Once a pick's items have moved, the folder you're to pick holds the place's marker, and the app
+  still looks elsewhere. The same goes for a folder of yours that had the files already, such as PPSSPP's after a reinstall,
+  or on a card from another handheld. From the run after the one that first lists the pick, reap reads and writes none of the
+  place's files until you've made it. `plan` goes on listing the pick, and notes `<app>: <place>'s files are in <new>; pick it
+  in the app before its settings can be written`.
 
 ## System files
 

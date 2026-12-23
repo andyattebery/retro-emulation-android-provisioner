@@ -436,11 +436,16 @@ def picker_refuses(app: str, what: str, folder: str) -> Note | None:
     return None
 
 
+def _reads_back(mover: Mover) -> bool:
+    """Whether reap can see a pick once it's made: one kept in the grant table or in a key."""
+    return mover.by == "picker" and mover.kept in ("grant", "key")
+
+
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
-    """What one mover does to move the place to `wanted`; None when it doesn't work here. A pick that reap can read back, from
-    the grant table or a key, is listed until it's made."""
+    """What one mover does to move the place to `wanted`; None when it doesn't work here. A pick that reap can read back is
+    listed until it's made."""
     what = place.purpose or "data"
     if mover.by == "key":
         volume = volume_of(wanted)
@@ -456,7 +461,7 @@ def _by(
         needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
         text = f"pick {wanted} as {ctx.app}'s {what} folder{first}"
-        return Instruction(label, text, folder=wanted, repeats=mover.kept in ("grant", "key"))
+        return Instruction(label, text, folder=wanted, repeats=_reads_back(mover))
     if mover.by == "preference":
         return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app")
     if mover.by == "first_run":
@@ -472,22 +477,31 @@ def system_files(app: str, located: list[Located]) -> Note:
     return Note(f"{app} expects its system files in {join_and(wheres)}")
 
 
+def _in_place(ctx: AppContext, mover: Mover, located: Located, wanted: str) -> bool:
+    """Whether a place is in `wanted` already, so that `mover` has nothing to do. A folder to pick counts by any of its names;
+    a key is still written in the form reap writes. A place's marker in `wanted` says its files are there, not that the app
+    holds the folder, so a pick reap can read back is still to make; the app's own folder needs none."""
+    if mover.by != "picker" or located.path is None:
+        return located.path == wanted
+    own, _ = _base(ctx, "app_external", frozenset())
+    if located.how == "marker" and _reads_back(mover) and _alike(wanted) != _alike(own):
+        return False
+    return _alike(located.path) == _alike(wanted)
+
+
 def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange | Instruction | Note | None:
     """How place `name` moves from where it is to `wanted` (docs/topics/writing.md#moving-a-place-to-your-folder): the
-    first of its movers that works here. A place nothing moves stays put, with a note; the data place stays put
-    without one. One that a pick moves is there already by any of the folder's names; a key is still written in the form
-    reap writes."""
-    if located.path == wanted:
-        return None
+    first of its movers that works here; None when it's there already. A place nothing moves stays put, with a note; the
+    data place stays put without one."""
     place = ctx.facts.places[name]
     label = _label(ctx, name, place)
     for mover in place.moved_by:
-        if mover.by == "picker" and located.path is not None and _alike(located.path) == _alike(wanted):
+        if _in_place(ctx, mover, located, wanted):
             return None
         got = _by(ctx, name, place, mover, located, wanted, label)
         if got is not None:
             return got
-    if place.purpose == "data":
+    if located.path == wanted or place.purpose == "data":
         return None
     unseen = "a folder reap can't see"
     return Note(f"{ctx.app} keeps its {place.purpose} in {located.path or unseen}")
