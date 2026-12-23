@@ -96,13 +96,8 @@ user's earlier work.
 
 **Exit in RetroArch:** `hotkeys.exit` quits RetroArch (`input_exit_emulator_btn`), rather than closing the
 game and staying in RetroArch's menu (`input_close_content_btn`). RetroArch's `quit_press_twice` is on by
-default, so it quits on the second press. To quit on the first, set RetroArch's own key
-([An app's own keys](#an-apps-own-keys)):
-
-```yaml
-apps:
-  retroarch: {raw: {retroarch.cfg: {quit_press_twice: false}}}
-```
+default, so it quits on the second press. To quit on the first, turn that off in RetroArch: it's one of RetroArch's own
+keys, which reap doesn't write yet ([An app's own keys](#an-apps-own-keys)).
 
 ### Controls
 
@@ -136,8 +131,8 @@ every app keeps saves and save states. For each app and each purpose:
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
 - **System files** (BIOS, firmware and disk images) are yours to supply. reap copies them where the app looks, or says
-  where in the app to pick your folder, and `plan` warns when a system can't work without one and none is there
-  ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
+  where in the app to pick your folder. `plan` warns when an app's mapping says a system can't work without one and none is
+  there ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
 
 What each app allows is in its stored scan and mapping ([scanning.md](scanning.md#the-two-files-for-each-app)).
 
@@ -178,10 +173,11 @@ Some apps let you choose where they keep their own data:
 
 - ES-DE, PPSSPP's memstick and Azahar's user folder, which you choose in Android's folder picker;
 - Vita3K's `pref-path`, which is a key in its `config.yml`;
-- ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own.
+- ARMSX1–3, whose onboarding offers internal storage, an SD card or a folder of your own. ARMSX2's can be reopened.
 
-That's 8 of the 20 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
-goes. For those 8, set `apps.<app>.data_folder`:
+That's 7 of the 21 apps in [scanning.md](scanning.md#starting-facts). The rest decide where their data
+goes. reap can move the data folder of the three it has a stored scan for, ES-DE, PPSSPP and ARMSX2, when you set
+`apps.<app>.data_folder`:
 
 ```yaml
 apps:
@@ -189,10 +185,11 @@ apps:
 ```
 
 - **Only apps that support it:** validation accepts `data_folder` only for an app whose stored scan says
-  its data folder can move ([scanning.md](scanning.md#places)).
+  its data folder can move ([scanning.md](scanning.md#places)), so it's refused for Azahar, Vita3K, ARMSX1 and ARMSX3
+  until each has one.
 - **No built-in value:** reap moves an app's data folder only when you set one.
-- **How it's set:** by whatever moves that app's data place. Vita3K's is a key reap writes; PPSSPP's is a
-  pick you make. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
+- **How it's set:** by whatever moves that app's data place, a key reap writes or a pick you make. For ES-DE, PPSSPP and
+  ARMSX2 it's a pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
 - **Leaving it out** means reap looks where the app keeps its data by default.
 - **PPSSPP's memstick must not be a folder named `PSP`:** PPSSPP treats such a folder as the `PSP` folder
   itself and moves every path beneath it up a level, so validation refuses that `data_folder` with the
@@ -227,7 +224,10 @@ validation says so.
 
 ## An app's own keys
 
-Anything the settings don't cover, you write in the app's or core's own terms:
+Anything the settings don't cover, you write in the app's or core's own terms.
+
+**Not written yet:** reap checks `apps.<app>.raw` and shows it in `reap config show`, and that's all. `plan` doesn't list
+these keys or say that they're skipped, and `apply` leaves them as they are in the app.
 
 - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
   names for YAML, TOML and XML, and just the name for RetroArch's `retroarch.cfg`. The names are the ones
@@ -244,10 +244,10 @@ Rules:
   its values when it's an enum.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
-- **Beats a setting:** a raw key beats a setting that writes the same key, and `plan`
-  names both.
-- **Private keys:** a raw key that the app keeps in private storage can't be written over adb, so its
-  route is by hand ([writing.md](writing.md#routes)).
+- **Once raw keys are written:**
+  - a raw key beats a setting that writes the same key, and `plan` names both;
+  - one that the app keeps in private storage can't be written over adb, so its route is by hand
+    ([writing.md](writing.md#routes)).
 
 ## How a setting is defined
 

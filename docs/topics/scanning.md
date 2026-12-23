@@ -36,7 +36,12 @@ maintainer decides about the app goes in the mapping.
   fixed order. Since there are no line numbers, the diff of an `accept` is exactly that release's
   changes.
 - **Closed:** each field takes only the values listed here. A scanner that needs a new one adds it to
-  `reap.appdata`, and to this doc, in the same change. `format` versions the schema itself.
+  `reap.appdata`, and to this doc, in the same change.
+- **`format` says which version of the schema the file is in,** so that a file in another version is refused rather than
+  misread. No format number is bumped before reap's first release: until then a schema change keeps the number, and the
+  files it affects are reshaped in the same change. One left in a shape the schema no longer has is refused anyway, since
+  it isn't in the form `accept` writes. The same goes for the `format` of the [cores' facts](#cores), the [models'
+  facts](#the-facts) and the [folder table](#the-folder-table).
 
 | field | holds |
 |---|---|
@@ -70,8 +75,8 @@ there ([install.md](install.md#storage-access)).
   | `hex` | hexadecimal digits, written in the app's own form (PPSSPP writes a `0x` prefix and a fixed width); the encoder owns the form |
   | `string` | any text |
   | `path` | a path on the device |
-  | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences, which the `preferences` encoder owns. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
-  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file, which the `preferences` encoder owns. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
+  | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
+  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
@@ -149,7 +154,7 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
-DataStore file; the encoder owns the element), `es_settings_xml` (ES-DE's settings: one element per key
+DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one element per key
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
 gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
 only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
@@ -268,7 +273,9 @@ the app's own launcher passes.
   ([settings.md](settings.md#an-apps-own-keys));
 - Azahar's moves by the picker, with the URI in a private preference. Its BIOS and saves folders sit inside
   it (`base: data`);
-- Vita3K's moves by the key `pref-path`, ARMSX1–3's by a first-run pick;
+- Vita3K's moves by the key `pref-path`, ARMSX1's and ARMSX3's by a first-run pick;
+- ARMSX2's data folder is `Android/data/com.armsx2/files`, or one picked in Android's folder picker, kept in the grant table
+  and marked by `PCSX2-Android.ini`. Its BIOS folder stays in `Android/data` wherever the data folder is;
 - Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
   lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
   follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
@@ -583,7 +590,7 @@ For each app:
 
 | where the APK comes from | the newest release is |
 |---|---|
-| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. ARMSX2's rule is the pack's pick too: its workflow tags a commit before it builds, and leaves a draft for a person to publish |
+| a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. The pack's pick is also hakuX's rule; ARMSX2's, whose workflow tags a commit before it builds, and leaves a draft for a person to publish; and Flycast's, since a tag may have no APK (its `v2.3.2` had none) |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -779,8 +786,8 @@ shipped-data test checks that every folder is an ES-DE system named for its own 
 
 These are from the earlier project (`retro-emulation-scripts`, scanned 2026-09-22 to 09-25), unless
 marked otherwise. Each app's first scan is checked against its row. Once an app has its mapping, the
-mapping wins, and the row is corrected from it. "Private" means adb can't write it. There are 20 apps:
-8 file, 5 split, 7 private.
+mapping wins, and the row is corrected from it. "Private" means adb can't write it. There are 21 apps:
+8 file, 4 split, 9 private.
 
 | app | config | adb reach | notes |
 |---|---|---|---|
@@ -845,14 +852,14 @@ An accepted scan's stored scan and mapping, and any change to its scanner, belon
 accepted core's stored facts and any change to its `Spec`.
 
 `reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
-branches and files with `git`; only an app whose release rule is the pack's pick (WatermelonDS, hakuX, ARMSX2) reaches the
+branches and files with `git`; only an app whose release rule is the pack's pick ([Release rules](#release-rules)) reaches the
 GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
 already in the cache, fails, so the commit is fetched again on every run.
 
 ## Keeping up with releases
 
 The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
-yet built; the sweep is built, in the Android readers.
+yet built; the sweep is built, in the Android readers, and so is a second one, for Dolphin.
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -876,13 +883,14 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Broken | gives that setting another route in the mapping, or asks the user |
-| New or Changed | decides whether the key is a route candidate; accepts the release either way |
+| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
 accessor named for it or the opener call holds the text `sharedpreferences` (any case), which marks it. A
 scanner may add marks of its own: WatermelonDS's also marks `preferencedatastore`, the class that sends a preference
-screen's values somewhere else, and ARMSX2's also marks `MainActivityRuntime.prefs`, the accessor its app shares, which
+screen's values somewhere else, hakuX's and Flycast's mark `datastore`, Flycast's also `pref_home` and
+`saveandroidsettings`, and ARMSX2's also marks `MainActivityRuntime.prefs`, the accessor its app shares, which
 is all that most of the files touching its preferences name. A scanner for such an app lists the source sets its flavor
 and build type include and the rest, and reads every Kotlin and Java file in the built sets of every module the build
 includes. A marked file the scanner neither

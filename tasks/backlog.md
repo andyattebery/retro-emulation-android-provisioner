@@ -18,8 +18,8 @@ the item, and where the detail is.
 - 2026-11-09 impl-09 → whether to give a place's `at` alternative a file-exists condition. With ES-DE's
   `LegacyGamelistFileLocation` on, ES-DE reads `<ROMs>/<system>/gamelist.xml` when that file exists, else the data
   folder's; a `when` can't say "and the file exists", and the step may name no app's key, so reap always writes the
-  data folder's gamelist, and writing.md says the label then has no effect. Building it is a schema change (a
-  `format` bump) and ES-DE's scanner reading that alternative. (plans/2026-11-08-impl-09-design.md, decision 8 and
+  data folder's gamelist, and writing.md says the label then has no effect. Building it is a schema change
+  and ES-DE's scanner reading that alternative. (plans/2026-11-08-impl-09-design.md, decision 8 and
   its pre-flight note; docs/topics/writing.md "A frontend's emulator for each system")
 - 2026-11-09 impl-09 → phase 6 on the Nova: `docs/topics/devices.md` open check 16, whether RetroArch and ES-DE can
   save over a file reap created with `cp` in shared storage, which is the shell user's (in `Android/data`, RetroArch
@@ -145,8 +145,8 @@ the item, and where the detail is.
   source, so it takes a look on the device. Until then its instruction can only name the folder to use.
   (plans/2026-12-22-system-files-design.md, device check 51)
 - 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
-  in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
-  passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
+  in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
+  one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
 
 ## Waits on a named plan
@@ -289,7 +289,7 @@ the item, and where the detail is.
   the scan but not its screen's label. In a file with `receivers`, an `.edit` on something unrouted is a scanner problem
   now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
 - 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
-  `src/reap/settings/` writes it, and spec.md's Status doesn't list that as not built. When it's built, a raw `true`
+  `src/reap/settings/` writes it. When it's built, a raw `true`
   needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
   would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
 - 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
@@ -398,11 +398,6 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
   when the key changes, so a deleted folder isn't recreated; the version comparison is a plain prefix, so `1.20.45`
   counts as the reviewed `1.20.4`. (tasks/2026-10-20-impl-08-settings-step.md, the ledger's final re-review)
 
-Found by impl-08 Task 7's docs pass (2026-10-21):
-
-- `scanning.md:70` says melonDS's picks are owned by "the `preferences` encoder"; there's no such encoder
-  (`preferences` is a format). (tasks/2026-10-21-impl-08-task-7-esde-docs.md)
-
 Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 
 - `_hint` is copied from `config/validate.py` into `appdata.py`; validate.py could import appdata's (layer 2 → 1).
@@ -509,9 +504,9 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: docs minors: configuration.md:145's "or one unit's" has no doc saying why a unit's pad differs
   from its model's. (tasks/2026-10-19-impl-06-model-probe.md)
-- 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say ARMSX1–3's data
-  folder moves by a first-run pick; ARMSX2's is the folder picker with a grant, and its setup can be reopened. ARMSX1 and
-  ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
+- 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say their data folder
+  moves by a first-run pick, from the earlier project; ARMSX2's turned out to be the folder picker with a grant. ARMSX1
+  and ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
 - 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
   at every save, so reap could read its private settings there, though not write them.
   (tasks/2026-12-22-armsx2-research.md)
@@ -560,13 +555,11 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
   (src/reap/scan/apps/dolphin.py, `_kotlin_keys`)
 - 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
   it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
-- 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.
 - 2026-12-22 dolphin run: with a Wii system on, `plan` lists the GameCube pad's binds and a `ROMs/wii` pick and doesn't
   say that Wii Remote games have no controls; a note needs step code, or the plan that takes Wii. (docs/topics/writing.md,
   "Controller binds")
 - 2026-12-22 dolphin run: Dolphin draws its on-screen buttons over a game by default even with a pad mapped
   (`[Android] ShowInputOverlay`); no setting of reap's covers it. (src/reap/data/apps/dolphin.scan.json)
-- 2026-12-22 dolphin run: `docs/topics/writing.md`'s list of apps with no `binds` doesn't name hakuX.
 - 2026-12-22 system-files plan: a file whose name has a line break in it isn't copied right; that system's copy fails.
   (plans/2026-12-22-system-files.md, "Known limits")
 - 2026-12-22 system-files plan: a folder standing where a system file should go is listed again on every run.
@@ -599,3 +592,17 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
   shipped data in place of the cases run for both. (src/reap/settings/system_files.py, tests/test_settings_system_files.py)
 - 2026-12-22 system-files final fixes: with RetroArch's `system_directory` on `folders.system_files` itself, what its cores write there
   (`dc/`, `Mupen64plus/`) is counted on every run among your files in no system's folder. (src/reap/settings/system_files.py, `_loose_notes`)
+
+From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
+
+- 2026-12-23 docs pass: two docstrings under `src/` are stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
+  (`flycastoptions` does too), and `appdata/cores.py` says the plan that reads core options bumps `CORE_FORMAT` (no format
+  number is bumped before the first release).
+- 2026-12-23 docs pass: no warning for a missing system file where the mapping doesn't say what's needed: NetherSX2 on
+  `sony_playstation_2`, and every app with no mapping (aPS3e, Eden and Azahar among them). The docs now say so. A `needs` for
+  NetherSX2 could be written as DuckStation's is. (src/reap/data/apps/nethersx2.yaml)
+- 2026-12-23 docs pass: `settings.md` "Folders" says most apps fix their BIOS and saves folders, then gives 9 of 19 and 7 of 19 from
+  the earlier project's data, which nothing on `main` can check. Count it over the stored scans, or drop the numbers.
+- 2026-12-23 docs pass: two lines above look done by hakuX's scanner and are for someone to drop: the tests half of
+  "refactor-split → the first new Android scanner" (`tests/test_scan_hakux.py` runs a `Layout` with its Gradle settings in a
+  subfolder and a `Spec` with no helpers), and "no scanner has a DataStore marker" in the other refactor-split line.

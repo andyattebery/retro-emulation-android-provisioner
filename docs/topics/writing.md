@@ -433,7 +433,9 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
   Load and Fast Forward (Toggle), and WatermelonDS's those and Exit game. Neither has a modifier; WatermelonDS's
-  binds take two-button chords, so its instructions name the modifier and the button together.
+  binds take two-button chords, so its instructions name the modifier and the button together. ARMSX2's hotkeys are private
+  preferences, by hand too, each taking one button or two. hakuX has no hotkey keys: its menu opens on Back or Guide, and
+  saving, loading and leaving are in that menu.
 
 ## Controller binds
 
@@ -451,7 +453,7 @@ writes the slots it is given, on every model, and nothing else. A maintainer cho
 - **An app that doesn't detect the pad** takes every slot its console has a control for: the buttons, the sticks, the
   triggers and the d-pad. Dolphin's mapping is the GameCube pad on port 1. A Wii Remote's controls aren't mapped, and
   rumble is off once reap has written the pad's binds to a fresh install: you set both in Dolphin.
-- **An app with no binds file reap can write** has no `binds`: ES-DE, melonDS and WatermelonDS.
+- **An app with no binds file reap can write** has no `binds`: ES-DE, melonDS, WatermelonDS, ARMSX2 and hakuX.
 
 How the step writes them:
 
@@ -802,8 +804,8 @@ isn't a failure, so the run's exit code doesn't change.
 - **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's, Azahar's and
-    ARMSX2's files and of Flycast's `emu.cfg`;
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's and
+    Azahar's files and of Flycast's `emu.cfg`;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
   - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
