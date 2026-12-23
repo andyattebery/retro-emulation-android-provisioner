@@ -153,6 +153,12 @@ the item, and where the detail is.
 - 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
   whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
   is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
+- 2026-12-22 old-project-survey → the order of the next app scans. The report proposes Vita3K, Eden, Azahar, ARMSX1 with
+  ARMSX3, Xendroid, Cemu, aPS3e, then Pico8 and DuckStation. (tasks/2026-12-22-old-project-survey.md, 2.2)
+- 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
+  rather than per core (`Save Files/Snes9x/`), RetroArch's default and so reap's today: four `sort_…` keys in `retroarch.cfg`
+  that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
+  (tasks/2026-12-22-old-project-survey.md, 2.1d)
 
 ## Waits on a named plan
 
@@ -357,6 +363,35 @@ the item, and where the detail is.
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
   (plans/2026-12-22-display-first-pieces-design.md, section 6)
+- 2026-12-22 old-project-survey → the RP5 run, before `devices.md` check 34, and the Thor: the 2026-10-20 probe-slots line has
+  evidence now. The earlier project's raw captures show both models' L2 and R2 sending key 104 or 105, then the axis. With the
+  axis-only facts reap has, RetroArch gets no `fast_forward: r2` there and Flycast gets `109,18+` instead of `109,105`;
+  `reap-scan models probe --slots l2,r2` settles it, and `devices.md`'s "Trigger keycodes" is corrected with it.
+  (tasks/2026-12-22-old-project-survey.md, 2.1a)
+- 2026-12-22 old-project-survey → `devices.md` check 14: RetroArch's buildbot build made folders on the SD card by path (Nova,
+  2026-09-25; no save file written), against check 14 and `install.md` "By volume", while `retroarch.md` "Which RetroArch" says
+  it can write anywhere. Run it with one save made in a game, then make the three agree. (tasks/2026-12-22-old-project-survey.md, 2.1c)
+- 2026-12-22 old-project-survey → `devices.md` checks 13 and 16: `chmod 666` on a file adb created (`777` on its folders) let
+  RetroArch save over it in `Android/data` (Nova, 2026-09-13); internal shared storage wasn't tried. Try it when check 16 fails.
+  (tasks/2026-12-22-old-project-survey.md, 2.1b)
+- 2026-12-22 old-project-survey → whoever next works on `uri_grants`: it skips `persisted=0x0` only on the address's own line, and
+  in a real capture that is two lines below, so a grant that isn't kept would count as a pick. By reading; none was seen.
+  (src/reap/device/facts.py:180; tasks/2026-12-22-old-project-survey.md, 2.1e)
+- 2026-12-22 old-project-survey → the RP5 run: PPSSPP wrote its generic map on the Nova (Cross on 96), not the Retroid one phase 3's
+  design expects, since the maker reads `Moorechip`. Read `controls.ini` on the RP5 before the first `apply`; that closes the two
+  "Retroid default map" lines. (tasks/2026-12-22-old-project-survey.md, 2.1f)
+- 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
+  process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
+  (tasks/2026-12-22-old-project-survey.md, 2.5)
+- 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
+  Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
+  name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
+  reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
+  from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
+  that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
+  line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 
 ## Anyone, when passing
 
