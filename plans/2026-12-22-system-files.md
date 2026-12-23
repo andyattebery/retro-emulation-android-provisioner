@@ -10,6 +10,8 @@
 
 **Spec:** `plans/2026-12-22-system-files-design.md`, approved as recommended on 2026-12-22; its facts are in `tasks/2026-12-22-system-files-research.md`, and copy-library's in `tasks/2026-12-22-copy-library-facts.md` on `claude/copy-library-facts-4eea1a`.
 
+**Built,** 2026-12-22, on `claude/system-files-design-9f558c`: 2145 passed, 1 skipped, on 3.13 and 3.11. Each task says under its title what was built and in which commits; its diffs are as the task was given out. What the code does now is in `docs/topics/writing.md`, "System files".
+
 ## What you get, task by task
 
 | # | task | gives | can start |
@@ -4836,6 +4838,8 @@ git commit -m "Flycast: your Dreamcast and NAOMI files are copied where it looks
 ```
 
 ### Task 9: Closing
+
+**Built in `c01b1f3`, with 27 corrections to the branch's docs. The whole-branch review's and this task's findings are fixed in `f5ba8eb`, `4ccf0d6` (`apply`'s copies in `settings/copying.py`), `60b287b`, `c87c00b` and `a349e41`.**
 
 `spec.md` gains the term, and system files leave its planned list; the device checks take numbers 46 to 51; five backlog lines are done, one is cut to what's left of it, and four are new; the research's row for DuckStation has the sizes its source takes.
 
