@@ -117,8 +117,12 @@ def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing)
     """An app's first run, one that needs no taps: opened, then closed once each of `paths` is there or it has had long
     enough. Which of them came is for the caller to look for. A close the device refuses is asked for once more, so an app
     reap opened isn't left running without a word."""
-    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-    close.done = False  # a move may have closed it before
+    try:
+        dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
+    except DeviceError:  # it may be open all the same
+        if not _lost(dev):
+            close()
+        raise
     try:
         _wait_for(dev, paths)
     except DeviceError:  # one look refused: the app is still closed, and each path looked for again
@@ -291,7 +295,8 @@ class SettingsStep:
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
         if work.first_run == "launch":
-            work.notes.append(f"{key}: its files appear on its first run; apply opens it once and closes it")
+            what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
+            work.notes.append(f"{key}: its {what} appear on its first run; apply opens it once and closes it")
         if work.waits:
             work.notes.append(work.waits)
         work.notes = list(dict.fromkeys(work.notes))
@@ -428,7 +433,7 @@ class SettingsStep:
     ) -> tuple[list[Outcome], bool]:
         """One app: its work again from the device as it is now, which decides the values, kept to the files,
         instructions and, with --move-files, folders to move that the plan listed (you see every change first); then
-        its folders made, a key's folder moved, its first run, its files written, a pick's folder moved, its system files
+        its folders made, its first run, a key's folder moved, its files written, a pick's folder moved, its system files
         copied, its instructions listed and recorded. A key or a pick whose folder didn't all move, or whose move the
         plan didn't list, is held: the key isn't written and the pick isn't listed, so the app keeps seeing what's there.
         `works` are every app's, as planned. Returns the outcomes, and whether adb lost the device. A command the device
@@ -484,19 +489,22 @@ class SettingsStep:
             except DeviceError as exc:
                 held[folder] = str(exc)
         close = _Closing(run.device, work.package)
-        moved, lost = _move_folders(run, work, first, close, held)  # before the keys that change the folders
-        outcomes += moved
-        if not lost:
-            work = replace(work, files=_keeping(work.files, held))
-            if work.first_run == "launch" and (to_make := _to_make(work)):  # once, for all of it, before a file is written
-                try:
-                    _open_once(run.device, work.package, to_make, close)
-                except DeviceError as exc:
-                    outcomes.append(Outcome(False, f"{key}: opening it once for its first run: {exc}"))
-                    lost = _lost(run.device)
+        lost = False
+        if work.first_run == "launch" and (to_make := _to_make(work)):  # once, for all of it, before anything of its changes
+            try:
+                _open_once(run.device, work.package, to_make, close)
+            except DeviceError as exc:
+                outcomes.append(Outcome(False, f"{key}: opening it once for its first run: {exc}"))
+                lost = _lost(run.device)
+        if lost:
+            outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
+        else:
+            moved, lost = _move_folders(run, work, first, close, held)  # before the keys that change the folders
+            outcomes += moved
         if lost:
             outcomes += [Outcome(False, f"{key}: {file.shown}: {NOT_ATTEMPTED}") for file in work.files]
         else:
+            work = replace(work, files=_keeping(work.files, held))
             written, lost = self._write_files(run, work, close)
             outcomes += written
         if lost:

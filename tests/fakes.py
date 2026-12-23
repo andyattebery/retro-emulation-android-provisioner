@@ -31,7 +31,7 @@ class FakeDevice:
     `mkdir -p`, `cp` (no flags: it writes into the file that is there), an `rm -f` of a `.reap-tmp` copy, `ls -A1`
     (each file and folder in the folder, by name), the `find … stat` that lists each file under a folder with its size,
     `cmp -s <a> <b> || echo <n>` for each of some pairs, a `mv` of a file or folder onto a path that isn't there, and a
-    `mv -n`, which moves nothing onto a file that is, which act on `remote_dirs` and `remote_files` as the device would,
+    `mv -n`, which moves nothing onto a file that is, also inside `if [ ! -e <path> ]; then …; fi`, which act on `remote_dirs` and `remote_files` as the device would,
     each alone or followed by `&& stat -c %s <file>` (its size) or `&& if [ -e <path> ]; then echo <word>; fi`, and
     `true`, which answers: the probe a step sends
     after a failed command, to tell a refused command from a lost device (a test that loses the device gives `true` a

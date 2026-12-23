@@ -121,3 +121,19 @@ def test_a_picked_folder_is_found_anywhere_in_dolphins_list(tmp_path):
 
 def test_every_name_the_encoder_writes_is_one_the_scanner_checks():
     assert DOLPHIN_KEYS and DOLPHIN_KEYS.items() <= dolphin.CONTROL_NAMES.items()
+
+
+def test_your_ipls_are_copied_each_to_its_region_and_nothing_is_said_without_them(tmp_path):
+    b = on(tmp_path)
+    gc, yours = f"{STORAGE}/Android/data/{DOLPHIN}/files/GC", f"{STORAGE}/BIOS/nintendo_gamecube"
+    b.dev.remote_dirs.update(f"{gc}/{region}" for region in ("USA", "EUR", "JAP"))  # its first launch makes them
+
+    def said():
+        plan = b.step.plan(b.run, b.earlier)
+        return [line for line in plan.lines if "BIOS" in line] + [note for note in plan.notes if "system files" in note]
+
+    assert said() == []  # a game starts without one, though the stored scan can't say so
+    b.dev.remote_files.update({f"{yours}/USA/IPL.bin": b"usa", f"{yours}/JAP/IPL.bin": b"jap"})
+    assert said() == [f"  {'copy':<16} {'dolphin':<14} 1 file {yours}/{region} -> {gc}/{region}" for region in ("USA", "JAP")]
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert (b.dev.remote_files[f"{gc}/USA/IPL.bin"], b.dev.remote_files[f"{gc}/JAP/IPL.bin"]) == (b"usa", b"jap") and said() == []

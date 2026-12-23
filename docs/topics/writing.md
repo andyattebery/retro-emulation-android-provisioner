@@ -211,7 +211,7 @@ writes `settings.xml` on exit, not at first launch (from the earlier project).
 For one of an app's own files that isn't there, `plan` lists every managed key as `(absent) -> <value>`.
 What `apply` does follows the mapping's `first_run.asks`:
 
-- **The first run needs no taps:** `apply` launches the app once, before it writes any of that app's files, for the files
+- **The first run needs no taps:** `apply` launches the app once, before it moves or writes any of that app's files, for the files
   that aren't there and the folders its [system files](#system-files) wait for. It looks once a second for all of them, for up
   to 30 seconds: Dolphin copies thousands of files before it makes its settings, while RetroArch makes `retroarch.cfg` as it
   starts. It then closes the app ([Closing an app](#closing-an-app)) and checks for each again, since an app may make one only

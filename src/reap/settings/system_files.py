@@ -239,6 +239,13 @@ def _unread(reads: Reads, file: str) -> bool:
     return path is not None and reads.document(file) is None and reads.exists(path)
 
 
+def _by_default(reads: Reads, name: str) -> bool:
+    """Whether a place is where the app puts it by itself: at its default, and so is any place it's inside."""
+    places = reads.facts.places
+    inside = {alternative.base for alternative in places[name].at if alternative.base in places}
+    return reads.located(name).how == "at" and all(_by_default(reads, each) for each in inside)
+
+
 def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: list[SystemFeed]) -> _Filling | None:
     """The app's folder for a place, and what the enabled systems it's for look for in it; None, with a note, when reap
     can't tell where it is (the file whose key names it can't be read, say) or can't list it."""
@@ -253,7 +260,7 @@ def _filling(dev: DeviceLike, reads: Reads, work: AppWork, name: str, feeds: lis
     if held is None:
         return None
     needed = [item for feed in feeds for group in feed.needs for item in group]
-    return _Filling(path, held, _own(path), located.how == "at", [*_looked_for(reads, name), *needed])
+    return _Filling(path, held, _own(path), _by_default(reads, name), [*_looked_for(reads, name), *needed])
 
 
 def _empty(source: str, name: str) -> str:

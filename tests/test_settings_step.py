@@ -619,13 +619,6 @@ def test_the_wait_takes_a_folder_as_well_as_files(monkeypatch):
     assert waits == [1]
 
 
-def test_an_app_a_move_closed_is_closed_again_after_its_first_run():
-    close = _Closing(dev := nova_device(), DOLPHIN)
-    close()
-    _open_once(dev, DOLPHIN, [], close)
-    assert [c.split()[0] for c in dev.commands] == ["input", "am", "monkey", "input", "am"] and close.done
-
-
 def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
     b, plan = installed_this_run(tmp_path, first_run_writes=True)
     del b.dev.packages[RETROARCH]

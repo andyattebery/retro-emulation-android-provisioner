@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Mover, Place, Source, StoredScan, data_dir, save_stored
+from reap.appdata import Alternative, Apps, BiosFile, Build, Facts, Key, Mover, Place, Source, StoredScan, data_dir, save_stored
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.run import Outcome
@@ -53,14 +53,16 @@ ASK = """system_files:
 """
 
 
-def system_bench(tmp_path, app, places, block, config, files=(), first_run="nothing", outcome="unchanged"):
+def system_bench(tmp_path, app, places, block, config, files=(), first_run="nothing", outcome="unchanged", keys=(),
+                 legacy=False, move_files=False):
     """`app` with `places` and a mapping holding `block`, on scoped storage with the controller mode set, and `files`,
-    each path with its size. `outcome="install"`: planned for install and not on the device yet."""
+    each path with its size. `outcome="install"`: planned for install and not on the device yet. `keys`: those
+    its settings files hold. `legacy`: with the storage permission instead, so it can use a folder of yours."""
     apps_dir = tmp_path / "data" / "apps"
     apps_dir.mkdir(parents=True)
     shutil.copy(data_dir() / "folders.json", apps_dir.parent / "folders.json")
-    package = f"org.example.{app}"
-    facts = Facts(Build(package, None, 34), "1.0", places, None, ())
+    package, sdk, granted = f"org.example.{app}", 28 if legacy else 34, (READ, WRITE) if legacy else ()
+    facts = Facts(Build(package, None, sdk), "1.0", places, None, keys)
     save_stored(apps_dir, StoredScan(app, Source("r", "v1", "c"), facts))
     (apps_dir / f"{app}.yaml").write_text(
         "reviewed: {release: v1, commit: c, version: '1.0'}\n"
@@ -68,10 +70,10 @@ def system_bench(tmp_path, app, places, block, config, files=(), first_run="noth
     dev = nova_device()
     dev.switch = "1"
     if outcome == "unchanged":
-        install(dev, package, 34, "1.0", uid=10160)
+        install(dev, package, sdk, "1.0", granted=granted, uid=10160)
     dev.remote_files.update({path: bytes(size) for path, size in dict(files).items()})
-    step = SettingsStep(apps=Apps(apps_dir))
-    return bench(tmp_path, dev, [planned(tmp_path, app, package, outcome=outcome, target_sdk=34, permissions=())], config=config, step=step)
+    step = SettingsStep(apps=Apps(apps_dir), move_files=move_files)
+    return bench(tmp_path, dev, [planned(tmp_path, app, package, outcome=outcome, target_sdk=sdk, permissions=granted)], config=config, step=step)
 
 
 def ps2_bench(tmp_path, files=(), config=PS2, at=("app_external", "bios"), block=ASK, **kwargs):
@@ -977,7 +979,7 @@ def test_a_first_run_that_needs_no_taps_makes_the_folder_and_both_systems_are_co
     assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_dreamcast", DATA, 1, "flycast"), copied(f"{BIOS}/sega_naomi", DATA, 1, "flycast")]
     assert plan.changes  # copies alone are a change
     assert closes(plan) == ["flycast"]  # it's opened and closed
-    assert "flycast: its files appear on its first run; apply opens it once and closes it" in plan.notes
+    assert "flycast: its folders appear on its first run; apply opens it once and closes it" in plan.notes
     assert f"flycast: 1 file in {BIOS}/sega_dreamcast not copied: it goes in {DATA}/dc, which isn't there, and only flycast makes folders in its own storage" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert all(outcome.ok and not outcome.pending for outcome in outcomes) and len(b.opens) == 1
@@ -1072,8 +1074,8 @@ def first_run(b, monkeypatch, makes):
 
 
 def did(b, package):
-    """What `apply` did for the app, in order: opened it, closed it, wrote a file of its own, copied one of yours."""
-    names = {f"monkey -p {package} ": "open", f"am force-stop {package}": "close", f"cp {STORAGE}/Android/": "write", f"cp {BIOS}/": "copy"}
+    """What `apply` did for the app, in order: opened it, closed it, moved a file, wrote a file of its own, copied one of yours."""
+    names = {f"monkey -p {package} ": "open", f"am force-stop {package}": "close", f"mv {STORAGE}/Android/": "move", f"cp {STORAGE}/Android/": "write", f"cp {BIOS}/": "copy"}
     return [name for command in b.dev.commands for start, name in names.items() if command.startswith(start)]
 
 
@@ -1127,7 +1129,7 @@ def test_a_launch_the_device_refuses_is_said_once_and_the_rest_goes_on(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     cfg = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(False, f"retroarch: {OPENING}"), Outcome(True, cfg, pending=True), SYSTEM_WAITS]
-    assert did(b, RETROARCH) == ["open"]  # nothing to close
+    assert did(b, RETROARCH) == ["open", "close"]  # it may be open all the same
 
 
 @pytest.mark.parametrize("times, said", [(1, []), (2, [Outcome(False, f"flycast: {OPENING}")])])
@@ -1173,3 +1175,35 @@ def test_an_app_is_never_opened_for_a_folder_a_key_names(tmp_path, folder):
         assert b.step.apply(b.run, plan, b.earlier)[-1] == waits and did(b, RETROARCH) == writes
     work = plan.data.apps[0]
     assert step_module._to_make(replace(work, first_run="launch")) == []  # nor waited for, when it's opened for a file
+
+
+FLYCAST = f"{STORAGE}/Android/data/org.example.flycast/files"
+INI = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.ini"),))
+ONE_BIOS = "system_files: {bios: {systems: {sega_dreamcast: {}}}}\n"
+
+
+def test_an_app_is_opened_before_its_files_move_and_is_closed_once(tmp_path, monkeypatch):
+    saves = Mover("key", file="a.ini", key=("Dirs", "Saves"))
+    places = {
+        "a.ini": INI, "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),)),
+        "saves": Place("folder", purpose="saves", at=(Alternative("app_external", "saves"),), moved_by=(saves,))}
+    files = {f"{FLYCAST}/a.ini": 0, f"{FLYCAST}/saves/game.srm": 1, f"{BIOS}/sega_dreamcast/dc_boot.bin": 1}
+    b = system_bench(
+        tmp_path, "flycast", places, ONE_BIOS, enabled("sega_dreamcast"), files, keys=(Key("a.ini", ("Dirs", "Saves"), "path"),),
+        legacy=True, move_files=True)
+    first_run(b, monkeypatch, {f"{FLYCAST}/bios": 1})
+    outcomes = b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert all(outcome.ok and not outcome.pending for outcome in outcomes)
+    assert did(b, "org.example.flycast") == ["open", "close", "move", "write", "copy"]
+
+
+def test_an_app_is_never_opened_for_a_folder_inside_one_a_key_names(tmp_path):
+    data = Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=(Mover("key", file="a.ini", key=("Dirs", "Data")),))
+    places = {"a.ini": INI, "data": data, "bios": Place("folder", purpose="bios", at=(Alternative("data", "bios"),))}
+    card = "/storage/1234-ABCD/Android/data/org.example.flycast/files"  # out
+    b = system_bench(
+        tmp_path, "flycast", places, ONE_BIOS, enabled("sega_dreamcast"), {f"{BIOS}/sega_dreamcast/dc_boot.bin": 1},
+        keys=(Key("a.ini", ("Dirs", "Data"), "path"),))
+    b.dev.remote_files[f"{FLYCAST}/a.ini"] = f"[Dirs]\nData = {card}\n".encode()
+    waits = Outcome(True, f"flycast: {card}/bios isn't there yet; open flycast once and leave it, then run again", pending=True)
+    assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier) == [waits] and did(b, "org.example.flycast") == []

@@ -554,8 +554,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
   `ROMs`, for every app that picks or is set by hand; it changes what melonDS, WatermelonDS and DuckStation say today,
   and gives PPSSPP a pick it lacks.
   (plans/2026-12-22-dolphin-scanner-design.md)
-- 2026-12-22 dolphin design: a stored scan can't say a BIOS file is optional, and Dolphin's `IPL.bin` is; it matters
-  once system files are placed. (tasks/2026-12-22-dolphin-research.md, section G)
 - 2026-12-22 dolphin design: Dolphin matches section and key names without case, reap's `ini` handler exactly; it
   matters only for a file edited by hand. (src/reap/settings/formats.py, `_Ini`)
 - 2026-12-22 dolphin design: Wii has no binds; `WiimoteNew.ini`'s mappings aren't scanned, for a plan that takes Wii.
@@ -579,9 +577,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin run: a section read whole through `GetSection(Config::System::X, …)` isn't swept; only `SDL.cpp` does
   it, which Android doesn't compile. (src/reap/scan/apps/dolphin.py, `_sweep_infos`)
 - 2026-12-22 dolphin run: `docs/architecture.md`'s row of scanners doesn't name `hakux`, nor its test file.
-- 2026-12-22 dolphin run: every `plan` with Dolphin in it notes that it "expects its system files in" three `GC/` folders,
-  though it needs none. So the optional-BIOS line above is about something a person sees now, not only once system files
-  are placed. (src/reap/settings/, the note for a `bios` place)
 - 2026-12-22 dolphin run: with a Wii system on, `plan` lists the GameCube pad's binds and a `ROMs/wii` pick and doesn't
   say that Wii Remote games have no controls; a note needs step code, or the plan that takes Wii. (docs/topics/writing.md,
   "Controller binds")
