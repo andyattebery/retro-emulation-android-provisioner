@@ -152,6 +152,11 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-23 display design revision → the revised display design, for approval: no plan is written until then.
+  (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
+  whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
+  is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
 
 ## Waits on a named plan
 
@@ -316,10 +321,9 @@ the item, and where the detail is.
   first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
   defaults on a 120 Hz panel; the Thor's bottom screen's and the DMG's modes; mupen64plus_next and yabasanshiro under
   Vulkan. (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → the display plan: two schema gaps, both general: a mapping line must give a value for
-  every value of an enum setting, so an app that takes some of them can't say so; and RetroArch's stored scan has no
-  place for a shader preset. Its scan also holds no values for `aspect_ratio_index` and no default for
-  `video_shader_enable`, `video_smooth` or `video_driver` (set under `#if`). (the same file, sections 2 and 6)
+- 2026-12-22 display research → the shader piece's design: RetroArch's stored scan has no place for a shader preset,
+  and holds no values for `aspect_ratio_index` and no default for `video_shader_enable`, `video_smooth` or
+  `video_driver` (set under `#if`). (tasks/2026-12-22-display-shaders-core-options-research.md, sections 2 and 6)
 - 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
   `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
   neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
@@ -333,21 +337,21 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
-- 2026-12-22 display research → the display plans' design views, five points the user's answers leave open: a rule and
-  a plain value in one setting (and no number type for the share and the ceilings); where a system's native size
-  lives, and an arcade system's; whether the video's stack parameters, set on a Nova, are the default or the Nova's;
-  what `plan` does with a Slang shader on a device still on OpenGL; each app's spelling of true and false.
-  (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
-- 2026-12-22 display research, updated by the first-pieces design → the first display plan's `booleans`: reap writes a
-  raw bool key as lower-case `true` or `false` for every app (`appdata/common.py`, `text`). PPSSPP, Dolphin and Flycast
-  each read that (checked in their source), so nothing is misread; the app saves it back in its own spelling, and
-  whether a later `plan` then lists it again is unchecked. (plans/2026-12-22-display-first-pieces-design.md, answer 3)
-- 2026-12-22 display first pieces → the settings step: a stored key's `written_as` is applied nowhere when a key is
-  written (`settings/wanted.py` uses only the bind device's), so a raw or mapped value for PPSSPP's `GraphicsBackend`
-  is written as `3`, where PPSSPP writes `3 (VULKAN)`. (plans/2026-12-22-display-first-pieces-design.md, section 5)
-- 2026-12-22 display first pieces → the plan for the first display pieces, once the system-files thread has merged
-  (both change `src/reap/settings/`): written from the design view as the user decided it.
-  (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
+  video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
+  device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
+- 2026-12-23 display design revision → display plans 1 to 4, once the user approves the revised design: screen facts;
+  native sizes in the core and app scanners; ARMSX2's and hakuX's scanners, each after a read of its source; then the
+  settings, rules, mapping lines and chipset profiles, after the first three and the system-files merge. Plan 4 also
+  spells a raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`, which closes
+  two earlier lines of this thread. (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
+  RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
+  multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
+  (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
+- 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
+  version and the date; until then `display.resolution_scale: auto` gives them nothing.
+  (plans/2026-12-22-display-first-pieces-design.md, section 6)
 - 2026-12-22 display first pieces → every thread that reshapes a generated file: no format number is bumped before
   reap's first release (the user, 2026-12-22); docs/topics/scanning.md still describes bumping.
   (plans/2026-12-22-display-first-pieces-design.md, answer 1)
