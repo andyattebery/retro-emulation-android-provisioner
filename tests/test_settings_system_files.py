@@ -1042,8 +1042,8 @@ def test_what_the_app_does_not_look_for_is_one_note_and_nothing_is_asked_about_i
 
 
 @pytest.mark.parametrize("yours, said", [
-    (["a.bin"], not_looked_for("1 file", "doesn't look for that name")),
-    (["a.bin", "b.bin"], not_looked_for("2 files", "looks for none of those names")),
+    (["a.bin"], not_looked_for("1 file", "doesn't look for it")),
+    (["a.bin", "b.bin"], not_looked_for("2 files", "doesn't look for them")),
 ])
 def test_an_app_that_looks_for_many_files_does_not_have_them_all_named(tmp_path, yours, said):
     holds = tuple(BiosFile(name) for name in ("dc_boot.bin", "dc_bios.bin", "naomi.zip"))  # and naomi.7z: four
@@ -1098,12 +1098,23 @@ def test_a_needed_file_in_a_deeper_folder_is_still_missed_and_said_to_be_there(t
     assert of(plan, "copy", "warning") == [warned("flycast", lacks)]
 
 
+@pytest.mark.parametrize("deeper, top", [("sega_dreamcast", "sega_naomi"), ("sega_naomi", "sega_dreamcast")])
+def test_a_deeper_file_is_not_to_be_moved_when_another_systems_good_one_goes_to_that_place(tmp_path, deeper, top):
+    b = sega_bench(tmp_path, {f"{BIOS}/{deeper}/dc/naomi.zip": 1, f"{BIOS}/{top}/naomi.zip": 1, f"{DATA}/emu": 1})
+    said = [not_looked_for("1 file").replace("sega_dreamcast", deeper)]
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/{top}", DATA, 1, "flycast")] and about_files(plan) == said
+    b.step.apply(b.run, plan, b.earlier)
+    assert about_files(b.step.plan(b.run, b.earlier)) == said
+
+
 def test_a_zip_the_app_looks_for_may_be_a_7z(tmp_path):
     dreamcast, holds = f"{BIOS}/sega_dreamcast", (BiosFile("set.zip", (2,)), BiosFile("[BIOS] other.zip"))  # a name in it is no pattern
     files = {f"{dreamcast}/SET.7Z": 2, f"{dreamcast}/[BIOS] other.7z": 3, f"{DATA}/naomi.zip": 1}
-    b = sega_bench(tmp_path, files, holds=holds)
+    b = sega_bench(tmp_path, {**files, f"{dreamcast}/b other.zip": 1}, holds=holds)
     plan = b.step.plan(b.run, b.earlier)
-    assert of(plan, "copy", "warning") == [copied(dreamcast, DATA, 2, "flycast")] and about_files(plan) == []
+    assert of(plan, "copy", "warning") == [copied(dreamcast, DATA, 2, "flycast")]
+    assert about_files(plan) == [not_looked_for("1 file", "doesn't look for it")]  # `b other.zip`
     b.step.apply(b.run, plan, b.earlier)
     assert {f"{DATA}/set.7z", f"{DATA}/[BIOS] other.7z", f"{DATA}/naomi.zip"} == {path for path in b.dev.remote_files if path.startswith(DATA)}
     b = sega_bench(tmp_path / "size", {**files, f"{dreamcast}/SET.7Z": 3}, holds=holds)
@@ -1399,3 +1410,97 @@ def test_an_app_is_never_opened_for_a_folder_inside_one_a_key_names(tmp_path):
     b.dev.remote_files[f"{FLYCAST}/a.ini"] = f"[Dirs]\nData = {card}\n".encode()
     waits = Outcome(True, f"flycast: {card}/bios isn't there yet; open flycast once and leave it, then run again", pending=True)
     assert b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier) == [waits] and did(b, "org.example.flycast") == []
+
+
+# Picks: WatermelonDS and melonDS, as shipped.
+
+NDS = f"{BIOS}/nintendo_ds"
+DS_FILES = {f"{NDS}/bios7.bin": 16 * KIB, f"{NDS}/bios9.bin": 4 * KIB, f"{NDS}/firmware.bin": 256 * KIB}
+DSI_FILES = {f"{NDS}/dsi/bios7.bin": 64 * KIB, f"{NDS}/dsi/nand.bin": 1}
+CUSTOM = "Settings > System > Custom BIOS and firmware"
+DS_PICK = f"{NDS} as %s's bios folder ({CUSTOM}: DS BIOS directory, with Use custom BIOS and firmware on)"
+
+
+def bios_picks(plan):
+    return [line.split(" pick ")[-1] for line in of(plan, "pick") if "BIOS" in line]
+
+
+@pytest.mark.parametrize("app, dsi", [
+    ("watermelonds", f"{NDS}/dsi as watermelonds's bios folder ({CUSTOM} > DSi profiles: Add profile)"),
+    ("melonds", f"{NDS}/dsi as melonds's bios folder ({CUSTOM}: DSi BIOS directory)"),
+])
+def test_each_set_you_supplied_is_picked_once(tmp_path, app, dsi):
+    b = rom_bench(tmp_path, app, enabled(nintendo_ds=app))
+    assert bios_picks(b.step.plan(b.run, b.earlier)) == []  # DS games start without one, so there's nothing to say
+    b.dev.remote_files.update({path: bytes(size) for path, size in {**DS_FILES, **DSI_FILES}.items()})
+    plan = b.step.plan(b.run, b.earlier)
+    assert bios_picks(plan) == [DS_PICK % app, dsi] and of(plan, "warning") == []  # nand.bin, the marker, is yours: no pick yet
+    b.step.apply(b.run, plan, b.earlier)
+    assert bios_picks(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_the_dsi_set_loose_in_the_ds_folder_is_not_taken_for_either(tmp_path):  # as copy-library's library has it
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"))
+    b.dev.remote_files.update({f"{NDS}/DSI_{name}": b"x" for name in ("bios7.bin", "nand.bin")})
+    assert bios_picks(b.step.plan(b.run, b.earlier)) == []
+
+
+@pytest.mark.parametrize("grant, left", [
+    ("primary%3ABIOS%2Fnintendo_ds%2Fdsi", [DS_PICK % "watermelonds"]),  # the DSi set, picked as told
+    ("primary%3AMine", [DS_PICK % "watermelonds"]),  # one of your own that holds a nand.bin
+    ("primary%3ABIOS%2Fnintendo_ds", None),  # the DS set
+])
+def test_a_folder_already_picked_is_left_alone(tmp_path, grant, left):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=[grant])
+    b.dev.remote_files.update({path: bytes(size) for path, size in {**DS_FILES, **DSI_FILES}.items()})
+    b.dev.remote_files[f"{STORAGE}/Mine/nand.bin"] = b"n"
+    got = bios_picks(b.step.plan(b.run, b.earlier))
+    assert got == left if left is not None else [pick.split(" as ")[0] for pick in got] == [f"{NDS}/dsi"]
+
+
+def test_a_set_in_capitals_is_the_set_the_app_looks_for(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"))
+    b.dev.remote_files[f"{NDS}/BIOS9.BIN"] = bytes(4 * KIB)
+    assert bios_picks(b.step.plan(b.run, b.earlier)) == [DS_PICK % "watermelonds"]
+
+
+def test_move_files_never_moves_a_data_folder_that_holds_a_dsi_set_you_picked(tmp_path):
+    """PPSSPP's data in `Emulation`, and melonDS's DSi folder picked inside it."""
+    old, nand = f"{STORAGE}/Emulation", f"{STORAGE}/Emulation/dsi/nand.bin"
+    config = enabled("sony_playstation_portable", nintendo_ds="melonds") + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
+    melon = rom_bench(tmp_path / "melon", "melonds", config, grants=["primary%3AEmulation%2Fdsi"])
+    dev = melon.dev
+    install(dev, "org.example.ppsspp", 34, "1.0", uid=10161)
+    dev.grant_table += f"  * UID 10161 holds:\n    UriPermission{{1a2b {TREE}primary%3AEmulation [user 0]}}\n"
+    dev.remote_files.update({nand: b"n", f"{old}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{old}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\n"})
+    apps = [*melon.earlier["apps"].data, planned(tmp_path, "ppsspp", "org.example.ppsspp", target_sdk=34, permissions=())]
+    b = bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "move") == [] and any("also holds melonds's bios_dsi" in note for note in plan.notes)
+    b.step.apply(b.run, plan, b.earlier)
+    assert nand in dev.remote_files
+
+
+def test_an_empty_file_is_a_warning_and_nothing_to_pick_a_folder_for(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled(nintendo_ds="watermelonds"))
+    b.dev.remote_files.update({f"{NDS}/bios7.bin": b"", f"{NDS}/dsi/nand.bin": b""})
+    empty = [warned("watermelonds", f"{NDS}/{file} is empty: watermelonds won't take it") for file in ("bios7.bin", "dsi/nand.bin")]
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "warning") == empty and bios_picks(plan) == []
+    b.dev.remote_files[f"{NDS}/bios9.bin"] = bytes(4 * KIB)  # another of the set is good
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "warning") == empty and bios_picks(plan) == [DS_PICK % "watermelonds"]
+
+
+def test_a_file_of_a_size_the_app_does_not_take_is_a_warning(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"))
+    b.dev.remote_files.update({f"{NDS}/bios7.bin": bytes(64 * KIB)})  # the DSi's, in the DS folder
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "warning") == [warned("watermelonds", f"{NDS}/bios7.bin is 64 KiB, not 16 KiB: watermelonds won't take it")]
+
+
+def test_a_set_on_a_card_is_picked_there(tmp_path):
+    card = "/storage/1234-ABCD/BIOS"
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds") + f"settings: {{folders: {{system_files: {card}}}}}\n")
+    b.dev.remote_files[f"{card}/nintendo_ds/bios9.bin"] = bytes(4 * KIB)
+    assert [pick.split(" as ")[0] for pick in bios_picks(b.step.plan(b.run, b.earlier))] == [f"{card}/nintendo_ds"]

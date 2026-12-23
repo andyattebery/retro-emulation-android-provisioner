@@ -144,8 +144,7 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 - `data`: the app's data folder;
 - `saves`, `states` and `roms`: the purpose folders behind `settings.folders` ([settings.md](settings.md#folders));
 - `bios`: where the app looks for system files, which come from yours ([writing.md](writing.md#system-files));
-- `firmware`: firmware the app installs itself, which placing system files, a later revision, can't copy
-  in.
+- `firmware`: firmware the app installs itself, which reap can't copy in ([writing.md](writing.md#system-files)).
 
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
@@ -202,7 +201,8 @@ scanner); left out where the scanner doesn't read the writer.
 4. **`holds`:** for a `bios` folder, the files the app looks for in it, each by `name` with the `sizes` in
    bytes the app accepts, or no `sizes` where any file of that name will do. A `.zip` stands for the `.7z` of that name too:
    Flycast looks for both, and its scanner lists one. Where a folder has `holds`, reap copies only these files into it, and those
-   its mapping's `needs` name ([writing.md](writing.md#system-files)).
+   its mapping's `needs` name; a folder you pick is asked for once yours holds one of them
+   ([writing.md](writing.md#system-files)).
    melonDS's DS folder holds `bios7.bin` (16 KiB), `bios9.bin` (4 KiB) and `firmware.bin` (128, 256 or
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
@@ -362,7 +362,7 @@ A system's entry in `system_files`, all of it optional; `{}` is a system that st
 | `needs` | groups of files; the system's games don't start unless one of each group is there. A file has a `name`, a path under the folder in which `*`, `?` and `[…]` are patterns (absent: any name; a name with no `/` is at the folder's top; case doesn't matter), and `sizes`, the byte counts the emulator takes, or `range`, the smallest and the largest (absent: any size but 0) |
 | `source` | where `needs` was read, a file and line at a commit; required with it. No machine-readable source says what a system needs: libretro's core info files mark a file optional for the whole core, and its docs have been wrong. So a person reads it, and nothing notices when a release changes it |
 | `hint` | where else to get what's needed, added to the warning |
-| `from`, `into` | the subfolder of your folder for the system the files are in; the subfolder of the place they go in |
+| `from`, `into` | the subfolder of your folder for the system the files are in, such as WatermelonDS's `dsi`; the subfolder of the place they go in |
 | `beside_rom` | `true` where the file also works in the system's ROM folder; then every file in `needs` has a plain name, with no pattern and no `/` |
 | `only_beside_rom` | the files the core looks for only in the system's ROM folder, such as MAME 2003-Plus's `*.zip`: a list of at least one name, which may be a pattern, with no `/`. One at the top of your folder for the system, or of a folder in it named as `into`, is never copied, and `plan` says where it goes |
 

@@ -657,10 +657,10 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   - Where the app's stored scan lists the files it looks for in a folder ([`holds`](scanning.md#places)), only those are copied,
     and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
     never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
-    only for IPL.bin there`, or, where the app looks for more than three names, `<app> looks for none of those names there`.
+    only for IPL.bin there`, or, where the app looks for more than three names, `<app> doesn't look for them there`.
     A file with a name the app looks for that is only in a deeper folder of yours is said by itself: `<yours> not copied: dolphin
     looks for IPL.bin only at the top of <folder>; move it there`. It counts with the rest when a good one of that name is at
-    the top, or in the app's folder. More than three of them share a note, which names one.
+    the top of your folder for this system or another, or in the app's folder. More than three of them share a note, which names one.
   - A file its core looks for only beside the games isn't copied (`only_beside_rom`: MAME 2003-Plus's ROM sets, a BIOS's among
     them). Until it's in one of the system's ROM folders, a note says so: `1 file in <folder> not copied: <system> looks for it
     only beside its games; put it in <ROM folder>`.
@@ -700,6 +700,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
   folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
   yours gets the same warning as where reap copies.
+- **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
+  once your folder holds a file the app looks for: WatermelonDS and melonDS, one for the DS set in `nintendo_ds` and one for
+  the DSi set in `nintendo_ds/dsi`, since the two share file names. The instruction says where in the app, and what to turn on
+  there: whether melonDS uses a BIOS of yours is a private setting reap can't read. A pick reap can see is done isn't asked
+  for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. A DS set you picked elsewhere looks like any
+  other folder, so yours is asked for once. An empty file, or one of a size the app doesn't take, gets a warning.
 - **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
   `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
   anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in

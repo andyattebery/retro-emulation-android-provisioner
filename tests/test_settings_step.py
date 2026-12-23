@@ -799,7 +799,7 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     b = melonds_bench(tmp_path / "default")
     plan = b.step.plan(b.run, b.earlier)
     assert plan.notes[0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
-    assert "melonds expects its system files in a folder you pick in the app" in plan.notes  # its two bios places, one note
+    assert not any("system files" in note for note in plan.notes)  # DS games start without any
     assert "melonds keeps saves for a game under its ROM folder beside the game; a folder it picks for the rest" in plan.notes
     assert plan.lines == MELON_LINES and plan.changes and not plan.failed
     b = melonds_bench(tmp_path / "none", MELON_NONE)
