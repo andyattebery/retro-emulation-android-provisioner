@@ -302,7 +302,7 @@ through the pick, on either volume. The app's own folders always are.
     `settings/es_settings.xml`, its ROM folder `.nomedia`;
   - **otherwise reap can't name it** (melonDS's `roms`, `saves` and `bios_ds` have no marker): the place is
     at its `at` where one holds here, else reap looks for its marker as for a place moved privately (below).
-    Unless that finds your folder, the pick is listed as an instruction, once for each text, and recorded.
+    Unless that finds the place in your folder, the pick is listed as an instruction, once for each text, and recorded.
 
   Where the place is a set of folders, each pick adding one (WatermelonDS's ROM folders), reap asks only whether each
   folder it wants is among the grants. It leaves the others alone: they are folders you added yourself, or picks of
@@ -317,7 +317,8 @@ through the pick, on either volume. The app's own folders always are.
   - the folder where reap last found the marker, which `state.json` keeps.
 
   What it finds decides:
-  - **the marker in your folder:** the place is there;
+  - **the marker in your folder:** the place is there, except for a [system-files](#system-files) folder you pick, whose marker
+    is a file you supplied yourself;
   - **only in another folder:** the place is there for now. reap uses it, and notes `<app>'s <purpose> is
     in <folder>, not yet in <your folder>`;
   - **in two folders:** reap reports both and changes neither;
@@ -702,21 +703,23 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
   yours gets the same warning as where reap copies.
 - **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
   once your folder is complete: it holds, at its top, every file the app looks for there ([`holds`](scanning.md#places)), each
-  by its exact name and of a size the app takes. melonDS starts DS games without a BIOS of yours, but not
-  with its custom BIOS switched on and part of a set.
+  by its exact name and of a size the app takes. melonDS starts DS games without a BIOS of yours, but not with its custom BIOS
+  switched on and part of a set.
   - WatermelonDS and melonDS get one for the DS set in `nintendo_ds` and one for the DSi set in `nintendo_ds/dsi`, since the
     two share file names. The instruction says where in the app, what to turn on there (whether melonDS uses a BIOS of yours is
     a private setting reap can't read), and that a DSi console needs the DS set too.
   - Where some of the files are there, and not all as they must be, one warning says what's wrong, and there is no pick:
-    `<yours> isn't asked for yet: bios7.bin is 64 KiB, not 16 KiB, bios9.bin isn't there and firmware.bin is empty`. Case counts
+    `<yours> isn't complete: bios7.bin is 64 KiB, not 16 KiB, bios9.bin isn't there and firmware.bin is empty`. Case counts
     here, since the app looks in the folder by exact name: `BIOS7.BIN isn't named bios7.bin`.
   - A pick reap can see is done isn't asked for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. While
     yours is picked and isn't complete, even with none of the files in it, the warning is `<yours> is picked, but bios9.bin isn't
-    there`. Nothing is said of yours while one of your own is picked. A DS set you picked elsewhere looks like any other folder,
-    so yours is asked for once.
-  - Where your folder has files and none is one the app looks for at its top, a note says so: `melonds: 2 files in <yours> not
-    used: melonds looks for bios7.bin, bios9.bin and firmware.bin at its top`. What is in `dsi` isn't counted for `nintendo_ds`.
-    An empty folder that isn't picked says nothing.
+    there`. Nothing is said of yours while one of your own is picked. `nintendo_ds` is none of your own for the DSi set, whatever
+    it holds. A DS set you picked elsewhere looks like any other folder, so yours is asked for once.
+  - A file the app doesn't look for gets the notes it gets where reap copies, with `not used`: `melonds: 2 files in <yours> not
+    used: melonds looks only for bios7.bin, bios9.bin and firmware.bin there`, or `<file> not used: melonds looks for bios7.bin
+    only at the top of <yours>; move it there`. What is in `dsi` isn't counted for `nintendo_ds`. An empty folder that isn't
+    picked says nothing.
+  - For a folder with files in it that the picker refuses, `plan` notes that alone.
 - **A file of yours in none of the folders an app takes** gets a note, one for each system the app runs. Dolphin's files go in
   `USA`, `EUR` and `JAP` in `nintendo_gamecube`, one folder for each region, since every region's file is `IPL.bin`. One
   anywhere else in there: `dolphin: 1 file in <folder> not copied: dolphin takes only what is in USA, EUR and JAP there`. One in

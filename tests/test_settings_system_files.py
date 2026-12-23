@@ -1432,10 +1432,17 @@ def bios_picks(plan):
     return [line.split(" pick ")[-1] for line in of(plan, "pick") if "BIOS" in line]
 
 
-def nds_bench(tmp_path, app, files, grants=()):
-    b = rom_bench(tmp_path, app, enabled(nintendo_ds=app), grants=[f"primary%3A{grant.replace('/', '%2F')}" for grant in grants])
+def nds_bench(tmp_path, app, files, grants=(), config=""):
+    b = rom_bench(tmp_path, app, enabled(nintendo_ds=app) + config)
+    picks(b, *grants)
     b.dev.remote_files.update({path: bytes(size) for path, size in files.items()})
     return b
+
+
+def picks(b, *folders):
+    """You pick each of `folders`, under internal storage, in the app."""
+    for folder in folders:
+        b.dev.grant_table += f"    UriPermission{{1a2b {TREE}primary%3A{folder.replace('/', '%2F')} [user 0]}}\n"
 
 
 def but(files, folder, changes):
@@ -1449,8 +1456,8 @@ def said_of(plan):
     return bios_picks(plan), of(plan, "warning"), [note for note in plan.notes if BIOS in note]
 
 
-def not_yet(app, folder, what):
-    return warned(app, f"{folder} isn't asked for yet: {what}")
+def incomplete(app, folder, what):
+    return warned(app, f"{folder} isn't complete: {what}")
 
 
 @pytest.mark.parametrize("app, dsi", DSI_PICKS.items())
@@ -1481,7 +1488,7 @@ def test_a_folder_already_picked_is_left_alone(tmp_path, grant, left):
 def test_a_set_in_capitals_is_not_the_set_the_app_looks_for(tmp_path, app):  # it looks in the folder you pick by exact name
     b = nds_bench(tmp_path, app, {f"{NDS}/BIOS7.BIN": 16 * KIB, f"{NDS}/BIOS9.BIN": 4 * KIB, f"{NDS}/Firmware.bin": 256 * KIB})
     wrong = "BIOS7.BIN isn't named bios7.bin, BIOS9.BIN isn't named bios9.bin and Firmware.bin isn't named firmware.bin"
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [not_yet(app, NDS, wrong)], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [incomplete(app, NDS, wrong)], [])
 
 
 def test_move_files_never_moves_a_data_folder_that_holds_a_dsi_set_you_picked(tmp_path):
@@ -1522,7 +1529,7 @@ def test_a_set_that_is_not_complete_is_not_asked_for_and_what_is_wrong_is_said(t
     ds, dsi = DS_PICK % app, DSI_PICKS[app]
     for asked in ([dsi if folder == NDS else ds], []):
         plan = b.step.plan(b.run, b.earlier)
-        assert said_of(plan) == (asked, [not_yet(app, folder, wrong)], [])
+        assert said_of(plan) == (asked, [incomplete(app, folder, wrong)], [])
         b.step.apply(b.run, plan, b.earlier)
     for name in changes:
         b.dev.remote_files.pop(f"{folder}/{name}", None)
@@ -1553,7 +1560,7 @@ def test_yours_picked_under_a_name_in_another_case_is_yours(tmp_path, app):  # A
 def test_a_folder_of_yours_already_picked_with_none_of_the_set_is_warned_about(tmp_path, app):  # the app may be set to use it
     b = nds_bench(tmp_path, app, {f"{NDS}/readme.txt": 1}, grants=["BIOS/nintendo_ds"])
     gone = "bios7.bin isn't there, bios9.bin isn't there and firmware.bin isn't there"
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS} is picked, but {gone}")], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS} is picked, but {gone}")], [not_used(app, NDS, "1 file")])
     del b.dev.remote_files[f"{NDS}/readme.txt"]
     b.dev.remote_dirs.add(NDS)
     assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS} is picked, but {gone}")], [])
@@ -1566,24 +1573,108 @@ def test_nothing_is_said_of_yours_while_a_dsi_folder_of_your_own_is_picked(tmp_p
     assert said_of(b.step.plan(b.run, b.earlier)) == ([DS_PICK % app], [], [])
 
 
-def not_used(app, folder, files, names="bios7.bin, bios9.bin and firmware.bin"):
-    return f"{app}: {files} in {folder} not used: {app} looks for {names} at its top"
+STRAY = {**DS_FILES, f"{NDS}/nand.bin": 1, **{path: size for path, size in DSI_FILES.items() if "nand" not in path}}
+
+
+@BOTH_APPS
+def test_the_ds_folder_picked_as_asked_is_not_a_dsi_folder_of_your_own(tmp_path, app):
+    """Its `nand.bin`, the DSi folder's marker, was put in `nintendo_ds` and not in `dsi`."""
+    b = nds_bench(tmp_path, app, STRAY)
+    lacks, stray = [incomplete(app, f"{NDS}/dsi", "nand.bin isn't there")], [not_used(app, NDS, "1 file")]
+
+    def run():
+        plan = b.step.plan(b.run, b.earlier)
+        b.step.apply(b.run, plan, b.earlier)
+        return said_of(plan)
+
+    assert run() == ([DS_PICK % app], lacks, stray)
+    picks(b, "BIOS/nintendo_ds")
+    assert run() == ([], lacks, stray)
+    b.dev.remote_files[f"{NDS}/dsi/nand.bin"] = b"n"
+    assert run() == ([DSI_PICKS[app]], [], stray)
+    del b.dev.remote_files[f"{NDS}/nand.bin"]
+    assert run() == ([], [], [])
+
+
+@BOTH_APPS
+@pytest.mark.parametrize("ds", ["BIOS/nintendo_ds", "BIOS/Nintendo_DS"])  # as it's named on the device
+def test_a_dsi_folder_of_your_own_is_seen_beside_the_ds_folder_picked_as_asked(tmp_path, app, ds):
+    yours = {path.replace(NDS, f"{STORAGE}/{ds}"): size for path, size in {**STRAY, **DSI_FILES}.items()}
+    b = nds_bench(tmp_path, app, {**yours, f"{STORAGE}/Mine/nand.bin": 1}, grants=[ds, "Mine"])
+    assert DSI_PICKS[app] not in bios_picks(b.step.plan(b.run, b.earlier))
+
+
+REFUSED = f"{STORAGE}/Android/data/org.example.files/BIOS"
+
+
+@BOTH_APPS
+@pytest.mark.parametrize("files", [
+    {**DS_FILES, **DSI_FILES},
+    {f"{NDS}/bios7.bin": 5, f"{NDS}/a.txt": 1, f"{NDS}/dsi/nand.bin": 1},  # what else is wrong there is no matter
+])
+def test_a_folder_the_picker_refuses_is_one_note_for_each_set_and_nothing_to_pick(tmp_path, app, files):
+    config = f"settings: {{folders: {{system_files: {REFUSED}}}}}\n"
+    b = nds_bench(tmp_path, app, {path.replace(BIOS, REFUSED): size for path, size in files.items()}, config=config)
+    for _ in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        refused = [f"{app}'s bios folder can't be {REFUSED}/{folder}: the picker refuses it" for folder in ("nintendo_ds", "nintendo_ds/dsi")]
+        assert [note for note in plan.notes if REFUSED in note] == refused
+        assert bios_picks(plan) == [] and of(plan, "warning") == []
+        b.step.apply(b.run, plan, b.earlier)
+
+
+@BOTH_APPS
+def test_a_folder_you_picked_is_picked_even_where_reap_takes_the_picker_to_refuse_it(tmp_path, app):
+    folders = [f"{REFUSED}/nintendo_ds".removeprefix(f"{STORAGE}/"), f"{REFUSED}/nintendo_ds/dsi".removeprefix(f"{STORAGE}/")]
+    files = {path.replace(BIOS, REFUSED): size for path, size in {**DS_FILES, **DSI_FILES}.items()}
+    b = nds_bench(tmp_path, app, files, folders, f"settings: {{folders: {{system_files: {REFUSED}}}}}\n")
+    plan = b.step.plan(b.run, b.earlier)
+    assert [note for note in plan.notes if REFUSED in note] == [] and bios_picks(plan) == [] and of(plan, "warning") == []
+
+
+def not_used(app, folder, files, what="looks only for bios7.bin, bios9.bin and firmware.bin"):
+    return f"{app}: {files} in {folder} not used: {app} {what} there"
+
+
+def deep(app, folder, file):
+    name = file.split("/")[-1]
+    return f"{app}: {folder}/{file} not used: {app} looks for {name} only at the top of {folder}; move it there"
+
+
+def many_deep(app, folder, files, first):
+    return f"{app}: {files} in {folder} not used: {app} looks for them only at the top of that folder, {folder}/{first} for one; move them there"
 
 
 @BOTH_APPS
 @pytest.mark.parametrize("files, notes", [
-    ({f"{NDS}/nand.bin": 1}, [(NDS, "1 file")]),  # the DSi's, in the DS folder
-    ({path.replace(NDS, f"{NDS}/ds"): size for path, size in DS_FILES.items()}, [(NDS, "3 files")]),
-    ({f"{NDS}/DSI_bios7.bin": 1, f"{NDS}/DSI_nand.bin": 1}, [(NDS, "2 files")]),  # as copy-library's library has it
-    ({f"{NDS}/a.txt": 1, f"{NDS}/dsi/b.txt": 1, f"{NDS}/dsi/c/nand.bin": 1}, [
-        (NDS, "1 file"), (f"{NDS}/dsi", "2 files", "bios7.bin, bios9.bin, firmware.bin and nand.bin")]),
+    ({f"{NDS}/nand.bin": 1}, [(not_used, NDS, "1 file")]),  # the DSi's, in the DS folder
+    ({path.replace(NDS, f"{NDS}/ds"): size for path, size in DS_FILES.items()}, [
+        (deep, NDS, "ds/bios7.bin"), (deep, NDS, "ds/bios9.bin"), (deep, NDS, "ds/firmware.bin")]),
+    ({path.replace("/dsi/", "/dsi/x/"): size for path, size in DSI_FILES.items()}, [(many_deep, f"{NDS}/dsi", "4 files", "x/bios7.bin")]),
+    ({f"{NDS}/DSI_bios7.bin": 1, f"{NDS}/DSI_nand.bin": 1}, [(not_used, NDS, "2 files")]),  # as copy-library's library has it
+    ({f"{NDS}/a.txt": 1, f"{NDS}/dsi/b.txt": 1, f"{NDS}/dsi/c/nand.bin": 1, f"{NDS}/dsi/c/d.txt": 1}, [
+        (not_used, NDS, "1 file"), (deep, f"{NDS}/dsi", "c/nand.bin"), (not_used, f"{NDS}/dsi", "2 files", "doesn't look for them")]),
 ])
-def test_files_that_are_no_use_where_they_are_are_one_note_for_each_folder(tmp_path, app, files, notes):
+def test_files_that_are_no_use_where_they_are_are_said_as_where_reap_copies(tmp_path, app, files, notes):
     b = nds_bench(tmp_path, app, files)
     for _ in range(2):
         plan = b.step.plan(b.run, b.earlier)
-        assert said_of(plan) == ([], [], [not_used(app, *note) for note in notes])
+        assert said_of(plan) == ([], [], [note(app, *of_it) for note, *of_it in notes])
         b.step.apply(b.run, plan, b.earlier)
+
+
+@BOTH_APPS
+def test_files_that_are_no_use_are_said_beside_the_pick_the_warning_and_the_folder_picked(tmp_path, app):
+    junk = {f"{NDS}/a.txt": 1, f"{NDS}/old/bios9.bin": 4 * KIB}
+    b = nds_bench(tmp_path, app, {**DS_FILES, **junk})
+    both = [not_used(app, NDS, "2 files")]  # a good bios9.bin is at the top
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([DS_PICK % app], [], both)
+    b.dev.remote_files[f"{NDS}/bios9.bin"] = bytes(5)
+    small = [incomplete(app, NDS, "bios9.bin is 5 bytes, not 4 KiB")]
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], small, [deep(app, NDS, "old/bios9.bin"), not_used(app, NDS, "1 file")])
+    b.dev.remote_files[f"{NDS}/bios9.bin"] = bytes(4 * KIB)
+    picks(b, "BIOS/nintendo_ds")
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [], both)
 
 
 @BOTH_APPS
@@ -1603,10 +1694,10 @@ def picked_bench(tmp_path, files, holds=None):
 
 @pytest.mark.parametrize("files, holds, said", [
     ({"a.bin": 5, "b.bin": 0}, None, ([f"{PS2_BIOS} as armsx2's bios folder"], [], [])),
-    ({"a.bin": 0}, None, ([], [not_yet("armsx2", PS2_BIOS, "a.bin is empty")], [])),
-    ({"deep/a.bin": 5}, None, ([], [], [not_used("armsx2", PS2_BIOS, "1 file", "files")])),
+    ({"a.bin": 0}, None, ([], [incomplete("armsx2", PS2_BIOS, "a.bin is empty")], [])),
+    ({"deep/a.bin": 5}, None, ([], [], [f"armsx2: 1 file in {PS2_BIOS} not used: armsx2 looks for files at its top"])),
     ({"a.7z": 5}, (BiosFile("a.zip"),), ([f"{PS2_BIOS} as armsx2's bios folder"], [], [])),
-    ({"b.bin": 5}, (BiosFile("a.zip"), BiosFile("b.bin")), ([], [not_yet("armsx2", PS2_BIOS, "a.zip isn't there")], [])),
+    ({"b.bin": 5}, (BiosFile("a.zip"), BiosFile("b.bin")), ([], [incomplete("armsx2", PS2_BIOS, "a.zip isn't there")], [])),
 ])
 def test_a_folder_you_pick_for_an_app_whose_scan_names_no_file_or_a_zip(tmp_path, files, holds, said):
     b = picked_bench(tmp_path, files, holds)
