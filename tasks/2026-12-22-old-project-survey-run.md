@@ -1,9 +1,9 @@
 # Survey of the earlier project: the run
 
 ## Status: Done
-Started: ~2026-12-22 17:16 CST · Updated: 2026-12-22 18:26 CST
-The report is `tasks/2026-12-22-old-project-survey.md`. The user has decided its concepts (section 4, "What you decided"); nothing
-is built from them yet.
+Started: ~2026-12-22 17:16 CST · Updated: 2026-12-23 11:57 CST
+The report is `tasks/2026-12-22-old-project-survey.md`. The user has decided its concepts (section 4, "What you decided"); the
+folder check is built and in `main`; the rest wait.
 
 ## Goal
 Read `retro-emulation-scripts` whole for facts, capabilities and concepts that could speed up reap, and report them for
@@ -44,9 +44,11 @@ unchanged. This file is the worker's log; the report is the deliverable.
   `plans/2026-12-22-seen-working-design.md`. All eight apps' picks were run on the simulated device from the system-files branch.
 - 2026-12-23 07:27 CST: the user dropped "seen working": manual, and reap would do nothing differently with the record. The folder check still
   waits on approval.
+- 2026-12-23 11:57 CST: the folder check is built and in `main` as `c49d6c4` (built by its own session, checked here, merged by the orchestration
+  thread on the user's word). The `--move-files` refusal under `folders.roms: none` was decided here from the spec, not by the user.
 
 ## Open / blocked
 - The user: the order of the next app scans (2.2), and whether RetroArch's saves go in a folder per ROM folder (2.1d).
-- Six facts and four decided concepts wait on a device or a plan. They are in `tasks/backlog.md`, dated 2026-12-22,
+- Six facts and three decided concepts wait on a device or a plan. They are in `tasks/backlog.md`, dated 2026-12-22,
   `old-project-survey`.
 - Not read: 20 of the 32 old scanners, most of the plans, the old copies of app source. Counted in the report, section 1.

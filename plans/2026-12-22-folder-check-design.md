@@ -1,7 +1,7 @@
 # Folder check: a pick stays listed until it's made
 
 **Status:** approved by the user, 2026-12-23, with `none` as the way to say no to a folder. The build
-plan is `plans/2026-12-23-folder-check.md`. It builds on system files
+plan is `plans/2026-12-23-folder-check.md`. Built, and in `main` as `c49d6c4` (2026-12-23). It builds on system files
 (`claude/system-files-design-9f558c`, read at `0b7891b`), so it starts once that has merged, and lands before the RP5 run.
 It comes from concept 1 of `tasks/2026-12-22-old-project-survey.md`. The user chose "keep listing it" on 2026-12-22.
 

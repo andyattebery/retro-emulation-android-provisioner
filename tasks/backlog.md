@@ -337,10 +337,6 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
   process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
   (tasks/2026-12-22-old-project-survey.md, 2.5)
-- 2026-12-22 old-project-survey, decided by the user → a small plan before the RP5 run, once system files has merged (both
-  change `settings/moving.py`, `places.py` and `step.py`): a pick reap can read stays in `plan`'s list until the app holds the
-  right folder, and a wrong one is named. Today it's listed once, made or not, so a second plan says "nothing to do" either
-  way. (plans/2026-12-23-folder-check.md; the design is approved)
 - 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
   Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
   name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
