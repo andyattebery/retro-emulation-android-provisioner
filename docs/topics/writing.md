@@ -652,7 +652,16 @@ same with `--move-files` or without:
   In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, is in the ROM folder <folder>:
   reap doesn't count or move what's in it` (`holds the ROM folder <folder>`, for one around it; `has the name of a
   system's ROM folder`, for the last). The change is still made. A former ROM folder under any other name, which no
-  frontend in the run still has, isn't one reap knows. With `folders.roms: none`, the same goes for the one you use.
+  frontend in the run still has, isn't one reap knows.
+- **With `folders.roms: none`, files leave only a folder the app uses by default.** reap isn't told where your games are then,
+  and any other folder may hold them: RetroArch's saves can be in `ROMs` itself.
+  - By default an app uses the place's `at`, such as `RetroArch/saves`, whether or not its key or a pick names that folder, and
+    its own storage, `Android/data/<package>` on the primary volume, where PPSSPP keeps its data when you skip its folder pick.
+  - In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, may hold your games too, since
+    folders.roms is none: reap doesn't count or move what's in it`. The change is still made. A folder that one of the two rules
+    above covers gets that rule's note.
+  - What counts is the `folders.roms` of the app whose files would move, set for that app or for all. An app with a folder of its
+    own there keeps to the two rules above, whatever the others have.
 - **`reap apply --move-files` moves them** ([cli.md](cli.md#commands)). The plan lists each move in place of
   its warning:
 

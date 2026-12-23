@@ -39,8 +39,8 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 
 __all__ = [  # absolute and join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "holds_instead", "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses", "switched_off",
-    "system_files", "volume_of", "within",
+    "holds_instead", "is_default", "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses",
+    "switched_off", "system_files", "volume_of", "within",
 ]
 
 
@@ -50,7 +50,8 @@ class FolderMove:
     changes): `count` items in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
     `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
     app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed. `stays`
-    is for a ROM folder, whose items reap never moves: `plan` only warns about them."""
+    is for a ROM folder, whose items reap never moves: `plan` only warns about them. `default` is whether the app uses `old`
+    by itself (`is_default`): any other folder may have your games in it."""
 
     app: str
     place: str
@@ -59,6 +60,7 @@ class FolderMove:
     count: int
     by: str
     stays: bool = False
+    default: bool = False
 
 
 @dataclass(frozen=True)
@@ -505,6 +507,16 @@ def move(ctx: AppContext, name: str, located: Located, wanted: str) -> KeyChange
         return None
     unseen = "a folder reap can't see"
     return Note(f"{ctx.app} keeps its {place.purpose} in {located.path or unseen}")
+
+
+def is_default(ctx: AppContext, name: str, folder: str) -> bool:
+    """Whether the app uses `folder` for place `name` by itself: it's in the app's own storage, or where the place's `at` puts it
+    here, which a key or a pick may name all the same (RetroArch writes the folders it uses by default into its cfg)."""
+    if f"{_alike(folder)}/".startswith(_alike(f"{PRIMARY}/Android/data/{ctx.package}") + "/"):
+        return True
+    alternative = _holding(ctx, ctx.facts.places[name])
+    base = _base(ctx, alternative.base, frozenset({name}))[0] if alternative is not None else None
+    return base is not None and _alike(folder) == _alike(_under(base, alternative.path))
 
 
 def holds_instead(ctx: AppContext, name: str, known: dict[str, str], asked: set[str]) -> list[str]:

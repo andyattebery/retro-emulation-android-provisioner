@@ -237,7 +237,8 @@ checked, and on which device.
     without one and none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
-    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
+    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
+    one that may hold your games.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
     own keys against its stored scan (feature 13).
 - **Why:**

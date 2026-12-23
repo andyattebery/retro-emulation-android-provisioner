@@ -136,6 +136,9 @@ every app keeps saves and save states. For each app and each purpose:
   - `folders.roms`, `folders.saves` and `folders.states` take `none`, for every app under `settings`, or for one app:
     `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder.
   - `folders.system_files` doesn't: it says where your own files are.
+  - With `folders.roms: none`, reap isn't told where your games are, so `reap apply --move-files` moves an app's files only
+    out of a folder the app uses by default: any other may hold your games
+    ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **System files** (BIOS, firmware and disk images) are yours to supply. reap copies them where the app looks, or says
   where in the app to pick your folder. `plan` warns when an app's mapping says a system can't work without one and none is
   there ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.

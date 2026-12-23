@@ -1,6 +1,6 @@
 """Moving an app's files when a folder changes (docs/topics/writing.md#moving-files-when-a-folder-changes), for the
 settings step: the places your folders move, each with the key or the instruction that moves it and what it leaves
-behind (`_moves`); the folders reap never moves from, since something else uses them (`_yours`, `_refusals`); the keys
+behind (`_moves`); the folders reap never moves from, since something else uses them, or may (`_yours`, `_refusals`); the keys
 that wait for a folder whose items didn't all move (`_key_folders`, `_keeping`); and, in `apply --move-files`, the moves
 themselves (`_move_folders`)."""
 
@@ -19,7 +19,8 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import DeviceRun, Outcome
 from reap.settings.files import AppWork, FileWork, Reads, _listing, _lost
 from reap.settings.places import (
-    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _alike, _plain, holds_instead, is_volume_root, locate, move, within,
+    SYSTEM_PURPOSES, AppContext, FolderMove, Located, _alike, _plain, holds_instead, is_default, is_volume_root, locate, move,
+    within,
 )
 from reap.settings.wanted import Instruction, KeyChange, Note, absolute, join_and, your_folder
 
@@ -167,7 +168,7 @@ def _left(
         return
     if count:
         by = "key" if isinstance(moved, KeyChange) else "picker"
-        work.moves.append(FolderMove(work.key, name, old, new, count, by, stays))
+        work.moves.append(FolderMove(work.key, name, old, new, count, by, stays, is_default(reads.ctx, name, old)))
 
 
 def _yours(run: DeviceRun, settings: dict[str, Setting]) -> dict[str, str]:
@@ -203,16 +204,20 @@ def _rom_roots(run: DeviceRun, settings: dict[str, Setting], apps: Apps, works: 
 def _refusals(
     run: DeviceRun, settings: dict[str, Setting], apps: Apps, work: AppWork, works: list[AppWork]
 ) -> dict[FolderMove, str]:
-    """Each of the app's moves from a folder that holds more than the moving place, or that is in or around a ROM folder
-    (writing.md#moving-files-when-a-folder-changes), with the note that says why reap never moves from it. What
-    `stays` is no move, so nothing refuses it."""
+    """Each of the app's moves from a folder that holds more than the moving place, that is in or around a ROM folder, or that
+    may hold your games: reap isn't told where they are while the app's `folders.roms` is `none`, so any folder may that the app
+    doesn't use by default (writing.md#moving-files-when-a-folder-changes). Each has the note that says why reap never moves
+    from it. What `stays` is no move, so nothing refuses it."""
     got = {}
     yours, roots = _yours(run, settings), _rom_roots(run, settings, apps, works)
     names = set(apps.folders().values())
+    roms = your_folder(text(run.values["device"]["storage"]), effective(run.values, settings, app=work.key)["folders.roms"][0])
     for folder in work.moves:
         if folder.stays:
             continue
         why = _holds(apps, folder, works, yours) or _roms_in(folder, roots, names)
+        if why is None and roms is None and not folder.default:
+            why = "may hold your games too, since folders.roms is none"
         if why is not None:
             got[folder] = (
                 f"{work.key}'s {folder.place} folder, {folder.old}, {why}: reap doesn't count or move what's in it"

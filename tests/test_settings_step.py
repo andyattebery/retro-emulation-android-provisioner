@@ -2151,3 +2151,29 @@ def test_the_rom_folder_a_frontend_has_is_never_moved_from_with_yours_set_to_non
     plan = saves_at(nova, tmp_path, f"{ROMS}/megadrive", "settings: {folders: {roms: none}}\n", others=[esde])
     assert f"retroarch's saves folder, {ROMS}/megadrive, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
     assert not any(c.startswith("mv ") for c in nova.dev.commands)
+
+
+@pytest.mark.parametrize("folder, moves", [(ROMS, False), (RA_SAVES, True)], ids=["your games' folder", "its default"])
+def test_with_roms_set_to_none_files_leave_only_a_folder_the_app_uses_by_default(nova, tmp_path, folder, moves):
+    nova.dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{folder}"'.encode())  # RetroArch writes its default out too
+    nova.dev.remote_files.update({f"{folder}/snes/a.sfc": b"rom", f"{folder}/a.srm": b"save"})
+    note = f"retroarch's saves folder, {folder}, may hold your games too, since folders.roms is none: reap doesn't count or move what's in it"
+    for step, config in (
+        (SettingsStep(), "settings: {folders: {roms: Games}}\napps: {retroarch: {settings: {folders: {roms: none}}}}\n"),  # its own alone
+        (SettingsStep(move_files=True), "settings: {folders: {roms: none}}\n"),
+    ):
+        b = bench(tmp_path, nova.dev, nova.earlier["apps"].data, config=SNES + config, step=step)
+        plan = b.step.plan(b.run, b.earlier)
+        told = [line for line in plan.lines if line.split()[0] in ("move", "warning") and folder in line]  # a warning recommends --move-files
+        assert (bool(told), note in plan.notes) == (moves, not moves)
+    b.step.apply(b.run, plan, b.earlier)
+    assert any(c.startswith("mv ") for c in nova.dev.commands) == moves
+    assert f'savefile_directory = "{SAVE_FILES}"'.encode() in nova.dev.remote_files[CFG_PATH]  # the change is still made
+
+
+def test_with_roms_set_to_none_files_still_leave_the_apps_own_storage(tmp_path):
+    b = ppsspp_bench(tmp_path, PSP + "settings: {folders: {roms: none}}\n")
+    b.step = SettingsStep(move_files=True)
+    b.dev.remote_files[f"{STORAGE}/Android/data/{PPSSPP}/files/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # "Skip for now" in its setup
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini" in b.dev.remote_files
