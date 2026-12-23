@@ -218,6 +218,7 @@ def _system_files(
             folder = filling[name]
             if folder is not None:
                 mine = _beside_games(dev, work, system, feed, source, mine, rom_folders(system))
+                mine = _less(source, mine, [folder.path])  # the app's folder may be in yours: what it holds isn't yours to copy again
                 needs.append((folder, system, feed, source, mine, _copied(dev, work, folder, system, feed, source, mine)))
     picked = [grant for grant in reads.ctx.grants if reads.exists(grant)] if needs else []
     for folder, system, feed, source, mine, supplied in needs:
@@ -246,11 +247,12 @@ def _in_no_folder(systems: Iterable[str], root: str, yours: _Files, filling: Ite
 def _loose_notes(run: DeviceRun, works: list[AppWork], folders: Iterable[str]) -> list[str]:
     """The note on your files in no system's folder, which reap never looks at: one for each folder you keep them in, not one
     for each app. A file isn't counted where any app of the run knows it for its own (`AppWork.loose`), nor one in a folder
-    inside yours that is a place of an app's, or another of your `folders`."""
+    inside yours that is a place of an app's, one you picked in an app, or another of your `folders`."""
     loose: dict[str, _Files] = {}
     for root, files in [work.loose for work in works if work.loose is not None]:
         loose[root] = {name: size for name, size in files.items() if name in loose.get(root, files)}
-    others = [_plain(path) for path in [*folders, *(path for work in works for path in work.located.values())]]
+    theirs = [path for work in works for path in [*work.located.values(), *work.picked]]
+    others = [_plain(path) for path in [*folders, *theirs]]
     got = []
     for root, files in loose.items():
         if left := len(_less(root, files, others)):
@@ -510,8 +512,6 @@ def _copied(
         if into is not None and mine and not _under(mine, into) and (not feed.needs or _unmet(feed, mine)):
             work.notes.append(f"{work.key}: {system}'s core looks in {place}/{into}, inside your own folder; move its files there")
         return set()
-    if _inside(place, source) is not None:  # the app's folder is in yours: what it holds isn't yours to copy again
-        mine = {name: size for name, size in mine.items() if _inside(f"{source}/{name}", place) is None}
     mine = _sought(folder, feed, source, mine)
     supplied: set[str] = set()
     files: list[tuple[str, str, int]] = []
@@ -569,7 +569,8 @@ def _still_needs(
     """The warning for a system whose needs aren't met by what is in the place, what will be, whichever system it comes
     with, or, `beside_rom`, a file in its ROM folder or at the top of one you `picked` in the app. One that a file of yours
     would have met, had it been copied, says so. One of `mine` in a deeper folder is named, unless its own note says so already,
-    which it has where the stored scan says what the app looks for (`_passed_over`)."""
+    which it has where the stored scan says what the app looks for (`_passed_over`), or a good one of yours is where it would go."""
+    deeper = {} if folder.holds else mine
     files = {**folder.held, **folder.coming}
     if feed.into is not None:
         files |= _under(files, feed.into)
@@ -582,9 +583,10 @@ def _still_needs(
     kept = [group for group in unmet if any(item.named(name) for item in group for name in supplied)]
     if kept:
         what = join_and([join_or([_what(item) for item in group]) for group in kept])
-        work.warnings.append(f"{system} may not work without {what}: yours in {source} isn't copied")
+        bad = [group for group in _unmet(feed, {_in_place(name, feed.into): size for name, size in mine.items()}) if group in kept]
+        work.warnings.append(f"{system} may not work without {what}: yours in {source} isn't copied{_would_do(bad, source, deeper)}")
     if missing := [group for group in unmet if group not in kept]:
-        work.warnings.append(_lacks(system, feed, missing, source, looked, {} if folder.holds else mine))
+        work.warnings.append(_lacks(system, feed, missing, source, looked, deeper))
 
 
 def _asked(

@@ -597,8 +597,5 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files final review → whoever next changes the module or its tests: a small dataclass for the `system, feed, source,
   mine` that most of its functions take; the tests for first runs and for moves in files of their own; and one check of each DS app's
   shipped data in place of the cases run for both. (src/reap/settings/system_files.py, tests/test_settings_system_files.py)
-- 2026-12-22 system-files final fixes: when the file at the top of your folder is a bad one (empty, or of a wrong size) and a good one of that
-  name is in a deeper folder, a core's warning says `yours in <folder> isn't copied` and doesn't point to the good one, as `none in` does.
-  (src/reap/settings/system_files.py, `_still_needs`)
 - 2026-12-22 system-files final fixes: with RetroArch's `system_directory` on `folders.system_files` itself, what its cores write there
   (`dc/`, `Mupen64plus/`) is counted on every run among your files in no system's folder. (src/reap/settings/system_files.py, `_loose_notes`)

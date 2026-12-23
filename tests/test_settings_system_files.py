@@ -453,6 +453,32 @@ def test_a_file_of_a_size_the_emulator_refuses_is_not_copied(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("top, theirs, deeper", [
+    (8208, None, [("fixed/disksys.rom", "disksys.rom")]),  # with a header
+    (0, None, [("fixed/disksys.rom", "disksys.rom")]),
+    (8192, 100, []),  # yours is good, and the app's own is in its way: another copy of yours would be no help
+])
+def test_a_good_file_deeper_than_your_bad_one_is_named_too(tmp_path, top, theirs, deeper):
+    name = "nintendo_famicom_disk_system"
+    fds = f"{BIOS}/{name}"
+    files = {f"{fds}/disksys.rom": top, f"{fds}/fixed/disksys.rom": 8192, **({f"{SYSTEM}/disksys.rom": theirs} if theirs else {})}
+    b = retro_bench(tmp_path, enabled(name), files)
+    lacks = f"{name} may not work without disksys.rom of 8 KiB or FdsBios.bin of 8 KiB: yours in {fds} isn't copied"
+    assert of(b.step.plan(b.run, b.earlier), "warning")[-1] == warned("retroarch", lacks + would_do(fds, *deeper))
+
+
+def test_reaps_own_copy_is_not_named_as_a_file_of_yours_that_would_do(tmp_path):
+    cd, own = f"{BIOS}/sega_cd", f"{BIOS}/sega_cd/ra"  # RetroArch's folder, inside yours
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/x/bios_CD_U.bin": 9})
+    b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{own}"\n'.encode()
+    lacks = f"sega_cd may not work without bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin: none in {cd} or {own}"
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert of(plan, "warning") == [warned("retroarch", lacks + would_do(cd, ("x/bios_CD_U.bin", "bios_CD_U.bin")))]
+        b.step.apply(b.run, plan, b.earlier)
+    assert f"{own}/x/bios_CD_U.bin" in b.dev.remote_files
+
+
 def test_two_systems_with_the_same_file_copy_it_once(tmp_path):
     both = {f"{BIOS}/{system}/neogeo.zip": b"zip" for system in ("arcade_finalburnneo", "snk_neo_geo")}
     b = retro_bench(tmp_path, enabled("arcade_finalburnneo", "snk_neo_geo"), both)
@@ -1224,6 +1250,14 @@ def test_a_needed_file_in_a_deeper_folder_is_still_missed_and_said_to_be_there(t
     assert of(plan, "copy", "warning") == [warned("flycast", lacks)]
 
 
+def test_a_good_file_deeper_than_your_bad_one_is_said_once_where_it_has_a_note(tmp_path):
+    naomi = f"{BIOS}/sega_naomi"
+    b = sega_bench(tmp_path, {f"{naomi}/naomi.zip": 0, f"{naomi}/dc/naomi.zip": 1, f"{DATA}/emu": 1})
+    plan = b.step.plan(b.run, b.earlier)
+    assert about_files(plan) == [too_deep("dc/naomi.zip", "naomi.zip", naomi)]
+    assert of(plan, "warning")[-1] == warned("flycast", f"sega_naomi may not work without naomi.zip or naomi.7z: yours in {naomi} isn't copied")
+
+
 @pytest.mark.parametrize("deeper, top", [("sega_dreamcast", "sega_naomi"), ("sega_naomi", "sega_dreamcast")])
 def test_a_deeper_file_is_not_to_be_moved_when_another_systems_good_one_goes_to_that_place(tmp_path, deeper, top):
     b = sega_bench(tmp_path, {f"{BIOS}/{deeper}/dc/naomi.zip": 1, f"{BIOS}/{top}/naomi.zip": 1, f"{DATA}/emu": 1})
@@ -1369,6 +1403,23 @@ def test_what_an_app_keeps_in_your_folder_is_not_yours(tmp_path, retroarch_first
     ra = CFG + f'system_directory = "{BIOS}/ra"\n'.encode()
     b = two_apps(tmp_path / "inside", {f"{BIOS}/ra/dc/x.bin": 1, f"{BIOS}/y.bin": 1}, config, ra, retroarch_first)
     assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
+
+
+def test_a_folder_in_yours_that_you_picked_in_an_app_is_not_loose(tmp_path):
+    ds = {path.replace(NDS, f"{BIOS}/nds"): size for path, size in DS_FILES.items()}
+    b = two_apps(tmp_path, {**ds, f"{BIOS}/a.bin": 1}, enabled("sega_cd", "nintendo_ds"))
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("4 files")]
+    picks(b, "BIOS/nds")
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
+
+
+def test_a_loose_file_is_counted_beside_one_of_that_name_in_its_systems_folder(tmp_path):
+    """RetroArch's folder is elsewhere, so the loose one is no copy of reap's."""
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{BIOS}/bios_CD_U.bin": 9, f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert strays(plan) == [in_no_folder("1 file", system="sega_cd")]
+        b.step.apply(b.run, plan, b.earlier)
 
 
 def test_a_folder_of_its_own_for_an_app_is_counted_by_itself(tmp_path):

@@ -719,7 +719,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     and BIOS folder you add. Such a file counts by its name alone, whatever its size, and only at the top of those folders. Where
     you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
     all that would meet the need is a file of yours that isn't copied, the warning says so: `<system> may not work without
-    <file>: yours in <folder> isn't copied`.
+    <file>: yours in <folder> isn't copied`. When that file is a bad one and a good one is in a deeper folder, it ends as the
+    first warning above does: `; <yours>/fixed/disksys.rom would do as <yours>/disksys.rom`.
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
@@ -765,11 +766,12 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
   `system_files`, such as PPSSPP, doesn't get this note, nor does one set by hand, whose folder reap can't see.
 - **Files of yours in no system's folder** get one note for the whole run, where an app in it takes system files: `<n> files in
   <folder> are in no system's folder: reap looks in one for each system, named by its id, such as <folder>/sega_cd`. The folder
-  is `folders.system_files`, and the system the first you've enabled.
+  is `folders.system_files`, and the system is the first of those enabled, in reap's order.
   - It counts the files at the top of the folder, and those in a folder there that isn't named by a system's id, such as `gc`.
     The folder of a system you haven't enabled is a system's all the same.
-  - It doesn't count the files in a folder there that is an app's, or another of your folders. Where RetroArch's
-    `system_directory` names `folders.system_files` itself, it leaves out those that reap copies there, and counts the rest.
+  - It doesn't count the files in a folder there that is an app's, that you picked in one, or that is another of your folders.
+    Where RetroArch's `system_directory` names `folders.system_files` itself, it leaves out those that reap copies there, and
+    counts the rest.
   - A `folders.system_files` you set for one app has a note of its own.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
@@ -889,8 +891,8 @@ These add to the rules in [install.md](install.md#safety-rules):
   keeps the app's owner and mode; a file of a core, a folder or a system that it creates is the shell user's ([The file
   route](#the-file-route));
 - it adds files to a `bios` place, never over one already there. It only reads your system-files folder, unless RetroArch's
-  `system_directory` names that folder or one in it: your files for the other systems are then copied there ([System
-  files](#system-files)). It never writes a `firmware` place;
+  `system_directory` names that folder, where every system's files are then copied, or one in it: your own folder for a system
+  gets the other systems' ([System files](#system-files)). It never writes a `firmware` place;
 - it never reaches into private storage. There's no root ([spec.md](../spec.md#not-doing)), so a
   private key goes by another route;
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads
