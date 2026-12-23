@@ -149,7 +149,8 @@ reap validates each tier and each device's merged result before doing anything:
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
-  - `roms`, `saves` and `states` under `settings.folders` also take `none` in place of a path; `system_files` refuses it;
+  - `roms`, `saves` and `states` under `settings.folders` also take `none` in place of a path, in any case (`None`).
+    `system_files` and `data_folder` refuse it: to keep an app's data where it is, leave `data_folder` out;
   - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).

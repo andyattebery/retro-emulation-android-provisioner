@@ -134,7 +134,8 @@ every app keeps saves and save states. For each app and each purpose:
 - **You set it to `none`:** the folder stays where the app keeps it. reap writes no key and lists no instruction for it. A
   key reap wrote earlier stays as it is: reap doesn't move the folder back.
   - `folders.roms`, `folders.saves` and `folders.states` take `none`, for every app under `settings`, or for one app:
-    `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder.
+    `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder. Case
+    doesn't count: `None` is the same.
   - `folders.system_files` doesn't: it says where your own files are.
   - With `folders.roms: none`, reap isn't told where your games are, so `reap apply --move-files` moves an app's files only
     out of a folder the app uses by default: any other may hold your games
@@ -199,7 +200,8 @@ apps:
 - **No built-in value:** reap moves an app's data folder only when you set one.
 - **How it's set:** by whatever moves that app's data place, a key reap writes or a pick you make. For ES-DE, PPSSPP and
   ARMSX2 it's a pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
-- **Leaving it out** means reap looks where the app keeps its data by default.
+- **Leaving it out** means reap looks where the app keeps its data by default, and leaves it there. `data_folder` doesn't take
+  `none` for that: it would be a folder's name, so validation refuses it.
 - **PPSSPP's memstick must not be a folder named `PSP`:** PPSSPP treats such a folder as the `PSP` folder
   itself and moves every path beneath it up a level, so validation refuses that `data_folder` with the
   reason.
@@ -280,7 +282,7 @@ since JSON has no trailing comma:
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
 | `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
-| `path` | non-empty text other than `none`: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
+| `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 

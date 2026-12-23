@@ -14,6 +14,7 @@ from reap.appdata import (
     data_folder_moves,
     find_key,
     load_settings,
+    no_folder,
     raw_files,
 )
 from reap.config.match import match_tier
@@ -278,11 +279,14 @@ def _check_options(value, here, problems) -> None:
 
 
 def _check_data_folder(value, here, app, problems, apps) -> None:
-    """`apps.<app>.data_folder`: text, for an app whose stored scan says its data folder can move, and not ending in
-    a folder name the app's mapping refuses (docs/topics/settings.md#an-apps-data-folder)."""
+    """`apps.<app>.data_folder`: text other than `none`, for an app whose stored scan says its data folder can move, and not
+    ending in a folder name the app's mapping refuses (docs/topics/settings.md#an-apps-data-folder)."""
     path = f"{here}.data_folder"
     if not isinstance(value, str) or not value:
         problems.add(f"{path}: expected text")
+        return
+    if no_folder(value):  # what leaves a `folders.*` place alone would be a folder's name here
+        problems.add(f"{path}: expected a path on the device, not none; leave data_folder out to keep the app's data where it is")
         return
     stored = apps.stored(app)
     if stored is None:

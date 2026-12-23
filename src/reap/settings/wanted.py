@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, text,
+    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, no_folder, text,
 )
 from reap.settings.encoders import Unencodable, encode
 
@@ -105,8 +105,7 @@ def absolute(storage: str, folder: str) -> str:
 def your_folder(storage: str, value: Any) -> str | None:
     """A `folders.*` value on the device, as `absolute` gives it; None for `none`, which leaves the folder where the app
     keeps it (docs/topics/settings.md#folders)."""
-    folder = text(value)
-    return None if folder == "none" else absolute(storage, folder)
+    return None if no_folder(value) else absolute(storage, text(value))
 
 
 def join_and(items: list[str]) -> str:

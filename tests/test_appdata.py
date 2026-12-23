@@ -69,6 +69,7 @@ from reap.appdata import (
 )
 from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
+from reap.settings.wanted import your_folder
 
 CFG = "retroarch.cfg"
 PLACES = {
@@ -744,8 +745,10 @@ def test_a_setting_checks_its_value():
 
 def test_only_a_folder_that_can_stay_put_takes_none():
     settings = load_settings()
-    assert settings["folders.saves"].check("none") is None
-    assert settings["folders.system_files"].check("none") == "expected a path on the device, not none"
+    for none in ("none", "None"):  # as people write YAML's nothing
+        assert settings["folders.saves"].check(none) is None and your_folder("/storage/emulated/0", none) is None
+        assert settings["folders.system_files"].check(none) == "expected a path on the device, not none"
+    assert settings["folders.saves"].check(None) == "expected a path on the device, as text, or none"  # an empty `saves:`
 
 
 def test_a_setting_outside_the_vocabulary_is_refused():

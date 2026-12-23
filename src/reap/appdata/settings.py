@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, text
+from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, no_folder, text
 from reap.errors import ConfigError
 
 SETTING_TYPES = ("button", "enum", "path", "folder", "absolute_path")
@@ -61,11 +61,11 @@ class Setting:
             if isinstance(value, str) and value.startswith("/"):
                 return None
             return "expected an absolute path, starting with /"
-        if self.type == "path" and value == "none":  # only a `folder` can stay where the app keeps it
+        if self.type == "path" and no_folder(value):  # only a `folder` can stay where the app keeps it
             return "expected a path on the device, not none"
         if isinstance(value, str) and value:
             return None
-        return "expected a path on the device, as text"
+        return f"expected a path on the device, as text{', or none' if self.type == 'folder' else ''}"
 
 
 def _refuse_repeats(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
