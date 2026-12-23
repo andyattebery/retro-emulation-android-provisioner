@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 from typing import Callable
@@ -36,7 +37,10 @@ class FakeDevice:
     - `if [ -e … ]` with an `echo`, and `if [ ! -e … ]` with one of the commands above;
     - `true`, which a step sends to tell a refused command from a lost device: a test that loses it has `true` raise.
 
-    Any other command fails the test, and so does removing another file or moving one over another: nothing goes unnoticed."""
+    Any other command fails the test, and so does removing another file or moving one over another: nothing goes unnoticed.
+
+    With `shared_storage`, a path is found by any of its names, as in Android's shared storage: in any case, each file and
+    folder keeping the one it was made with, under `/sdcard`, and with a slash too many."""
 
     def __init__(
         self,
@@ -44,8 +48,10 @@ class FakeDevice:
         props: dict[str, str] | None = None,
         packages: dict[str, int] | None = None,
         dumpsys: dict[str, str] | None = None,
+        shared_storage: bool = False,
     ):
         self.connection_id = connection_id
+        self.shared_storage = shared_storage
         self.props = dict(props if props is not None else device_props())
         self.packages = dict(packages or {})
         self.dumpsys = dict(dumpsys or {})
@@ -89,15 +95,28 @@ class FakeDevice:
             pairs = [words[at : at + 7] for at in range(0, len(words), 8)]
             if all(pair[:2] == ["cmp", "-s"] and pair[4:6] == ["||", "echo"] for pair in pairs):
                 files = self.remote_files
-                return "".join(f"{n}\n" for *_, a, b, _or, _echo, n in pairs if files[a] != files[b])
+                return "".join(f"{n}\n" for *_, a, b, _or, _echo, n in pairs if files[self._real(a)] != files[self._real(b)])
         if command.startswith("find "):
             words = shlex.split(command)
             if words[2:] == ["-type", "f", "-exec", "stat", "-c", "%s %n", "{}", "+"]:
-                return "".join(f"{len(data)} {path}\n" for path, data in self.remote_files.items() if path.startswith(f"{words[1]}/"))
+                asked, inside = words[1], f"{self._real(words[1])}/"  # it prints the folder by the name it was given
+                files = [(path, data) for path, data in self.remote_files.items() if path.startswith(inside)]
+                return "".join(f"{len(data)} {asked}/{path.removeprefix(inside)}\n" for path, data in files)
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
+
+    def _real(self, path: str) -> str:
+        """The path a file or folder was made with, where `shared_storage` finds it by another; a part that isn't there as it is."""
+        if not self.shared_storage or not path.startswith("/"):
+            return path
+        real, known = "", [*self.remote_files, *self.remote_dirs]
+        for part in re.sub("^/sdcard(?=/|$)", "/storage/emulated/0", re.sub("/+", "/", path)).strip("/").split("/"):
+            here = {each[len(real) + 1 :].split("/")[0] for each in known if each.startswith(f"{real}/")}
+            real += "/" + next((name for name in sorted(here) if name.casefold() == part.casefold()), part)
+        return real
 
     def _on_files(self, words: list[str]) -> str | None:
         """What one command on files does and prints; None for a command this device doesn't know."""
+        words = [self._real(word) for word in words]
         if words[0] == "mkdir" and len(words) == 3:
             self.remote_dirs.add(words[2])
             return ""
@@ -154,20 +173,20 @@ class FakeDevice:
         return gen()
 
     def push(self, local: Path, remote: str) -> None:
-        self.pushed[remote] = self.remote_files[remote] = Path(local).read_bytes()
+        self.pushed[remote] = self.remote_files[self._real(remote)] = Path(local).read_bytes()
 
     def pull(self, remote: str, local: Path) -> None:
         self.pulled.append((remote, Path(local)))
-        Path(local).write_bytes(self.remote_files[remote])
+        Path(local).write_bytes(self.remote_files[self._real(remote)])
 
     def read(self, remote: str) -> bytes:
         self.reads.append(remote)
-        if remote not in self.remote_files:
+        if self._real(remote) not in self.remote_files:
             raise MissingFile(f"{self.connection_id}: {remote} doesn't exist")
-        return self.remote_files[remote]
+        return self.remote_files[self._real(remote)]
 
     def exists(self, remote: str) -> bool:
-        files = self.remote_files
+        files, remote = self.remote_files, self._real(remote)
         return remote in files or remote in self.remote_dirs or any(f.startswith(remote + "/") for f in files)
 
     def install(self, apk: Path) -> InstallResult:

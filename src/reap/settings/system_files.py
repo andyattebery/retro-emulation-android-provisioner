@@ -109,16 +109,16 @@ def _lacks(
     what = join_and([join_or([_what(item) for item in group]) for group in unmet])
     hint = f"; {feed.hint}" if feed.hint is not None else ""
     where = join_or(list(dict.fromkeys([source, *others])))
-    return f"{system} may not work without {what}: none in {where}{hint}{_would_do(feed, unmet, source, deeper)}"
+    return f"{system} may not work without {what}: none in {where}{hint}{_would_do(unmet, source, deeper)}"
 
 
-def _would_do(feed: SystemFeed, unmet: list[tuple[NeededFile, ...]], source: str, mine: _Files) -> str:
+def _would_do(unmet: list[tuple[NeededFile, ...]], source: str, mine: _Files) -> str:
     """Your files that would meet a need if they weren't in a deeper folder than the app looks in, each with where it would do:
     the first few by path (`_NAMED`). Where the need's file is in a folder itself, one file stands for the whole of a folder
     of that name."""
     got: dict[tuple[str, ...], str] = {}  # by the file's path, or by that of the folder it stands for
     for name, size in sorted(mine.items()):
-        parts = _in_place(name, feed.into).split("/")
+        parts = name.split("/")
         for item in [item for group in unmet for item in group]:
             too_deep = len(parts) - len(item.name.split("/"))
             end = "/".join(parts[too_deep:])

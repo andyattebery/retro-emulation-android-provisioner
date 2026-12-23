@@ -599,6 +599,19 @@ def test_nothing_is_copied_while_the_file_that_names_the_folder_cannot_be_read(t
     assert "retroarch: reap can't tell where its bios folder is, so no system files are copied to it" in plan.notes
 
 
+def test_nothing_is_copied_to_an_app_folder_the_device_will_not_list(tmp_path):  # what is there can't be told
+    files = {f"{BIOS}/sega_cd/bios_CD_U.bin": 9, f"{SYSTEM}/bios_CD_U.bin": 9, f"{BIOS}/sega_saturn/junk.bin": 1}
+    b = retro_bench(tmp_path, enabled("sega_cd", "sega_saturn"), files)
+    listed = b.step.plan(b.run, b.earlier)
+    b.dev.on(f"find {SYSTEM} ", refuse)
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(listed, "copy", "warning") != [] == of(plan, "copy", "warning") and not plan.failed  # nor is Saturn's need judged
+    note = f"retroarch: can't list {SYSTEM}, so reap can't see the system files in it: Permission denied"
+    assert [each for each in plan.notes if "system files" in each] == [note]  # said once, though two systems' files go there
+    b.step.apply(b.run, listed, b.earlier)
+    assert [path for path in b.dev.remote_files if path.startswith(SYSTEM)] == [f"{SYSTEM}/bios_CD_U.bin"]
+
+
 def test_a_place_in_an_app_folder_found_twice_says_so(tmp_path):
     data = Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"), Mover("first_run", to="shared")), marker="m.ini")
     places = {"data": data, "bios": Place("folder", purpose="bios", at=(Alternative("data", "bios"),))}
@@ -633,17 +646,12 @@ def test_files_the_plan_listed_that_are_gone_fail(tmp_path):  # the card was tak
 @pytest.mark.parametrize("theirs", ["FBNeo/neogeo.zip", "FBNeo/other.zip"])
 def test_a_core_folder_in_another_case_is_the_same_folder(tmp_path, theirs):
     b = retro_bench(tmp_path, enabled("snk_neo_geo"), {f"{BIOS}/Snk_Neo_Geo/neogeo.zip": 3, f"{SYSTEM}/{theirs}": 3})
-    exists, shell = b.dev.exists, b.dev.shell
-
-    def real(text):  # as Android's shared storage finds it: in any case, keeping the case it was made with
-        return text.replace(f"{BIOS}/snk_neo_geo", f"{BIOS}/Snk_Neo_Geo").replace(f"{SYSTEM}/fbneo", f"{SYSTEM}/FBNeo")
-
-    b.dev.exists = lambda path: exists(real(path))
-    b.dev.shell = lambda command: shell(real(command))
+    b.dev.shared_storage = True
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "warning") == [] and bool(of(plan, "copy")) == ("other" in theirs)
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert all(outcome.ok for outcome in outcomes) and not b.step.plan(b.run, b.earlier).changes
+    assert f"{SYSTEM}/FBNeo/neogeo.zip" in b.dev.remote_files and not any("/fbneo" in path for path in b.dev.remote_files)
 
 
 @pytest.mark.parametrize("system_directory", [BIOS, f"{BIOS}/sega_cd"])
@@ -1028,14 +1036,7 @@ def test_your_folders_under_sdcard_are_the_ones_retroarchs_key_names_in_full(tmp
     config = enabled("snk_neo_geo", "sega_cd") + "settings: {folders: {system_files: /sdcard/BIOS}}\n"
     b = retro_bench(tmp_path, config, {f"{GEO}/neogeo.zip": 3, f"{BIOS}/sega_cd/bios_CD_U.bin": 9})
     b.dev.remote_files[CFG_PATH] = CFG + f'system_directory = "{GEO}"\n'.encode()
-    exists, shell = b.dev.exists, b.dev.shell
-
-    def linked(command):  # /sdcard is another name for the primary volume, and find prints the name it was given
-        said = shell(command.replace("/sdcard/", f"{STORAGE}/"))
-        return said.replace(f"{STORAGE}/", "/sdcard/") if "/sdcard/" in command else said
-
-    b.dev.exists = lambda path: exists(path.replace("/sdcard/", f"{STORAGE}/"))
-    b.dev.shell = linked
+    b.dev.shared_storage = True
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [copied(f"{BIOS}/sega_cd", GEO, 1)]  # Neo Geo's isn't copied into itself
     b.step.apply(b.run, plan, b.earlier)
@@ -1317,13 +1318,13 @@ def strays(plan):
 FLAT = {f"{BIOS}/bios_CD_U.bin": 1, f"{BIOS}/gc/USA/IPL.bin": 1, f"{BIOS}/ps2/scph.bin": 0, f"{BIOS}/.nomedia": 0, f"{BIOS}/.old/x.bin": 1}
 
 
-def two_apps(tmp_path, files, config, cfg=CFG):
-    """RetroArch and WatermelonDS as shipped, in one run."""
+def two_apps(tmp_path, files, config, cfg=CFG, retroarch_first=False):
+    """WatermelonDS and RetroArch as shipped, in one run."""
     ds = rom_bench(tmp_path / "ds", "watermelonds", config)
     install(ds.dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
     ds.dev.remote_files.update({CFG_PATH: cfg, **{path: bytes(size) for path, size in files.items()}})
     apps = [*ds.earlier["apps"].data, planned(tmp_path, "retroarch", RETROARCH)]
-    return bench(tmp_path / "both", ds.dev, apps, config=config, step=SettingsStep())
+    return bench(tmp_path / "both", ds.dev, apps[::-1] if retroarch_first else apps, config=config, step=SettingsStep())
 
 
 def test_files_in_no_systems_folder_are_one_note_for_the_whole_run(tmp_path):
@@ -1351,12 +1352,13 @@ def test_nothing_is_said_of_them_where_no_app_takes_system_files(tmp_path, confi
     assert strays(b.step.plan(b.run, b.earlier)) == [] and not any(command.startswith("find ") for command in b.dev.commands)
 
 
-def test_what_an_app_keeps_in_your_folder_is_not_yours(tmp_path):
+@pytest.mark.parametrize("retroarch_first", [True, False])  # what one app knows for its own isn't counted for the other
+def test_what_an_app_keeps_in_your_folder_is_not_yours(tmp_path, retroarch_first):
     """RetroArch pointed at the folder you keep them all in: what it's given isn't counted, and a flat folder still is."""
     config = enabled("sega_cd", "snk_neo_geo", "nintendo_ds") + "settings: {folders: {saves: BIOS/saves}}\n"
     cfg = CFG + f'system_directory = "{BIOS}/"\n'.encode()
     files = {f"{BIOS}/sega_cd/BIOS_CD_U.bin": 1, f"{BIOS}/snk_neo_geo/neogeo.zip": 1, f"{BIOS}/saves/a.srm": 1}
-    b = two_apps(tmp_path / "given", files, config, cfg)
+    b = two_apps(tmp_path / "given", files, config, cfg, retroarch_first)
     for _run in range(2):
         plan = b.step.plan(b.run, b.earlier)
         assert strays(plan) == []
@@ -1364,7 +1366,8 @@ def test_what_an_app_keeps_in_your_folder_is_not_yours(tmp_path):
     assert {f"{BIOS}/bios_CD_U.bin", f"{BIOS}/fbneo/neogeo.zip"} <= set(b.dev.remote_files)
     b.dev.remote_files[f"{BIOS}/bios7.bin"] = b"7"
     assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
-    b = two_apps(tmp_path / "inside", {f"{BIOS}/ra/dc/x.bin": 1, f"{BIOS}/y.bin": 1}, config, CFG + f'system_directory = "{BIOS}/ra"\n'.encode())
+    ra = CFG + f'system_directory = "{BIOS}/ra"\n'.encode()
+    b = two_apps(tmp_path / "inside", {f"{BIOS}/ra/dc/x.bin": 1, f"{BIOS}/y.bin": 1}, config, ra, retroarch_first)
     assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
 
 
@@ -1394,6 +1397,19 @@ def test_a_place_with_no_needs_is_silent_when_you_supplied_nothing(tmp_path):
     b.dev.remote_files.update({f"{BIOS}/nintendo_gamecube/{region}/IPL.bin": region.encode() for region in ("USA", "JAP")})
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     assert (b.dev.remote_files[f"{GC}/USA/IPL.bin"], b.dev.remote_files[f"{GC}/JAP/IPL.bin"]) == (b"USA", b"JAP")
+
+
+def test_a_subfolder_you_named_in_another_case_is_the_one_the_mapping_takes(tmp_path):
+    yours = f"{BIOS}/nintendo_gamecube"
+    b = gamecube_bench(tmp_path, {f"{yours}/usa/IPL.bin": 9, f"{yours}/Eur/ipl.BIN": 8, f"{GC}/eur/Card A/x.gci": 1})
+    b.dev.shared_storage = True
+    b.dev.remote_dirs.add(f"{GC}/USA")
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "copy", "warning") == [copied(f"{yours}/{region}", f"{GC}/{region}", 1, "dolphin") for region in ("USA", "EUR")]
+    assert takes(plan) == [] and all(outcome.ok and not outcome.pending for outcome in b.step.apply(b.run, plan, b.earlier))
+    assert (len(b.dev.remote_files[f"{GC}/USA/IPL.bin"]), len(b.dev.remote_files[f"{GC}/eur/ipl.BIN"])) == (9, 8)
+    again = b.step.plan(b.run, b.earlier)
+    assert not again.changes and about_files(again) == []
 
 
 # One first run, before anything is written, for all that waits for it.
@@ -1754,10 +1770,7 @@ def shared_saves(tmp_path, app, old, *folders, config="", at=SAVES):
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
     dev.remote_files.update({CFG_PATH: CFG.replace(b'"default"', f'"{old}"'.encode()), f"{at}/a.srm": b"a", f"{at}/ds/bios7.bin": b"7"})
     dev.remote_dirs.add(SAVE_FILES)
-    if old != at:  # the device knows the folder by that name too
-        exists = dev.exists
-        dev.exists = lambda path: exists(f"{at}/{path[len(old):].lstrip('/')}".rstrip("/") if path.startswith(old) else path)
-        dev.on(f"ls -A1 {old}", lambda command: dev.shell(f"ls -A1 {at}"))
+    dev.shared_storage = True  # it knows the folder by each of those names
     apps = [*ds.earlier["apps"].data, planned(tmp_path, "retroarch", RETROARCH)]
     return bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
 
