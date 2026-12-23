@@ -435,7 +435,7 @@ On 2026-12-22, after this report: on cards, and before that in the display threa
 |---|---|---|
 | 1, folder picks | keep listing a pick until the app holds the right folder, and name a wrong one | before the RP5 run, once system files has merged: both change `settings/moving.py`, `places.py` and `step.py` |
 | 2, why by hand | one line for each reason, under the list | the next change to the settings step |
-| 3, seen working | in each app's mapping: which settings, on what app version, device and date. The scan says when the app has moved on | before the RP5 run, which gives the first entries |
+| 3, seen working | dropped on 2026-12-23, after a design: it's manual, and reap would do nothing differently with the record | – |
 | 4, expected output in the tests | no | – |
 | 5, 6 and 9: resolution, whole-number scaling, true and false | decided in the display thread, as its decisions 9, 7 and 4 | the display work |
 | 7, which settings are shared | aspect ratio is in, with four values (the display thread). The old project's list of 17 is background for that design | the display work |
@@ -472,8 +472,8 @@ On 2026-12-22, after this report: on cards, and before that in the display threa
   days with none ever loading (`T/graphics-backend.md:63-66`). You asked for this on 2026-09-23: "some state that
   keeps track that a setting actually gets set on a device" (`T/verify-writes.md:26-41`). It was never built.
 - **Fit:** feature 11 exactly. reap's open checks do this by hand, by check rather than by setting.
-- **To change:** a block in each app's mapping, beside `reviewed`. Code can check that the settings it names exist,
-  and say when the app is newer than what was seen. That someone really looked is on trust.
+- **Dropped, 2026-12-23:** the record would change nothing reap does. A setting that doesn't take needs its mapping fixed, and
+  trying it once on a device finds that.
 
 **4. Keep what `plan` would write, for each target model, as a file in the tests.** You said no: it's the first row
 under "Leave it", below.

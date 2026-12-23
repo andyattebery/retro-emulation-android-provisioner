@@ -1,8 +1,9 @@
 # Seen working: which settings someone saw take effect
 
-**Status:** proposed 2026-12-22. Who writes the record is decided (a command that asks, the user, 2026-12-22); the design waits on
-the user's approval. To land before the RP5 run, which gives the first entries. It comes
-from concept 3 of `tasks/2026-12-22-old-project-survey.md`. The user chose "in each app's mapping" on 2026-12-22.
+**Status:** dropped by the user, 2026-12-23. Not to be built. The user: "its manual and idk what value its providing [...] what is
+the app going to do differently if the settings don't take". Nothing: the record changed nothing reap does. A setting that doesn't
+take is found by trying it once on a device, and then its mapping or encoder is fixed, which `docs/topics/devices.md`'s checks
+already cover. What follows is the design as it was proposed.
 
 ## Why
 
