@@ -26,8 +26,12 @@ claude/display-research-6a517d:plans/2026-12-22-display-first-pieces-design.md`.
 The code below was run in a scratch copy of the repository at `0148e72`: each task's commit passes the whole suite, and
 the last passes it on 3.14 and 3.11. During the run, two agents worked out every number again from the cores' source,
 before reading the plan's. They disagree with two, the Jaguar's width and Dolphin's aspect (below); both stay as approved.
-Many of the lines the numbers rest on changed, and the `Frame`s below hold the corrected ones. Tasks 1 and 2 are shown as
-their reviews left them.
+Many of the lines the numbers rest on changed, and the `Frame`s below hold the corrected ones.
+
+**Run 2026-12-23,** all seven tasks; the record is `tasks/2026-12-23-display-2-native-sizes-run.md`. The blocks below are what
+each task built, Tasks 1 and 2 as their reviews left them. After Task 6 a round of fixes on the cores' frames and a last one
+on the whole branch changed some of them, so for the code read the branch. This part, down to "Global Constraints", is kept
+true to it.
 
 ## Decided by the user, 2026-12-23
 
@@ -104,18 +108,20 @@ An app's stored scan gains one line after `input` (PPSSPP's shown). The other si
 
 ## How each core's numbers are found
 
-Read at each core's stored commit, then again at its branch's head on 2026-12-23. 16 of the 24 heads had moved, and
-all 47 pairs of core and system read the same at both. **R** is read by a pattern, **S** stated with the lines it rests
-on; the letters are width, height, aspect. Every option that changes an ordinary game's frame is pinned at its default.
+Read at each core's stored commit, then again at its branch's head on 2026-12-23. 16 of the 24 heads had moved, and all
+47 pairs of core and system read the same at both. (With the one-place rule the reader has since, VICE's older commit is
+refused: it holds one of the lines three times.) **R** is read by a pattern, **S** stated; either way with the lines it
+rests on. The letters are width, height, aspect. Every option that changes an ordinary game's frame is pinned at its
+default.
 
 The 33 systems on their default cores (Task 4):
 
 | core | system | size, aspect | | where the numbers are |
 |---|---|---|---|---|
-| a5200 | Atari 5200 | 320x224, 1.333 | SSR | the two `#define`s the frame is handed over with; `4.0f / 3.0f` |
+| a5200 | Atari 5200 | 320x224, 1.333 | RRR | the two `#define`s the frame is handed over with; `4.0f / 3.0f` |
 | bluemsx | Colecovision | 272x240, 1.133 | SSS | the buffer's 272 and the VDP's 240 lines, uncut while the overscan option is off. The core reports an aspect of 0, for which RetroArch takes 272/240 |
 | fbneo | arcade, Neo Geo | `null` | | `BurnDrvGetFullSize(&nGameWidth, &nGameHeight)` |
-| gambatte | Game Boy, Color | 160x144, 1.111 | SSS | two `#define`s; the aspect is one over the other |
+| gambatte | Game Boy, Color | 160x144, 1.111 | RRS | two `#define`s, with the callback that takes them; the aspect is one over the other |
 | genesis_plus_gx | Genesis, Sega CD | 320x224, 1.306 | SSS | the VDP's mode in `core/system.c`, with its border, filter and interlace options off; the aspect from the TV's sample rate over the dot clock |
 | | Master System, SG-1000 | 256x192, 1.524 | SSS | the mode the VDP starts in, in `core/vdp_ctrl.c`; the same formula |
 | | Game Gear | 160x144, 1.333 | SSS | the same less 48 a side and 24 above and below; the aspect's own line, 6/5 of the frame's |
@@ -124,7 +130,7 @@ The 33 systems on their default cores (Task 4):
 | mednafen_ngp | Neo Geo Pocket, Color | 160x152, 1.053 | RRR | the frame's own `160` and `152`; the aspect's `#define` |
 | mednafen_pce_fast | TurboGrafx-16, CD | 256x240, 1.215 | SSS | `defined_width[3]`; lines 3 to 242, two options' defaults; 6/5 times 243/240 |
 | mednafen_supergrafx | SuperGrafx | 352x240, 1.257 | SSS | the same lines; the width and the pixel shape of its 352-wide mode |
-| mednafen_vb | Virtual Boy | 384x224, 1.714 | SSS | `vip.c`'s default case, right while the 3D option is `anaglyph` and no headset shows both eyes |
+| mednafen_vb | Virtual Boy | 384x224, 1.714 | SSS | `vip.c`'s default case, right while the 3D option is `anaglyph` and no headset or stereo display shows both eyes |
 | mesen | NES, Famicom Disk System | 256x240, 1.219 | SSS | 256 and 240 less four overscan options, all `None`, with its filter off; 128/105 |
 | mesen-s | Super Game Boy | 256x239, 1.224 | SSS | `Ppu::SendFrame`, two overscan options; 8/7 pixels; and the model option's default, by which a game without colour is a Super Game Boy one |
 | mgba | Game Boy Advance | 240x160, 1.5 | RRS | two enum values in `gba/interface.h` |
@@ -135,7 +141,7 @@ The 33 systems on their default cores (Task 4):
 | prosystem | Atari 7800 | 320x223, 1.333 | SSR | the NTSC visible area in `core/Region.c`: lines 26 to 248 |
 | snes9x | SNES | 256x224, 1.333 | SSS | `SNES_WIDTH`, `SNES_HEIGHT` while overscan is cropped and its filter and HD Mode 7 are off; the aspect option's default |
 | stella | Atari 2600 | 160x228, 1.203 | SSS | the TIA's 160 pixels, the frame manager's 228 NTSC lines, the core's pixel-aspect formula |
-| vice_x64sc | Commodore 64 | 384x272, 1.322 | SSS | the VIC-II's normal PAL borders: 320 + 2 × 32, lines 16 to 287; PAL is the model option's default |
+| vice_x64sc | Commodore 64 | 384x272, 1.322 | SSS | the VIC-II's normal PAL borders: 320 + 2 × 32, lines 16 to 287; a PAL machine is the model option's default |
 | virtualjaguar | Jaguar | 320x240, 1.333 | SSS | `game_width = 320 * shadowHiresN`, what the core starts at, with the resolution option at `1x`; the widescreen option is off |
 | yabasanshiro | Saturn | `null` | | `VIDCore->GetNativeResolution(&game_width, …)`, while the resolution option is `original` |
 
@@ -170,11 +176,17 @@ The apps, each at its reviewed release:
 - **No Jaguar game draws 320 wide.** At the head the core hands over 1409 over the game's pixel width: 352, 281, 469 or
   704, and 352x240 is the mode the chip starts in (`src/tom/tom.c:1965-2017`). 320x240 is only what the core reports
   before the first frame. The width stays as decided (3 above); the height and the aspect are the starting mode's
-  too.
+  too. Six retail games start at 640x480 and draw at twice their size, since the core turns its 2x option on for them by
+  default: Alien vs Predator, Doom, Hover Strike, I-War, Missile Command 3D and Skyhammer (`src/core/titledb.c`).
+- **A Commodore 64 game may run on an NTSC machine.** The model option's default is `C64 PAL auto`: a game whose path says
+  `(USA)`, `(Japan)`, `(Japan, USA)` or `NTSC` gets an NTSC C64, 384x247 at 1.166 (`libretro/libretro-core.c:2020-2033`). What is
+  stored is the PAL machine's, 384x272 at 1.322.
 - **Dolphin has no one shape.** It works out each game's from how its video mode fills a TV line: 1.215 for a 640x480
-  mode, 1.302 for 640x448, and 16:9 for a game it finds was drawn for a wide TV (`VideoInterface.cpp:490-578`,
-  `VideoCommon/Widescreen.cpp:36-53`). 1.333 is a full TV picture's, which few games fill. So on a screen narrower than
-  4:3, a game is shown up to 10% taller than plan 4 would work out from it.
+  mode, 1.302 for 640x448, and a third wider, 1.621 and 1.736, for a game it finds was drawn for a wide TV
+  (`VideoInterface.cpp:490-578`, `VideoCommon/Present.cpp:503-508`). 1.333 is a full TV picture's. A GameCube game is
+  near it on either side (1.367 at 720x480). A Wii game is a third wider by default, since the emulated console's own
+  setting asks for it; Dolphin's own files hold 425 Wii disc games to 4:3. reap runs both consoles on Dolphin, and its
+  stored scan has one shape for the app.
 - **Between VICE's stored commit and its head, the line that sets the size moved to another file.** The number is the
   same. The `Spec` names a line both have. It's the kind of change the pinned lines are for, seen before the first run.
 - **One system has another shape on another core.** The Game Gear is 1.333 on Genesis Plus GX and 1.111 on PicoDrive, and
@@ -187,7 +199,8 @@ The apps, each at its reviewed release:
 **A person's judgement, in the `Spec`s, for a reviewer to check:**
 
 - **A mode where a system has several:** the Genesis and the Sega CD at 320 wide, not 256; the PC Engine at 256, not 352
-  or 512; the SuperGrafx at 352, not 256 or 512; the SNES at 256, not 512; the Master System at 256, not PicoDrive's 248.
+  or 512; the SuperGrafx at 352, not 256 or 512; the SNES at 256, not 512; the Master System at 256, not the 248 that PicoDrive
+  draws while a game leaves its left column blank, as the console starts.
   For the Genesis in Genesis Plus GX and the PC Engine in Beetle PCE Fast another width changes neither the height nor
   the aspect. In Beetle SuperGrafx it changes the aspect (1.219 for 1.257), and in PicoDrive (1.143 for the Genesis's
   1.429, 1.292 for the Master System's 1.333).
@@ -195,10 +208,10 @@ The apps, each at its reviewed release:
   in Mesen-S, at the same aspect. A Master System game in the 224-line mode is 256x224: 1.306 in Genesis Plus GX, 1.143 in
   PicoDrive. A Game Gear cartridge in the Master System's mode is 256x192: 1.6 and 1.333.
 - **The SuperGrafx's mode isn't settled from source:** 352 is the width of the clock that Daimakaimura's 320 columns take
-  (FBNeo draws it 320 wide), but no source says which of its games use which. RetroArch logs the size a running game sets,
-  so running one settles it: Task 7 puts it in the backlog.
+  (FBNeo draws it 320 wide), and 1941's 224 fit the 256-wide one; no source says what the others use. RetroArch logs the
+  size a running game sets, so running one settles it: Task 7 puts it in the backlog.
 - **An ordinary game of its system:** a Lynx game that asks to be turned is 102x160. A Game Boy game with Super Game Boy
-  features is 256x224 on mGBA, and any without colour is 256x239 on Mesen-S where the Super Game Boy's BIOS is there.
+  features and no colour is 256x224 on mGBA, and any without colour is 256x239 on Mesen-S where the Super Game Boy's BIOS is.
   Neither is what is stored for the Game Boy.
 
 ## Enforced by code, or convention
@@ -208,6 +221,9 @@ The apps, each at its reviewed release:
 | both files' shape, and no edit by hand | code: `Native`, `dump_core`, `dump_stored`; the loaders refuse anything `accept` wouldn't write |
 | every core has a frame for each system it runs by default or ES-DE has a command for, and the stored facts match the `Spec`s | code: two tests |
 | a stated value, and a per-game system, rests on at least one line | code: the reader refuses one with none |
+| a core's size names the line that hands it over, and its aspect the one that reports it | code: a test |
+| the stored numbers are the `Spec`s' | code: a test for the stated ones; for the read ones, `reap-scan cores scan` |
+| a line a number rests on matches one place in its file | code: the reader refuses a second match. A pattern that spans a function can still hide one, and one in the wrong function isn't seen: a person, in review |
 | a line that gives or backs a number is still there | code: every `reap-scan cores scan` and `apps scan` |
 | an option's default is the one the frame assumes | code: for a core, `_default` matches that option's own default; for an app, its stored scan holds each setting's default and reports a changed one |
 | a stated value is right, and its lines are all of what it rests on | a person, in review. A core that adds a new condition beside the pinned lines isn't seen |
