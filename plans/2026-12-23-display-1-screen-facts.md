@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Built 2026-12-23,** from this text, on `claude/sad-goldwasser-6a9925`: Task 1 `ea939a2`, Task 2 `f3f5b27`, Task 3 `62c019a`. Each commit is the tree the pre-flight reviewed. Not merged.
+
 **Goal:** reap knows each model's screens: `reap-scan models probe --screen` reads them with nothing to press, `data/models/<profile>.json` stores them beside the controller facts, and a profile carries them as `screen:`.
 
 **Architecture:** `reap.appdata` (layer 1) gains `screen.py`, the closed schema, and `model.py`, the models file with its two blocks; `controller.py` keeps the controller's schema only. `reap.scan` (layer 3) gains `display.py`, a parser of `dumpsys display` with no device access, which the session in `scan/models.py` calls before any press. `reap.config` (layer 2) attaches, checks, merges and shows a `screen:` block by the same code as a `controller:` one.
@@ -162,7 +164,7 @@ The diffs come from a prototype that passed both suites after each task. Each ap
 - Produces, in `reap.scan.display`: `Shown(screen: Screen, rotation: int)`; `parse_screens(text: str) -> tuple[list[Shown], list[str]]`, the screens in `displayId` order and the warnings; a `ValueError` for what can't be told.
 - Produces, in tests: `tests.test_appdata.NOVA_SCREEN`; `tests.test_scan_display.NOVA_DISPLAY`, `THOR_DISPLAY`.
 
-- [ ] **Step 1: The three outputs, as test data**
+- [x] **Step 1: The three outputs, as test data**
 
 ```bash
 mkdir -p tests/data/dumpsys-display
@@ -174,7 +176,7 @@ shasum -a 256 tests/data/dumpsys-display/*.txt
 
 Expected: `4ff087f2…` for `nova.txt`, `57d09f06…` for `rp5.txt`, `8cbdba4e…` for `thor.txt`. If the RP5's file is gone, read it again with `adb shell dumpsys display > tests/data/dumpsys-display/rp5.txt`, held the usual way round: the tests want `rotation 1`. Its hash will differ, so look through it for anything personal first. The dump holds no serial, account or app name; it does hold the times its screen was last switched on and off.
 
-- [ ] **Step 2: The docs and the backlog.** Apply:
+- [x] **Step 2: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -239,7 +241,7 @@ index 46d16a9..481e3fc 100644
    folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
 ````
 
-- [ ] **Step 3: The failing tests.** Apply:
+- [x] **Step 3: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
@@ -398,7 +400,7 @@ index 0000000..ae92cc3
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_scan_display.py tests/test_appdata.py`
 Expected: both files fail to import (`cannot import name 'Screen' from 'reap.appdata'`).
 
-- [ ] **Step 4: The code.** Apply:
+- [x] **Step 4: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
@@ -757,9 +759,9 @@ index 0000000..1dd9d0a
 +    return list(shown.values()), [f"{name} isn't built in (its type is {kind}), so it's left out" for name, kind in left_out.items()]
 ````
 
-- [ ] **Step 5: Both suites, at the same time.** Expected: 2180 passed, 1 skipped on each.
+- [x] **Step 5: Both suites, at the same time.** Expected: 2180 passed, 1 skipped on each.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src tests docs tasks/backlog.md
@@ -778,7 +780,7 @@ One commit, since the loader and the four files change together and the RP5's sc
 - Produces, in `reap.scan.models`: `probe(dev, ask, out, profiles, today, slots=None, known_for=None, screen=False) -> Session`, where `known_for(profile, model) -> Known | None`; `Known(facts: StoredModel, last: int | None = None)`; `known_facts(probes_dir, models_dir, profile, model, today) -> Known | None`; `Session(folder: str, facts: StoredModel, raw, warnings, continues=False)`; `session_facts(folder) -> StoredModel | None`; `compare_model(new, stored) -> list[str]`, in place of `compare_controller`.
 - Produces, in tests: `tests.test_appdata.NOVA_CONTROLLER` (was `NOVA_WITHOUT_FORMAT_AND_PROFILE`) and a two-block `NOVA`.
 
-- [ ] **Step 1: The docs and the backlog.** Apply:
+- [x] **Step 1: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -1148,7 +1150,7 @@ index 481e3fc..0817cec 100644
    re-asked at every pad read; one-sided changed keys say "nothing changed" and an `n` loses their warnings; Ctrl-C
 ````
 
-- [ ] **Step 2: The failing tests.** The models file's round trip takes over from the screens' own in Task 1. Apply:
+- [x] **Step 2: The failing tests.** The models file's round trip takes over from the screens' own in Task 1. Apply:
 
 ````diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
@@ -2116,7 +2118,7 @@ index 1e94449..c19b53e 100644
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_appdata.py tests/test_scan_models.py tests/test_scan_cli.py tests/test_builtin_data.py`
 Expected: import errors (`cannot import name 'load_model'`, `'dump_model'`, `'StoredModel'` or `'Known'`).
 
-- [ ] **Step 3: The code.** Apply:
+- [x] **Step 3: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
@@ -2844,7 +2846,7 @@ index 2da0adf..1b66808 100644
                  continue
 ````
 
-- [ ] **Step 4: Rewrite the four stored files,** once, with the new dump. The script isn't kept. It checks that every controller fact is unchanged:
+- [x] **Step 4: Rewrite the four stored files,** once, with the new dump. The script isn't kept. It checks that every controller fact is unchanged:
 
 ```bash
 uv run --isolated --python 3.13 python - <<'PY'
@@ -2864,7 +2866,7 @@ git diff --stat -- src/reap/data/models
 
 Expected: four files changed. Each now holds a `controller` block and ends `"screen": null`.
 
-- [ ] **Step 5: The RP5's screen, from a probe session.** With the RP5 connected (add `-d <connection id>` if another device is too):
+- [x] **Step 5: The RP5's screen, from a probe session.** With the RP5 connected (add `-d <connection id>` if another device is too):
 
 ```bash
 uv run --isolated --python 3.13 reap-scan models probe --screen
@@ -2896,9 +2898,9 @@ uv run --isolated --python 3.13 reap-scan models accept rp5
   }
 ```
 
-- [ ] **Step 6: Both suites, at the same time.** Expected: 2194 passed, 1 skipped on each.
+- [x] **Step 6: Both suites, at the same time.** Expected: 2194 passed, 1 skipped on each.
 
-- [ ] **Step 7: Commit.** `var/` is ignored, so the session stays out:
+- [x] **Step 7: Commit.** `var/` is ignored, so the session stays out:
 
 ```bash
 git add src tests docs tasks/backlog.md
@@ -2913,7 +2915,7 @@ git commit -m "models files hold a controller and a screen block; reap-scan mode
 - Consumes: `load_model`, `screen_from`, `screen_json`.
 - Produces, for plan 4: `resolved.values["screen"]`, the block as the models file or the user's profile has it, absent where the model has none; `screen_from(resolved.values["screen"]).screens[0]` is the screen apps open on.
 
-- [ ] **Step 1: The docs and the backlog.** Apply:
+- [x] **Step 1: The docs and the backlog.** Apply:
 
 ````diff
 diff --git a/docs/architecture.md b/docs/architecture.md
@@ -3032,7 +3034,7 @@ index 0817cec..0949c93 100644
    passes a path); an Event Hub block with no `Descriptor:` gives ""; `parse_key_layout` half-records a split line
 ````
 
-- [ ] **Step 2: The failing tests.** Apply:
+- [x] **Step 2: The failing tests.** Apply:
 
 ````diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
@@ -3190,7 +3192,7 @@ index c19b53e..ec4ef47 100644
 Run: `uv run --isolated --python 3.13 pytest -q tests/test_builtin_data.py tests/test_config_show.py tests/test_resolve.py tests/test_validate.py`
 Expected: 14 failed: in `test_builtin_data.py` a file's two blocks attached, the null block, and `screen` in `profiles.yaml`; the `screen` row; the merge; and in `test_validate.py` the `screen` cases, the two of a `controller:` block holding `format` or `profile`, whose message changes, and the three mistyped keys.
 
-- [ ] **Step 3: The code.** Apply:
+- [x] **Step 3: The code.** Apply:
 
 ````diff
 diff --git a/src/reap/config/builtin.py b/src/reap/config/builtin.py
@@ -3359,11 +3361,11 @@ index 211decd..f4fbeaa 100644
      if not isinstance(match, dict) or not match:
 ````
 
-- [ ] **Step 4: Both suites, at the same time.** Expected: 2204 passed, 1 skipped on each.
+- [x] **Step 4: Both suites, at the same time.** Expected: 2204 passed, 1 skipped on each.
 
-- [ ] **Step 5: What a person sees.** With the RP5 connected, `uv run --isolated --python 3.13 reap config show | grep '^screen'` prints one row: `Retroid Pocket 5: Built-in Screen 1920x1080`, from `built-in model profile "rp5"`. It reads the device's properties only. Without the RP5, `reap.cli.main` with a `FakeDevice` whose `ro.product.model` is `Retroid Pocket 5` prints the same row.
+- [x] **Step 5: What a person sees.** With the RP5 connected, `uv run --isolated --python 3.13 reap config show | grep '^screen'` prints one row: `Retroid Pocket 5: Built-in Screen 1920x1080`, from `built-in model profile "rp5"`. It reads the device's properties only. Without the RP5, `reap.cli.main` with a `FakeDevice` whose `ro.product.model` is `Retroid Pocket 5` prints the same row.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src tests docs tasks/backlog.md

@@ -1,8 +1,8 @@
 # Display plan 1, screen facts: the plan and its run
 
-## Status: In progress
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 09:48 CST
-The plan is approved, reviewed twice by a fresh subagent, and corrected. Building its three tasks from its text.
+## Status: Done
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 09:51 CST
+Built and reviewed on `claude/sad-goldwasser-6a9925`; `main` hasn't moved since the branch was cut. The merge waits on the user.
 
 ## Goal
 Write `plans/2026-12-23-display-1-screen-facts.md` from section 1 of the approved design
@@ -59,9 +59,21 @@ independent review's findings settled, and the leftovers in the backlog. The mer
   ran on the new code: 2,244 chains of probes in one day, faults while writing, two models of one short name; one leftover, in the
   backlog. The plan replayed from its text again: 2180, 2194, 2204 passed, 1 skipped each, on 3.13 and 3.11.
 
+- 2026-12-23 09:51 CST — built from the plan's text, one commit per task (`ea939a2`, `f3f5b27`, `62c019a`), each task's tests failing first as
+  predicted. 2180, 2194, 2204 passed, 1 skipped each, on 3.13 and 3.11. Each commit is the reviewed tree, byte for byte. The four
+  models files hold every controller fact they held; `src/reap/settings/` is untouched. Read again end to end: names, layout and docs agree.
+- 2026-12-23 09:51 CST — a trial merge in scratch with plan 2 (`7001dab`) and the folder check (`934bb21`): 2244 passed, 1 skipped, on both.
+
 ## Open / blocked
-- The merge into `main` is the user's. With `claude/folder-check-2d9bba` it conflicts in one place, the imports of `tests/test_armsx2_plan.py`: keep
-  its `import pytest` and this branch's `load_model`.
+- The merge into `main` is the user's. Conflicts, for whoever merges second; both sides stay in each:
+  - with plan 2, `claude/keen-curran-2933d7`: `src/reap/appdata/__init__.py` and `tests/test_appdata.py` (neighbouring imports),
+    `docs/spec.md` (feature 13: this branch's sentence on `reap-scan models`, plan 2's bullet on `reap-scan cores`) and
+    `docs/topics/scanning.md` (the same two bullets at the top; and in the exit codes, this branch's "the facts it copies or
+    compares with", plan 2's "changed facts aren't Broken");
+  - with the folder check, `claude/folder-check-2d9bba`: the imports of `tests/test_armsx2_plan.py`: its `import pytest`, this
+    branch's `load_model`.
 - At the merge, before this worktree goes: copy `var/probes/rp5-2026-12-23` into the main checkout's `var/probes/`, beside the Nova's.
-- Not checked: the parser on a whole dump from a Nova, a Thor or a Pocket DMG. Their captures hold the panel lines only, or
-  nothing.
+- Not checked on a device: the finished `probe --screen` itself (its prototype read the RP5 three times, and the finished code gives the same facts
+  from that output); a whole dump from a Nova, a Thor or a Pocket DMG; a full probe, which now reads the screens first.
+- Leftovers in `tasks/backlog.md`: the note for display plan 4, the three models still to read, two screens of one name, and four rare states
+  of a probe's folder.
