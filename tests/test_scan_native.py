@@ -68,6 +68,13 @@ def test_a_per_game_system_has_none_while_its_line_holds():
         read(per_game, SOURCE.replace("160", "320"))
 
 
+def test_a_stated_value_or_a_per_game_system_with_no_line_is_a_scanner_problem():  # nothing would check it
+    with pytest.raises(ScanError, match="lynx width names no line it rests on"):
+        read(Frame(Stated(160, ()), HEIGHT, SHAPE))
+    with pytest.raises(ScanError, match="lynx names no line it rests on"):
+        read(PerGame(()))
+
+
 def test_a_size_that_isnt_whole_is_a_scanner_problem():
     with pytest.raises(ScanError, match="lynx: size is a width and a height, two whole numbers above 0"):
         read(Frame(Stated(160.5, (("l.c", "WIDTH"),)), HEIGHT, SHAPE))
@@ -89,3 +96,8 @@ def test_a_space_or_a_carriage_return_at_a_lines_end_doesnt_hide_it():  # Beetle
 def test_the_line_named_is_the_texts_own_not_a_blank_one_above():  # where a pattern's ^\s* can start
     pinned = PerGame((("l.c", r"^\s*info->geometry"),))
     assert read(pinned, SOURCE.replace("   info->", "\n// why\n   info->")).where == "l.c:7"
+
+
+def test_a_number_below_its_patterns_first_line_is_named_at_its_own():  # an option's default is far under the option's key
+    below = Read("l.c", r"^#define HEIGHT 102\s*#define ASPECT \(([\d.]+) / ([\d.]+)\)$")
+    assert read(Frame(WIDTH, HEIGHT, below)).where == "l.c:2, l.c:3, l.c:4"

@@ -53,8 +53,8 @@ class PerGame:
 
 @dataclass(frozen=True)
 class Reading:
-    """What was read, and the path:line of each number, for the report: a stated one's is the first of the lines it rests
-    on."""
+    """What was read, None for a PerGame, with the path:line of each number for the report. A stated one's, and a
+    PerGame's, is the first of the lines it rests on."""
 
     native: Native | None
     where: str
@@ -103,18 +103,20 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     numerator, denominator = (*values.pop(), 1.0)[:2]  # one group is the number itself, two are a ratio
     if not denominator:
         raise ScanError(f"{number.file}: {what} divides by 0")
-    return numerator / denominator, _at(number.file, text, found[0])
+    return numerator / denominator, _at(number.file, text, found[0].start(1))
 
 
 def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
     """The first pin's path:line, once every pin still matches."""
+    if not pins:
+        raise ScanError(f"{what} names no line it rests on")
     first = ""
     for file, pattern in pins:
         text = _plain(tree.read(file))
         match = re.search(pattern, text, re.MULTILINE)
         if match is None:
-            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame")
-        first = first or _at(file, text, match)
+            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
+        first = first or _at(file, text, match.end() - len(match[0].lstrip()))  # a `^\s*` can start on a blank line above
     return first
 
 
@@ -122,9 +124,7 @@ def _whole(value: float) -> float:
     return int(value) if float(value).is_integer() else value  # Native refuses what isn't whole
 
 
-def _at(file: str, text: str, match: re.Match[str]) -> str:
-    """The path:line of the match's first character that isn't a space: a `^\\s*` can start on a blank line above."""
-    start = match.end() - len(match[0].lstrip())
+def _at(file: str, text: str, start: int) -> str:
     return f"{file}:{text.count(chr(10), 0, start) + 1}"
 
 
