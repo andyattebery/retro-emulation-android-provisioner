@@ -715,7 +715,31 @@ VIDEO_UI = """        	vres[i] = scalings[i] * 480;
 TRANSFORM = """\
 void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& height)
 {
+	getPvrFramebufferSize(rendCtx, width, height);
+	if (!rendCtx.isRTT)
+	{
+		// Render to screen
+		if (!config::EmulateFramebuffer)
+		{
 			float upscaling = config::RenderResolution / 480.f;
+			float w = width * upscaling;
+			float h = height * upscaling;
+			width = std::round(w);
+			height = std::round(h);
+		}
+	}
+	else
+	{
+		// Render to texture
+		if (!config::EmulateFramebuffer)
+		{
+			float upscaling = config::RenderResolution / 480.f;
+			float w = width * upscaling;
+			float h = height * upscaling;
+			width = std::round(w);
+			height = std::round(h);
+		}
+	}
 }
 
 float getOutputFramebufferAspectRatio()

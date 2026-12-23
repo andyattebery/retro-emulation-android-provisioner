@@ -147,9 +147,10 @@ _DEFINES_AN_OPTION = re.compile(r"\bOption(?:String|<.+>)\s+\w+\s*[({]")
 _OPTION_CLASS = re.compile(r": public (?:config::)?Option<")  # option.h has two, which its reader takes
 
 
+_SCALED = ((TRANSFORM, r"^\s*if \(!rendCtx\.isRTT\)\s*\{\s*if \(!config::EmulateFramebuffer\)\s*\{\s*float upscaling = config::RenderResolution / 480\.f;\s*float w = width \* upscaling;\s*float h = height \* upscaling;"),)
 FRAME = Frame(  # the Dreamcast's picture, which rend.Resolution is a multiple of
-    Read(VIDEO_UI, r'^\s*resLabels\[i\] = std::to_string\(\(int\)\(scalings\[i\] \* (\d+)\)\) \+ "x"'),
-    Read(VIDEO_UI, r"^\s*vres\[i\] = scalings\[i\] \* (\d+);"),
+    Read(VIDEO_UI, r'^\s*resLabels\[i\] = std::to_string\(\(int\)\(scalings\[i\] \* (\d+)\)\) \+ "x"', _SCALED),
+    Read(VIDEO_UI, r"^\s*vres\[i\] = scalings\[i\] \* (\d+);", _SCALED),
     Read(TRANSFORM, r"^\s*aspectRatio = ([\d.]+)f / ([\d.]+)f;\s*\}\s*\}\s*return aspectRatio \* config::ScreenStretching / 100\.f;"),
 )
 

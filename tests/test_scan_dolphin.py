@@ -912,6 +912,7 @@ def test_the_1x_size_is_the_framebuffer_shown_at_4_3():
     assert scan.facts.native == Native((640, 528), 1.333)
     assert scan.where["native"] == f"{dolphin.VIDEO_COMMON_H}:1, {dolphin.VIDEO_COMMON_H}:2, {dolphin.VIDEO_INTERFACE}:2"
     problem(edit(dolphin.VIDEO_COMMON_H, "EFB_HEIGHT = 528u", "EFB_HEIGHT = EFB_LINES"), r"VideoCommon\.h: .*, which gives native height, matches nothing")
+    problem(edit(dolphin.FRAMEBUFFER_MANAGER, "EFB_HEIGHT * static_cast<int>(m_efb_scale)", "EFB_HEIGHT"), r"FramebufferManager\.cpp: .*, which native width rests on, matches nothing")
 
 
 def test_every_item_says_where_it_was_found():

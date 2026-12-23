@@ -307,9 +307,12 @@ def test_where_covers_every_fact():
 def test_the_1x_size_is_the_dreamcast_s_picture():
     scan = flycast.scan(tree())
     assert scan.facts.native == Native((640, 480), 1.333)
-    assert scan.where["native"] == f"{flycast.VIDEO_UI}:3, {flycast.VIDEO_UI}:1, {flycast.TRANSFORM}:21"
+    assert scan.where["native"] == f"{flycast.VIDEO_UI}:3, {flycast.VIDEO_UI}:1, {flycast.TRANSFORM}:45"
     with pytest.raises(ScanError, match=r"settings_video\.cpp: .*, which gives native height, matches nothing"):
         flycast.scan(edit(flycast.VIDEO_UI, "vres[i] = scalings[i] * 480;", "vres[i] = heights[i];"))
+    screen_only = FILES[flycast.TRANSFORM].replace("config::RenderResolution / 480.f", "scale()", 1)  # render-to-texture has the line too
+    with pytest.raises(ScanError, match=r"transform_matrix\.cpp: .*, which native width rests on, matches nothing"):
+        flycast.scan(tree(**{flycast.TRANSFORM: screen_only}))
 
 
 @pytest.mark.parametrize(
