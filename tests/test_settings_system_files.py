@@ -1493,6 +1493,21 @@ def test_a_set_in_capitals_is_not_the_set_the_app_looks_for(tmp_path, app):  # i
     assert said_of(b.step.plan(b.run, b.earlier)) == ([], [incomplete(app, NDS, wrong)], [])
 
 
+def ppsspp_beside_melonds(tmp_path, old, data_folder, *folders):
+    """PPSSPP, its data folder picked at `old` and wanted at `data_folder`, beside melonDS with `folders` picked; with --move-files."""
+    config = enabled("sony_playstation_portable", nintendo_ds="melonds") + f"apps: {{ppsspp: {{data_folder: {data_folder}}}}}\n"
+    melon = rom_bench(tmp_path / "melon", "melonds", config)
+    picks(melon, *folders)
+    dev = melon.dev
+    install(dev, "org.example.ppsspp", 34, "1.0", uid=10161)
+    dev.grant_table += "  * UID 10161 holds:\n"
+    picks(melon, old)
+    system = f"{STORAGE}/{old}/PSP/SYSTEM"
+    dev.remote_files.update({f"{system}/ppsspp.ini": b"[General]\n", f"{system}/controls.ini": b"[ControlMapping]\n"})
+    apps = [*melon.earlier["apps"].data, planned(tmp_path, "ppsspp", "org.example.ppsspp", target_sdk=34, permissions=())]
+    return bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
+
+
 @pytest.mark.parametrize("folder, file, others, holds", [
     ("dsi", "nand.bin", [], "melonds's bios_dsi"),
     ("dsi", "nand.bin", ["BIOS/nintendo_ds"], f"{STORAGE}/Emulation/dsi, picked in melonds"),  # which holds a `nand.bin` too, so reap can't tell which is the DSi's
@@ -1500,40 +1515,46 @@ def test_a_set_in_capitals_is_not_the_set_the_app_looks_for(tmp_path, app):  # i
 ])
 def test_move_files_never_moves_a_data_folder_that_holds_a_folder_you_picked(tmp_path, folder, file, others, holds):
     """PPSSPP's data in `Emulation`, and one of melonDS's BIOS folders picked inside it."""
-    old, theirs = f"{STORAGE}/Emulation", f"{STORAGE}/Emulation/{folder}/{file}"
-    config = enabled("sony_playstation_portable", nintendo_ds="melonds") + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
-    melon = rom_bench(tmp_path / "melon", "melonds", config)
-    picks(melon, f"Emulation/{folder}", *others)
-    dev = melon.dev
-    dev.remote_files.update({f"{STORAGE}/{other}/nand.bin": b"n" for other in others})
-    install(dev, "org.example.ppsspp", 34, "1.0", uid=10161)
-    dev.grant_table += f"  * UID 10161 holds:\n    UriPermission{{1a2b {TREE}primary%3AEmulation [user 0]}}\n"
-    dev.remote_files.update({theirs: b"n", f"{old}/PSP/SYSTEM/ppsspp.ini": b"[General]\n", f"{old}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\n"})
-    apps = [*melon.earlier["apps"].data, planned(tmp_path, "ppsspp", "org.example.ppsspp", target_sdk=34, permissions=())]
-    b = bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
+    theirs = f"{STORAGE}/Emulation/{folder}/{file}"
+    b = ppsspp_beside_melonds(tmp_path, "Emulation", "Emulators/PPSSPP", f"Emulation/{folder}", *others)
+    b.dev.remote_files.update({theirs: b"n", **{f"{STORAGE}/{other}/nand.bin": b"n" for other in others}})
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "move") == [] and any(f"also holds {holds}: " in note for note in plan.notes)
     b.step.apply(b.run, plan, b.earlier)
-    assert theirs in dev.remote_files
+    assert theirs in b.dev.remote_files
+
+
+@pytest.mark.parametrize("folders", [["Emulation/PPSSPP/ds"], []])
+def test_a_data_folder_moves_up_into_its_parent_only_without_a_folder_you_picked(tmp_path, folders):
+    old, new = f"{STORAGE}/Emulation/PPSSPP", f"{STORAGE}/Emulation"
+    b = ppsspp_beside_melonds(tmp_path, "Emulation/PPSSPP", "Emulation", *folders)
+    b.dev.remote_files.update({f"{STORAGE}/{folder}/bios7.bin": b"7" for folder in folders})
+    plan = b.step.plan(b.run, b.earlier)
+    note = f"ppsspp's data folder, {old}, also holds {old}/ds, picked in melonds: reap doesn't count or move what's in it"
+    assert (note in plan.notes) == bool(folders)
+    assert of(plan, "move") == ([] if folders else [f"  {'move':<16} {'ppsspp':<14} 1 item {old} -> {new}"])
+    b.step.apply(b.run, plan, b.earlier)
+    assert f"{old if folders else new}/PSP/SYSTEM/ppsspp.ini" in b.dev.remote_files
+    assert all(f"{STORAGE}/{folder}/bios7.bin" in b.dev.remote_files for folder in folders)
 
 
 SAVES, SAVE_FILES = f"{STORAGE}/Saves", f"{STORAGE}/Save Files"  # where the saves are, and where `folders.saves` has them now
-OTHER_NAMES = ["/sdcard/Saves", f"{STORAGE}/saves", f"{SAVES}/"]
+OTHER_NAMES = ["/sdcard/Saves", f"{STORAGE}/saves", f"{SAVES}/", f"{STORAGE}//Saves"]
 
 
-def shared_saves(tmp_path, app, old, *folders, config=""):
-    """RetroArch, its saves in `Saves`, which its key calls `old`, beside a DS app with `folders` picked; with --move-files."""
+def shared_saves(tmp_path, app, old, *folders, config="", at=SAVES):
+    """RetroArch, its saves in `at`, which its key calls `old`, beside a DS app with `folders` picked; with --move-files."""
     config = enabled("nintendo_snes", nintendo_ds=app) + config
     ds = rom_bench(tmp_path / "ds", app, config)
     picks(ds, *folders)
     dev = ds.dev
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
-    dev.remote_files.update({CFG_PATH: CFG.replace(b'"default"', f'"{old}"'.encode()), f"{SAVES}/a.srm": b"a", f"{SAVES}/ds/bios7.bin": b"7"})
+    dev.remote_files.update({CFG_PATH: CFG.replace(b'"default"', f'"{old}"'.encode()), f"{at}/a.srm": b"a", f"{at}/ds/bios7.bin": b"7"})
     dev.remote_dirs.add(SAVE_FILES)
-    if old != SAVES:  # the device knows the folder by that name too
+    if old != at:  # the device knows the folder by that name too
         exists = dev.exists
-        dev.exists = lambda path: exists(f"{SAVES}/{path[len(old):].lstrip('/')}".rstrip("/") if path.startswith(old) else path)
-        dev.on(f"ls -A1 {old}", lambda command: dev.shell(f"ls -A1 {SAVES}"))
+        dev.exists = lambda path: exists(f"{at}/{path[len(old):].lstrip('/')}".rstrip("/") if path.startswith(old) else path)
+        dev.on(f"ls -A1 {old}", lambda command: dev.shell(f"ls -A1 {at}"))
     apps = [*ds.earlier["apps"].data, planned(tmp_path, "retroarch", RETROARCH)]
     return bench(tmp_path / "both", dev, apps, config=config, step=SettingsStep(move_files=True))
 
@@ -1568,6 +1589,27 @@ def test_a_folder_picked_inside_a_shared_saves_folder_keeps_it_where_it_is(tmp_p
     assert of(plan, "move") == [] and note in plan.notes
     b.step.apply(b.run, plan, b.earlier)
     assert f"{SAVES}/ds/bios7.bin" in b.dev.remote_files and not any(c.startswith("mv ") for c in b.dev.commands)
+
+
+@pytest.mark.parametrize("folders, yours, holds", [
+    (["Saves/retro/ds"], "", f"{SAVES}/retro/ds, picked in melonds"),
+    ([], ", system_files: Saves/retro/BIOS", "folders.system_files"),
+])
+def test_a_move_up_into_a_parent_folder_takes_nothing_else_along(tmp_path, folders, yours, holds):
+    old = f"{SAVES}/retro"
+    b = shared_saves(tmp_path, "melonds", old, *folders, config=f"settings: {{folders: {{saves: Saves{yours}}}}}\n", at=old)
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "move") == []
+    assert f"retroarch's saves folder, {old}, also holds {holds}: reap doesn't count or move what's in it" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert f"{old}/ds/bios7.bin" in b.dev.remote_files and not any(c.startswith("mv ") for c in b.dev.commands)
+
+
+def test_a_folder_picked_in_an_app_whose_saves_go_elsewhere_stays_and_the_note_says_it_is_that_one(tmp_path):
+    b = shared_saves(tmp_path, "melonds", SAVES, "Saves", config="apps: {melonds: {settings: {folders: {saves: DS Saves}}}}\n")
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "move") == []
+    assert f"retroarch's saves folder, {SAVES}, is also picked in melonds: reap doesn't count or move what's in it" in plan.notes
 
 
 @BOTH_APPS

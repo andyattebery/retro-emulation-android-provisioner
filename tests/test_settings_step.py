@@ -782,6 +782,22 @@ def test_ppsspp_with_its_memstick_picked_writes_controls_ini(tmp_path):
     assert b.run.state.places_found("ppsspp") == {"data": EMULATORS_PPSSPP}
 
 
+@pytest.mark.parametrize("wanted, picked", [
+    ("Emulators/PPSSPP", "emulators/PPSSPP"),  # the name it has on the device
+    ("/sdcard/Emulators/PPSSPP", "Emulators/PPSSPP"),
+])
+def test_a_data_folder_picked_by_another_of_its_names_is_written_in_on_every_run(tmp_path, wanted, picked):
+    b = ppsspp_bench(tmp_path, PSP.replace("Emulators/PPSSPP", wanted))
+    b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3A{picked.replace('/', '%2F')} [user 0]}}\n"
+    system, by_yours = f"{STORAGE}/{picked}/PSP/SYSTEM", wanted if wanted.startswith("/") else f"{STORAGE}/{wanted}"
+    b.dev.remote_files.update({f"{folder}/ppsspp.ini": b"[General]\n" for folder in (system, f"{by_yours}/PSP/SYSTEM")})
+    for _run in range(2):  # the pick is on record on the second, and the folder has the marker
+        b.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"  # as you changed it in the app
+        plan = b.step.plan(b.run, b.earlier)
+        assert not any("pick it in the app before" in note for note in plan.notes)
+        assert Outcome(True, "ppsspp: wrote 9 keys in controls.ini") in b.step.apply(b.run, plan, b.earlier)
+
+
 MELONDS = "me.magnum.melonds"
 MELON = "apps: {melonds: {install: true}}\n"
 MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: none}}}}\n"
@@ -1906,7 +1922,7 @@ def saves_at(nova, tmp_path, folder, config, others=()):
 @pytest.mark.parametrize("folder, config, why", [
     (f"{ROMS}/megadrive", "", f"is in the ROM folder {ROMS}"),  # a folder ES-DE scans and the folder table doesn't name
     (f"{ROMS}/snes", "settings: {folders: {saves: ROMs}}\n", f"is in the ROM folder {ROMS}"),  # up, into the ROM folder
-    (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", f"holds the ROM folder {STORAGE}/Emu/RA/ROMs"),
+    (f"{STORAGE}/Emu/RA", "settings: {folders: {saves: Emu, roms: Emu/RA/ROMs}}\n", "also holds folders.roms"),  # up, into its parent
     (f"{STORAGE}/Mix/snes", "settings: {folders: {states: Mix}}\napps: {duckstation: {settings: {folders: {roms: Mix}}}}\n",
      f"is in the ROM folder {STORAGE}/Mix"),  # one app's own, which is another of your folders too
     (f"{ROMS}/snes", "settings: {folders: {roms: Games}}\n", "has the name of a system's ROM folder"),  # a former one

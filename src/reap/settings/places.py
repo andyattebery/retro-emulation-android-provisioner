@@ -110,8 +110,9 @@ def volume_of(path: str) -> str:
 
 
 def _plain(folder: str) -> str:
-    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, or end in a slash."""
-    folder = folder.rstrip("/")
+    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, end in a slash, or have two in
+    a row."""
+    folder = re.sub("/+", "/", folder).rstrip("/")
     return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
 
 

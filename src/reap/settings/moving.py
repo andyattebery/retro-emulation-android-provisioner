@@ -69,7 +69,7 @@ def _picked_before(
     marker = reads.facts.places[name].marker
     return (
         isinstance(moved, Instruction) and moved.folder is not None and recorded.get(moved.label) == moved.text
-        and marker is not None and located.path is not None and located.path != moved.folder
+        and marker is not None and located.path is not None and _alike(located.path) != _alike(moved.folder)
         and reads.exists(f"{moved.folder}/{marker}")
     )
 
@@ -77,7 +77,7 @@ def _picked_before(
 def _names(dev: DeviceLike, old: str, new: str) -> list[str]:
     """What a folder holds that a move takes, by name: everything but the entry the new folder is in, when the new
     folder is inside the old one."""
-    return [name for name in _listing(dev, old) if not _inside(new, f"{_plain(old)}/{name}")]
+    return [name for name in _listing(dev, old) if not _inside(new, f"{old}/{name}")]
 
 
 def _asked(ctx: AppContext, purpose: str, folder: str, roms: dict[str, str]) -> list[tuple[str, str | None, str]]:
@@ -206,8 +206,7 @@ def _refusals(
     for folder in work.moves:
         if folder.stays:
             continue
-        holds = _holds(apps, folder, works, yours)
-        why = f"also holds {holds}" if holds is not None else _roms_in(folder, roots, names)
+        why = _holds(apps, folder, works, yours) or _roms_in(folder, roots, names)
         if why is not None:
             got[folder] = (
                 f"{work.key}'s {folder.place} folder, {folder.old}, {why}: reap doesn't count or move what's in it"
@@ -229,21 +228,22 @@ def _roms_in(folder: FolderMove, roots: list[str], names: set[str]) -> str | Non
 
 
 def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str, str]) -> str | None:
-    """What else the folder a place leaves holds, outside the folder it moves to: one of your folders, a place of any
-    app in this run that is neither the moving place, a place inside it, nor moving to the same folder, or a folder you
-    picked in an app, whatever it is for (a DS BIOS set looks like any other). A pick of the old folder itself is none in an
-    app with a place in the new folder or moving to it, as the moving app has: it is that place's own, from before. None when
-    it holds only the moving place."""
+    """What else the folder a place leaves holds, in words: one of your folders, a place of any app in this run that is
+    neither the moving place, a place inside it, nor moving to the same folder, or a folder you picked in an app, whatever it
+    is for (a DS BIOS set looks like any other). What is in the folder it moves to doesn't count where that is inside the old
+    one, since it stays (`_names`). A pick of the old folder itself is none in an app with a place in the new folder or moving
+    to it, as the moving app has: most likely it is that place's own, from before. None when it holds only the moving place."""
+    stays = _inside(folder.new, folder.old)
 
     def other(path: str) -> bool:
-        return _inside(path, folder.old) and not _inside(path, folder.new)
+        return _inside(path, folder.old) and not (stays and _inside(path, folder.new))
 
     def is_new(path: str | None) -> bool:
         return path is not None and _alike(path) == _alike(folder.new)
 
     for path, what in yours.items():
         if other(path):
-            return what
+            return f"also holds {what}"
     facts = apps.stored(folder.app).facts
     for work in works:
         for place, path in work.located.items():
@@ -251,11 +251,14 @@ def _holds(apps: Apps, folder: FolderMove, works: list[AppWork], yours: dict[str
                 continue
             if work.key == folder.app and (place == folder.place or within(facts, place, folder.place)):
                 continue
-            return f"{work.key}'s {place}"
+            return f"also holds {work.key}'s {place}"
         follows = any(is_new(path) for path in [*work.moving.values(), *work.located.values()])
         for path in work.picked:
-            if other(path) and not (follows and _alike(path) == _alike(folder.old)):
-                return f"{path}, picked in {work.key}"
+            if _alike(path) != _alike(folder.old):
+                if other(path):
+                    return f"also holds {path}, picked in {work.key}"
+            elif not follows:
+                return f"is also picked in {work.key}"
     return None
 
 

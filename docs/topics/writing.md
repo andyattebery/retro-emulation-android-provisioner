@@ -599,15 +599,18 @@ same with `--move-files` or without:
   share it when only one moves. A volume's root is one case: it holds everything on the volume, and is never
   listed. In place of the warning or the move, `plan` notes `<app>'s <place> folder, <old>, also holds <what>:
   reap doesn't count or move what's in it` (`is a volume's root`, for a root). The change is still made.
+  - **What is in the folder the place moves to** doesn't count when that folder is inside the old one: it stays where
+    it is. On a move up into a parent folder, from `Saves/retro` to `Saves`, everything in the old one counts.
   - **The picks reap sees** are those Android's grant table holds for an app in this run whose stored scan keeps
-    a pick there (`kept: grant`), whatever the folder is for: `also holds <folder>, picked in <app>`. It sees none
-    of an app set by hand, of one that isn't in your config, or of one that keeps its picks in a key (Dolphin's
-    game folders).
+    a pick there (`kept: grant`), whatever the folder is for: `also holds <folder>, picked in <app>`, or, for the old
+    folder itself, `is also picked in <app>`. It sees none of an app set by hand, of one that isn't in your config,
+    or of one that keeps its picks in a key (Dolphin's game folders).
   - **A pick of the old folder itself doesn't keep it** in an app with a place in the new folder or moving to it, as
     the moving app has: melonDS with RetroArch's saves folder picked for its own saves, or with that grant still
-    there after you picked the new one.
-  - **A folder is the same by any of its names:** `/sdcard` is `/storage/emulated/0`, a slash at the end counts for
-    nothing, and nor does case, as on Android's shared storage.
+    there after you picked the new one. The folder is emptied whatever you picked it for, since reap can't tell: a DS
+    set kept right in RetroArch's saves folder, and picked there, goes along.
+  - **A folder is the same by any of its names:** `/sdcard` is `/storage/emulated/0`, a slash at the end or a second
+    one in a row counts for nothing, and nor does case, as on Android's shared storage.
 - **Nothing is moved out of a ROM folder reap knows,** nor is a folder that holds one: an app may keep its saves
   beside the games, in `ROMs/snes`, and reap can't tell the two apart. The ROM folders it knows are:
   - each app's `folders.roms`, with everything in it (with a volume's root as `folders.roms`, everything on the
@@ -696,7 +699,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files are passe
     read, say.
   - A need is met by a file that is there already, one to be copied, or, where the emulator looks beside the games
     (`beside_rom`), one in the system's ROM folder or at the top of any folder you picked in the app: Flycast looks in each game
-    and BIOS folder you add. Where you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
+    and BIOS folder you add. Such a file counts by its name alone, whatever its size, and only at the top of those folders. Where
+    you picked any, the warning's list of folders ends with `a folder you picked in <app>`. When
     all that would meet the need is a file of yours that isn't copied, the warning says so: `<system> may not work without
     <file>: yours in <folder> isn't copied`.
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
