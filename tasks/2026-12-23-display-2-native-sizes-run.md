@@ -135,8 +135,9 @@ Decisions made during the run on the user's behalf, each with what it costs if w
 
 ## Open / blocked
 
-- The merge is the user's. The branch merges cleanly with `main` and with display plan 3's branch
-  (`claude/nice-vaughan-4d550f`). With display plan 1's (`claude/sad-goldwasser-6a9925`) six places in five files conflict,
-  each two neighbouring additions of which both stay.
-- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": six questions for the user (five about a size), five notes for
-  display plans 3 and 4, and four for anyone passing.
+- The merge is the user's. The display branches' order is in `tasks/2026-12-23-display-merge-order.md` on
+  `claude/display-research-6a517d`: display plan 1 and two notes branches first, then this one, which takes `main` before
+  it merges. Today it conflicts with `main` (`45ca5af`) in `tasks/backlog.md` alone, and with display plan 1's branch
+  (`1461da8`) in seven files, nine places: neighbouring lines and imports, of which both sides stay.
+- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": six questions for the user, five of them
+  about a size; five notes for display plans 3 and 4; and four for anyone passing.
