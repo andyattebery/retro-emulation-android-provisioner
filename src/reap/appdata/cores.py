@@ -46,7 +46,8 @@ class StoredCore:
         _text_field("core", self.core)
         _text_field("library_name", self.library_name)
         for system, native in self.native.items():
-            _text_field("native", system)
+            if not isinstance(system, str) or not system:
+                raise ValueError(f"native: a system id is non-empty text, not {system!r}")
             if native is not None and not isinstance(native, Native):
                 raise ValueError(f"native.{system} is a size and an aspect, or null, not {native!r}")
         if self.options is not None:

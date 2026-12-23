@@ -495,7 +495,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 
 It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
 
-**The scanner** is one reader for every core, driven by the core's `Spec` in `reap.scan.corespecs`: the repository,
+**The scanner** is the same for every core, driven by the core's `Spec` in `reap.scan.corespecs`: the repository,
 the branch, the file that holds `retro_get_system_info`, where the name's value is when that file doesn't
 spell it out, and how each system's frame is read ([Native sizes](#native-sizes)). For the name, the first
 `library_name = …;` in the file from the line holding `retro_get_system_info` on, comments
@@ -537,7 +537,7 @@ its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast'
 | field | holds |
 |---|---|
 | `size` | the width and height |
-| `aspect` | the width over the height the picture is shown at, to three places. For a core that reports 0 (blueMSX), it's `size`'s own, which RetroArch then uses |
+| `aspect` | the width over the height the picture is shown at, to three places. For a core that reports 0 (blueMSX), it's `size`'s own, which RetroArch then uses. Dolphin shows each game at its own, so it has a full TV picture's 4:3 |
 
 One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `Frame` gives each of the three numbers one
 of two ways:
@@ -550,13 +550,15 @@ of two ways:
   VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names the lines of the formula and the clock.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
-the game.
+the game. The Jaguar is the exception: its games set their own size too, but it's stored at the 320x240 its core starts
+at.
 
-**What a person judges is in the `Spec`,** which is code under review: which of a core's sizes is the one a game runs at,
-and the stated values. An NTSC game is meant throughout, but for the Commodore 64, whose default model is PAL. Where a
-system's games use more than one mode, the `Spec` takes one and says so. In Genesis Plus GX, Beetle PCE Fast and Snes9x
-the modes share their height and aspect, so RetroArch shows them alike; in Beetle SuperGrafx and PicoDrive the aspect goes
-with the width.
+**What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner. It's which of
+a core's sizes is the one a game runs at, and the stated values. An NTSC game is meant throughout, but for the Commodore
+64, whose default model is PAL. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
+so. The PC Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so
+RetroArch shows them alike. In Beetle SuperGrafx and PicoDrive the aspect goes with the width. A SNES game in a hi-res
+mode keeps its aspect, but may be twice as high.
 
 **A config may run a system on another of reap's cores,** so each core has a frame for every system ES-DE has a command
 for it to run, not only for those it runs by default. A test holds the `Spec`s to ES-DE's stored scan: one that lists a
@@ -926,7 +928,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing (a core, PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |

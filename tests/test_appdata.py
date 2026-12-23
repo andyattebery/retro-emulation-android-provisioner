@@ -276,6 +276,12 @@ def test_another_format_version_is_refused(tmp_path):
         load_stored(tmp_path, "retroarch")
 
 
+def test_a_stored_scan_from_before_native_sizes_is_refused(tmp_path):  # never read as an app with no size
+    (tmp_path / "retroarch.scan.json").write_text(dump_stored(STORED).replace('  "native": null,\n', ""), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"retroarch\.scan\.json: not a readable stored scan \('native'\)"):
+        load_stored(tmp_path, "retroarch")
+
+
 def test_a_stored_scan_for_another_app_is_refused(tmp_path):
     save_stored(tmp_path, STORED)
     (tmp_path / "retroarch.scan.json").rename(tmp_path / "dolphin.scan.json")
@@ -1320,6 +1326,8 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "")
     with pytest.raises(ValueError, match="native.nintendo_snes is a size and an aspect, or null, not 224"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"nintendo_snes": 224})
+    with pytest.raises(ValueError, match="native: a system id is non-empty text, not ''"):
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"": None})
     assert '  "native": {},\n' in dump_core(StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x"))
 
 
@@ -1330,7 +1338,7 @@ def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places()
     for size in ((320,), (320, 0), (320.0, 224), (True, 224), "320x224", None):
         with pytest.raises(ValueError, match="size is a width and a height, two whole numbers above 0"):
             Native(size, 1.5)
-    for aspect in (0, -1, "4:3", True, float("nan"), None):
+    for aspect in (0, 0.0004, -1, "4:3", True, float("nan"), float("inf"), None):
         with pytest.raises(ValueError, match="aspect is a number above 0"):
             Native((320, 224), aspect)
     with pytest.raises(ValueError, match="native.x: needs aspect"):

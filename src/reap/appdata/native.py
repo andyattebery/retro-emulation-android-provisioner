@@ -1,7 +1,9 @@
-"""A native size: the frame a core or an app draws at with every option at its default (docs/topics/scanning.md#native-sizes)."""
+"""A native size: the frame a core draws at with every option at its default, or an app's 1x size, which its resolution
+setting multiplies (docs/topics/scanning.md#native-sizes)."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,8 +12,8 @@ from reap.appdata.common import _record
 
 @dataclass(frozen=True)
 class Native:
-    """`size` is the frame's width and height while a game runs, `aspect` the shape it is shown at, width over height,
-    kept to three places."""
+    """`size` is the width and height, for a core while a game runs; `aspect` is the shape it is shown at, width over
+    height, kept to three places."""
 
     size: tuple[int, int]
     aspect: float
@@ -20,7 +22,7 @@ class Native:
         size = tuple(self.size) if isinstance(self.size, (list, tuple)) else ()
         if len(size) != 2 or any(not isinstance(n, int) or isinstance(n, bool) or n <= 0 for n in size):
             raise ValueError(f"size is a width and a height, two whole numbers above 0, not {self.size!r}")
-        if not isinstance(self.aspect, (int, float)) or isinstance(self.aspect, bool) or not self.aspect > 0:
+        if not isinstance(self.aspect, (int, float)) or isinstance(self.aspect, bool) or not 0 < round(float(self.aspect), 3) < math.inf:
             raise ValueError(f"aspect is a number above 0, not {self.aspect!r}")
         object.__setattr__(self, "size", size)
         object.__setattr__(self, "aspect", round(float(self.aspect), 3))
