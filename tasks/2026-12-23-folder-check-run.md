@@ -1,7 +1,7 @@
 # Run: the folder check
 
 ## Status: Done
-Started: 2026-12-23 07:49 CST · Updated: 2026-12-23 11:30 CST
+Started: 2026-12-23 07:49 CST · Updated: 2026-12-23 11:32 CST
 Built, reviewed task by task and as a whole, and fixed, on `claude/folder-check-2d9bba`. Ready to merge into `main`.
 
 ## Goal
@@ -41,6 +41,14 @@ wrong ROM folder named. End ready to merge: both suites pass and a review of the
 - **Two existing tests keep what they expect and get another set-up,** since a pick is no longer told once: one for a pick the
   plan didn't list, one for what reap records.
 - **`known` holds each folder with the name it's shown by,** where the plan has it as a set in one place and with names in another.
+- **Smaller rulings:**
+  - a folder you're asked to pick for another of an app's places isn't called wrong in its ROM pick; an app with a `folders.roms` of its own is
+    still told when it has yours, or a system's folder in it;
+  - ES-DE isn't warned about games it leaves in a system's own folder of the new ROM folder: it finds them from there too;
+  - Dolphin's list counts an entry whose folder is gone as picked until Dolphin's next scan, as on `main` (backlog): the check would need another
+    set-up in four existing tests;
+  - `roms: none` is in the one config that all of `test_obtainium_commands.py` shares: without it, four of its other tests would pass on the exit
+    code of a ROM pick, whatever the import does.
 
 ## Progress
 - 2026-12-23 07:52 CST: baseline at `e5c1325`: 2145 passed, 1 skipped, on 3.14 and 3.11.
