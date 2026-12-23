@@ -1,7 +1,7 @@
 # Display plan 3, ARMSX2 and hakuX: the run
 
 ## Status: Blocked
-Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 12:21 CST
+Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 12:22 CST
 Approved and not started: it waits for display plan 2 to be in `main`.
 
 ## Goal
@@ -27,3 +27,6 @@ for the user to merge.
 
 - **Waits for plan 2 in `main`.** Before it come the two document branches (`tasks/2026-12-23-display-merge-order.md` on
   `claude/display-research-6a517d`), and plan 2's own thread has conflicts with `main` to settle in six files.
+- **When the build is done,** with current `main` merged in and both suites green: report to the user here, then send the
+  orchestration session ("Orchestrator 2: reap goal and display merges", which does the merges into `main`) one message with
+  the commit. It asked for that. The display design's session is told by the app.
