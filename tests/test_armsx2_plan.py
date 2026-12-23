@@ -2,7 +2,7 @@
 
 import pytest
 
-from reap.appdata import data_dir, load_controller, load_mapping, load_stored
+from reap.appdata import data_dir, load_mapping, load_model, load_stored
 from reap.run import Outcome
 from reap.settings.wanted import SWAP
 from tests.test_settings_step import NO_FOLDERS, TREE, bench, install, nova_device, planned
@@ -127,7 +127,7 @@ def test_the_layout_texts_follow_the_default_binds_and_the_swap(tmp_path):
     """`xbox` is what ARMSX2's defaults give on a pad that sends A from south; `nintendo` is that with the pairs swapped."""
     apps = data_dir() / "apps"
     defaults = {key.label: key.default for key in load_stored(apps, "armsx2").facts.keys if key.key[0].startswith("pad.map.")}
-    slots = load_controller(data_dir() / "models", "rp5").arrangements["xbox"].slots
+    slots = load_model(data_dir() / "models", "rp5").controller.arrangements["xbox"].slots
     position = {str(slots[name].key): name for name in ("south", "east", "west", "north")}
     places = [(name, position[defaults[name]]) for name in ("Cross", "Circle", "Square", "Triangle")]
 

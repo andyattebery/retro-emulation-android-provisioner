@@ -14,7 +14,7 @@ partly built. Updated 2026-12-23.
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
   (`reap-scan folders import`) and the model probe (`reap-scan models`). The four target models' controller facts are
-  imported from the earlier probe; reap has probed the Nova's triggers.
+  imported from the earlier probe; reap has probed the Nova's triggers and read the RP5's screen.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
@@ -267,7 +267,7 @@ checked, and on which device.
   - Each app's mapping says how each setting reaches it. The routes are a file adb can write,
     the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
-    model offers.
+    model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
   - `reap-scan cores` reads each RetroArch core's `library_name` from its source, at the head of the
     branch the libretro buildbot builds it from. RetroArch names a core's own folder and files after it.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout

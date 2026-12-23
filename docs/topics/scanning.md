@@ -10,7 +10,7 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
   every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
   says what else a scanner promises).
 - **`reap-scan cores`:** reads each RetroArch core's `library_name` from its source ([Cores](#cores)).
-- **`reap-scan models`:** probes a model's controller on a device you hold.
+- **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
 - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
   table](#the-folder-table)).
 
@@ -617,17 +617,37 @@ Each app's exact rule is written with its scanner.
 
 ## The model probe
 
-A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for
-one press at a time. It records the model's controller facts, which `accept` stores in
-`data/models/<profile>.json`; reap attaches them to the model's built-in profile as its `controller:` block
-when it loads ([devices.md](devices.md#controllers)). The probe works on the one device adb lists, or the one
-whose connection id `-d` gives.
+A maintainer holding the device runs `reap-scan models probe` in their own terminal, because it asks for one press
+at a time. It records the model's controller facts and its screen facts, which `accept` stores in
+`data/models/<profile>.json` ([devices.md](devices.md#controllers)). The probe works on the one device adb lists,
+or the one whose connection id `-d` gives.
+
+Two options probe a part: `--slots l2,r2` presses only the slots named (step 5), and `--screen` reads only the
+screens (step 2), with nothing to press. Given together, both parts are probed. What isn't probed comes from that
+day's session, if there is one, or else from the stored facts; the probe says which. So a model's parts can be
+probed one after another on one day and accepted once.
 
 1. **Identity:** `getprop` gives the model (`ro.product.model`), `ro.build.fingerprint`, so a firmware update
    shows, and the Android version. The profile is the first built-in one whose `match.model` is the model.
    A model with none is named by its model string, lower case with `-` between words (`Retroid Pocket 9` is
    `retroid-pocket-9`), and the probe warns that there's nothing to accept into.
-2. **The pad:**
+2. **The screens,** before anything is pressed, from `dumpsys display`:
+   - each `DisplayDeviceInfo` line gives a display's name, its modes' size and rates, its type and its flags. Each
+     logical display's `mOverrideDisplayInfo` line gives its name, its `displayId`, its size as held (`real 1920 x
+     1080`) and its rotation. The two are joined by name and listed in `displayId` order;
+   - only a built-in display (type `INTERNAL`) is recorded. Any other, such as a monitor or a screen mirror, is
+     left out with a warning;
+   - a rate is recorded to two places, and as a whole number where that is one: `60.000004` is `60`, `59.94` stays;
+   - the size as held is the one the device has when it's read, so the probe prints each screen with its rotation
+     (`Built-in Screen: 1920x1080 as held (rotation 1), panel 1080x1920, 60 Hz`), and warns of one that is taller
+     than it's wide, as a handheld turned upright gives. Turn it and probe with `--screen` the same day, which
+     keeps the presses;
+   - nothing is guessed. A built-in display whose modes differ in size, one that shares its name with another
+     display (stock Android gives every built-in screen the same one), a size as held that is missing or isn't the
+     panel's own two numbers (`wm size` changes it), a logical display with no display device of its name, and a
+     line that doesn't parse each stop a `--screen` probe. A full probe warns, leaves what's known of the screens
+     as it is, and goes on.
+3. **The pad:**
    - the pad is the node in `/proc/bus/input/devices` with a joystick (`jsN`) handler, or whose block in
      `dumpsys input` has a `Classes:` line naming `GAMEPAD` or `JOYSTICK` (Android 12 and later name the
      classes; earlier builds print hex flags, which this rule doesn't read). With more than one, you pick it
@@ -636,11 +656,11 @@ whose connection id `-d` gives.
    - `dumpsys input` gives the node's descriptor and the key layout file Android uses for it, which the
      probe reads with `cat`. A node `dumpsys input` has no block for, or names no key layout for, stops the
      probe.
-3. **The arrangement switch:**
-   - you say which arrangement the controller style is in now, `xbox` or `retro`; with stored facts whose
-     pads tell the two apart, the probe reads it off the pad instead;
-   - with stored facts that hold the switch, that's all: the probe sets the other arrangement itself, as in
-     step 4. Otherwise it has to find the key: it reads `settings list` for Android's system, secure and
+4. **The arrangement switch:**
+   - you say which arrangement the controller style is in now, `xbox` or `retro`. With `--slots`, the probe
+     reads it off the pad instead, where the pads in the facts it copies tell the two apart;
+   - with `--slots` those facts hold the switch, so that's all: the probe sets the other arrangement itself, as in
+     step 5. A full probe has to find the key: it reads `settings list` for Android's system, secure and
      global tables, asks you to set the controller style to the other arrangement and press Enter, and reads
      them again;
    - a key whose value changed is the switch, with its two values. A key set on one side of the change only
@@ -651,8 +671,8 @@ whose connection id `-d` gives.
      key's other value then.
 
    On a model with one arrangement you answer `n` instead of changing the style, and its one arrangement is
-   named `xbox`; stored facts with one arrangement skip the question.
-4. **Each slot, in each arrangement:**
+   named `xbox`; with `--slots`, facts with one arrangement skip the question.
+5. **Each slot, in each arrangement:**
    - the arrangement the device is in comes first, then the other, which the probe sets with
      `settings put`;
    - the pad's name, product, node and key layout can change with the arrangement, so the probe reads the
@@ -683,15 +703,15 @@ whose connection id `-d` gives.
    Nothing is timed but the 15 s give-up: the session takes as long as the presses do.
 
    **`--slots l2,r2`** presses only the slots named, in each arrangement, and copies every other slot, the switch
-   and the faceplate from the stored facts, so one question (do the triggers send a key?) costs four presses, no
+   and the faceplate, so one question (do the triggers send a key?) costs four presses, no
    change of style by hand, and lands in `data/models/` through `accept` like any probe. It's refused when there
-   are no stored facts for the profile.
-5. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
+   is no controller to copy them from.
+6. **The faceplate:** you say where A is printed, east or south. reap can't read that, and by-hand
    instructions need it.
-6. **Restore:** once the probe has set the switch, it puts back the arrangement the device was in, even when
+7. **Restore:** once the probe has set the switch, it puts back the arrangement the device was in, even when
    the probe stops part way. When that `settings put` fails (adb gone, say), the probe says the switch
    wasn't put back; if it had already stopped on an error, that first error is the one reported.
-7. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
+8. **Write and compare:** the session is written under `var/probes/`, and compared with the stored facts.
 
 Apart from the arrangement switch and the notification it posts and clears, the probe only reads.
 
@@ -701,32 +721,36 @@ Apart from the arrangement switch and the notification it posts and clears, the 
 |---|---|
 | `var/probes/<profile>-<date>/facts.json` | the facts the session recorded, in the form `data/models/` holds them |
 | `var/probes/<profile>-<date>/warnings.txt` | the session's warnings, one per line; empty when there are none |
-| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`03-dumpsys-input.txt`, `13-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
+| `var/probes/<profile>-<date>/raw/` | the output of each command the probe reads, numbered in the order read and named for what it was (`02-dumpsys-display.txt`, `14-xbox-north.txt`); of the reads while it waits for the pad, the last; and each key layout file read, by its own name |
 | `src/reap/data/models/<profile>.json` | the stored facts, written by `accept` |
 
-A second probe on the same day replaces that day's folder whole. A probe that stops on a refusal writes
-`raw/` only, under `var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's
-session stays as it was, and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a
-question) does the same under `var/probes/<profile>-<date>-aborted/`, so captures that went wrong can be
-read; it writes no `facts.json`, and the next stop replaces the folder. A Ctrl-C before the probe has read
-the model writes nothing.
+A second full probe on the same day replaces that day's folder whole. A probe of a part adds to it: its raw files
+are numbered on from the last, and its warnings follow the earlier ones. On a later day it starts from the stored
+facts, so accept a session the day it's made. A probe that stops on a refusal writes `raw/` only, under
+`var/probes/<profile>-<date>-refused/`, so the text it stopped on can be read; that day's session stays as it was,
+and the next refusal replaces the folder. A probe you stop (Ctrl-C, or Ctrl-D at a question) does the same under
+`var/probes/<profile>-<date>-aborted/`, so captures that went wrong can be read; it writes no `facts.json`, and
+the next stop replaces the folder. A Ctrl-C before the probe has read the model writes nothing.
 
-**The comparison** prints a line for each slot, pad field and switch field that differs, and for `labels`,
-`probed.model` and `probed.android`: `Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105,
-axis: 22, sign: +}`. A slot that is `null` on one side, an arrangement on one side, or a switch on one side
-is one New or Gone line. The date and the fingerprint aren't compared, since they change with every probe or
-firmware. With nothing stored yet, it says `accept` would store the facts. A model no built-in profile
+**The comparison** names each difference by its path in the file. In the controller it prints a line for each
+slot, pad field and switch field that differs, and for `labels`, `probed.model` and `probed.android`: `Changed
+controller.arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}`. A slot that is
+`null` on one side, an arrangement on one side, a switch on one side, or the whole controller on one side is one
+New or Gone line. In the screens it prints a line for each field that differs, one for a screen on one side only
+(`New screen.screens.Built-in Screen: {held: [1920, 1080], panel: [1080, 1920], rates: [60]}`), and one when the
+same screens are in another order. The date and the fingerprint aren't compared, since they change with every
+probe or firmware. With nothing stored yet, it says `accept` would store the facts. A model no built-in profile
 matches isn't compared, even when the name it's given is a profile's (a model string `Thor` is named `thor`).
 
 **`reap-scan models accept <profile>`** copies the latest session's `facts.json`, by the date in the
-folder's name, into `data/models/<profile>.json`. It writes one slot per line in a fixed order, so the
+folder's name, into `data/models/<profile>.json`. It writes one slot and one screen per line in a fixed order, so the
 diff of an `accept` is exactly what changed. It refuses:
 
 - a name that isn't a built-in profile's, since a models file for any other name stops every `reap` command.
   The refusal lists the built-in model profiles with their models, so a model string (`Retroid Pocket Nova`)
   leads to its profile's name (`rp-nova`);
 - a profile with no session under `var/probes/`;
-- a session whose facts are another profile's, or another model's: a `probed.model` other than the
+- a session whose facts are another profile's, or another model's: a block's `probed.model` other than the
   profile's `match.model`, as for that `Thor`;
 - a session whose `facts.json` isn't in the form the probe writes, or is missing.
 
@@ -739,10 +763,29 @@ to load one that isn't in the form `accept` writes) and closed: each field takes
 |---|---|---|
 | `format` | the schema version, `1` | exact |
 | `profile` | the built-in model profile's name | a built-in profile of that name, and the file's own name |
+| `controller` | the controller facts (below); `null` until they've been probed | not both blocks `null` |
+| `screen` | the screen facts (below); `null` until they've been read | |
+
+`controller` ([devices.md](devices.md#controllers)):
+
+| field | holds | checked |
+|---|---|---|
 | `probed` | what the facts were probed on: the model string, `ro.build.fingerprint`, the Android version and the date | non-empty text; a whole number; `YYYY-MM-DD` |
 | `labels` | where the letters are printed: `nintendo` (A east) or `xbox` (A south) | one of the two |
 | `switch` | the settings table, the key, and its value in each arrangement; `null` on a model with one arrangement | `system`, `secure` or `global`; a value for `xbox` and for `retro` |
 | `arrangements` | one for each of the switch's values, or one with no switch (the probe names it `xbox`), each with its `pad` (`name`, `vendor`, `product`, `descriptor`) and its 24 `slots` | `xbox` or `retro`; every slot, each `{key}` (a keycode), `{axis, sign}` (`+` or `-`), both, or `null` |
+
+`screen` ([devices.md](devices.md#screens)):
+
+| field | holds | checked |
+|---|---|---|
+| `probed` | as the controller's; the two blocks can be from different days | as the controller's |
+| `screens` | one for each built-in screen, in Android's display order | at least one; no name twice |
+| `screens[].name` | Android's name for it | non-empty text |
+| `screens[].held` | width and height as the handheld is held | two whole numbers |
+| `screens[].panel` | width and height of the panel's modes | two whole numbers; the same two as `held`, in either order |
+| `screens[].rates` | each mode's refresh rate | at least one, ascending, each once, to two decimal places at most |
+| `screens[].presentation` | `true` where Android flags the display for presentations; left out otherwise | true or false |
 
 ## The folder table
 
@@ -823,7 +866,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan cores scan [CORE ...]` | reads the `library_name` at the head of each core's branch, of each core named or of every core with a `Spec`, and reports against its stored facts ([Cores](#cores)) |
 | `reap-scan cores accept CORE` | stores the `library_name` at the head of the core's branch in `data/cores/<CORE>.scan.json` |
 | `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
-| `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
+| `reap-scan models probe [-d DEVICE] [--slots SLOT,…] [--screen]` | reads a device's screens and probes its controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those, `--screen` reads only the screens, and the rest comes from that day's session or the stored facts |
 | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
@@ -844,7 +887,7 @@ number of keys, places and systems that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
-a refusal, adb failing, or you stopping it) or the stored facts can't be read; differences from them don't. `reap-scan models accept` exits
+a refusal, adb failing, or you stopping it) or the facts it copies or compares with can't be read; differences from them don't. `reap-scan models accept` exits
 1 when it refuses, and so does `reap-scan folders import`. A core's changed `library_name` isn't Broken, so it
 doesn't make `reap-scan cores scan` exit 1. Otherwise `reap-scan` exits 0.
 

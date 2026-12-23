@@ -16,6 +16,7 @@ from reap.appdata import (
     load_settings,
     no_folder,
     raw_files,
+    screen_from,
 )
 from reap.config.match import match_tier
 from reap.errors import ConfigError
@@ -41,6 +42,8 @@ ENTRY_KEYS = {
 }
 BUILD_KEYS = ("id", "min_gles")
 _RENAMED = {"folders.bios": "system_files"}  # a setting's old name, and the leaf it has now
+# A model's facts in a profile (docs/topics/configuration.md#validation), each with what reads its block.
+MODEL_FACTS = {"controller": lambda block, name: controller_from(block, profile=name), "screen": lambda block, name: screen_from(block)}
 MATCH_KEYS = ("chipset", "model", "manufacturer", "codename", "serial")
 BOOL_KEYS = {"install", "import", "apps", "cores", "enabled", "hold"}
 TEXT_KEYS = {"emulator", "core", "package"}
@@ -99,7 +102,7 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, app
     for key, value in data.items():
         path = f"{prefix}{key}"
         if key not in allowed:
-            problems.unknown(prefix.rstrip(".") or "top level", key, allowed)
+            problems.unknown(prefix.rstrip(".") or "top level", key, allowed if top else ("name", "match", *MODEL_FACTS, *allowed))
         elif key in SECTION_KEYS:
             _check_section(key, value, path, problems)
         elif key in ENTRY_KEYS:
@@ -321,28 +324,18 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) 
             names.add(name)
         match = profile.get("match")
         _check_match(match, f"{here}.match", problems)
-        if "controller" in profile and isinstance(match, dict) and match and match_tier(match) == "chipset":
-            # one model's pad, or one unit's (docs/topics/configuration.md#validation); an empty or
-            # malformed match is reported above
-            problems.add(f"{here}.controller: only a profile that matches by model or serial carries controller facts")
-        elif "controller" in profile:
-            # a name that isn't text is reported above; the block is still checked, under a stand-in name
-            named = name if isinstance(name, str) and name else "unnamed"
-            _check_controller(profile["controller"], f"{here}.controller", named, problems)
-        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", "controller")}
+        for facts in [each for each in MODEL_FACTS if each in profile]:
+            if isinstance(match, dict) and match and match_tier(match) == "chipset":
+                # one model's pad or screens, or one unit's; a match that is empty or no map has its own message above
+                problems.add(f"{here}.{facts}: only a profile that matches by model or serial carries {facts} facts")
+                continue
+            try:
+                # a name that isn't text is reported above; the block is still checked, under a stand-in name
+                MODEL_FACTS[facts](profile[facts], name if isinstance(name, str) and name else "unnamed")
+            except ValueError as exc:
+                problems.add(f"{here}.{facts}: {exc}")
+        overrides = {k: v for k, v in profile.items() if k not in ("name", "match", *MODEL_FACTS)}
         _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings, apps=apps)
-
-
-def _check_controller(value, path, name, problems) -> None:
-    """A profile's `controller:` facts (docs/topics/devices.md#controllers): a models file's form, less the file's
-    format and profile."""
-    if isinstance(value, dict) and {"format", "profile"} & value.keys():
-        problems.add(f"{path}: format and profile belong to the file, not a profile")
-        return
-    try:
-        controller_from(value, profile=name)
-    except ValueError as exc:
-        problems.add(f"{path}: {exc}")
 
 
 def _check_match(match, path, problems) -> None:

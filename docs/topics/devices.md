@@ -36,12 +36,12 @@ To support another model:
 2. Put its settings in a profile that matches its model
    ([configuration.md](configuration.md#matching-a-device)), or contribute a built-in model profile.
 3. If its SoC part number is missing, add it to a chipset family.
-4. Probe its controller with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
+4. Probe its controller and read its screens with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
    - For a built-in model profile, `reap-scan models accept <profile>` stores the facts in
-     `src/reap/data/models/<profile>.json`. No `controller:` goes into `profiles.yaml` by hand: one there
+     `src/reap/data/models/<profile>.json`. No `controller:` or `screen:` goes into `profiles.yaml` by hand: one there
      beside a models file is refused.
-   - For a profile of your own in `config.yaml`, copy the session's `facts.json` (under `var/probes/`),
-     less its `format` and `profile`, into the profile's `controller:`
+   - For a profile of your own in `config.yaml`, copy each block of the session's `facts.json` (under
+     `var/probes/`) that isn't `null` into the profile, as `controller:` or `screen:`
      ([configuration.md](configuration.md#validation)).
 
    Without the facts, reap writes no controller binds on that model
@@ -88,11 +88,11 @@ left out on purpose: each one identifies a single unit, and nothing built-in use
 
 ## Controllers
 
-Each target model's controller facts are stored in `src/reap/data/models/<profile>.json`, and reap
-attaches them to the model's built-in profile as its `controller:` block when it loads
+Each target model's controller facts are the `controller` block of `src/reap/data/models/<profile>.json`, which reap
+attaches to the model's built-in profile as `controller:` when it loads
 ([defaults.md](defaults.md#model-profiles)). Their fields are in [scanning.md](scanning.md#the-facts).
 
-- **Imported:** all four files were imported from the earlier project's probe of one device of each model
+- **Imported:** all four models' controller facts, from the earlier project's probe of one device of each model
   (`retro-emulation-scripts/discovered/device_specs.yaml`). That file records no build fingerprint, so
   `probed.fingerprint` is `imported`, and `probed.date` is 2026-09-19, the date it gives for the Thor's
   and the DMG's reads. `probed.android` is 13, which check 1 read on 2026-10-12
@@ -100,9 +100,9 @@ attaches them to the model's built-in profile as its `controller:` block when it
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
 - **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
-  fingerprint and date; the rest of its facts are the imported ones, which the probe's pre-checks confirmed
+  fingerprint and date; the rest of its controller facts are the imported ones, which the probe's pre-checks confirmed
   where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
-  ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file. The probe's record, every
+  ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
   ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
 
@@ -129,6 +129,32 @@ attaches them to the model's built-in profile as its `controller:` block when it
 - **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so
   it's not bound. Its pad powers off when the screen sleeps, and
   `settings put global stay_on_while_plugged_in 7` keeps the screen awake during a session.
+
+## Screens
+
+A model's screen facts are its built-in screens, in Android's display order, so the first is the one apps open on.
+For each:
+
+- **`name`:** Android's name for it, in the device's language.
+- **`held`:** its whole width and height with the handheld as it's held, system bars included.
+- **`panel`:** its panel's own width and height. A handheld's panel is often mounted on its side, so these are the
+  same two numbers, often the other way round. A size changed with `wm size` is another pair, and the probe
+  refuses it.
+- **`rates`:** the refresh rates of its modes.
+- **`presentation`:** set where Android flags the screen for a second picture, as the Thor's lower one is.
+
+They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
+([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
+model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
+hold one ([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings
+([spec.md](../spec.md#planned-later-revisions)).
+
+| model | screen facts |
+|---|---|
+| Retroid Pocket 5 | read by reap: one screen, 1920x1080 as held, 60 Hz |
+| Retroid Pocket Nova, AYN Thor, AYANEO Pocket DMG | none yet |
+
+Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel 6.9". Nor are HDR types and brightness.
 
 ## Open checks
 

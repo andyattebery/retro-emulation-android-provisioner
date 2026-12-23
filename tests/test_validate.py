@@ -8,7 +8,7 @@ from reap.appdata import (
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
 from reap.errors import ConfigError
-from tests.test_appdata import FACTS, NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import FACTS, NOVA_CONTROLLER, NOVA_SCREEN
 
 IDS = {"nintendo_snes", "nintendo_ds"}
 
@@ -366,28 +366,38 @@ def test_data_folder_only_where_the_app_lets_it_move(apps):
                 " it is") in problems({"apps": {"ppsspp": {"data_folder": none}}}, apps=apps)
 
 
-def mine(controller):
-    return {"profiles": [{"name": "mine", "match": {"serial": "X"}, "controller": controller}]}
+def mine(match=None, **facts):
+    return {"profiles": [{"name": "mine", "match": match or {"serial": "X"}, **facts}]}
 
 
-def test_a_user_profile_may_carry_controller_facts_in_the_same_form():
-    validate_layer(mine(NOVA_WITHOUT_FORMAT_AND_PROFILE), "config.yaml", user=True, system_ids=set())
-    with pytest.raises(ConfigError, match=re.escape("profiles[0].controller: labels must be one of nintendo, xbox")):
-        validate_layer(mine({**NOVA_WITHOUT_FORMAT_AND_PROFILE, "labels": "sega"}), "config.yaml", user=True, system_ids=set())
+BLOCKS = pytest.mark.parametrize("facts, block", [("controller", NOVA_CONTROLLER), ("screen", NOVA_SCREEN)])
 
 
-def test_only_a_model_or_serial_profile_carries_controller_facts():
+def test_a_user_profile_may_carry_a_models_facts_in_the_same_form():
+    validate_layer(mine(controller=NOVA_CONTROLLER, screen=NOVA_SCREEN), "config.yaml", user=True, system_ids=set())
+    message = problems(mine(controller={**NOVA_CONTROLLER, "labels": "sega"}, screen={**NOVA_SCREEN, "screens": []}))
+    assert "profiles[0].controller: labels must be one of nintendo, xbox" in message
+    assert "profiles[0].screen: screens lists at least one screen" in message
+
+
+@BLOCKS
+def test_only_a_model_or_serial_profile_carries_a_models_facts(facts, block):
     for match in ({"model": "Retroid Pocket Nova"}, {"serial": "X"}):
-        validate_layer({"profiles": [{"name": "p", "match": match, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
-                       "config.yaml", user=True, system_ids=set())
-    message = "profiles[0].controller: only a profile that matches by model or serial carries controller facts"
-    with pytest.raises(ConfigError, match=re.escape(message)):
-        validate_layer({"profiles": [{"name": "sd8g2", "match": {"chipset": "snapdragon_8_gen_2"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}]},
-                       "config.yaml", user=True, system_ids=set())
+        validate_layer(mine(match, **{facts: block}), "config.yaml", user=True, system_ids=set())
+    message = problems(mine({"chipset": "snapdragon_8_gen_2"}, **{facts: block}))
+    assert f"profiles[0].{facts}: only a profile that matches by model or serial carries {facts} facts" in message
 
 
+@BLOCKS
 @pytest.mark.parametrize("field", [{"format": 1}, {"profile": "rp-nova"}])
-def test_a_profiles_controller_block_carries_no_format_or_profile(field):
-    message = "profiles[0].controller: format and profile belong to the file, not a profile"
-    with pytest.raises(ConfigError, match=re.escape(message)):
-        validate_layer(mine({**NOVA_WITHOUT_FORMAT_AND_PROFILE, **field}), "config.yaml", user=True, system_ids=set())
+def test_a_profiles_block_carries_no_format_or_profile(facts, block, field):
+    assert f"profiles[0].{facts}: unknown field {next(iter(field))}; it holds probed, " in problems(mine(**{facts: {**block, **field}}))
+
+
+@pytest.mark.parametrize("typed, meant", [("controler", "controller"), ("screens", "screen"), ("mach", "match")])
+def test_a_profiles_mistyped_key_gets_the_closest_one(typed, meant):
+    assert f"profiles[0]: unknown key `{typed}` (did you mean `{meant}`?)" in problems(mine(**{typed: {}}))
+
+
+def test_a_models_facts_belong_in_a_profile():
+    assert "top level: unknown key `screen`" in problems({"screen": NOVA_SCREEN})

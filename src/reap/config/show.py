@@ -11,16 +11,12 @@ from reap.config.resolve import Resolved
 KEY_WIDTH_MAX = 48
 VALUE_WIDTH_MAX = 24
 
-# A model's controller facts are one row, the model probed and its arrangements, not their ~90 leaves: a higher
-# tier replaces them whole (reap.config.merge.ATOMIC), so one tier sets all of them.
-CONTROLLER = ("controller",)
-
 
 def _leaves(values: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], Any]]:
     for key in sorted(values):
         value = values[key]
         path = prefix + (key,)
-        if isinstance(value, dict) and value and path != CONTROLLER:
+        if isinstance(value, dict) and value and path not in MODEL_ROWS:
             yield from _leaves(value, path)
         else:
             yield path, value
@@ -40,6 +36,16 @@ def _controller(value: dict) -> str:
     return f"{value['probed']['model']}: {', '.join(value['arrangements'])}"
 
 
+def _screen(value: dict) -> str:
+    screens = ", ".join(f"{screen['name']} {'x'.join(map(str, screen['held']))}" for screen in value["screens"])
+    return f"{value['probed']['model']}: {screens}"
+
+
+# A model's facts are one row for each block: the model probed and its arrangements, or its screens as held. A higher
+# tier replaces a block whole (reap.config.merge.ATOMIC), so one tier sets all of its leaves.
+MODEL_ROWS = {("controller",): _controller, ("screen",): _screen}
+
+
 def _unused(path: tuple[str, ...], values: dict) -> bool:
     if len(path) == 3 and path[0] == "systems" and path[2] == "core":
         return values["systems"][path[1]].get("emulator") != "retroarch"
@@ -47,15 +53,15 @@ def _unused(path: tuple[str, ...], values: dict) -> bool:
 
 
 def render(resolved: Resolved, secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset()) -> str:
-    """One row per leaf, and one for the controller facts: its path, its value, and the tier that set it. A path in
+    """One row per leaf, and one for each block of a model's facts: its path, its value, and the tier that set it. A path in
     `secret` (a raw key the stored scan marks secret: reap.config.settings.secret_paths) shows (secret) in place of
     its value."""
     rows = []
     for path, value in _leaves(resolved.values):
         if path in secret:
             text = "(secret)"
-        elif path == CONTROLLER:
-            text = _controller(value)
+        elif path in MODEL_ROWS:
+            text = MODEL_ROWS[path](value)
         else:
             text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
