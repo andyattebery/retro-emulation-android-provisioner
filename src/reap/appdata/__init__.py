@@ -3,8 +3,7 @@
 - `scan`: an app's stored scan, data/apps/<app>.scan.json, and what can be asked of its facts;
 - `settings`: the settings list, data/settings.json;
 - `mapping`: an app's mapping, data/apps/<app>.yaml, and its check against the stored scan and the settings list;
-- `controller`: a model's controller facts, data/models/<profile>.json;
-- `screen`: a model's screen facts, a profile's `screen:` block;
+- `model`: a model's stored facts, data/models/<profile>.json, whose two blocks are `controller`'s and `screen`'s;
 - `folders`: the folder table, data/folders.json;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
 - `apps`: Apps, which loads each of an app's files once;
@@ -18,7 +17,6 @@ from reap.appdata.apps import Apps
 from reap.appdata.common import BUTTONS, SLOTS, Probed, data_dir, text
 from reap.appdata.controller import (
     ARRANGEMENTS,
-    CONTROLLER_FORMAT,
     LABELS,
     SETTINGS_TABLES,
     SIGNS,
@@ -29,9 +27,6 @@ from reap.appdata.controller import (
     Switch,
     controller_from,
     controller_json,
-    dump_controller,
-    load_controller,
-    save_controller,
 )
 from reap.appdata.cores import CORE_FORMAT, CoreSource, StoredCore, dump_core, load_core, save_core
 from reap.appdata.folders import FOLDERS_FORMAT, Folders, dump_folders, load_folders, save_folders
@@ -56,6 +51,7 @@ from reap.appdata.mapping import (
     load_mapping,
     save_reviewed,
 )
+from reap.appdata.model import MODEL_FORMAT, StoredModel, dump_model, load_model, model_from, save_model
 from reap.appdata.scan import (
     AUTODETECT,
     BASES,

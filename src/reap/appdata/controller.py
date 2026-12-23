@@ -1,20 +1,15 @@
-"""Each model's controller facts, reap/data/models/<profile>.json (docs/topics/devices.md#controllers): a closed schema,
-written like the stored scan."""
+"""A model's controller facts (docs/topics/devices.md#controllers): a closed schema, held in its models file beside the
+screen facts."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any
 
-from reap.appdata.common import SLOTS, Probed, _built, _check, _drop_none, _json, _lines, _record, _text_field, _write_atomic
-from reap.errors import ConfigError
+from reap.appdata.common import SLOTS, Probed, _built, _check, _drop_none, _json, _lines, _record, _text_field
 
-# A model's controller facts (docs/topics/devices.md#controllers), in data/models/<profile>.json. An arrangement is
-# one of device.controller_mode's values; labels say where A is printed: east (nintendo) or south (xbox); the
-# arrangement switch is a key in one of Android's settings tables.
-CONTROLLER_FORMAT = 1
+# An arrangement is one of device.controller_mode's values; labels say where A is printed: east (nintendo) or south
+# (xbox); the arrangement switch is a key in one of Android's settings tables.
 ARRANGEMENTS = ("xbox", "retro")
 LABELS = ("nintendo", "xbox")
 SETTINGS_TABLES = ("system", "secure", "global")
@@ -104,8 +99,7 @@ class Arrangement:
 class Controller:
     """A model's controller facts (docs/topics/devices.md#controllers): the built-in profile they belong to, what they
     were probed on, where the letters are printed, the arrangement switch (None on a model with one arrangement), and
-    each arrangement's pad and slots. data/models/<profile>.json holds them; load_builtin attaches them to the
-    profile as its `controller:` block."""
+    each arrangement's pad and slots."""
 
     profile: str
     probed: Probed
@@ -134,18 +128,10 @@ class Controller:
 _CONTROLLER_FIELDS = ("probed", "labels", "switch", "arrangements")
 
 
-def controller_from(data: Any, *, profile: str | None = None) -> Controller:
-    """Controller facts from their JSON: a models file's, which carries its format and profile, or a profile's
-    `controller:` block, which carries neither, so `profile` names it. The data's own profile wins. A ValueError
-    names the field that's wrong."""
-    if not isinstance(data, dict):
-        raise ValueError(f"expected a map, not {data!r}")
-    if data.get("format", CONTROLLER_FORMAT) != CONTROLLER_FORMAT:
-        raise ValueError(f"format {data['format']!r} isn't {CONTROLLER_FORMAT}; accept it again")
-    _record(data, "", _CONTROLLER_FIELDS, ("format", "profile"))
-    profile = data.get("profile", profile)
-    if profile is None:
-        raise ValueError("needs profile, the name of the model profile the facts belong to")
+def controller_from(data: Any, *, profile: str) -> Controller:
+    """Controller facts from their JSON, a models file's `controller` or a profile's `controller:` block. Neither names
+    the profile they belong to, so `profile` does. A ValueError names the field that's wrong."""
+    _record(data, "", _CONTROLLER_FIELDS)
     probed = _built("probed", Probed, **_record(data["probed"], "probed", ("model", "fingerprint", "android", "date")))
     switch = data["switch"]
     if switch is not None:
@@ -172,7 +158,7 @@ def _signal_json(s: Signal | None) -> dict[str, Any] | None:
 
 
 def controller_json(c: Controller) -> dict[str, Any]:
-    """The facts as a profile's `controller:` block: a models file's form without its format and profile."""
+    """The facts as a models file's `controller` and a profile's `controller:` block."""
     return {
         "probed": asdict(c.probed),
         "labels": c.labels,
@@ -184,9 +170,8 @@ def controller_json(c: Controller) -> dict[str, Any]:
     }
 
 
-def dump_controller(c: Controller) -> str:
-    """The facts as data/models/<profile>.json holds them: format and profile, then controller_json's keys, in a fixed
-    order with one slot per line in SLOTS order, so that a diff shows exactly what changed."""
+def controller_lines(c: Controller) -> list[str]:
+    """The block as a models file lays it out: controller_json's keys, with one slot per line in SLOTS order."""
     block = controller_json(c)
     arrangements: list[str] = []
     for i, (name, arrangement) in enumerate(block["arrangements"].items()):
@@ -199,10 +184,8 @@ def dump_controller(c: Controller) -> str:
             "      }",
             "    }" + ("," if i < len(block["arrangements"]) - 1 else ""),
         ]
-    lines = [
+    return [
         "{",
-        f'  "format": {CONTROLLER_FORMAT},',
-        f'  "profile": {_json(c.profile)},',
         f'  "probed": {_json(block["probed"])},',
         f'  "labels": {_json(block["labels"])},',
         f'  "switch": {_json(block["switch"])},',
@@ -211,29 +194,3 @@ def dump_controller(c: Controller) -> str:
         "  }",
         "}",
     ]
-    return "\n".join(lines) + "\n"
-
-
-def save_controller(models_dir: Path, c: Controller) -> None:
-    _write_atomic(Path(models_dir) / f"{c.profile}.json", dump_controller(c))
-
-
-def load_controller(models_dir: Path, profile: str) -> Controller | None:
-    """The facts in <models_dir>/<profile>.json, or None when there's no such file. The profile they belong to is the
-    one the file names, so a probe session's facts.json reads as load_controller(folder, "facts"). A file that isn't
-    exactly what dump_controller writes for its facts is refused, as load_stored refuses a hand-edited stored scan."""
-    path = Path(models_dir) / f"{profile}.json"
-    if not path.exists():
-        return None
-    try:
-        text = path.read_text(encoding="utf-8")
-        data = json.loads(text)
-    except (OSError, ValueError) as exc:
-        raise ConfigError(f"{path}: not readable JSON ({exc})") from exc
-    try:
-        controller = controller_from(data)
-    except ValueError as exc:
-        raise ConfigError(f"{path}: {exc}") from exc
-    if dump_controller(controller) != text:
-        raise ConfigError(f"{path}: not exactly what accept writes, so it was edited by hand; accept it again")
-    return controller

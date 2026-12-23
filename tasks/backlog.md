@@ -159,6 +159,9 @@ the item, and where the detail is.
   on 2026-10-14; the import keeps the same data either way. Also the core options plan: the options reader over the
   24 cores' `libretro_core_options.h` (v2, v1 and `retro_variable` forms), filling `options` in `data/cores/`.
   (plans/2026-11-08-impl-09-design.md, decisions 1 and 3)
+- 2026-12-23 display plan 1 → the Nova, the Thor and the Pocket DMG, when at hand: `reap-scan models probe --screen`, then
+  `accept`; nothing to press. Their models files hold `"screen": null` until then, so nothing that depends on the screen is
+  worked out for them. (plans/2026-12-23-display-1-screen-facts.md)
 - 2026-10-20 probe-slots → the RP5 and the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's
   triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
   RetroArch's `_btn` key there; the RP5's and Thor's imported facts still hold the axis alone, from the earlier
@@ -489,6 +492,11 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   with a non-numeric value; the split `+` rule assumes rest at the split value; untested edge cases (release before
   press, upper-case `0X`, CRLF, no ABS block) and a KEYBOARD-class gpio fixture with an empty KeyLayoutFile.
   (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-12-23 display plan 1's pre-flight: probe session minors: two models whose names shorten alike, probed on one day, share a
+  folder, so the second's session replaces the first's (neither takes the other's facts); stored facts that change after
+  that day's session are put back by its `accept`, which the comparison shows; a full probe whose screens can't be read keeps
+  that day's screen facts but not the `dumpsys display` text behind them; a key layout file isn't numbered, so a later read
+  replaces one that changed that day. (src/reap/scan/models.py)
 - 2026-10-19 impl-06: probe session minors: the poll's `>=` may stop on a transient dual listing; "which input node"
   re-asked at every pad read; one-sided changed keys say "nothing changed" and an `n` loses their warnings; Ctrl-C
   during `write_session` leaves a `.tmp` folder; `accept` doesn't refuse a profile carrying `controller:` in

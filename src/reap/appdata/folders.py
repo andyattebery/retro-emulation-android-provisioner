@@ -62,7 +62,7 @@ def save_folders(data_dir: Path, f: Folders) -> None:
 
 def load_folders(data_dir: Path) -> Folders | None:
     """The table in <data_dir>/folders.json, or None when there's no such file. A file that isn't exactly what
-    dump_folders writes for its table is refused, as load_controller refuses a hand-edited models file."""
+    dump_folders writes for its table is refused, as load_model refuses a hand-edited models file."""
     path = Path(data_dir) / "folders.json"
     if not path.exists():
         return None

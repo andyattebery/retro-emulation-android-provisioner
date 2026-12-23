@@ -51,21 +51,21 @@ from reap.appdata import (
     dump_stored,
     find_key,
     key_json,
-    load_controller,
     load_core,
     load_folders,
     load_mapping,
+    load_model,
     load_settings,
     load_stored,
+    model_from,
     place_item,
     place_json,
-    save_controller,
     save_core,
     save_folders,
+    save_model,
     save_reviewed,
     save_stored,
     screen_from,
-    screen_json,
     stored_rate,
     key_item,
     system_item,
@@ -1148,8 +1148,7 @@ def test_apps_loads_each_app_once_and_checks_its_mapping(tmp_path):
         apps.mapping("retroarch")
 
 
-NOVA = {  # the design view's example, abridged to one arrangement plus the switch
-    "format": 1, "profile": "rp-nova",
+NOVA_CONTROLLER = {  # a controller block, abridged: most slots send nothing
     "probed": {"model": "Retroid Pocket Nova", "fingerprint": "f", "android": 13, "date": "2026-09-19"},
     "labels": "nintendo",
     "switch": {"table": "system", "key": "flip_button_layout", "values": {"xbox": "1", "retro": "0"}},
@@ -1157,66 +1156,64 @@ NOVA = {  # the design view's example, abridged to one arrangement plus the swit
                               "slots": {**{s: None for s in SLOTS}, "south": {"key": 96}, "r2": {"axis": 22, "sign": "+"}, "l2": {"key": 104, "axis": 23, "sign": "+"}}},
                      "retro": {"pad": {"name": "Retroid Pocket Controller", "vendor": "2022", "product": "3001", "descriptor": "e"},
                               "slots": {s: None for s in SLOTS}}}}
-NOVA_WITHOUT_FORMAT_AND_PROFILE = {k: v for k, v in NOVA.items() if k not in ("format", "profile")}  # a profile's block
+NOVA_SCREEN = {  # the size as held is made up: the Nova's capture doesn't hold it
+    "probed": {"model": "Retroid Pocket Nova", "fingerprint": "g", "android": 13, "date": "2026-12-23"},
+    "screens": [{"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},
+                {"name": "Screen-2", "held": [1240, 1080], "panel": [1080, 1240], "rates": [59.94, 60], "presentation": True}]}
+NOVA = {"format": 1, "profile": "rp-nova", "controller": NOVA_CONTROLLER, "screen": NOVA_SCREEN}
 
 
-def test_a_controller_round_trips_through_its_json(tmp_path):
-    c = controller_from(NOVA)
-    assert c.arrangements["xbox"].slots["l2"] == Signal(key=104, axis=23, sign="+")
-    save_controller(tmp_path, c)
+def test_a_model_round_trips_through_its_json(tmp_path):
+    model = model_from(NOVA)
+    assert model.controller.arrangements["xbox"].slots["l2"] == Signal(key=104, axis=23, sign="+")
+    assert model.screen.screens[1] == Screen("Screen-2", (1240, 1080), (1080, 1240), (59.94, 60), presentation=True)
+    save_model(tmp_path, model)
     text = (tmp_path / "rp-nova.json").read_text(encoding="utf-8")
-    assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n')
-    assert '        "south": {"key": 96},\n' in text and len(text.splitlines()) == 67  # one slot per line, both arrangements
-    assert load_controller(tmp_path, "rp-nova") == c and load_controller(tmp_path, "thor") is None
+    assert json.loads(text) == NOVA
+    assert text.startswith('{\n  "format": 1,\n  "profile": "rp-nova",\n  "controller": {\n    "probed": {')
+    assert '          "south": {"key": 96},\n' in text  # one slot per line, and one screen
+    assert '      {"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},\n' in text
+    assert load_model(tmp_path, "rp-nova") == model and load_model(tmp_path, "thor") is None
+
+
+@pytest.mark.parametrize("block", ["controller", "screen"])
+def test_a_models_block_may_be_null_but_not_both(tmp_path, block):
+    model = model_from({**NOVA, block: None})
+    assert getattr(model, block) is None
+    save_model(tmp_path, model)
+    assert f'  "{block}": null' in (tmp_path / "rp-nova.json").read_text(encoding="utf-8").replace(",", "").splitlines()
+    assert load_model(tmp_path, "rp-nova") == model
+    with pytest.raises(ValueError, match="holds neither controller nor screen facts"):
+        model_from({**NOVA, "controller": None, "screen": None})
 
 
 @pytest.mark.parametrize("edit", [
     lambda text: text.replace('\n  "format": 1,', '\n    "format": 1,'),
-    lambda text: text.replace('"labels": "nintendo",\n  "switch"', '"switch"', 1).replace('\n  "arrangements"', '\n  "labels": "nintendo",\n  "arrangements"'),
-], ids=["format-line-re-indented", "labels-moved-after-switch"])
+    lambda text: text.replace('"labels": "nintendo",\n    "switch"', '"switch"', 1).replace('\n    "arrangements"', '\n    "labels": "nintendo",\n    "arrangements"'),
+    lambda text: text.replace('"held": [1280, 960], "panel": [960, 1280]', '"panel": [960, 1280], "held": [1280, 960]'),
+], ids=["format-line-re-indented", "labels-moved-after-switch", "held-moved-after-panel"])
 def test_a_hand_edited_models_file_is_refused(tmp_path, edit):
-    save_controller(tmp_path, controller_from(NOVA))
+    save_model(tmp_path, model_from(NOVA))
     path = tmp_path / "rp-nova.json"
-    edited = edit(path.read_text(encoding="utf-8"))
-    assert json.loads(edited) == NOVA  # the same facts, laid out differently
+    text = path.read_text(encoding="utf-8")
+    edited = edit(text)
+    assert edited != text and json.loads(edited) == NOVA  # the same facts, laid out differently
     path.write_text(edited, encoding="utf-8")
     with pytest.raises(ConfigError, match=r"rp-nova.json: not exactly what accept writes, so it was edited by hand; accept it again"):
-        load_controller(tmp_path, "rp-nova")
+        load_model(tmp_path, "rp-nova")
 
 
 @pytest.mark.parametrize("change, message", [
     ({"labels": "sega"}, "labels must be one of nintendo, xbox"),
     ({"switch": None}, "arrangements: one arrangement without a switch, not xbox, retro"),
     ({"switch": {"table": "system", "key": "k", "values": {"xbox": "1"}}}, "switch: values names both arrangements"),
-    ({"arrangements": {"xbox": {"pad": NOVA["arrangements"]["xbox"]["pad"], "slots": {"south": {"key": 96}}}, "retro": NOVA["arrangements"]["retro"]}}, "arrangements.xbox.slots: missing north, east, west, "),
-    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {"axis": 22}}}}}, "arrangements.xbox.slots.south: an axis needs a sign"),
-    ({"arrangements": {**NOVA["arrangements"], "xbox": {**NOVA["arrangements"]["xbox"], "slots": {**NOVA["arrangements"]["xbox"]["slots"], "south": {}}}}}, "arrangements.xbox.slots.south: a signal has a key, an axis or both"),
-    ({"format": 2}, "format 2 isn't 1; accept it again"),
+    ({"arrangements": {"xbox": {"pad": NOVA_CONTROLLER["arrangements"]["xbox"]["pad"], "slots": {"south": {"key": 96}}}, "retro": NOVA_CONTROLLER["arrangements"]["retro"]}}, "arrangements.xbox.slots: missing north, east, west, "),
+    ({"arrangements": {**NOVA_CONTROLLER["arrangements"], "xbox": {**NOVA_CONTROLLER["arrangements"]["xbox"], "slots": {**NOVA_CONTROLLER["arrangements"]["xbox"]["slots"], "south": {"axis": 22}}}}}, "arrangements.xbox.slots.south: an axis needs a sign"),
+    ({"arrangements": {**NOVA_CONTROLLER["arrangements"], "xbox": {**NOVA_CONTROLLER["arrangements"]["xbox"], "slots": {**NOVA_CONTROLLER["arrangements"]["xbox"]["slots"], "south": {}}}}}, "arrangements.xbox.slots.south: a signal has a key, an axis or both"),
 ])
 def test_a_malformed_controller_is_refused_with_its_reason(change, message):
     with pytest.raises(ValueError, match=re.escape(message)):
-        controller_from({**NOVA, **change})
-
-
-def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
-    (tmp_path / "rp-nova.json").write_text('{"format": 1,', encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"rp-nova.json: not readable JSON"):
-        load_controller(tmp_path, "rp-nova")
-    (tmp_path / "rp-nova.json").write_text(json.dumps({**NOVA, "labels": "sega"}), encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"rp-nova.json: labels must be one of nintendo, xbox"):
-        load_controller(tmp_path, "rp-nova")
-
-
-NOVA_SCREEN = {  # the size as held is made up: the Nova's capture doesn't hold it
-    "probed": {"model": "Retroid Pocket Nova", "fingerprint": "g", "android": 13, "date": "2026-12-23"},
-    "screens": [{"name": "Built-in Screen", "held": [1280, 960], "panel": [960, 1280], "rates": [60, 120]},
-                {"name": "Screen-2", "held": [1240, 1080], "panel": [1080, 1240], "rates": [59.94, 60], "presentation": True}]}
-
-
-def test_screens_round_trip_through_their_json():
-    facts = screen_from(NOVA_SCREEN)
-    assert facts.screens[1] == Screen("Screen-2", (1240, 1080), (1080, 1240), (59.94, 60), presentation=True)
-    assert screen_json(facts) == NOVA_SCREEN
+        controller_from({**NOVA_CONTROLLER, **change}, profile="rp-nova")
 
 
 @pytest.mark.parametrize("change, message", [
@@ -1247,6 +1244,19 @@ def test_screens_are_at_least_one_each_with_its_own_name():
 @pytest.mark.parametrize("given, stored", [(60.000004, "60"), (120.00001, "120"), (59.94, "59.94"), (90, "90")])
 def test_a_rate_is_stored_to_two_places_and_whole_where_it_is_one(given, stored):
     assert str(stored_rate(given)) == stored
+
+
+def test_an_unreadable_models_file_is_a_config_error_naming_it(tmp_path):
+    def refused(text):
+        (tmp_path / "rp-nova.json").write_text(text, encoding="utf-8")
+        with pytest.raises(ConfigError) as caught:
+            load_model(tmp_path, "rp-nova")
+        return str(caught.value)
+
+    assert "rp-nova.json: not readable JSON" in refused('{"format": 1,')
+    assert "rp-nova.json: controller: labels must be one of nintendo, xbox" in refused(json.dumps({**NOVA, "controller": {**NOVA_CONTROLLER, "labels": "sega"}}))
+    assert "rp-nova.json: screen: needs screens" in refused(json.dumps({**NOVA, "screen": {"probed": NOVA_SCREEN["probed"]}}))
+    assert "rp-nova.json: format 2 isn't 1; accept it again" in refused(json.dumps({**NOVA, "format": 2}))
 
 
 def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):

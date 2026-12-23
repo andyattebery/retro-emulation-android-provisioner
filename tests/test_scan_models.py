@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from reap.appdata import ARRANGEMENTS, SLOTS, Arrangement, Controller, Pad, Probed, Signal, Switch, controller_from, load_controller
+from reap.appdata import ARRANGEMENTS, SLOTS, Arrangement, Controller, Pad, Probed, Screen, ScreenFacts, Signal, StoredModel, Switch, load_model, model_from, save_model
 from reap.errors import DeviceError
 from reap.scan import models
 from reap.scan.models import (
@@ -16,10 +16,12 @@ from reap.scan.models import (
     Event,
     InputNode,
     KeyLayout,
+    Known,
     Refused,
     Session,
     choose_device,
-    compare_controller,
+    compare_model,
+    known_facts,
     latest_session,
     parse_abs_ranges,
     parse_dumpsys_input,
@@ -35,7 +37,8 @@ from reap.scan.models import (
     write_session,
 )
 from tests.fakes import FakeAdb, FakeDevice, device_props
-from tests.test_appdata import NOVA
+from tests.test_appdata import NOVA, NOVA_SCREEN
+from tests.test_scan_display import NOVA_DISPLAY, THOR_DISPLAY
 
 NOVA_DEVICES = """\
 I: Bus=0003 Vendor=2022 Product=3002 Version=0111
@@ -330,6 +333,8 @@ SET = "set the controller style to xbox, then press Enter; or n if this model ha
 PROFILES = [{"name": "thor", "match": {"model": "AYN Thor"}}, {"name": "rp-nova", "match": {"model": "Retroid Pocket Nova"}}]
 NOVA_PROPS = {"ro.product.model": "Retroid Pocket Nova", "ro.build.fingerprint": "Retroid/nova/nova:13/TKQ1/2026091:user/release-keys", "ro.build.version.release": "13"}
 
+NOTHING_TO_COPY = "^--slots needs the other slots from today's session or the stored facts, and neither has them for Retroid Pocket Nova$"
+
 RETRO_DEVICES = NOVA_DEVICES.replace("Xbox Wireless Controller", "Retroid Pocket Controller").replace("Product=3002", "Product=3001").replace("event5", "event6")
 GPIO_ONLY = NOVA_DEVICES[NOVA_DEVICES.index("I: Bus=0019") :]
 HELPER_NODE = """\
@@ -426,7 +431,7 @@ class Nova:
     the hand flip sets. `js=False` lists no `jsN` handler; `classes=False` prints dumpsys input's classes as hex
     flags, as Android did before 12. A capture that is an exception is raised, as adb dropping would."""
 
-    def __init__(self, captures, *, start="0", also=None, extra_node="", dumpsys=None, model="Retroid Pocket Nova", js=True, classes=True, dumpsys_lag=0, follows=("flip", "put")):
+    def __init__(self, captures, *, start="0", also=None, extra_node="", dumpsys=None, model="Retroid Pocket Nova", js=True, classes=True, dumpsys_lag=0, follows=("flip", "put"), display=NOVA_DISPLAY):
         self.tables = {
             "system": {"flip_button_layout": start, "screen_brightness": "102"},
             "secure": {"android_id": "5f1c"},
@@ -441,6 +446,7 @@ class Nova:
         self.stale_dumpsys: list[str] = []
         self.dev = FakeDevice(props=device_props(**{**NOVA_PROPS, "ro.product.model": model}))
         self.dev.on("cat /proc/bus/input/devices", lambda c: self.stale.pop(0) if self.stale else self._listed())
+        self.dev.on("dumpsys display", lambda c: display)
         self.dev.on("dumpsys input", lambda c: self.stale_dumpsys.pop(0) if self.stale_dumpsys else self._dumpsys())
         self.dev.on("cat /vendor/usr/keylayout/", lambda c: LAYOUTS[c.rsplit("/", 1)[1]])
         self.dev.on("settings list", lambda c: "".join(f"{k}={v}\n" for k, v in self.tables[c.split()[-1]].items()))
@@ -509,6 +515,11 @@ def answers(nova, more=None):
     return Ask({"set the controller style": nova.flip, "which arrangement": "retro", "press": "", "nothing?": "y", "where is A": "east", **(more or {})})
 
 
+def known(facts):
+    """A probe of a part's `known_for`: the stored facts, whatever the model."""
+    return lambda profile, model: Known(facts)
+
+
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     monkeypatch.setattr(models, "sleep", lambda seconds: None)
@@ -519,7 +530,7 @@ def test_a_probe_session_records_both_arrangements_and_restores_the_switch():
     ask = answers(nova)
     out = io.StringIO()
     session = probe(nova.dev, ask, out, PROFILES, "2026-10-19")
-    c = session.controller
+    c = session.facts.controller
     assert c.profile == "rp-nova" and c.labels == "nintendo"
     assert c.probed == Probed("Retroid Pocket Nova", NOVA_PROPS["ro.build.fingerprint"], 13, "2026-10-19")
     assert c.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
@@ -536,8 +547,10 @@ def test_a_probe_session_records_both_arrangements_and_restores_the_switch():
     assert streamed.count("getevent /dev/input/event5 2>&1") == 24 and streamed.count("getevent /dev/input/event6 2>&1") == 24 and len(streamed) == 48
     assert all(record[2] - record[1] <= 1 for record in nova.dev.streams)  # each stream closes at the release, before its SYN line
     assert nova.dev.commands.count("pkill -x getevent") == 48 and nova.dev.commands.count("cmd notification cancel reap-probe") == 1
-    assert "02-input-devices.txt" in session.raw and "Vendor_2022_Product_3002.kl" in session.raw
-    assert {"01-getprop.txt", "Vendor_2022_Product_3001.kl", "10-xbox-input-devices.txt", "13-xbox-north.txt"} <= set(session.raw)
+    assert session.facts.screen == ScreenFacts(c.probed, (Screen("Built-in Screen", (1280, 960), (960, 1280), (60, 120)),))
+    assert session.raw["02-dumpsys-display.txt"] == NOVA_DISPLAY and nova.dev.commands[1] == "dumpsys display"  # before any press
+    assert "03-input-devices.txt" in session.raw and "Vendor_2022_Product_3002.kl" in session.raw
+    assert {"01-getprop.txt", "Vendor_2022_Product_3001.kl", "11-xbox-input-devices.txt", "14-xbox-north.txt"} <= set(session.raw)
     assert len([name for name in session.raw if re.fullmatch(r"\d\d-(xbox|retro)-(" + "|".join(SLOTS) + r")\.txt", name)]) == 48
     assert ask.prompts.count("nothing? [y/n]") == 1 and session.warnings == []
     # each prompt names the control, in the terminal and on the handset, and each capture's result is echoed as it's taken
@@ -554,13 +567,13 @@ def test_a_flip_that_changed_nothing_is_asked_again():
     ask = answers(nova, {"set the controller style": "", "nothing changed; set": nova.flip})
     session = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19")
     assert [p for p in ask.prompts if "set the controller style" in p] == [SET, "nothing changed; " + SET]
-    assert session.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+    assert session.facts.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
 
 
 def test_a_model_with_one_arrangement_has_no_switch():
     nova = Nova(XBOX_CAPTURES, start="1")
     ask = answers(nova, {"set the controller style": "n"})
-    c = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19").controller
+    c = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19").facts.controller
     assert c.switch is None and list(c.arrangements) == ["xbox"]
     assert c.arrangements["xbox"].pad.name == "Xbox Wireless Controller" and c.arrangements["xbox"].slots["south"] == Signal(key=96)
     assert [p for p in ask.prompts if p.startswith("which arrangement") or p.startswith("set the controller style")] == [
@@ -576,7 +589,7 @@ def test_a_flip_that_changed_two_keys_asks_which():
     session = probe(nova.dev, ask, out, PROFILES, "2026-10-19")
     assert "which key is the switch? [1-2]" in ask.prompts
     assert "  1. system flip_button_layout: 0 -> 1\n  2. global boot_count: 7 -> 8\n" in out.getvalue()
-    assert session.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+    assert session.facts.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
     assert session.warnings == ["secure flip_hint_shown is set only after the change, so it can't be the switch"]
 
 
@@ -584,7 +597,7 @@ def test_several_input_nodes_are_chosen_by_asking():
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, extra_node=HELPER_NODE)
     out = io.StringIO()
     ask = answers(nova, {"which input node is the pad? [1-2]": "2"})
-    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").controller
+    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").facts.controller
     assert ask.prompts.count("which input node is the pad? [1-2]") == 3  # the first read, and after each change
     assert "  1. Retroid Gamepad Helper (1d79:0201)\n  2. Retroid Pocket Controller (2022:3001)\n" in out.getvalue()
     assert (c.arrangements["xbox"].pad.name, c.arrangements["retro"].pad.name) == ("Xbox Wireless Controller", "Retroid Pocket Controller")
@@ -596,9 +609,9 @@ def test_an_empty_capture_says_so_and_answered_n_is_captured_again():
     out = io.StringIO()
     ask = answers(nova, {"set the controller style": "n", "nothing?": "n"})
     session = probe(nova.dev, ask, out, PROFILES, "2026-10-19")
-    assert session.controller.arrangements["xbox"].slots["north"] == Signal(key=100)
+    assert session.facts.controller.arrangements["xbox"].slots["north"] == Signal(key=100)
     assert out.getvalue().count("press north (top face button)\n") == 2 and ask.prompts.count("nothing? [y/n]") == 1
-    assert [name for name in session.raw if name.endswith("-xbox-north.txt")] == ["08-xbox-north.txt", "09-xbox-north.txt"]
+    assert [name for name in session.raw if name.endswith("-xbox-north.txt")] == ["09-xbox-north.txt", "10-xbox-north.txt"]
     assert "saw nothing\npress north (top face button)\n  north: {key: 100}\n" in out.getvalue() and "the capture printed" not in out.getvalue()
 
 
@@ -619,7 +632,7 @@ def test_a_capture_with_events_but_no_signal_asks_and_says_what_it_saw():
     nova = Nova([released, NOVA_PRESSES["north"], jitter, NOVA_PRESSES["south"], *XBOX_CAPTURES[2:]], start="1")
     out = io.StringIO()
     ask = answers(nova, {"set the controller style": "n", "nothing?": "n"})
-    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").controller
+    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").facts.controller
     assert (c.arrangements["xbox"].slots["north"], c.arrangements["xbox"].slots["south"]) == (Signal(key=100), Signal(key=96))
     assert ask.prompts.count("nothing? [y/n]") == 2
     assert "saw scancode 308 without a press\n" in out.getvalue() and "saw small moves on abs code 0\n" in out.getvalue()
@@ -628,7 +641,7 @@ def test_a_capture_with_events_but_no_signal_asks_and_says_what_it_saw():
 def test_with_no_js_handler_the_pad_is_the_node_dumpsys_input_calls_a_gamepad():
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, js=False, extra_node=HELPER_NODE)  # the helper has no dumpsys block
     ask = answers(nova)
-    c = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19").controller
+    c = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-19").facts.controller
     assert not any(p.startswith("which input node") for p in ask.prompts)
     assert (c.arrangements["xbox"].pad.name, c.arrangements["retro"].pad.name) == ("Xbox Wireless Controller", "Retroid Pocket Controller")
 
@@ -637,7 +650,7 @@ def test_with_neither_rule_every_node_with_a_vendor_is_listed_and_the_answer_tak
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, js=False, classes=False, extra_node=UINPUT_NODE)
     out = io.StringIO()
     ask = answers(nova, {"which input node is the pad? [1-2]": "1"})
-    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").controller
+    c = probe(nova.dev, ask, out, PROFILES, "2026-10-19").facts.controller
     assert ask.prompts.count("which input node is the pad? [1-2]") == 3
     heading = "no node has a jsN handler or a GAMEPAD or JOYSTICK class in dumpsys input; the nodes with a vendor:\n"
     assert heading + "  1. Xbox Wireless Controller (2022:3002)\n  2. gpio-keys (0001:0001)\n" in out.getvalue()
@@ -649,19 +662,20 @@ def test_with_neither_rule_every_node_with_a_vendor_is_listed_and_the_answer_tak
 def test_no_node_with_a_vendor_is_refused():
     dev = FakeDevice(props=device_props(**NOVA_PROPS))
     dev.on("cat /proc/bus/input/devices", lambda c: UINPUT_NODE)
+    dev.on("dumpsys display", lambda c: NOVA_DISPLAY)
     dev.on("dumpsys input", lambda c: NOVA_DUMPSYS)
     with pytest.raises(Refused, match=r"^no input node in /proc/bus/input/devices has a vendor$") as refused:
         probe(dev, Ask({}), io.StringIO(), PROFILES, "2026-10-19")
-    assert set(refused.value.raw) == {"01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"}
+    assert set(refused.value.raw) == {"01-getprop.txt", "02-dumpsys-display.txt", "03-input-devices.txt", "04-dumpsys-input.txt"}
 
 
 def test_after_a_change_the_pad_read_waits_for_dumpsys_input_to_catch_up():
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, dumpsys_lag=2)
     session = probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
-    assert session.controller.arrangements["retro"].pad.descriptor == "dc75afea6a3b2f2a3a5a8b4c0c2e1f3d4e5f6a7b"
+    assert session.facts.controller.arrangements["retro"].pad.descriptor == "dc75afea6a3b2f2a3a5a8b4c0c2e1f3d4e5f6a7b"
     assert nova.dev.commands.count("dumpsys input") == 1 + 3 + 3  # the first read, then each change's two lagging reads and one more
     kept = [name for name in session.raw if name.endswith("dumpsys-input.txt")]  # of the reads it waited through, the last
-    assert kept == ["03-dumpsys-input.txt", "11-xbox-dumpsys-input.txt", "38-retro-dumpsys-input.txt"]
+    assert kept == ["04-dumpsys-input.txt", "12-xbox-dumpsys-input.txt", "39-retro-dumpsys-input.txt"]
     assert "Path: /dev/input/event5" in session.raw[kept[1]] and "Path: /dev/input/event6" in session.raw[kept[2]]
 
 
@@ -681,7 +695,7 @@ def test_a_put_that_doesnt_move_the_pad_after_the_flip_did_is_warned():
     warning = "settings put system flip_button_layout 0 didn't change the pad; retro may be a copy of xbox"
     assert session.warnings == [warning]
     assert f"warning: {warning}\nretro: Xbox Wireless Controller (2022:3002)\n" in out.getvalue()  # before its presses
-    assert session.controller.arrangements["retro"].pad == session.controller.arrangements["xbox"].pad
+    assert session.facts.controller.arrangements["retro"].pad == session.facts.controller.arrangements["xbox"].pad
     # a pad that moves with neither isn't a put that failed: there's nothing to tell apart
     nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, follows=())
     assert probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19").warnings == []
@@ -708,7 +722,7 @@ def test_a_pad_dumpsys_input_has_no_block_for_is_refused_with_what_was_read():
     with pytest.raises(Refused, match=r"^dumpsys input has no block for /dev/input/event6$") as refused:
         probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
     assert refused.value.folder == "rp-nova-2026-10-19"
-    assert set(refused.value.raw) == {"01-getprop.txt", "02-input-devices.txt", "03-dumpsys-input.txt"}
+    assert set(refused.value.raw) == {"01-getprop.txt", "02-dumpsys-display.txt", "03-input-devices.txt", "04-dumpsys-input.txt"}
 
 
 def test_a_refusal_with_no_session_name_writes_nothing(tmp_path):
@@ -726,7 +740,7 @@ def test_a_stopped_probe_keeps_what_it_read_and_the_next_stop_replaces_it(tmp_pa
     with pytest.raises(Aborted) as stopped:
         probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
     assert stopped.value.folder == "rp-nova-2026-10-19" and isinstance(stopped.value.__cause__, KeyboardInterrupt)
-    assert {"13-xbox-north.txt", "38-retro-dumpsys-input.txt"} <= set(stopped.value.raw) and not any(name.endswith("retro-north.txt") for name in stopped.value.raw)
+    assert {"14-xbox-north.txt", "39-retro-dumpsys-input.txt"} <= set(stopped.value.raw) and not any(name.endswith("retro-north.txt") for name in stopped.value.raw)
     assert nova.dev.commands[-2:] == ["settings put system flip_button_layout 1", "cmd notification cancel reap-probe"]  # restored before it passed through
     folder = write_aborted(tmp_path, stopped.value)
     assert folder == tmp_path / "rp-nova-2026-10-19-aborted" and sorted(p.name for p in folder.iterdir()) == ["raw"]
@@ -742,61 +756,107 @@ def test_a_stopped_probe_keeps_what_it_read_and_the_next_stop_replaces_it(tmp_pa
 def test_an_unknown_model_is_named_by_its_slug_with_a_warning():
     nova = Nova(XBOX_CAPTURES, start="1", model="Retroid Pocket 9")
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-19")
-    assert session.controller.profile == "retroid-pocket-9"
+    assert session.facts.controller.profile == "retroid-pocket-9"
     assert session.warnings == ["no built-in profile matches Retroid Pocket 9; nothing to accept into"]
 
 
 def test_an_unmapped_scancode_is_warned_with_the_layout_file():
     nova = Nova([press(999), *XBOX_CAPTURES[1:]], start="1")
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-19")
-    assert session.controller.arrangements["xbox"].slots["north"] is None
+    assert session.facts.controller.arrangements["xbox"].slots["north"] is None
     assert session.warnings == ["xbox north: /vendor/usr/keylayout/Vendor_2022_Product_3002.kl: scancode 999 has no line in the key layout"]
 
 
 def test_write_and_latest_session(tmp_path):
-    nova = controller_from(NOVA)
-    on = {date: replace(nova, probed=replace(nova.probed, date=date)) for date in ("2026-10-18", "2026-10-19")}
-    write_session(tmp_path, Session(on["2026-10-18"], {"01-getprop.txt": "a\n"}, []))
-    write_session(tmp_path, Session(on["2026-10-19"], {"01-getprop.txt": "b\n", "02-stale.txt": "x\n"}, []))
+    nova = model_from(NOVA)
+    on = {date: replace(nova, controller=replace(nova.controller, probed=replace(nova.controller.probed, date=date))) for date in ("2026-10-18", "2026-10-19")}
+    write_session(tmp_path, Session("rp-nova-2026-10-18", on["2026-10-18"], {"01-getprop.txt": "a\n"}, []))
+    write_session(tmp_path, Session("rp-nova-2026-10-19", on["2026-10-19"], {"01-getprop.txt": "b\n", "02-stale.txt": "x\n"}, ["stale"]))
     (tmp_path / "rp-nova-extra-2026-10-20").mkdir()  # another profile whose name starts with this one's
     warnings = ["xbox north: Generic.kl: scancode 999 has no line in the key layout", "secure a is set only after the flip, so it can't be the switch"]
-    folder = write_session(tmp_path, Session(on["2026-10-19"], {"01-getprop.txt": "c\n", "Vendor_2022_Product_3002.kl": "key 304 BUTTON_A\n"}, warnings))
+    folder = write_session(tmp_path, Session("rp-nova-2026-10-19", on["2026-10-19"], {"01-getprop.txt": "c\n", "Vendor_2022_Product_3002.kl": "key 304 BUTTON_A\n"}, warnings))
     assert folder == tmp_path / "rp-nova-2026-10-19" == latest_session(tmp_path, "rp-nova")
     assert sorted(p.name for p in folder.iterdir()) == ["facts.json", "raw", "warnings.txt"]
     assert (folder / "warnings.txt").read_text(encoding="utf-8") == "".join(f"{w}\n" for w in warnings)
     assert (tmp_path / "rp-nova-2026-10-18" / "warnings.txt").read_text(encoding="utf-8") == ""  # there even when empty
     assert sorted(p.name for p in (folder / "raw").iterdir()) == ["01-getprop.txt", "Vendor_2022_Product_3002.kl"]  # the re-probe cleared the stale file
     assert (folder / "raw" / "01-getprop.txt").read_text(encoding="utf-8") == "c\n"
-    assert load_controller(folder, "facts") == on["2026-10-19"]
+    assert load_model(folder, "facts") == on["2026-10-19"]
     assert (tmp_path / "rp-nova-2026-10-18" / "raw" / "01-getprop.txt").read_text(encoding="utf-8") == "a\n"
     assert latest_session(tmp_path, "thor") is None and latest_session(tmp_path / "nothing", "rp-nova") is None
 
 
-def test_compare_controller_names_each_changed_slot():
-    stored = controller_from(NOVA)
-    xbox, retro = stored.arrangements["xbox"], stored.arrangements["retro"]
-    new = replace(
-        stored,
-        probed=replace(stored.probed, date="2026-10-19", fingerprint="g"),  # neither is compared
+def test_a_stop_while_a_part_is_written_leaves_that_days_session_as_it_was(tmp_path, monkeypatch):
+    whole = model_from(NOVA)
+    folder = write_session(tmp_path, Session("rp-nova-2026-12-24", whole, {"01-getprop.txt": "a\n"}, []))
+    part = Session("rp-nova-2026-12-24", replace(whole, screen=None), {"02-getprop.txt": "b\n"}, [], continues=True)
+
+    def stopped(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr(models.os, "replace", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            write_session(tmp_path, part)
+    assert load_model(folder, "facts") == whole and (folder / "raw" / "01-getprop.txt").exists()
+    assert write_session(tmp_path, part) == folder and load_model(folder, "facts") == part.facts
+    assert sorted(path.name for path in folder.iterdir()) == ["facts.json", "raw", "warnings.txt"]
+
+
+def test_compare_model_names_each_changed_slot():
+    stored = model_from(NOVA)
+    pads = stored.controller
+    xbox, retro = pads.arrangements["xbox"], pads.arrangements["retro"]
+
+    def compared(controller):
+        return compare_model(replace(stored, controller=controller), stored)
+
+    assert compared(replace(
+        pads,
+        probed=replace(pads.probed, date="2026-10-19", fingerprint="h"),  # neither is compared
         arrangements={
             "xbox": replace(xbox, slots={**xbox.slots, "south": None, "r2": Signal(key=105, axis=22, sign="+")}),
             "retro": replace(retro, pad=replace(retro.pad, product="3009"), slots={**retro.slots, "l3": Signal(key=106)}),
         },
-    )
-    assert compare_controller(new, stored) == [
-        "Gone arrangements.xbox.slots.south: {key: 96}",
-        "Changed arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}",
-        "Changed arrangements.retro.pad.product: 3001 -> 3009",
-        "New arrangements.retro.slots.l3: {key: 106}",
+    )) == [
+        "Gone controller.arrangements.xbox.slots.south: {key: 96}",
+        "Changed controller.arrangements.xbox.slots.r2: {axis: 22, sign: +} -> {key: 105, axis: 22, sign: +}",
+        "Changed controller.arrangements.retro.pad.product: 3001 -> 3009",
+        "New controller.arrangements.retro.slots.l3: {key: 106}",
     ]
-    assert compare_controller(replace(stored, probed=replace(stored.probed, date="2026-10-19")), stored) == []
-    one = replace(stored, switch=None, labels="xbox", arrangements={"xbox": xbox})
-    assert compare_controller(one, stored) == [
-        "Changed labels: nintendo -> xbox",
-        "Gone switch: {table: system, key: flip_button_layout, values: {xbox: 1, retro: 0}}",
-        "Gone arrangements.retro",
+    assert compared(replace(pads, switch=None, labels="xbox", arrangements={"xbox": xbox})) == [
+        "Changed controller.labels: nintendo -> xbox",
+        "Gone controller.switch: {table: system, key: flip_button_layout, values: {xbox: 1, retro: 0}}",
+        "Gone controller.arrangements.retro",
     ]
-    assert compare_controller(stored, None) == ["no stored facts for rp-nova; accept would store them"]
+    assert compared(pads) == []
+    assert compared(None) == ["Gone controller: xbox, retro"]
+    assert compare_model(stored, replace(stored, controller=None)) == ["New controller: xbox, retro"]
+    assert compare_model(stored, None) == ["no stored facts for rp-nova; accept would store them"]
+
+
+def test_compare_model_names_each_changed_screen():
+    stored = model_from(NOVA)
+    facts = stored.screen
+    top, lower = facts.screens
+
+    def compared(*screens, **probed):
+        return compare_model(replace(stored, screen=ScreenFacts(replace(facts.probed, **probed), screens)), stored)
+
+    assert compared(top, lower, date="2027-01-01", fingerprint="h") == []  # neither is compared
+    assert compared(replace(top, held=(960, 1280), rates=(60,)), replace(lower, presentation=False), android=14) == [
+        "Changed screen.probed.android: 13 -> 14",
+        "Changed screen.screens.Built-in Screen.held: [1280, 960] -> [960, 1280]",
+        "Changed screen.screens.Built-in Screen.rates: [60, 120] -> [60]",
+        "Changed screen.screens.Screen-2.presentation: true -> false",
+    ]
+    assert compared(lower, top) == ["Changed screen.screens, in order: Built-in Screen, Screen-2 -> Screen-2, Built-in Screen"]
+    top_text = "{held: [1280, 960], panel: [960, 1280], rates: [60, 120]}"
+    lower_text = "{held: [1240, 1080], panel: [1080, 1240], rates: [59.94, 60], presentation: true}"
+    assert compared(top) == [f"Gone screen.screens.Screen-2: {lower_text}"]
+    assert compare_model(stored, replace(stored, screen=None)) == [
+        f"New screen.screens.Built-in Screen: {top_text}", f"New screen.screens.Screen-2: {lower_text}"]
+    assert compare_model(replace(stored, screen=None), replace(stored, screen=None)) == []
 
 
 def test_choose_device_takes_the_one_connected_or_the_one_named():
@@ -815,14 +875,15 @@ def test_choose_device_takes_the_one_connected_or_the_one_named():
 
 def test_slots_press_only_the_named_slots_and_fill_the_rest_from_the_stored_facts():
     full = Nova(XBOX_CAPTURES + RETRO_CAPTURES)
-    stored = probe(full.dev, answers(full), io.StringIO(), PROFILES, "2026-10-19").controller
+    model = probe(full.dev, answers(full), io.StringIO(), PROFILES, "2026-10-19").facts
+    stored = model.controller
     # the l2 and r2 presses, in the arrangement flipped to (xbox) and then the other; a trigger that sends a key too
     both = "0001 0139 00000001\n0003 0009 000000ff\n0000 0000 00000000\n0001 0139 00000000\n0003 0009 00000000\n0000 0000 00000000\n"
     nova = Nova([NOVA_PRESSES["l2"], both, NOVA_PRESSES["l2"], both])
     ask = answers(nova)
     out = io.StringIO()
-    session = probe(nova.dev, ask, out, PROFILES, "2026-10-20", ("l2", "r2"), lambda profile: stored if profile == "rp-nova" else None)
-    c = session.controller
+    session = probe(nova.dev, ask, out, PROFILES, "2026-10-20", ("l2", "r2"), known(model))
+    c = session.facts.controller
     assert [line for line in out.getvalue().splitlines() if line.startswith("press")] == ["press l2", "press r2"] * 2
     assert "where is A printed? [east/south]" not in ask.prompts and c.labels == stored.labels
     # the stored facts tell the arrangement from the pad and hold the switch: nothing but the presses is asked
@@ -836,13 +897,81 @@ def test_slots_press_only_the_named_slots_and_fill_the_rest_from_the_stored_fact
                 assert c.arrangements[name].slots[slot] == stored.arrangements[name].slots[slot], (name, slot)
     assert len(nova.dev.streams) == 4
     assert c.switch == stored.switch and c.probed.date == "2026-10-20"
+    assert session.facts.screen == model.screen and "dumpsys display" not in nova.dev.commands  # copied, not read
     assert "  r2: {key: 105, axis: 22, sign: +}\n" in out.getvalue() and "  south:" not in out.getvalue()
+
+
+def test_screen_reads_the_screens_alone_and_copies_the_controller():
+    stored = model_from(NOVA)
+    nova = Nova([])
+    out = io.StringIO()
+    session = probe(nova.dev, Ask({}), out, PROFILES, "2026-12-24", known_for=known(stored), screen=True)
+    assert nova.dev.commands == ["getprop", "dumpsys display"] and nova.dev.streams == []  # nothing is asked, put or posted
+    assert session.folder == "rp-nova-2026-12-24" and list(session.raw) == ["01-getprop.txt", "02-dumpsys-display.txt"]
+    assert session.facts.controller == stored.controller  # with the date it was probed, not today's
+    assert session.facts.screen.probed == Probed("Retroid Pocket Nova", NOVA_PROPS["ro.build.fingerprint"], 13, "2026-12-24")
+    assert out.getvalue() == "what isn't probed comes from the stored facts\nBuilt-in Screen: 1280x960 as held (rotation 3), panel 960x1280, 60, 120 Hz\n"
+
+
+def test_screen_prints_each_screen_and_warns_of_one_left_out():
+    nova = Nova([], display=THOR_DISPLAY.replace("type INTERNAL", "type EXTERNAL", 1))  # the first device line, the upper screen
+    session = probe(nova.dev, Ask({}), io.StringIO(), PROFILES, "2026-12-24", screen=True)
+    assert session.warnings == ["Built-in Screen isn't built in (its type is EXTERNAL), so it's left out"]
+    out = io.StringIO()
+    probe(Nova([], display=THOR_DISPLAY).dev, Ask({}), out, PROFILES, "2026-12-24", screen=True)
+    assert out.getvalue().splitlines()[-1] == "Screen-2: 1240x1080 as held (rotation 1), panel 1080x1240, 60, 120 Hz, for presentations"
+
+
+def test_a_screen_read_upright_gets_a_warning():
+    upright = NOVA_DISPLAY.replace("real 1280 x 960", "real 960 x 1280")
+    session = probe(Nova([], display=upright).dev, Ask({}), io.StringIO(), PROFILES, "2026-12-24", screen=True)
+    assert session.warnings == ["Built-in Screen is taller than it's wide; if the handheld isn't held that way, turn it and probe with --screen the same day"]
+
+
+def test_screen_with_nothing_known_leaves_the_controller_null():
+    out = io.StringIO()
+    session = probe(Nova([]).dev, Ask({}), out, PROFILES, "2026-12-24", known_for=lambda profile, model: None, screen=True)
+    assert session.facts.controller is None and session.facts.screen is not None
+    assert out.getvalue().startswith("what isn't probed comes from nowhere: nothing is known of this model yet\n")
+    with pytest.raises(Refused, match=NOTHING_TO_COPY):
+        probe(Nova([]).dev, Ask({}), io.StringIO(), PROFILES, "2026-12-24", ("r2",), known(session.facts))
+
+
+def test_whats_known_is_this_models_own_that_days_session_first(tmp_path):
+    # "RP Nova" shortens to rp-nova, a built-in profile's name: neither model takes the other's facts
+    stored = model_from(NOVA)
+    of = lambda model: known_facts(tmp_path / "probes", tmp_path / "models", "rp-nova", model, "2026-12-24")
+    assert of("Retroid Pocket Nova") is None
+    save_model(tmp_path / "models", stored)
+    assert of("Retroid Pocket Nova") == Known(stored) and of("RP Nova") is None
+    theirs = model_from({**NOVA, "controller": None, "screen": {**NOVA_SCREEN, "probed": {**NOVA_SCREEN["probed"], "model": "RP Nova"}}})
+    write_session(tmp_path / "probes", Session("rp-nova-2026-12-24", theirs, {"02-dumpsys-display.txt": "", "Generic.kl": ""}, []))
+    assert of("RP Nova") == Known(theirs, 2) and of("Retroid Pocket Nova") == Known(stored)
+
+
+def test_slots_and_screen_together_probe_both():
+    stored = model_from(NOVA)
+    nova = Nova([NOVA_PRESSES["r2"]] * 2)
+    session = probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-12-24", ("r2",), known(stored), screen=True)
+    assert len(nova.dev.streams) == 2 and session.facts.controller.probed == session.facts.screen.probed
+
+
+def test_screens_that_cant_be_read_stop_a_screen_probe_but_not_a_full_one():
+    nothing = "DISPLAY MANAGER (dumpsys display)\n"
+    with pytest.raises(Refused, match="^dumpsys display: it lists no built-in screen$") as refused:
+        probe(Nova([], display=nothing).dev, Ask({}), io.StringIO(), PROFILES, "2026-12-24", screen=True)
+    assert refused.value.raw["02-dumpsys-display.txt"] == nothing
+    for known_for, screen in ((known(model_from(NOVA)), model_from(NOVA).screen), (None, None)):
+        nova = Nova(XBOX_CAPTURES + RETRO_CAPTURES, display=nothing)
+        session = probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-12-24", known_for=known_for)
+        assert session.warnings == ["the screens weren't read, so what's known of them stays: dumpsys display: it lists no built-in screen"]
+        assert session.facts.screen == screen and session.facts.controller.probed.date == "2026-12-24"
 
 
 def test_slots_without_stored_facts_is_refused():
     nova = Nova([])
-    with pytest.raises(Refused, match="--slots needs stored facts to fill the other slots from, and there are none for rp-nova"):
-        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-20", ("r2",), lambda profile: None)
+    with pytest.raises(Refused, match=NOTHING_TO_COPY):
+        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-20", ("r2",), lambda profile, model: None)
 
 
 
@@ -854,8 +983,8 @@ def test_a_switch_key_written_from_nothing_asks_for_one_more_flip():
     session = probe(nova.dev, ask, io.StringIO(), PROFILES, "2026-10-20")
     assert "the change wrote system flip_button_layout, system temp_abxy_layout_mode from nothing; set the controller style back to retro, then press Enter" in ask.prompts
     # two changes by hand, retro -> xbox -> retro: the device is back in retro, which is probed first
-    assert session.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
-    assert session.controller.arrangements["retro"].slots["south"] == Signal(key=97)
+    assert session.facts.controller.switch == Switch("system", "flip_button_layout", {"xbox": "1", "retro": "0"})
+    assert session.facts.controller.arrangements["retro"].slots["south"] == Signal(key=97)
     assert session.warnings == []
 
 
@@ -863,9 +992,9 @@ def test_a_capture_closes_the_stream_the_moment_the_press_is_complete():
     # the scripted stream goes on after the release (a stick twitch, the next press): none of it is read
     nova = Nova([NOVA_PRESSES["north"] + push(0x00, 0, 128) + NOVA_PRESSES["south"], *XBOX_CAPTURES[1:]], start="1")
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-20")
-    assert session.controller.arrangements["xbox"].slots["north"] == Signal(key=100)
+    assert session.facts.controller.arrangements["xbox"].slots["north"] == Signal(key=100)
     command, taken, total = nova.dev.streams[0]
-    assert (taken, total) == (3, 12) and session.raw["08-xbox-north.txt"] == NOVA_PRESSES["north"][: -len("0000 0000 00000000\n")]
+    assert (taken, total) == (3, 12) and session.raw["09-xbox-north.txt"] == NOVA_PRESSES["north"][: -len("0000 0000 00000000\n")]
 
 
 def test_a_trigger_is_complete_once_its_key_is_up_and_its_axis_is_back():
@@ -873,7 +1002,7 @@ def test_a_trigger_is_complete_once_its_key_is_up_and_its_axis_is_back():
     back = "0003 0009 00000000\n0000 0000 00000000\n"
     nova = Nova([*XBOX_CAPTURES[:7], pulled + back + NOVA_PRESSES["l3"], *XBOX_CAPTURES[8:]], start="1")  # r2 is the 8th slot
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-20")
-    assert session.controller.arrangements["xbox"].slots["r2"] == Signal(key=105, axis=22, sign="+")
+    assert session.facts.controller.arrangements["xbox"].slots["r2"] == Signal(key=105, axis=22, sign="+")
     assert nova.dev.streams[7][1] == 6  # the key up alone didn't end it: the axis had to come back
 
 
@@ -881,11 +1010,11 @@ def test_a_press_that_repeats_an_answered_slot_is_asked_again_twice_then_kept_wi
     nova = Nova([NOVA_PRESSES["north"], NOVA_PRESSES["north"], NOVA_PRESSES["south"], *XBOX_CAPTURES[2:]], start="1")  # north pressed for south once
     out = io.StringIO()
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), out, PROFILES, "2026-10-20")
-    assert session.controller.arrangements["xbox"].slots["south"] == Signal(key=96)
+    assert session.facts.controller.arrangements["xbox"].slots["south"] == Signal(key=96)
     assert "that was north again; press south (bottom)\n" in out.getvalue() and session.warnings == []
     nova = Nova([NOVA_PRESSES["north"]] * 4 + XBOX_CAPTURES[2:], start="1")  # north pressed for south three times
     session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-20")
-    assert session.controller.arrangements["xbox"].slots["south"] == Signal(key=100)
+    assert session.facts.controller.arrangements["xbox"].slots["south"] == Signal(key=100)
     assert session.warnings == ["xbox south: the same as north, {key: 100}, three times"]
 
 

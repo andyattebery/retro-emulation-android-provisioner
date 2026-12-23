@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from reap.appdata import Apps, Setting, controller_json, data_dir, load_controller, load_settings
+from reap.appdata import Apps, Setting, controller_json, data_dir, load_model, load_settings
 from reap.config.validate import validate_layer
 from reap.errors import ConfigError
 
@@ -28,17 +28,19 @@ def _read(name: str, data: Path | None) -> Any:
 
 
 def _attach_models(profiles: list[dict[str, Any]], models: Path) -> None:
-    """Each models/<profile>.json, as its profile's `controller:` block (docs/topics/devices.md#controllers)."""
+    """Each models/<profile>.json's controller facts, as its profile's `controller:` block (docs/topics/defaults.md#model-profiles)."""
     by_name = {profile.get("name"): profile for profile in profiles if isinstance(profile, dict)}
     for path in sorted(models.glob("*.json")):
-        controller = load_controller(models, path.stem)
-        if controller.profile not in by_name:
-            raise ConfigError(f"models/{path.name}: no built-in profile named {controller.profile}")
-        if controller.profile != path.stem:
-            raise ConfigError(f"models/{path.name}: it is {controller.profile}'s, not {path.stem}'s")
-        if "controller" in by_name[controller.profile]:
-            raise ConfigError(f"built-in profiles.yaml: {controller.profile}'s controller facts live in models/{path.name}")
-        by_name[controller.profile]["controller"] = controller_json(controller)
+        model = load_model(models, path.stem)
+        if model.profile not in by_name:
+            raise ConfigError(f"models/{path.name}: no built-in profile named {model.profile}")
+        if model.profile != path.stem:
+            raise ConfigError(f"models/{path.name}: it is {model.profile}'s, not {path.stem}'s")
+        profile = by_name[model.profile]
+        if "controller" in profile:
+            raise ConfigError(f"built-in profiles.yaml: {model.profile}'s controller facts live in models/{path.name}")
+        if model.controller is not None:
+            profile["controller"] = controller_json(model.controller)
 
 
 def load_builtin(data: Path | None = None) -> Builtin:

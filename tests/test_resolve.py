@@ -6,7 +6,7 @@ from reap.config.resolve import resolve
 from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
-from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import NOVA_CONTROLLER
 
 
 def app(key):
@@ -169,11 +169,11 @@ def test_effective_settings_go_system_core_app_then_shared():
 
 
 def test_a_user_profiles_controller_replaces_the_models_whole():
-    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}])
-    one = {**NOVA_WITHOUT_FORMAT_AND_PROFILE, "switch": None, "arrangements": {"xbox": NOVA_WITHOUT_FORMAT_AND_PROFILE["arrangements"]["xbox"]}}
+    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "controller": NOVA_CONTROLLER}])
+    one = {**NOVA_CONTROLLER, "switch": None, "arrangements": {"xbox": NOVA_CONTROLLER["arrangements"]["xbox"]}}
     resolved = resolve(nova, {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, "controller": one}]}, thor())
     assert resolved.values["controller"] == one
     assert resolved.sources[("controller",)] == 'config.yaml profile "mine" (serial)'
     assert [path for path in resolved.sources if path[0] == "controller"] == [("controller",)]
     controller_from(resolved.values["controller"], profile="mine")  # still a whole, valid block
-    assert resolve(nova, {}, thor()).values["controller"] == NOVA_WITHOUT_FORMAT_AND_PROFILE
+    assert resolve(nova, {}, thor()).values["controller"] == NOVA_CONTROLLER

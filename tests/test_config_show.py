@@ -4,7 +4,7 @@ from reap import cli
 from reap.config.resolve import Resolved
 from reap.config.show import render
 from tests.fakes import FakeAdb, FakeDevice
-from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import NOVA_CONTROLLER
 
 
 def test_render_lines_name_the_source():
@@ -72,7 +72,7 @@ def test_config_show_masks_the_shipped_secret_keys(tmp_path):
 
 
 def test_config_show_lists_controller_as_one_row():
-    resolved = Resolved(values={"controller": NOVA_WITHOUT_FORMAT_AND_PROFILE, "pack": {"version": "latest"}},
+    resolved = Resolved(values={"controller": NOVA_CONTROLLER, "pack": {"version": "latest"}},
                         sources={("controller",): 'built-in model profile "rp-nova"', ("pack", "version"): "built-in defaults"},
                         family=None, layers=())
     lines = render(resolved).splitlines()

@@ -4,10 +4,10 @@ import shutil
 import pytest
 import yaml
 
-from reap.appdata import controller_from, data_dir, dump_controller, save_controller
+from reap.appdata import data_dir, dump_model, model_from, save_model
 from reap.config.builtin import load_builtin, system_ids
 from reap.errors import ConfigError
-from tests.test_appdata import NOVA, NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import NOVA, NOVA_CONTROLLER
 
 SYSTEM_IDS = {
     "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
@@ -159,16 +159,21 @@ def shipped_data(tmp_path):
 
 def test_a_models_file_attaches_to_its_profile(tmp_path):
     data = shipped_data(tmp_path)
-    save_controller(data / "models", controller_from(NOVA))
+    save_model(data / "models", model_from(NOVA))
     nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
-    assert nova["controller"]["switch"]["key"] == "flip_button_layout"
-    assert "format" not in nova["controller"] and "profile" not in nova["controller"]
-    assert controller_from(nova["controller"], profile="rp-nova") == controller_from(NOVA)
+    assert nova["controller"] == NOVA_CONTROLLER
+
+
+def test_a_models_block_that_is_null_isnt_attached(tmp_path):
+    data = shipped_data(tmp_path)
+    save_model(data / "models", model_from({**NOVA, "controller": None}))
+    nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
+    assert "controller" not in nova
 
 
 def test_a_models_file_for_no_profile_is_refused(tmp_path):
     data = shipped_data(tmp_path)
-    save_controller(data / "models", controller_from({**NOVA, "profile": "rp-nine"}))
+    save_model(data / "models", model_from({**NOVA, "profile": "rp-nine"}))
     with pytest.raises(ConfigError, match="models/rp-nine.json: no built-in profile named rp-nine"):
         load_builtin(data)
 
@@ -176,15 +181,15 @@ def test_a_models_file_for_no_profile_is_refused(tmp_path):
 def test_a_profiles_yaml_controller_beside_a_models_file_is_refused(tmp_path):
     data = shipped_data(tmp_path)
     profiles = yaml.safe_load((data / "profiles.yaml").read_text(encoding="utf-8"))
-    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")["controller"] = NOVA_WITHOUT_FORMAT_AND_PROFILE
+    next(p for p in profiles["profiles"] if p["name"] == "rp-nova")["controller"] = NOVA_CONTROLLER
     (data / "profiles.yaml").write_text(yaml.safe_dump(profiles), encoding="utf-8")
-    save_controller(data / "models", controller_from(NOVA))
+    save_model(data / "models", model_from(NOVA))
     with pytest.raises(ConfigError, match=re.escape("built-in profiles.yaml: rp-nova's controller facts live in models/rp-nova.json")):
         load_builtin(data)
 
 
 def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
     data = shipped_data(tmp_path)
-    (data / "models" / "thor.json").write_text(dump_controller(controller_from(NOVA)), encoding="utf-8")
+    (data / "models" / "thor.json").write_text(dump_model(model_from(NOVA)), encoding="utf-8")
     with pytest.raises(ConfigError, match="models/thor.json: it is rp-nova's, not thor's"):
         load_builtin(data)

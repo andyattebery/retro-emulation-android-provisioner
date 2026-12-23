@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from reap.appdata import (
-    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Mapping, Place, Route, Source, StoredScan, data_dir, load_controller, load_settings,
+    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Mapping, Place, Route, Source, StoredScan, data_dir, load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
 from reap.config.settings import effective
@@ -14,10 +14,10 @@ from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes, rescope,
 )
 
-NOVA = load_controller(data_dir() / "models", "rp-nova")
-THOR = load_controller(data_dir() / "models", "thor")
-RP5 = load_controller(data_dir() / "models", "rp5")
-DMG = load_controller(data_dir() / "models", "pocket-dmg")
+NOVA = load_model(data_dir() / "models", "rp-nova").controller
+THOR = load_model(data_dir() / "models", "thor").controller
+RP5 = load_model(data_dir() / "models", "rp5").controller
+DMG = load_model(data_dir() / "models", "pocket-dmg").controller
 HOTKEYS = ["hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state", "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps"]
 apps = Apps()
 settings = load_settings()
