@@ -3,6 +3,7 @@
 import pytest
 
 from reap.appdata import data_dir, load_controller, load_mapping, load_stored
+from reap.run import Outcome
 from reap.settings.wanted import SWAP
 from tests.test_settings_step import NO_FOLDERS, TREE, bench, install, nova_device, planned
 
@@ -77,22 +78,28 @@ def test_a_pick_is_listed_until_the_app_holds_it(tmp_path, config, picked, liste
     assert plan.changes == bool(listed)
 
 
-@pytest.mark.parametrize("picked, says", [
-    (("ROMs/psx",), " (it has ROMs/psx)"), (("ROMs",), " (it has ROMs)"), (("Emulators/ARMSX2",), ""), ((), ""),
+@pytest.mark.parametrize("config, picked, says", [
+    (PS2, ("ROMs/psx",), " (it has ROMs/psx)"), (PS2, ("ROMs",), " (it has ROMs)"), (PS2, ("Emulators/ARMSX2",), ""), (PS2, (), ""),
+    (PS2, ("ROMs/psx", "roms"), " (it has ROMs and ROMs/psx)"),
+    (PS2 + "apps: {armsx2: {settings: {folders: {roms: ROMs/ps2}}}}\n", ("ROMs/ps2/psx", "ROMs"),  # a folder set for it alone
+     " (it has ROMs and ROMs/ps2/psx)"),
 ])
-def test_a_wrong_folder_is_named(tmp_path, picked, says):
-    b = armsx2_bench(tmp_path, config=PS2)
+def test_a_wrong_folder_is_named(tmp_path, config, picked, says):
+    b = armsx2_bench(tmp_path, config=config)
     if picked:
         holding(b, *picked)
-    (line,) = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
-    assert line.endswith(f"pick {STORAGE}/ROMs/ps2 as armsx2's roms folder{says}")
+    for has in (says, ""):
+        (line,) = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
+        assert line.endswith(f"pick {STORAGE}/ROMs/ps2 as armsx2's roms folder{has}")
+        b.dev.remote_dirs.clear()  # Android keeps a grant on a folder that isn't there any more
 
 
 def test_the_brackets_are_not_in_what_is_recorded(tmp_path):
     b = armsx2_bench(tmp_path, config=PS2)
     holding(b, "ROMs/psx")
-    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    assert "(it has" not in "".join(b.run.state.listed("armsx2").values())
+    pick = f"pick {STORAGE}/ROMs/ps2 as armsx2's roms folder"
+    assert Outcome(True, f"armsx2: {pick}", pending=True) in b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert b.run.state.listed("armsx2")["folders.roms.sony_playstation_2"] == pick
 
 
 def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):

@@ -12,7 +12,7 @@ from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, Reads, _listing
 from reap.settings.formats import FormatError, parse
-from reap.settings.places import Located, join_and, switched_off, within
+from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.wanted import (
     Instruction, KeyChange, Note, Scoped, app_wanted, frontend_changes, rescope, your_folder,
 )
@@ -65,6 +65,22 @@ def _rom_folders(values: dict, effects: dict, table: dict[str, str], app: str, s
     if root is None or where == f"apps.{app}.settings":
         return {}
     return _system_folders(values, table, app, root)
+
+
+def _known_rom_folders(
+    values: dict, settings: dict[str, Setting], table: dict[str, str], app: str, storage: str
+) -> dict[str, str]:
+    """The ROM folders reap knows by name, for a pick to say which of them `app` has instead
+    (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for): the one every app goes by and each system's in it, then the
+    app's own and each system's in that. Each is as `_alike` gives it, so it's there once, with the name `plan` shows: its path
+    on `device.storage`, or its whole path where it isn't on it. One set to `none` is left out."""
+    got: dict[str, str] = {}
+    for each in (None, app):
+        root = your_folder(storage, effective(values, settings, app=each)["folders.roms"][0])
+        if root is not None:
+            for folder in (root, *(f"{root}/{name}" for name in table.values())):
+                got.setdefault(_alike(folder), _plain(folder).removeprefix(f"{_plain(storage)}/"))
+    return got
 
 
 def _system_file_folders(values: dict, app: str, root: str) -> dict[str, str]:

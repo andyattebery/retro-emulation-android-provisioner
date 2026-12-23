@@ -402,9 +402,10 @@ by-hand app gets one line naming them all:
 - **With `folders.roms: none`,** for one app or for all, an app is asked for no ROM folder.
 - **A wrong folder is named** at the end of a pick that's still to make, where reap can read the app's picks:
   `(it has ROMs/psx)`, or `(it has ROMs and ROMs/psx)`. A wrong one is a folder the app holds and isn't asked for:
-  `folders.roms` itself, or any system's folder in it, by [any of its names](#moving-files-when-a-folder-changes). It's shown
-  by its path on `device.storage`, or by its whole path when it's elsewhere. reap takes any other folder for one you added
-  yourself, and doesn't name it. Only the plan names a wrong one: `apply`'s outcome and what reap records are the pick alone.
+  `folders.roms` itself, or any system's folder in it, by [any of its names](#moving-files-when-a-folder-changes). For an app
+  with a `folders.roms` of its own, that goes for the one every app goes by too. It's shown by its path on `device.storage`, or
+  by its whole path when it's elsewhere. reap takes any other folder for one you added yourself, and doesn't name it. Only the
+  plan names a wrong one: `apply`'s outcome and what reap records are the pick alone.
 - **A system the folder table has no folder for** gets the note `<app>: no folder known for <system>; reap-scan folders
   import`, as for any app that runs it, and the app's other systems are still asked for; with no other, the app is
   asked for `folders.roms`.
@@ -887,12 +888,12 @@ isn't a failure, so the run's exit code doesn't change.
   back to the first way lists its pick again, even one reap can't read back.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
-  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. One that reap can see
-  isn't done is listed on every run, recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in
-  the grant table or in a key reap can read, and an app's own folder still without the BIOS a system needs ([System
-  files](#system-files)). An app reinstalled since (another `firstInstallTime`) lost its settings, so its records are dropped
-  and everything is listed again. An instruction that failed, because its folder couldn't be made or the
-  device was lost, isn't recorded, so it's listed again.
+  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. Going back from `none` to the
+  folder there was before doesn't: its text is still on record. One that reap can see isn't done is listed on every run,
+  recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in the grant table or in a key reap can
+  read, and an app's own folder still without the BIOS a system needs ([System files](#system-files)). An app reinstalled
+  since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again. An
+  instruction that failed, because its folder couldn't be made or the device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a
   key: `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker

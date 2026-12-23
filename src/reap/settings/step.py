@@ -27,9 +27,9 @@ from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
-from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, _plain, data_place, join_and, named_after_pad, within
+from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
 from reap.settings.scoped import (
-    _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
+    _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
 from reap.settings.system_files import _count_files, _loose_notes, _system_files
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
@@ -266,11 +266,9 @@ class SettingsStep:
         arrangement = arrangement_for(*_controller(run))[0]
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
+        known = _known_rom_folders(run.values, self.settings, table, key, storage)
         yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
         whole = your_folder(storage, effects["folders.roms"][0])
-        # The folders a ROM pick can name, each by its path on device.storage, or by its whole path where it isn't on it.
-        library = [] if whole is None else [whole, *(f"{whole}/{folder}" for folder in table.values())]
-        named = {folder: _plain(folder).removeprefix(f"{_plain(storage)}/") for folder in library}
 
         def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
             if whole is None:  # `none`: reap doesn't know where they are
@@ -290,7 +288,7 @@ class SettingsStep:
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
-            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, named)
+            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
             wanted += _system_files(run, reads, work, yours, rom_folders)
             scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
@@ -300,8 +298,8 @@ class SettingsStep:
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
             work.located = reads.found()
-            known = set(work.located.values())
-            work.picked = [grant for grant in reads.ctx.grants if grant not in known and reads.exists(grant)]
+            placed = set(work.located.values())
+            work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]

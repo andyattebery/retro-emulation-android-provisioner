@@ -204,12 +204,9 @@ def _under_data(ctx: AppContext, value: str, seen: frozenset[str]) -> str | None
     return f"{folder}/{value}" if folder is not None else None
 
 
-def _grant(ctx: AppContext, place: Place) -> str | None:
-    """The grant that is this place, as the app holds it: the one on your folder for it, by any of that folder's names, else
-    the one grant holding its marker. A grant whose folder isn't there is none: Android keeps a grant on a folder that was
-    renamed, or picked again elsewhere (ES-DE runs its setup again when its folder is gone), and the place is then found as
-    one reap can't name."""
-    grants = [grant for grant in ctx.grants if ctx.exists(grant)]
+def _grant(ctx: AppContext, place: Place, grants: list[str]) -> str | None:
+    """The one of the app's `grants` that is this place, as the app holds it: the one on your folder for it, by any of that
+    folder's names, else the only one holding its marker."""
     wanted = _wanted(ctx, place)
     yours = [grant for grant in grants if wanted is not None and _alike(grant) == _alike(wanted)]
     if yours:
@@ -239,6 +236,21 @@ def _entries(ctx: AppContext, file: str, key: Key) -> list[str]:
     return got
 
 
+def _picked(ctx: AppContext, mover: Mover) -> list[str]:
+    """The folders the app holds by `mover`'s pick, where reap can read it: each grant whose folder is there, or each entry of
+    the key that keeps the pick, a list's or the only one. A grant whose folder isn't there is none: Android keeps a grant on a
+    folder that was renamed, or picked again elsewhere (ES-DE runs its setup again when its folder is gone), and the place is
+    then found as one reap can't name."""
+    if mover.kept == "grant":
+        return [grant for grant in ctx.grants if ctx.exists(grant)]
+    if mover.kept != "key":
+        return []
+    stored = find_key(ctx.facts, mover.file, mover.key)
+    listed = stored is not None and stored.list_ is not None
+    entries = _entries(ctx, mover.file, stored) if listed else [ctx.read_key(mover.file, mover.key) or ""]
+    return [path for entry in entries if (path := uri_to_path(entry)) is not None]
+
+
 def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> tuple[str, str] | None:
     """The path a mover reap can read gives, and how; None when it gives none."""
     if mover.by == "key":
@@ -249,16 +261,13 @@ def _read(ctx: AppContext, place: Place, mover: Mover, seen: frozenset[str]) -> 
         path = value if value.startswith("/") else _under_data(ctx, value, seen)
         return (path, "key") if path is not None else None
     if mover.by == "picker" and mover.kept == "key":
-        stored = find_key(ctx.facts, mover.file, mover.key)
+        picked, stored = _picked(ctx, mover), find_key(ctx.facts, mover.file, mover.key)
         if stored is not None and stored.list_ is not None:  # each pick adds one: yours is there, or it isn't
             wanted = _wanted(ctx, place)
-            picked = [_alike(path) for entry in _entries(ctx, mover.file, stored) if (path := uri_to_path(entry)) is not None]
-            return (wanted, "key") if wanted is not None and _alike(wanted) in picked else None
-        value = ctx.read_key(mover.file, mover.key)
-        path = uri_to_path(value) if value else None
-        return (path, "key") if path is not None else None
+            return (wanted, "key") if wanted is not None and _alike(wanted) in map(_alike, picked) else None
+        return (picked[0], "key") if picked else None
     if mover.by == "picker" and mover.kept == "grant":
-        grant = _grant(ctx, place)
+        grant = _grant(ctx, place, _picked(ctx, mover))
         return (grant, "grant") if grant is not None else None
     return None
 
@@ -522,16 +531,9 @@ def is_default(ctx: AppContext, name: str, folder: str) -> bool:
 
 
 def holds_instead(ctx: AppContext, name: str, known: dict[str, str], asked: set[str]) -> list[str]:
-    """The folders in `known` that the app holds for place `name` and isn't `asked` for, by the name each has there, in that
-    order. The app holds a folder by a grant on it, while the folder is there (`_grant` says why), or by an entry in the
-    place's list key; it counts by any of its names. One that isn't in `known` is left out: it may be one you added yourself,
-    or another place's, since a grant doesn't say what it's for."""
-    held: list[str] = []
-    for mover in ctx.facts.places[name].moved_by:
-        stored = find_key(ctx.facts, mover.file, mover.key) if mover.kept == "key" else None
-        if mover.kept == "grant":
-            held += [grant for grant in ctx.grants if ctx.exists(grant)]
-        elif stored is not None and stored.list_ is not None:
-            held += [path for entry in _entries(ctx, mover.file, stored) if (path := uri_to_path(entry)) is not None]
-    instead = {_alike(folder) for folder in held} - {_alike(folder) for folder in asked}
-    return [shown for folder, shown in known.items() if _alike(folder) in instead]
+    """The folders in `known` that the app holds by a pick for place `name` and isn't `asked` for, by the name each has there, in
+    that order. `known` has each folder as `_alike` gives it, so one counts by any of its names. One that isn't in it is left out:
+    it may be one you added yourself, or another place's, since a grant doesn't say what it's for."""
+    held = {_alike(folder) for mover in ctx.facts.places[name].moved_by for folder in _picked(ctx, mover)}
+    instead = held - {_alike(folder) for folder in asked}
+    return [shown for folder, shown in known.items() if folder in instead]

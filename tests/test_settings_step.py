@@ -723,6 +723,18 @@ def test_a_data_folder_in_two_places_says_so(tmp_path):
     ] and plan.failed
 
 
+def test_a_data_folder_in_two_places_says_so_on_the_next_run_too(tmp_path):
+    b = ppsspp_bench(tmp_path)
+    files = f"{STORAGE}/Android/data/{PPSSPP}/files"
+    b.dev.remote_files.update({f"{folder}/PSP/SYSTEM/ppsspp.ini": b"[General]\n" for folder in (EMULATORS_PPSSPP, files)})
+    for _run in range(2):  # on the second its pick is on record, and its files are in your folder
+        plan = b.step.plan(b.run, b.earlier)
+        assert plan.problems == [
+            f"ppsspp: controls.ini: its data folder is in two places ({EMULATORS_PPSSPP} and {files}); reap changes neither",
+        ]
+        b.step.apply(b.run, plan, b.earlier)
+
+
 def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
     b = ppsspp_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
@@ -1866,11 +1878,16 @@ def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_gran
     assert rom_lines(b.step.plan(b.run, b.earlier)) == []
 
 
-def test_a_rom_pick_says_nothing_of_the_saves_folder_you_picked(tmp_path):
-    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=["primary%3ASave%20Files"])
+@pytest.mark.parametrize("app, config, picked, line", [
+    ("watermelonds", enabled("nintendo_ds"), ["Save%20Files"], pick_line("watermelonds", f"{ROMS}/nds")),
+    ("ppsspp", enabled("sony_playstation_portable") + "apps: {ppsspp: {data_folder: ROMs}}\nsettings: {folders: {saves: ROMs/gc}}\n",
+     ["ROMs", "ROMs%2Fgc"], pick_line("ppsspp", f"{ROMS}/psp") + " (it has ROMs/gc)"),  # its saves can't move: no pick is for them
+])
+def test_a_rom_pick_says_nothing_of_a_folder_you_picked_for_another_place(tmp_path, app, config, picked, line):
+    b = rom_bench(tmp_path, app, config, grants=[f"primary%3A{folder}" for folder in picked])
     b.dev.remote_dirs.add(SAVE_FILES)
-    picks = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
-    assert picks == [pick_line("watermelonds", f"{ROMS}/nds")]  # reap sees the saves pick: it isn't asked for
+    picks = [each for each in b.step.plan(b.run, b.earlier).lines if each.startswith("  pick ")]
+    assert picks == [line]  # reap sees the other pick: it isn't asked for
 
 
 def test_a_folder_in_dolphins_list_is_picked_and_the_other_systems_is_still_asked_for(tmp_path):
@@ -2146,11 +2163,12 @@ def test_a_folder_that_holds_a_place_set_to_none_is_never_moved_from(nova, tmp_p
 
 
 def test_the_rom_folder_a_frontend_has_is_never_moved_from_with_yours_set_to_none(nova, tmp_path):
-    esde_picked(nova.dev, "ES-DE", "ROMs")
-    nova.dev.remote_files.update({ES_SETTINGS: ES, f"{ROMS}/.nomedia": b""})
+    games = f"{STORAGE}/Games"  # not its default: reap has to read the pick
+    esde_picked(nova.dev, "ES-DE", "Games")
+    nova.dev.remote_files.update({ES_SETTINGS: ES, f"{games}/.nomedia": b""})
     esde = planned(tmp_path, "esde", ESDE, target_sdk=34, permissions=(MANAGE,))
-    plan = saves_at(nova, tmp_path, f"{ROMS}/megadrive", "settings: {folders: {roms: none}}\n", others=[esde])
-    assert f"retroarch's saves folder, {ROMS}/megadrive, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
+    plan = saves_at(nova, tmp_path, f"{games}/megadrive", "settings: {folders: {roms: none}}\n", others=[esde])
+    assert f"retroarch's saves folder, {games}/megadrive, is in the ROM folder {games}: reap doesn't count or move what's in it" in plan.notes
     assert not any(c.startswith("mv ") for c in nova.dev.commands)
 
 

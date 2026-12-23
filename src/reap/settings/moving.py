@@ -62,7 +62,7 @@ def _picked_before(
 ) -> bool:
     """Whether a place's files are in your folder before you've picked it, moved there or there already: its pick listed on
     an earlier run and still to make, and its marker in your folder. Until you pick it, its files can't be read or written
-    where the app will look. One whose marker is in another folder too has no path: it's a problem, and stays one."""
+    where the app will look. One that reap finds in two folders has no path: it's a problem, and stays one."""
     marker = reads.facts.places[name].marker
     return (
         isinstance(moved, Instruction) and moved.folder is not None and recorded.get(moved.label) == moved.text
@@ -99,14 +99,17 @@ def _moves(
     and that's all. System-files places aren't here (`reap.settings.system_files`).
     `move_files` is --move-files. `roms` holds the ROM folder of each system the app runs, which a ROM folder that
     moves by the picker is asked for one by one, each its own instruction and none leaving anything behind. `known` holds
-    your ROM folder and each system's in it, with the name `plan` shows it by: a ROM pick reap can see isn't made says
-    which of them the app has instead."""
+    the ROM folders reap knows by name (`_known_rom_folders`): a ROM pick reap can see isn't made says which of them the app
+    has instead, but for one you're asked to pick in it for another of its places."""
     ctx = reads.ctx
     wanted = [*([("data", ctx.data_folder)] if ctx.data_folder else []), *ctx.folders.items()]  # data: asked for first
+    asked = {  # what you're asked to pick in it, for any of its places
+        target for purpose, folder in wanted for name, _system, target in _asked(ctx, purpose, folder, roms)
+        if any(mover.by == "picker" for mover in ctx.facts.places[name].moved_by)
+    }
     got: list[KeyChange | Instruction] = []
     for purpose, folder in wanted:
-        asked = _asked(ctx, purpose, folder, roms)
-        for name, rom_system, target in asked:
+        for name, rom_system, target in _asked(ctx, purpose, folder, roms):
             if rom_system is None:
                 located = reads.located(name)
             else:  # where that folder is wanted: found when it's among the picked ones
@@ -119,7 +122,7 @@ def _moves(
             if rom_system is not None and isinstance(moved, Instruction):
                 moved = replace(moved, label=f"{moved.label}.{rom_system}")
             if purpose == "roms" and isinstance(moved, Instruction) and moved.repeats:
-                instead = holds_instead(ctx, name, known, {each for _name, _system, each in asked})
+                instead = holds_instead(ctx, name, known, asked)
                 moved = replace(moved, has=join_and(instead) if instead else None)
             if isinstance(moved, Note):
                 work.notes.append(moved.text)
@@ -205,9 +208,9 @@ def _refusals(
     run: DeviceRun, settings: dict[str, Setting], apps: Apps, work: AppWork, works: list[AppWork]
 ) -> dict[FolderMove, str]:
     """Each of the app's moves from a folder that holds more than the moving place, that is in or around a ROM folder, or that
-    may hold your games: reap isn't told where they are while the app's `folders.roms` is `none`, so any folder may that the app
-    doesn't use by default (writing.md#moving-files-when-a-folder-changes). Each has the note that says why reap never moves
-    from it. What `stays` is no move, so nothing refuses it."""
+    may hold your games: any the app doesn't use by default, while its `folders.roms` is `none` and reap isn't told where they
+    are (writing.md#moving-files-when-a-folder-changes). Each has the note that says why reap never moves from it. What
+    `stays` is no move, so nothing refuses it."""
     got = {}
     yours, roots = _yours(run, settings), _rom_roots(run, settings, apps, works)
     names = set(apps.folders().values())
