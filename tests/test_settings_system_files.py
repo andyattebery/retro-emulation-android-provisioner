@@ -115,7 +115,6 @@ def test_a_place_only_the_app_fills_is_asked_for_on_every_run_until_a_file_is_th
 @pytest.mark.parametrize("files", [
     {},
     {f"{PS2_BIOS}/SCPH-90001.MEC": 4, f"{PS2_BIOS}/scph5501.bin": 512 * 1024},  # no file of a PS2 BIOS's size
-    {f"{PS2_BIOS}/old/SCPH-90001.BIN": 4 * MIB},  # the app takes only what's at the top of the folder you pick
     {f"{PS2_BIOS}/.trashed-SCPH-90001.BIN": 4 * MIB},
 ])
 def test_a_system_with_nothing_that_meets_its_need_is_a_warning_and_no_change(tmp_path, files):
@@ -123,6 +122,26 @@ def test_a_system_with_nothing_that_meets_its_need_is_a_warning_and_no_change(tm
     lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {PS2_BIOS} or {OWN}"
     assert of(plan, "pick", "warning") == [warned("armsx2", lacks)]
     assert not plan.changes and not plan.failed and b.step.apply(b.run, plan, b.earlier) == []
+
+
+def would_do(folder, *files):
+    """How the warning ends for files of yours in a deeper folder than the app looks in: each by its path, and by where it would do."""
+    return "".join(f"; {folder}/{deep} would do as {folder}/{place}" for deep, place in files)
+
+
+@pytest.mark.parametrize("files, named", [
+    ({"SCPH-90001/SCPH-90001.bin": 4 * MIB, "SCPH-90001/SCPH-90001.nvm": 1024}, ["SCPH-90001/SCPH-90001.bin"]),
+    ({"a/b/x.bin": 4 * MIB, "x.bin": 5, "a/y.bin": 0, "a/z.bin": 9 * MIB}, ["a/b/x.bin"]),  # the one at the top is no good
+    ({f"{n}/{n}.bin": 4 * MIB for n in (4, 3, 2, 1)}, ["1/1.bin", "2/2.bin", "3/3.bin"]),
+    ({f"all/{n}.bin": 4 * MIB for n in (2, 1)}, ["all/1.bin", "all/2.bin"]),
+])
+def test_a_needed_file_in_a_deeper_folder_is_named_with_where_it_would_do(tmp_path, files, named):
+    """The app takes only what's at the top of the folder you pick."""
+    b = ps2_bench(tmp_path, {f"{PS2_BIOS}/{name}": size for name, size in files.items()})
+    plan = b.step.plan(b.run, b.earlier)
+    lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {PS2_BIOS} or {OWN}"
+    assert of(plan, "pick", "warning")[-1:] == [warned("armsx2", lacks + would_do(PS2_BIOS, *((name, name.split("/")[-1]) for name in named)))]
+    assert of(plan, "pick") == [] and not plan.changes
 
 
 def test_a_system_files_folder_on_a_card_is_read_there(tmp_path):
@@ -263,6 +282,14 @@ def test_an_app_set_by_hand_is_warned_about_by_your_folder_alone(tmp_path):
         assert of(b.step.plan(b.run, b.earlier), "warning") == []
 
 
+def test_an_app_set_by_hand_is_told_of_a_file_in_a_deeper_folder(tmp_path):
+    b = rom_bench(tmp_path, "duckstation", enabled("sony_playstation"))
+    folder = f"{BIOS}/sony_playstation"
+    b.dev.remote_files[f"{folder}/US/scph5501.bin"] = bytes(512 * 1024)
+    lacks = f"sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in {folder}"
+    assert of(b.step.plan(b.run, b.earlier), "warning") == [warned("duckstation", lacks + would_do(folder, ("US/scph5501.bin", "scph5501.bin")))]
+
+
 # Copying: RetroArch, whose cores all look in one folder.
 
 SYSTEM = f"{STORAGE}/RetroArch/system"
@@ -308,8 +335,10 @@ def test_your_files_are_copied_where_the_core_looks_and_a_second_plan_is_quiet(t
 def test_each_file_goes_where_its_core_looks(tmp_path, system, files, targets):
     b = retro_bench(tmp_path, enabled(system), {f"{BIOS}/{system}/{name}": 1 for name in files})
     plan = b.step.plan(b.run, b.earlier)
-    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/{system}", SYSTEM, len(files))]
-    b.step.apply(b.run, plan, b.earlier)
+    folder = f"{SYSTEM}/{targets[0].split('/')[0]}" if targets else SYSTEM  # the core's own, where it has one
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/{system}", folder, len(files))]
+    count = "1 file" if len(files) == 1 else f"{len(files)} files"
+    assert Outcome(True, f"retroarch: copied {count} from {BIOS}/{system} to {folder}") in b.step.apply(b.run, plan, b.earlier)
     assert {f"{SYSTEM}/{name}" for name in targets or files} == {path for path in b.dev.remote_files if path.startswith(SYSTEM)}
 
 
@@ -322,6 +351,33 @@ def test_each_file_goes_where_its_core_looks(tmp_path, system, files, targets):
 def test_a_core_with_nothing_that_meets_its_systems_need_is_a_warning(tmp_path, system, lacks):
     plan = (b := retro_bench(tmp_path, enabled(system))).step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [warned("retroarch", f"{system} may not work without {lacks}")]
+
+
+COLECO = "Machines/COL - ColecoVision"
+
+
+@pytest.mark.parametrize("system, files, named", [
+    ("sega_cd", {"US/bios_CD_U.bin": 128 * KIB, "eu/BIOS_CD_E.BIN": 128 * KIB, "US/bios_CD_J.bin": 0}, [
+        ("US/bios_CD_U.bin", "bios_CD_U.bin"), ("eu/BIOS_CD_E.BIN", "BIOS_CD_E.BIN")]),
+    ("sega_saturn", {"jp/sega_101.bin": 512 * KIB, "jp/other.bin": 512 * KIB}, [("jp/sega_101.bin", "sega_101.bin")]),
+    ("nintendo_famicom_disk_system", {"bios/disksys.rom": 8192, "raw/disksys.rom": 8208}, [("bios/disksys.rom", "disksys.rom")]),
+    ("snk_neo_geo", {"fbneo/sets/neogeo.zip": 1}, [("fbneo/sets/neogeo.zip", "neogeo.zip")]),
+    ("cbs_colecovision", {f"blueMSX/{COLECO}/config.ini": 5, f"blueMSX/{COLECO}/coleco.rom": 8192, "blueMSX/Machines/MSX/config.ini": 5}, [
+        (f"blueMSX/{COLECO}/coleco.rom", f"{COLECO}/coleco.rom")]),  # one line for the tree
+    ("cbs_colecovision", {f"{COLECO}/config.ini": 5, "coleco.rom": 8192, "COL - ColecoVision/coleco.rom": 8192}, []),  # none too deep
+])
+def test_a_core_is_said_to_miss_a_file_that_a_deeper_folder_of_yours_has(tmp_path, system, files, named):
+    b = retro_bench(tmp_path, enabled(system), {f"{BIOS}/{system}/{name}": size for name, size in files.items()})
+    for _run in range(2):  # what is there is copied, each file with its path, and it's still missed
+        plan = b.step.plan(b.run, b.earlier)
+        lacks, = [line for line in of(plan, "warning") if "may not work without" in line]
+        before, *ends = lacks.split("; ")
+        assert "none in" in before and "".join(f"; {end}" for end in ends if " would do as " in end) == would_do(f"{BIOS}/{system}", *named)
+        assert not named or " would do as " in ends[-1]  # after what else the warning says
+        b.step.apply(b.run, plan, b.earlier)
+    for deep, place in named:  # moved as it says
+        b.dev.remote_files[f"{BIOS}/{system}/{place}"] = b.dev.remote_files.pop(f"{BIOS}/{system}/{deep}")
+    assert not named or lacks not in b.step.plan(b.run, b.earlier).lines
 
 
 @pytest.mark.parametrize("beside", ["Games/neogeo.zip", "Games/neogeo/neogeo.zip"])
@@ -401,7 +457,7 @@ def test_two_systems_with_the_same_file_copy_it_once(tmp_path):
     both = {f"{BIOS}/{system}/neogeo.zip": b"zip" for system in ("arcade_finalburnneo", "snk_neo_geo")}
     b = retro_bench(tmp_path, enabled("arcade_finalburnneo", "snk_neo_geo"), both)
     plan = b.step.plan(b.run, b.earlier)
-    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
+    assert of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", f"{SYSTEM}/fbneo", 1)]
     b.step.apply(b.run, plan, b.earlier)
     again = b.step.plan(b.run, b.earlier)
     assert not again.changes and not any("same file" in note for note in [*plan.notes, *again.notes])
@@ -410,7 +466,7 @@ def test_two_systems_with_the_same_file_copy_it_once(tmp_path):
 def test_a_file_that_comes_with_one_system_meets_anothers_need(tmp_path):
     config = "systems: {snk_neo_geo: {enabled: true}, arcade_finalburnneo: {enabled: true}}\n"  # Neo Geo first
     b = retro_bench(tmp_path, config, {f"{BIOS}/arcade_finalburnneo/neogeo.zip": 1})
-    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
+    assert of(b.step.plan(b.run, b.earlier), "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", f"{SYSTEM}/fbneo", 1)]
 
 
 def left_as_it_is(theirs, yours):
@@ -432,7 +488,7 @@ def test_two_of_your_files_that_want_one_place_and_differ_are_a_note_on_every_ru
         b = retro_bench(tmp_path / name, enabled("arcade_finalburnneo", "snk_neo_geo"), {arcade: b"xxx", geo: other})
         plan = b.step.plan(b.run, b.earlier)
         assert about_files(plan) == [comes_later(geo, arcade)]
-        assert of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", SYSTEM, 1)]
+        assert of(plan, "copy", "warning") == [copied(f"{BIOS}/arcade_finalburnneo", f"{SYSTEM}/fbneo", 1)]
         b.step.apply(b.run, plan, b.earlier)
         again = b.step.plan(b.run, b.earlier)
         assert not again.changes and about_files(again) == [comes_later(geo, arcade)]
@@ -685,6 +741,57 @@ def test_a_copy_that_comes_out_another_size_never_gets_the_name_and_the_others_g
     assert of(plan, "copy", "warning") == [copied(cd, SYSTEM, 1)] and about_files(plan) == []  # listed again, nothing to delete
 
 
+def test_a_copy_that_goes_wrong_names_the_folder_its_core_looks_in(tmp_path):
+    files = {f"{GEO}/neogeo.zip": 1, f"{BIOS}/snk_neo_geo_cd/neocd_z.rom": 1, f"{BIOS}/nintendo_64/x.bin": 1}
+    b = retro_bench(tmp_path, enabled("snk_neo_geo", "snk_neo_geo_cd", "nintendo_64"), {**files, f"{SYSTEM}/fbneo/neogeo.zip/x": 1})
+    plan = b.step.plan(b.run, b.earlier)
+    del b.dev.remote_files[f"{BIOS}/nintendo_64/x.bin"]  # since the plan
+
+    def lost(command):
+        b.dev.on("true", refuse)
+        refuse(command)
+
+    b.dev.on(f"cp {BIOS}/snk_neo_geo_cd/", lost)
+    outcomes = [outcome.message.removeprefix("retroarch: ") for outcome in b.step.apply(b.run, plan, b.earlier) if BIOS in outcome.message or "zip" in outcome.message]
+    assert outcomes == [
+        f"copying {BIOS}/nintendo_64 to {SYSTEM}/Mupen64plus: 1 file the plan listed can't be copied now, or needn't be; run plan again",
+        f"neogeo.zip not copied to {SYSTEM}/fbneo: already there",
+        f"copying {BIOS}/snk_neo_geo_cd to {SYSTEM}/neocd: Permission denied; 0 files copied"]
+
+
+# A7: nothing is asked of a file's place before the copy, since what gives it its name looks for itself.
+@pytest.mark.parametrize("there", [[], ["bios_CD_E.bin"], ["bios_CD_E.bin/inside.bin"]])  # nothing, a file, or a folder of that name
+def test_a_files_place_is_looked_at_once_when_it_gets_its_name(tmp_path, there):
+    cd = f"{BIOS}/sega_cd"
+    b = retro_bench(tmp_path, enabled("sega_cd"), {f"{cd}/bios_CD_E.bin": 9, f"{cd}/bios_CD_U.bin": 9})
+    plan = b.step.plan(b.run, b.earlier)
+    asked, exists, shell = [], b.dev.exists, b.dev.shell
+
+    def then(command):
+        b.dev.exists = exists  # what the command itself looks for isn't reap's asking
+        said = shell(command)
+        b.dev.exists = asks
+        if command.startswith(f"mkdir -p {SYSTEM}"):  # it comes once reap has listed the folder
+            b.dev.remote_files.update({f"{SYSTEM}/{name}": b"theirs" for name in there})
+        return said
+
+    def asks(path):
+        asked.append(path)
+        return exists(path)
+
+    b.dev.exists, b.dev.shell = asks, then
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert SYSTEM in asked and not any(path.startswith(f"{SYSTEM}/") for path in asked)
+    if there:
+        assert outcomes[-2:] == [
+            Outcome(True, f"retroarch: copied 1 file from {cd} to {SYSTEM}"),
+            Outcome(False, f"retroarch: bios_CD_E.bin not copied to {SYSTEM}: already there")]
+        assert b.dev.remote_files[f"{SYSTEM}/{there[0]}"] == b"theirs"
+    else:
+        assert outcomes[-1] == Outcome(True, f"retroarch: copied 2 files from {cd} to {SYSTEM}")
+    assert not any(path.endswith(".reap-tmp") for path in b.dev.remote_files)
+
+
 @pytest.mark.parametrize("theirs", ["bios_CD_E.bin", "bios_CD_E.bin/inside.bin"])  # a file, or a folder of that name
 def test_what_gets_the_name_while_yours_is_copied_is_left_alone(tmp_path, theirs):
     cd = f"{BIOS}/sega_cd"
@@ -806,7 +913,7 @@ def test_an_empty_file_in_the_apps_folder_meets_no_need(tmp_path):
 
 
 def test_an_empty_file_is_not_asked_for(tmp_path):
-    empty = warned("armsx2", f"{PS2_BIOS}/bios.bin is empty: not copied")
+    empty = warned("armsx2", f"{PS2_BIOS}/bios.bin is empty")  # reap copies none to this app
     b = ps2_bench(tmp_path / "alone", {f"{PS2_BIOS}/bios.bin": 0})
     lacks = f"sony_playstation_2 may not work without a file of 4 MiB to 8 MiB: none in {PS2_BIOS} or {OWN}"
     assert of(b.step.plan(b.run, b.earlier), "pick", "warning") == [empty, warned("armsx2", lacks)]
@@ -843,7 +950,7 @@ def test_what_else_that_core_reads_goes_in_its_own_folder(tmp_path):
     names = ["samples/x.zip", "artwork/y.zip", "hiscore.dat"]
     b = retro_bench(tmp_path, enabled("arcade_mame2003plus"), {f"{MAME}/{name}": 3 for name in names})
     plan = b.step.plan(b.run, b.earlier)
-    assert of(plan, "copy", "warning") == [copied(MAME, SYSTEM, 3)] and about_files(plan) == []
+    assert of(plan, "copy", "warning") == [copied(MAME, f"{SYSTEM}/mame2003-plus", 3)] and about_files(plan) == []
     b.step.apply(b.run, plan, b.earlier)
     assert {f"{SYSTEM}/mame2003-plus/{name}" for name in names} == {path for path in b.dev.remote_files if path.startswith(SYSTEM)}
 
@@ -945,6 +1052,18 @@ def test_each_folder_only_the_app_makes_is_a_note(tmp_path):
         f"retroarch: 2 files in {BIOS}/sega_cd not copied: they go in {own}/sub, {alone}"]
 
 
+@pytest.mark.parametrize("n", [3, 4])
+def test_many_folders_only_the_app_makes_are_one_note(tmp_path, n):
+    own, coleco = f"{STORAGE}/Android/data/{RETROARCH}/files/system", f"{BIOS}/cbs_colecovision"
+    files = {f"{coleco}/Machines/m{i}/{name}": 1 for i in range(n) for name in ("config.ini", "x.rom")}
+    b = retro_bench(tmp_path, enabled("cbs_colecovision"), {**files, f"{own}/readme": 1}, granted=())
+    each = [f"retroarch: 2 files in {coleco} not copied: they go in {own}/Machines/m{i}, which isn't there, and only retroarch makes"
+            " folders in its own storage" for i in range(n)]
+    one = (f"retroarch: 8 files in {coleco} not copied: they go in 4 folders that aren't there, {own}/Machines/m0 for one, and only"
+           " retroarch makes folders in its own storage")
+    assert about_files(b.step.plan(b.run, b.earlier)) == (each if n == 3 else [one])
+
+
 # An app's own storage, where its first run makes the folder: a stand-in for Flycast, whose two systems share one.
 
 DATA = f"{STORAGE}/Android/data/org.example.flycast/files/data"
@@ -972,6 +1091,10 @@ def sega_bench(tmp_path, files=SEGA_FILES, opened=None, holds=(BiosFile("dc_boot
 
     b.dev.on("monkey -p org.example.flycast ", launch)
     return b
+
+
+def to_open(app, folder):
+    return f"{app}: its system files are copied once it has made {folder}; open {app} once and leave it, then run again"
 
 
 def not_looked_for(files, what="looks only for dc_boot.bin, naomi.zip and naomi.7z", system="sega_dreamcast"):
@@ -1003,7 +1126,7 @@ def test_an_app_that_does_not_make_the_folder_is_opened_once_and_you_are_asked(t
 def test_a_first_run_that_needs_you_is_not_opened(tmp_path):
     b = sega_bench(tmp_path, first_run="tap")
     plan = b.step.plan(b.run, b.earlier)
-    assert f"flycast: its system files are copied once it has made {DATA}" in plan.notes and closes(plan) == []
+    assert to_open("flycast", DATA) in plan.notes and closes(plan) == []
     assert b.step.apply(b.run, plan, b.earlier)[0].pending and b.opens == []
 
 
@@ -1179,6 +1302,79 @@ def test_an_app_set_by_hand_or_with_no_block_says_nothing_of_what_it_does_not_ta
     assert takes(b.step.plan(b.run, b.earlier)) == []
 
 
+# Files of yours in no system's folder, which reap never looks at.
+
+
+def in_no_folder(files, root=BIOS, system="nintendo_ds"):  # the first in reap's order of those enabled
+    are = "is" if files == "1 file" else "are"
+    return f"{files} in {root} {are} in no system's folder: reap looks in one for each system, named by its id, such as {root}/{system}"
+
+
+def strays(plan):
+    return [note for note in plan.notes if "no system's folder" in note]
+
+
+FLAT = {f"{BIOS}/bios_CD_U.bin": 1, f"{BIOS}/gc/USA/IPL.bin": 1, f"{BIOS}/ps2/scph.bin": 0, f"{BIOS}/.nomedia": 0, f"{BIOS}/.old/x.bin": 1}
+
+
+def two_apps(tmp_path, files, config, cfg=CFG):
+    """RetroArch and WatermelonDS as shipped, in one run."""
+    ds = rom_bench(tmp_path / "ds", "watermelonds", config)
+    install(ds.dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+    ds.dev.remote_files.update({CFG_PATH: cfg, **{path: bytes(size) for path, size in files.items()}})
+    apps = [*ds.earlier["apps"].data, planned(tmp_path, "retroarch", RETROARCH)]
+    return bench(tmp_path / "both", ds.dev, apps, config=config, step=SettingsStep())
+
+
+def test_files_in_no_systems_folder_are_one_note_for_the_whole_run(tmp_path):
+    files = {**FLAT, f"{BIOS}/sega_cd/x.bin": 1, f"{BIOS}/sega_saturn/y.bin": 1, f"{BIOS}/SNK_Neo_Geo/z.zip": 1}  # Neo Geo isn't enabled
+    b = two_apps(tmp_path, files, enabled("sega_cd", "sega_saturn", "nintendo_ds"))
+    plan = b.step.plan(b.run, b.earlier)
+    assert strays(plan) == [in_no_folder("3 files")] and plan.notes[-1] == in_no_folder("3 files")
+    b.step.apply(b.run, plan, b.earlier)
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("3 files")]
+
+
+def test_one_file_in_no_systems_folder_is_said_for_an_app_set_by_hand_too(tmp_path):
+    b = rom_bench(tmp_path, "duckstation", enabled("sony_playstation"))
+    b.dev.remote_files[f"{BIOS}/scph5501.bin"] = bytes(512 * KIB)
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file", system="sony_playstation")]
+
+
+@pytest.mark.parametrize("config", [
+    enabled(sony_playstation_2="nethersx2"),  # its mapping says nothing of system files
+    "apps: {nethersx2: {install: true}}\n",
+])
+def test_nothing_is_said_of_them_where_no_app_takes_system_files(tmp_path, config):
+    b = rom_bench(tmp_path, "nethersx2", config)
+    b.dev.remote_files.update({path: bytes(size) for path, size in FLAT.items()})
+    assert strays(b.step.plan(b.run, b.earlier)) == [] and not any(command.startswith("find ") for command in b.dev.commands)
+
+
+def test_what_an_app_keeps_in_your_folder_is_not_yours(tmp_path):
+    """RetroArch pointed at the folder you keep them all in: what it's given isn't counted, and a flat folder still is."""
+    config = enabled("sega_cd", "snk_neo_geo", "nintendo_ds") + "settings: {folders: {saves: BIOS/saves}}\n"
+    cfg = CFG + f'system_directory = "{BIOS}/"\n'.encode()
+    files = {f"{BIOS}/sega_cd/BIOS_CD_U.bin": 1, f"{BIOS}/snk_neo_geo/neogeo.zip": 1, f"{BIOS}/saves/a.srm": 1}
+    b = two_apps(tmp_path / "given", files, config, cfg)
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert strays(plan) == []
+        b.step.apply(b.run, plan, b.earlier)
+    assert {f"{BIOS}/bios_CD_U.bin", f"{BIOS}/fbneo/neogeo.zip"} <= set(b.dev.remote_files)
+    b.dev.remote_files[f"{BIOS}/bios7.bin"] = b"7"
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
+    b = two_apps(tmp_path / "inside", {f"{BIOS}/ra/dc/x.bin": 1, f"{BIOS}/y.bin": 1}, config, CFG + f'system_directory = "{BIOS}/ra"\n'.encode())
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("1 file")]
+
+
+def test_a_folder_of_its_own_for_an_app_is_counted_by_itself(tmp_path):
+    mine = f"{BIOS}/mine"
+    config = enabled("sega_cd", "nintendo_ds") + "apps: {watermelonds: {settings: {folders: {system_files: BIOS/mine}}}}\n"
+    b = two_apps(tmp_path, {f"{BIOS}/a.bin": 1, f"{mine}/nintendo_ds/bios7.bin": 1, f"{mine}/b.bin": 1, f"{mine}/c.bin": 1}, config)
+    assert strays(b.step.plan(b.run, b.earlier)) == [in_no_folder("2 files", mine), in_no_folder("1 file")]
+
+
 REGIONS = ("USA", "EUR", "JAP")
 GC = f"{STORAGE}/Android/data/org.example.dolphin/files/GC"
 
@@ -1344,7 +1540,7 @@ def test_an_app_is_never_opened_for_a_folder_a_key_names(tmp_path, folder):
         b.dev.commands.clear()
         plan = b.step.plan(b.run, b.earlier)
         assert closes(plan) == ["retroarch"] * bool(writes) and copied(CD, folder, 1) in plan.lines
-        assert f"retroarch: its system files are copied once it has made {folder}" in plan.notes
+        assert to_open("retroarch", folder) in plan.notes
         assert not any("opens it once" in note for note in plan.notes)
         waits = Outcome(True, f"retroarch: {folder} isn't there yet; open retroarch once and leave it, then run again", pending=True)
         assert b.step.apply(b.run, plan, b.earlier)[-1] == waits and did(b, RETROARCH) == writes
@@ -1458,8 +1654,15 @@ def said_of(plan):
     return bios_picks(plan), of(plan, "warning"), [note for note in plan.notes if BIOS in note]
 
 
+DSI_TOO = f"; the other set goes in {NDS}/dsi"  # how what is said of the DS folder's files ends
+
+
 def incomplete(app, folder, what):
-    return warned(app, f"{folder} isn't complete: {what}")
+    return warned(app, f"{folder} isn't complete: {what}{DSI_TOO if folder == NDS else ''}")
+
+
+def picked_but(app, folder, what):
+    return warned(app, f"{folder} is picked, but {what}{DSI_TOO if folder == NDS else ''}")
 
 
 @pytest.mark.parametrize("app, dsi", DSI_PICKS.items())
@@ -1661,24 +1864,24 @@ def test_a_folder_of_yours_already_picked_is_warned_about_once_a_file_is_gone(tm
     b = nds_bench(tmp_path, app, {**DS_FILES, **DSI_FILES}, grants=["BIOS/nintendo_ds", "BIOS/nintendo_ds/dsi"])
     assert said_of(b.step.plan(b.run, b.earlier)) == ([], [], [])
     del b.dev.remote_files[f"{folder}/{gone}"]
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{folder} is picked, but {gone} isn't there")], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [picked_but(app, folder, f"{gone} isn't there")], [])
 
 
 @BOTH_APPS
 def test_yours_picked_under_a_name_in_another_case_is_yours(tmp_path, app):  # Android's grant has the name as it is there
     b = nds_bench(tmp_path, app, {f"{NDS}/DSi/nand.bin": 1}, grants=["BIOS/nintendo_ds/DSi"])
     gone = "bios7.bin isn't there, bios9.bin isn't there and firmware.bin isn't there"
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS}/dsi is picked, but {gone}")], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [picked_but(app, f"{NDS}/dsi", gone)], [])
 
 
 @BOTH_APPS
 def test_a_folder_of_yours_already_picked_with_none_of_the_set_is_warned_about(tmp_path, app):  # the app may be set to use it
     b = nds_bench(tmp_path, app, {f"{NDS}/readme.txt": 1}, grants=["BIOS/nintendo_ds"])
     gone = "bios7.bin isn't there, bios9.bin isn't there and firmware.bin isn't there"
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS} is picked, but {gone}")], [not_used(app, NDS, "1 file")])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [picked_but(app, NDS, gone)], [not_used(app, NDS, "1 file")])
     del b.dev.remote_files[f"{NDS}/readme.txt"]
     b.dev.remote_dirs.add(NDS)
-    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [warned(app, f"{NDS} is picked, but {gone}")], [])
+    assert said_of(b.step.plan(b.run, b.earlier)) == ([], [picked_but(app, NDS, gone)], [])
 
 
 @BOTH_APPS
@@ -1748,7 +1951,7 @@ def test_a_folder_you_picked_is_picked_even_where_reap_takes_the_picker_to_refus
 
 
 def not_used(app, folder, files, what="looks only for bios7.bin, bios9.bin and firmware.bin"):
-    return f"{app}: {files} in {folder} not used: {app} {what} there"
+    return f"{app}: {files} in {folder} not used: {app} {what} there{DSI_TOO if folder == NDS else ''}"
 
 
 def deep(app, folder, file):
@@ -1805,6 +2008,29 @@ def picked_bench(tmp_path, files, holds=None):
     """An app whose stored scan may not say what it looks for in the folder you pick."""
     bios = Place("folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), holds=holds)
     return system_bench(tmp_path, "armsx2", {"bios": bios}, PICKED, PS2, {f"{PS2_BIOS}/{name}": size for name, size in files.items()})
+
+
+@pytest.mark.parametrize("others, goes", [
+    (["b"], f"the other set goes in {PS2_BIOS}/b"),
+    (["b", "c/d"], f"the other sets go in {PS2_BIOS}/b and {PS2_BIOS}/c/d"),
+])
+def test_what_is_said_of_a_set_names_the_folders_of_the_systems_other_sets(tmp_path, others, goes):
+    def bench_of(name, holds, files):
+        places = {"bios": [None, holds]} | {f"bios_{n}": [other, None] for n, other in enumerate(others)}
+        block = "system_files:\n" + "".join(
+            f"  {place}: {{systems: {{sony_playstation_2: {{{f'from: {other}' if other else ''}}}}}}}\n" for place, (other, _holds) in places.items())
+        folders = {place: Place("folder", purpose="bios", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),), holds=looks)
+                   for place, (_other, looks) in places.items()}
+        b = system_bench(tmp_path / name, "armsx2", folders, block, PS2, {f"{PS2_BIOS}/{name}": 1 for name in files})
+        return said_of(b.step.plan(b.run, b.earlier))
+
+    a, b = BiosFile("a.bin"), BiosFile("b.bin")
+    assert bench_of("holds", (a, b), ["a.bin", "x.bin", "sub/b.bin"]) == ([], [
+        warned("armsx2", f"{PS2_BIOS} isn't complete: b.bin isn't there; {goes}")], [
+        f"armsx2: {PS2_BIOS}/sub/b.bin not used: armsx2 looks for b.bin only at the top of {PS2_BIOS}; move it there",
+        f"armsx2: 1 file in {PS2_BIOS} not used: armsx2 looks only for a.bin and b.bin there; {goes}"])
+    assert bench_of("no holds", None, ["sub/x.bin"]) == ([], [], [
+        f"armsx2: 1 file in {PS2_BIOS} not used: armsx2 looks for files at its top; {goes}"])
 
 
 @pytest.mark.parametrize("files, holds, said", [
@@ -1878,7 +2104,7 @@ def test_a_flycast_that_has_not_run_gets_its_files_after_you_open_it(tmp_path):
     b = bench(tmp_path, dev, apps, config=enabled("sega_naomi"), step=SettingsStep(apps=Apps()))
     plan = b.step.plan(b.run, b.earlier)
     assert of(plan, "copy", "warning") == [copied(yours, own, 1, "flycast")]
-    assert f"flycast: its system files are copied once it has made {own}" in plan.notes
+    assert to_open("flycast", own) in plan.notes
     waits = Outcome(True, f"flycast: {own} isn't there yet; open flycast once and leave it, then run again", pending=True)
     assert waits in b.step.apply(b.run, plan, b.earlier) and not any(c.startswith("monkey") for c in dev.commands)
     dev.remote_dirs.add(own)

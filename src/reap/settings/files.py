@@ -48,8 +48,9 @@ class FileWork:
 @dataclass(frozen=True)
 class Copies:
     """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
-    under `source`, your folder for the system, its path under `target`, the app's folder, and its size. `to_make`:
-    `target` isn't there yet, and the app makes it in its first run, which needs no taps."""
+    under `source`, your folder for the system, its path under `target`, and its size. `target` is the app's folder, or the
+    one in it that the system's core looks in. `to_make`: it isn't there yet, and the app makes it in its first run, which
+    needs no taps."""
 
     system: str
     source: str
@@ -69,7 +70,8 @@ class AppWork:
     `located` maps each place reap located to its folder or file, and `moving` each place a key or a pick moves to the
     folder it moves to: what tells a folder that holds only the moving place from one another place shares, with `picked`,
     the folders you picked in the app that reap can't tell the place of. `copies` are
-    the system files to copy to the app, and `warnings` what `plan` warns about them."""
+    the system files to copy to the app, `warnings` what `plan` warns about them, and `loose` your folder they come from with
+    the files there, and their sizes, that are in no system's folder, as far as this app can tell; None where it takes none."""
 
     key: str
     package: str
@@ -89,6 +91,7 @@ class AppWork:
     picked: list[str] = field(default_factory=list)
     copies: list[Copies] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    loose: tuple[str, dict[str, int]] | None = None
 
 
 def _lost(dev: DeviceLike) -> bool:

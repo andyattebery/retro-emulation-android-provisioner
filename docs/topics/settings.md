@@ -147,8 +147,9 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   RetroArch's a content-folder file, and names ES-DE's system for each of reap's
   ([writing.md](writing.md#es-de-and-retroarchs-cores)).
 - **`folders.system_files` has one folder per system too, named by reap's own name for the system:**
-  `BIOS/sony_playstation_2`, `BIOS/sega_cd`. That is where copy-library puts them. A `folders.system_files` you set for one
-  app holds the same folders.
+  `BIOS/sony_playstation_2`, `BIOS/sega_cd`. That is where copy-library puts them. Two systems have more than one set, each in a
+  folder of its own: `nintendo_ds` holds the DS files, with the DSi's in `nintendo_ds/dsi`, and `nintendo_gamecube` holds `USA`,
+  `EUR` and `JAP`. A `folders.system_files` you set for one app holds the same folders.
 - **An app that takes its ROM folder by a pick, or by hand,** is asked for each enabled system's own folder under
   `folders.roms`, such as `ROMs/gc` for Dolphin, not for `ROMs` itself
   ([writing.md](writing.md#the-rom-folder-an-app-is-asked-for)). A `folders.roms` you set for that app is used as you

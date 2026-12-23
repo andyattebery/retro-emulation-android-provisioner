@@ -574,8 +574,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files Task 4: with RetroArch's `systemfiles_in_content_dir` on, a core gets the game's folder as its system
   folder (`runloop.c:1935-1962` at v1.22.2), and reap still copies to `system_directory`; nor does it look at
   `savefiles_in_content_dir` and `savestates_in_content_dir`. All three are off by default. (src/reap/settings/system_files.py)
-- 2026-12-22 system-files Task 4: files at the top of `folders.system_files`, or in a folder there that is no system's id (`gba`,
-  say), are passed over without a word when the system needs none; a note could name them. (src/reap/settings/system_files.py)
 - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, the files a key moves go to the new folder even when
   the app's first run was refused, or never made the settings file that key is in. The app then looks in the old folder until a later
   `apply` writes the key, so RetroArch shows no saves. The first run now comes before the moves, so they could wait for the file.

@@ -25,12 +25,12 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError
-from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits
+from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
 from reap.settings.scoped import (
     _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
-from reap.settings.system_files import _copy, _count_files, _planned_copies, _system_files
+from reap.settings.system_files import _copy, _count_files, _loose_notes, _planned_copies, _system_files
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for
 
 sleep = time.sleep  # every wait; tests replace it
@@ -228,6 +228,7 @@ class SettingsStep:
             refused = _refusals(run, self.settings, self.apps, work, works)
             work.moves = [folder for folder in work.moves if folder not in refused]
             notes += refused.values()
+        notes += _loose_notes(run, works, _yours(run, self.settings))
         lines = [mode_plan.line] if mode_plan.line else []
         moving = self._move_files
         for work in works:

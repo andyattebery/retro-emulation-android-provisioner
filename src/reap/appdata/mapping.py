@@ -603,9 +603,9 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     if mapping.by_hand is not None:
         for name, files in mapping.system_files.items():
             feeds = files.systems.values()
-            unusable = any(feed.into or feed.beside_rom or feed.only_beside_rom or not (feed.needs or feed.from_) for feed in feeds)
+            unusable = any(feed.into or feed.beside_rom or feed.only_beside_rom or not feed.needs for feed in feeds)
             if files.cores or files.ask or files.also or unusable:
-                problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs or from")
+                problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -645,11 +645,15 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if place is None or place.purpose != "bios":
                 named = [other for other, each in facts.places.items() if each.purpose == "bios"]
                 problems.append(f"system_files.{name}: not a bios place{_hint(name, named)}")
-            elif _you_pick(place) and any(
-                feed.only_beside_rom for systems in (files.systems, *files.cores.values()) for feed in systems.values()
+            elif not _you_pick(place):
+                if files.also is not None:
+                    problems.append(f"system_files.{name}: also is added to a pick, and this isn't a folder you pick")
+            elif files.ask is None and any(
+                feed.needs or feed.into or feed.beside_rom or feed.only_beside_rom
+                for systems in (files.systems, *files.cores.values()) for feed in systems.values()
             ):
-                problems.append(f"system_files.{name}: only_beside_rom is for a folder reap copies into, and this one is a folder"
-                                " you pick")
+                problems.append(f"system_files.{name}: a folder you pick is asked for by its place's holds, so without ask it takes no"
+                                " needs, into, beside_rom or only_beside_rom")
         if mapping.emulator is not None:
             emulator = mapping.emulator
             named = "/".join(emulator.key)

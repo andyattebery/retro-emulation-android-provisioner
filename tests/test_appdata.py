@@ -920,17 +920,43 @@ def test_check_mapping_wants_a_bios_place_for_each_system_files_block(tmp_path):
         check_mapping(write(tmp_path, "system_files: {bios_ds: {systems: {s: {}}}, data: {systems: {s: {}}}}\n"), stored, SETTINGS)
     assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_ds: not a bios place (did you mean `bios_dsi`?)\n"
                                "  system_files.data: not a bios place")
-    with pytest.raises(ConfigError) as info:
-        check_mapping(write(tmp_path, "system_files: {bios_dsi: {systems: {s: {only_beside_rom: ['*.zip']}}}}\n"), stored, SETTINGS)
-    assert str(info.value) == ("retroarch.yaml:\n  system_files.bios_dsi: only_beside_rom is for a folder reap copies into, and this"
-                               " one is a folder you pick")
     by_hand = "by_hand: {where: in its settings}\nsystem_files: {bios: {%s}}\n"
-    check_mapping(write(tmp_path, by_hand % "systems: {s: {from: x}}"), None, SETTINGS)
-    for body in ("cores: {c: {s: {from: x}}}", "systems: {s: {from: x}}, ask: x", "systems: {s: {from: x}}, also: x",
-                 "systems: {s: {from: x, into: x}}", "systems: {r: {from: x}, s: {}}",
-                 "systems: {s: {from: x, only_beside_rom: ['*.zip']}}"):
-        with pytest.raises(ConfigError, match="system_files.bios: by_hand says where, so it takes systems, each with needs or from"):
+    needs = "needs: [[{name: a}]], source: x"
+    check_mapping(write(tmp_path, by_hand % f"systems: {{s: {{from: x, {needs}}}}}"), None, SETTINGS)
+    for body in (f"cores: {{c: {{s: {{{needs}}}}}}}", f"systems: {{s: {{{needs}}}}}, ask: x", f"systems: {{s: {{{needs}}}}}, also: x",
+                 f"systems: {{s: {{{needs}, into: x}}}}", f"systems: {{r: {{{needs}}}, s: {{}}}}",
+                 f"systems: {{s: {{{needs}, only_beside_rom: ['*.zip']}}}}", "systems: {s: {from: x}}"):  # reap would do nothing with it
+        with pytest.raises(ConfigError) as info:
             check_mapping(write(tmp_path, by_hand % body), None, SETTINGS)
+        assert str(info.value) == "retroarch.yaml:\n  system_files.bios: by_hand says where, so it takes systems, each with needs"
+
+
+NEEDS = "needs: [[{name: a}]], source: x"
+ON_A_PICK = ("system_files.bios_dsi: a folder you pick is asked for by its place's holds, so without ask it takes no needs, into,"
+             " beside_rom or only_beside_rom")
+
+
+@pytest.mark.parametrize("block, problem", [
+    ("bios_dsi: {systems: {s: {from: x}}, also: y}", None),
+    (f"bios_dsi: {{systems: {{s: {{{NEEDS}}}}}, ask: in it}}", None),  # the app asks for them itself
+    (f"bios_dsi: {{systems: {{r: {{}}, s: {{{NEEDS}}}}}}}", ON_A_PICK),
+    ("bios_dsi: {systems: {s: {into: x}}}", ON_A_PICK),
+    ("bios_dsi: {cores: {c: {s: {into: x}}}}", ON_A_PICK),
+    (f"bios_dsi: {{systems: {{s: {{{NEEDS}, beside_rom: true}}}}}}", ON_A_PICK),
+    ("bios_dsi: {systems: {s: {only_beside_rom: ['*.zip']}}}", ON_A_PICK),
+    (f"bios: {{systems: {{s: {{{NEEDS}, into: x, beside_rom: true}}}}}}", None),
+    ("bios: {systems: {s: {}}, also: y}", "system_files.bios: also is added to a pick, and this isn't a folder you pick"),
+])
+def test_what_would_do_nothing_with_a_place_is_refused(tmp_path, block, problem):
+    places = {**FACTS.places, "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),))}
+    stored = StoredScan("retroarch", Source("r", "v1", "abc"), replace(FACTS, places=places))
+    mapping = write(tmp_path, f"system_files: {{{block}}}\n")
+    if problem is None:
+        check_mapping(mapping, stored, SETTINGS)
+    else:
+        with pytest.raises(ConfigError) as info:
+            check_mapping(mapping, stored, SETTINGS)
+        assert str(info.value) == f"retroarch.yaml:\n  {problem}"
 
 
 def test_every_shipped_system_files_block_names_systems_and_cores_reap_has():

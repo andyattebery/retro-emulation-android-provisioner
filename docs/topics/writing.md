@@ -668,11 +668,17 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
 - **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
   naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
   has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
+  - A file of yours with a name and a size that would do, in a deeper folder than the app looks in, is named at the warning's
+    end: `; <yours>/SCPH-90001/SCPH-90001.bin would do as <yours>/SCPH-90001.bin`. Up to three are, by path. Where the app looks
+    for the file in a folder (ColecoVision's `Machines`), one of its files stands for the whole of a folder that is too deep:
+    `; <yours>/blueMSX/Machines/<path> would do as <yours>/Machines/<path>`. A file that has a note of its own on this, where
+    reap knows which files the app looks for (below), isn't named here too.
 - **An app whose folder reap can write** gets them copied: RetroArch, into the folder `system_directory` names; Dolphin and
   Flycast, into their own.
   - Each file keeps its path under your folder for the system, inside the folder its core looks in where that has one of
-    its own (`into`: `fbneo`, `neocd`). Yours may have that folder in it already: `fbneo/neogeo.zip` and `neogeo.zip` go to the
-    same place. A core of RetroArch's, or a system on one, that the mapping has no entry for gets its files too.
+    its own (`into`: `fbneo`, `neocd`), which `plan` and `apply` then name: `1 file <yours> -> <storage>/RetroArch/system/fbneo`.
+    Yours may have that folder in it already: `fbneo/neogeo.zip` and `neogeo.zip` go to the same place. A core of RetroArch's,
+    or a system on one, that the mapping has no entry for gets its files too.
   - Where the app's stored scan lists the files it looks for in a folder ([`holds`](scanning.md#places)), only those are copied,
     and any its mapping says the system needs: Dolphin and Flycast keep their saves in the same folders. The rest of yours is
     never compared with what's there. One note for each of your folders counts it: `2 files in <folder> not copied: dolphin looks
@@ -715,17 +721,19 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
 - **In an app's own storage** (`Android/data/<package>`, on any volume), only the app makes folders: it may not be able to write in one adb
   made, and Flycast keeps its saves in its BIOS folder. A file that would need a folder made is left out, with a note for each
   such folder: `1 file in <yours> not copied: it goes in <folder>, which isn't there, and only <app> makes folders in its own
-  storage`. When the app's folder itself isn't there yet, the app's first run makes it, where that needs no taps ([Files that
-  don't exist yet](#files-that-dont-exist-yet)) and the folder is where the app puts it by default, not one that a key names,
-  which may be on a card that is out or in another app's storage. Otherwise, `plan` notes `<app>: its system files are copied
-  once it has made <folder>`. While the folder isn't there, the outcome is pending, once for all the systems that wait for it:
-  `open <app> once and leave it, then run again`.
+  storage`. More than three such folders share one: `<n> files in <yours> not copied: they go in <n> folders that aren't there,
+  <folder> for one, and only <app> makes folders in its own storage`. When the app's folder itself isn't there yet, the app's
+  first run makes it, where that needs no taps ([Files that don't exist yet](#files-that-dont-exist-yet)) and the folder is
+  where the app puts it by default, not one that a key names, which may be on a card that is out or in another app's storage.
+  Otherwise, `plan` notes `<app>: its system files are copied once it has made <folder>; open <app> once and leave it, then run
+  again`. While the folder isn't there, the outcome is pending, once for all the systems that wait for it: `open <app> once and
+  leave it, then run again`.
 - **An app that only takes them from inside the app** (`ask` in its mapping) gets an instruction, `pick <your folder>
   <where>`, once your folder holds, at its top, what the system needs and the app's folder doesn't have. reap sees the
   app's folder, so the instruction is listed on every run until all that's needed is in there, and not at all when it is
   already. Where reap can't tell which folder is the app's, or its mapping names no need, it's listed once. For a
   folder Android's picker refuses ([install.md](install.md#by-volume) lists which), `plan` notes why instead. An empty file of
-  yours gets the same warning as where reap copies.
+  yours gets a warning, `<file> is empty`.
 - **An app that takes a folder through Android's picker,** and has none until you pick one, gets the pick as an instruction,
   once your folder is complete: it holds, at its top, every file the app looks for there ([`holds`](scanning.md#places)), each
   by its exact name and of a size the app takes. melonDS starts DS games without a BIOS of yours, but not with its custom BIOS
@@ -736,6 +744,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
   - Where some of the files are there, and not all as they must be, one warning says what's wrong, and there is no pick:
     `<yours> isn't complete: bios7.bin is 64 KiB, not 16 KiB, bios9.bin isn't there and firmware.bin is empty`. Case counts
     here, since the app looks in the folder by exact name: `BIOS7.BIN isn't named bios7.bin`.
+  - Where the system's other set has a folder of its own in yours, the warning for a set that isn't complete, and the note that
+    counts the files not used, end with it: `; the other set goes in <yours>/dsi`.
   - A pick reap can see is done isn't asked for: yours, or, for the DSi set, a folder of your own with a `nand.bin` in it. While
     yours is picked and isn't complete, even with none of the files in it, the warning is `<yours> is picked, but bios9.bin isn't
     there`. Nothing is said of yours while one of your own is picked. `nintendo_ds` is none of your own for the DSi set, whatever
@@ -751,6 +761,14 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
   the folder of a system whose files the app doesn't take, as Dolphin takes no Wii ones: `dolphin takes none for nintendo_wii`.
   For an app whose folder you pick, or that asks for the files itself, the note says `not used`. An app whose mapping has no
   `system_files`, such as PPSSPP, doesn't get this note, nor does one set by hand, whose folder reap can't see.
+- **Files of yours in no system's folder** get one note for the whole run, where an app in it takes system files: `<n> files in
+  <folder> are in no system's folder: reap looks in one for each system, named by its id, such as <folder>/sega_cd`. The folder
+  is `folders.system_files`, and the system the first you've enabled.
+  - It counts the files at the top of the folder, and those in a folder there that isn't named by a system's id, such as `gc`.
+    The folder of a system you haven't enabled is a system's all the same.
+  - It doesn't count the files in a folder there that is an app's, or another of your folders. Where RetroArch's
+    `system_directory` names `folders.system_files` itself, it leaves out those that reap copies there, and counts the rest.
+  - A `folders.system_files` you set for one app has a note of its own.
 - **An app set by hand** is told where your files are by its `folders.system_files` line ([Routes](#routes)). reap can't see
   its folder, so its warnings go by yours alone.
 - **A place its mapping says nothing about** gets one note for the app: `<app> expects its system files in <folder>`, or `in
