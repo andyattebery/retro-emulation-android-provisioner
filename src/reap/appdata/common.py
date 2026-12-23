@@ -55,6 +55,12 @@ def text(value: Any) -> str:
     return str(value)
 
 
+def no_folder(value: Any) -> bool:
+    """Whether a folder's value is `none`, in any case: people write YAML's nothing as `None` too, and Android's shared storage
+    takes `None` and `none` for one folder."""
+    return isinstance(value, str) and value.casefold() == "none"
+
+
 # Added to a refusal of a value YAML retyped (config/user.py keeps YAML 1.1's bools and ints), which would
 # otherwise contradict what the user typed: `frameskip_mode: off` arrives as False.
 _QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"

@@ -124,10 +124,6 @@ the item, and where the detail is.
   is shared with a move that was held (an old folder that couldn't be listed), since `keyed` is computed before
   `_keeping(held)`; a listed move whose `new` another move holds is skipped the same way. Both keys stay unwritten and
   nothing moves; only the outcome is missing. (src/reap/settings/step.py:356-358, :646, :689)
-- 2026-10-21 impl-08 Task 6 re-review → the pending-pick rule covers a place whose grant or `at` still names the old
-  folder, not one found by its marker: PPSSPP with its data in Android/data and no grant, after `--move-files`, gets a
-  silent second plan (no "pick it" note) and "saves in Emulators/PPSSPP" while PPSSPP still uses Android/data until
-  the pick. Nothing is lost. (src/reap/settings/step.py, `_picked_before`)
 - 2026-10-21 impl-08 Task 6 re-review → four doc sentences overclaim the shared-folder guard (spec.md feature 10,
   install.md Safety rules, writing.md Safety, architecture.md): the code refuses a move out of your folders and of
   places located in this run, not of "anything another place uses"; items in `old` that belong to no known place do
@@ -148,6 +144,9 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
+  when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
+  `_check_data_folder`)
 
 ## Waits on a named plan
 
@@ -574,9 +573,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
   the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
   folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)
-- 2026-12-22 system-files Task 8: `places.py` (`_grant`, `move`) compares folders exactly, where Android's shared storage doesn't look at
-  case: with ES-DE's data folder picked as `es-de` and `data_folder: ES-DE`, `plan` asks once for a pick that is made already.
-  (src/reap/settings/places.py)
 - 2026-12-22 system-files Task 8: `--move-files` moves `Old/SNES`, games included, where it leaves `Old/snes` alone: a system's folder is known
   by its exact name, since a data folder named `PS2` or `PSP` would otherwise never move. (src/reap/settings/moving.py, `_roms_in`)
 - 2026-12-22 system-files Task 8 (older than its plan): two places, one inside the other, that both move to one folder with `--move-files`: with
@@ -606,3 +602,21 @@ From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
 - 2026-12-23 docs pass: two lines above look done by hakuX's scanner and are for someone to drop: the tests half of
   "refactor-split → the first new Android scanner" (`tests/test_scan_hakux.py` runs a `Layout` with its Gradle settings in a
   subfolder and a `Spec` with no helpers), and "no scanner has a DataStore marker" in the other refactor-split line.
+
+From the folder check, 2026-12-23 (`tasks/2026-12-23-folder-check-run.md`):
+
+- 2026-12-23 folder-check: a pick whose address reap can't read stays listed for good, made or not: one through the picker's Documents shortcut
+  (`home:`, by memory), or on a card whose id isn't `XXXX-XXXX`. Before, it was listed once. Watch for it on the RP5. (src/reap/device/facts.py,
+  `uri_to_path`)
+- 2026-12-23 folder-check: Dolphin's list keeps an entry whose folder is gone, or on a card that's out, until Dolphin's next scan, and reap
+  counts it as picked meanwhile. A grant like that is left out. (src/reap/settings/places.py, `_picked`)
+- 2026-12-23 folder-check: a system-files pick kept in a key would stay listed for good: `_picks` looks for a made pick among the grants
+  alone, where `places._picked` has both. No shipped app has one. (src/reap/settings/system_files.py, `_picks`)
+- 2026-12-23 folder-check: with every app's `folders.roms` on `none` and one app's own set to a folder, that app keeps the old guard: with its
+  saves in `ROMs`, `--move-files` still takes the games along. As decided; writing.md says so. And a place that is by default another
+  place's own folder (melonDS's states, in its saves folder) counts as a default wherever that one is; no shipped app moves one by a key or a
+  pick. (src/reap/settings/moving.py, `_refusals`; src/reap/settings/places.py, `is_default`)
+- 2026-12-23 folder-check (older than it): after `--move-files`, until you pick the new folder, `plan` says `ppsspp keeps its saves in
+  .../Emulators/PPSSPP/PSP/SAVEDATA` while PPSSPP still uses the old one. It stands beside the pick and its note.
+- 2026-12-23 folder-check (older than it): PPSSPP reinstalled with `data_folder: /sdcard/...` and its folder still there is told its data folder
+  "is in two places": `_candidates` takes `/sdcard/...` and `/storage/emulated/0/...` for two. (src/reap/settings/places.py)

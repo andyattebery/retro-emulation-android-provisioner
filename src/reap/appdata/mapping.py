@@ -694,7 +694,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     problems.append(f"{here}: an enum setting's file route needs values")
                 if setting.type == "button" and route.values is not None and any(ours == "none" for ours, _theirs in route.values):
                     problems.append(f"{here}: values: unbound says how none is written")
-            if route.values is not None and setting.type in ("path", "absolute_path"):
+            if route.values is not None and setting.type in ("path", "folder", "absolute_path"):
                 problems.append(f"{here}: only an enum or button setting takes values")
             elif route.values is not None:
                 allowed = setting.values if setting.type == "enum" else BUTTONS + ("none",)

@@ -76,7 +76,8 @@ def test_plan_lists_changes_and_exits_2(tmp_path):
 
 def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     dev = device()
-    code, _ = run(workspace(tmp_path), ["apply", "--yes"], dev, web())
+    config = "systems:\n  sony_playstation_portable: {enabled: true}\nsettings: {folders: {roms: none}}\n"  # no folder to pick
+    code, _ = run(workspace(tmp_path, config=config), ["apply", "--yes"], dev, web())
     assert code == 2
     assert len(dev.installed) == 2
     code, text = run(tmp_path, ["plan"], dev, web())  # Obtainium's app op, read back in apply, is still allow

@@ -115,7 +115,7 @@ def test_ppsspp_data_on_android_13_has_no_default_and_is_found_by_its_marker():
 def test_ppsspp_data_moves_by_the_picker_with_the_folder_to_create():
     ctx = ppsspp_ctx(Access(SCOPED, False, False), data_folder=EMULATORS_PPSSPP, exists={f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
     got = locate(ctx, "data")
-    assert move(ctx, "data", got, "/storage/emulated/0/Emulators/PPSSPP") == Instruction("data_folder", "pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder", folder="/storage/emulated/0/Emulators/PPSSPP")
+    assert move(ctx, "data", got, "/storage/emulated/0/Emulators/PPSSPP") == Instruction("data_folder", "pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder", folder="/storage/emulated/0/Emulators/PPSSPP", repeats=True)
 
 
 def test_ppsspp_data_picked_in_the_grant_table_is_that_folder():
@@ -123,6 +123,14 @@ def test_ppsspp_data_picked_in_the_grant_table_is_that_folder():
     assert locate(ctx, "data") == Located("data", EMULATORS_PPSSPP, "primary", "grant")
     assert move(ctx, "data", locate(ctx, "data"), EMULATORS_PPSSPP) is None
     assert locate(ctx, "ppsspp.ini").path == f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"
+
+
+def test_its_marker_in_your_folder_is_enough_for_a_private_pick_and_for_the_apps_own_folder():
+    ctx = ppsspp_ctx(data_folder=PPSSPP_FILES, exists={f"{PPSSPP_FILES}/{PPSSPP_MARKER}"})
+    assert move(ctx, "data", locate(ctx, "data"), PPSSPP_FILES) is None  # nor would the picker take it
+    data = Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("picker", kept="private"),), marker="app.ini")
+    ctx = context("example", facts=made_up(data=data), data_folder=f"{STORAGE}/Example", exists={f"{STORAGE}/Example/app.ini"})
+    assert move(ctx, "data", locate(ctx, "data"), f"{STORAGE}/Example") is None  # reap could never see it made
 
 
 def test_ppsspp_saves_inside_its_data_folder_stay_put():
@@ -250,7 +258,7 @@ def test_a_first_run_pick_is_an_instruction_only_before_the_app_has_run():
     ctx = ppsspp_ctx(data_folder=EMULATORS_PPSSPP, grants=[])
     located = locate(ctx, "data")
     assert located.how == "unknown"
-    assert move(ctx, "data", located, EMULATORS_PPSSPP) == Instruction("data_folder", f"pick {EMULATORS_PPSSPP} as ppsspp's data folder", folder=EMULATORS_PPSSPP)
+    assert move(ctx, "data", located, EMULATORS_PPSSPP) == Instruction("data_folder", f"pick {EMULATORS_PPSSPP} as ppsspp's data folder", folder=EMULATORS_PPSSPP, repeats=True)
     only_first_run = made_up(data=Place("folder", purpose="data", at=(Alternative("none"),), moved_by=(Mover("first_run", to="app_external"),), marker="app.ini"))
     ctx = context("example", facts=only_first_run, data_folder=f"{STORAGE}/Example")
     located = locate(ctx, "data")
