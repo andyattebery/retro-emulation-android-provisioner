@@ -2,8 +2,8 @@
 
 ## Status: Done
 Started: 2026-12-23 09:12 CST · Updated: 2026-12-23 12:15 CST
-Built, reviewed and checked at `69dc63a`; all 47 sizes are stored as approved. The branch waits for the user to merge it, and six
-questions about sizes wait in the backlog.
+Built, reviewed and checked at `69dc63a`; all 47 sizes are stored as approved. The branch waits for the user to merge it.
+Six questions for the user are in the backlog, five of them about a size.
 
 ## Goal
 
@@ -138,5 +138,5 @@ Decisions made during the run on the user's behalf, each with what it costs if w
 - The merge is the user's. The branch merges cleanly with `main` and with display plan 3's branch
   (`claude/nice-vaughan-4d550f`). With display plan 1's (`claude/sad-goldwasser-6a9925`) six places in five files conflict,
   each two neighbouring additions of which both stay.
-- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": six questions for the user, five notes for
+- Everything else left over is in `tasks/backlog.md`, under "native-sizes run": six questions for the user (five about a size), five notes for
   display plans 3 and 4, and four for anyone passing.
