@@ -1,9 +1,10 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
 ## Status: Done
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 12:19 CST
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 12:21 CST
 The report below, the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`, answered) and the plan
-(`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The plan waits for the user's approval. Nothing is built.
+(`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The user approved the plan. Nothing is built; the run has its own
+file, `tasks/2026-12-23-display-3-armsx2-hakux-run.md`.
 
 Written for plan 3 of the approved display design, `plans/2026-12-22-display-first-pieces-design.md` on branch
 `claude/display-research-6a517d` (commit `c0e3bf2`, not on `main`), its sections 3, 4 and 6.
@@ -244,13 +245,13 @@ readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed th
   app's scanner a shorter call. Task 5 rewritten for it. Tasks 1 to 4 apply as they were on `main` at `9df816e`, with plan 1
   and the folder check in (2341 passed, 1 skipped, on both Pythons), and all five on plan 2 at `2027eca` (2305, on both).
   `--reviewed` reproduces both scans on each. The start of the run is written into the plan.
+- 2026-12-23 12:21 CST: the user approved the plan, and with it the merge of `main` into this branch once plan 2 is there.
 
 ## Open / blocked
 
-- **The plan waits for the user's approval,** `plans/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built.
-- **Then it waits for plan 2 to be in `main`.** The display design's thread, which the user asked to set the merge order, puts
+- **The run waits for plan 2 to be in `main`.** The display design's thread, which the user asked to set the merge order, puts
   this branch fifth and last (`tasks/2026-12-23-display-merge-order.md` on `claude/display-research-6a517d`). The run starts
-  by merging `main` in, which needs the user's own words. A trial merge conflicts in `tasks/backlog.md` alone.
+  by merging `main` in, which the user approved with the plan. A trial merge conflicts in `tasks/backlog.md` alone.
 - **Not tried: all five tasks on `main` with plan 2 in it.** Plan 2 conflicts with `main` in six files, which its own thread
   settles.
 - For plan 4: six lines in `tasks/backlog.md`.

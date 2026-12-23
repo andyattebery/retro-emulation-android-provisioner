@@ -23,10 +23,11 @@ all three"). It details sections 3, 4 and 6 of `plans/2026-12-22-display-first-p
 of ARMSX2's other tabs; `menu_path` for the other seven apps; `src/reap/settings/`, which another thread is changing; a
 device.
 
-**Status: waiting for the user's approval. Nothing is built.** The code below was run in a scratch copy of the repository
-at `536682e`: each task's commit passes the whole suite, and the last passes it on 3.14 and 3.11. Task 5 was run on top of
-plan 2's branch at `cdd1d60`, which has all of plan 2's code. A reviewer who saw only this file and the sources followed an
-earlier state of it; its ten findings are in, and Task 5 has been fitted to plan 2 as built since.
+**Status: approved 2026-12-23 ("Approve"). Not started: it waits for plan 2 to be in `main`.** The code below was run in a
+scratch copy of the repository at `536682e`: each task's commit passes the whole suite, and the last passes it on 3.14 and
+3.11. Task 5 was run on top of plan 2's branch at `cdd1d60`, which has all of plan 2's code. A reviewer who saw only this
+file and the sources followed an earlier state of it; its ten findings are in, and Task 5 has been fitted to plan 2 as built
+since.
 
 **When:** once plan 2 is in `main`. It is the last of five display branches to merge
 (`tasks/2026-12-23-display-merge-order.md`, on `claude/display-research-6a517d` until that merges).
@@ -172,8 +173,8 @@ scanned.
 - Tasks 3 to 5 need the network: `reap-scan` fetches from GitHub into this checkout's `var/sources/`.
 - Add a task's files by name. A commit message is a subject line only. Never merge, push or rebase, but for
   the one merge before Task 1.
-- Follow the task-file rule: one task file for the run, `tasks/<date +%F>-display-3-armsx2-hakux-run.md`, kept current, and
-  every leftover in `tasks/backlog.md` before the run is called done.
+- Follow the task-file rule: one task file for the run, `tasks/2026-12-23-display-3-armsx2-hakux-run.md`, kept current,
+  and every leftover in `tasks/backlog.md` before the run is called done.
 
 ## Review Focus
 
@@ -199,10 +200,10 @@ scanned.
 
 - [ ] **Read** `CLAUDE.md`, `docs/architecture.md`, `docs/topics/scanning.md` ("The two files for each app", "The app
   scan", "Building or fixing a scanner", "Keeping up with releases"), and the spec.
-- [ ] **Start the run's task file.**
-- [ ] **Merge `main` in, once plan 2 is there.** It needs the user's own words; quote them in the run's task file. Expected:
-  one conflict, in `tasks/backlog.md`, where both sides added lines: keep both, and leave out what either side removed. Run
-  both suites: what they give is the total the "Expected" ones below grow from.
+- [ ] **Bring the run's task file up to date:** `tasks/2026-12-23-display-3-armsx2-hakux-run.md`, started on approval.
+- [ ] **Merge `main` in, once plan 2 is there.** The user has said yes to this merge; their words are in the run's task
+  file. Expected: one conflict, in `tasks/backlog.md`, where both sides added lines: keep both, and leave out what either
+  side removed. Run both suites: what they give is the total the "Expected" ones below grow from.
 - [ ] **Check what moved:** `git diff --stat 536682e..HEAD -- src tests docs`. If plan 2 has landed, each stored scan has
   one more line, `native`; the scripts below handle it.
 - [ ] **Is all of plan 2 here?** `tests/test_builtin_data.py` has `test_the_apps_whose_scanner_reads_a_1x_size`, which its
