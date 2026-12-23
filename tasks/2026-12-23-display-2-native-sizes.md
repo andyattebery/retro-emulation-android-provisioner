@@ -1,8 +1,8 @@
 # Display plan 2, native sizes: writing the plan
 
 ## Status: Done
-Started: 2026-12-23 07:57 CST · Updated: 2026-12-23 08:20 CST
-The plan is written and waits for the user's approval, with three decisions in it. Nothing is built.
+Started: 2026-12-23 07:57 CST · Updated: 2026-12-23 09:15 CST
+The plan is approved, with the 14 other pairs written in. The run has its own file, `2026-12-23-display-2-native-sizes-run.md`.
 
 ## Goal
 
@@ -26,8 +26,11 @@ Nothing is built here. Done is the plan and this file committed on this branch, 
   the pinned size lines already catch a change.
 - **The three apps' values go in by script and are proved by `scan --reviewed`,** not by `accept`, which would bring a
   newer release's changes along.
-- **What isn't scanned is said in the plan as decisions:** the 14 other pairs of system and core ES-DE lists, and whether
-  the Jaguar is 320x240 or `null`.
+- **The user took all three recommendations** (2026-12-23, "Approve as recommended"): a per-game system names its line, the
+  14 other pairs of system and core ES-DE lists are read too, and the Jaguar stays at 320x240.
+- **Every option that can change a frame is pinned at its default,** from a list of each core's options. The first `Spec`s
+  pinned what Genesis Plus GX starts from in place of its options' defaults, and left out options of seven cores (a
+  filter, a turned screen, a resolution, a renderer).
 
 ## Progress
 
@@ -53,8 +56,13 @@ Nothing is built here. Done is the plan and this file committed on this branch, 
   tests fail as the plan says, each task gives the tested commit exactly, and the last passes the suite on 3.14 and 3.11
   (2,173 passed, 1 skipped).
 - 2026-12-23 08:20 CST: a note left for plans 3 and 4 in the shared notes folder (`plan-2-native-sizes-for-siblings.md`).
+- 2026-12-23 09:15 CST: the 14 other pairs read in mGBA, Mesen-S, PicoDrive, blueMSX, Beetle SuperGrafx and FBNeo, at the stored commits
+  and the heads: 47 pairs in all, the same at both. mGBA works out a Game Boy game's model when it loads it, so the size
+  and aspect it reports are the running ones. Task 5 of the plan is theirs; the plan's six code tasks replay cleanly.
+- 2026-12-23 09:15 CST: found on the way: with its "Use SGB2" option at its default, on, Mesen-S loads `SGB2.sfc`, so the `SGB1.sfc` that
+  reap's mapping asks for does nothing (`Libretro/libretro.cpp:120`, `Core/FirmwareHelper.h:116-120`). For the backlog,
+  in the run's last task.
 
 ## Open / blocked
 
-- The user's approval of the plan, and its three decisions. If they choose to read the 14 other pairs, that task is
-  written, and its `Spec`s read, before the run.
+Nothing. The run is in `2026-12-23-display-2-native-sizes-run.md`.

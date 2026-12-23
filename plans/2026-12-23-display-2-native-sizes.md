@@ -22,27 +22,21 @@ claude/display-research-6a517d:plans/2026-12-22-display-first-pieces-design.md`.
 **Not in this plan:** anything that uses a native size (plan 4); ARMSX2's and hakuX's 1x sizes (plan 3); the screen
 (plan 1); `src/reap/settings/`, which another thread is changing.
 
-**Status: waiting for the user's approval. Nothing is built.** The code below was run in a scratch copy of the
-repository at `0148e72`: each task's commit passes the whole suite, and the last passes it on 3.14 and 3.11.
+**Status: approved 2026-12-23** ("Approve as recommended"), with the 14 other pairs written in as Task 5 before the run.
+The code below was run in a scratch copy of the repository at `0148e72`: each task's commit passes the whole suite, and
+the last passes it on 3.14 and 3.11.
 
-## What you decide
+## Decided by the user, 2026-12-23
 
-1. **A per-game system names the line that says so** (in the plan). The design has `null` for the arcade systems, the
-   Neo Geo and the Saturn and says nothing about what backs it. A bare `null` would be a note nothing checks, so each
-   names the line that takes its size from the game, and a scan says when that line goes. *Recommended.* Cost: three
-   lines for four systems.
-2. **The 14 other pairs of system and core** (not in the plan yet). The plan reads the 33 systems on their default
-   cores. A config may put a system on another of reap's cores: ES-DE lists 14 such pairs, such as the Game Boy on mGBA
-   and the Genesis on PicoDrive. Without a frame, plan 4 can't scale those. *Recommended: read them too,* since the
-   design says a size holds "whichever core a config runs the system on". Cost: one more task. Five pairs reuse a frame
-   that is here or need little (`mednafen_supergrafx` for both TurboGrafx systems, `bluemsx` for the SG-1000, `mesen-s`
-   for the SNES, `fbneo` for MAME's arcade); nine need reading in three cores (`mgba` 3, `picodrive` 4, `mesen-s` 2).
-   I'd write that task before the run, as this plan's code was. If not, it goes in the backlog.
-3. **The Jaguar: 320x240, or `null`?** The design has 320x240 "but for 15 titles". The source shows more: every Jaguar
-   game sets its own width and height (`src/tom/tom.c:1876-1944`), and the core reports 320x240 until it does.
-   *Recommended: keep 320x240.* It's what the core calls the console's picture, and 240 lines is what the core falls back
-   to. Cost: in a game with another height, RetroArch may pick another multiple than the one plan 4's rule names. With
-   `null`, whole-number scaling is always off for the Jaguar.
+1. **A per-game system names the line that says so.** The design has `null` for the arcade systems, the Neo Geo and the
+   Saturn and says nothing about what backs it. A bare `null` would be a note nothing checks, so each names the line
+   that takes its size from the game, and a scan says when that line goes.
+2. **Every pair of system and core a config can use is read,** not only the 33 defaults: a config may put a system on
+   another of reap's cores, and ES-DE lists 14 such pairs, such as the Game Boy on mGBA and the Genesis on PicoDrive. The
+   design says a size holds "whichever core a config runs the system on". They are Task 5.
+3. **The Jaguar stays at 320x240.** Every Jaguar game sets its own width and height (`src/tom/tom.c:1876-1944`), and the
+   core reports 320x240 until it does; 240 lines is also what the core falls back to. In a game with another height,
+   RetroArch may pick another multiple than the one plan 4's rule names.
 
 ## The pieces
 
@@ -108,8 +102,10 @@ An app's stored scan gains one line after `input` (PPSSPP's shown). The other si
 ## How each core's numbers are found
 
 Read at each core's stored commit, then again at its branch's head on 2026-12-23. 17 of the 24 heads had moved, and
-all 33 systems read the same at both. **R** is read by a pattern, **S** stated with the lines it rests on; the letters
-are width, height, aspect. Counted by system, 26 numbers are read and 61 stated.
+all 47 pairs of core and system read the same at both. **R** is read by a pattern, **S** stated with the lines it rests
+on; the letters are width, height, aspect. Every option that can change a frame is pinned at its default.
+
+The 33 systems on their default cores (Task 4):
 
 | core | system | size, aspect | | where the numbers are |
 |---|---|---|---|---|
@@ -117,7 +113,7 @@ are width, height, aspect. Counted by system, 26 numbers are read and 61 stated.
 | bluemsx | Colecovision | 272x240, 1.133 | SSS | `use_overscan ? 272 : …` and `? 240 : …`, right while the overscan option is off. The core reports an aspect of 0, for which RetroArch takes 272/240 |
 | fbneo | arcade, Neo Geo | `null` | | `BurnDrvGetFullSize(&nGameWidth, &nGameHeight)` |
 | gambatte | Game Boy, Color | 160x144, 1.111 | RRS | two `#define`s; the aspect is one over the other |
-| genesis_plus_gx | Genesis, Sega CD | 320x224, 1.306 | SSS | the VDP's mode in `core/system.c`; the aspect from the TV's sample rate over the dot clock |
+| genesis_plus_gx | Genesis, Sega CD | 320x224, 1.306 | SSS | the VDP's mode in `core/system.c`, with its border, filter and interlace options off; the aspect from the TV's sample rate over the dot clock |
 | | Master System, SG-1000 | 256x192, 1.524 | SSS | the same, in the 256-wide mode |
 | | Game Gear | 160x144, 1.333 | SSS | 256 less 48 a side, and 144; the aspect's own line, 6/5 of the frame's |
 | handy | Lynx | 160x102, 1.569 | RRS | two `#define`s; the aspect is one over the other |
@@ -126,7 +122,7 @@ are width, height, aspect. Counted by system, 26 numbers are read and 61 stated.
 | mednafen_pce_fast | TurboGrafx-16, CD | 256x240, 1.215 | SSS | `defined_width[3]`; lines 3 to 242, two options' defaults; 6/5 times 243/240 |
 | mednafen_supergrafx | SuperGrafx | 352x240, 1.257 | SSS | the same lines; the width and the pixel shape of its 352-wide mode |
 | mednafen_vb | Virtual Boy | 384x224, 1.714 | SSS | `vip.c`'s default case, right while the 3D option is `anaglyph` |
-| mesen | NES, Famicom Disk System | 256x240, 1.219 | SSS | 256 and 240 less four overscan options, all `None`; 128/105 |
+| mesen | NES, Famicom Disk System | 256x240, 1.219 | SSS | 256 and 240 less four overscan options, all `None`, with its filter off; 128/105 |
 | mesen-s | Super Game Boy | 256x239, 1.224 | SSS | `Ppu::SendFrame`, two overscan options; 8/7 pixels |
 | mgba | Game Boy Advance | 240x160, 1.5 | RRS | two enum values in `gba/interface.h` |
 | mupen64plus_next | N64 | 640x480, 1.333 | RRS | the default of the core's own resolution option; the aspect option's default |
@@ -134,11 +130,26 @@ are width, height, aspect. Counted by system, 26 numbers are read and 61 stated.
 | picodrive | 32X | 320x224, 1.429 | RRS | one declaration in `pico/draw.c`; square pixels, an option's default |
 | pokemini | Pokémon Mini | 384x256, 1.5 | SSS | 96x64 times the scale option's default, 4 |
 | prosystem | Atari 7800 | 320x223, 1.333 | SSR | the NTSC visible area in `core/Region.c`: lines 26 to 248 |
-| snes9x | SNES | 256x224, 1.333 | RSS | `SNES_WIDTH`, `SNES_HEIGHT` while overscan is cropped; the aspect option's default |
+| snes9x | SNES | 256x224, 1.333 | SSS | `SNES_WIDTH`, `SNES_HEIGHT` while overscan is cropped and its filter and HD Mode 7 are off; the aspect option's default |
 | stella | Atari 2600 | 160x228, 1.203 | SSS | the TIA's 160 pixels, the frame manager's 228 NTSC lines, the core's pixel-aspect formula |
 | vice_x64sc | Commodore 64 | 384x272, 1.322 | SSS | the VIC-II's normal PAL borders: 320 + 2 × 32, lines 16 to 287; PAL is the model option's default |
-| virtualjaguar | Jaguar | 320x240, 1.333 | RRS | `game_width = 320 * shadowHiresN`; the widescreen option is off |
+| virtualjaguar | Jaguar | 320x240, 1.333 | SSS | `game_width = 320 * shadowHiresN`, with the resolution option at `1x`; the widescreen option is off |
 | yabasanshiro | Saturn | `null` | | `VIDCore->GetNativeResolution(&game_width, …)` |
+
+The 14 other pairs (Task 5):
+
+| core | system | size, aspect | | where the numbers are |
+|---|---|---|---|---|
+| bluemsx | SG-1000 | 272x240, 1.133 | SSS | the Colecovision's frame: the core draws every machine the same |
+| fbneo | MAME's arcade sets | `null` | | as its own arcade games |
+| mednafen_supergrafx | TurboGrafx-16, CD | 256x240, 1.219 | SSS | the SuperGrafx's lines, in the 256-wide mode |
+| mesen-s | SNES | 256x239, 1.224 | SSS | the Super Game Boy's frame |
+| mesen-s | Game Boy, Color | 160x144, 1.270 | SSS | `Core/EmuSettings.cpp:220-225`, which cuts the SNES frame to a Game Boy's; it keeps the SNES's 8/7 pixels |
+| mgba | Game Boy, Color | 160x144, 1.111 | RRS | two enum values in `internal/gb/video.h` |
+| mgba | Super Game Boy | 256x224, 1.143 | RRS | two more, with the border option on |
+| picodrive | Genesis, Sega CD | 320x224, 1.429 | RRS | the 32X's declaration |
+| picodrive | Master System | 256x192, 1.333 | RRS | one declaration in `pico/mode4.c` |
+| picodrive | Game Gear | 160x144, 1.111 | RRS | the LCD case in the same function |
 
 The apps, each at its reviewed release:
 
@@ -155,18 +166,30 @@ The apps, each at its reviewed release:
   counts. None of the design's answers changes: the rule works the width out from the height and the aspect.
 - **Between VICE's stored commit and its head, the line that sets the size moved to another file.** The number is the
   same. The `Spec` names a line both have. It's the kind of change the pinned lines are for, seen before the first run.
+- **One system has another shape on another core.** The Game Gear is 1.333 on Genesis Plus GX and 1.111 on PicoDrive, and
+  the Game Boy 1.111, 1.143 with a border, or 1.270. So plan 4 has to look a frame up by core and system together.
+- **Mesen-S looks for `SGB2.sfc`, not `SGB1.sfc`,** while its "Use SGB2" option is at its default, on
+  (`Libretro/libretro.cpp:120`, `Core/FirmwareHelper.h:116-120`). reap's mapping asks for `SGB1.sfc`, so with only that
+  file a Super Game Boy game is drawn as a plain Game Boy's, 160x144. That is the system-files work's to fix, not this
+  plan's: Task 7 puts it in the backlog.
 
-**A person's judgement, in the `Spec`s, for you or a reviewer to check:** the Genesis and the Sega CD at 320 wide, not
-256; the PC Engine at 256, not 352 or 512; the SuperGrafx at 352, not 256 or 512; the SNES at 256, not 512. Another width
-changes neither the height nor the aspect, but for the SuperGrafx's aspect (1.219). A Lynx game that asks to be turned is
-102x160, and isn't what is stored.
+**A person's judgement, in the `Spec`s, for a reviewer to check:**
+
+- **A mode where a system has several:** the Genesis and the Sega CD at 320 wide, not 256; the PC Engine at 256, not 352
+  or 512; the SuperGrafx at 352, not 256 or 512; the SNES at 256, not 512; the Master System at 256, not PicoDrive's 248.
+  In Genesis Plus GX, Beetle PCE Fast and Snes9x another width changes neither the height nor the aspect. In Beetle
+  SuperGrafx it changes the aspect (1.219 for 1.257), and in PicoDrive (1.143 for the Genesis's 1.429, 1.292 for the
+  Master System's 1.333).
+- **An ordinary game of its system:** a Lynx game that asks to be turned is 102x160. A Game Boy game with Super Game Boy
+  features is 256x224 on mGBA, and any without colour is 256x239 on Mesen-S where the Super Game Boy's BIOS is there.
+  Neither is what is stored for the Game Boy.
 
 ## Enforced by code, or convention
 
 | | |
 |---|---|
 | both files' shape, and no edit by hand | code: `Native`, `dump_core`, `dump_stored`; the loaders refuse anything `accept` wouldn't write |
-| every system has a frame in its default core's `Spec`, and the stored facts match the `Spec`s | code: two tests |
+| every core has a frame for each system it runs by default or ES-DE has a command for, and the stored facts match the `Spec`s | code: two tests |
 | a stated value rests on at least one line | code: a test |
 | a line that gives or backs a number is still there | code: every `reap-scan cores scan` and `apps scan` |
 | an option's default is the one the frame assumes | code: `_default` matches that option's own default |
@@ -176,7 +199,7 @@ changes neither the height nor the aspect, but for the SuperGrafx's aspect (1.21
 ## Global Constraints
 
 - Python ≥ 3.11; no dependency beyond PyYAML; every file read or written as `encoding="utf-8"`.
-- **Every fact comes from the scanner.** Nothing writes a `native` by hand but Task 1's empty values and Task 5's three,
+- **Every fact comes from the scanner.** Nothing writes a `native` by hand but Task 1's empty values and Task 6's three,
   which `scan --reviewed` then has to reproduce.
 - **No format number moves:** `CORE_FORMAT` stays `1` and `FORMAT` stays `5` (the user, D1).
 - Nothing under `src/reap/settings/` or `src/reap/config/` changes. No device is used.
@@ -203,10 +226,10 @@ changes neither the height nor the aspect, but for the SuperGrafx's aspect (1.21
 - [ ] **Read** `CLAUDE.md`, `docs/architecture.md`, `docs/topics/scanning.md` ("Cores", "The app scan", "Building or
   fixing a scanner", "Keeping up with releases") and the spec's section 2.
 - [ ] **Check what moved:** `git diff --stat 0148e72..HEAD -- src/reap/appdata src/reap/scan tests docs`. If plan 3 has
-  landed, two more stored scans have changed; Task 1's script handles that, and Task 5's test then names five apps.
+  landed, two more stored scans have changed; Task 1's script handles that, and Task 6's test then names five apps.
 - [ ] **Backlog lines that touch these files:** `scan/cores.py` (block comments; the `where` of a name read from a
   macro) and `reap-scan cores` having no `--reviewed`: both wait on the core options plan and stay. `appdata/cores.py`'s
-  stale docstring about `CORE_FORMAT`: Task 1 fixes it, and Task 6 trims its line.
+  stale docstring about `CORE_FORMAT`: Task 1 fixes it, and Task 7 trims its line.
 - [ ] **Start the run's task file.**
 
 ---
@@ -214,7 +237,7 @@ changes neither the height nor the aspect, but for the SuperGrafx's aspect (1.21
 ### Task 1: The docs, and `native` in both stored shapes
 
 The docs come first (`CLAUDE.md`: a feature's change goes in `docs/spec.md`, then its topic doc). They describe the
-branch once Task 5 is done.
+branch once Task 6 is done.
 
 **Files:**
 - Modify: `docs/spec.md`, `docs/topics/scanning.md`, `docs/architecture.md`
@@ -266,7 +289,7 @@ index 2924c58..82f8721 100644
 
 ````diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 4290c0a..8739c94 100644
+index 4290c0a..6a9e547 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -9,7 +9,8 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
@@ -295,6 +318,15 @@ index 4290c0a..8739c94 100644
    "systems": null,
    "keys": [
      {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},
+@@ -466,7 +469,7 @@ the app, and at most `system_files` beside it ([Apps with no public source](#app
+ ### Cores
+ 
+ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, its stored facts, generated by
+-`reap-scan cores accept`. There's no mapping per core: nothing about a core is a maintainer's decision.
++`reap-scan cores accept`. There's no mapping per core: what a maintainer judges in reading one is in its `Spec`.
+ 
+ ```json
+ {
 @@ -474,6 +477,9 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
    "core": "snes9x",
    "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "fae2fea08f74180759ef540ee94259213f503480"},
@@ -305,14 +337,14 @@ index 4290c0a..8739c94 100644
    "options": null
  }
  ```
-@@ -482,15 +488,16 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
+@@ -482,15 +488,17 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
  |---|---|
  | `format` | the schema version, `1`. Another is refused, with a message to accept the core again |
  | `core` | reap's key for the core; it must be the file's own name |
 -| `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the name was read |
 +| `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
  | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
-+| `native` | for each of reap's systems the core's `Spec` names, the frame the core draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn) |
++| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn) |
  | `options` | `null`: the scanner doesn't read a core's options yet |
  
  It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
@@ -322,11 +354,12 @@ index 4290c0a..8739c94 100644
 -spell it out. In the file, the first `library_name = …;` from the line holding `retro_get_system_info` on, comments
 +**The scanner** is one reader for every core, driven by the core's `Spec` in `reap.scan.corespecs`: the repository,
 +the branch, the file that holds `retro_get_system_info`, where the name's value is when that file doesn't
-+spell it out, and how each system's frame is read. In the file, the first `library_name = …;` from the line holding `retro_get_system_info` on, comments
++spell it out, and how each system's frame is read ([Native sizes](#native-sizes)). For the name, the first
++`library_name = …;` in the file from the line holding `retro_get_system_info` on, comments
  aside, is the assignment, and its right-hand side is read as:
  
  - literals and identifiers, joined as C joins adjacent literals (`"VICE " CORE_NAME` is `VICE x64sc`). An
-@@ -513,10 +520,41 @@ have no releases ([Release rules](#release-rules)): the newest source is the bra
+@@ -513,10 +521,46 @@ have no releases ([Release rules](#release-rules)): the newest source is the bra
  ls-remote`, and a branch that isn't there fails the fetch.
  
  **The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
@@ -342,10 +375,10 @@ index 4290c0a..8739c94 100644
 +
 +### Native sizes
 +
-+A native size is what whole-number and resolution scaling start from. For a core it's the frame the core hands RetroArch
-+while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not the
-+console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what its
-+resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480.
++A native size is the size a picture is drawn at before anything scales it. For a core it's the frame the core hands
++RetroArch while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not
++the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
++its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. No setting uses one yet.
 +
 +| field | holds |
 +|---|---|
@@ -355,8 +388,8 @@ index 4290c0a..8739c94 100644
 +One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `Frame` gives each of the three numbers one
 +of two ways:
 +
-+- **`Read`:** a file and a pattern, where the source spells out the number a game is drawn at at the default options
-+  (`#define VIDEO_HEIGHT 144`). A pattern that matches nothing, or that gives two different numbers, is a scanner problem.
++- **`Read`:** a file and a pattern, for a number the source spells out (`#define VIDEO_HEIGHT 144`). A pattern that
++  matches nothing, or that gives two different numbers, is a scanner problem.
 +- **`Stated`:** the value, written as the arithmetic that gives it, with the lines it rests on: each a file and a pattern
 +  that must still match, holding the numbers and the option defaults it depends on. It's for a number the source works
 +  out, or one that's right only at an option's default. The Genesis's aspect is the TV's sample rate over the VDP's dot
@@ -367,12 +400,17 @@ index 4290c0a..8739c94 100644
 +
 +**What a person judges is in the `Spec`,** which is code under review: which of a core's sizes is the one a game runs at,
 +and the stated values. An NTSC game is meant throughout, but for the Commodore 64, whose default model is PAL. Where a
-+system's games use more than one mode, the `Spec` takes one and says so: most differ only in width (the Genesis's and the
-+PC Engine's modes share their height and aspect), and RetroArch works the width out from the height and the aspect.
++system's games use more than one mode, the `Spec` takes one and says so. In Genesis Plus GX, Beetle PCE Fast and Snes9x
++the modes share their height and aspect, so RetroArch shows them alike; in Beetle SuperGrafx and PicoDrive the aspect goes
++with the width.
++
++**A config may run a system on another of reap's cores,** so each core has a frame for every system ES-DE has a command
++for it to run, not only for those it runs by default. A test holds the `Spec`s to ES-DE's stored scan: one that lists a
++new pair needs a new `Frame`.
  
  ### Apps with no public source
  
-@@ -567,7 +605,7 @@ For each app:
+@@ -567,7 +611,7 @@ For each app:
       - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
         `keys_from`, `takes` or layering Changed;
       - a system is New or Gone, or its folder or commands Changed;
@@ -381,7 +419,7 @@ index 4290c0a..8739c94 100644
  
       Each New or Changed item in the report gives its path and line in the new scan, and each Gone
       item the release of the stored scan. A key that a mapping uses and that is Gone is **Broken**.
-@@ -820,8 +858,8 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
+@@ -820,8 +864,8 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
  | `reap-scan apps scan [APP ...]` | scans the newest release of each app named, or of every app, and reports against its stored scan |
  | `reap-scan apps scan APP --reviewed` | scans the reviewed commit, which must reproduce the stored scan exactly |
  | `reap-scan apps accept APP` | stores the newest scan and records it as `reviewed` |
@@ -392,7 +430,7 @@ index 4290c0a..8739c94 100644
  | `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
  | `reap-scan models probe [-d DEVICE] [--slots SLOT,…]` | probes a device's controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those and fills the rest from the stored facts |
  | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
-@@ -845,8 +883,8 @@ number of keys, places and systems that `accept` would store.
+@@ -845,8 +889,8 @@ number of keys, places and systems that `accept` would store.
  `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
  doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
  a refusal, adb failing, or you stopping it) or the stored facts can't be read; differences from them don't. `reap-scan models accept` exits
@@ -403,7 +441,7 @@ index 4290c0a..8739c94 100644
  
  An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit; so do an
  accepted core's stored facts and any change to its `Spec`.
-@@ -882,6 +920,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+@@ -882,6 +926,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
  | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
  | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
  | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
@@ -417,7 +455,7 @@ index 4290c0a..8739c94 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index ab06dfe..527e7b6 100644
+index ab06dfe..2b655d2 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -68,6 +68,7 @@ pack release ──────fetch──────────────
@@ -445,7 +483,7 @@ index ab06dfe..527e7b6 100644
 +| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`, `hakux`, `armsx2`, `dolphin`, `flycast`), registered in `SCANNERS`; `flycastoptions` reads Flycast's C++ options for `flycast`; `cpp` holds source-reading helpers: `find`, a token's line, and `strip_comment`, which most of them use, and the C++ readers: `compiled_lines`, which `esde`, `ppsspp`, `dolphin` and `flycastoptions` use, `method`, which `esde` and `dolphin` use, and `enum`, an enum's names and numbers, which `dolphin` uses; `native` reads a native size, a core's or an app's, by the `Frame` it's given (`Read`, `Stated`, `PerGame`; `read_natives`), which `ppsspp`, `dolphin`, `flycast` and `scan/cores.py` use; `android` holds the Kotlin and Android-XML readers any Android app's scanner can use (preference screens, custom classes, code keys and key helpers, the preferences files), and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed, and fails on a build it can't follow, driven by the app's `Layout` (where its source keeps classes, screens, values files and the Gradle settings) and its `Spec`: `hakux`, which has no preference screens, uses its code-key readers and the sweep, and `armsx2`, `dolphin` and `flycast` the sweep alone; `melondsfamily` holds what melonDS-android and its forks share over those readers (their tree's paths and `LAYOUT`, the readers bound to it, their key helpers, the picked places, the BIOS verifier, the build), driven by each app's `Spec`, which extends `android.Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
  | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
 -| `scan/cores.py` | the core scanner: `Spec` and `SPECS`, each of the 24 cores' repository, branch, file and where its name's value is; `newest`, the head of the core's branch; `library_name`, the one reader; `compare` and `CoreReport`, a core's report against its stored facts | [scanning.md](topics/scanning.md#cores) |
-+| `scan/corespecs.py` | `Spec` and `SPECS`: each of the 24 cores' repository, branch and file, where its name's value is, and the `Frame` of each system it runs | [scanning.md](topics/scanning.md#cores) |
++| `scan/corespecs.py` | `Spec` and `SPECS`: each of the 24 cores' repository, branch and file, where its name's value is, and the `Frame` of each system it may run | [scanning.md](topics/scanning.md#cores) |
 +| `scan/cores.py` | the core scanner: `newest`, the head of the core's branch; `library_name`, the one reader; `compare` and `CoreReport`, a core's report against its stored facts | [scanning.md](topics/scanning.md#cores) |
  | `scan/folders.py` | the folder table's import: `read_layout`, a layout file's one folder for each of reap's systems; `check_against_scan`, each folder a system of the frontend's stored scan; `layout_label`, the layout's own name for the report | [scanning.md](topics/scanning.md#the-folder-table) |
  | `scan/models.py` | the model probe's readers: the input nodes in `/proc/bus/input/devices`; the pad's descriptor, key layout file and classes in `dumpsys input`; key layout files; `getevent -p`'s ranges and numeric `getevent` events; the signal a press sent, through `KEYCODES` and `AXES`, Android's numbers; the `settings list` tables and the keys that changed between two reads. The session that drives them (`probe`, a `Session` of the facts, the raw texts and the warnings; `Refused` and `Aborted`, which carry the raw texts read before it stopped; `choose_device`), its folders under `var/probes/` (`write_session`, `write_refused`, `write_aborted`, `latest_session`), and `compare_controller` | [scanning.md](topics/scanning.md#the-model-probe) |
@@ -603,10 +641,6 @@ from typing import Any
 from reap.appdata.common import _record
 
 
-def _number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 @dataclass(frozen=True)
 class Native:
     """`size` is the frame's width and height while a game runs, `aspect` the shape it is shown at, width over height,
@@ -619,7 +653,7 @@ class Native:
         size = tuple(self.size) if isinstance(self.size, (list, tuple)) else ()
         if len(size) != 2 or any(not isinstance(n, int) or isinstance(n, bool) or n <= 0 for n in size):
             raise ValueError(f"size is a width and a height, two whole numbers above 0, not {self.size!r}")
-        if not _number(self.aspect) or not self.aspect > 0:
+        if not isinstance(self.aspect, (int, float)) or isinstance(self.aspect, bool) or not self.aspect > 0:
             raise ValueError(f"aspect is a number above 0, not {self.aspect!r}")
         object.__setattr__(self, "size", size)
         object.__setattr__(self, "aspect", round(float(self.aspect), 3))
@@ -891,7 +925,7 @@ def test_a_pattern_that_gives_two_numbers_is_a_scanner_problem():  # which one t
 @pytest.mark.parametrize("gone", ["(float)WIDTH / (float)HEIGHT", "#define WIDTH 160"])
 def test_a_stated_value_needs_every_line_it_rests_on(gone):
     fixed = Frame(Stated(160, (("l.c", "HEIGHT"),)), HEIGHT, SHAPE)
-    with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches nothing: read how the source works it out now, and fix the Spec"):
+    with pytest.raises(ScanError, match=r"l\.c: .*, which lynx aspect rests on, matches nothing: read how the source works it out now, and fix its Frame"):
         read(fixed, SOURCE.replace(gone, "gone"))
 
 
@@ -1047,7 +1081,7 @@ def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
         text = _plain(tree.read(file))
         match = re.search(pattern, text, re.MULTILINE)
         if match is None:
-            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix the Spec")
+            raise ScanError(f"{file}: {pattern!r}, which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame")
         first = first or _at(file, text, match)
     return first
 
@@ -1296,7 +1330,7 @@ class Spec:
     one identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
     `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
     #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is. `native` holds, for
-    each of reap's systems the core runs, how the frame it draws while a game runs is read."""
+    each of reap's systems the core may run, how the frame it draws while a game runs is read."""
 
     repository: str
     branch: str
@@ -1642,7 +1676,8 @@ index f1cda82..9f9c88f 100644
 
 **Interfaces:**
 - Consumes: Task 3's `Spec.native`; Task 2's `Frame`, `PerGame`, `Pin`, `Read`, `Stated`.
-- Produces: `native` for 33 systems in the stored facts, which plan 4 reads through `Apps.core(core).native`.
+- Produces: `native` for 33 systems in the stored facts, which plan 4 reads through `Apps.core(core).native`; `_default(file,
+  key, value) -> Pin`, which Task 5 uses.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1650,7 +1685,7 @@ index f1cda82..9f9c88f 100644
 
 ```diff
 diff --git a/tests/test_scan_cores.py b/tests/test_scan_cores.py
-index 528643e..a84f1a8 100644
+index 528643e..2d49be6 100644
 --- a/tests/test_scan_cores.py
 +++ b/tests/test_scan_cores.py
 @@ -5,8 +5,9 @@ import yaml
@@ -1664,7 +1699,7 @@ index 528643e..a84f1a8 100644
  from reap.scan.release import Release
  from reap.scan.tree import DictTree
  
-@@ -161,3 +162,35 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
+@@ -161,3 +162,41 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
          assert spec.branch and spec.file, core
          if spec.macro is not None:
              assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
@@ -1687,19 +1722,25 @@ index 528643e..a84f1a8 100644
 +                    assert number.rests_on, (core, system, name)  # a stated value rests on something
 +            for file, pattern in pins:
 +                assert file and re.compile(pattern).groups == 0, (core, system, pattern)
-+    assert sorted(system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)) == [
++    assert {system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)} == {
 +        "arcade_finalburnneo", "arcade_mame2003plus", "sega_saturn", "snk_neo_geo",
-+    ]
++    }
 +
 +
-+def test_an_options_default_is_its_own_not_a_later_options():
++@pytest.mark.parametrize("last_row", ["         { NULL, NULL },\n", ""], ids=["closed", "open"])  # Genesis Plus GX leaves one open
++def test_an_options_default_is_its_own_not_a_later_options(last_row):
 +    source = "".join(
-+        f'   {{\n      "{key}",\n      "Label",\n      {{\n         {{ "disabled", NULL }},\n         {{ "enabled", NULL }},\n         {{ NULL, NULL }},\n      }},\n      "{default}"\n   }},\n'
++        f'   {{\n      "{key}",\n      "Label",\n      {{\n         {{ "disabled", NULL }},\n         {{ "enabled", NULL }},\n{last_row}      }},\n      "{default}"\n   }},\n'
 +        for key, default in (("core_filter", "disabled"), ("core_crop", "enabled"))
 +    )
-+    assert re.search(_default("o.h", "core_filter", "disabled")[1], source) and re.search(_default("o.h", "core_crop", "enabled")[1], source)
-+    assert not re.search(_default("o.h", "core_filter", "enabled")[1], source)  # the crop's, further on
-+    assert not re.search(_default("o.h", "core_crop", "disabled")[1], source)
++
++    def reads(key, value):
++        file, pattern = _default("o.h", key, value)
++        return file == "o.h" and re.search(pattern, source, re.MULTILINE) is not None
++
++    assert reads("core_filter", "disabled") and reads("core_crop", "enabled")
++    assert not reads("core_filter", "enabled")  # the crop's, further on
++    assert not reads("core_crop", "disabled")
 ```
 
 `tests/test_builtin_data.py`:
@@ -1763,7 +1804,7 @@ class Spec:
     one identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
     `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
     #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is. `native` holds, for
-    each of reap's systems the core runs, how the frame it draws while a game runs is read."""
+    each of reap's systems the core may run, how the frame it draws while a game runs is read."""
 
     repository: str
     branch: str
@@ -1774,28 +1815,30 @@ class Spec:
 
 
 def _default(file: str, key: str, value: str) -> Pin:
-    """The pin of a core option's default: the text after the option's list of values, whose end is a { NULL, NULL }.
-    `value` is a regex. The search can't run on into another option's list."""
-    end = r"\{\s*NULL,\s*NULL\s*\}"
-    return file, rf'"{re.escape(key)}",(?:(?!{end})[\s\S])*{end},?\s*\}},\s*"{value}"'
+    """The pin of a core option's default: the text after the option's list of values, which ends at the first line that
+    is a `},` alone. `value` is a regex. The search can't run on into another option's list."""
+    return file, rf'"{re.escape(key)}",(?:(?!^\s*\}},$)[\s\S])*^\s*\}},\s*"{value}"'
 
 
 # What the Genesis Plus GX frames rest on. An analogue console's aspect is the TV's sample rate over the VDP's dot clock.
 _GX = "libretro/libretro.c"
 _GX_SYSTEM = "core/system.c"
+_GX_OPTIONS = "libretro/libretro_core_options.h"
 _GX_FRAME = (
     (_GX, r"^\s*vwidth  = bitmap\.viewport\.w \+ \(bitmap\.viewport\.x \* 2\);"),
     (_GX, r"^\s*vheight = bitmap\.viewport\.h \+ \(bitmap\.viewport\.y \* 2\);"),
     (_GX, r"^\s*video_cb\(bitmap\.data \+ bmdoffset, vwidth - vwoffset, vheight, 720 \* 2\);"),
-    (_GX, r"^\s*config\.overscan = 0;"),
-    (_GX, r"^\s*config\.ntsc     = 0;"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_overscan", "disabled"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_left_border", "disabled"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_blargg_ntsc_filter", "disabled"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_render", "single field"),
 )
 _GX_ASPECT = (
     (_GX, r"^\s*return \(videosamplerate / dotrate\) \* \(\(double\)\(vwidth - vwoffset\) / \(\(double\)vheight \* 2\.0\)\);"),
     (_GX, r"^\s*dotrate = system_clock / \(is_h40 \? 8\.0 : 10\.0\);"),
     (_GX, r"^\s*videosamplerate = vdp_pal \? 14750000\.0 : 135000000\.0 / 11\.0;"),
-    (_GX, r"^\s*config\.aspect_ratio = 0;"),
     ("core/system.h", r"^#define MCLOCK_NTSC 53693175$"),
+    _default(_GX_OPTIONS, "genesis_plus_gx_aspect_ratio", "auto"),
 )
 _GX_16_BIT = Frame(  # the 320-wide mode most games use; the 256-wide one has the same height and aspect
     Stated(320, ((_GX_SYSTEM, r"^\s*bitmap\.viewport\.w = 256 \+ \(\(reg\[12\] & 0x01\) << 6\);"), *_GX_FRAME)),
@@ -1808,9 +1851,12 @@ _GX_8_BIT = Frame(
     Stated((135000000 / 11) / (53693175 / 10) * 256 / (192 * 2), _GX_ASPECT),
 )
 _GX_GAME_GEAR = Frame(
-    Stated(256 - 2 * 48, ((_GX, r"^\s*bitmap\.viewport\.x = \(config\.overscan & 2\) \? 14 : -48;"), (_GX, r"^\s*config\.gg_extra = 0;"), *_GX_FRAME)),
+    Stated(256 - 2 * 48, ((_GX, r"^\s*bitmap\.viewport\.x = \(config\.overscan & 2\) \? 14 : -48;"), _default(_GX_OPTIONS, "genesis_plus_gx_gg_extra", "disabled"), *_GX_FRAME)),
     Stated(144, ((_GX_SYSTEM, r"^\s*bitmap\.viewport\.y = \(144 - bitmap\.viewport\.h\) / 2;"), *_GX_FRAME)),
-    Stated((6 / 5) * (160 / 144), ((_GX, r"^\s*return \(6\.0 / 5\.0\) \* \(\(double\)vwidth / \(double\)vheight\);"), (_GX, r"^\s*config\.aspect_ratio = 0;"))),
+    Stated((6 / 5) * (160 / 144), (
+        (_GX, r"^\s*return \(6\.0 / 5\.0\) \* \(\(double\)vwidth / \(double\)vheight\);"),
+        _default(_GX_OPTIONS, "genesis_plus_gx_aspect_ratio", "auto"),
+    )),
 )
 
 # The two PC Engine cores draw lines 3 to 242 at the options' defaults, and a width by the game's dot clock.
@@ -1818,19 +1864,34 @@ _PCE_LINES = r"DisplayRect->h = MDFN_GetSettingUI\(\"pce_fast\.slend\"\) - Displ
 _PCE_WIDTHS = r"^static int defined_width\[3\] = \{256, 352, 512\};"
 _PCE_OPTIONS = "libretro_core_options.h"
 
-_MESEN_FRAME = tuple(_default("Libretro/libretro_core_options.h", f"mesen_overscan_{side}", "None") for side in ("left", "right", "up", "down"))
+_MESEN_OPTIONS = "Libretro/libretro_core_options.h"
+_MESEN_FRAME = (
+    *(_default(_MESEN_OPTIONS, f"mesen_overscan_{side}", "None") for side in ("left", "right", "up", "down")),
+    _default(_MESEN_OPTIONS, "mesen_ntsc_filter", "Disabled"),  # with it on, the frame is another width
+    _default(_MESEN_OPTIONS, "mesen_screenrotation", "None"),
+)
 _MESEN = Frame(
     Stated(256, (("Core/EmulationSettings.h", r"^\s*return 256 - Left - Right;"), *_MESEN_FRAME)),
     Stated(240, (("Core/EmulationSettings.h", r"^\s*return 240 - Top - Bottom;"), *_MESEN_FRAME)),
     Stated(128 / 105, (
         ("Core/EmulationSettings.cpp", r"\(model == NesModel::PAL \|\| model == NesModel::Dendy\) \? \(9440000\.0 / 6384411\.0\) : \(128\.0 / 105\.0\);"),
         ("Core/VideoRenderer.h", r"^\s*ratio \*= \(float\)_console->GetSettings\(\)->GetOverscanDimensions\(\)\.GetScreenWidth\(\) / _console->GetSettings\(\)->GetOverscanDimensions\(\)\.GetScreenHeight\(\) / 256 \* 240;"),
-        _default("Libretro/libretro_core_options.h", "mesen_aspect_ratio", "Auto"),
+        _default(_MESEN_OPTIONS, "mesen_aspect_ratio", "Auto"),
         *_MESEN_FRAME,
     )),
 )
 _MESEN_S = "Libretro/libretro.cpp"
-_MESEN_S_FRAME = ((_MESEN_S, r'\{ MesenOverscanVertical, "Vertical Overscan; None\|'), (_MESEN_S, r'\{ MesenOverscanHorizontal, "Horizontal Overscan; None\|'))
+_MESEN_S_FILTER = (_MESEN_S, r'\{ MesenNtscFilter, "NTSC filter; Disabled\|')  # with it on, the frame is another width
+_MESEN_S_FRAME = (
+    _MESEN_S_FILTER,
+    (_MESEN_S, r'\{ MesenOverscanVertical, "Vertical Overscan; None\|'),
+    (_MESEN_S, r'\{ MesenOverscanHorizontal, "Horizontal Overscan; None\|'),
+)
+_MESEN_S_ASPECT = (
+    ("Libretro/LibretroRenderer.h", r"^\s*info\.geometry\.aspect_ratio = \(float\)\(width \* aspectRatio / height\);"),
+    ("Core/EmuSettings.cpp", r"case VideoAspectRatio::Auto: return region == ConsoleRegion::Pal \? \(11\.0 / 8\.0\) : \(8\.0 / 7\.0\);"),
+    (_MESEN_S, r'\{ MesenAspectRatio, "Aspect Ratio; Auto\|'),
+)
 
 _GAMBATTE = "libgambatte/libretro/libretro.cpp"
 _GAME_BOY = Frame(
@@ -1865,14 +1926,19 @@ _NEOCD_WIDTH = (
 _POKEMINI = "libretro/libretro.c"
 _POKEMINI_SCALE = ((_POKEMINI, r"^\s*video_scale = 4;"), ("libretro/libretro_core_options.h", r'"pokemini_video_scale",[\s\S]*?#else\s*"4x"\s*#endif'))
 _PROSYSTEM_FRAME = (("core/Region.c", r"^static const rect REGION_VISIBLE_AREA_NTSC = \{0, 26, 319, 248\};"), ("core/libretro.c", r"^\s*videoWidth  = Rect_GetLength\(&maria_visibleArea\);"))
+_SNES9X_OPTIONS = "libretro/libretro_core_options.h"
 _STELLA = "src/os/libretro/libretro.cxx"
 _STELLA_FILTER = _default(_STELLA, "stella_filter", "disabled")  # with a TV effect on, the frame is another width
 _STELLA_CROP = _default(_STELLA, "stella_crop_voverscan", "0")
-_STELLA_HEIGHT = ("src/emucore/tia/frame-manager/FrameManager.hxx", r"^\s*baseHeightNTSC = 228,")
+_STELLA_HEIGHT = (
+    ("src/emucore/tia/frame-manager/FrameManager.hxx", r"^\s*baseHeightNTSC = 228,"),
+    ("src/os/libretro/StellaLIBRETRO.cxx", r'^\s*settings\.setValue\("tia\.vsizeadjust", 0\);'),
+)
 _VICE = "libretro/libretro-core.c"
 _VICE_TIMING = "vice/src/viciisc/vicii-timing.h"
 _VICE_MODEL = _default(_VICE, "vice_c64_model", "C64 PAL auto")
 _VICE_CROP = _default(_VICE, "vice_crop", "disabled")
+_VICE_BORDERS = ("vice/src/viciisc/vicii-resources.c", r'\{ "VICIIBorderMode", VICII_NORMAL_BORDERS,')
 
 # reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
 # aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
@@ -1926,6 +1992,7 @@ SPECS: dict[str, Spec] = {
                 ("libretro/libretro.cpp", r"^\s*info->geometry\.aspect_ratio = \(float\)lynx_width / \(float\)lynx_height;"),
                 ("libretro/libretro.cpp", r"^#define RETRO_LYNX_WIDTH\s+160$"),
                 ("libretro/libretro.cpp", r"^#define RETRO_LYNX_HEIGHT\s+102$"),
+                _default("libretro/libretro_core_options.h", "handy_rot", "Auto"),
             )),
         )},
     ),
@@ -1970,12 +2037,7 @@ SPECS: dict[str, Spec] = {
         native={"nintendo_super_game_boy": Frame(  # with the Super Game Boy's BIOS; without it the core draws a Game Boy's 160x144
             Stated(256, (("Core/Ppu.cpp", r"^\s*uint16_t width = _useHighResOutput \? 512 : 256;"), *_MESEN_S_FRAME)),
             Stated(239, (("Core/Ppu.cpp", r"^\s*uint16_t height = _useHighResOutput \? 478 : 239;"), *_MESEN_S_FRAME)),
-            Stated(256 * (8 / 7) / 239, (
-                ("Libretro/LibretroRenderer.h", r"^\s*info\.geometry\.aspect_ratio = \(float\)\(width \* aspectRatio / height\);"),
-                ("Core/EmuSettings.cpp", r"case VideoAspectRatio::Auto: return region == ConsoleRegion::Pal \? \(11\.0 / 8\.0\) : \(8\.0 / 7\.0\);"),
-                (_MESEN_S, r'\{ MesenAspectRatio, "Aspect Ratio; Auto\|'),
-                *_MESEN_S_FRAME,
-            )),
+            Stated(256 * (8 / 7) / 239, (*_MESEN_S_ASPECT, *_MESEN_S_FRAME)),
         )},
     ),
     "mgba": Spec(
@@ -1994,9 +2056,13 @@ SPECS: dict[str, Spec] = {
     "mupen64plus_next": Spec(
         "https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c",
         native={"nintendo_64": Frame(  # the size the core renders at, an option, not the console's 240 lines
-            Read("libretro/libretro_core_options.h", _default("", "-43screensize", r"(\d+)x\d+")[1]),
-            Read("libretro/libretro_core_options.h", _default("", "-43screensize", r"\d+x(\d+)")[1]),
-            Stated(4 / 3, (("libretro/libretro.c", r"^float retro_screen_aspect = 4\.0 / 3\.0;"), _default("libretro/libretro_core_options.h", "-aspect", "4:3"))),
+            Read(*_default("libretro/libretro_core_options.h", "-43screensize", r"(\d+)x\d+")),
+            Read(*_default("libretro/libretro_core_options.h", "-43screensize", r"\d+x(\d+)")),
+            Stated(4 / 3, (
+                ("libretro/libretro.c", r"^float retro_screen_aspect = 4\.0 / 3\.0;"),
+                _default("libretro/libretro_core_options.h", "-aspect", "4:3"),
+                _default("libretro/libretro_core_options.h", "-rdp-plugin", "gliden64"),  # ParaLLEl-RDP sizes its own frames
+            )),
         )},
     ),
     "neocd": Spec(
@@ -2046,9 +2112,9 @@ SPECS: dict[str, Spec] = {
     "snes9x": Spec(
         "https://github.com/libretro/snes9x.git", "master", "libretro/libretro.cpp",
         native={"nintendo_snes": Frame(  # a game in the SNES's hi-res mode draws 512 wide, at the same aspect
-            Read("snes9x.h", r"^#define SNES_WIDTH\s+(\d+)$"),
-            Stated(224, (("snes9x.h", r"^#define SNES_HEIGHT\s+224$"), ("libretro/libretro.cpp", r"^\s*height = SNES_HEIGHT;"), _default("libretro/libretro_core_options.h", "snes9x_overscan", "enabled"))),
-            Stated(4 / 3, (("libretro/libretro.cpp", r"^#define SNES_4_3 4\.0f / 3\.0f$"), _default("libretro/libretro_core_options.h", "snes9x_aspect", "4:3"))),
+            Stated(256, (("snes9x.h", r"^#define SNES_WIDTH\s+256$"), _default(_SNES9X_OPTIONS, "snes9x_blargg", "disabled"), _default(_SNES9X_OPTIONS, "snes9x_mode7_hires", "disabled"))),
+            Stated(224, (("snes9x.h", r"^#define SNES_HEIGHT\s+224$"), ("libretro/libretro.cpp", r"^\s*height = SNES_HEIGHT;"), _default(_SNES9X_OPTIONS, "snes9x_overscan", "enabled"), _default(_SNES9X_OPTIONS, "snes9x_mode7_hires", "disabled"))),
+            Stated(4 / 3, (("libretro/libretro.cpp", r"^#define SNES_4_3 4\.0f / 3\.0f$"), _default(_SNES9X_OPTIONS, "snes9x_aspect", "4:3"))),
         )},
     ),
     "stella": Spec(
@@ -2062,11 +2128,11 @@ SPECS: dict[str, Spec] = {
                 ("src/emucore/tia/TIAConstants.hxx", r"^\s*H_PIXEL = 160,"),
                 _STELLA_FILTER, _default(_STELLA, "stella_crop_hoverscan", "disabled"),
             )),
-            Stated(228, (_STELLA_HEIGHT, (_STELLA, r"^\s*stella\.getVideoHeight\(\) - crop_top \* 2,"), _STELLA_FILTER, _STELLA_CROP)),
+            Stated(228, (*_STELLA_HEIGHT, (_STELLA, r"^\s*stella\.getVideoHeight\(\) - crop_top \* 2,"), _STELLA_FILTER, _STELLA_CROP)),
             Stated((6.1363635 / 3.579545454) / 2 * (160 * 2) / 228, (
                 (_STELLA, r"\(float\)\(160 - crop_width\) \* 2 / \(float\)\(stella\.getVideoHeight\(\) - \(crop_top \* 2\)\);"),
                 ("src/os/libretro/StellaLIBRETRO.cxx", r"^\s*par = \(6\.1363635F / 3\.579545454F\) / 2\.0;"),
-                _default(_STELLA, "stella_ntsc_aspect", "par"), _STELLA_HEIGHT, _STELLA_CROP,
+                _default(_STELLA, "stella_ntsc_aspect", "par"), *_STELLA_HEIGHT, _STELLA_CROP,
             )),
         )},
     ),
@@ -2079,13 +2145,13 @@ SPECS: dict[str, Spec] = {
                 ("vice/src/video/video-canvas.c", r"MIN\(canvas->draw_buffer->canvas_width,\s*geometry->screen_size\.width - viewport->first_x\)"),
                 (_VICE_TIMING, r"^#define VICII_SCREEN_PAL_NORMAL_LEFTBORDERWIDTH\s+0x20$"),
                 (_VICE_TIMING, r"^#define VICII_SCREEN_PAL_NORMAL_RIGHTBORDERWIDTH\s+0x20$"),
-                _VICE_MODEL, _VICE_CROP,
+                _VICE_BORDERS, _VICE_MODEL, _VICE_CROP,
             )),
             Stated(287 - 16 + 1, (
                 ("vice/src/video/video-canvas.c", r"MIN\(canvas->draw_buffer->canvas_height,\s*viewport->last_line - viewport->first_line \+ 1\)"),
                 (_VICE_TIMING, r"^#define VICII_PAL_NORMAL_FIRST_DISPLAYED_LINE\s+0x10\b"),
                 (_VICE_TIMING, r"^#define VICII_PAL_NORMAL_LAST_DISPLAYED_LINE\s+0x11f\b"),
-                _VICE_MODEL, _VICE_CROP,
+                _VICE_BORDERS, _VICE_MODEL, _VICE_CROP,
             )),
             Stated(384 / 272 * 0.93650794, (
                 (_VICE, r"^\s*ar = \(\(float\)width / \(float\)height\) \* par;"),
@@ -2097,8 +2163,8 @@ SPECS: dict[str, Spec] = {
     "virtualjaguar": Spec(
         "https://github.com/libretro/virtualjaguar-libretro.git", "master", "libretro.c",
         native={"atari_jaguar": Frame(  # the console's nominal picture: a game sets its own, and the core doubles some titles
-            Read("libretro.c", r"^\s*game_width\s+= (\d+) \* shadowHiresN;"),
-            Read("libretro.c", r"^\s*game_height\s+= (\d+) \* shadowHiresN;"),
+            Stated(320, (("libretro.c", r"^\s*game_width\s+= 320 \* shadowHiresN;"), _default("libretro_core_options.h", "virtualjaguar_internal_resolution", "1x"))),
+            Stated(240, (("libretro.c", r"^\s*game_height\s+= 240 \* shadowHiresN;"), _default("libretro_core_options.h", "virtualjaguar_internal_resolution", "1x"))),
             Stated(4 / 3, (
                 ("libretro.c", r"info->geometry\.aspect_ratio = widescreen_enabled \? \(16\.0 / 9\.0\)\s*: \(4\.0 / 3\.0\);"),
                 _default("libretro_core_options.h", "virtualjaguar_widescreen", "disabled"),
@@ -2139,7 +2205,294 @@ lines.
 
 - [ ] **Step 7: Commit** the `Spec`s and the facts together: `git commit -m "The 24 cores' frames: how each number is found, and the facts read"`
 
-### Task 5: PPSSPP's, Dolphin's and Flycast's 1x sizes
+### Task 5: The 14 other pairs
+
+A config may run a system on another of reap's cores, so each core gets a frame for every system ES-DE has a command for
+it to run.
+
+**Files:**
+- Modify: `src/reap/scan/corespecs.py`
+- Modify: `src/reap/data/cores/bluemsx.scan.json`, `fbneo.scan.json`, `mednafen_supergrafx.scan.json`,
+  `mesen-s.scan.json`, `mgba.scan.json`, `picodrive.scan.json` (by `accept`)
+- Test: `tests/test_scan_cores.py`
+
+**Interfaces:**
+- Consumes: Task 4's `Spec`s; ES-DE's stored scan and the folder table, through `Apps`.
+- Produces: `native` for 14 more pairs in the stored facts. Nothing new to call.
+
+- [ ] **Step 1: Write the failing test**
+
+`tests/test_scan_cores.py`:
+
+```diff
+diff --git a/tests/test_scan_cores.py b/tests/test_scan_cores.py
+index 2d49be6..a35a2c7 100644
+--- a/tests/test_scan_cores.py
++++ b/tests/test_scan_cores.py
+@@ -3,7 +3,7 @@ import re
+ import pytest
+ import yaml
+ 
+-from reap.appdata import CoreSource, Native, StoredCore, data_dir
++from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
+ from reap.errors import ScanError
+ from reap.scan.apps.native import Frame, PerGame, Read, Reading
+ from reap.scan.cores import SPECS, Spec, compare, library_name, newest
+@@ -164,12 +164,17 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
+             assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
+ 
+ 
+-def test_every_core_has_a_frame_for_each_system_it_runs_and_its_patterns_have_the_groups_a_number_needs():
+-    systems = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8"))["systems"]
+-    runs = {core: {system for system, entry in systems.items() if entry.get("core") == core} for core in SPECS}
+-    assert sum(map(len, runs.values())) == 33
++def test_every_core_has_a_frame_for_each_system_it_may_run_and_its_patterns_have_the_groups_a_number_needs():
++    defaults, apps = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8")), Apps()
++    builds = {build["id"]: core for core, entry in defaults["cores"].items() for build in entry["builds"]}
++    listed, folders = apps.stored("esde").facts.systems, apps.folders()
++    runs = {core: set() for core in SPECS}
++    for system, entry in defaults["systems"].items():
++        for core in {entry.get("core"), *(builds.get(command.core) for command in listed[folders[system]].commands)} - {None}:
++            runs[core].add(system)
++    assert "nintendo_game_boy" in runs["gambatte"] & runs["mgba"]  # by default, and by one of ES-DE's commands
+     for core, spec in SPECS.items():
+-        assert runs[core] <= set(spec.native) <= set(systems), core
++        assert runs[core] <= set(spec.native) <= set(defaults["systems"]), core
+         for system, frame in spec.native.items():
+             pins = list(frame.rests_on) if isinstance(frame, PerGame) else []
+             for name in ("width", "height", "aspect") if isinstance(frame, Frame) else ():
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `uv run pytest -q tests/test_scan_cores.py`
+Expected: 1 failed, `test_every_core_has_a_frame_for_each_system_it_may_run_…`, naming `bluemsx`.
+
+- [ ] **Step 3: Add the frames**
+
+`src/reap/scan/corespecs.py`:
+
+```diff
+diff --git a/src/reap/scan/corespecs.py b/src/reap/scan/corespecs.py
+index f172413..eb0632d 100644
+--- a/src/reap/scan/corespecs.py
++++ b/src/reap/scan/corespecs.py
+@@ -104,6 +104,24 @@ _MESEN_S_ASPECT = (
+     ("Core/EmuSettings.cpp", r"case VideoAspectRatio::Auto: return region == ConsoleRegion::Pal \? \(11\.0 / 8\.0\) : \(8\.0 / 7\.0\);"),
+     (_MESEN_S, r'\{ MesenAspectRatio, "Aspect Ratio; Auto\|'),
+ )
++_MESEN_S_SNES = Frame(  # a game in a hi-res mode draws twice both, at the same aspect
++    Stated(256, (("Core/Ppu.cpp", r"^\s*uint16_t width = _useHighResOutput \? 512 : 256;"), *_MESEN_S_FRAME)),
++    Stated(239, (("Core/Ppu.cpp", r"^\s*uint16_t height = _useHighResOutput \? 478 : 239;"), *_MESEN_S_FRAME)),
++    Stated(256 * (8 / 7) / 239, (*_MESEN_S_ASPECT, *_MESEN_S_FRAME)),
++)
++_MESEN_S_GAME_BOY = Frame(  # where the Super Game Boy's BIOS is there, a game without colour gets that system's frame
++    Stated(256 - 96, (
++        ("Core/EmuSettings.cpp", r"^\s*overscan\.Right = 256 - 160;"),
++        ("Libretro/LibretroRenderer.h", r"^\s*int width = \(256 - overscan\.Left - overscan\.Right\);"),
++        _MESEN_S_FILTER,
++    )),
++    Stated(239 - 95, (
++        ("Core/EmuSettings.cpp", r"^\s*overscan\.Bottom = 239 - 144;"),
++        ("Libretro/LibretroRenderer.h", r"^\s*int height = \(239 - overscan\.Top - overscan\.Bottom\);"),
++        _MESEN_S_FILTER,
++    )),
++    Stated(160 * (8 / 7) / 144, (*_MESEN_S_ASPECT, ("Core/EmuSettings.cpp", r"^\s*overscan\.Right = 256 - 160;"), ("Core/EmuSettings.cpp", r"^\s*overscan\.Bottom = 239 - 144;"))),
++)
+ 
+ _GAMBATTE = "libgambatte/libretro/libretro.cpp"
+ _GAME_BOY = Frame(
+@@ -129,6 +147,40 @@ _PC_ENGINE = Frame(  # 256 wide in most games, 352 or 512 in some, all at the sa
+         ("libretro.c", r"^#define MEDNAFEN_CORE_GEOMETRY_BASE_H 243$"),
+     )),
+ )
++_SUPERGRAFX_LINES = Stated(242 - 3 + 1, (
++    ("mednafen/pce_fast/vdc.cpp", _PCE_LINES), _default(_PCE_OPTIONS, "sgx_initial_scanline", "3"), _default(_PCE_OPTIONS, "sgx_last_scanline", "242"),
++))
++_SUPERGRAFX_SHAPE = (
++    ("libretro.cpp", r"^\s*return \(float\)width \* par / \(float\)height;"),
++    ("libretro.cpp", r"exact_par_per_freq\[\] = \{ 8\.0f / 7\.0f, 6\.0f / 7\.0f, 4\.0f / 7\.0f \};"),
++    _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"),
++)
++_SUPERGRAFX_PC_ENGINE = Frame(  # 256 wide, as in the PC Engine's own core; the 352-wide mode is 1.257
++    Stated(256, (("mednafen/pce_fast/vdc.cpp", _PCE_WIDTHS), ("mednafen/pce_fast/vdc.cpp", r"DisplayRect->w = defined_width\[vce\.dot_clock\];"))),
++    _SUPERGRAFX_LINES,
++    Stated(256 * (8 / 7) / 240, _SUPERGRAFX_SHAPE),
++)
++_MGBA_VIDEO = "include/mgba/internal/gb/video.h"
++_MGBA_SQUARE = ("src/platform/libretro/libretro.c", r"^\s*info->geometry\.aspect_ratio = width / \(double\) height;")
++_MGBA_MODEL = _default("src/platform/libretro/libretro_core_options.h", "mgba_gb_model", "Autodetect")
++_MGBA_GAME_BOY = Frame(  # a game with Super Game Boy features gets a border, so that system's frame
++    Read(_MGBA_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
++    Read(_MGBA_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = (\d+),"),
++    Stated(160 / 144, (
++        _MGBA_SQUARE, (_MGBA_VIDEO, r"^\s*GB_VIDEO_HORIZONTAL_PIXELS = 160,"), (_MGBA_VIDEO, r"^\s*GB_VIDEO_VERTICAL_PIXELS = 144,"), _MGBA_MODEL,
++        ("src/gb/core.c", r"if \(gb && \(!\(gb->model & GB_MODEL_SGB\) \|\| !gb->video\.sgbBorders\)\) \{\s*\*width = GB_VIDEO_HORIZONTAL_PIXELS;"),
++    )),
++)
++_PICO_SQUARE = (
++    ("platform/libretro/libretro.c", r"^\s*info->geometry\.aspect_ratio = common_width / vout_height;"),
++    ("platform/libretro/libretro.c", r"^static const float VOUT_PAR = 0\.0;"),
++    _default("platform/libretro/libretro_core_options.h", "picodrive_aspect", "PAR"),
++)
++_PICO_16_BIT = Frame(  # a Genesis or Sega CD game in the 256-wide mode is 1.143; a 32X one is always 320 wide
++    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = \d+, coffs = \d+, columns = (\d+);"),
++    Read("pico/draw.c", r"^\s*int loffs = \d+, lines = (\d+), coffs = \d+, columns = \d+;"),
++    Stated(320 / 224, (*_PICO_SQUARE, ("pico/draw.c", r"^\s*int loffs = 8, lines = 224, coffs = 0, columns = 320;"))),
++)
+ _NEOCD_NO_STRETCH = ("src/libretro_variables.cpp", r"CATEGORY_VIDEO, VALUE_1_1_PAR, VALUES_ASPECT_RATIO\);")
+ _NEOCD_WIDTH = (
+     ("src/libretro.cpp", r"^\s*Video::FRAMEBUFFER_WIDTH - \(globals\.overscanH \* 2\),"),
+@@ -165,7 +217,7 @@ SPECS: dict[str, Spec] = {
+     ),
+     "bluemsx": Spec(
+         "https://github.com/libretro/blueMSX-libretro.git", "master", "libretro.c",
+-        native={"cbs_colecovision": Frame(
++        native=dict.fromkeys(("cbs_colecovision", "sega_sg_1000"), Frame(
+             Stated(272, (("libretro.c", r"^\s*width  = use_overscan \? 272 : \(272 - 16\);"), _default("libretro_core_options.h", "bluemsx_overscan", "disabled"))),
+             Stated(240, (("libretro.c", r"^\s*height = use_overscan \? 240 : "), _default("libretro_core_options.h", "bluemsx_overscan", "disabled"))),
+             Stated(272 / 240, (  # it reports 0, for which RetroArch takes the width over the height
+@@ -173,14 +225,14 @@ SPECS: dict[str, Spec] = {
+                 ("libretro.c", r"^\s*width  = use_overscan \? 272 : \(272 - 16\);"),
+                 ("libretro.c", r"^\s*height = use_overscan \? 240 : "),
+             )),
+-        )},
++        )),
+     ),
+     "fbneo": Spec(
+         "https://github.com/libretro/FBNeo.git", "master", "src/burner/libretro/libretro.cpp",
+         # libretro.cpp redefines APP_TITLE for a subset build; title.h's #ifdef FBNEO_DEBUG branch is the [DEBUG] one
+         macro=("src/burner/title.h", r'#else\s*\n\s*#define APP_TITLE\s+"([^"]+)"'),
+         native=dict.fromkeys(
+-            ("arcade_finalburnneo", "snk_neo_geo"),
++            ("arcade_finalburnneo", "arcade_mame2003plus", "snk_neo_geo"),
+             PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);"),)),
+         ),
+     ),
+@@ -222,15 +274,14 @@ SPECS: dict[str, Spec] = {
+     ),
+     "mednafen_supergrafx": Spec(
+         "https://github.com/libretro/beetle-supergrafx-libretro.git", "master", "libretro.cpp",
+-        native={"nec_supergrafx": Frame(  # the width it reports before a frame; a game may draw 256 or 512, both at 1.219
+-            Stated(352, (("libretro.cpp", r"^\s*width        = 352;"), ("mednafen/pce_fast/vdc.cpp", _PCE_WIDTHS), _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"), _default(_PCE_OPTIONS, "sgx_hoverscan", "352"))),
+-            Stated(242 - 3 + 1, (("mednafen/pce_fast/vdc.cpp", _PCE_LINES), _default(_PCE_OPTIONS, "sgx_initial_scanline", "3"), _default(_PCE_OPTIONS, "sgx_last_scanline", "242"))),
+-            Stated(352 * (6 / 7) / 240, (
+-                ("libretro.cpp", r"^\s*return \(float\)width \* par / \(float\)height;"),
+-                ("libretro.cpp", r"exact_par_per_freq\[\] = \{ 8\.0f / 7\.0f, 6\.0f / 7\.0f, 4\.0f / 7\.0f \};"),
+-                _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"),
+-            )),
+-        )},
++        native={
++            "nec_supergrafx": Frame(  # the width it reports before a frame; a game may draw 256 or 512, both at 1.219
++                Stated(352, (("libretro.cpp", r"^\s*width        = 352;"), ("mednafen/pce_fast/vdc.cpp", _PCE_WIDTHS), _default(_PCE_OPTIONS, "sgx_aspect_ratio", "auto"), _default(_PCE_OPTIONS, "sgx_hoverscan", "352"))),
++                _SUPERGRAFX_LINES,
++                Stated(352 * (6 / 7) / 240, _SUPERGRAFX_SHAPE),
++            ),
++            "nec_turbografx_16": _SUPERGRAFX_PC_ENGINE, "nec_turbografx_cd": _SUPERGRAFX_PC_ENGINE,
++        },
+     ),
+     "mednafen_vb": Spec(
+         "https://github.com/libretro/beetle-vb-libretro.git", "master", "libretro.cpp",
+@@ -246,24 +297,35 @@ SPECS: dict[str, Spec] = {
+     ),
+     "mesen-s": Spec(
+         "https://github.com/libretro/Mesen-S.git", "master", _MESEN_S,
+-        native={"nintendo_super_game_boy": Frame(  # with the Super Game Boy's BIOS; without it the core draws a Game Boy's 160x144
+-            Stated(256, (("Core/Ppu.cpp", r"^\s*uint16_t width = _useHighResOutput \? 512 : 256;"), *_MESEN_S_FRAME)),
+-            Stated(239, (("Core/Ppu.cpp", r"^\s*uint16_t height = _useHighResOutput \? 478 : 239;"), *_MESEN_S_FRAME)),
+-            Stated(256 * (8 / 7) / 239, (*_MESEN_S_ASPECT, *_MESEN_S_FRAME)),
+-        )},
++        native={
++            "nintendo_game_boy": _MESEN_S_GAME_BOY, "nintendo_game_boy_color": _MESEN_S_GAME_BOY, "nintendo_snes": _MESEN_S_SNES,
++            "nintendo_super_game_boy": _MESEN_S_SNES,  # with the Super Game Boy's BIOS; without it, a Game Boy's 160x144
++        },
+     ),
+     "mgba": Spec(
+         "https://github.com/libretro/mgba.git", "master", "src/platform/libretro/libretro.c",
+         macro=("CMakeLists.txt", r"^project\((\w+)"),  # projectName is CMake's PROJECT_NAME
+-        native={"nintendo_game_boy_advance": Frame(
+-            Read("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
+-            Read("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),"),
+-            Stated(240 / 160, (
+-                ("src/platform/libretro/libretro.c", r"^\s*info->geometry\.aspect_ratio = width / \(double\) height;"),
+-                ("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = 240,"),
+-                ("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_VERTICAL_PIXELS = 160,"),
+-            )),
+-        )},
++        native={
++            "nintendo_game_boy": _MGBA_GAME_BOY, "nintendo_game_boy_color": _MGBA_GAME_BOY,
++            "nintendo_game_boy_advance": Frame(
++                Read("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
++                Read("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_VERTICAL_PIXELS = (\d+),"),
++                Stated(240 / 160, (
++                    _MGBA_SQUARE,
++                    ("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_HORIZONTAL_PIXELS = 240,"),
++                    ("include/mgba/gba/interface.h", r"^\s*GBA_VIDEO_VERTICAL_PIXELS = 160,"),
++                )),
++            ),
++            "nintendo_super_game_boy": Frame(  # with its border, an option that's on by default
++                Read(_MGBA_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = (\d+),"),
++                Read(_MGBA_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = (\d+),"),
++                Stated(256 / 224, (
++                    _MGBA_SQUARE, (_MGBA_VIDEO, r"^\s*SGB_VIDEO_HORIZONTAL_PIXELS = 256,"), (_MGBA_VIDEO, r"^\s*SGB_VIDEO_VERTICAL_PIXELS = 224,"), _MGBA_MODEL,
++                    _default("src/platform/libretro/libretro_core_options.h", "mgba_sgb_borders", "ON"),
++                    ("src/gb/gb.c", r"cart->sgb == 0x03 && cart->oldLicensee == 0x33\) \{\s*gb->model = GB_MODEL_SGB;"),
++                )),
++            ),
++        },
+     ),
+     "mupen64plus_next": Spec(
+         "https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c",
+@@ -290,16 +352,19 @@ SPECS: dict[str, Spec] = {
+     ),
+     "picodrive": Spec(
+         "https://github.com/libretro/picodrive.git", "master", "platform/libretro/libretro.c",
+-        native={"sega_32x": Frame(
+-            Read("pico/draw.c", r"^\s*int loffs = \d+, lines = \d+, coffs = \d+, columns = (\d+);"),
+-            Read("pico/draw.c", r"^\s*int loffs = \d+, lines = (\d+), coffs = \d+, columns = \d+;"),
+-            Stated(320 / 224, (
+-                ("platform/libretro/libretro.c", r"^\s*info->geometry\.aspect_ratio = common_width / vout_height;"),
+-                ("platform/libretro/libretro.c", r"^static const float VOUT_PAR = 0\.0;"),
+-                _default("platform/libretro/libretro_core_options.h", "picodrive_aspect", "PAR"),
+-                ("pico/draw.c", r"^\s*int loffs = 8, lines = 224, coffs = 0, columns = 320;"),
+-            )),
+-        )},
++        native={
++            "sega_32x": _PICO_16_BIT, "sega_cd": _PICO_16_BIT, "sega_genesis": _PICO_16_BIT,
++            "sega_game_gear": Frame(
++                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = \d+;\s*columns = (\d+);"),
++                Read("pico/mode4.c", r"^\s*loffs = 48;\s*lines = (\d+);\s*columns = \d+;"),
++                Stated(160 / 144, (*_PICO_SQUARE, ("pico/mode4.c", r"^\s*lines = 144;\s*columns = 160;"), ("platform/libretro/libretro.c", r"\|POPT_EN_GG_LCD$"))),
++            ),
++            "sega_master_system": Frame(  # a game that blanks its left column is 248 wide, so 1.292
++                Read("pico/mode4.c", r"^\s*int lines = \d+, columns = (\d+), loffs, coffs;"),
++                Read("pico/mode4.c", r"^\s*int lines = (\d+), columns = \d+, loffs, coffs;"),
++                Stated(256 / 192, (*_PICO_SQUARE, ("pico/mode4.c", r"^\s*int lines = 192, columns = 256, loffs, coffs;"))),
++            ),
++        },
+     ),
+     "pokemini": Spec(
+         "https://github.com/libretro/PokeMini.git", "master", _POKEMINI,
+```
+
+- [ ] **Step 4: Scan the six cores, then accept them:**
+
+```bash
+uv run reap-scan cores scan bluemsx fbneo mednafen_supergrafx mesen-s mgba picodrive
+```
+
+Expected: exit 0, and a `New` line for each of the 14, with the sizes in the table above. The rules in Task 4, Step 4 hold
+for a branch that has moved. Then:
+
+```bash
+for core in bluemsx fbneo mednafen_supergrafx mesen-s mgba picodrive; do uv run reap-scan cores accept "$core" || break; done
+```
+
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: all pass.
+
+- [ ] **Step 6: Commit** the frames and the facts together: `git commit -m "The cores' frames for the 14 other systems ES-DE can run them on"`
+
+### Task 6: PPSSPP's, Dolphin's and Flycast's 1x sizes
 
 **Files:**
 - Modify: `src/reap/scan/apps/ppsspp.py`, `src/reap/scan/apps/dolphin.py`, `src/reap/scan/apps/flycast.py`
@@ -2560,11 +2913,11 @@ for app in ppsspp dolphin flycast; do uv run reap-scan apps scan "$app" --review
 
 Expected: `<app> <release>: reproduces the stored scan`, three times.
 
-- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,173 and 1 skipped, at `0148e72`).
+- [ ] **Step 6: Run the suite on both Pythons.** Expected: all pass (2,174 and 1 skipped, at `0148e72`).
 
 - [ ] **Step 7: Commit:** `git commit -m "PPSSPP, Dolphin and Flycast: the 1x size, read by each scanner"`
 
-### Task 6: Close the run
+### Task 7: Close the run
 
 - [ ] **Step 1: Read the affected files end to end,** and check the docs from Task 1 against what was built. Correct any
   line that isn't true, in the docs.
@@ -2572,9 +2925,10 @@ Expected: `<app> <release>: reproduces the stored scan`, three times.
   (`scan/apps/cpp.py`). Add, each with this run and its file:
   - under "Waits on a named plan": ARMSX2's and hakuX's `native` is `null` because nothing reads it, which plan 3
     changes; plan 4 can't tell that from "no one size" and must come after it;
-  - decision 2's 14 pairs, if the user chose to leave them;
+  - under "Anyone, when passing": Mesen-S's `needs` in `src/reap/data/apps/retroarch.yaml` names `SGB1.sfc`, but at its
+    default options the core loads `SGB2.sfc`, 512 KiB;
   - anything the run left over.
 - [ ] **Step 3: The run's task file:** its status, its `Updated:` stamp and its progress match what happened.
 - [ ] **Step 4: Commit:** `git commit -m "Native sizes run: the record and the backlog"`
-- [ ] **Step 5: Report** to the user: the 33 sizes as stored, any that differ from this plan's table and why, and what is
+- [ ] **Step 5: Report** to the user: the 47 as stored, any that differ from this plan's table and why, and what is
   left. The merge is the user's.
