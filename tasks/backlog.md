@@ -152,8 +152,6 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it. `docs/topics/settings.md`'s own example (RetroArch's `quit_press_twice: false`)
   passes and `plan` doesn't list it; `docs/spec.md`'s "Not built yet" doesn't say so. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-23 display design revision → the revised display design, for approval: no plan is written until then.
-  (plans/2026-12-22-display-first-pieces-design.md)
 - 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
   whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
   is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
@@ -340,7 +338,7 @@ the item, and where the detail is.
 - 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
   video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
   device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
-- 2026-12-23 display design revision → display plans 1 to 4, once the user approves the revised design: screen facts;
+- 2026-12-23 display design revision → display plans 1 to 4, from the design the user approved on 2026-12-23: screen facts;
   native sizes in the core and app scanners; ARMSX2's and hakuX's scanners, each after a read of its source; then the
   settings, rules, mapping lines and chipset profiles, after the first three and the system-files merge. Plan 4 also
   spells a raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`, which closes

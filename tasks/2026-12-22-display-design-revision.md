@@ -1,9 +1,9 @@
 # Display, the first pieces: revising the design after its review
 
-## Status: Blocked
-Started: 2026-12-22 20:42 CST · Updated: 2026-12-23 07:49 CST
-The design view is rewritten to the review's findings and the user's eleven answers, and committed. It waits on the
-user's approval; no plan is written and nothing is built.
+## Status: Done
+Started: 2026-12-22 20:42 CST · Updated: 2026-12-23 07:52 CST
+The design view is rewritten to the review's findings and the user's eleven answers, and the user approved it. The four
+plans are the next work, each its own; none is written here.
 
 ## Goal
 
@@ -54,6 +54,7 @@ the user approves the revised design. Nothing is built.
   Checked by script: its JSON and YAML parse, its tables' shapes, and each of its 14 mapped keys against the stored
   scans. Looking up the example's file names showed a clash the default makes live: Pokémon Mini's folder file is its
   core's file on storage that ignores case (the backlog's 2026-11-09 line). In the design and the backlog.
+- 2026-12-23 07:52 CST: the user approved the revised design ("Approve it").
 
 ## The user's answers in this round
 
@@ -110,7 +111,8 @@ Asked one at a time on selection cards, 2026-12-22.
 
 ## Open / blocked
 
-- Waits on the user: approval of the revised design; and the Pokémon Mini ruling, which the default now needs.
+- Waits on the user: the Pokémon Mini ruling, which plan 4's default needs.
+- Next: plans 1, 2 and 3 can be written now; plan 4 after them and the system-files merge.
 - Not rejected, but accepted in part, and said so in the design: 2.7 (PPSSPP's and Dolphin's 1x are still uncited),
   4.5 (`reap config show` gives an app's `auto`, not each system's answer), 5.4 (plan 3 isn't designed here: each
   scanner change starts with a read of its app's source).

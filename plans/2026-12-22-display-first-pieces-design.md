@@ -3,7 +3,7 @@
 What this is: the design of the first display work, for the user to approve. It was written on 2026-12-22, reviewed by
 a thread that saw none of the conversation behind it (`tasks/2026-12-22-display-design-review.md` on branch
 `claude/display-design-review-d615d1`, "the review"), and revised here to the review's findings and the user's answers
-to them. **No plan is written until the user approves this revision. Nothing is built.**
+to them. **The user approved this revision on 2026-12-23 07:52 CST.** The four plans are written from it. Nothing is built.
 
 What is settled and not reopened: the user's twelve answers to the research
 (`tasks/2026-12-22-display-shaders-core-options-research.md`, "the research", section 7 and section 10), their nine
