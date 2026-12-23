@@ -23,7 +23,7 @@ Run on the tests' simulated device with default settings, on the system-files br
 |---|---|---|---|
 | ARMSX2, Dolphin, Flycast, hakuX, PPSSPP | its system's ROM folder | silent | silent |
 | melonDS, WatermelonDS | `ROMs/nds`, and `Save Files` for saves | silent | silent |
-| ES-DE | its ROM folder; the simulated device already had it, so it wasn't asked | – | silent |
+| ES-DE | nothing: reap takes `ROMs`, ES-DE's own default, as already in place, though ES-DE's setup needs the pick. This change asks for it, as for the others | silent | silent |
 
 So `plan` says the same thing whether you made the pick or not, though reap can tell: seven of these apps keep it in
 Android's grant table, and Dolphin in a list in its own file. The RP5 run's goal is a second plan that says "nothing to do".
