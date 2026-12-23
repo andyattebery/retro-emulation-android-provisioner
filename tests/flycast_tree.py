@@ -712,6 +712,34 @@ VIDEO_UI = """        	vres[i] = scalings[i] * 480;
         		resLabels[i] = std::to_string((int)(scalings[i] * 480 * 16 / 9)) + "x" + std::to_string((int)(scalings[i] * 480));
 """
 
+TRANSFORM = """\
+void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& height)
+{
+			float upscaling = config::RenderResolution / 480.f;
+}
+
+float getOutputFramebufferAspectRatio()
+{
+	float aspectRatio;
+	if (config::Rotate90)
+	{
+		aspectRatio = 3.f / 4.f;
+	}
+	else
+	{
+		if (config::Widescreen && !config::EmulateFramebuffer)
+		{
+			aspectRatio = 16.f / 9.f;
+		}
+		else
+		{
+			aspectRatio = 4.f / 3.f;
+		}
+	}
+	return aspectRatio * config::ScreenStretching / 100.f;
+}
+"""
+
 FILES = {
     flycastoptions.OPTION_CPP: OPTION_CPP,
     flycastoptions.OPTION_H: OPTION_H,
@@ -730,7 +758,7 @@ FILES = {
     flycast.NAOMI_CART: NAOMI_CART,
     flycast.SETTINGS_UI: SETTINGS_UI,
     flycast.VIDEO_UI: VIDEO_UI,
-    flycast.TRANSFORM: "\t\telse\n\t\t{\n\t\t\taspectRatio = 4.f / 3.f;\n\t\t}\n\t}\n\treturn aspectRatio * config::ScreenStretching / 100.f;\n",
+    flycast.TRANSFORM: TRANSFORM,
     flycast.GUI: GUI,
     flycast.GUI_H: GUI_H,
     flycast.NULLDC: NULLDC,

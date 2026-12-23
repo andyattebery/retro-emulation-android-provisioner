@@ -70,6 +70,12 @@ def read_natives(tree: Tree, frames: Mapping[str, Frame | PerGame]) -> dict[str,
     return {name: _reading(tree, name, frame) for name, frame in frames.items()}
 
 
+def read_native(tree: Tree, frame: Frame) -> tuple[Native | None, str]:
+    """An app's 1x size, from the one Frame its scanner has, and where it was read."""
+    reading = read_natives(tree, {"native": frame})["native"]
+    return reading.native, reading.where
+
+
 def _files(frame: Frame | PerGame) -> set[str]:
     if isinstance(frame, PerGame):
         return {file for file, _pattern in frame.rests_on}

@@ -307,7 +307,7 @@ def test_where_covers_every_fact():
 def test_the_1x_size_is_the_dreamcast_s_picture():
     scan = flycast.scan(tree())
     assert scan.facts.native == Native((640, 480), 1.333)
-    assert scan.where["native"] == f"{flycast.VIDEO_UI}:3, {flycast.VIDEO_UI}:1, {flycast.TRANSFORM}:3"
+    assert scan.where["native"] == f"{flycast.VIDEO_UI}:3, {flycast.VIDEO_UI}:1, {flycast.TRANSFORM}:21"
     with pytest.raises(ScanError, match=r"settings_video\.cpp: .*, which gives native height, matches nothing"):
         flycast.scan(edit(flycast.VIDEO_UI, "vres[i] = scalings[i] * 480;", "vres[i] = heights[i];"))
 

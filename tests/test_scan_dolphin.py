@@ -487,6 +487,7 @@ FILES = {
     dolphin.MAIN_SETTINGS_H: "enum class ShowCursor\n{\n  Never\n};\nconst char* GetDirectoryForRegion(DiscIO::Region region,\n"
     "                                  RegionDirectoryStyle style = RegionDirectoryStyle::Legacy);\n",
     dolphin.VIDEO_COMMON_H: "constexpr u32 EFB_WIDTH = 640u;\nconstexpr u32 EFB_HEIGHT = 528u;\nconstexpr u32 MAX_XFB_WIDTH = 720u;\n",
+    dolphin.FRAMEBUFFER_MANAGER: "  u32 new_efb_width = std::max(EFB_WIDTH * static_cast<int>(m_efb_scale), 1u);\n  u32 new_efb_height = std::max(EFB_HEIGHT * static_cast<int>(m_efb_scale), 1u);\n",
     dolphin.VIDEO_INTERFACE: "      !running_fifo_log)\n    return ratio * (4.0f / 3.0f);  // Scale to 4:3\n  else\n    return (4.0f / 3.0f);\n",
     dolphin.BUTTONS: "Buttons::Buttons(const std::string& name_) : ControlGroup(name_, GroupType::Buttons)\n{\n}\n",
     f"{dolphin.CORE}VideoCommon/VideoConfig.h": VIDEO_CONFIG_H,

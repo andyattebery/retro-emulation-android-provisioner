@@ -22,7 +22,7 @@ from reap.scan.apps import android
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.flycastoptions import FILES as OPTION_FILES
 from reap.scan.apps.flycastoptions import DEFINED, KINDS, KNOWN, OPTION_CPP, OPTION_H, STRING, Option, compiled, read_options
-from reap.scan.apps.native import Frame, Read, read_natives
+from reap.scan.apps.native import Frame, Read, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
@@ -172,8 +172,8 @@ def is_secret(section: str, name: str) -> bool:
 
 def scan(tree: Tree) -> Scan:
     where: dict[str, str] = {}
-    native = [path for path in (*tree.paths("core/"), *tree.paths(NATIVE)) if path.endswith(_NATIVE_SOURCE) and not path.startswith(_NOT_ANDROID)]
-    tree.fetch({*FILES, *OPTION_FILES, *native})
+    native_files = [path for path in (*tree.paths("core/"), *tree.paths(NATIVE)) if path.endswith(_NATIVE_SOURCE) and not path.startswith(_NOT_ANDROID)]
+    tree.fetch({*FILES, *OPTION_FILES, *native_files})
     lines = {path: [strip_comment(line) for line in tree.read(path).splitlines()] for path in FILES}
     build, where["build"] = _build(lines[GRADLE])
     version, where["version"] = _version(lines[GRADLE], tree.release)
@@ -187,11 +187,10 @@ def scan(tree: Tree) -> Scan:
     keys += _pad_map(lines, places, where)
     pad = find(lines[ANDROID_PAD], "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);", ANDROID_PAD, "the Dreamcast's default map")
     where["input"] = f"{ANDROID_PAD}:{pad}"
-    _native(tree, native)
+    _native(tree, native_files)
     android.sweep(tree, SPEC, {ACTIVITY, APPLICATION, CONFIG_JAVA}, set(), layout=LAYOUT)
-    native = read_natives(tree, {"native": FRAME})["native"]
-    where["native"] = native.where
-    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native.native), where)
+    native, where["native"] = read_native(tree, FRAME)
+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
 
 def _keys(options: dict[str, Option], ui: list[str], where: dict[str, str]) -> list[Key]:

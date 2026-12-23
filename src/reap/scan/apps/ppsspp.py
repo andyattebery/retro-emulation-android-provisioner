@@ -49,7 +49,7 @@ from typing import Callable, NamedTuple
 from reap.appdata import Alternative, Build, Facts, Input, Key, ListRule, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps.cpp import compiled_lines, find, strip_comment
-from reap.scan.apps.native import Frame, Read, read_natives
+from reap.scan.apps.native import Frame, Read, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
@@ -191,7 +191,7 @@ class _Constants(NamedTuple):
 FRAME = Frame(  # the PSP's screen, which InternalResolution multiplies
     Read(PRESENTATION, r"^\s*\*width = (\d+) \* zoom;\s*\*height = \d+ \* zoom;\s*\}\s*\*scaleFactor = zoom;"),
     Read(PRESENTATION, r"^\s*\*height = (\d+) \* zoom;\s*\}\s*\*scaleFactor = zoom;"),
-    Read(PRESENTATION, r"^\s*CalculateDisplayOutputRect\(config, &rc_, ([\d.]+)f, ([\d.]+)f, frame, uvRotation, output\.orientation\);"),
+    Read(PRESENTATION, r"^\s*CalculateDisplayOutputRect\(config, &rc_, ([\d.]+)f, ([\d.]+)f,"),
 )
 
 
@@ -242,9 +242,8 @@ def scan(tree: Tree) -> Scan:
     build, where["build"] = _build(read(GRADLE).splitlines())
     version, where["version"] = _version(read(README).splitlines())
     input, where["input"] = _input(read(INPUT_DEVICE).splitlines(), keymap)
-    native = read_natives(tree, {"native": FRAME})["native"]
-    where["native"] = native.where
-    return Scan(Facts(build, version, places, input, tuple(keys), native=native.native), where)
+    native, where["native"] = read_native(tree, FRAME)
+    return Scan(Facts(build, version, places, input, tuple(keys), native=native), where)
 
 
 # --- the build's #ifs ---------------------------------------------------------------------------------

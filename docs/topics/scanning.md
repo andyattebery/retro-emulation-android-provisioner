@@ -537,7 +537,7 @@ its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast'
 | field | holds |
 |---|---|
 | `size` | the width and height |
-| `aspect` | the width over the height the picture is shown at, to three places. For a core that reports 0 (blueMSX), it's `size`'s own, which RetroArch then uses. Dolphin shows each game at its own, so it has a full TV picture's 4:3 |
+| `aspect` | the width over the height the picture is shown at, to three places. For a core that reports 0 (blueMSX), it's `size`'s own, which RetroArch then uses. Dolphin shows each game at its own, a Wii game about a third wider by default, so it has a full TV picture's 4:3 |
 
 One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `Frame` gives each of the three numbers one
 of two ways:
