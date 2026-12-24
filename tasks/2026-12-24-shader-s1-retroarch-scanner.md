@@ -39,9 +39,10 @@ push or rebase: the orchestration session merges. No device is used.
   `TARGET_OS_TV`, `#if 0`, `WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP`).
 - **`#if` is followed for defaults only, not for which keys exist.** Tried in the scratchpad: 88 of 796 `SETTING_`
   lines aren't compiled by the Android build under these defines, `network_cmd_enable` among them, which hangs on
-  `HAVE_COMMAND`. `Android.mk` doesn't pass that name, and the key is one Android users set, so some header must
-  define it: following `#if` there needs the headers' own defines, which nothing here reads. Left for the backlog.
-- **Only `video_driver` of the driver keys gets its default.** Twelve more are set the same way; none is needed yet.
+  `HAVE_COMMAND`. `Android.mk` doesn't pass that name; whether one of RetroArch's headers defines it wasn't read.
+  So following `#if` there may need the headers' own defines, which nothing here reads. Left for the backlog.
+- **Only `video_driver` of the driver keys gets its default.** Fourteen more are set the same way
+  (`configuration.c:2816` on, at `v1.22.2`); none is needed yet.
 - **The Vulkan condition rests on both Android contexts,** so a release that gives the OpenGL ES one Slang support
   fails the scan.
 - **`accept`, not a script, rewrites the stored scan:** the newest tag is still `v1.22.2` (checked 2026-12-24), so

@@ -60,10 +60,10 @@ The plan below is written for A. B changes one reader and one test in Task 4.
 3. **The `#if` reader is shared,** `if_holds` in `scan/apps/cpp.py`. PPSSPP's, ES-DE's, Dolphin's and Flycast's scanners
    keep their own; moving them is the backlog's (2026-12-22 flycast plan).
 4. **Only `video_driver`'s default is read from its `#if` chain.** The other drivers (`audio_driver`, `input_driver`
-   and ten more) are set the same way and stay without a default until a setting needs one.
+   and twelve more) are set the same way and stay without a default until a setting needs one.
 5. **`#if` is followed for defaults only.** 88 of the 796 `SETTING_` lines in `configuration.c` sit under a `#if` the
-   Android build doesn't take, and stay keys as they are today. Dropping them is its own change: it needs a macro
-   `Android.mk` doesn't pass (`HAVE_COMMAND`, for `network_cmd_enable`), which this plan doesn't trace.
+   Android build doesn't take, and stay keys as they are today. Dropping them is its own change: `network_cmd_enable` is among
+   them by `HAVE_COMMAND`, which `Android.mk` doesn't pass and a header may define; this plan doesn't trace that.
 6. **The Vulkan condition is read from both Android contexts:** the Vulkan one must set the Slang flag, and the EGL one
    must not. If the OpenGL ES context ever takes Slang presets, the scan fails instead of keeping a condition that has
    become too narrow.
