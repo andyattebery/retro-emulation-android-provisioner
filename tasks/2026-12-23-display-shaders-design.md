@@ -1,7 +1,7 @@
 # Display, the shader piece: writing its design view
 
 ## Status: Done
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:47 CST
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:45 CST
 The design is written, reviewed, revised, and its ten decisions settled. It waits for the user's approval as a whole.
 
 ## Goal
@@ -115,7 +115,7 @@ How this run is done; what the design proposes is in the design.
   leaves: seven lines added, and the two older lines addressed to this design removed, since it answers them. A note
   for the sibling sessions is in the shared folder, `display-shaders-design-for-siblings.md`.
 
-- 2026-12-24 00:47 CST: the decisions settled and the design revised to them. Asked on cards, one at a time:
+- 2026-12-24 00:45 CST: the decisions settled and the design revised to them. Asked on cards, one at a time:
   1, stored whole; 2, the table in the waterfall, names only; 3, the switch at each level with no built-in `none`,
   where I had recommended a built-in `none`; 4, in the user's words, "leave it. but this needs a follow up later to be
   able to adopt settings that were set in retroarch directly. since testing settings on device is the way to find out
