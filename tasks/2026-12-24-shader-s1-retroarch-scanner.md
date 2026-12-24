@@ -1,8 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:11 CST
-The plan is approved and being built on this branch; Task 1 of 6 is done.
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:13 CST
+The plan is approved and being built on this branch; Tasks 1 and 2 of 6 are done.
 
 ## Goal
 
@@ -99,7 +99,11 @@ push or rebase: the orchestration session merges. No device is used.
   inline; this file is its ledger (no `.superpowers` workspace: the task-file rule covers it).
 - 2026-12-24 01:11 CST: **Task 1 done.** `shader_preset` and `shaders` are in `reap.appdata` and in scanning.md's Places. The new
   test failed first (`format must be one of`), then passed; the suite passes on 3.14 and 3.11 (1,940 passed, 1 skipped).
+- 2026-12-24 01:13 CST: **Task 2 done.** `cpp.if_holds` reads a `#if` by C's rules with a tokenizer and a small reader, no `eval`;
+  the module docstring names each reader's users (the backlog's stale-docstring line). Its tests failed first (no
+  `if_holds` to import), then passed. Added to the plan's cases: `!!defined(X)`, `!0 == 1`, two operands with no
+  operator, `defined(1)`, and an octal `010`, which is refused, not read.
 
 ## Open / blocked
 
-- Tasks 2 to 6.
+- Tasks 3 to 6.
