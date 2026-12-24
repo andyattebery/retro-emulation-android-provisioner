@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:18 CST
-The plan is approved. The by-hand checks are done: S-a, S-d, S-e and S-g passed, S-b its first half. The RP5 is back as it was. Building next. Baseline: 2333 passed, 1 skipped.
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:41 CST
+Tasks 2 to 7 are built and committed, 2438 tests pass on 3.14 and 3.11. S-f is set up and waits for the user's ready. The docs (Task 1), Task 9 and the review are still to do. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
 
@@ -116,6 +116,34 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 - 2026-12-24 11:18 CST: cleaned up. `retroarch.cfg` is byte for byte the 10:24 copy (`video_driver = "gl"`), by the
   same push and `cp`; `Snes9x.slangp`, `Snes9x.cfg` and `snes.cfg` removed; RetroArch closed. RetroArch's own
   `Snes9x.opt`, `Mesen.opt`, `Mupen64Plus-Next.opt` and the empty `YabaSanshiro/` stay. Told D1 it can go on.
+
+- 2026-12-24 11:38 CST: **Tasks 2 to 7 built,** code before docs so S-f could run while the RP5 is here; one commit
+  each, its tests with it: `2500d01` the type and the table in the config; `162ddb3` the mapping's block and
+  `dataDir`; the preset by what it loads (37 tests); `c0c6aa9` conditions at a level and the record; `36b71eb` the
+  step (30 tests on a fake handheld); `c0eae38` the three names, the Nova's numbers and Broken. 2438 passed, 1 skipped
+  on 3.14 and on 3.11. `reap-scan shaders scan --apk <reap's cached APK>` says "No change", nothing Broken.
+- 2026-12-24 11:41 CST: **S-f set up.** A copy of the RP5 run's workspace in the scratchpad, its config with Vulkan for
+  RetroArch and a look for the SNES, the Game Gear and the Game Boy. `reap plan` from this branch, against the RP5,
+  lists the seven lines the design's worked plan has for three systems, and the pack's note. It also lists changes that
+  aren't S3's, because the RP5 was set up from another branch: a core update for fbneo, PPSSPP's and Flycast's
+  fast-forward binds back to what `main` gives, Flycast's resolution. So S-f doesn't run a full `reap apply`: a
+  harness in the scratchpad (`tools/sf.py`) plans as `reap plan` does and hands `SettingsStep.apply` only RetroArch's
+  seven lines. Its dry run prints exactly those.
+
+## Decided while building
+
+- **Code before docs.** The plan has the docs as Task 1. They moved after Task 7 so that S-f could run while the RP5
+  is connected; the plan's schemas and rules stood in for them.
+- **`quiet` isn't needed.** The plan gave a level a set of keys to leave out of the notes that name systems. The
+  switch is added only past the point where overrides are known to be on, so those notes never see it; the
+  overrides-off note asks the looks directly which levels have a look of yours.
+- **The notes that name systems count only a value of yours** (`_sets`): all three, for every setting, not the look
+  alone. Until now nothing built in was set for a system or a core, so nothing else changes.
+- **A preset reap can't parse is one it leaves,** not a file it can't read: the format handler never fails, and
+  `loaded_text` says why in the note.
+- **A look's number is compared as the file gives it back,** six places: a finer one in the config would otherwise be
+  rewritten on every run.
+- **`reap apply` on a device set up from another branch isn't S-f's way in.** See 11:41 above.
 
 ## What the by-hand checks showed
 
