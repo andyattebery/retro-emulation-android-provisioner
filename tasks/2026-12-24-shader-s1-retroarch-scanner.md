@@ -1,9 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:09 CST
-The plan is written (`plans/2026-12-24-shader-s1-retroarch-scanner.md`) and waits for the user's approval, with one
-decision of theirs: where the bundled shaders' place points. Nothing is built.
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:11 CST
+The plan is approved and being built on this branch; Task 1 of 6 is done.
 
 ## Goal
 
@@ -25,7 +24,9 @@ push or rebase: the orchestration session merges. No device is used.
 
 ## Decisions
 
-- **For the user: the bundled shaders' path.** The design's `shaders/shaders_slang` can't be read from the line it
+- **The user's answers, 2026-12-24, on a card:** the bundled shaders' place stores `shaders` ("`shaders` (Recommended)"), and the
+  plan is approved ("Build it").
+- **The bundled shaders' path, as it was put.** The design's `shaders/shaders_slang` can't be read from the line it
   names. Recommended: store `shaders`, as `platform_unix.c` has it, and let S3 add the rest from S2's `root`. Not
   recommended: read `shaders_slang` from the updater's line (a line about another folder standing in for this one), or
   type it (a hand-typed fact about the APK).
@@ -94,7 +95,11 @@ push or rebase: the orchestration session merges. No device is used.
 - 2026-12-24 01:09 CST: `reap-scan apps scan retroarch` with the scanner as it is: `v1.22.2`, no change; `--reviewed`
   reproduces the stored scan.
 - 2026-12-24 01:09 CST: the plan written and checked against the design's section 2.
+- 2026-12-24 01:11 CST: the user approved the plan and chose `shaders` for the bundled shaders' place. The build follows the plan
+  inline; this file is its ledger (no `.superpowers` workspace: the task-file rule covers it).
+- 2026-12-24 01:11 CST: **Task 1 done.** `shader_preset` and `shaders` are in `reap.appdata` and in scanning.md's Places. The new
+  test failed first (`format must be one of`), then passed; the suite passes on 3.14 and 3.11 (1,940 passed, 1 skipped).
 
 ## Open / blocked
 
-- Waits for the user: approval of the plan, and the bundled shaders' path.
+- Tasks 2 to 6.

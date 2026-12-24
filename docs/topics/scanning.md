@@ -159,8 +159,10 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
 DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one element per key
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
-gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
-only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
+gamelist: an element beside the `gameList` root), `flycast_mapping` (Flycast's file for one pad, whose own keys
+only count its binds, so a key here is the action a bind names, `btn_menu`) or `shader_preset` (RetroArch's shader
+preset: `#reference` lines naming other presets, then `name = "value"` lines; reap has no handler for it), and
+`keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
 those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
 with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
@@ -226,10 +228,11 @@ files. Such a place has:
   it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
-  own), its core options and every `game` place aren't written, whatever their paths hold;
+  own), its core options, its shader presets and every `game` place aren't written, whatever their paths hold;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
-  [Cores](#cores)), or the name of the file place whose keys it takes;
+  [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets; reap
+  holds no facts of them yet), or the name of the file place whose keys it takes;
 - `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
   `retroarch.cfg`'s keys;

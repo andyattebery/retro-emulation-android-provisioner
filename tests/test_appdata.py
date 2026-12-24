@@ -330,6 +330,20 @@ def test_a_place_taking_keys_listed_elsewhere_says_which_it_takes():
     assert "takes" not in place_json(PLACES[CFG])
 
 
+def test_a_shader_preset_takes_the_shaders_parameters():
+    preset = Place(
+        "file", format="shader_preset", keys_from="shaders", takes="all", scope="core", layering="first",
+        at=(Alternative("data", "{library_name}/{library_name}.slangp"),),
+    )
+    data = Place("folder", purpose="data", at=(Alternative("shared", "App"),))
+    facts = Facts(Build("a.b", None, None), "1", {"data": data, "core_preset": preset}, None, ())
+    assert place_json(facts.places["core_preset"])["keys_from"] == "shaders"
+    with pytest.raises(ValueError, match="keys_from shader isn't another file place"):
+        Facts(Build("a.b", None, None), "1", {"data": data, "core_preset": replace(preset, keys_from="shader")}, None, ())
+    with pytest.raises(ValueError, match="the stored scan takes core_preset's keys from shaders"):
+        Facts(Build("a.b", None, None), "1", {"data": data, "core_preset": preset}, None, (Key("core_preset", ("sat",), "float"),))
+
+
 def test_a_per_game_key_needs_a_game_place_taking_per_game_from_its_file():
     game = (Alternative("app_external", "{game_id}.cfg"),)
     marked = (Key(CFG, ("a",), "int", per_game=True), Key(CFG, ("b",), "int"))

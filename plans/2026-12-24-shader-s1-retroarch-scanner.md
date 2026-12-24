@@ -21,10 +21,11 @@ merges: `git show claude/display-shaders-design-8180d0:plans/2026-12-24-display-
 **Not in this plan:** anything in `reap.settings`, `reap.config` or the mappings; the shader facts file (S2);
 `display.shader` (S3). No device is used.
 
-**Status: not approved.** Nothing is built. The two readers that aren't obvious (the `Android.mk` reader and the `#if`
+**Status: approved 2026-12-24** ("Build it"), with A for the bundled shaders' path ("`shaders` (Recommended)"). The
+run's record is `tasks/2026-12-24-shader-s1-retroarch-scanner.md`. The two readers that aren't obvious (the `Android.mk` reader and the `#if`
 reader) were tried in the session's scratchpad on the files at `v1.22.2`; the numbers below are from that.
 
-## For the user to decide
+## Decided by the user, 2026-12-24: A
 
 **Where the bundled shaders are.** The design stores `shaders/shaders_slang` and says it is read from
 `frontend/drivers/platform_unix.c:1636-1637`. That line says `shaders` only:

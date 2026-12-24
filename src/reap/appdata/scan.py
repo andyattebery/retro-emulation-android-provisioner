@@ -23,7 +23,7 @@ FORMAT = 5
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
-FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
 BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
 WHENS = ("always", "path_access", "key", "in_roms", "fallback")
 VOLUMES = ("primary", "removable")
@@ -31,7 +31,7 @@ MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
 KEPT = ("key", "private", "grant")
 SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
-KEYS_FROM = ("own", "cores")  # or the name of a file place
+KEYS_FROM = ("own", "cores", "shaders")  # or the name of a file place
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
