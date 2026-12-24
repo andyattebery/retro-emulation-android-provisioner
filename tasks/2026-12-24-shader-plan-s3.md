@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:08 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:12 CST
 The plan is approved. The by-hand device checks are running with the user, S-g first. Nothing built. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
@@ -94,8 +94,19 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 - 2026-12-24 11:08 CST: two other sessions were working on the RP5 run (`d1-rp5-run`, `k1-retroarch-controls`); told
   both of the temporary Vulkan line and the two files, so a `reap plan` there isn't a surprise.
 
+- 2026-12-24 11:11 CST: **S-d passed:** the user changed Saturation and chose Save Content Directory Preset ("Done,
+  saved"). RetroArch wrote over the file adb had made (the shell user's, in shared storage), at 11:11. It kept the
+  `#reference` line as the same absolute path, not a relative or abbreviated one, and wrote `warpY = "0.000000"` then
+  `sat = "1.200000"`: the shader's order, `%f`, LF endings, 146 bytes. It wrote `sat` at 1.2, which is what the pack
+  preset gives alone, so RetroArch doesn't leave out a number equal to the referenced preset's; the compare reads
+  values and doesn't care. `snes.cfg` and `retroarch.cfg` were untouched: RetroArch didn't write the switch anywhere.
+- 2026-12-24 11:12 CST: set up S-b's second half: `Snes9x/Snes9x.slangp` (the three lines) and `Snes9x/Snes9x.cfg`
+  (switch true) pushed, `snes.cfg` now `"false"`, `snes.slangp` removed (the saved copy is in the scratchpad). The
+  D1 session asked for what N64 and Saturn games show under Vulkan (`devices.md` check 52); asked the user for both
+  in the same step.
+
 ## Open / blocked
 
-- S-d: the user saves the content folder's preset from RetroArch's menu, then S-b's second half.
+- S-b's second half, and check 52's two games: the user's report.
 - To undo afterwards: `video_driver` back to `gl`; the files in `RetroArch/config/Snes9x/`.
 - The device checks S-a to S-g wait for the user's "ready".
