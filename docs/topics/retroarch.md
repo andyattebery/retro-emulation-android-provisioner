@@ -75,8 +75,9 @@ reap installs the core of every enabled system whose emulator is `retroarch`
    2. Note the device's current time, then run
       `adb shell am start -n <pkg>/com.retroarch.browser.debug.CoreSideloadActivity --es LIBRETRO /data/local/tmp/reap/<file>`.
    3. Read logcat from that time for the tag `sideload` (`logcat -d -T '<time>' -s sideload`). Poll
-      until `Running RetroArch with core <destination>` appears, or until the timeout runs out. As a
-      rough guide, a 6 MB core took about 100 ms to copy on the Nova in earlier work.
+      until `Running RetroArch with core <destination>` appears. reap gives up when no copy has started
+      within 4 s, or one that has started isn't finished within 60 s: a 6 MB core took about 100 ms on
+      the Nova, and `fbneo` (81 MB) and `mame2003_plus` (45 MB) each took more than 4 s on the RP5.
    4. Force-stop RetroArch, because the activity starts RetroArch with the new core once it has copied it.
    5. Delete the staged file.
    6. Record the core's build and CRC in state ([install.md](install.md#state-and-cache)).

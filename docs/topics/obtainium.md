@@ -47,13 +47,13 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
   Obtainium's Import/Export → Obtainium Import.
 - **Not sent:** extra APKs, which aren't in the pack.
 
-URL-encoded, `v8.0.1`'s `apps` list makes a link of 118,521 bytes. The largest link a device check has
-sent is 117,537 bytes (check 6, [devices.md](devices.md#results)).
+Android takes no argument over 131,072 bytes, and the link is one argument of `am start`. `v9.0.0`'s 84 entries make a
+link of 130,481 bytes, so a pack much larger won't fit, and the import then fails with `Argument list too long`.
 
 ### How it is sent
 
-1. reap encodes the `apps` list as compact JSON and percent-encodes it as one path segment, everything
-   except unreserved characters.
+1. reap encodes the `apps` list as compact JSON and percent-encodes it, all but the unreserved characters and `:`, `,`
+   and `/`, which a URI's path may hold as they are. Obtainium decodes the whole path (`interpretLink`), so both forms read the same.
 2. The link is too long for one adb command. So reap writes
    `am start -a android.intent.action.VIEW -d '<link>' 2>&1` into a one-line script, pushes it to
    `/data/local/tmp/reap/`, runs it with `adb shell sh`, and deletes it.
