@@ -344,7 +344,7 @@ isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
 - **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's. The rest are a guide's,
   as the earlier project recorded them: `game-boy`'s `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY`
-  0.8 and `DARKEN_COLOUR` 0.25; `game-boy-advance`'s `mode` 2.0 (the colour profile for a DCI-P3 panel),
+  0.8 and `DARKEN_COLOUR` 0.25; `game-boy-advance`'s `mode` 2.0 (the shader's DCI colour profile),
   `darken_screen` 0.4 and `brighten_lcd` 6.0; `game-boy-color`'s `brighten_lcd` 5.0. reap hasn't seen any of the nine
   on a Nova.
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.

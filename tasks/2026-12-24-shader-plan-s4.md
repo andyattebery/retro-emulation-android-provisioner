@@ -2,7 +2,7 @@
 
 ## Status: In progress
 Started: 2026-12-24 13:06 CST · Updated: 2026-12-24 13:20 CST
-The reading is done and the plan is written; nothing is built yet. The RP5 is connected.
+Built, tested on both Pythons and committed, the docs with it. A fresh reviewer is reading the branch. The user has been asked for "ready" for the RP5.
 
 ## Goal
 
@@ -66,10 +66,31 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
 
 ## Progress
 
-- 2026-12-24 13:20 CST: read `CLAUDE.md`, the design (whole), S3's record, the backlog's two S4 lines,
+- ~2026-12-24 13:10 CST: read `CLAUDE.md`, the design (whole), S3's record, the backlog's two S4 lines,
   `appdata/presets.py`, `appdata/shaders.py`, `settings/shaders.py`, `config/validate.py` (`_check_shaders`,
   `shader_problems`), `scan/shaderpack.py` (`Use`, `compare_shaders`), `scan/cli.py` (`_uses`), the tests S3 left, and
   the RetroArch lines above at `69a4f0e`. `adb devices`: the RP5 (`2d469d9a`) is connected. Plan written.
+
+- 2026-12-24 13:20 CST: **built.** `991a1b7`: `chain_problems`, `loaded_look` and `look_text` in
+  `appdata/presets.py`; `_check_shaders` and `shader_problems` take a list; the settings step hands the list on and
+  walks the chain of each look it writes; the scanner's `Use` is a look's whole list and a broken chain is Broken;
+  `game-boy-advance` and `game-boy-color` in `defaults.yaml`, the Nova's four numbers in `profiles.yaml`. Tests with
+  it: 22 new, each named for its case. `b265ffa`: settings.md, configuration.md, defaults.md, writing.md, scanning.md,
+  spec.md. Both suites: 2480 passed, 1 skipped, on 3.14 and on 3.11.
+- 2026-12-24 13:20 CST: **the case set, run:** of the pack's 1,822 presets 1,343 are usable, and none of the 1,343
+  has a chain problem by itself (now a test, which closes S2's backlog line). One id is a texture's in 8 usable
+  presets and a parameter's in 4 others: `MASK`. Stacked, a preset file would have one `MASK` line for the two, and
+  RetroArch would read the parameter as the number the texture's path starts with, 0. So `chain_problems` refuses a
+  texture id that is a parameter id too; it is the file's limit, not the driver's.
+- 2026-12-24 13:20 CST: **the RP5, read only.** S3's harness and its workspace copied into this session's scratchpad
+  (`tools/sf.py`, `sf4/`), the config given `game-boy-advance` for the GBA and `game-boy-color` for the GBC, the
+  harness narrowed to those two systems' four files. Its dry run from this branch lists five lines: the switch in
+  `mGBA/gba.cfg` and `Gambatte/gbc.cfg`, the two presets, and `video_scale_integer` true in `Gambatte/gbc.cfg` (7x is
+  93.3% of the screen). The last is `main`'s whole-number scaling, which the RP5 hasn't had applied yet; `apply` writes
+  every change of a file it is handed, so it goes with the switch. The RP5 still has S3's three looks and nothing in
+  `mGBA/` or `Gambatte/` for these two. Asked the user for "ready", in one message with what to look at.
+- 2026-12-24 13:20 CST: a fresh Opus reviewer started on `6b4a226..b265ffa`, with the requirements, the files, where
+  RetroArch's source is, and none of my conclusions.
 
 ## Open / blocked
 
