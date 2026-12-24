@@ -23,11 +23,6 @@ the item, and where the detail is.
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
-- 2026-11-09 impl-09 Task 7 → `nintendo_pokemon_mini`'s content folder `pokemini` is its core's `library_name`
-  `PokeMini` but for case: on case-insensitive shared storage (to check on the Nova) `config/PokeMini/pokemini.cfg` is
-  `config/PokeMini/PokeMini.cfg`, so with both `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings`
-  set and different, reap manages two instances of one file and `plan` never settles; either alone is fine. A ruling:
-  refuse or note the pair, or merge it. (tasks/2026-11-09-impl-09-task-7-retroarch-scoped.md)
 - 2026-11-09 impl-09 → whether to give a place's `at` alternative a file-exists condition. With ES-DE's
   `LegacyGamelistFileLocation` on, ES-DE reads `<ROMs>/<system>/gamelist.xml` when that file exists, else the data
   folder's; a `when` can't say "and the file exists", and the step may name no app's key, so reap always writes the
@@ -160,9 +155,6 @@ the item, and where the detail is.
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
-- 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
-  whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
-  is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
 - 2026-12-22 old-project-survey → the order of the next app scans. The report proposes Vita3K, Eden, Azahar, ARMSX1 with
   ARMSX3, Xendroid, Cemu, aPS3e, then Pico8 and DuckStation. (tasks/2026-12-22-old-project-survey.md, 2.2)
 - 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
@@ -182,9 +174,6 @@ the item, and where the detail is.
   (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
   that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`
   (2716) the one for the imports, go in by hand. (tasks/2026-12-23-removing-tests.md)
-- 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
-  worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
-  user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
 - 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
   `folders.roms` and `folders.system_files`, not in `device.storage`. (tasks/2026-12-22-copy-library-facts.md, R2)
 - 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
@@ -371,11 +360,6 @@ the item, and where the detail is.
 - 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
   video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
   device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
-- 2026-12-23 display design revision → display plans 2 to 4, from the design the user approved on 2026-12-23 (plan 1,
-  screen facts, is in `main`): native sizes in the core and app scanners; ARMSX2's and hakuX's scanners; then the
-  settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
-  raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`. The branches go into
-  `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
 - 2026-12-24 display plan 4 → whoever reads ARMSX2's next release: its development version has the settings redesigned, Graphics API
   included, and the scanner stops there. Its four by-hand display lines are for 3.0.5. (plans/2026-12-24-display-4-settings.md, Task 12)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
@@ -421,8 +405,6 @@ the item, and where the detail is.
   line can go on the size. (src/reap/scan/apps/native.py)
 - 2026-12-23 native-sizes run → display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
   read no size, which looks the same as an app with no one size. (docs/topics/scanning.md, "Native sizes")
-- 2026-12-23 native-sizes run → display plan 4: a size belongs to a core and a system together, and a pair with no entry wasn't
-  read, which isn't `null`; a config may put a system on any core. (docs/topics/scanning.md, "Native sizes")
 - 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
   and 256x239 with it, so of the two stored entries only one holds on a device. (src/reap/scan/corespecs.py,
   `_MESEN_S_GAME_BOY`)
