@@ -33,13 +33,12 @@ code, now gone.
 
 ## For the user
 
-### One question
+### Decided by the user, 2026-12-24 00:40 CST
 
-**A by-hand line for a value the app already starts with: leave it out, or list it once?** ARMSX2 and hakuX start at 1x and the
-original shape, which is what reap wants on an RP5. My recommendation is to leave it out: `plan` then asks you only for what
-needs doing, as it already does for a file, where a missing key counts as the app's default. If reap listed another value
-before, going back to the default is still listed. **Its cost:** reap can't read these apps' settings, so if you changed one in
-the app yourself, `plan` doesn't say to change it back. The plan is written this way (Task 11); listing them all is one line less.
+**A by-hand line for a value the app already starts with is left out** ("leave them out"). ARMSX2 and hakuX start at 1x and the
+original shape, which is what reap wants on an RP5, so `plan` asks for neither. If reap listed another value before, going back
+to the default is still listed. **Its cost:** reap can't read these apps' settings, so if you changed one in the app yourself,
+`plan` doesn't say to change it back. Task 11 builds it.
 
 ### What I filled in, where the design left it open
 
