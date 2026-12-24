@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:12 CST
-The plan is approved. The by-hand device checks are running with the user, S-g first. Nothing built. Baseline: 2333 passed, 1 skipped.
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:18 CST
+The plan is approved. The by-hand checks are done: S-a, S-d, S-e and S-g passed, S-b its first half. The RP5 is back as it was. Building next. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
 
@@ -105,8 +105,33 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   D1 session asked for what N64 and Saturn games show under Vulkan (`devices.md` check 52); asked the user for both
   in the same step.
 
+- 2026-12-24 11:17 CST: the user asked what the last step was for. Told them: the N64 and Saturn starts decide
+  whether Vulkan can be RetroArch's default on this chip, and the SNES start only re-confirms what the source says and
+  the first half showed, so it can be skipped. They ran the two: "both n64 and saturn work". **`devices.md` check 52
+  passed on the RP5** (Snapdragon 865): RetroArch made `config/Mupen64Plus-Next/Mupen64Plus-Next.opt` at 11:15 and
+  `config/YabaSanshiro/` at 11:16 with `video_driver = "vulkan"`. Passed on to the D1 session, which plan 4 asked.
+- 2026-12-24 11:17 CST: **S-b's second half didn't run:** the user gave no word on the SNES game, and I had called it
+  skippable. That a folder's `false` stops a core's preset rests on `video_shader_parse.c:3089-3090` and on the first
+  half, which showed the folder's switch is read.
+- 2026-12-24 11:18 CST: cleaned up. `retroarch.cfg` is byte for byte the 10:24 copy (`video_driver = "gl"`), by the
+  same push and `cp`; `Snes9x.slangp`, `Snes9x.cfg` and `snes.cfg` removed; RetroArch closed. RetroArch's own
+  `Snes9x.opt`, `Mesen.opt`, `Mupen64Plus-Next.opt` and the empty `YabaSanshiro/` stay. Told D1 it can go on.
+
+## What the by-hand checks showed
+
+| | result, on the RP5, RetroArch 1.22.2 (1763607214), 2026-12-24 |
+|---|---|
+| S-g | passed as far as it shows: under `gl` an SNES game "looks fine" with the preset and the switch in place; both files unchanged |
+| S-a | passed: the three-line preset that names `<dataDir>/shaders/shaders_slang/…` loads under Vulkan. `dataDir` and `bundle_assets_dst_path` are the same |
+| S-b | first half passed: the switch in `Snes9x/snes.cfg` gave SNES games the shader and left an NES game plain, `retroarch.cfg` at false. Second half not run |
+| S-e | passed: two games and a quit left the preset, the override and `retroarch.cfg` byte for byte |
+| S-d | passed: RetroArch saved over the file adb made; the `#reference` stays the absolute path; numbers as `%f`; it writes a number even where it equals the referenced preset's |
+| S-c | half: the record is the versionCode after the unpacking. The timing needs a fresh install |
+| S-f | needs the code |
+| 52 | passed on the Snapdragon 865: an N64 and a Saturn game under Vulkan, "both n64 and saturn work" |
+
 ## Open / blocked
 
-- S-b's second half, and check 52's two games: the user's report.
-- To undo afterwards: `video_driver` back to `gl`; the files in `RetroArch/config/Snes9x/`.
+- S-f waits for the code, and for the RP5, which plan 4's record says leaves today.
+- S-c's timing waits for a fresh install of RetroArch on any device.
 - The device checks S-a to S-g wait for the user's "ready".
