@@ -24,7 +24,9 @@ _IN_TEXT = re.compile(r'\\.|\$\{|"|\n')
 _PLAIN = re.compile(r'"([^"\\$]*)"')
 _NAMED = re.compile(r"(\w+)\s*=(?!=)\s*")
 _BLOCK = re.compile(r"\s*\{")
+_GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
+_TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
 
 
@@ -126,12 +128,12 @@ class Call:
 
 def calls(text: str, names: str, path: str, start: int = 0, end: int | None = None) -> list[Call]:
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
-    arguments or block too."""
+    arguments or block too, and one with a block alone (`Column { … }`)."""
     found = []
-    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})\(").finditer(text, start, len(text) if end is None else end):
-        if _DECLARED.search(text[max(0, match.start() - 100) : match.start()]):
+    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})(\(|(?= ?\{{))").finditer(text, start, len(text) if end is None else end):
+        if (_DECLARED if match[2] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
             continue
-        after = close(text, match.end() - 1, path)
+        after = close(text, match.end() - 1, path) if match[2] else match.end()
         positional, named = [], {}
         for part in split(text[match.end() : after - 1], path):
             given = _NAMED.match(part)
@@ -146,23 +148,24 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
 
 
 def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
-    """Each function declared at the left margin with a body in braces, by name: where the braces start and end."""
-    found = {}
+    """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
+    start and end. A name declared twice is left out, since this can't tell which one a call means."""
+    found: dict[str, list[tuple[int, int]]] = {}
     for match in _FUNCTION.finditer(text):
         body = _BLOCK.match(text, close(text, match.end() - 1, path))
         if body:
-            found[match[1]] = (body.end() - 1, close(text, body.end() - 1, path))
-    return found
+            found.setdefault(match[1], []).append((body.end() - 1, close(text, body.end() - 1, path)))
+    return {name: spans[0] for name, spans in found.items() if len(spans) == 1}
 
 
 def declared(text: str, name: str, path: str) -> str:
-    """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there; "" where the
-    file has none, or more than one."""
+    """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there, and on over the
+    lines that go on with it (`.reversed()`); "" where the file has none, or more than one."""
     found = list(re.finditer(rf"\bval {name}(?:: [^=\n]+)? = ", text))
     if len(found) != 1:
         return ""
     end = start = found[0].end()
-    while end < len(text) and text[end] != "\n":
+    while end < len(text) and (text[end] != "\n" or _GOES_ON.match(text, end)):
         if text[end] in _OPEN:
             end = close(text, end, path)
         else:

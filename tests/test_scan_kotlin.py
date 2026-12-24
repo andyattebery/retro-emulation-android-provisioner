@@ -38,6 +38,8 @@ MyToggleRow(1)
     assert (outer.argument("label", 0), outer.argument("field", 2), outer.argument("options", 2)) == ('str("a.label")', '"a"', "")
     assert text[slice(*outer.block)] == "{\n    apply(it)\n}" and outer.end == outer.block[1]
     assert inner.positional == ('"inner"',) and inner.block is None and outer.start < inner.start < outer.end
+    (alone,) = kotlin.calls("class Tab {\n  fun tab(): Tab { Tab { row(1) } }\n}", "Tab", FILE)  # braces alone, and not a type's
+    assert (alone.positional, alone.named, alone.block) == ((), {}, (35, 45))
 
 
 def test_a_function_and_a_value_are_found_by_name():
@@ -47,6 +49,8 @@ def test_a_function_and_a_value_are_found_by_name():
     assert kotlin.items(kotlin.declared(text, "ids", FILE), FILE) == ['"a"', '"b"']
     assert kotlin.declared(text, "SCALES", FILE) == "(1..4).toList()"
     assert [kotlin.declared(text, name, FILE) for name in ("last", "two", "three")] == ["3", "", ""]  # one of each, or none
+    assert kotlin.declared("val ids = listOf(1)\n    .plus(2)\nval last = 3", "ids", FILE) == "listOf(1)\n    .plus(2)"
+    assert kotlin.functions("fun a() {}\nfun a(x: Int) {}\nfun b() {}", FILE).keys() == {"b"}
 
 
 def test_a_list_and_a_text_are_read_only_where_they_are_spelled_out():
