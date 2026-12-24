@@ -1,8 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:16 CST
-The plan is approved and being built on this branch; Tasks 1 to 3 of 6 are done.
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:19 CST
+The plan is approved and being built on this branch; Tasks 1 to 4 of 6 are done.
 
 ## Goal
 
@@ -114,7 +114,13 @@ push or rebase: the orchestration session merges. No device is used.
     report "no VIDEO_DEFAULT_DRIVER" in place of "no keys found", the message its test and scanning.md promise — none.
   - Ruling: three older tests' `GRADLE` edits follow the fixture's new `ndk` block; the plan's `arguments` line number
     was 6 and is 7 — the plan's count was off — none.
+- 2026-12-24 01:19 CST: **Task 4 done.** `_presets` and `_bundled_shaders` are in the scanner, and `BEYOND` names the parameters,
+  the two other folders and `.glslp`. The tests failed first (no `SHADERS`), then passed.
+  - Ruling: the extension's error says "no longer names RARCH_SHADER_SLANG", without the plan's "'s" — one reader,
+    `_returned`, serves the extension and both driver names, with one message — none.
+  - Ruling: four cases added to the plan's "moved" test (the `"global"` try, the internal function renamed, the Vulkan
+    driver's name gone, the `DATADIR` extra gone) — tokens the plan lists and gave no test — none.
 
 ## Open / blocked
 
-- Tasks 4 to 6.
+- Tasks 5 and 6.

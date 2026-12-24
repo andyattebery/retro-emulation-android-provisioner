@@ -1,3 +1,6 @@
+import re
+from dataclasses import replace
+
 import pytest
 
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Place, Key, place_item, key_item
@@ -283,6 +286,12 @@ PREFERENCES = """\
 		final boolean globalConfigEnabled = prefs.getBoolean("global_config_enable", true);
 			append_path = File.separator + "retroarch.cfg";
 	}
+	public static void updateConfigFile(Context ctx)
+	{
+		final String dataDir = ctx.getApplicationInfo().dataDir;
+		final String dstPath	= dataDir;
+			config.setString("bundle_assets_dst_path", dstPath);
+	}
 """
 
 PLATFORM = """\
@@ -292,6 +301,13 @@ PLATFORM = """\
          (*env)->NewStringUTF(env, "SDCARD"));
       jstr = (*env)->CallObjectMethod(env, obj, android_app->getStringExtra,
          (*env)->NewStringUTF(env, "EXTERNAL"));
+   CALL_OBJ_METHOD_PARAM(env, jstr, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "DATADIR"));
+         strlcpy(app_dir, argv, sizeof(app_dir));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_ASSETS], app_dir,
+                  "assets", sizeof(g_defaults.dirs[DEFAULT_DIR_ASSETS]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir,
+                  "shaders", sizeof(g_defaults.dirs[DEFAULT_DIR_SHADER]));
             switch (storage_permissions)
             {
                case INTERNAL_STORAGE_APPDIR_WRITABLE:
@@ -344,6 +360,160 @@ static void runloop_init_core_options_path(bool game_specific_options, bool per_
 }
 """
 
+SHADERS = """\
+const char *video_shader_get_preset_extension(enum rarch_shader_type type)
+{
+   switch (type)
+   {
+      case RARCH_SHADER_GLSL:
+         return ".glslp";
+      case RARCH_SHADER_SLANG:
+         return ".slangp";
+      default:
+         break;
+   }
+
+   return NULL;
+}
+
+static bool video_shader_load_shader_preset_internal(
+      char *s,
+      size_t len,
+      const char *shader_directory,
+      const char *core_name,
+      const char *special_name)
+{
+   for (i = 0; i < (int)ARRAY_SIZE(types); i++)
+   {
+      if (!BIT32_GET(flags.flags, video_shader_type_to_flag(types[i])))
+            continue;
+
+      if (!string_is_empty(core_name))
+         fill_pathname_join_special_ext(s,
+               shader_directory, core_name,
+               special_name,
+               video_shader_get_preset_extension(types[i]),
+               len);
+      else
+      {
+         _len = fill_pathname_join(s, shader_directory, special_name, len);
+         strlcpy(s + _len, video_shader_get_preset_extension(types[i]), len - _len);
+      }
+
+      if (path_is_valid(s))
+         return true;
+   }
+
+   return false;
+}
+
+static size_t video_shader_load_auto_shader_preset(
+      const char *video_shader_directory,
+      const char *menu_config_directory,
+      const char *core_name,
+      char *s, size_t len)
+{
+   dirs[0]                            = menu_config_directory;
+   dirs[1]                            = config_file_directory;
+   dirs[2]                            = old_presets_directory;
+
+   for (i = 0; i < ARRAY_SIZE(dirs); i++)
+   {
+      if (has_content)
+      {
+         /* Game-specific shader preset found? */
+         if (video_shader_load_shader_preset_internal(
+                  shader_path,
+                  sizeof(shader_path),
+                  dirs[i], core_name,
+                  game_name))
+            return strlcpy(s, shader_path, len);
+
+         /* Folder-specific shader preset found? */
+         if (video_shader_load_shader_preset_internal(
+                  shader_path,
+                  sizeof(shader_path),
+                  dirs[i], core_name,
+                  content_dir_name))
+            return strlcpy(s, shader_path, len);
+      }
+
+      /* Core-specific shader preset found? */
+      if (video_shader_load_shader_preset_internal(
+               shader_path,
+               sizeof(shader_path),
+               dirs[i], core_name,
+               core_name))
+         return strlcpy(s, shader_path, len);
+
+      /* Global shader preset found? */
+      if (video_shader_load_shader_preset_internal(
+               shader_path,
+               sizeof(shader_path),
+               dirs[i], NULL,
+               "global"))
+         return strlcpy(s, shader_path, len);
+   }
+
+   return 0;
+}
+
+const char *video_shader_get_current_shader_preset(void)
+{
+   bool video_shader_enable       = settings->bools.video_shader_enable;
+   bool auto_shaders_enable       = settings->bools.auto_shaders_enable;
+
+   if (!video_shader_enable)
+      return NULL;
+
+   if (video_st->flags & VIDEO_FLAG_SHADER_PRESETS_NEED_RELOAD)
+   {
+         if (auto_shaders_enable) /* sets runtime_shader_preset_path */
+         {
+            if (video_shader_load_auto_shader_preset(
+                     settings->paths.directory_video_shader,
+                     settings->paths.directory_menu_config,
+                     runloop_st->system.info.library_name,
+                     runloop_st->runtime_shader_preset_path,
+                     sizeof(runloop_st->runtime_shader_preset_path)))
+               RARCH_LOG("[Shaders] Specific shader preset found.\\n");
+         }
+      return runloop_st->runtime_shader_preset_path;
+   }
+   return NULL;
+}
+"""
+
+VULKAN_CONTEXT = """\
+static uint32_t android_gfx_ctx_vk_get_flags(void *data)
+{
+   uint32_t flags = 0;
+
+#if defined(HAVE_SLANG) && defined(HAVE_SPIRV_CROSS)
+   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_SLANG);
+#endif
+
+   return flags;
+}
+
+static void android_gfx_ctx_vk_set_flags(void *data, uint32_t flags) { }
+"""
+
+EGL_CONTEXT = """\
+static uint32_t android_gfx_ctx_get_flags(void *data)
+{
+   uint32_t flags = 0;
+
+#ifdef HAVE_GLSL
+   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);
+#endif
+
+   return flags;
+}
+
+static void android_gfx_ctx_set_flags(void *data, uint32_t flags) { }
+"""
+
 MANIFEST = """\
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.retroarch"
@@ -393,6 +563,9 @@ def tree(**changes):
         retroarch.MANIFEST: MANIFEST,
         retroarch.GRADLE: GRADLE,
         retroarch.ANDROID_MK: ANDROID_MK,
+        retroarch.SHADERS: SHADERS,
+        retroarch.VULKAN_CONTEXT: VULKAN_CONTEXT,
+        retroarch.EGL_CONTEXT: EGL_CONTEXT,
     }
     files.update({getattr(retroarch, name): text for name, text in changes.items()})
     return DictTree(files)
@@ -640,6 +813,63 @@ def test_core_options_are_per_core_unless_global():
         moved_by=(Mover("key", CFG, ("core_options_path",)),),
     )
     assert scan.where[place_item("core_options")] == where("runloop_init_core_options_path(", RUNLOOP, retroarch.RUNLOOP)
+
+
+def test_one_preset_is_loaded_the_most_specific_while_three_keys_allow():
+    scan = retroarch.scan(tree())
+    on = (
+        Condition(CFG, ("video_shader_enable",), "true"),
+        Condition(CFG, ("auto_shaders_enable",), "true"),
+        Condition(CFG, ("video_driver",), "vulkan"),
+    )
+    places = scan.facts.places
+    assert places["core_preset"] == Place(
+        "file", format="shader_preset", keys_from="shaders", takes="all", scope="core", layering="first",
+        at=(Alternative("config", "{library_name}/{library_name}.slangp", "key", if_=on),),
+    )
+    assert places["content_folder_preset"] == replace(
+        places["core_preset"], scope="content_folder", at=(Alternative("config", "{library_name}/{content_folder}.slangp", "key", if_=on),)
+    )
+    assert places["game_preset"] == replace(
+        places["core_preset"], scope="game", at=(Alternative("config", "{library_name}/{game}.slangp", "key", if_=on),)
+    )
+    assert places["global_preset"] == Place(
+        "file", format="shader_preset", keys_from="shaders", takes="all", at=(Alternative("config", "global.slangp", "key", if_=on),)
+    )
+    assert scan.where[place_item("game_preset")] == where("size_t video_shader_load_auto_shader_preset(", SHADERS, retroarch.SHADERS)
+    assert scan.where[place_item("global_preset")] == scan.where[place_item("game_preset")]
+
+
+def test_the_bundled_shaders_are_in_the_apps_own_folder_and_nothing_moves_them():
+    scan = retroarch.scan(tree())
+    assert scan.facts.places["bundled_shaders"] == Place("folder", at=(Alternative("private", "shaders"),))
+    assert scan.where[place_item("bundled_shaders")] == where("g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir", PLATFORM, retroarch.PLATFORM)
+
+
+@pytest.mark.parametrize(
+    "name, old, new, message",
+    [
+        ("SHADERS", "dirs[0]                            = menu_config_directory;", "dirs[0]                            = config_file_directory;", "no longer looks in the menu config folder first"),
+        ("SHADERS", "dirs[i], core_name,\n                  game_name))", "dirs[i], core_name,\n                  rom_name))", "no longer tries the game's, the content folder's, the core's, then global"),
+        ("SHADERS", 'dirs[i], NULL,\n               "global"))\n         return strlcpy(s, shader_path, len);', "dirs[i], NULL,\n               global_name))\n         return strlcpy(s, shader_path, len);", "no longer tries the game's, the content folder's, the core's, then global"),
+        ("SHADERS", 'return ".slangp";', "return slang_extension();", "video_shader_get_preset_extension no longer names RARCH_SHADER_SLANG"),
+        ("SHADERS", "if (!video_shader_enable)", "if (!shaders_on)", "video_shader_get_current_shader_preset no longer has 'if (!video_shader_enable)'"),
+        ("SHADERS", "if (auto_shaders_enable)", "if (true)", "video_shader_get_current_shader_preset no longer has 'if (auto_shaders_enable)'"),
+        ("SHADERS", "static bool video_shader_load_shader_preset_internal(", "static bool video_shader_find_preset(", "no function video_shader_load_shader_preset_internal"),
+        ("VULKAN_CONTEXT", "defined(HAVE_SLANG) && defined(HAVE_SPIRV_CROSS)", "defined(HAVE_SLANG) && defined(HAVE_HLSL)", "the Vulkan context no longer takes Slang presets"),
+        ("EGL_CONTEXT", "BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);", "BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);\n   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_SLANG);", "the OpenGL ES context takes Slang presets now"),
+        ("CONFIG", 'SETTING_BOOL("auto_shaders_enable"', 'SETTING_BOOL("auto_shader_presets"', "auto_shaders_enable isn't a key"),
+        ("CONFIG", 'return "vulkan";', "return vulkan_name();", "config_get_default_video no longer names VIDEO_VULKAN"),
+        ("PLATFORM", "g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir", "g_defaults.dirs[DEFAULT_DIR_SHADER], parent_path", "can't find the bundled shaders' folder"),
+        ("PLATFORM", '"DATADIR"', '"DATA_DIR"', "can't find the bundled shaders' folder"),
+        ("PREFERENCES", '"bundle_assets_dst_path"', '"assets_dst_path"', "the launcher no longer sets bundle_assets_dst_path"),
+    ],
+)
+def test_a_preset_reader_that_moved_is_a_scanner_problem(name, old, new, message):
+    text = globals()[name].replace(old, new)
+    assert text != globals()[name]
+    with pytest.raises(ScanError, match=re.escape(message)):
+        retroarch.scan(tree(**{name: text}))
 
 
 def test_build_version_and_controllers():

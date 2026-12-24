@@ -6,9 +6,11 @@ At the release's commit it reads:
   places; the remap files' keys;
 - config.def.h: defaults, where the Android build compiles exactly one plain definition of a DEFAULT_* macro;
 - Android.mk and build.gradle: the names the arm64 build passes with -D, which decide each #if;
-- UserPreferences.java: where retroarch.cfg lives;
-- platform_unix.c: the data folder and the folders under it, and the launcher's extras;
+- UserPreferences.java: where retroarch.cfg lives, and where the launcher has the APK's assets unpacked;
+- platform_unix.c: the data folder and the folders under it, the launcher's extras, and the bundled shaders' folder;
 - runloop.c: the core option places;
+- gfx/video_shader_parse.c: the shader preset places and the two keys that switch them; android_vk_ctx.c and
+  android_ctx.c: which of Android's two video contexts takes the Slang presets those places are;
 - AndroidManifest.xml and build.gradle: the build and the version.
 
 Places are facts the code states in one spot each. The scanner finds that spot, checks the tokens it relies
@@ -39,7 +41,10 @@ from reap.scan.tree import Tree
 SOURCE = "https://github.com/libretro/RetroArch.git"
 BEYOND = (
     "the keys inside core option files: each core's, from the cores' stored scans",
-    "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, shader presets, cheats",
+    "files RetroArch writes under its data folder that hold no retroarch.cfg key: playlists, input autoconfig profiles, cheats",
+    "the parameters inside a shader preset: the shaders' own, which this scanner doesn't read",
+    "the two other folders RetroArch looks for a preset in, after its config folder: the one retroarch.cfg is in, and presets under the folder video_shader_dir holds",
+    "GLSL presets (.glslp), which only its OpenGL driver loads",
     "the Android frontend's private SharedPreferences: the scanner names only global_config_enable there, as what moves retroarch.cfg",
 )
 CONFIG = "configuration.c"
@@ -47,6 +52,9 @@ DEFAULTS = "config.def.h"
 PREFERENCES = "pkg/android/phoenix-common/src/com/retroarch/browser/preferences/util/UserPreferences.java"
 PLATFORM = "frontend/drivers/platform_unix.c"
 RUNLOOP = "runloop.c"
+SHADERS = "gfx/video_shader_parse.c"
+VULKAN_CONTEXT = "gfx/drivers_context/android_vk_ctx.c"
+EGL_CONTEXT = "gfx/drivers_context/android_ctx.c"
 MANIFEST = "pkg/android/phoenix/AndroidManifest.xml"
 GRADLE = "pkg/android/phoenix/build.gradle"
 ANDROID_MK = "pkg/android/phoenix-common/jni/Android.mk"
@@ -68,6 +76,7 @@ REMAP = "core_remap"
 PLAYERS = 16  # MAX_USERS
 FIRST_CUSTOM_BIND = 16  # RARCH_FIRST_CUSTOM_BIND: the digital binds before the analog ones
 FMT = "retroarch_cfg"
+PRESET = "shader_preset"
 
 _TYPES = {"BOOL": "bool", "FLOAT": "float", "INT": "int", "UINT": "int", "SIZE": "int", "PATH": "path", "ARRAY": "string"}
 _SETTING = re.compile(r'^\s*SETTING_(BOOL|FLOAT|INT|UINT|SIZE|PATH|ARRAY)\(\s*"([^"]+)"\s*,([^;]*)\)\s*;')
@@ -97,6 +106,11 @@ _ABIS = re.compile(r"^\s*abiFilters\b(.*)$")
 _ARGUMENTS = re.compile(r"^\s*arguments\b")
 _DRIVER = re.compile(r"\bVIDEO_DEFAULT_DRIVER\s*=\s*(VIDEO_\w+)\s*;")
 _CONDITIONAL = re.compile(r"^\s*#\s*(if|ifdef|ifndef|endif)\b")
+_TRY = re.compile(r'video_shader_load_shader_preset_internal\(\s*shader_path,\s*sizeof\(shader_path\),\s*dirs\[i\],\s*(\w+),\s*("?\w+"?)\)')
+# a preset's four names, in the order RetroArch tries them: the core-name argument, then the name
+_TRIES = [("core_name", "game_name"), ("core_name", "content_dir_name"), ("core_name", "core_name"), ("NULL", '"global"')]
+_SHADER_FOLDER = re.compile(r'fill_pathname_join\(g_defaults\.dirs\[DEFAULT_DIR_SHADER\],\s*app_dir,\s*"([^"]+)"')
+_SLANG = "GFX_CTX_FLAGS_SHADERS_SLANG"
 _TARGET = re.compile(r"^\s*targetSdkVersion\s+(\d+)")
 _SUFFIX_ID = re.compile(r"^\s*applicationIdSuffix\s+'([^']+)'")
 _VERSION = re.compile(r'android:versionName="([^"]+)"')
@@ -156,11 +170,14 @@ def scan(tree: Tree) -> Scan:
     manifest = read(MANIFEST).splitlines()
     places: dict[str, Place] = {}
     _data_folder(platform, places, where)
-    _config_file(read(PREFERENCES).splitlines(), platform, places, where)
+    preferences = read(PREFERENCES).splitlines()
+    _config_file(preferences, platform, places, where)
     _folders(platform, cfg, places, where)
     _overrides(config, cfg, places, where)
     _remaps(config, cfg, places, where)
     _core_options(read(RUNLOOP).splitlines(), cfg, places, where)
+    _presets(tree, config, cfg, defines, places, where)
+    _bundled_shaders(platform, preferences, places, where)
     build, build_where = _build(manifest, gradle)
     where["build"] = build_where
     version, where["version"] = _version(manifest)
@@ -326,13 +343,14 @@ def _outermost_if(lines: list[str], index: int, file: str) -> tuple[int, int]:
     raise ScanError(f"{file}: a #if never ends")
 
 
-def _driver_name(lines: list[str], driver: str) -> str:
-    """The name config_get_default_video gives a video driver's enum value, which is what video_driver holds."""
-    _line, body = _body(lines, "config_get_default_video", CONFIG)
-    name = re.search(rf'case {driver}:\s*return "([^"]+)";', "\n".join(body))
-    if name is None:
-        raise ScanError(f"{CONFIG}: config_get_default_video no longer names {driver}")
-    return name.group(1)
+def _returned(lines: list[str], function: str, case: str, file: str) -> str:
+    """The text a function returns under `case <case>:`, such as the name config_get_default_video gives a video
+    driver's enum value, which is what video_driver holds."""
+    _line, body = _body(lines, function, file)
+    text = re.search(rf'case {case}:\s*return "([^"]+)";', "\n".join(body))
+    if text is None:
+        raise ScanError(f"{file}: {function} no longer names {case}")
+    return text.group(1)
 
 
 def _video_driver(lines: list[str], condition: Callable[[str, int], bool], found: Found) -> None:
@@ -346,7 +364,7 @@ def _video_driver(lines: list[str], condition: Callable[[str, int], bool], found
     if len(chosen) != 1:
         raise ScanError(f"{CONFIG}: the build compiles {len(chosen)} VIDEO_DEFAULT_DRIVER lines, not one")
     number, driver = chosen[0]
-    name = _driver_name(lines, driver)
+    name = _returned(lines, "config_get_default_video", driver, CONFIG)
     text = "\n".join(lines)
     takes = r"\bdef_video\s*=\s*config_get_default_video\(\);", r"settings->arrays\.video_driver,\s*def_video\)"
     if not all(re.search(pattern, text) for pattern in takes):
@@ -602,10 +620,11 @@ def _folders(platform: list[str], cfg: Found, places: dict[str, Place], where: d
             raise ScanError(f"{PLATFORM}: can't find the {name} folder ({macro})")
 
 
-def _scoped(name: str, scope: str, keys_from: str, layering: str, alternatives: tuple[Alternative, ...]) -> Place:
+def _scoped(name: str, scope: str, keys_from: str, layering: str, alternatives: tuple[Alternative, ...], format: str = FMT) -> Place:
     """A file per core, content folder or game. One that takes its keys from elsewhere takes all of them: an
-    override any retroarch.cfg key, a remap any of the core's remap keys, an options file any core option."""
-    return Place("file", format=FMT, keys_from=keys_from, takes=None if keys_from == "own" else "all", scope=scope, layering=layering, at=alternatives)
+    override any retroarch.cfg key, a remap any of the core's remap keys, an options file any core option, a preset
+    any parameter of its shaders."""
+    return Place("file", format=format, keys_from=keys_from, takes=None if keys_from == "own" else "all", scope=scope, layering=layering, at=alternatives)
 
 
 def _overrides(config: list[str], cfg: Found, places: dict[str, Place], where: dict[str, str]) -> None:
@@ -680,6 +699,81 @@ def _core_options(runloop: list[str], cfg: Found, places: dict[str, Place], wher
         moved_by=(Mover("key", CFG, _require(cfg, "core_options_path")),),
     )
     where[place_item("global_options")] = f"{RUNLOOP}:{line}"
+
+
+def _has(lines: list[str], function: str, file: str, tokens: tuple[str, ...]) -> int:
+    """The 1-based line of a function whose body holds every token; one gone is a scanner problem."""
+    line, body = _body(lines, function, file)
+    text = "\n".join(body)
+    for token in tokens:
+        if token not in text:
+            raise ScanError(f"{file}: {function} no longer has {token!r}")
+    return line
+
+
+def _takes_slang(tree: Tree, file: str, function: str, defines: Defines) -> bool:
+    """Whether a video context's flags, as the Android build compiles them, say it loads Slang shaders."""
+    lines = tree.read(file).splitlines()
+    line, body = _body(lines, function, file)
+    compiled = compiled_lines(lines, line - 1, line + len(body) - 2, _condition_in(file, defines), file)
+    return any(_SLANG in text for _number, text in compiled)
+
+
+def _presets(tree: Tree, config: list[str], cfg: Found, defines: Defines, places: dict[str, Place], where: dict[str, str]) -> None:
+    """video_shader_load_auto_shader_preset: one preset is loaded, the first found of the game's, the content
+    folder's and the core's, in the core's folder under the config folder, then `global` in the config folder
+    itself. video_shader_get_current_shader_preset calls it only while video_shader_enable and auto_shaders_enable
+    are on, and video_shader_load_shader_preset_internal tries only the kinds the video context's flags name: on
+    Android the Vulkan context's is Slang, and the OpenGL ES one's isn't."""
+    shaders = tree.read(SHADERS).splitlines()
+    loader = "video_shader_load_auto_shader_preset"
+    line, body = _body(shaders, loader, SHADERS)
+    text = "\n".join(body)
+    if re.search(r"dirs\[0\]\s*=\s*menu_config_directory;", text) is None:
+        raise ScanError(f"{SHADERS}: {loader} no longer looks in the menu config folder first")
+    if _TRY.findall(text) != _TRIES:
+        raise ScanError(f"{SHADERS}: {loader} no longer tries the game's, the content folder's, the core's, then global")
+    _has(shaders, "video_shader_load_shader_preset_internal", SHADERS, ("fill_pathname_join_special_ext", "video_shader_type_to_flag", "video_shader_get_preset_extension"))
+    _has(
+        shaders,
+        "video_shader_get_current_shader_preset",
+        SHADERS,
+        (
+            "settings->bools.video_shader_enable",
+            "if (!video_shader_enable)",
+            "settings->bools.auto_shaders_enable",
+            "if (auto_shaders_enable)",
+            f"{loader}(",
+            "settings->paths.directory_menu_config",
+        ),
+    )
+    extension = _returned(shaders, "video_shader_get_preset_extension", "RARCH_SHADER_SLANG", SHADERS)
+    if not _takes_slang(tree, VULKAN_CONTEXT, "android_gfx_ctx_vk_get_flags", defines):
+        raise ScanError(f"{VULKAN_CONTEXT}: the Vulkan context no longer takes Slang presets")
+    if _takes_slang(tree, EGL_CONTEXT, "android_gfx_ctx_get_flags", defines):
+        raise ScanError(f"{EGL_CONTEXT}: the OpenGL ES context takes Slang presets now, so video_driver needn't be Vulkan's for one to load")
+    vulkan = _returned(config, "config_get_default_video", "VIDEO_VULKAN", CONFIG)
+    on = (_on(cfg, "video_shader_enable", "true"), _on(cfg, "auto_shaders_enable", "true"), _on(cfg, "video_driver", vulkan))
+    for scope, stem in (("game", "{game}"), ("content_folder", "{content_folder}"), ("core", "{library_name}")):
+        name = f"{scope}_preset"
+        places[name] = _scoped(name, scope, "shaders", "first", (Alternative("config", f"{{library_name}}/{stem}{extension}", "key", if_=on),), PRESET)
+        where[place_item(name)] = f"{SHADERS}:{line}"
+    places["global_preset"] = Place("file", format=PRESET, keys_from="shaders", takes="all", at=(Alternative("config", f"global{extension}", "key", if_=on),))
+    where[place_item("global_preset")] = f"{SHADERS}:{line}"
+
+
+def _bundled_shaders(platform: list[str], preferences: list[str], places: dict[str, Place], where: dict[str, str]) -> None:
+    """Where the shaders the APK brings are: the launcher has RetroArch unpack its assets into the app's own folder
+    (bundle_assets_dst_path, the package's dataDir), whatever folders you set, and RetroArch's own default for its
+    shader folder is a folder under that one, the launcher's DATADIR extra. What is below it is the APK's to say."""
+    text = "\n".join(platform)
+    folder = _SHADER_FOLDER.search(text)
+    if folder is None or _first(platform, '"DATADIR"') is None:
+        raise ScanError(f"{PLATFORM}: can't find the bundled shaders' folder (DEFAULT_DIR_SHADER under app_dir, the DATADIR extra)")
+    if _first(preferences, '"bundle_assets_dst_path"') is None or _first(preferences, "getApplicationInfo().dataDir") is None:
+        raise ScanError(f"{PREFERENCES}: the launcher no longer sets bundle_assets_dst_path to the app's own folder")
+    places["bundled_shaders"] = Place("folder", at=(Alternative("private", folder.group(1)),))
+    where[place_item("bundled_shaders")] = f"{PLATFORM}:{text.count(chr(10), 0, folder.start()) + 1}"
 
 
 # --- build, version, input ---------------------------------------------------------------------
