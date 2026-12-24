@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
-## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:47 CST
-Tasks 1 to 7 are built and committed, 2438 tests pass on 3.14 and 3.11. S-f is set up and waits for the user's ready. A fresh Opus reviewer is reading the branch. Task 9, the thirteen defaults, waits on S-f. Baseline: 2333 passed, 1 skipped.
+## Status: Blocked
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:03 CST
+Built, reviewed and committed but for two things that wait on the user's ready: check S-f on a handheld, and after it Task 9, the thirteen systems' built-in looks. 2454 tests pass on 3.14 and 3.11. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
 
@@ -140,6 +140,45 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 - 2026-12-24 11:46 CST: a fresh Opus reviewer was started on `0d8a0e7..49661db`, with the design, the plan and the
   cases to work through, and none of my conclusions.
 
+- 2026-12-24 11:59 CST: **the review,** by a fresh Opus reviewer that read the branch against the design and the plan
+  and ran its cases against the shipped data: eleven findings, none against the design. Each was checked against the
+  code and all eleven were taken, each with a test that names its case; `3e1ad49`, and `35a64f1` for what my own last
+  read found (a field written and never read, two names for the switch's key).
+  1. A preset that is the config's look already was never put on record when nothing else was in the plan, so it could
+     never become reap's again. `plan` now lists it, `record … reap takes it as its own`, and that counts as a change.
+  2. RetroArch was left running when a first run and the unpacking both opened it in one `apply`.
+  3. `.nan` or `.inf` as a number crashed `plan`; so did such a number in a preset on the device. Refused in the config;
+     shown as text from a device.
+  4. An upgrade of RetroArch in the same run: `plan` judged the unpacking by the build before the upgrade.
+  5. A fresh install with a look gave "not in the plan" failures for files the plan had said follow later: now one
+     pending outcome, "run reap again".
+  6. The driver note advised the app's own setting where a core's own driver was what kept the look out.
+  7. A preset changed between `plan` and `apply` was left without a word: now a failed outcome saying so.
+  8. A core's own `video_shader_enable = "false"` on the device reached a system whose core look couldn't load.
+  9. reap's own file was called "changed on the device" once the facts no longer followed it: the very text reap wrote
+     is reap's to rewrite.
+  10. `none` for one system of an app with no file per folder printed that app's note.
+  11. A leftover `retroarch.cfg` with RetroArch not installed yet was a problem line.
+  Its list of faults no test caught gave six more tests (a driver an override holds, the level below counted only where
+  it loads, the overrides-off note, a lookless system's own preset, a launch the device refuses, the original kept).
+- 2026-12-24 12:03 CST: both suites, 2454 passed and 1 skipped, on 3.14 and on 3.11. The backlog has what S3 closes
+  taken out (four lines) and eight lines added. S-f's dry run on the RP5 still lists the same seven lines.
+
+## Summary of the final read
+
+- **Naming:** a "look" is a name in `shaders:`, in the docs, the notes and the code (`Looks`, `look`); a "level" is the
+  app, a core or a system, in `settings/shaders.py`, `scoped._Level` and writing.md; the switch's key is
+  `Looks.switch_ref` and the mapping's `switch`. `Loaded` is what a preset loads, in `appdata/presets.py` and the docs.
+- **Structure:** what a preset means is in `reap.appdata` (pure, from the facts); which file and when is in
+  `settings/shaders.py`; the switch rides the existing layered-file code as one more key; a preset rides the file route
+  as a `FileWork` written whole. Nothing in `reap.settings` names RetroArch or one of its keys: they come from the
+  mapping's block and the stored scan's places.
+- **Leftovers:** in `tasks/backlog.md`: check 60 and Task 9 (the user), S4's entry points, check 57's timing, check
+  56's second half, the two-run first install, two lines no test reaches, the abbreviated `#reference`.
+- **Goal:** `display.shader: <name>` puts a look from RetroArch's own pack on a system, a core or the app, and a
+  preset changed on the device is left with what differs. Seen on the RP5 by hand: the preset form loads, the switch
+  works per folder, RetroArch saves over reap's file in a form reap reads. Not yet seen: the same written by reap.
+
 ## Decided while building
 
 - **Code before docs.** The plan has the docs as Task 1. They moved after Task 7 so that S-f could run while the RP5
@@ -170,8 +209,9 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 
 ## Open / blocked
 
-- S-f waits for the user's ready. The RP5 is a gift for tomorrow, so it is today or on another device.
+- S-f (check 60) waits for the user's ready. The RP5 is a gift for tomorrow, so it is today or on another device.
+  The harness and the copied workspace are in the scratchpad, which a reboot clears: `tools/sf.py`, `sf/`.
 - Task 9, the thirteen systems' looks, waits on S-f.
-- The review's findings.
+- Merging: the RP5 run's branch has a setting this branch doesn't (`controls.on_screen`); nothing in S3 touches it.
 - S-c's timing waits for a fresh install of RetroArch on any device.
 - The device checks S-a to S-g wait for the user's "ready".
