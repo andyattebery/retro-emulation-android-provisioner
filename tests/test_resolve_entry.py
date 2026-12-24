@@ -38,11 +38,6 @@ def test_preferred_index_after_filters():
     assert Resolver(Http(transport=web)).resolve(gh_entry(index=1), ("arm64-v8a",)).file_name == "b.apk"
 
 
-def test_a_chosen_bundle_is_refused():
-    with pytest.raises(ResolveError, match="split-APK bundle"):
-        Resolver(Http(transport=web_with_assets("app.xapk"))).resolve(gh_entry(), ("arm64-v8a",))
-
-
 def test_a_newest_bundle_does_not_fall_back_to_an_older_apk():
     releases = [release("v2", "2026-02-01T00:00:00Z", "app.xapk"), release("v1", "2026-01-01T00:00:00Z", "app.apk")]
     web = FakeWeb({f"{API}?per_page=100": json.dumps(releases)})

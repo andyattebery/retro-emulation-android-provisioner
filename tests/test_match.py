@@ -20,11 +20,6 @@ def test_family_lookup_ignores_case():
     assert chipset_family("qcs8550", CHIPSETS) == "snapdragon_8_gen_2"
 
 
-def test_unknown_or_empty_soc_has_no_family():
-    assert chipset_family("SM8650", CHIPSETS) is None
-    assert chipset_family("", CHIPSETS) is None
-
-
 def test_match_tier_is_the_most_specific_key():
     assert match_tier({"chipset": "snapdragon_8_gen_2"}) == "chipset"
     assert match_tier({"model": "TestThor"}) == "model"

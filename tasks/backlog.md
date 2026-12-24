@@ -7,6 +7,15 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
+  `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
+  stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
+- 2026-12-22 what-the-tests-catch → fourteen tests of lines nothing reaches: remove each with its line, or keep both. The
+  removal of 2026-12-23 left them in. (tasks/2026-12-22-what-the-tests-catch.md, "Fourteen tests that go
+  with their code, or stay with it")
+- 2026-12-22 copy-library-facts → copy-library's C3, seven optional BIOS entries (Atari 5200, 7800 and Lynx, Pokémon Mini, Master
+  System, Game Gear, Genesis); and a yes to measure `up-to-gamecube-ps2` before the RP5's copy.
+  (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
@@ -125,10 +134,6 @@ the item, and where the detail is.
   is shared with a move that was held (an old folder that couldn't be listed), since `keyed` is computed before
   `_keeping(held)`; a listed move whose `new` another move holds is skipped the same way. Both keys stay unwritten and
   nothing moves; only the outcome is missing. (src/reap/settings/step.py:356-358, :646, :689)
-- 2026-10-21 impl-08 Task 6 re-review → the pending-pick rule covers a place whose grant or `at` still names the old
-  folder, not one found by its marker: PPSSPP with its data in Android/data and no grant, after `--move-files`, gets a
-  silent second plan (no "pick it" note) and "saves in Emulators/PPSSPP" while PPSSPP still uses Android/data until
-  the pick. Nothing is lost. (src/reap/settings/step.py, `_picked_before`)
 - 2026-10-21 impl-08 Task 6 re-review → four doc sentences overclaim the shared-folder guard (spec.md feature 10,
   install.md Safety rules, writing.md Safety, architecture.md): the code refuses a move out of your folders and of
   places located in this run, not of "anything another place uses"; items in `old` that belong to no known place do
@@ -152,14 +157,43 @@ the item, and where the detail is.
 - 2026-12-23 display plan 3 → display plan 4: hakuX's ceiling for `display.resolution_scale: auto`. The approved chipset
   profiles give it none, since it had no 1x size then, so it would get 2x on the RP5, 3x or 4x on the rest, where ARMSX2
   is held to 1 and 2. Unmeasured. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
+  when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
+  `_check_data_folder`)
+- 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
+  whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
+  is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
+- 2026-12-22 old-project-survey → the order of the next app scans. The report proposes Vita3K, Eden, Azahar, ARMSX1 with
+  ARMSX3, Xendroid, Cemu, aPS3e, then Pico8 and DuckStation. (tasks/2026-12-22-old-project-survey.md, 2.2)
+- 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
+  rather than per core (`Save Files/Snes9x/`), RetroArch's default and so reap's today: four `sort_…` keys in `retroarch.cfg`
+  that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
+  (tasks/2026-12-22-old-project-survey.md, 2.1d)
+- 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
+  says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
+  (docs/topics/scanning.md, "Keeping up with releases")
 
 ## Waits on a named plan
 
+- 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
+  (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
+  that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`
+  (2716) the one for the imports, go in by hand. (tasks/2026-12-23-removing-tests.md)
+- 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
+  worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
+  user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
+- 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
+  `folders.roms` and `folders.system_files`, not in `device.storage`. (tasks/2026-12-22-copy-library-facts.md, R2)
+- 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
+  RetroArch file misses, since its games are in subfolders; multi-disc games are flat. (tasks/2026-12-22-copy-library-facts.md, R6)
 - 2026-11-08 impl-09 plan → when copy-library is published (a git remote, Python 3.11 or reap drops it): the folder table
   imported by `reap-scan folders import` could become a dependency on `retro-emulation-library-copy`, as the user asked
   on 2026-10-14; the import keeps the same data either way. Also the core options plan: the options reader over the
   24 cores' `libretro_core_options.h` (v2, v1 and `retro_variable` forms), filling `options` in `data/cores/`.
   (plans/2026-11-08-impl-09-design.md, decisions 1 and 3)
+- 2026-12-23 display plan 1 → the Nova, the Thor and the Pocket DMG, when at hand: `reap-scan models probe --screen`, then
+  `accept`; nothing to press. Their models files hold `"screen": null` until then, so nothing that depends on the screen is
+  worked out for them. (plans/2026-12-23-display-1-screen-facts.md)
 - 2026-10-20 probe-slots → the RP5 and the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's
   triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
   RetroArch's `_btn` key there; the RP5's and Thor's imported facts still hold the axis alone, from the earlier
@@ -327,9 +361,104 @@ the item, and where the detail is.
 - 2026-12-23 display plan 3 → display plan 4's device step: follow ARMSX2's and hakuX's display lines in the apps. Their
   labels and menu paths come from the source alone; nobody has seen them on a device.
   (plans/2026-12-23-display-3-armsx2-hakux.md)
+- 2026-12-22 display research → the display plan, before its shader piece: six device checks, none run: what
+  `video_shader_dir` reads as in `retroarch.cfg` and whether a preset reap writes can name the bundled pack; that the
+  first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
+  defaults on a 120 Hz panel; the Thor's bottom screen's and the DMG's modes; mupen64plus_next and yabasanshiro under
+  Vulkan. (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
+- 2026-12-22 display research → the shader piece's design: RetroArch's stored scan has no place for a shader preset,
+  and holds no values for `aspect_ratio_index` and no default for `video_shader_enable`, `video_smooth` or
+  `video_driver` (set under `#if`). (tasks/2026-12-22-display-shaders-core-options-research.md, sections 2 and 6)
+- 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
+  `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
+  neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
+  folder's replaces its core's) and rewrites it with every option when the core closes; handy has 6 or 7 options by
+  one build flag. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
+- 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
+  support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
+  beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
+  `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
+- 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
+  video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
+  device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
+- 2026-12-23 display design revision → display plans 2 to 4, from the design the user approved on 2026-12-23 (plan 1,
+  screen facts, is in `main`): native sizes in the core and app scanners; ARMSX2's and hakuX's scanners; then the
+  settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
+  raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`. The branches go into
+  `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
+  RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
+  multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
+  (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
+- 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
+  version and the date; until then `display.resolution_scale: auto` gives them nothing.
+  (plans/2026-12-22-display-first-pieces-design.md, section 6)
+- 2026-12-22 old-project-survey → the RP5 run, before `devices.md` check 34, and the Thor: the 2026-10-20 probe-slots line has
+  evidence now. The earlier project's raw captures show both models' L2 and R2 sending key 104 or 105, then the axis. With the
+  axis-only facts reap has, RetroArch gets no `fast_forward: r2` there and Flycast gets `109,18+` instead of `109,105`;
+  `reap-scan models probe --slots l2,r2` settles it, and `devices.md`'s "Trigger keycodes" is corrected with it.
+  (tasks/2026-12-22-old-project-survey.md, 2.1a)
+- 2026-12-22 old-project-survey → `devices.md` check 14: RetroArch's buildbot build made folders on the SD card by path (Nova,
+  2026-09-25; no save file written), against check 14 and `install.md` "By volume", while `retroarch.md` "Which RetroArch" says
+  it can write anywhere. Run it with one save made in a game, then make the three agree. (tasks/2026-12-22-old-project-survey.md, 2.1c)
+- 2026-12-22 old-project-survey → `devices.md` checks 13 and 16: `chmod 666` on a file adb created (`777` on its folders) let
+  RetroArch save over it in `Android/data` (Nova, 2026-09-13); internal shared storage wasn't tried. Try it when check 16 fails.
+  (tasks/2026-12-22-old-project-survey.md, 2.1b)
+- 2026-12-22 old-project-survey → whoever next works on `uri_grants`: it skips `persisted=0x0` only on the address's own line, and
+  in a real capture that is two lines below, so a grant that isn't kept would count as a pick. By reading; none was seen.
+  (src/reap/device/facts.py:180; tasks/2026-12-22-old-project-survey.md, 2.1e)
+- 2026-12-22 old-project-survey → the RP5 run: PPSSPP wrote its generic map on the Nova (Cross on 96), not the Retroid one phase 3's
+  design expects, since the maker reads `Moorechip`. Read `controls.ini` on the RP5 before the first `apply`; that closes the two
+  "Retroid default map" lines. (tasks/2026-12-22-old-project-survey.md, 2.1f)
+- 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
+  process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
+  (tasks/2026-12-22-old-project-survey.md, 2.5)
+- 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
+  Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
+  name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
+  reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
+  from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
+  that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
+  line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-23 native-sizes run → display plan 3, before its Task 5: that task's patch to `scan/apps/native.py` was written
+  against `2738518` and no longer applies, since `read_native` is there now; its two scanners can call it, and hakuX's scale
+  line can go on the size. (src/reap/scan/apps/native.py)
+- 2026-12-23 native-sizes run → display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
+  read no size, which looks the same as an app with no one size. (docs/topics/scanning.md, "Native sizes")
+- 2026-12-23 native-sizes run → display plan 4: a size belongs to a core and a system together, and a pair with no entry wasn't
+  read, which isn't `null`; a config may put a system on any core. (docs/topics/scanning.md, "Native sizes")
+- 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
+  and 256x239 with it, so of the two stored entries only one holds on a device. (src/reap/scan/corespecs.py,
+  `_MESEN_S_GAME_BOY`)
+- 2026-12-23 native-sizes run → display plan 4: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
+  so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
+  numbers are found")
+- 2026-12-23 native-sizes run → display plan 4's device check D, with a SuperGrafx game running: its width stays stored as 352,
+  1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
+  log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
+  judgement")
+- 2026-12-23 native-sizes run → the same check, with a Jaguar game: its width stays stored as 320 for now (the user), though its
+  core draws 352, 281, 469 or 704, by the game, and six games at twice their size. 352x240 is the mode the console starts in.
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → the same check, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
+  user). The console starts at 248 wide, and a game that shows its left column is 256. It decides whole multiples on a 1240x1080
+  screen. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
+- 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
+  default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
+  (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
+  change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 
 ## Anyone, when passing
 
+- 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
+  `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
+  leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two
+  screens of one name. None of the four target models is affected: AYN named the Thor's second `Screen-2`. (src/reap/scan/display.py)
 - 2026-12-22 dolphin-step Task 2 review: `data_folder: ROMs/psp` passes validation and never settles: PPSSPP takes a
   folder named `psp` in any case as the `PSP` folder itself (`strcasecmp`, `Core/Util/PathUtil.cpp:48` at v1.20.4),
   and the check compares it exactly. Likelier now that `plan` asks for `ROMs/psp`
@@ -494,12 +623,17 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-10-19 impl-06: `reap.appdata` controller minors: `format: true` passes as 1 (unreachable through the byte
   check); a `Switch` with equal values is accepted; YAML-retyped ints and dates in a hand-written `controller:` block
   are refused without the quote-it hint; messages name the absolute path or `models/<name>`; `config show` prints a
-  user block's arrangements in typed order; `validate.py:314`'s comment overclaims. (tasks/2026-10-19-impl-06-model-probe.md)
+  user block's arrangements in typed order. (tasks/2026-10-19-impl-06-model-probe.md)
 - 2026-10-19 impl-06: `reap.scan.models` parser minors: a bare `getevent` capture merges devices (the probe always
   passes a path); an Event Hub block with no `Descriptor:` gives ""; `parse_key_layout` half-records a split line
   with a non-numeric value; the split `+` rule assumes rest at the split value; untested edge cases (release before
   press, upper-case `0X`, CRLF, no ABS block) and a KEYBOARD-class gpio fixture with an empty KeyLayoutFile.
   (tasks/2026-10-19-impl-06-model-probe.md)
+- 2026-12-23 display plan 1's pre-flight: probe session minors: two models whose names shorten alike, probed on one day, share a
+  folder, so the second's session replaces the first's (neither takes the other's facts); stored facts that change after
+  that day's session are put back by its `accept`, which the comparison shows; a full probe whose screens can't be read keeps
+  that day's screen facts but not the `dumpsys display` text behind them; a key layout file isn't numbered, so a later read
+  replaces one that changed that day. (src/reap/scan/models.py)
 - 2026-10-19 impl-06: probe session minors: the poll's `>=` may stop on a transient dual listing; "which input node"
   re-asked at every pad read; one-sided changed keys say "nothing changed" and an `n` loses their warnings; Ctrl-C
   during `write_session` leaves a `.tmp` folder; `accept` doesn't refuse a profile carrying `controller:` in
@@ -592,9 +726,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 system-files Task 6 (older than its plan): with `--move-files`, when an app can't be closed before its files move and
   the device is still there, the outcome says the device was lost (`not attempted: the device was lost`). The key that names the new
   folder isn't written, and no outcome says so. (src/reap/settings/moving.py, `_move_folders`)
-- 2026-12-22 system-files Task 8: `places.py` (`_grant`, `move`) compares folders exactly, where Android's shared storage doesn't look at
-  case: with ES-DE's data folder picked as `es-de` and `data_folder: ES-DE`, `plan` asks once for a pick that is made already.
-  (src/reap/settings/places.py)
 - 2026-12-22 system-files Task 8: `--move-files` moves `Old/SNES`, games included, where it leaves `Old/snes` alone: a system's folder is known
   by its exact name, since a data folder named `PS2` or `PSP` would otherwise never move. (src/reap/settings/moving.py, `_roms_in`)
 - 2026-12-22 system-files Task 8 (older than its plan): two places, one inside the other, that both move to one folder with `--move-files`: with
@@ -613,9 +744,8 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 
 From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
 
-- 2026-12-23 docs pass: two docstrings under `src/` are stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
-  (`flycastoptions` does too), and `appdata/cores.py` says the plan that reads core options bumps `CORE_FORMAT` (no format
-  number is bumped before the first release).
+- 2026-12-23 docs pass: a docstring under `src/` is stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
+  (`flycastoptions` does too).
 - 2026-12-23 docs pass: no warning for a missing system file where the mapping doesn't say what's needed: NetherSX2 on
   `sony_playstation_2`, and every app with no mapping (aPS3e, Eden and Azahar among them). The docs now say so. A `needs` for
   NetherSX2 could be written as DuckStation's is. (src/reap/data/apps/nethersx2.yaml)
@@ -624,3 +754,51 @@ From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
 - 2026-12-23 docs pass: two lines above look done by hakuX's scanner and are for someone to drop: the tests half of
   "refactor-split → the first new Android scanner" (`tests/test_scan_hakux.py` runs a `Layout` with its Gradle settings in a
   subfolder and a `Spec` with no helpers), and "no scanner has a DataStore marker" in the other refactor-split line.
+
+From the folder check, 2026-12-23 (`tasks/2026-12-23-folder-check-run.md`):
+
+- 2026-12-23 folder-check: a pick whose address reap can't read stays listed for good, made or not: one through the picker's Documents shortcut
+  (`home:`, by memory), or on a card whose id isn't `XXXX-XXXX`. Before, it was listed once. Watch for it on the RP5. (src/reap/device/facts.py,
+  `uri_to_path`)
+- 2026-12-23 folder-check: Dolphin's list keeps an entry whose folder is gone, or on a card that's out, until Dolphin's next scan, and reap
+  counts it as picked meanwhile. A grant like that is left out. (src/reap/settings/places.py, `_picked`)
+- 2026-12-23 folder-check: a system-files pick kept in a key would stay listed for good: `_picks` looks for a made pick among the grants
+  alone, where `places._picked` has both. No shipped app has one. (src/reap/settings/system_files.py, `_picks`)
+- 2026-12-23 folder-check: with every app's `folders.roms` on `none` and one app's own set to a folder, that app keeps the old guard: with its
+  saves in `ROMs`, `--move-files` still takes the games along. As decided; writing.md says so. And a place that is by default another
+  place's own folder (melonDS's states, in its saves folder) counts as a default wherever that one is; no shipped app moves one by a key or a
+  pick. (src/reap/settings/moving.py, `_refusals`; src/reap/settings/places.py, `is_default`)
+- 2026-12-23 folder-check (older than it): after `--move-files`, until you pick the new folder, `plan` says `ppsspp keeps its saves in
+  .../Emulators/PPSSPP/PSP/SAVEDATA` while PPSSPP still uses the old one. It stands beside the pick and its note.
+- 2026-12-23 folder-check (older than it): PPSSPP reinstalled with `data_folder: /sdcard/...` and its folder still there is told its data folder
+  "is in two places": `_candidates` takes `/sdcard/...` and `/storage/emulated/0/...` for two. (src/reap/settings/places.py)
+- 2026-12-23 gc-ps2-rp5 (the display design's review) → whoever next edits `plans/2026-12-22-display-first-pieces-design.md`: the
+  review's eleven minor findings got no lines here (its run was limited to two files). Three were answered in the revision
+  (0.2, 3.6, 3.7: R10, R8, R9); check the other eight against the design as revised: 0.1, P.1, 1.4, 2.6, 3.8, 4.7, 5.2, 6.2.
+  (tasks/2026-12-22-display-design-review.md; tasks/2026-12-22-display-design-revision.md)
+
+From the native-sizes run, 2026-12-23 (`tasks/2026-12-23-display-2-native-sizes-run.md`):
+
+- 2026-12-23 native-sizes run: Mesen-S's `needs` names `SGB1.sfc`, but at the core's default options ("Use SGB2", on) it loads
+  `SGB2.sfc`, 512 KiB, so with only the first a Super Game Boy game runs as a plain Game Boy's.
+  (src/reap/data/apps/retroarch.yaml:41-44; the core's `Libretro/libretro.cpp:120` and `Core/FirmwareHelper.h:116-120` at
+  9e4fdeb; tests/test_settings_system_files.py:533, 539, 606)
+- 2026-12-23 native-sizes run: `reap-scan cores scan` reports only the first line a core has lost, so a core that reworked five
+  takes five runs to put right. (src/reap/scan/apps/native.py, `_held`)
+- 2026-12-23 native-sizes run: a pinned line that no game runs but that matches once passes the scan; Handy's did, until a
+  person traced it. Changing the line that counts in a copy, and seeing whether the scan notices, finds one.
+  (src/reap/scan/corespecs.py)
+- 2026-12-23 native-sizes run: for some aspects no line says how an option's value becomes its mode: Snes9x's `"4:3"` and VICE's
+  `"auto"` could come to mean another shape and the scan would say no change. (src/reap/scan/corespecs.py)
+
+From the test measurement, 2026-12-22 (`tasks/2026-12-22-what-the-tests-catch.md`):
+
+- 2026-12-22 what-the-tests-catch: two tests pass with the thing they're named for taken out: `test_scan_ppsspp`'s
+  `test_newest_is_the_highest_two_or_three_part_tag` when two-part tags aren't read, so PPSSPP's v2.1 would never be seen, and
+  `test_devices_command`'s `test_select_with_no_usable_device_explains_why` without `commands/common.py:131`.
+- 2026-12-22 what-the-tests-catch: `scan/compare.py:79` and `:85` list the fields to compare by hand, and 13 of the 22 could
+  be lost with no test noticing. Taken from the facts themselves, they'd need no test.
+- 2026-12-22 what-the-tests-catch: `is_secret` in `scan/apps/melonds.py:130` and `scan/apps/watermelonds.py:201` is called by
+  nothing but its tests.
+- 2026-12-22 what-the-tests-catch: no test has a damaged APK in `extra-apks/`, so nothing would notice if `plan` left it out
+  without a word (`install/step.py:174-176`).

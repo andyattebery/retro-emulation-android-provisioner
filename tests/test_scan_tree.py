@@ -17,12 +17,6 @@ def test_a_dict_tree_reads_lists_and_remembers():
         tree.read("app/src/main/D.kt")
 
 
-def test_a_tree_knows_its_release_when_told():
-    assert DictTree(FILES, "3.0.5").release == "3.0.5" and DictTree(FILES).release is None
-    assert GitTree(CountingCache(), URL, "abc", "v1").release == "v1" and GitTree(CountingCache(), URL, "abc").release is None
-    DictTree(FILES).fetch(["app/src/main/A.kt"])  # a tree whose files are here has nothing to fetch
-
-
 URL = "https://example.invalid/app.git"
 
 

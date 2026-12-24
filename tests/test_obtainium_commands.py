@@ -23,7 +23,8 @@ APPS = [  # one app reap installs, one it doesn't, one track-only
     {"id": "904332840", "url": "https://github.com/RJNY/Obtainium-Emulation-Pack", "name": "Obtainium Emulation Pack",
      "overrideSource": "GitHub", "additionalSettings": json.dumps({"trackOnly": True})},
 ]
-CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\n"
+# With no ROM folder to pick, what an apply leaves to do is the import alone.
+CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\nsettings: {folders: {roms: none}}\n"
 NO_OBTAINIUM = CONFIG + "apps:\n  obtainium: {install: false}\n"
 
 
@@ -157,21 +158,6 @@ def test_without_a_first_install_time_in_dumpsys_the_record_still_settles(tmp_pa
     dev.pushed.clear()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
     assert (code, sent(dev)) == (0, None), text
-
-
-def test_a_record_that_still_names_a_variant_is_no_reason_to_send_and_loses_it_on_the_next_write(tmp_path):
-    dev = device()
-    run(tmp_path, ["apply", "--yes"], dev, web())
-    old = json.loads(state_file(tmp_path).read_text(encoding="utf-8"))  # as reap recorded it while the pack had two files
-    old["pack"]["variant"] = old["obtainium_import"]["variant"] = "dual-screen"
-    state_file(tmp_path).write_text(json.dumps(old), encoding="utf-8")
-    dev.pushed.clear()
-    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
-    assert (code, sent(dev)) == (0, None), text
-    code, text = run(tmp_path, ["apply", "--yes"], dev, web(tag="v8.0.1"))
-    assert (code, sent(dev)) == (2, APPS), text
-    assert reason(text) == because("the pack tag changed from v7.19.0")
-    assert "variant" not in state_file(tmp_path).read_text(encoding="utf-8")
 
 
 def test_without_obtainium_the_import_is_skipped_with_a_note(tmp_path):

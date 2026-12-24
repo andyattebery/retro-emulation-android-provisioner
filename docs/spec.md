@@ -14,11 +14,11 @@ partly built. Updated 2026-12-23.
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
   (`reap-scan folders import`) and the model probe (`reap-scan models`). The four target models' controller facts are
-  imported from the earlier probe; reap has probed the Nova's triggers.
+  imported from the earlier probe; reap has probed the Nova's triggers and read the RP5's screen.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
-  - the folders, a picked ROM folder being asked for once for each enabled system;
+  - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
@@ -85,7 +85,7 @@ checked, and on which device.
 
 - **How:** `config.yaml` says what each device should have. `reap plan` lists every change and why it
   is needed. `reap apply` makes exactly those changes once you confirm. Run `plan` again afterwards
-  and it lists nothing.
+  and it lists nothing but what is left for you to do, such as a folder you haven't picked yet.
 - **Why:** running reap again is always safe, and nothing happens to a device that you didn't see first.
 - **Details:** [install.md](topics/install.md), [cli.md](topics/cli.md)
 
@@ -230,13 +230,15 @@ checked, and on which device.
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
     reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
-    keeps them, and `plan` says where.
+    keeps them, and `plan` says where. A ROM, save or state folder set to `none`, for one app or for all, stays where
+    the app keeps it.
   - BIOS and other system files are yours to supply, in a folder for each system. reap copies them where each app
     looks, or says where in the app to bring them in. `plan` warns when an app's mapping says a system can't work
     without one and none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - When a folder changes, `plan` warns about files left in the old folder, and
-    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows.
+    `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
+    one that may hold your games.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
     own keys against its stored scan (feature 13).
 - **Why:**
@@ -265,9 +267,10 @@ checked, and on which device.
   - Each app's mapping says how each setting reaches it. The routes are a file adb can write,
     the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
-    model offers.
-  - `reap-scan cores` reads each RetroArch core's `library_name` from its source, at the head of the
-    branch the libretro buildbot builds it from. RetroArch names a core's own folder and files after it.
+    model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
+  - `reap-scan cores` reads two facts of each RetroArch core from its source, at the head of the branch the libretro
+    buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, and the
+    size and shape it draws each system at. PPSSPP's, Dolphin's and Flycast's scanners read their app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
@@ -278,7 +281,8 @@ checked, and on which device.
   - code that re-reads named files on every release keeps those facts current, so reap can say what
     it can set and what it can't;
   - a core's `library_name` is a folder RetroArch looks in, so it's read from source like a key: a wrong
-    one would put the core's file where RetroArch never looks, and no `plan` would show it.
+    one would put the core's file where RetroArch never looks, and no `plan` would show it;
+  - the size a core draws at is often not the console's, so what scales it needs the core's own.
 - **Details:** [scanning.md](topics/scanning.md)
 
 ### 14. Writing app settings
@@ -293,16 +297,17 @@ checked, and on which device.
     each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file.
-  - A folder that only the app's own picker can grant is an instruction. reap creates each folder it
-    moves a place to first, before the pick or the key that moves it. An app that takes its ROM folder by a pick, or
-    by hand, is asked for each enabled system's own, such as `ROMs/gc`.
+  - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
+    where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
+    moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
+    `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
-  - a second `plan` lists nothing;
+  - a second `plan` lists nothing but what is left for you to do;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 

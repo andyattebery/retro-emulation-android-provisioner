@@ -3,8 +3,9 @@
 - `scan`: an app's stored scan, data/apps/<app>.scan.json, and what can be asked of its facts;
 - `settings`: the settings list, data/settings.json;
 - `mapping`: an app's mapping, data/apps/<app>.yaml, and its check against the stored scan and the settings list;
-- `controller`: a model's controller facts, data/models/<profile>.json;
+- `model`: a model's stored facts, data/models/<profile>.json, whose two blocks are `controller`'s and `screen`'s;
 - `folders`: the folder table, data/folders.json;
+- `native`: a native size, a core's for one system or an app's;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
 - `apps`: Apps, which loads each of an app's files once;
 - `common`: what those share.
@@ -14,24 +15,19 @@ Import from `reap.appdata`: every name the rest of reap uses is here. A new publ
 from __future__ import annotations
 
 from reap.appdata.apps import Apps
-from reap.appdata.common import BUTTONS, SLOTS, data_dir, text
+from reap.appdata.common import BUTTONS, SLOTS, Probed, data_dir, no_folder, text
 from reap.appdata.controller import (
     ARRANGEMENTS,
-    CONTROLLER_FORMAT,
     LABELS,
     SETTINGS_TABLES,
     SIGNS,
     Arrangement,
     Controller,
     Pad,
-    Probed,
     Signal,
     Switch,
     controller_from,
     controller_json,
-    dump_controller,
-    load_controller,
-    save_controller,
 )
 from reap.appdata.cores import CORE_FORMAT, CoreSource, StoredCore, dump_core, load_core, save_core
 from reap.appdata.folders import FOLDERS_FORMAT, Folders, dump_folders, load_folders, save_folders
@@ -56,6 +52,8 @@ from reap.appdata.mapping import (
     load_mapping,
     save_reviewed,
 )
+from reap.appdata.model import MODEL_FORMAT, StoredModel, dump_model, load_model, model_from, save_model
+from reap.appdata.native import Native, native_from, native_json
 from reap.appdata.scan import (
     AUTODETECT,
     BASES,
@@ -108,4 +106,5 @@ from reap.appdata.scan import (
     system_json,
     you_pick,
 )
+from reap.appdata.screen import Screen, ScreenFacts, screen_from, screen_json, stored_rate
 from reap.appdata.settings import SETTING_TYPES, Setting, load_settings

@@ -6,15 +6,15 @@ from __future__ import annotations
 
 import posixpath
 
-from reap.appdata import Apps, Arrangement, Facts, Mapping, Setting, text
+from reap.appdata import Apps, Arrangement, Facts, Mapping, Setting
 from reap.config.settings import effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, Reads, _listing
 from reap.settings.formats import FormatError, parse
-from reap.settings.places import Located, join_and, switched_off, within
+from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.wanted import (
-    Instruction, KeyChange, Note, Scoped, absolute, app_wanted, frontend_changes, rescope,
+    Instruction, KeyChange, Note, Scoped, app_wanted, frontend_changes, rescope, your_folder,
 )
 
 # A core's and a system's files in a layered stack (writing.md#es-de-and-retroarchs-cores): which ones, from the config
@@ -58,11 +58,29 @@ def _system_folders(values: dict, table: dict[str, str], app: str, root: str) ->
 def _rom_folders(values: dict, effects: dict, table: dict[str, str], app: str, storage: str) -> dict[str, str]:
     """The folder `app` is asked for as its ROM folder, for each enabled system it runs, where it takes the folder by a
     pick or by hand (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for). Empty where `folders.roms` itself is
-    the one: for an app that runs no system, and where the config sets `folders.roms` for the app."""
+    the one: for an app that runs no system, and where the config sets `folders.roms` for the app. Empty too where that is
+    `none`."""
     value, where = effects["folders.roms"]
-    if where == f"apps.{app}.settings":
+    root = your_folder(storage, value)
+    if root is None or where == f"apps.{app}.settings":
         return {}
-    return _system_folders(values, table, app, absolute(storage, text(value)))
+    return _system_folders(values, table, app, root)
+
+
+def _known_rom_folders(
+    values: dict, settings: dict[str, Setting], table: dict[str, str], app: str, storage: str
+) -> dict[str, str]:
+    """The ROM folders reap knows by name, for a pick to say which of them `app` has instead
+    (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for): the one every app goes by and each system's in it, then the
+    app's own and each system's in that. Each is as `_alike` gives it, so it's there once, with the name `plan` shows: its path
+    on `device.storage`, or its whole path where it isn't on it. One set to `none` is left out."""
+    got: dict[str, str] = {}
+    for each in (None, app):
+        root = your_folder(storage, effective(values, settings, app=each)["folders.roms"][0])
+        if root is not None:
+            for folder in (root, *(f"{root}/{name}" for name in table.values())):
+                got.setdefault(_alike(folder), _plain(folder).removeprefix(f"{_plain(storage)}/"))
+    return got
 
 
 def _system_file_folders(values: dict, app: str, root: str) -> dict[str, str]:

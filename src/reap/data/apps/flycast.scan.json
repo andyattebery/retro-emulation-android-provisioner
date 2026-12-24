@@ -16,6 +16,7 @@
     "vmus": {"kind": "folder", "purpose": "saves", "at": [{"base": "data", "path": "data", "when": "always"}], "moved_by": [{"by": "key", "file": "emu.cfg", "key": ["config", "Dreamcast.VMUPath"]}]}
   },
   "input": {"autodetect": "by_keycode", "modifier": null},
+  "native": {"size": [640, 480], "aspect": 1.333},
   "systems": null,
   "keys": [
     {"file": "com.flycast.emulator_preferences.xml", "key": ["home_directory"], "type": "path"},

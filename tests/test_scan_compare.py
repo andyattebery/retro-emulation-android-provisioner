@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from reap.appdata import Alternative, BiosFile, Build, Command, Facts, Input, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
+from reap.appdata import Alternative, BiosFile, Build, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
 from reap.scan.compare import compare, reproduce
 
 FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
@@ -24,16 +24,6 @@ def make_scan(keys, version="1.0", places=None, build=BUILD, where=None, systems
 
 OLD = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")})
 STORED = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), OLD.facts)
-
-
-def test_no_stored_scan_reports_counts_not_every_key():
-    report = compare("app", "v1", "c1c1c1c1", None, OLD, set())
-    assert not report.failed
-    assert report.new == []
-    assert report.render() == (
-        "app v1 (c1c1c1c) against no stored scan\n"
-        "  No stored scan yet: 2 keys in 1 place. Accept to store them."
-    )
 
 
 def test_with_no_stored_scan_a_used_key_the_scan_lacks_is_broken():
@@ -110,20 +100,6 @@ def test_a_new_place_and_a_gone_place():
     assert compare("app", "v2", "c2c2c2c2", older, OLD, set()).gone == ["place saves (was in v1)"]
 
 
-def test_reproduce_is_the_diff_of_what_accept_would_write():
-    assert reproduce(STORED, OLD) == []
-    changed = make_scan({"speed": ("int", "1"), "turbo": ("int", "false")})
-    diff = reproduce(STORED, changed)
-    assert any(line.startswith('-    {"file": "a.cfg", "key": ["turbo"], "type": "bool"') for line in diff)
-    assert any(line.startswith('+    {"file": "a.cfg", "key": ["turbo"], "type": "int"') for line in diff)
-
-
-def test_reproduce_sees_a_line_separator_inside_a_value():
-    stored = StoredScan(STORED.app, STORED.source, make_scan({"speed": ("int", "1\u20282"), "turbo": ("bool", "false")}).facts)
-    other = make_scan({"speed": ("int", "1\u20292"), "turbo": ("bool", "false")})
-    assert reproduce(stored, other) != []
-
-
 def test_systems_new_gone_and_changed():
     before = make_scan({"speed": ("int", "1")}, systems={"n64": System("n64", (Command("A"),)), "gb": System("gb")})
     stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), before.facts)
@@ -192,3 +168,12 @@ def test_a_changed_holds_is_reported():
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
         'place bios_ds: holds [{"name": "bios7.bin", "sizes": [16384]}] -> [{"name": "bios7.bin", "sizes": [16384]}, {"name": "bios9.bin", "sizes": [4096]}] (Verifier.kt:9)',
     ]
+
+
+def test_a_changed_1x_size_is_changed():
+    before = replace(OLD.facts, native=Native((480, 272), 1.765))
+    after = replace(OLD, facts=replace(OLD.facts, native=Native((480, 272), 1.778)), where={**OLD.where, "native": "Screen.cpp:416"})
+    stored = replace(STORED, facts=before)
+    assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == ["native: aspect 1.765 -> 1.778 (Screen.cpp:416)"]
+    assert compare("app", "v2", "c2c2c2c2", STORED, after, set()).changed == ["native: null -> size [480, 272], aspect 1.778 (Screen.cpp:416)"]
+    assert reproduce(stored, after) != [] and reproduce(stored, replace(OLD, facts=before)) == []

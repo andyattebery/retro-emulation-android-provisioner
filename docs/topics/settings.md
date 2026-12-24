@@ -52,7 +52,8 @@ systems:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `folders.roms`, `folders.system_files`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/` | where your games and your system files (BIOS, firmware and disk images) are, and where each app keeps saves and states |
+| `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
+| `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -130,6 +131,15 @@ every app keeps saves and save states. For each app and each purpose:
   - Saves and states stay where the app keeps them, and `plan` says where that is.
   - Moving the app's data folder, where it allows that, moves them too
     ([An app's data folder](#an-apps-data-folder)).
+- **You set it to `none`:** the folder stays where the app keeps it. reap writes no key and lists no instruction for it. A
+  key reap wrote earlier stays as it is: reap doesn't move the folder back.
+  - `folders.roms`, `folders.saves` and `folders.states` take `none`, for every app under `settings`, or for one app:
+    `apps: {melonds: {settings: {folders: {saves: none}}}}` leaves melonDS's saves beside the games in its ROM folder. Case
+    doesn't count: `None` is the same.
+  - `folders.system_files` doesn't: it says where your own files are.
+  - With `folders.roms: none`, reap isn't told where your games are, so `reap apply --move-files` moves an app's files only
+    out of a folder the app uses by default: any other may hold your games
+    ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **System files** (BIOS, firmware and disk images) are yours to supply. reap copies them where the app looks, or says
   where in the app to pick your folder. `plan` warns when an app's mapping says a system can't work without one and none is
   there ([writing.md](writing.md#system-files)). An app whose settings are all by hand is told where yours are.
@@ -160,10 +170,10 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
     `folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`.
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
-  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick
-  ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a folder must be one the picker takes
-  ([install.md](install.md#by-volume) lists the folders it refuses); for one it would refuse, `plan` notes
-  why instead of listing the pick.
+  nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick. It stays listed until the
+  app holds the folder, where reap can read the pick back ([writing.md](writing.md#moving-a-place-to-your-folder)). Such a
+  folder must be one the picker takes ([install.md](install.md#by-volume) lists the folders it refuses); for one it would
+  refuse, `plan` notes why instead of listing the pick.
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
@@ -190,7 +200,8 @@ apps:
 - **No built-in value:** reap moves an app's data folder only when you set one.
 - **How it's set:** by whatever moves that app's data place, a key reap writes or a pick you make. For ES-DE, PPSSPP and
   ARMSX2 it's a pick. Either way, reap then finds that app's files there ([writing.md](writing.md#the-file-route)).
-- **Leaving it out** means reap looks where the app keeps its data by default.
+- **Leaving it out** means reap looks where the app keeps its data by default, and leaves it there. `data_folder` doesn't take
+  `none` for that: it would be a folder's name, so validation refuses it.
 - **PPSSPP's memstick must not be a folder named `PSP`:** PPSSPP treats such a folder as the `PSP` folder
   itself and moves every path beneath it up a level, so validation refuses that `data_folder` with the
   reason.
@@ -271,7 +282,8 @@ since JSON has no trailing comma:
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
 | `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
-| `path` | non-empty text: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.*` |
+| `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
+| `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are

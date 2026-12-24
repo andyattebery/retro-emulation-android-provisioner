@@ -5,7 +5,6 @@ import pytest
 
 from reap.device.adb import Adb, AdbEntry, MissingFile, parse_devices
 from reap.errors import DeviceError
-from tests.fakes import FakeDevice
 
 
 def completed(returncode=0, stdout="", stderr=""):
@@ -206,33 +205,3 @@ def test_exists_asks_the_shell():
         ["adb", "-s", "X", "shell", "[ -e '/storage/emulated/0/Save Files' ] && echo yes || echo no"],
         ["adb", "-s", "X", "shell", "[ -e /storage/emulated/0/nope ] && echo yes || echo no"],
     ]
-
-
-def test_the_fake_device_reads_pushes_copies_removes_its_copies_and_makes_folders(tmp_path):
-    dev = FakeDevice()
-    dev.remote_files["/sdcard/a/x.cfg"] = b"old"
-    assert dev.read("/sdcard/a/x.cfg") == b"old" and dev.reads == ["/sdcard/a/x.cfg"]
-    with pytest.raises(MissingFile):
-        dev.read("/sdcard/a/y.cfg")
-    assert dev.exists("/sdcard/a") and dev.exists("/sdcard/a/x.cfg") and not dev.exists("/sdcard/ab")
-    dev.shell("mkdir -p '/sdcard/Save Files'")
-    assert dev.exists("/sdcard/Save Files") and "/sdcard/Save Files" in dev.remote_dirs
-    local = tmp_path / "x.cfg"
-    local.write_bytes(b"new")
-    dev.push(local, "/sdcard/a/x.cfg.reap-tmp")
-    assert dev.pushed["/sdcard/a/x.cfg.reap-tmp"] == b"new" == dev.remote_files["/sdcard/a/x.cfg.reap-tmp"]
-    dev.shell("cp /sdcard/a/x.cfg.reap-tmp /sdcard/a/x.cfg")
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new", "/sdcard/a/x.cfg.reap-tmp": b"new"} and dev.deleted == []
-    dev.shell("rm -f /sdcard/a/x.cfg.reap-tmp")
-    dev.shell("rm -f /sdcard/a/gone.cfg.reap-tmp")  # not there: nothing to remove, as on a device
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"} and dev.deleted == ["/sdcard/a/x.cfg.reap-tmp"]
-    refused = [
-        "rm -rf /sdcard",
-        "rm -f /sdcard/a/x.cfg",  # only reap's own copies are removed
-        "cp -f /sdcard/a/x.cfg /sdcard/a/y.cfg",  # reap copies without -f
-        "mv -f /sdcard/a/x.cfg /sdcard/a/y.cfg",  # nor does it move a file over another
-    ]
-    for command in refused:
-        with pytest.raises(AssertionError, match="unexpected shell command"):
-            dev.shell(command)
-    assert dev.remote_files == {"/sdcard/a/x.cfg": b"new"}

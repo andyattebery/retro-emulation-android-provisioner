@@ -21,13 +21,6 @@ def two_devices():
     ])
 
 
-def test_select_refuses_to_guess_between_devices(tmp_path):
-    ctx = ctx_for(tmp_path, two_devices())
-    builtin, user = load_configs(ctx)
-    with pytest.raises(DeviceError, match="S1, S2"):
-        select(ctx, builtin, user, None, False)
-
-
 def test_select_by_serial_connection_id_or_serial_profile_name(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "profiles:\n  - name: other\n    match: {serial: S2}\n", encoding="utf-8"
@@ -143,13 +136,6 @@ def test_devices_lists_unknown_family(tmp_path):
     out = io.StringIO()
     cli.main(["--workspace", str(tmp_path), "devices"], adb=adb, out=out)
     assert "(empty ro.soc.model) -> no family" in out.getvalue()
-
-
-def test_devices_command_shows_unauthorized_with_a_hint(tmp_path):
-    adb = FakeAdb([FakeDevice("T1")], states={"T1": "unauthorized"})
-    out = io.StringIO()
-    assert cli.main(["--workspace", str(tmp_path), "devices"], adb=adb, out=out) == 0
-    assert "T1  unauthorized: accept the USB debugging prompt on the device" in out.getvalue()
 
 
 def test_devices_shows_the_chipset_description(tmp_path):

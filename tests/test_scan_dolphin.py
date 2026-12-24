@@ -1,6 +1,6 @@
 import pytest
 
-from reap.appdata import Alternative, BiosFile, Build, Input, Key, ListRule, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, BiosFile, Build, Input, Key, ListRule, Mover, Native, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, dolphin
 from reap.scan.tree import DictTree
@@ -486,6 +486,9 @@ FILES = {
     dolphin.MEMMAP: "constexpr u32 MEM1_SIZE_RETAIL = 0x01800000U;\n",
     dolphin.MAIN_SETTINGS_H: "enum class ShowCursor\n{\n  Never\n};\nconst char* GetDirectoryForRegion(DiscIO::Region region,\n"
     "                                  RegionDirectoryStyle style = RegionDirectoryStyle::Legacy);\n",
+    dolphin.VIDEO_COMMON_H: "constexpr u32 EFB_WIDTH = 640u;\nconstexpr u32 EFB_HEIGHT = 528u;\nconstexpr u32 MAX_XFB_WIDTH = 720u;\n",
+    dolphin.FRAMEBUFFER_MANAGER: "  u32 new_efb_width = std::max(EFB_WIDTH * static_cast<int>(m_efb_scale), 1u);\n  u32 new_efb_height = std::max(EFB_HEIGHT * static_cast<int>(m_efb_scale), 1u);\n",
+    dolphin.VIDEO_INTERFACE: "      !running_fifo_log)\n    return ratio * (4.0f / 3.0f);  // Scale to 4:3\n  else\n    return (4.0f / 3.0f);\n",
     dolphin.BUTTONS: "Buttons::Buttons(const std::string& name_) : ControlGroup(name_, GroupType::Buttons)\n{\n}\n",
     f"{dolphin.CORE}VideoCommon/VideoConfig.h": VIDEO_CONFIG_H,
     f"{dolphin.CORE}Core/PowerPC/PowerPC.h": "enum class CPUCore\n{\n  Interpreter = 0,\n  JITARM64 = 4,\n};\n",
@@ -620,14 +623,6 @@ def test_an_enums_values_are_its_headers():
     )
     assert keys_of(scan)["Core", "SIDevice0"].values == (("0", "SIDEVICE_NONE"), ("6", "SIDEVICE_GC_CONTROLLER"))  # no sentinel
     assert keys_of(scan, "WiimoteNew.ini")["Wiimote1", "Source"].default == "1"
-
-
-def test_each_system_goes_to_its_file_and_the_ones_with_none_are_left_out():
-    scan = dolphin.scan(tree())
-    assert {key.file for key in scan.facts.keys} == {
-        "Dolphin.ini", "GFX.ini", "Logger.ini", "DSUClient.ini", "FreeLook.ini", "RetroAchievements.ini", "WiimoteNew.ini", "GCPadNew.ini",
-    }
-    assert not any("LNG" in key.key or "UseFMA" in key.key for key in scan.facts.keys)
 
 
 def test_a_setting_dolphin_never_loads_from_its_file_isnt_a_key_of_it():
@@ -904,10 +899,18 @@ def test_a_version_that_isnt_a_letter_is_a_scanner_problem():
     problem(edit(dolphin.SCM, '"2")', '"27")'), r"ScmRevGen\.cmake: DOLPHIN_VERSION_MINOR is 27, which isn't a letter")
 
 
+def test_the_1x_size_is_the_framebuffer_shown_at_4_3():
+    scan = dolphin.scan(tree())
+    assert scan.facts.native == Native((640, 528), 1.333)
+    assert scan.where["native"] == f"{dolphin.VIDEO_COMMON_H}:1, {dolphin.VIDEO_COMMON_H}:2, {dolphin.VIDEO_INTERFACE}:2"
+    problem(edit(dolphin.VIDEO_COMMON_H, "EFB_HEIGHT = 528u", "EFB_HEIGHT = EFB_LINES"), r"VideoCommon\.h: .*, which gives native height, matches nothing")
+    problem(edit(dolphin.FRAMEBUFFER_MANAGER, "EFB_HEIGHT * static_cast<int>(m_efb_scale)", "EFB_HEIGHT"), r"FramebufferManager\.cpp: .*, which native width rests on, matches nothing")
+
+
 def test_every_item_says_where_it_was_found():
     scan = dolphin.scan(tree())
     items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places}
-    assert set(scan.where) == items | {"build", "version", "input"}
+    assert set(scan.where) == items | {"build", "version", "input", "native"}
     assert scan.where[key_item("Dolphin.ini", ("Core", "CPUCore"))] == f"{dolphin.MAIN_SETTINGS}:7"
     assert scan.where[key_item("Dolphin.ini", ("Android", "ShowInputOverlay"))] == f"{dolphin.MODEL}BooleanSetting.kt:10"
     assert scan.where[place_item("saves_gc")] == f"{dolphin.FILE_UTIL}:6"

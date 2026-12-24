@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from reap.appdata.common import _QUOTE_IT, _check, _drop_none, _json, _lines, _path, _write_atomic, text
+from reap.appdata.native import Native, native_from, native_json
 from reap.errors import ConfigError
 
 FORMAT = 5
@@ -311,6 +312,7 @@ class Facts:
     input: Input | None
     keys: tuple[Key, ...]
     systems: dict[str, System] | None = None
+    native: Native | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
@@ -489,6 +491,7 @@ def dump_stored(stored: StoredScan) -> str:
         *_lines(places),
         "  },",
         f'  "input": {_json(input)},',
+        f'  "native": {_json(native_json(facts.native))},',
         *systems,
         '  "keys": [',
         *_lines(keys),
@@ -573,6 +576,7 @@ def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
             Input(**data["input"]) if data["input"] is not None else None,
             tuple(_key_from(k) for k in data["keys"]),
             {name: _system_from(system) for name, system in data["systems"].items()} if data["systems"] is not None else None,
+            native_from(data["native"], "native"),
         )
         stored = StoredScan(data["app"], Source(**data["source"]), facts)
     except ConfigError:

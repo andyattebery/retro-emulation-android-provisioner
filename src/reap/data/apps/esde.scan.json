@@ -13,6 +13,7 @@
     "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "shared", "path": "ROMs", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": ".nomedia"}
   },
   "input": {"autodetect": "by_guid", "modifier": null},
+  "native": null,
   "systems": {
     "3do": {"folder": "3do", "commands": [{"label": "Opera", "emulator": "RETROARCH", "packages": ["com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"], "core": "opera"}, {"label": "Real3DOPlayer (Standalone)", "emulator": "REAL3DOPLAYER", "packages": ["ru.vastness.altmer.real3doplayer"]}]},
     "adam": {"folder": "adam", "commands": [{"label": "MAME4droid Current [Diskette] (Standalone)", "emulator": "MAME4DROID-CURRENT", "packages": ["com.seleuco.mame4d2024"]}, {"label": "MAME4droid Current [Tape] (Standalone)", "emulator": "MAME4DROID-CURRENT", "packages": ["com.seleuco.mame4d2024"]}, {"label": "MAME4droid Current [Cartridge] (Standalone)", "emulator": "MAME4DROID-CURRENT", "packages": ["com.seleuco.mame4d2024"]}, {"label": "MAME4droid Current [Software list] (Standalone)", "emulator": "MAME4DROID-CURRENT", "packages": ["com.seleuco.mame4d2024"]}, {"label": "ColEm (Standalone)", "emulator": "COLEM", "packages": ["com.fms.colem.deluxe", "com.fms.colem"]}]},

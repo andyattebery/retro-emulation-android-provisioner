@@ -3,5 +3,8 @@
   "core": "neocd",
   "source": {"repository": "https://github.com/libretro/neocd_libretro.git", "branch": "master", "commit": "b1e04c738cb48a1dae0574b8877f6a116d270ca1"},
   "library_name": "NeoCD",
+  "native": {
+    "snk_neo_geo_cd": {"size": [304, 224], "aspect": 1.357}
+  },
   "options": null
 }

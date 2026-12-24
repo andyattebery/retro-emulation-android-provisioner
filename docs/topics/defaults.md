@@ -5,7 +5,7 @@ This is the data reap ships with. It forms tiers 1–3 of the waterfall
 
 The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
 families), `src/reap/data/profiles.yaml` (model profiles) and `src/reap/data/models/<profile>.json` (each
-model profile's controller facts). The tables below describe that data; if they disagree, the data
+model profile's controller and screen facts). The tables below describe that data; if they disagree, the data
 files win. Fix the table.
 
 Where the facts come from:
@@ -237,14 +237,14 @@ Open check 1 read every part number in this table from a device of each model on
 | rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 
-Each target model's controller facts live in `src/reap/data/models/<profile>.json`, a generated file:
-`reap-scan models accept` writes it, and the four target models' files were imported from the earlier
-probe ([devices.md](devices.md#controllers), which tables them). reap attaches each file to its profile
-as `controller:` when it loads, so the resolved profile carries them there. Their fields are in
-[scanning.md](scanning.md#the-facts).
+Each target model's controller facts and screen facts live in `src/reap/data/models/<profile>.json`, a generated
+file: `reap-scan models accept` writes it. The four target models' controller facts were imported from the earlier
+probe ([devices.md](devices.md#controllers), which tables them). reap attaches each file's blocks to its profile
+as `controller:` and `screen:` when it loads, so the resolved profile carries them there; a block that is `null`
+isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
-- **A `controller:` written into `profiles.yaml`** beside a models file is refused.
+- **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.
 
 There are no built-in chipset profiles in revision 1. No difference between chipsets affects
 installation yet. Later revisions (resolution caps, shader weight) add them.

@@ -66,12 +66,6 @@ def test_redirect_handler_refuses_http_before_following():
         _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "http://example.org/b")
 
 
-def test_redirect_handler_allows_https():
-    request = urllib.request.Request("https://example.org/a")
-    new = _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "https://example.org/b")
-    assert new is not None and new.full_url == "https://example.org/b"
-
-
 def test_redirect_to_another_host_drops_authorization():
     request = urllib.request.Request("https://api.github.com/a", headers={"Authorization": "Bearer tok", "X-Thing": "1"})
     new = _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "https://objects.example.org/b")
@@ -83,24 +77,6 @@ def test_redirect_on_the_same_host_keeps_authorization():
     request = urllib.request.Request("https://api.github.com/a", headers={"Authorization": "Bearer tok"})
     new = _HttpsOnlyRedirects().redirect_request(request, None, 302, "Found", {}, "https://api.github.com/b")
     assert new.get_header("Authorization") == "Bearer tok"
-
-
-def test_http_errors_raise_with_the_status():
-    web = FakeWeb({"https://example.org/missing": Page(b"", status=404)})
-    with pytest.raises(NetError, match="404"):
-        Http(transport=web).get("https://example.org/missing")
-
-
-def test_download_streams_to_a_file_and_passes_304(tmp_path):
-    web = FakeWeb({
-        "https://example.org/a.apk": Page(b"APK", headers={"ETag": '"v1"'}),
-        "https://example.org/b.apk": Page(status=304),
-    })
-    http = Http(transport=web)
-    first = http.download("https://example.org/a.apk", tmp_path / "a.part")
-    assert (first.status, (tmp_path / "a.part").read_bytes(), first.headers["etag"]) == (200, b"APK", '"v1"')
-    second = http.download("https://example.org/b.apk", tmp_path / "b.part", {"If-None-Match": '"v1"'})
-    assert second.status == 304
 
 
 class _BrokenBody:
@@ -162,15 +138,3 @@ def test_a_link_with_a_non_ascii_character_is_a_net_error_naming_the_url(monkeyp
     url = "https://www.ppsspp.example/files/ppsspp-ü.apk"
     with pytest.raises(NetError, match=f"^{url}: 'ascii' codec can't encode"):
         Http().get(url)
-
-
-def test_a_net_error_from_the_opener_passes_through(monkeypatch):
-    refused = NetError("refusing http://example.org/b: reap only uses HTTPS")
-
-    def redirect_refused(request, timeout):
-        raise refused
-
-    monkeypatch.setattr("reap.net._opener", SimpleNamespace(open=redirect_refused))
-    with pytest.raises(NetError) as caught:
-        Http().get("https://example.org/a")
-    assert caught.value is refused

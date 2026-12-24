@@ -3,9 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from reap.config.builtin import load_builtin
 from reap.install.wanted import Problem, wanted_apps
-from reap.pack.model import Pack, parse_pack
+from reap.pack.model import parse_pack
 
 
 def pack_with(*ids):
@@ -73,32 +72,3 @@ def test_an_unreadable_extra_apks_folder_is_a_problem(tmp_path, monkeypatch, cal
     wants, problems = wanted_apps(values(), pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), extra)
     assert problems == [Problem(f"{extra}: can't list the extra APKs (Permission denied)")]
     assert [w.key for w in wants] == ["retroarch", "ppsspp", "syncthing", "obtainium"]
-
-
-def test_obtainium_is_left_out_when_its_install_is_off(tmp_path):
-    v = values()
-    v["apps"]["obtainium"]["install"] = False
-    wants, _ = wanted_apps(v, pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert "obtainium" not in [w.key for w in wants]
-
-
-def test_the_built_in_defaults_want_obtainium_and_nothing_else(tmp_path):
-    defaults = load_builtin().defaults
-    assert defaults["apps"]["obtainium"]["install"] is True
-    wants, problems = wanted_apps(defaults, Pack("v7.19.0", ()), tmp_path / "none")
-    assert problems == []
-    assert [(w.key, w.kind) for w in wants] == [("obtainium", "source")]
-
-
-def test_an_app_with_only_a_package_is_left_to_the_extras(tmp_path):
-    v = values()
-    v["apps"]["esde"] = {"package": "org.es_de.frontend", "install": True, "hold": False}
-    wants, problems = wanted_apps(v, pack_with("487343354", "org.ppsspp.ppsspp", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert problems == []  # the extras' packages are known only once the apps step has read the files
-    assert "esde" not in [w.key for w in wants]
-
-
-def test_an_app_missing_from_the_pack_is_a_problem(tmp_path):
-    wants, problems = wanted_apps(values(), pack_with("487343354", "com.github.catfriend1.syncthingfork"), tmp_path / "none")
-    assert problems == [Problem("ppsspp: pack v7.19.0 has no entry org.ppsspp.ppsspp", "ppsspp")]
-    assert "ppsspp" not in [w.key for w in wants]

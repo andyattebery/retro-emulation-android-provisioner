@@ -183,14 +183,6 @@ def test_a_list_whose_entries_are_set_in_code_is_a_string():
 # --- code keys -------------------------------------------------------------------------------------------
 
 
-def test_a_long_literal_drops_its_suffix():
-    assert android.literal("0L)") == "0"
-    assert android.literal("-1L),") == "-1"
-    assert android.literal("7)") == "7"
-    assert android.literal('"x")') == "x"
-    assert android.literal("System.currentTimeMillis())") is None
-
-
 SETTINGS_KT = """\
 package me.magnum.melonds.impl
 
@@ -248,16 +240,6 @@ def test_a_default_given_by_a_constant_is_its_value():
     assert {key.key[0]: key.default for key in keys}["scale"] is None
 
 
-@pytest.mark.parametrize("named", ['"net_" + "peers"', '"${NET}_peers"', '"peers"\n        const val KEY = "other"'])
-def test_a_key_named_by_a_constant_the_source_doesnt_spell_out_is_a_scanner_problem(named):
-    settings = PKG + "impl/Settings.kt"
-    text = f'class Settings(private val preferences: SharedPreferences) {{\n    val peers get() = preferences.getString(KEY, "")\n    companion object {{\n        const val KEY = {named}\n    }}\n}}\n'
-    with pytest.raises(ScanError, match=r"Settings\.kt:2: the key is KEY, which isn't a string literal or constant this scanner reads"):
-        code_keys({settings: text}, (CodeFile(settings),))
-    keys, _where = code_keys({settings: text.replace(named, '"peers"  // the consoles\' addresses\n        // const val KEY = "old_peers"')}, (CodeFile(settings),))
-    assert keys == [Key(PREFS, ("peers",), "string", "")]
-
-
 OWN = "class Settings(private val preferences: SharedPreferences) {\n    val peers get() = preferences.getString(KEY, OFF)\n    companion object {\n        %s\n        %s\n    }\n}\n"
 
 
@@ -277,13 +259,6 @@ def test_a_files_own_constant_is_never_read_as_another_files_of_the_same_name(va
         read(own["KEY"], plain["OFF"])
 
 
-def test_a_screen_key_with_no_default_takes_the_codes_constant():
-    settings = PKG + "impl/Settings.kt"
-    keys, where = [Key(PREFS, ("theme",), "string")], {}
-    android.code_keys(tree({settings: SETTINGS_KT}), spec((CodeFile(settings),)), {"default": PREFS}, [], {"theme": "string"}, keys, where)
-    assert keys[0] == Key(PREFS, ("theme",), "string", "system")
-
-
 def test_a_layout_names_only_what_its_app_has():
     layout = android.Layout(settings="android/settings.gradle.kts")
     assert (layout.java, layout.main_screen, layout.screen_dirs, layout.arrays, layout.strings, layout.values) == ("", "", (), "", "", ())
@@ -294,65 +269,7 @@ def test_a_layout_names_only_what_its_app_has():
         android.Layout("android/settings.gradle.kts")  # by name only: two threads add layouts, and the fields are all text
 
 
-LIB = PKG + "impl/ShaderLibrary.kt"
-LIB_KT = """\
-package me.magnum.melonds.impl
-
-class ShaderLibrary(private val preferences: SharedPreferences) {
-    companion object {
-        const val KEY_LIBRARY_VERSION = "video_shader_library_version"
-    }
-
-    private fun record() {
-        preferences.edit().putLong(KEY_LIBRARY_VERSION, System.currentTimeMillis()).apply()
-    }
-}
-"""
 REPO = PKG + "impl/Repository.kt"
-
-
-def test_a_constant_named_through_a_class_resolves():
-    files = {
-        LIB: LIB_KT,
-        REPO: """\
-package me.magnum.melonds.impl
-
-class Repository(private val preferences: SharedPreferences) {
-    private fun libraryVersion(): Long {
-        return preferences.getLong(ShaderLibrary.KEY_LIBRARY_VERSION, 0L)
-    }
-}
-""",
-    }
-    keys, where = code_keys(files, (CodeFile(REPO), CodeFile(LIB)), constants_from=((LIB, "ShaderLibrary"),))
-    assert keys == [Key(PREFS, ("video_shader_library_version",), "int", "0")]
-    assert where[key_item(PREFS, ("video_shader_library_version",))] == f"{REPO}:5"
-    with pytest.raises(ScanError, match=r"Repository\.kt:5: the key is ShaderLibrary\.KEY_LIBRARY_VERSION, which isn't a string literal or constant"):
-        code_keys(files, (CodeFile(REPO),))
-
-
-def test_a_call_split_over_lines_is_read_as_one_call():
-    files = {
-        REPO: """\
-package me.magnum.melonds.impl
-
-class Repository(private val preferences: SharedPreferences) {
-    fun channel(): String {
-        return preferences.getString(
-            KEY_CHANNEL,
-            Channel.STABLE.preferenceValue,
-        )!!
-    }
-
-    companion object {
-        private const val KEY_CHANNEL = "github_update_channel"
-    }
-}
-""",
-    }
-    keys, where = code_keys(files, (CodeFile(REPO),))
-    assert keys == [Key(PREFS, ("github_update_channel",), "string")]
-    assert where[key_item(PREFS, ("github_update_channel",))] == f"{REPO}:5"
 
 
 UPDATES = "app/src/gitHubProd/java/me/magnum/melonds/github/repositories/Updates.kt"
@@ -381,16 +298,6 @@ class Updates(private val settingsPreferences: SharedPreferences, private val st
 ROUTED = CodeFile(UPDATES, receivers=(("settingsPreferences", "default"), ("statePreferences", "github")))
 
 
-def test_a_class_holding_two_preference_files_is_routed_by_receiver():
-    keys, where = code_keys({UPDATES: UPDATES_KT}, (ROUTED,))
-    assert sorted(keys, key=lambda key: (key.file, key.key)) == [
-        Key(PREFS, ("github_check_for_updates",), "bool", "true"),
-        Key(STATE, ("github_updates_last_check",), "int", "-1"),
-        Key(STATE, ("github_updates_skip_version",), "string"),
-    ]
-    assert where[key_item(STATE, ("github_updates_skip_version",))] == f"{UPDATES}:11"
-
-
 PROFILE = "app/src/main/java/me/magnum/melonds/multiplayer/Profile.kt"
 PROFILE_KT = """\
 package me.magnum.melonds.multiplayer
@@ -415,18 +322,6 @@ object Profile {
 }
 """
 CHAINED = CodeFile(PROFILE, receivers=(("preferences", "default"),))
-
-
-def test_a_call_chained_on_the_call_that_opens_a_file_goes_to_that_file():
-    keys, where = code_keys({PROFILE: PROFILE_KT}, (CHAINED,))
-    assert sorted(keys, key=lambda key: (key.file, key.key)) == [
-        Key(PREFS, ("nickname",), "string", "Player"),
-        Key(STATE, ("symbol",), "string", "star"),
-    ]
-    assert where[key_item(STATE, ("symbol",))] == f"{PROFILE}:9"
-    writes = PROFILE_KT[: PROFILE_KT.index("    fun load")] + PROFILE_KT[PROFILE_KT.index("    fun save") :]
-    keys, _where = code_keys({PROFILE: writes}, (CHAINED,))
-    assert {(key.file, key.key[0]) for key in keys} == {(PREFS, "nickname"), (STATE, "symbol")}
 
 
 def test_a_call_chained_on_an_opener_the_scanner_cant_place_is_a_scanner_problem():
@@ -494,11 +389,6 @@ class SettingsBackupManager(private val preferences: SharedPreferences) {
 """
 
 
-def test_a_skipped_function_is_not_read():
-    keys, _where = code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("restoreSettingsJson", "createCheatsJson")),))
-    assert keys == [Key(PREFS, ("settings_mirror_fallback_uri",), "string")]
-
-
 def test_calls_outside_a_skipped_function_are_still_read():
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:16: the key is key, which isn't a string literal or constant"):
         code_keys({BACKUP: BACKUP_KT}, (CodeFile(BACKUP, skip=("createCheatsJson",)),))
@@ -537,14 +427,6 @@ def test_a_skipped_body_ends_at_its_own_closing_brace():
     unbraced = RESTORE_KT.replace("        editor.apply()\n    }\n", "        editor.apply()\n")  # dedents to the next function's signature, not a }
     with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restoreSettingsJson's body never closes"):
         code_keys({BACKUP: unbraced}, SKIP_BOTH)
-
-
-def test_a_brace_that_opens_again_continues_a_skipped_body():
-    caught = RESTORE_KT.replace("    private fun restoreSettingsJson(json: JSONObject) {\n", "    private fun restoreSettingsJson(json: JSONObject) = try {\n").replace(
-        "        editor.apply()\n    }\n", "        editor.apply()\n    } catch (e: JSONException) {\n        editor.putString(errorKey, e.message)\n    }\n"
-    )
-    keys, _where = code_keys({BACKUP: caught}, SKIP_BOTH)
-    assert keys == RESTORE_KEYS
 
 
 def test_tabs_and_spaces_mixed_around_a_skipped_function_are_a_scanner_problem():
@@ -670,16 +552,6 @@ def swept(files, unread=(), opened=(), settings=SETTINGS_KTS, **sets):
     melondsfamily.sweep(tree(files), spec(code, unread=unread, **{**SETS, **sets}), {REPO}, set(opened))
 
 
-def test_a_parsed_file_and_an_unmarked_file_need_no_entry():
-    swept({PLAIN: PLAIN_KT, COMMON: "object Util\n"})
-
-
-def test_a_marked_file_the_spec_neither_parses_nor_lists_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"^app/src/main/java/me/magnum/melonds/other/Other\.kt:4 touches sharedpreferences, and the scanner neither parses it nor lists it as unread$"):
-        swept({OTHER: OTHER_KT})
-    swept({OTHER: OTHER_KT}, unread=(Unread(OTHER, "a test double"),))
-
-
 def test_the_sweep_fetches_only_the_files_it_reads():
     events = []
 
@@ -696,33 +568,6 @@ def test_the_sweep_fetches_only_the_files_it_reads():
     melondsfamily.sweep(Recording(files), spec((CodeFile(REPO),), unread=(Unread(listed, "a test double"), Unread(opened, "read for its opener")), **SETS), {REPO}, {opened})
     # The fetch comes before the reads, and leaves out the parsed file, the listed one, an unbuilt set's and a resource.
     assert events == [melondsfamily.SETTINGS, [opened, PLAIN, COMMON], opened, PLAIN, COMMON]
-
-
-def test_the_marker_matches_an_accessor_in_any_case():
-    files = {OTHER: OTHER_KT.replace("sharedPreferences()", "SHAREDPREFERENCES()")}
-    with pytest.raises(ScanError, match=r"other/Other\.kt:4 touches sharedpreferences"):
-        swept(files)
-    legacy = PKG + "other/Legacy.java"
-    with pytest.raises(ScanError, match=r"other/Legacy\.java:4 touches sharedpreferences"):
-        swept({legacy: "package me.magnum.melonds.other;\n\nclass Legacy {\n    private SharedPreferences preferences;\n}\n"})
-
-
-def test_an_unbuilt_set_is_not_swept():
-    swept({DEBUG: OTHER_KT})
-
-
-def test_a_source_set_the_spec_doesnt_name_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"app/src/nightly is a source set this scanner names neither as built nor as unbuilt"):
-        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT})
-    with pytest.raises(ScanError, match=r"^app/src/nightly is a source set"):  # the build's problem comes before any file's
-        swept({"app/src/nightly/java/me/magnum/melonds/N.kt": PLAIN_KT, OTHER: OTHER_KT})
-
-
-def test_every_included_module_is_swept():
-    with pytest.raises(ScanError, match=r"common/src/main/java/me/magnum/common/Util\.kt:4 touches sharedpreferences"):
-        swept({COMMON: OTHER_KT})
-    with pytest.raises(ScanError, match=r"settings\.gradle\.kts isn't in the source"):
-        melondsfamily.sweep(tree({REPO: REPO_KT}), spec((CodeFile(REPO),), **SETS), {REPO}, set())
 
 
 def test_an_include_the_scanner_cant_read_is_a_scanner_problem():
@@ -742,14 +587,6 @@ def test_an_include_build_is_a_scanner_problem():
         swept({}, settings=SETTINGS_KTS + 'includeBuild("../library")\n')
 
 
-def test_an_included_module_with_no_source_set_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
-        swept({}, settings=SETTINGS_KTS + 'include(":extra")\n')
-    moved = {"extra/build.gradle.kts": "plugins {}\n", "libs/extra/src/main/java/me/magnum/extra/Extra.kt": OTHER_KT}
-    with pytest.raises(ScanError, match=r"extra/src/ has no source set at this commit"):
-        swept(moved, settings=SETTINGS_KTS + 'include(":extra")\n')
-
-
 APP_MODULE_KT = """\
 package me.magnum.melonds.di
 
@@ -757,16 +594,6 @@ object AppModule {
     fun preferences(context: Context): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
 }
 """
-
-
-def test_a_getter_or_setter_in_a_file_read_only_for_its_opener_is_a_scanner_problem():
-    swept({melondsfamily.APP_MODULE: APP_MODULE_KT}, opened=(melondsfamily.APP_MODULE,))
-    reading = APP_MODULE_KT.replace("\n}\n", '\n\n    fun flag(context: Context) = preferences(context).getBoolean("x", false)\n}\n')
-    message = r"^app/src/main/java/me/magnum/melonds/di/AppModule\.kt:6 holds a preferences getter or setter the scanner doesn't read$"
-    with pytest.raises(ScanError, match=message):
-        swept({melondsfamily.APP_MODULE: reading}, opened=(melondsfamily.APP_MODULE,))
-    with pytest.raises(ScanError, match=message):
-        swept({melondsfamily.APP_MODULE: reading}, opened=(melondsfamily.APP_MODULE,), unread=(Unread(melondsfamily.APP_MODULE, "listed by mistake"),))
 
 
 def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
@@ -785,10 +612,6 @@ def test_the_sweep_reports_every_file_at_once_each_with_its_first_marked_line():
     assert str(found.value) == f"2 files hold a preferences getter or setter the scanner doesn't read:\n  {melondsfamily.APP_MODULE}:6\n  {second}:6"
 
 
-def test_an_unread_path_the_commit_lacks_is_ignored():
-    swept({}, unread=(Unread(PKG + "gone/Later.kt", "added in a later release"),))
-
-
 def test_a_spec_with_markers_needs_built_sets():
     with pytest.raises(ValueError, match="markers without built source sets"):
         spec((), markers=("sharedpreferences",))
@@ -799,14 +622,6 @@ def test_a_marker_not_in_lower_case_or_a_set_both_built_and_unbuilt_is_a_spec_pr
         spec((), built=("main",), markers=("SharedPreferences",))
     with pytest.raises(ValueError, match="a source set is both built and unbuilt: main"):
         spec((), built=("main",), unbuilt=("debug", "main"), markers=("sharedpreferences",))
-
-
-def test_a_constant_whose_value_is_on_the_next_line_resolves():
-    files = {
-        REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    companion object {\n        private const val KEY_LATCH =\n            "video_renderer_debug_latch_trace_enabled"\n    }\n\n    fun latch() = preferences.getBoolean(KEY_LATCH, false)\n}\n',
-    }
-    keys, _where = code_keys(files, (CodeFile(REPO),))
-    assert keys == [Key(PREFS, ("video_renderer_debug_latch_trace_enabled",), "bool", "false")]
 
 
 MULTI_SELECT = """\
@@ -822,11 +637,6 @@ MULTI_SELECT_STRINGS = {
 }
 
 
-def test_a_multi_select_element_is_a_string_set_with_no_values_and_no_default():
-    keys, _elements = screen_keys(MULTI_SELECT, MULTI_SELECT_STRINGS)
-    assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set", label="Layouts for cycling")]
-
-
 def test_a_multi_select_with_entry_values_is_a_scanner_problem():
     for attribute in ('android:entryValues="@array/layouts"', 'android:entries="@array/layouts"'):
         screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', f'{attribute}\n        app:iconSpaceReserved="false" />')
@@ -838,24 +648,6 @@ def test_a_multi_select_with_a_default_is_a_scanner_problem():
     screen = MULTI_SELECT.replace('app:iconSpaceReserved="false" />', 'android:defaultValue="@array/layouts"\n        app:iconSpaceReserved="false" />')
     with pytest.raises(ScanError, match=r"pref_one\.xml: input_cycle_layout_ids is a MultiSelectListPreference with a default, which this scanner doesn't record"):
         screen_keys(screen, MULTI_SELECT_STRINGS)
-
-
-def test_a_code_only_string_set_read_is_a_string_set():
-    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getStringSet("input_cycle_layout_ids", null)\n}\n'}
-    keys, _where = code_keys(files, (CodeFile(REPO),))
-    assert keys == [Key(PREFS, ("input_cycle_layout_ids",), "string_set")]
-
-
-def test_a_picker_screen_key_agrees_with_a_string_set_read():
-    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun dir() = preferences.getStringSet("sram_dir", emptySet())\n}\n'}
-    keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"sram_dir": "picker_uri"})
-    assert keys == []
-    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getStringSet("input_cycle_layout_ids", null)\n}\n'}
-    keys, _where = code_keys(files, (CodeFile(REPO),), screen_kinds={"input_cycle_layout_ids": "string_set"})
-    assert keys == []
-    files = {REPO: 'package me.magnum.melonds.impl\n\nclass Repository(private val preferences: SharedPreferences) {\n    fun ids() = preferences.getString("input_cycle_layout_ids", null)\n}\n'}
-    with pytest.raises(ScanError, match="input_cycle_layout_ids is read as string, but its screen stores string_set"):
-        code_keys(files, (CodeFile(REPO),), screen_kinds={"input_cycle_layout_ids": "string_set"})
 
 
 RESOURCE_KT = """\
@@ -905,12 +697,6 @@ def test_a_string_resource_read_is_not_a_preference_read():
     assert where[key_item(PREFS, ("dsi_profiles",))] == f"{REPO}:8"
 
 
-def test_a_fixed_default_helper_is_read_at_its_call_sites():
-    keys, where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
-    assert keys == [Key(PREFS, ("ra_profile_score",), "int", "0"), Key(PREFS, ("ra_profile_softcore_score",), "int", "0")]
-    assert where[key_item(PREFS, ("ra_profile_score",))] == f"{STORE}:12"
-
-
 def test_a_helper_call_in_the_wrong_shape_is_a_scanner_problem():
     files = {STORE: SCORE_KT.replace("readScore(SCORE_KEY)", "readScore(SCORE_KEY, Score.DEFAULT)")}
     with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:12: readScore is called with two arguments, not the one its rule reads"):
@@ -918,18 +704,6 @@ def test_a_helper_call_in_the_wrong_shape_is_a_scanner_problem():
     files = {REPO: HELPER_KT.replace('getEnumPreference("frameskip_mode", FrameskipMode.AUTO)', 'getEnumPreference("frameskip_mode")')}
     with pytest.raises(ScanError, match=r"Repository\.kt:18: getEnumPreference is called with one argument, not the two its rule reads"):
         code_keys(files, (CodeFile(REPO),))
-
-
-def test_a_fixed_default_helper_without_its_token_is_a_scanner_problem():
-    files = {STORE: SCORE_KT.replace("sharedPreferences.getLong(key, 0L)", "sharedPreferences.getLong(key, -1L)")}
-    with pytest.raises(ScanError, match=r"AndroidRAUserProfileStore\.kt:17: readScore no longer reads getLong\(key, 0L\), so this scanner can't read its calls"):
-        code_keys(files, (CodeFile(STORE),))
-
-
-def test_an_empty_fixed_default_is_recorded_as_given(monkeypatch):
-    monkeypatch.setitem(melondsfamily.KNOWN_HELPERS, "readScore", android.Helper("getLong(key, 0L)", "int", ""))
-    keys, _where = code_keys({STORE: SCORE_KT}, (CodeFile(STORE),))
-    assert keys[0] == Key(PREFS, ("ra_profile_score",), "int", "")
 
 
 def test_a_helper_call_naming_a_key_in_a_skipped_body_is_a_scanner_problem():

@@ -110,6 +110,8 @@ def test_a_copy_a_pick_and_an_ask_in_one_run(tmp_path):
         f"{SYSTEM}/fbneo/neogeo.zip": 5, f"{GC}/USA/IPL.bin": 2 * MIB, f"{FLYCAST}/dc_boot.bin": 2 * MIB}
     assert all(files[path] == data for path, data in before.items() if path not in (CFG_PATH, PADS, pad_file()))
 
-    again = b.step.plan(b.run, b.earlier)  # what is left is yours to do, and only PS2's can be seen to be
-    assert about_files(again) == ([SATURN, f"pick {PS2}", NAOMI, DSI], NOTES)
+    again = b.step.plan(b.run, b.earlier)  # what is left is yours to do, and reap can see it isn't done
+    assert about_files(again) == ([
+        SATURN, *(f"pick {pick}" for pick in [*PICKS["armsx2"], PS2, *PICKS["dolphin"], *PICKS["flycast"]]), NAOMI,
+        *(f"pick {pick}" for pick in [*PICKS["watermelonds"], SAVES, DS]), DSI], NOTES)
     assert not any(line.startswith(("  set ", "  by hand ")) for line in again.lines)

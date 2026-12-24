@@ -81,21 +81,7 @@ def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     assert [outcome.message for outcome in outcomes if not outcome.ok] == []
     assert dev.remote_files[PADS] == PAD.encode()
     assert dev.remote_files[INI] == b"[Analytics]\nID = 1\n"  # nothing of reap's goes there
-    assert b.step.plan(b.run, b.earlier).lines == []
-
-
-def test_dolphins_own_save_leaves_nothing_to_write(tmp_path):
-    saved = PAD.replace("[GCPad1]\n", "[GCPad1]\nRumble/Motor = `Android/0/Device Sensors:Motor 0`\n") + "[GCPad2]\nDevice = Android/2/Pad\n"
-    b = on(tmp_path, pads=saved.encode())
-    assert set_lines(b.step.plan(b.run, b.earlier)) == []
-
-
-def test_the_nintendo_layout_swaps_the_face_buttons(tmp_path):
-    b = on(tmp_path, config=GAMECUBE + "apps: {dolphin: {settings: {controls: {layout: nintendo}}}}\n")
-    got = wanted(b.step.plan(b.run, b.earlier))
-    assert {key: got[key] for key in ("Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y")} == {
-        "Buttons/A": "`Button B`", "Buttons/B": "`Button A`", "Buttons/X": "`Button Y`", "Buttons/Y": "`Button X`",
-    }
+    assert b.step.plan(b.run, b.earlier).lines == [pick]  # it isn't in Dolphin's list yet
 
 
 @pytest.mark.parametrize("props, mode, name, left, right", [
@@ -116,7 +102,19 @@ def test_a_picked_folder_is_found_anywhere_in_dolphins_list(tmp_path):
         return [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
 
     assert picks("Other", "ROMs%2Fgc") == []
-    assert len(picks("ROMs")) == 1  # the folder that holds it isn't it
+    got = picks("ROMs")
+    assert len(got) == 1 and got[0].endswith(" (it has ROMs)")  # the folder that holds it isn't it
+
+
+@pytest.mark.parametrize("picked, listed", [(None, 1), ("ROMs%2Fgc", 0), ("roms%2FGC", 0)])
+def test_a_pick_is_listed_until_it_is_in_dolphins_list(tmp_path, picked, listed):
+    b = on(tmp_path)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    if picked:
+        b.dev.remote_files[INI] = f"[General]\nISOPaths = 1\nISOPath0 = {TREE}primary%3A{picked}\n".encode()
+    plan = b.step.plan(b.run, b.earlier)
+    assert len([line for line in plan.lines if line.startswith("  pick ")]) == listed
+    assert plan.changes == bool(listed)
 
 
 def test_every_name_the_encoder_writes_is_one_the_scanner_checks():

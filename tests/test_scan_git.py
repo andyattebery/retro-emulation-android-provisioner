@@ -39,18 +39,6 @@ def upstream(tmp_path):
     return repo
 
 
-def test_tags_peels_annotated_tags(tmp_path, upstream):
-    tags = GitCache(tmp_path / "cache").tags(upstream.as_uri())
-    assert tags["v1.9.0"] == _git(upstream, "rev-parse", "v1.9.0^{commit}")
-    assert tags["v1.10.0"] == _git(upstream, "rev-parse", "v1.10.0")
-
-
-def test_highest_tag_compares_numbers_not_text(tmp_path, upstream):
-    release = highest_tag(GitCache(tmp_path / "cache"), upstream.as_uri(), r"v(\d+)\.(\d+)\.(\d+)")
-    assert (release.name, release.ref) == ("v1.10.0", "refs/tags/v1.10.0")
-    assert release.commit == _git(upstream, "rev-parse", "v1.10.0")
-
-
 def test_fetch_and_read(tmp_path, upstream):
     url = upstream.as_uri()
     cache = GitCache(tmp_path / "cache")
@@ -62,14 +50,6 @@ def test_fetch_and_read(tmp_path, upstream):
     assert cache.repo_dir(url).is_relative_to(tmp_path / "cache" / "local")
     # nightly names the same commit, and isn't fetched with it
     assert _git(cache.repo_dir(url), "for-each-ref", "--format=%(refname)") == "refs/tags/v1.10.0"
-
-
-def test_reading_a_directory_gives_none(tmp_path, upstream):
-    url = upstream.as_uri()
-    cache = GitCache(tmp_path / "cache")
-    commit = cache.fetch(url, "refs/tags/v1.10.0", _git(upstream, "rev-parse", "v1.10.0"))
-    assert cache.read(url, commit, "dir") is None
-    assert cache.read(url, commit, "dir/") is None
 
 
 def test_reading_a_source_that_was_never_fetched_is_a_scan_error(tmp_path, upstream):

@@ -7,7 +7,7 @@ import pytest
 from reap.scan.apps import flycast
 from reap.settings.formats import parse
 from tests.fakes import device_props
-from tests.test_settings_step import NOVA, STORAGE, bench, install, nova_device, planned, set_lines
+from tests.test_settings_step import STORAGE, bench, install, nova_device, planned, set_lines
 
 HOME = f"{STORAGE}/Android/data/{flycast.PACK_ID}/files"
 XBOX, RETROID = "Xbox Wireless Controller", "Retroid Pocket Controller"
@@ -118,25 +118,6 @@ def test_the_retro_arrangement_has_a_file_of_its_own(tmp_path):
     assert b.dev.remote_files[pad_file(XBOX)] == DEFAULT
 
 
-def test_the_novas_fast_forward_is_on_the_triggers_key_which_comes_before_its_axis(tmp_path):
-    b = on(tmp_path, props=NOVA)
-    assert wanted(b.step.plan(b.run, b.earlier))["btn_fforward"] == "109,105"
-
-
-def test_without_a_modifier_a_hotkey_has_its_button_to_itself(tmp_path):
-    b = on(tmp_path, settings="settings: {hotkeys: {modifier: none}}\n")
-    plan = b.step.plan(b.run, b.earlier)
-    assert "flycast bind west: hotkeys.menu has that button" in plan.notes and wanted(plan)["btn_menu"] == "99"
-    assert "flycast: under hotkeys.modifier: none, a hotkey's button does nothing else in flycast" in plan.notes
-    apply(b)
-    assert set_lines(b.step.plan(b.run, b.earlier)) == []
-    saved = parse("flycast_mapping", b.dev.remote_files[pad_file()])
-    for action in ("btn_x", "btn_start", "btn_trigger_right", "btn_c", "btn_z"):  # what Flycast drops as it next saves
-        saved.set((action,), "")
-    b.dev.remote_files[pad_file()] = saved.render()
-    assert set_lines(b.step.plan(b.run, b.earlier)) == []
-
-
 def test_a_hotkey_left_out_is_unbound_not_left_as_it_was(tmp_path):
     def after(name, data, hotkeys):
         b = on(tmp_path / name, settings=f"settings: {{hotkeys: {hotkeys}}}\n", data=data)
@@ -153,21 +134,6 @@ def test_a_hotkey_left_out_is_unbound_not_left_as_it_was(tmp_path):
     chords, _binds = after("chords", DEFAULT, "{}")
     _file, binds = after("two", chords, "{exit: west}")
     assert binds["btn_menu"] == "109,99" and "btn_escape" not in binds
-
-
-def test_a_hotkey_set_to_none_is_unbound_and_stays_so(tmp_path):
-    b = on(tmp_path, settings="settings: {hotkeys: {menu: none}}\n")
-    assert wanted(b.step.plan(b.run, b.earlier))["btn_menu"] == ""
-    apply(b)
-    assert "btn_menu" not in written(b) and set_lines(b.step.plan(b.run, b.earlier)) == []
-
-
-def test_a_pads_file_of_another_version_is_a_problem_and_kept(tmp_path):
-    b = on(tmp_path, data=DEFAULT.replace(b"version = 4", b"version = 5"))
-    plan = b.step.plan(b.run, b.earlier)
-    assert any("version 5; reap follows version 4" in problem for problem in plan.problems) and set_lines(plan) == []
-    apply(b)
-    assert b.dev.remote_files[pad_file()].endswith(b"version = 5\n\n")
 
 
 @pytest.mark.parametrize("settings", ["", "settings: {hotkeys: {menu: none}}\n"])

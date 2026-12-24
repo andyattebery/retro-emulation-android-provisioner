@@ -16,7 +16,8 @@ from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
 from reap.scan import cores, folders, models
 from reap.scan.apps import SCANNERS
-from reap.scan.compare import Report, compare, reproduce
+from reap.scan.apps.native import read_natives
+from reap.scan.compare import Report, _count, compare, reproduce
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
@@ -45,17 +46,18 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--reviewed", action="store_true", help="scan the reviewed commit, which must reproduce the stored scan")
     accept = actions.add_parser("accept", help="store the newest scan and record it as reviewed")
     accept.add_argument("app", metavar="APP")
-    core_part = parts.add_parser("cores", help="read RetroArch cores' library_name from their source")
+    core_part = parts.add_parser("cores", help="read RetroArch cores' names and frame sizes from their source")
     core_actions = core_part.add_subparsers(dest="action", metavar="ACTION")
     scan_cores = core_actions.add_parser("scan", help="read the head of each core's branch and report against its stored facts")
     scan_cores.add_argument("cores", nargs="*", metavar="CORE", help="cores to scan (default: every core with a Spec)")
     accept_core = core_actions.add_parser("accept", help="store the facts read at the head of the core's branch in data/cores/")
     accept_core.add_argument("core", metavar="CORE")
-    model_part = parts.add_parser("models", help="probe a model's controller on a device you hold")
+    model_part = parts.add_parser("models", help="probe a model's controller and screens on a device you hold")
     model_actions = model_part.add_subparsers(dest="action", metavar="ACTION")
-    probe = model_actions.add_parser("probe", help="probe the connected device's controller, one press at a time")
+    probe = model_actions.add_parser("probe", help="read the connected device's screens, and probe its controller one press at a time")
     probe.add_argument("-d", "--device", help="the ADB connection id, when more than one device is connected")
-    probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from the stored facts")
+    probe.add_argument("--slots", help="press only these slots, comma-separated (l2,r2); the rest come from today's session or the stored facts")
+    probe.add_argument("--screen", action="store_true", help="read only the screens, with nothing to press; the controller's facts come from today's session or the stored facts")
     accept_model = model_actions.add_parser("accept", help="store the latest probe session's facts in data/models/")
     accept_model.add_argument("profile", metavar="PROFILE", help="the built-in model profile the session is named for: rp-nova, not Retroid Pocket Nova")
     folder_part = parts.add_parser("folders", help="import each system's folder under the ROM folder from a layout file")
@@ -226,13 +228,10 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     return specs[core]
 
 
-def _read_core(spec: cores.Spec, cache: Any, commit: str) -> tuple[str, str]:
-    return cores.library_name(GitTree(cache, spec.repository, commit), spec)
-
-
 def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
-    """Each core's library_name at the head of its branch, reported against its stored facts, as _scan reports an
-    app's: a scanner problem or a failed fetch fails the run; a changed name doesn't."""
+    """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
+    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. A name that was read is still
+    compared when a frame can't be read."""
     failed = False
     for core in names:
         spec = _spec(specs, core)
@@ -244,20 +243,21 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
             print(f"{core}: couldn't fetch its source: {exc}", file=out)
             failed = True
             continue
+        tree = GitTree(cache, spec.repository, commit)
+        report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
         try:
-            name, where = _read_core(spec, cache, commit)
+            name, where = cores.library_name(tree, spec)
+            report = cores.compare(core, release, stored, name, where, None)  # stands when a frame can't be read
+            report = cores.compare(core, release, stored, name, where, read_natives(tree, spec.native))
         except ScanError as exc:
-            report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
             report.problems.append(str(exc))
-        else:
-            report = cores.compare(core, release, stored, name, where)
         print(report.render(), file=out)
         failed |= report.failed
     return 1 if failed else 0
 
 
 def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO, err: TextIO) -> int:
-    """The library_name at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
+    """The facts at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
     break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced, and says so."""
     spec = _spec(specs, core)
     try:
@@ -267,9 +267,12 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
         print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
-    name, _where = _read_core(spec, cache, commit)
-    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name))
-    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}", file=out)
+    tree = GitTree(cache, spec.repository, commit)
+    name, _where = cores.library_name(tree, spec)
+    native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
+    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native))
+    systems = f", with {_count(len(native), 'system')}" if native else ""
+    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{systems}", file=out)
     return 0
 
 
@@ -281,7 +284,7 @@ def _models(args: argparse.Namespace, probes_dir: Path, data: Path | None, adb: 
             return _accept_model(args.profile, profiles, probes_dir, data_dir / "models", out)
         today = clock() if clock else datetime.date.today().isoformat()
         slots = _slots(args.slots)
-        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err, slots)
+        return _probe(args.device, profiles, probes_dir, data_dir / "models", adb or Adb(), ask or _ask, today, out, err, slots, args.screen)
     except ReapError as exc:
         print(f"reap-scan: error: {exc}", file=err)
         return 1
@@ -321,11 +324,11 @@ def _slots(given: str | None) -> tuple[str, ...] | None:
 
 def _probe(
     device: str | None, profiles: list[dict], probes_dir: Path, models_dir: Path, adb: Any, ask: Any, today: str, out: TextIO, err: TextIO,
-    slots: tuple[str, ...] | None = None,
+    slots: tuple[str, ...] | None = None, screen: bool = False,
 ) -> int:
     dev = models.choose_device(adb, device)
     try:
-        session = models.probe(dev, ask, out, profiles, today, slots, lambda profile: appdata.load_controller(models_dir, profile))
+        session = models.probe(dev, ask, out, profiles, today, slots, lambda profile, model: models.known_facts(probes_dir, models_dir, profile, model, today), screen)
     except models.Refused as exc:
         folder = models.write_refused(probes_dir, exc)
         raise ScanError(f"{exc}; what it read is in {folder / 'raw'}") from None
@@ -340,10 +343,10 @@ def _probe(
     print(f"wrote {folder}", file=out)
     for warning in session.warnings:
         print(f"warning: {warning}", file=out)
-    controller = session.controller
+    facts = session.facts
     # Only a model a built-in profile matches is compared: an unknown model's slug can still be a profile's name.
-    if _matched_model(profiles, controller.profile) == controller.probed.model:
-        for line in models.compare_controller(controller, appdata.load_controller(models_dir, controller.profile)):
+    if _other_model(facts, _matched_model(profiles, facts.profile)) is None:
+        for line in models.compare_model(facts, appdata.load_model(models_dir, facts.profile)):
             print(line, file=out)
     return 0
 
@@ -351,6 +354,11 @@ def _probe(
 def _matched_model(profiles: list[dict], name: str) -> str | None:
     """The model string the built-in profile `name` matches, or None."""
     return next(((entry.get("match") or {}).get("model") for entry in profiles if entry.get("name") == name), None)
+
+
+def _other_model(facts: appdata.StoredModel, model: str | None) -> str | None:
+    """The model string of a block that wasn't probed on `model`, or None when each was."""
+    return next((each for each in facts.probed_on() if each != model), None)
 
 
 def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_dir: Path, out: TextIO) -> int:
@@ -363,18 +371,14 @@ def _accept_model(profile: str, profiles: list[dict], probes_dir: Path, models_d
     if folder is None:
         raise ScanError(f"no probe session for {profile} under {probes_dir}")
     facts = folder / "facts.json"
-    try:
-        controller = appdata.load_controller(folder, "facts")
-    except ConfigError as exc:
-        # load_controller's advice is to accept again, which can't help with a session's file; its detail can.
-        detail = str(exc).removeprefix(f"{facts}: ").removesuffix("; accept it again")
-        raise ScanError(f"{facts} isn't what the probe wrote; probe again ({detail})") from None
-    if controller is None:  # write_session always writes it, so only a hand deletion gets here
+    model = models.session_facts(folder)
+    if model is None:  # write_session always writes it, so only a hand deletion gets here
         raise ScanError(f"{folder} has no facts.json; probe again")
-    if controller.profile != profile:
-        raise ScanError(f"{facts} is for {controller.profile}, not {profile}")
-    if controller.probed.model != _matched_model(profiles, profile):
-        raise ScanError(f"{facts} is for model {controller.probed.model}, not {profile}'s {_matched_model(profiles, profile)}")
-    appdata.save_controller(models_dir, controller)
+    if model.profile != profile:
+        raise ScanError(f"{facts} is for {model.profile}, not {profile}")
+    matched = _matched_model(profiles, profile)
+    if (other := _other_model(model, matched)) is not None:
+        raise ScanError(f"{facts} is for model {other}, not {profile}'s {matched}")
+    appdata.save_model(models_dir, model)
     print(f"{profile}: accepted {folder / 'facts.json'} into {models_dir / f'{profile}.json'}", file=out)
     return 0

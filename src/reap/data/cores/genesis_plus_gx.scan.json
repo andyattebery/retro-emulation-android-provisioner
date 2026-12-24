@@ -1,7 +1,14 @@
 {
   "format": 1,
   "core": "genesis_plus_gx",
-  "source": {"repository": "https://github.com/libretro/Genesis-Plus-GX.git", "branch": "master", "commit": "f27655b592ef43f317272d79883bcaa10d3ac8ad"},
+  "source": {"repository": "https://github.com/libretro/Genesis-Plus-GX.git", "branch": "master", "commit": "51348f65738b0c75f4b8b4488fbc67645e3769af"},
   "library_name": "Genesis Plus GX",
+  "native": {
+    "sega_cd": {"size": [320, 224], "aspect": 1.306},
+    "sega_game_gear": {"size": [160, 144], "aspect": 1.333},
+    "sega_genesis": {"size": [320, 224], "aspect": 1.306},
+    "sega_master_system": {"size": [256, 192], "aspect": 1.524},
+    "sega_sg_1000": {"size": [256, 192], "aspect": 1.524}
+  },
   "options": null
 }

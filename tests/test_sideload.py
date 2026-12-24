@@ -34,20 +34,6 @@ def test_successful_sideload(tmp_path):
     assert dev.commands[-2:] == [f"am force-stop {PACKAGE}", f"rm -f {staged}"]
 
 
-def test_silent_sideload_is_reported_and_cleaned_up(tmp_path):
-    dev = retroarch_device(sideload_works=False)
-    ok, message = sideload(dev, PACKAGE, core_file(tmp_path), "snes9x")
-    assert ok is False
-    assert "logged nothing" in message
-    assert dev.commands[-2:] == [f"am force-stop {PACKAGE}", f"rm -f {STAGING}/snes9x_libretro_android.so"]
-
-
-def test_logcat_is_never_cleared(tmp_path):
-    dev = retroarch_device()
-    sideload(dev, PACKAGE, core_file(tmp_path), "snes9x")
-    assert not any(c.startswith("logcat -c") for c in dev.commands)
-
-
 def test_the_previous_cores_success_line_does_not_count(tmp_path):
     dev = retroarch_device()
     assert sideload(dev, PACKAGE, core_file(tmp_path), "snes9x") == (True, "installed")

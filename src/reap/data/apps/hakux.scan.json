@@ -11,6 +11,7 @@
     "x1box_prefs.xml": {"kind": "file", "format": "preferences", "keys_from": "own", "at": [{"base": "private", "path": "shared_prefs/x1box_prefs.xml", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "by_keycode", "modifier": null},
+  "native": null,
   "systems": null,
   "keys": [
     {"file": "x1box_prefs.xml", "key": ["app_theme"], "type": "string", "default": "system"},

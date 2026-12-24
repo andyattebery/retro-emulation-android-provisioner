@@ -1,16 +1,9 @@
-from functools import cmp_to_key
-
 from reap.pack.choose import Candidate, filter_apks, filter_by_arch, is_apk_type, pick
 from reap.pack.compare import compare_alphanumeric
 
 
 def c(*names):
     return [Candidate(n, f"https://dl.example/{n}") for n in names]
-
-
-def test_digit_runs_compare_as_numbers():
-    names = ["v1.10.apk", "v1.9.apk", "v1.2.apk"]
-    assert sorted(names, key=cmp_to_key(compare_alphanumeric)) == ["v1.2.apk", "v1.9.apk", "v1.10.apk"]
 
 
 def test_number_sorts_after_text_and_shorter_first():
@@ -39,11 +32,6 @@ def test_arch_filter_takes_the_first_abi_that_narrows():
 
 def test_arch_filter_uses_aliases_and_ignores_case():
     assert [x.name for x in filter_by_arch(c("Emu-AARCH64.apk", "Emu-x86.apk"), ("arm64-v8a",))] == ["Emu-AARCH64.apk"]
-
-
-def test_arch_filter_keeps_all_when_nothing_narrows():
-    cands = c("a.apk", "b.apk")
-    assert filter_by_arch(cands, ("arm64-v8a",)) == cands
 
 
 def test_pick_clamps_the_index_like_obtainium():

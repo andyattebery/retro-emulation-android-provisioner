@@ -705,6 +705,65 @@ RECEIVER = """\
 import android.content.SharedPreferences;
 """
 
+VIDEO_UI = """        	vres[i] = scalings[i] * 480;
+        	if (!config::Widescreen)
+        		resLabels[i] = std::to_string((int)(scalings[i] * 640)) + "x" + std::to_string((int)(scalings[i] * 480));
+        	else
+        		resLabels[i] = std::to_string((int)(scalings[i] * 480 * 16 / 9)) + "x" + std::to_string((int)(scalings[i] * 480));
+"""
+
+TRANSFORM = """\
+void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& height)
+{
+	getPvrFramebufferSize(rendCtx, width, height);
+	if (!rendCtx.isRTT)
+	{
+		// Render to screen
+		if (!config::EmulateFramebuffer)
+		{
+			float upscaling = config::RenderResolution / 480.f;
+			float w = width * upscaling;
+			float h = height * upscaling;
+			width = std::round(w);
+			height = std::round(h);
+		}
+	}
+	else
+	{
+		// Render to texture
+		if (!config::EmulateFramebuffer)
+		{
+			float upscaling = config::RenderResolution / 480.f;
+			float w = width * upscaling;
+			float h = height * upscaling;
+			width = std::round(w);
+			height = std::round(h);
+		}
+	}
+}
+
+float getOutputFramebufferAspectRatio()
+{
+	float aspectRatio;
+	if (config::Rotate90)
+	{
+		aspectRatio = 3.f / 4.f;
+	}
+	else
+	{
+		if (config::Widescreen && !config::EmulateFramebuffer)
+		{
+			aspectRatio = 16.f / 9.f;
+		}
+		else
+		{
+			aspectRatio = 4.f / 3.f;
+		}
+	}
+	return aspectRatio * config::ScreenStretching / 100.f;
+}
+"""
+
 FILES = {
     flycastoptions.OPTION_CPP: OPTION_CPP,
     flycastoptions.OPTION_H: OPTION_H,
@@ -722,6 +781,8 @@ FILES = {
     flycast.NAOMI_ROMS: NAOMI_ROMS,
     flycast.NAOMI_CART: NAOMI_CART,
     flycast.SETTINGS_UI: SETTINGS_UI,
+    flycast.VIDEO_UI: VIDEO_UI,
+    flycast.TRANSFORM: TRANSFORM,
     flycast.GUI: GUI,
     flycast.GUI_H: GUI_H,
     flycast.NULLDC: NULLDC,

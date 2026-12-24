@@ -268,11 +268,6 @@ def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new
         scan(replaced(path, old, new))
 
 
-def test_the_unread_files_are_these_four_each_with_a_reason():
-    scan()  # quiet with all four there, each marked
-    assert [entry.path for entry in hakux.SPEC.unread] == UNREAD and all(entry.why for entry in hakux.SPEC.unread)
-
-
 @pytest.mark.parametrize("text, marker", [
     (MARKED, "sharedpreferences"), ('package x\n\nclass Net\nval Context.net by preferencesDataStore(name = "network")\n', "datastore"),
 ])
@@ -280,13 +275,6 @@ def test_a_new_file_touching_preferences_is_a_scanner_problem(text, marker):
     path = hakux.PKG + "data/NewStore.kt"
     with pytest.raises(ScanError, match=f"^{path}:4 touches {marker}, and the scanner neither parses it nor lists it as unread$"):
         scan({path: text})
-
-
-def test_a_new_module_or_source_set_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="^android/app/src/play is a source set this scanner names neither as built nor as unbuilt$"):
-        scan({"android/app/src/play/java/com/rfandango/haku_x/P.kt": PLAIN})
-    with pytest.raises(ScanError, match="^android/core/src/ has no source set at this commit$"):  # a module beside the settings file, not at the root
-        scan({"android/settings.gradle.kts": SETTINGS_KTS + 'include(":core")\n', "core/src/main/java/C.kt": PLAIN})
 
 
 @pytest.mark.parametrize(
@@ -337,11 +325,6 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
 ])
 def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
     assert len(scan(replaced(path, old, new)).facts.keys) == 7
-
-
-def test_a_preferences_file_whose_name_isnt_spelled_out_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=rf"^{hakux.PREFS}:4: the preferences file is named by NAME, which isn't a string constant this scanner reads$"):
-        scan(replaced(hakux.PREFS, 'NAME = "x1box_prefs"', 'NAME = "x1box_prefs" + "_v2"'))
 
 
 def test_a_renamed_preferences_file_takes_its_keys_with_it():

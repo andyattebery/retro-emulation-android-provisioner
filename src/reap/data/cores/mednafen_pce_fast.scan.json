@@ -1,7 +1,11 @@
 {
   "format": 1,
   "core": "mednafen_pce_fast",
-  "source": {"repository": "https://github.com/libretro/beetle-pce-fast-libretro.git", "branch": "master", "commit": "2de1ce1c3f237b161c126c54ba407990bb86d1e9"},
+  "source": {"repository": "https://github.com/libretro/beetle-pce-fast-libretro.git", "branch": "master", "commit": "2e08e70fdb558ad865b738d48ffab5b03c4716e7"},
   "library_name": "Beetle PCE Fast",
+  "native": {
+    "nec_turbografx_16": {"size": [256, 240], "aspect": 1.215},
+    "nec_turbografx_cd": {"size": [256, 240], "aspect": 1.215}
+  },
   "options": null
 }

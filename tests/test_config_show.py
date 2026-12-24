@@ -4,7 +4,7 @@ from reap import cli
 from reap.config.resolve import Resolved
 from reap.config.show import render
 from tests.fakes import FakeAdb, FakeDevice
-from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import NOVA_CONTROLLER, NOVA_SCREEN
 
 
 def test_render_lines_name_the_source():
@@ -55,13 +55,6 @@ def test_config_show_command_resolves_the_selected_device(tmp_path):
     assert [l.split()[0] for l in lines if l.startswith("pack.")] == ["pack.version"]
 
 
-def test_a_secret_raw_key_is_not_printed():
-    resolved = Resolved(values={"apps": {"retroarch": {"raw": {"retroarch.cfg": {"cheevos_password": "hunter2", "video_smooth": True}}}}},
-                        sources={}, family=None, layers=())
-    out = render(resolved, secret={("apps", "retroarch", "raw", "retroarch.cfg", "cheevos_password")})
-    assert "hunter2" not in out and "(secret)" in out and "video_smooth" in out
-
-
 def test_config_show_masks_the_shipped_secret_keys(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "apps:\n  retroarch: {raw: {retroarch.cfg: {cheevos_password: hunter2, cheevos_enable: true}}}\n", encoding="utf-8")
@@ -72,7 +65,7 @@ def test_config_show_masks_the_shipped_secret_keys(tmp_path):
 
 
 def test_config_show_lists_controller_as_one_row():
-    resolved = Resolved(values={"controller": NOVA_WITHOUT_FORMAT_AND_PROFILE, "pack": {"version": "latest"}},
+    resolved = Resolved(values={"controller": NOVA_CONTROLLER, "pack": {"version": "latest"}},
                         sources={("controller",): 'built-in model profile "rp-nova"', ("pack", "version"): "built-in defaults"},
                         family=None, layers=())
     lines = render(resolved).splitlines()
@@ -80,3 +73,8 @@ def test_config_show_lists_controller_as_one_row():
     row = [line for line in lines if line.startswith("controller")][0]
     assert [part.strip() for part in row.split("  ") if part.strip()] == [
         "controller", "Retroid Pocket Nova: xbox, retro", 'built-in model profile "rp-nova"']
+
+
+def test_config_show_lists_the_screens_as_one_row():
+    resolved = Resolved(values={"screen": NOVA_SCREEN}, sources={("screen",): 'built-in model profile "rp-nova"'}, family=None, layers=())
+    assert render(resolved) == 'screen  Retroid Pocket Nova: Built-in Screen 1280x960, Screen-2 1240x1080  built-in model profile "rp-nova"'

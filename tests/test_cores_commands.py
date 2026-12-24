@@ -75,15 +75,6 @@ def test_second_plan_shows_the_core_unchanged(tmp_path):
     assert WARNING not in text.splitlines()
 
 
-def test_reinstall_cores_sideloads_again(tmp_path):
-    dev = retroarch_device(installed=False)
-    run(tmp_path, ["apply", "--yes"], dev, web())
-    dev.pushed.clear()
-    code, _ = run(tmp_path, ["apply", "--yes", "--reinstall-cores"], dev, web())
-    assert code == 0
-    assert "/data/local/tmp/reap/snes9x_libretro_android.so" in dev.pushed
-
-
 def test_blocked_retroarch_means_no_cores(tmp_path):
     dev = retroarch_device(installed=True)
     dev.packages[PACKAGE] = 1

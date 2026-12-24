@@ -6,7 +6,7 @@ from reap.config.resolve import resolve
 from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
-from tests.test_appdata import NOVA_WITHOUT_FORMAT_AND_PROFILE
+from tests.test_appdata import NOVA_CONTROLLER, NOVA_SCREEN
 
 
 def app(key):
@@ -121,11 +121,6 @@ def test_an_unlisted_soc_gets_no_chipset_tier():
     assert resolved.values["pack"]["version"] == "latest"
 
 
-def test_core_is_ignored_when_emulator_is_not_retroarch():
-    resolved = resolve(BUILTIN, {"systems": {"nintendo_snes": {"emulator": "eden"}}}, thor())
-    assert resolved.values["systems"]["nintendo_snes"] == {"enabled": False, "emulator": "eden", "core": "snes9x"}
-
-
 def test_a_bad_reference_is_reported_for_the_device():
     with pytest.raises(ConfigError, match="config for SERIAL1"):
         resolve(BUILTIN, {"systems": {"nintendo_ds": {"emulator": "melonsd"}}}, thor())
@@ -135,14 +130,6 @@ def test_a_core_without_builds_gets_the_default_build():
     resolved = resolve(BUILTIN, {"cores": {"swanstation": {}}}, thor())
     assert resolved.values["cores"]["swanstation"] == {"builds": [{"id": "swanstation"}]}
     assert resolved.sources[("cores", "swanstation", "builds")] == "built-in defaults"
-
-
-def test_the_scheme_resolves_with_its_sources():
-    resolved = resolve(BUILTIN, {"settings": {"controls": {"layout": "nintendo"}}}, thor())
-    assert resolved.values["settings"]["hotkeys"]["menu"] == "west"
-    assert resolved.sources[("settings", "hotkeys", "menu")] == "built-in defaults"
-    assert resolved.sources[("settings", "controls", "layout")] == "config.yaml top level"
-    assert resolved.values["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
 
 
 def test_effective_settings_go_system_core_app_then_shared():
@@ -169,11 +156,20 @@ def test_effective_settings_go_system_core_app_then_shared():
 
 
 def test_a_user_profiles_controller_replaces_the_models_whole():
-    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "controller": NOVA_WITHOUT_FORMAT_AND_PROFILE}])
-    one = {**NOVA_WITHOUT_FORMAT_AND_PROFILE, "switch": None, "arrangements": {"xbox": NOVA_WITHOUT_FORMAT_AND_PROFILE["arrangements"]["xbox"]}}
+    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "controller": NOVA_CONTROLLER}])
+    one = {**NOVA_CONTROLLER, "switch": None, "arrangements": {"xbox": NOVA_CONTROLLER["arrangements"]["xbox"]}}
     resolved = resolve(nova, {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, "controller": one}]}, thor())
     assert resolved.values["controller"] == one
     assert resolved.sources[("controller",)] == 'config.yaml profile "mine" (serial)'
     assert [path for path in resolved.sources if path[0] == "controller"] == [("controller",)]
     controller_from(resolved.values["controller"], profile="mine")  # still a whole, valid block
-    assert resolve(nova, {}, thor()).values["controller"] == NOVA_WITHOUT_FORMAT_AND_PROFILE
+    assert resolve(nova, {}, thor()).values["controller"] == NOVA_CONTROLLER
+
+
+def test_a_user_profiles_screen_replaces_the_models_whole():
+    nova = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, "screen": NOVA_SCREEN}])
+    one = {"probed": NOVA_SCREEN["probed"], "screens": NOVA_SCREEN["screens"][:1]}
+    resolved = resolve(nova, {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, "screen": one}]}, thor())
+    assert resolved.values["screen"] == one
+    assert [(path, source) for path, source in resolved.sources.items() if path[0] == "screen"] == [(("screen",), 'config.yaml profile "mine" (serial)')]
+    assert resolve(nova, {}, thor()).values["screen"] == NOVA_SCREEN

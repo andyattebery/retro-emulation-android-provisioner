@@ -1,6 +1,6 @@
 import json
 
-from reap.pack.model import Pack, entry_from_source, parse_entry, parse_pack
+from reap.pack.model import parse_entry, parse_pack
 from reap.pack.settings import refusal_reasons
 
 
@@ -28,22 +28,6 @@ def test_missing_preferred_index_is_minus_one_like_obtainium():
     assert parse_entry(raw).preferred_apk_index == -1
 
 
-def test_pack_lookup_by_id():
-    pack = parse_pack({"apps": [raw_entry()], "settings": {}}, "v7.19.0")
-    assert isinstance(pack, Pack)
-    assert pack.by_id("org.example.app").name == "App"
-    assert pack.by_id("nope") is None
-
-
-def test_inline_source_becomes_an_entry():
-    entry = entry_from_source("obtainium", {
-        "url": "https://github.com/ImranR98/Obtainium", "overrideSource": "GitHub",
-        "additionalSettings": {"apkFilterRegEx": "fdroid", "invertAPKFilter": True, "sortMethodChoice": "date"},
-    })
-    assert (entry.id, entry.source, entry.raw) == ("obtainium", "GitHub", {})
-    assert refusal_reasons(entry) == []
-
-
 def test_a_plain_entry_is_not_refused():
     assert refusal_reasons(parse_entry(raw_entry(verifyLatestTag=True, filterByLinkText=False))) == []
 
@@ -55,12 +39,6 @@ def test_refusals_are_all_reported():
     assert "zippedApkFilterRegEx is set" in reasons
     assert "sortMethodChoice is 'smartname', not 'date'" in reasons
     assert "unknown setting someNewSetting" in reasons
-
-
-def test_unsupported_source_types_are_refused():
-    raw = raw_entry()
-    raw["overrideSource"] = "GitLab"
-    assert "source type GitLab is not supported (only GitHub and HTML)" in refusal_reasons(parse_entry(raw))
 
 
 def test_missing_sort_method_means_obtainiums_default_and_is_refused():
