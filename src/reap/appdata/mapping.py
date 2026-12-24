@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
-from reap.appdata.scan import StoredScan, data_folder_moves, find_key, own_files, you_pick
+from reap.appdata.scan import Key, StoredScan, bool_words, data_folder_moves, find_key, own_files, you_pick
 from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
@@ -586,6 +586,53 @@ def _hint(word: str, choices: Iterable[str]) -> str:
     return f" (did you mean `{close[0]}`?)" if close else ""
 
 
+def _held(key: Key) -> set[str] | None:
+    """Every value the app's key can hold, by the stored scan: a bool's two words, an enum's values. None where the scan
+    doesn't say."""
+    if key.values is not None:
+        return {value for value, _label in key.values}
+    words = bool_words(key)
+    return set(words) if words is not None else None
+
+
+def _value_problems(setting: Setting, route: Route, key: Key | None) -> list[str]:
+    """What is wrong with a route's `values` for its setting. A file route's are checked against its `key` too: each is one
+    the key can hold, and a value of the setting's may be missing only where the key has none left for it, so the scan
+    shows that the app can't take it (docs/topics/scanning.md#appyaml-the-mapping)."""
+    filed = route.route == "file"
+    if route.values is None:
+        if filed and setting.type == "enum":
+            return ["an enum setting's file route needs values"]
+        if filed and setting.type == "bool" and key is not None and bool_words(key) is None:
+            return [f"{'/'.join(key.key)} isn't a bool key with a stored default, which says how the app spells true and false"]
+        return []
+    if setting.type == "number" and not setting.whole:
+        return ["only a whole number takes values"]
+    if setting.type == "bool" and filed:
+        return ["true and false are spelled as the key's stored default is, so a file route takes no values"]
+    if setting.type == "number":
+        allowed = tuple(text(number) for number in range(setting.min, setting.max + 1))
+    else:
+        allowed = {"enum": setting.values, "button": BUTTONS + ("none",), "bool": ("true", "false")}.get(setting.type)
+    if allowed is None:
+        return ["only an enum, a button, a whole number or a bool setting takes values"]
+    problems = []
+    if filed and setting.type == "button" and any(ours == "none" for ours, _theirs in route.values):
+        problems.append("values: unbound says how none is written")
+    given = {ours for ours, _theirs in route.values}
+    if unknown := sorted(given - set(allowed)):
+        problems.append(f"values: unknown {', '.join(unknown)}")
+    if not filed or setting.type not in ("enum", "number"):
+        return problems
+    taken, held = {theirs for _ours, theirs in route.values}, _held(key) if key is not None else None
+    if held is not None and (wrong := sorted(taken - held)):
+        problems.append(f"values: {'/'.join(key.key)} is one of {', '.join(sorted(held))}, not {', '.join(wrong)}")
+    absent = [value for value in allowed if value not in given]
+    if absent and (held is None or held - taken):
+        problems.append(f"values: missing {', '.join(absent)}")
+    return problems
+
+
 def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
@@ -686,6 +733,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if setting.input is not None:
                 problems.append(f"{here}: a number the {setting.input} rule reads takes no route")
                 continue
+            key = None
             if route.route == "file":
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
@@ -693,18 +741,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     problems.append(f"{here}: {problem}")
                 elif problem := key_problem(route.file, route.key):
                     problems.append(f"{here}: {problem}")
-                if setting.type == "enum" and route.values is None:
-                    problems.append(f"{here}: an enum setting's file route needs values")
-                if setting.type == "button" and route.values is not None and any(ours == "none" for ours, _theirs in route.values):
-                    problems.append(f"{here}: values: unbound says how none is written")
-            if route.values is not None and setting.type in ("path", "folder", "absolute_path"):
-                problems.append(f"{here}: only an enum or button setting takes values")
-            elif route.values is not None:
-                allowed = setting.values if setting.type == "enum" else BUTTONS + ("none",)
-                given = {ours for ours, _theirs in route.values}
-                if unknown := sorted(given - set(allowed)):
-                    problems.append(f"{here}: values: unknown {', '.join(unknown)}")
-                if route.route == "file" and setting.type == "enum" and (absent := sorted(set(allowed) - given)):
-                    problems.append(f"{here}: values: missing {', '.join(absent)}")
+                else:
+                    key = find_key(facts, route.file, route.key)
+            problems.extend(f"{here}: {problem}" for problem in _value_problems(setting, route, key))
     if problems:
         raise ConfigError(f"{mapping.app}.yaml:\n  " + "\n  ".join(problems))

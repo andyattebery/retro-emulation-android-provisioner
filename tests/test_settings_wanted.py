@@ -5,7 +5,8 @@ import pytest
 import yaml
 
 from reap.appdata import (
-    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Mapping, Place, Route, Source, StoredScan, data_dir, load_model, load_settings,
+    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Key, Mapping, Place, Route, Setting, Source, StoredScan, data_dir,
+    load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
 from reap.config.resolve import Resolved
@@ -192,6 +193,28 @@ def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
     assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"]
+
+
+def one_setting(setting, key, value, values=None):
+    """What a made-up app gets for one setting of yours, on a file route to its one key."""
+    place = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.ini"),))
+    stored = StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build("org.example", None, 34), "v1", {"a.ini": place}, None, (key,)))
+    mapping = Mapping("fakeapp", None, {setting.name: Route("file", file="a.ini", key=key.key, encoder="text", values=values)})
+    (got,) = app_wanted("fakeapp", mapping, stored, {setting.name: setting}, {setting.name: InEffect(value, "settings", True)}, None)
+    return got.value if isinstance(got, KeyChange) else got.text
+
+
+def test_a_value_is_written_as_the_apps_key_takes_it():
+    assert one_setting(Setting("x.on", "bool"), Key("a.ini", ("On",), "bool", default="no"), True) == "yes"
+    assert one_setting(Setting("x.n", "number", min=1, max=8, whole=True), Key("a.ini", ("N",), "int"), 3) == "3"
+    backend = Key("a.ini", ("B",), "enum", values=(("0", "OPENGL"), ("3", "VULKAN")), written_as="{value} ({label})")
+    assert one_setting(Setting("x.b", "enum", ("opengl", "vulkan")), backend, "vulkan", {"opengl": "0", "vulkan": "3"}) == "3 (VULKAN)"
+
+
+def test_a_value_the_app_has_none_for_is_a_note_and_nothing_written():
+    stretch = Key("a.ini", ("Stretch",), "bool", default="False")
+    shape = Setting("x.shape", "enum", ("original", "4:3", "stretch"))
+    assert one_setting(shape, stretch, "4:3", {"original": "False", "stretch": "True"}) == "fakeapp x.shape: it has no 4:3"
 
 
 def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():

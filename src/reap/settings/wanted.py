@@ -10,7 +10,8 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, no_folder, text,
+    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, find_key,
+    no_folder, text,
 )
 from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
@@ -166,13 +167,20 @@ def _is_action(name: str) -> bool:
 
 
 def _route(
-    app: str, name: str, route: Route, value: Any, mapping: Mapping, arrangement: Arrangement | None, chord: str | None
+    app: str, setting: Setting, route: Route, value: Any, mapping: Mapping, stored: StoredScan | None,
+    arrangement: Arrangement | None, chord: str | None,
 ) -> KeyChange | Instruction | Note:
-    """One setting by its route. `chord` is the modifier a hotkey action is held with."""
+    """One setting by its route. `chord` is the modifier a hotkey action is held with. A value the line leaves out is one
+    the app has none for, which check_mapping sees to."""
+    name = setting.name
     if route.route == "file":
+        if setting.type in ("enum", "number") and route.values is not None and text(value) not in dict(route.values):
+            return Note(f"{app} {name}: it has no {text(value)}")
+        key = find_key(stored.facts, route.file, route.key) if stored is not None else None
         try:
             encoded = encode(
-                route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement, chord=chord
+                route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement, chord=chord,
+                key=key,
             )
         except Unencodable as exc:
             return Note(f"{app} {name}: {exc}")
@@ -329,9 +337,9 @@ def app_wanted(
         chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
         if chord is not None and text(effective[name].value) == chord:  # no chord: an app may read it as the button alone
             got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
-            got.append(_route(app, name, route, "none", mapping, arrangement, None))  # or an earlier bind would stay
+            got.append(_route(app, settings[name], route, "none", mapping, stored, arrangement, None))  # or an earlier bind would stay
             continue
-        got.append(_route(app, name, route, effective[name].value, mapping, arrangement, chord))
+        got.append(_route(app, settings[name], route, effective[name].value, mapping, stored, arrangement, chord))
     got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, effective, arrangement)
     return _one_action_each(app, mapping, stored, got, mod)

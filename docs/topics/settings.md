@@ -260,6 +260,7 @@ Rules:
   `reap config show` show `(secret)` in its place.
 - **Once raw keys are written:**
   - a raw key beats a setting that writes the same key, and `plan` names both;
+  - a true or false is spelled as the key's stored default is (`yes` for a default of `no`), as a setting's is;
   - one that the app keeps in private storage can't be written over adb, so its route is by hand
     ([writing.md](writing.md#routes)).
 

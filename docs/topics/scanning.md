@@ -397,15 +397,23 @@ Each route:
 
 | route | holds | checked |
 |---|---|---|
-| `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; for an enum setting, `values` names every one of its values |
+| `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; `values` as below |
 | `by_hand` | `where`: where the setting is in the app; optionally `values` | text |
 | `import` | `file`: what reap writes for the app to import; `start: tap`, or `intent: <action>` for an intent the app exports | the shape only; **provisional** until the gate |
 | `automation` | `actions`: a non-empty list of adb steps; optionally `check`: what to look for on the screen afterwards | the shape only; **provisional** until the gate |
 
 - **`values`** maps each of the setting's values to the app's, as text, such as
-  `{xbox: "false", nintendo: "true"}`. Only an enum or a button setting takes it, and on any route every
-  setting value it names is one of the setting's: an enum's values, or for a button the 16 positions and
-  `none`.
+  `{xbox: "false", nintendo: "true"}`. An enum, a button, a whole number or a bool setting takes it, and on any route every
+  setting value it names is one of the setting's: an enum's values, for a button the 16 positions and
+  `none`, or a number from the setting's `min` to its `max`.
+- **On a file route, the stored scan decides what `values` may say:**
+  - a whole number without `values` is written as the number; with them, each number from `min` to `max` has one;
+  - a bool setting takes none. True and false are spelled as the key's stored `default` is, `yes` and `no` for a default of
+    `yes`, so a bool setting's key is a `bool` with a default;
+  - each app value is one the key can hold, where the scan says: a `bool`'s two words, or an enum's `values`;
+  - every one of an enum setting's values is there, unless the key has no value left for it. PPSSPP's `DisplayStretch` is a
+    `bool` whose words mean `original` and `stretch`, so the scan itself shows that `4:3` has nowhere to go. Then `plan`
+    notes `ppsspp display.aspect: it has no 4:3` for that value, and reap writes nothing.
 - **The gate** is the decision, once every app's routes are counted, whether reap builds imports and
   automation. Until then a mapping may record those two routes as candidates, checked for shape only.
 - **Checked when:** `load_mapping` refuses a mapping whose shape is wrong: a block, or a field of one, it
@@ -438,7 +446,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   `right_stick_down`, `right_stick_left` and `right_stick_right`. The triggers are the positions `l2` and
   `r2`: whether a model sends a keycode or an axis for them is for its controller facts and the encoder.
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
-- **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
+- **Encoders:** `text` (the value, or its `values` entry, as the app writes it in that key: true and false in the key's own
+  words, an enum's value in its `written_as` form), `keycode` (the position's keycode on this
   model, as a number; a position that sends only an axis there gets a note naming
   `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
