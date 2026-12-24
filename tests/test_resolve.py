@@ -173,3 +173,34 @@ def test_a_user_profiles_screen_replaces_the_models_whole():
     assert resolved.values["screen"] == one
     assert [(path, source) for path, source in resolved.sources.items() if path[0] == "screen"] == [(("screen",), 'config.yaml profile "mine" (serial)')]
     assert resolve(nova, {}, thor()).values["screen"] == NOVA_SCREEN
+
+
+WITH_A_SET = Builtin(
+    {**BUILTIN.defaults, "system_set": "none"},
+    [{"name": "sd8g2-builtin", "match": {"chipset": "snapdragon_8_gen_2"}, "system_set": "both-handhelds"}, *BUILTIN.profiles],
+    system_sets={"both-handhelds": ["nintendo_ds", "nintendo_3ds"], "old": ["nintendo_snes"]},
+)
+
+
+def enabled(resolved):
+    return {system: resolved.sources[("systems", system, "enabled")] for system, spec in resolved.values["systems"].items() if spec["enabled"]}
+
+
+def test_the_chipset_profiles_set_turns_its_systems_on_and_no_others():
+    resolved = resolve(WITH_A_SET, {}, thor())
+    assert enabled(resolved) == {"nintendo_ds": 'system set "both-handhelds"', "nintendo_3ds": 'system set "both-handhelds"'}
+    assert resolved.sources[("system_set",)] == 'built-in chipset profile "sd8g2-builtin"'
+    assert enabled(resolve(WITH_A_SET, {}, thor(soc_model="SM0000"))) == {}
+
+
+def test_your_pick_replaces_the_built_in_one_whole():
+    assert enabled(resolve(WITH_A_SET, {"system_set": "none"}, thor())) == {}
+    assert set(enabled(resolve(WITH_A_SET, {"system_set": "old"}, thor()))) == {"nintendo_snes"}
+
+
+def test_your_line_for_a_system_beats_the_set_whichever_of_your_tiers_picked_it():
+    user = {
+        "systems": {"nintendo_ds": {"enabled": False}, "nintendo_switch": {"enabled": True}},
+        "profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, "system_set": "both-handhelds"}],
+    }
+    assert set(enabled(resolve(WITH_A_SET, user, thor()))) == {"nintendo_3ds", "nintendo_switch"}

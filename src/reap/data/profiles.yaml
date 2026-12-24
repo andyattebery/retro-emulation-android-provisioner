@@ -1,7 +1,13 @@
 # Built-in profiles: tiers 2 (chipset) and 3 (model) of the waterfall.
-# docs/topics/defaults.md#model-profiles describes them. The model strings were read from the devices
+# docs/topics/defaults.md#chipset-profiles and #model-profiles describe them. The model strings were read from the devices
 # by device check 1 (docs/topics/devices.md#open-checks).
 profiles:
+  - name: snapdragon-865
+    match: {chipset: snapdragon_865}
+    system_set: up-to-sixth-gen
+  - name: snapdragon-8-gen-2
+    match: {chipset: snapdragon_8_gen_2}
+    system_set: up-to-sixth-gen
   - name: thor
     match: {model: "AYN Thor"}
   - name: rp5

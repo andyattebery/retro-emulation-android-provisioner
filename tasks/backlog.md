@@ -7,6 +7,10 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-24 system set: `plan` doesn't say which system set turned the systems on. A config that names only the SNES on an RP5 plans nine
+  apps and 24 cores with no word on why, or on `system_set: none`; `reap config show` says it. The pre-flight suggests one note naming the
+  set, what picked it and the way out. It adds to the approved design. (plans/2026-12-23-system-set.md, Pre-flight)
+
 - 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
   `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
   stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
@@ -171,6 +175,9 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-12-23 system set → display plan 4: the chipset profiles `snapdragon-865` and `snapdragon-8-gen-2` exist now, each with
+  `system_set: up-to-sixth-gen`; add the display values to them. The tests' default fake device is on a chip in no family (`SM0000`), so a
+  test of a chipset's values passes its own `ro.soc.model`. (tasks/2026-12-23-system-set.md)
 - 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
   (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
   that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`

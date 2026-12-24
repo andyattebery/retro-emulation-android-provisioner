@@ -47,9 +47,10 @@ def local_checks(ctx) -> list[Check]:
     else:
         if ctx.workspace.config_path.exists():
             enabled = sorted(s for s, spec in user.get("systems", {}).items() if spec.get("enabled"))
-            checks.append(Check(True, "config", f"{ctx.workspace.config_path} ({len(enabled)} systems enabled at top level)"))
+            picked = f", system_set {user['system_set']}" if "system_set" in user else ""
+            checks.append(Check(True, "config", f"{ctx.workspace.config_path} ({len(enabled)} systems enabled by name at top level{picked})"))
         else:
-            checks.append(Check(True, "config", "no config.yaml (nothing enabled)"))
+            checks.append(Check(True, "config", "no config.yaml (built-in defaults only)"))
         configured = user.get("extra_apks", {}).get("dir", builtin.defaults["extra_apks"]["dir"])
         folder = ctx.workspace.extra_apks_dir(configured)
         if not folder.is_dir():

@@ -1,0 +1,45 @@
+# The named sets of systems that `system_set` picks from (docs/topics/defaults.md#system-sets). This file is the source of truth.
+up-to-sixth-gen:
+  description: Everything up to the GameCube, PS2 and Xbox, with the DS and PSP
+  systems:
+    - arcade_finalburnneo
+    - arcade_mame2003plus
+    - atari_2600
+    - atari_5200
+    - atari_7800
+    - atari_jaguar
+    - atari_lynx
+    - cbs_colecovision
+    - commodore_64
+    - microsoft_xbox
+    - nec_supergrafx
+    - nec_turbografx_16
+    - nec_turbografx_cd
+    - nintendo_64
+    - nintendo_ds
+    - nintendo_famicom_disk_system
+    - nintendo_game_boy_advance
+    - nintendo_game_boy_color
+    - nintendo_game_boy
+    - nintendo_gamecube
+    - nintendo_nes
+    - nintendo_pokemon_mini
+    - nintendo_snes
+    - nintendo_super_game_boy
+    - nintendo_virtual_boy
+    - sega_32x
+    - sega_cd
+    - sega_dreamcast
+    - sega_game_gear
+    - sega_genesis
+    - sega_master_system
+    - sega_naomi
+    - sega_saturn
+    - sega_sg_1000
+    - snk_neo_geo
+    - snk_neo_geo_cd
+    - snk_neo_geo_pocket
+    - snk_neo_geo_pocket_color
+    - sony_playstation_2
+    - sony_playstation_portable
+    - sony_playstation

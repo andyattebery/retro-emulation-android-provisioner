@@ -1,4 +1,5 @@
-"""Builds one device's config from the seven tiers (docs/topics/configuration.md#the-waterfall)."""
+"""Builds one device's config from the seven tiers (docs/topics/configuration.md#the-waterfall) and the system set they
+pick (docs/topics/configuration.md#system-sets)."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ from typing import Any
 from reap.config.builtin import Builtin
 from reap.config.match import chipset_family, match_tier, matches
 from reap.config.merge import Layer, merge_layers
-from reap.config.validate import check_chipsets, validate_resolved
+from reap.config.validate import NO_SET, check_chipsets, validate_resolved
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
 
@@ -45,6 +46,18 @@ def _overrides(entry: dict) -> dict:
     return {key: value for key, value in entry.items() if key not in ("name", "match")}
 
 
+def _set_layer(builtin: Builtin, layers: list[Layer]) -> list[Layer]:
+    """The picked system set, as the layer that turns its systems on; no layer for `none`. The highest tier that has a
+    `system_set` picks it."""
+    picked = next((layer.data["system_set"] for layer in reversed(layers) if "system_set" in layer.data), NO_SET)
+    if picked == NO_SET:
+        return []
+    if picked not in builtin.system_sets:
+        raise ConfigError(f"system_set: the built-in data has no set named {picked}")
+    systems = {system: {"enabled": True} for system in builtin.system_sets[picked]}
+    return [Layer(3, f'system set "{picked}"', {"systems": systems})]
+
+
 def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
     family = chipset_family(facts.soc_model, merged_chipsets(builtin, user))
     layers = [Layer(1, "built-in defaults", builtin.defaults)]
@@ -59,13 +72,16 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             label = f'built-in {tier} profile "{profile["name"]}"'
             layers.append(Layer(_TIERS[("built-in", tier)], label, _overrides(profile)))
 
-    layers.append(Layer(4, "config.yaml top level", {k: v for k, v in user.items() if k != "profiles"}))
+    user_layers = [Layer(4, "config.yaml top level", {k: v for k, v in user.items() if k != "profiles"})]
 
     yours = [p for p in user.get("profiles", []) if matches(p["match"], facts, family)]
     for tier in ("chipset", "model", "serial"):
         for profile in (p for p in yours if match_tier(p["match"]) == tier):
             label = f'config.yaml profile "{profile["name"]}" ({tier})'
-            layers.append(Layer(_TIERS[("user", tier)], label, _overrides(profile)))
+            user_layers.append(Layer(_TIERS[("user", tier)], label, _overrides(profile)))
+
+    # the set sits above the built-in tiers and below yours, whichever tier picked it: any line of yours beats it
+    layers += _set_layer(builtin, layers + user_layers) + user_layers
 
     merged = merge_layers(layers)
     for key, spec in merged.values.get("cores", {}).items():

@@ -121,14 +121,14 @@ def test_devices_command_lists_facts_and_matches(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "profiles:\n  - name: mine\n    match: {serial: S1}\n", encoding="utf-8"
     )
-    adb = FakeAdb([FakeDevice("T1", props=device_props(**{"ro.serialno": "S1"}))])
+    adb = FakeAdb([FakeDevice("T1", props=device_props(**{"ro.serialno": "S1", "ro.soc.model": "SM8550"}))])
     out = io.StringIO()
     assert cli.main(["--workspace", str(tmp_path), "devices"], adb=adb, out=out) == 0
     text = out.getvalue()
     assert "S1  (T1)" in text
     assert "SM8550 -> snapdragon_8_gen_2" in text
     assert "codename thor" in text
-    assert "profiles   built-in: none; config.yaml: mine" in text
+    assert "profiles   built-in: snapdragon-8-gen-2; config.yaml: mine" in text
 
 
 def test_devices_lists_unknown_family(tmp_path):
@@ -139,6 +139,7 @@ def test_devices_lists_unknown_family(tmp_path):
 
 
 def test_devices_shows_the_chipset_description(tmp_path):
+    adb = FakeAdb([FakeDevice("T1", props=device_props(**{"ro.soc.model": "SM8550"}))])
     out = io.StringIO()
-    cli.main(["--workspace", str(tmp_path), "devices"], adb=FakeAdb([FakeDevice("T1")]), out=out)
+    cli.main(["--workspace", str(tmp_path), "devices"], adb=adb, out=out)
     assert "SM8550 -> snapdragon_8_gen_2 (Snapdragon 8 Gen 2 class, Adreno 740)" in out.getvalue()

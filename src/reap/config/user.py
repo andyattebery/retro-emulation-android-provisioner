@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Iterable
 
 import yaml
 
@@ -46,9 +47,15 @@ _Loader.add_constructor("tag:yaml.org,2002:int", _int_or_text)
 
 
 def load_user(
-    path: Path, system_ids: set[str], *, settings: dict[str, Setting] | None = None, apps: Apps | None = None
+    path: Path,
+    system_ids: set[str],
+    *,
+    system_sets: Iterable[str] | None = None,
+    settings: dict[str, Setting] | None = None,
+    apps: Apps | None = None,
 ) -> dict:
-    """Your config.yaml, checked against `settings` and `apps` (None means the shipped ones); {} when there is none."""
+    """Your config.yaml, checked against the names of the system sets (None means any name), and `settings` and `apps`
+    (None means the shipped ones); {} when there is none."""
     if not path.exists():
         return {}
     try:
@@ -65,5 +72,5 @@ def load_user(
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: the top level must be a map of settings")
-    validate_layer(data, str(path), user=True, system_ids=system_ids, settings=settings, apps=apps)
+    validate_layer(data, str(path), user=True, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
     return data

@@ -12,7 +12,7 @@ from tests.fakes import FakeDevice, device_props
 
 
 def test_read_facts():
-    assert read_facts(FakeDevice()) == DeviceFacts(
+    assert read_facts(FakeDevice(props=device_props(**{"ro.soc.model": "SM8550"}))) == DeviceFacts(
         connection_id="FAKE1",
         serial="THOR0001",
         manufacturer="AYN",

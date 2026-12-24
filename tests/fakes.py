@@ -12,13 +12,14 @@ from reap.device.adb import AdbEntry, InstallResult, MissingFile
 
 
 def device_props(**overrides: str) -> dict[str, str]:
-    """getprop values for a plausible 8 Gen 2 handheld; override any key."""
+    """getprop values for a plausible handheld; override any key. Its chip is in no family, so no built-in chipset profile
+    turns systems on in a test that names its own."""
     props = {
         "ro.serialno": "THOR0001",
         "ro.product.manufacturer": "AYN",
         "ro.product.model": "TestThor",
         "ro.product.device": "thor",
-        "ro.soc.model": "SM8550",
+        "ro.soc.model": "SM0000",
         "ro.product.cpu.abilist": "arm64-v8a",
         "ro.build.version.sdk": "34",
         "ro.opengles.version": "196610",

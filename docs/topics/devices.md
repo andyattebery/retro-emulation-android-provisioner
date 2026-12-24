@@ -35,7 +35,8 @@ To support another model:
    number ([cli.md](cli.md)).
 2. Put its settings in a profile that matches its model
    ([configuration.md](configuration.md#matching-a-device)), or contribute a built-in model profile.
-3. If its SoC part number is missing, add it to a chipset family.
+3. If its SoC part number is missing, add it to a chipset family. It then gets that family's built-in profile, which turns
+   systems on ([defaults.md](defaults.md#chipset-profiles)).
 4. Probe its controller and read its screens with `reap-scan models probe` ([scanning.md](scanning.md#the-model-probe)).
    - For a built-in model profile, `reap-scan models accept <profile>` stores the facts in
      `src/reap/data/models/<profile>.json`. No `controller:` or `screen:` goes into `profiles.yaml` by hand: one there
