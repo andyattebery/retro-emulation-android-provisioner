@@ -234,6 +234,18 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 13 | passed, with reap copying into the existing file: after `apply` wrote 13 keys, RetroArch's `retroarch.cfg` kept its owner (uid 10113) and mode 660; RetroArch read the binds, and a setting changed in its menu followed by a normal quit rewrote the file (its time and size changed, `menu_show_advanced_settings` went to `"false"`) with every key reap wrote still in it, and the next `plan` listed nothing. The first try, pushing the file and moving it over the old one, had failed this half: the file became the adb shell user's (uid 2000, mode 644, group 1078), which RetroArch's process (groups 3003, 1023 and 1015) could read but not write, so a normal quit with `config_save_on_exit = "true"` left it untouched | the Nova, Android 13, 2026-10-21 |
 | 15 | passed: `dumpsys activity permissions` lists each app's persisted picker grants under its uid: ES-DE's data folder (`primary:ES-DE`) and ROM folder (`75D7-DC5F:ROMs`), and Azahar's, Cemu's and DuckStation's picked folders | the Thor, Android 13, 2026-10-14 |
 | 15 | passed: right after ES-DE's first-run wizard (all-files access, then Android's folder picker for the data folder and for the ROM folder, each any folder, each with a persistable grant, then an optional "create system directories" step), the two grants `6AA3-1574:ES-DE` and `6AA3-1574:ROMs` appeared under ES-DE's uid; nothing was created under `Android/data`, and an existing data folder with `settings/es_settings.xml` was accepted as is | the Nova, Android 13, 2026-10-14 |
+| 12 | passed: on an exFAT card, reap (as the adb shell user) created a folder's file and wrote existing ones: ES-DE's gamelists under `ES-DE/gamelists/`, 11 of them, each read back | the RP5, Android 13, 2026-12-24 |
+| 21 | passed: under ARMSX2's uid the table lists `ROMs/ps2`, `BIOS/sony_playstation_2` and the data folder picked in its setup, and the next `plan` listed no pick | the RP5, Android 13, 2026-12-24 |
+| 22 | passed for a folder picked in setup's Custom folder: `Emulators/ARMSX2` holds `PCSX2-Android.ini`, and with `data_folder` naming it `plan` notes `armsx2 keeps its saves in .../Emulators/ARMSX2/memcards` | the RP5, Android 13, 2026-12-24 |
+| 24 | passed: `versionName=3.0.5` | the RP5, Android 13, 2026-12-24 |
+| 25 | passed: after one launch with no tap both files were there within the 30 s, Dolphin's own (`u0_a105`, mode 660), and still so after reap wrote them. The time wasn't measured | the RP5, Android 13, 2026-12-24 |
+| 26 | passed in the `xbox` arrangement: `ControllerNumber: 1`. `retro` wasn't looked at | the RP5, Android 13, 2026-12-24 |
+| 29 | passed: `ISOPaths = 1`, `ISOPath0` is the address of `ROMs/gc`, and `plan` listed no pick | the RP5, Android 13, 2026-12-24 |
+| 32 | passed for the files: `emu.cfg` and `data`, and no `mappings`. Whether it showed a dialog wasn't asked | the RP5, Android 13, 2026-12-24 |
+| 33 | passed in the `xbox` arrangement: `mappings/Android_Xbox Wireless Controller.cfg`, `version = 4`, but `triggers = 17,18,22,23`. `retro` wasn't tried | the RP5, Android 13, 2026-12-24 |
+| 36 | passed for the table: `ROMs/dreamcast` and `ROMs/naomi` under Flycast's uid. The game list wasn't looked at | the RP5, Android 13, 2026-12-24 |
+| 41 | passed: `ROMs/xbox` under hakuX's uid, and `plan` listed no pick for it | the RP5, Android 13, 2026-12-24 |
+| 49 | passed for the copy: two BIOSes, each with its `.mec`, in `Android/data/com.armsx2/files/bios`, and `plan` no longer asks. No game has been started yet | the RP5, Android 13, 2026-12-24 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.
 - Check 4 on the Nova:
@@ -297,5 +309,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 - Check 15: neither result recorded the lines' exact shape. reap reads the table as `uri_grants` does:
   every tree URI in the lines under the app's `* UID <uid> holds:` header, skipping one marked as not
   persisted, each decoded to a folder on the primary volume or an SD card
-  ([writing.md](writing.md#where-a-place-is-now)). The shape stays unrecorded until a capture of
-  `adb shell dumpsys activity permissions` on the Nova, before the settings step's first `apply` there.
+  ([writing.md](writing.md#where-a-place-is-now)). On the RP5 a kept grant is three lines: `UriPermission{<hash> <uri> [user 0]
+  [prefix]}`, then `targetUserId=… sourcePkg=… targetPkg=…`, then `mode=… persistable=0x3 persisted=0x1 persistedCreate=…`. The dump can
+  stop part way with a Java exception, and the grants after that point are then missing: a grant with no owner, which the picker leaves behind
+  after it has shown Dolphin's own folder, does it. `am force-stop com.android.documentsui` takes that grant away.
