@@ -15,7 +15,7 @@ the item, and where the detail is.
   removal of 2026-12-23 left them in. (tasks/2026-12-22-what-the-tests-catch.md, "Fourteen tests that go
   with their code, or stay with it")
 - 2026-12-22 copy-library-facts → copy-library's C3, seven optional BIOS entries (Atari 5200, 7800 and Lynx, Pokémon Mini, Master
-  System, Game Gear, Genesis); and a yes to measure `up-to-gamecube-ps2` before the RP5's copy.
+  System, Game Gear, Genesis).
   (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
