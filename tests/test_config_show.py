@@ -101,6 +101,14 @@ def test_config_show_says_what_auto_comes_to_for_each_wanted_app(tmp_path, props
     assert rows["settings.display.integer_scale"].split()[1:3] == ["true", "config.yaml"]  # its answer is each system's
 
 
+def test_auto_is_shown_as_no_more_than_the_app_has(tmp_path):
+    config = "system_set: none\nsystems: {microsoft_xbox: {enabled: true}}\nsettings: {display: {resolution_target: 2, resolution_scale_max: 8}}\n"
+    (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+    out = io.StringIO()
+    assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice(props=device_props(**RP5))]), out=out) == 0
+    assert any(line.startswith("settings.display.resolution_scale ") and "auto (hakux 4)" in line for line in out.getvalue().splitlines())
+
+
 def test_a_built_in_value_yours_beats_is_marked_unused(tmp_path):
     (tmp_path / "config.yaml").write_text("system_set: none\nsettings: {display: {resolution_scale_max: 3}}\n", encoding="utf-8")
     out = io.StringIO()

@@ -53,7 +53,8 @@ class Route:
     """How one setting reaches the app (docs/topics/scanning.md#the-two-files-for-each-app): a file reap writes
     (`file`, `key`, `encoder`), the app's own import (`file`, and `start: tap` or one `intent`), automation over
     adb (`actions`, and optionally the `check` to look for), or by hand (`where`). A by-hand route may name its `file` and
-    `key`: `where` is then the screen it's on, and its label and values come from the stored scan. `values` maps the
+    `key`: its label and values then come from the stored scan, and so does the screen it's on, or `where` says that for a key
+    the scan has no `menu_path` for. `values` maps the
     setting's values to the app's, as text. The import and automation shapes are provisional until the gate."""
 
     route: str
@@ -84,8 +85,8 @@ class Route:
             if given - {"file", "key", "encoder"}:
                 raise ValueError("a file route takes no where, start, intent, actions or check")
         elif self.route == "by_hand":
-            if "where" not in given:
-                raise ValueError("a by_hand route needs where")
+            if not given & {"where", "key"}:
+                raise ValueError("a by_hand route needs where, or the file and key of a setting the scan places")
             if given - {"where", "file", "key"} or ("file" in given) != ("key" in given):
                 raise ValueError("a by_hand route takes only where, values, and file and key together")
         elif self.route == "import":
@@ -757,6 +758,11 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     key = find_key(facts, route.file, route.key)
                     if route.route == "by_hand" and key.label is None:
                         problems.append(f"{here}: {'/'.join(key.key)} has no label in the stored scan to send you to")
+                    if route.route == "by_hand" and (route.where is None) != (key.menu_path is not None):
+                        problems.append(
+                            f"{here}: the stored scan says where {'/'.join(key.key)} is, so leave where out" if key.menu_path is not None
+                            else f"{here}: the stored scan doesn't say where {'/'.join(key.key)} is, so where has to"
+                        )
             problems.extend(f"{here}: {problem}" for problem in _value_problems(setting, route, key))
     if problems:
         raise ConfigError(f"{mapping.app}.yaml:\n  " + "\n  ".join(problems))

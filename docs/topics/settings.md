@@ -192,9 +192,10 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
   filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
   filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
-  filter, the backend and a scale of your own, by hand, and DuckStation and NetherSX2, whose every setting is by hand, are listed
-  every value but one worked out. A RetroArch core's own resolution is
-  one of its options, which reap doesn't write yet.
+  filter, the backend and a scale of your own, by hand; ARMSX2 the shape, the filter, the backend and the scale, and hakuX
+  the shape, the filter (`bilinear` alone) and the scale, by hand too. DuckStation and NetherSX2, whose every setting is by
+  hand, are listed every value but one worked out. A RetroArch core's own resolution is one of its options, which reap
+  doesn't write yet.
 - **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
   `auto` ([defaults.md](defaults.md#chipset-profiles)).
@@ -347,7 +348,8 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   `video_scale_integer_scaling`, are at their defaults; reap doesn't manage those.
 - **`resolution_fit`** gives an app's resolution scale. The height its picture is shown at is the screen's, or the screen's
   width over the app's own shape where that is less. The scale is the smallest whole number whose multiple of the app's 1x
-  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max`. The ceiling
+  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max` and the largest
+  the app has, where its stored scan lists them (hakuX stops at 4). The ceiling
   bounds this answer only: a number you write is written as you wrote it.
 
 A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note. Otherwise, where a rule has

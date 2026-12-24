@@ -403,4 +403,4 @@ def test_the_stored_scan_holds_what_the_mapping_names():
     named = [route.where.partition(": ")[2] for name, route in mapping.settings.items() if name.startswith("hotkeys.")]
     assert len(named) == 6 and set(named) <= labels
     assert {"Cross", "Circle", "Square", "Triangle"} <= labels
-    assert not mapping.uses()  # every route is by hand
+    assert mapping.uses() == mapping.shows()  # every route is by hand

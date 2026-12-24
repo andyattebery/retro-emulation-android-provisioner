@@ -1002,6 +1002,10 @@ def test_a_by_hand_route_to_a_key_goes_by_the_keys_label_and_values(tmp_path):
     assert by_hand(key, ", values: {opengl: opengl}").startswith("values: renderer is one of gl, software, not opengl")
     assert by_hand(key, "") == "an enum setting's by_hand route to a key needs values"
     assert by_hand(replace(key, label=None), ", values: {opengl: gl}") == "renderer has no label in the stored scan to send you to"
+    placed = replace(key, menu_path=("Settings", "Video"))
+    assert one_line(tmp_path, SCALE, replace(placed, type="enum"), "", "route: by_hand") is None
+    assert by_hand(placed, ", values: {opengl: gl}") == "the stored scan says where renderer is, so leave where out"
+    assert one_line(tmp_path, SCALE, key, "", "route: by_hand") == "the stored scan doesn't say where renderer is, so where has to"
     with pytest.raises(ConfigError, match="a by_hand route takes only where, values, and file and key together"):
         write(tmp_path, "settings:\n  display.backend: {route: by_hand, where: Video, file: retroarch.cfg}\n")
 

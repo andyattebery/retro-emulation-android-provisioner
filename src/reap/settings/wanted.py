@@ -15,7 +15,7 @@ from reap.appdata import (
 )
 from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
-from reap.settings.rules import Fit, work_out
+from reap.settings.rules import Fit, for_route, work_out
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
 
@@ -212,7 +212,8 @@ def _route(
         if key.values is not None and theirs not in dict(key.values):
             return Note(f"{app} {name}: it has no {text(value)}")
         shown = dict(key.values or ()).get(theirs) or theirs
-        return Instruction(name, f"{name}: {route.where}: {key.label} = {shown}", is_default=theirs == key.default)
+        where = " > ".join(key.menu_path) if key.menu_path is not None else route.where
+        return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
@@ -371,7 +372,7 @@ def app_wanted(
             continue
         value, why = effective[name].value, None
         if (rule := settings[name].rule_for(value)) is not None:
-            derived = work_out(rule, fit, _values(effective))
+            derived = work_out(rule, for_route(fit, route, stored), _values(effective))
             if fit.missing is not None and fit.screen is not None:
                 got.append(Note(f"{app} {name}: {fit.missing}"))
             if derived.value is None:

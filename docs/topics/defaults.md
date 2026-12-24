@@ -274,7 +274,7 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 | snapdragon-8-gen-2 | `1.5` | `4`; `2` for ARMSX2 and hakuX |
 
 - **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
-- **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
+- **ARMSX2 and hakuX** are set by hand, so `plan` lists the scale only where it isn't the 1x each starts at, or to go back to that.
 - **A model whose screen reap hasn't read** gets no scale from `auto`, whatever its chip: each app keeps its own. Which models
   have screen facts is in [devices.md](devices.md#screens).
 - **On a device in no family,** no app's scale is set. With `display.resolution_scale: auto` in your config and a `screen:` block in

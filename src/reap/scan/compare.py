@@ -110,7 +110,7 @@ def compare(
 ) -> Report:
     """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken, and with
     no stored scan, so is a used key the new scan lacks. So is one of `shows`, which a mapping sends you to by its label,
-    that has lost it."""
+    its menu_path and its values' labels, that has lost any of them."""
     if stored is None:
         report = Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places), systems=len(scan.facts.systems or {}))
         for file, key in sorted(uses - {(s.file, s.key) for s in scan.facts.keys}):
@@ -130,8 +130,10 @@ def compare(
             report.gone.append(line)
     for file, key in sorted(old.keys() & new.keys()):
         diff = _key_diff(old[file, key], new[file, key])
-        if (file, key) in shows and old[file, key].label is not None and new[file, key].label is None:
-            report.broken.append(f"{key_item(file, key)} lost its label {was}: a mapping sends you to it")
+        before, after = old[file, key], new[file, key]
+        lost = [name for name in ("label", "menu_path", "values") if getattr(before, name) is not None and getattr(after, name) is None]
+        if (file, key) in shows and lost:
+            report.broken.append(f"{key_item(file, key)} lost its {' and '.join(lost)} {was}: a mapping sends you to it")
         elif diff:
             report.changed.append(f"{key_item(file, key)}: {diff}{_at(scan, key_item(file, key))}")
     old_places, new_places = stored.facts.places, scan.facts.places

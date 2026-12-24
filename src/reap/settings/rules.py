@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from reap.appdata import Apps, Native, Screen, Setting, StoredScan, screen_from
+from reap.appdata import Apps, Native, Route, Screen, Setting, StoredScan, find_key, screen_from
 from reap.config.resolve import Resolved
 from reap.config.settings import effective
 from reap.install.wanted import wanted_keys
@@ -21,11 +21,13 @@ _SHAPES = {"4:3": 4 / 3, "16:9": 16 / 9}  # display.aspect's fixed ones; `origin
 class Fit:
     """What a rule goes by besides the settings: the `screen` apps open on, None where the model's hasn't been read, and
     the `native` size the picture is drawn at. That is None where there is no one size: an app that runs many systems, a
-    system whose games each have their own. `missing` says why, where reap should know the size and doesn't."""
+    system whose games each have their own. `missing` says why, where reap should know the size and doesn't. `largest` is the
+    most the app's own setting goes up to, where its stored scan lists what it takes."""
 
     screen: Screen | None = None
     native: Native | None = None
     missing: str | None = None
+    largest: int | None = None
 
 
 def screen_of(values: dict[str, Any]) -> Screen | None:
@@ -37,6 +39,16 @@ def screen_of(values: dict[str, Any]) -> Screen | None:
 def app_fit(screen: Screen | None, stored: StoredScan | None) -> Fit:
     """What a rule goes by for an app: its 1x size, from its stored scan. An app without one has a size reap doesn't know."""
     return Fit(screen, missing="its 1x size isn't known") if stored is None else Fit(screen, stored.facts.native)
+
+
+def for_route(fit: Fit, route: Route, stored: StoredScan | None) -> Fit:
+    """`fit` for a value that goes by `route`: where it's the number itself, no rule gives more than the largest whole number
+    the route's key takes, by the stored scan."""
+    if stored is None or route.key is None or route.values is not None:
+        return fit
+    key = find_key(stored.facts, route.file, route.key)
+    numbers = [int(value) for value, _label in key.values or () if value.isdecimal()]
+    return replace(fit, largest=max(numbers)) if numbers else fit
 
 
 @dataclass(frozen=True)
@@ -66,13 +78,14 @@ def _integer_fit(fit: Fit, values: dict[str, Any]) -> Derived:
 
 def _resolution_fit(fit: Fit, values: dict[str, Any]) -> Derived:
     """The smallest whole multiple of the app's 1x height that reaches display.resolution_target of the height its picture
-    is shown at, up to display.resolution_scale_max. Its picture is as high as the screen, or less where the screen is too
+    is shown at, up to display.resolution_scale_max and to what the app has. Its picture is as high as the screen, or less where the screen is too
     narrow for the app's shape."""
     if fit.native is None:
         return Derived(None)
     width, height = fit.screen.held
     shown = min(height, width / fit.native.aspect)
     target, most = values["display.resolution_target"], values["display.resolution_scale_max"]
+    most = most if fit.largest is None else min(most, fit.largest)
     reaches = max(1, math.ceil(target * shown / fit.native.size[1]))
     why = f"{reaches} reaches {target} of {round(shown)} lines"
     return Derived(min(reaches, most), why if reaches <= most else f"{why}; ceiling {most}")
@@ -100,7 +113,10 @@ def answers(resolved: Resolved, settings: dict[str, Setting], apps: Apps) -> dic
         values = {name: each.value for name, each in effects.items()}
         for name in [name for name in mapping.settings if name in effects]:
             rule = settings[name].rule_for(values[name])
-            if rule is None or (answer := work_out(rule, app_fit(screen, stored), values).value) is None:
+            if rule is None:
+                continue
+            fit = for_route(app_fit(screen, stored), mapping.settings[name], stored)
+            if (answer := work_out(rule, fit, values).value) is None:
                 continue
             level = ("settings",) if effects[name].where == "settings" else ("apps", app, "settings")
             got.setdefault((*level, *name.split(".")), []).append((app, str(answer)))
