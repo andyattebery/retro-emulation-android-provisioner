@@ -61,6 +61,10 @@ def test_a_hash_after_a_closed_quote_ends_the_line():
     assert parse_lines('a = "1" # b = "2"\nc = 3#4\n')[1] == {"a": "1", "c": "3"}
 
 
+def test_a_reference_line_that_names_nothing_is_passed_over():
+    assert parse_lines('#reference \n#reference ""\n#reference a.slangp\n')[0] == ["", "a.slangp"]
+
+
 def test_an_include_line_is_a_scanner_problem():
     with pytest.raises(ScanError, match="#include"):
         parse_lines('#include "other.slangp"\n')
@@ -69,7 +73,8 @@ def test_an_include_line_is_a_scanner_problem():
 def test_declarations_follow_includes_and_work_out_a_missing_step():
     pack = files({
         "a.slang": '#version 450\r\n#pragma name Blur\n#pragma parameter sat "Saturation" 1.2 0.0 2.0 0.05\n'
-        '#include "inc/b.inc"\n#pragma include_optional "gone.inc"\n#if 0\n#pragma parameter off "Under #if" 1 0 1 1\n#endif\n',
+        '#include "inc/b.inc"\n#pragma include_optional "gone.inc"\n#if 0\n#pragma parameter off "Under #if" 1 0 1 1\n#endif\n'
+        "#pragma format R16G16B16A16_SFLOAT\n",
         "inc/b.inc": '#pragma parameter warp "Warp" 0.05 0.0 0.25\n  #pragma parameter indented "no" 1 0 1 1\n#include "../c.inc"\n',
         "c.inc": '#pragma parameter sat "Saturation" 1.20 0 2 .05 // the same, written another way\n',
     })
@@ -86,9 +91,15 @@ def test_declarations_follow_includes_and_work_out_a_missing_step():
         ({"a.slang": '#version 450\n#include "gone.inc"\n'}, "a.slang:2: it includes gone.inc, which the pack doesn't hold"),
         ({"a.slang": '#version 450\n#include "inc\\\\b.inc"\n', "inc/b.inc": ""}, "a.slang:2: it includes"),
         ({"a.slang": "#version 450\n#include <b.inc>\n"}, "a.slang:2: an include that names no file"),
-        ({"a.slang": f'#version 450\n#pragma parameter sat "{"x" * 64}" 1 0 2 1\n'}, "RetroArch can't read the line"),
-        ({"a.slang": '#version 450\n#pragma parameter sat "Saturation" 1 0\n'}, "RetroArch can't read the line"),
-        ({"a.slang": '#version 450\n#pragma parameter sat "" 1 0 2 1\n'}, "RetroArch can't read the line"),
+        ({"a.slang": f'#version 450\n#pragma parameter sat "{"x" * 64}" 1 0 2 1\n'}, "can't read the line"),
+        ({"a.slang": '#version 450\n#pragma parameter sat "Saturation" 1 0\n'}, "can't read the line"),
+        ({"a.slang": '#version 450\n#pragma parameter sat "Saturation" 0.5 10\n'}, "can't read the line"),  # two numbers, not 0.5, 1 and 0
+        ({"a.slang": '#version 450\n#pragma parameter sat "Saturation" 123\n'}, "can't read the line"),
+        ({"a.slang": '#version 450\n#pragma parameter sat "' + "\u2605" * 22 + '" 1 0 2 1\n'}, "can't read the line"),  # 66 bytes
+        ({"a.slang": '#version 450\n#pragma parameter sat "" 1 0 2 1\n'}, "can't read the line"),
+        ({"a.slang": '#version 450\n#include "b.inc"\n', "b.inc": ""}, "a.slang:2: it includes b.inc, which the pack doesn't hold or holds empty"),
+        ({"a.slang": "#version 450\n#pragma format R8G8B8A8_SRGB\n#pragma format R8G8B8A8_SRGB\n"}, "a second #pragma format"),
+        ({"a.slang": "#version 450\n#pragma format RGBA8\n"}, "one RetroArch doesn't know"),
         ({"a.slang": '#version 450\n#pragma parameter sat "S" 1 0 2 1\n#include "b.inc"\n', "b.inc": '#pragma parameter sat "S" 1 0 3 1\n'}, "sat is declared two ways, in a.slang and in b.inc"),
         ({"a.slang": "#version 450\n#pragma name A\n#pragma name B\n"}, "a.slang: it is named twice"),
         ({"a.slang": '#version 450\n#include "a.slang"\n'}, "its includes nest more than 32 deep"),
@@ -215,7 +226,7 @@ def test_compare_reports_new_gone_and_changed(tmp_path):
     changed = {
         **CHAIN,
         "crt/shaders/one.slang": ONE.replace("1.2 0.0 2.0", "1.0 0.0 2.0") + '#pragma parameter gamma "Gamma" 2.2 1 3 0.1\n#pragma name One\n',
-        "crt/shaders/inc/geom.inc": "",
+        "crt/shaders/inc/geom.inc": "// declares nothing now\n",
         "crt/mid.slangp": '#reference "one.slangp"\nsat = "1.35"\n',
         "values/x.params": "sat = 1.5\n",
         "crt/new.slangp": 'shaders = 1\nshader0 = "gone.slang"\n',

@@ -253,14 +253,22 @@ def shader_path(written_in: str, written: str) -> str | None:
     return "/".join(parts) or None
 
 
-_NUMBER = re.compile(r"[ \t\n\v\f\r]*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
+_NUMBER = re.compile(
+    r"[ \t\n\v\f\r]*([-+]?)(?:(0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)(?:[pP][-+]?\d+)?)|(inf(?:inity)?|nan)|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
+    re.IGNORECASE,
+)
 
 
 def _number(text: str) -> float:
     """A value's text as RetroArch reads it into a parameter, `(float)strtod(text, NULL)`: the number the text starts
-    with, and 0 when it starts with none (libretro-common/file/config_file.c, config_get_float)."""
+    with, in decimal or in hex, or an infinity or a NaN, and 0 when it starts with none (libretro-common/file/
+    config_file.c, config_get_float)."""
     found = _NUMBER.match(text)
-    return float32(float(found.group(1))) if found else 0.0
+    if found is None:
+        return 0.0
+    sign, hexadecimal, named, decimal = found.groups()
+    value = float.fromhex(hexadecimal) if hexadecimal else float(named or decimal)
+    return float32(-value if sign == "-" else value)
 
 
 def _pass_json(each: ShaderPass) -> dict[str, str]:
@@ -507,7 +515,12 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
 
     A KeyError for a preset the facts don't hold; UnusablePreset, with the reason, for one reap can't use. Without
     `holds`, that is the stored reason. With it, as the reader calls this to work the reason out, the stored one is
-    ignored and each texture's path is asked of `holds`, whether the pack holds that file."""
+    ignored and each texture's path, as the chain leaves it, is asked of `holds`, whether the pack holds that file.
+
+    Two of the reasons are reap's, stricter than RetroArch, which loads such a preset: a wildcard in a path, which
+    RetroArch fills in from what is running, so that loading gives no one thing; and a file the pack doesn't hold that
+    is referenced below the preset's own lines, which RetroArch passes over with a warning
+    (video_shader_gather_reference_path_list)."""
     start = facts.presets[preset]
     if holds is None and start.unusable is not None:
         raise UnusablePreset(start.unusable)
@@ -521,16 +534,6 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
         if each.shader not in facts.shaders:
             raise _no_pass(each.shader)
     textures = dict(root.textures)
-
-    def held(texture: str) -> str:
-        if WILDCARD in texture:
-            raise _wildcard(texture)
-        if holds is not None and not holds(texture):
-            raise _no_texture(texture)
-        return texture
-
-    for each in textures.values():
-        held(each.path)
     parameters: dict[str, ShaderParameter] = {}
     for each in root.passes:
         declared = facts.declared(each.shader)
@@ -547,7 +550,7 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
                 target = shader_path(file_path, text)
                 if target is None:
                     raise _no_texture(text)
-                textures[name] = replace(textures[name], path=held(target))
+                textures[name] = replace(textures[name], path=target)
 
     def gather(file_path: str, file: ShaderPreset | ShaderValues, depth: int) -> None:
         if depth > MAX_REFERENCE_DEPTH:  # video_shader_gather_reference_path_list stops here without a word
@@ -563,4 +566,9 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
             if _lists_passes(later):
                 raise OddPreset(f"a reference after the first leads to a preset that lists passes: {later_path}")
         gather(path, start, 0)
+    for each in textures.values():  # RetroArch opens a texture once the chain is laid over, so only the last path counts
+        if WILDCARD in each.path:
+            raise _wildcard(each.path)
+        if holds is not None and not holds(each.path):
+            raise _no_texture(each.path)
     return ResolvedPreset(root.passes, textures, parameters, values)

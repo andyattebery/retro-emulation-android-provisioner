@@ -40,6 +40,24 @@ cached copy of the APK before anything was written, and the real file's counts a
 - The loader takes 76 ms, not the estimated 50 ("What the file costs").
 - `//key = "1"` is a line with the key `//key` to RetroArch, which knows no `//` comment. It is stored in `values` and
   nothing ever asks for it.
+- "6,428 `#pragma parameter` lines" below is 6,428 declarations in the 639 files the pass files read; the pack holds
+  7,086 such lines in all, some in files no pass reads.
+
+**The independent review** (a fresh Opus agent, with its own port of RetroArch's parser over libc's `sscanf` and
+`strtod`) found no wrong stored fact and no wrong value: all 1,822 presets, 22 values files and 1,089 pass files match
+the pack, and all 1,343 usable presets resolve as its port does. What it found, each checked before it was taken:
+
+| finding | what became of it |
+|---|---|
+| the pattern for a `#pragma parameter` line let a number be split: `"t" 0.5 10` read as 0.5, 1 and 0, where `sscanf` refuses the line | confirmed by running it. Each number is atomic now; tested. No line of the pack did it, and the stored file is the same byte for byte |
+| a text's 63 is bytes, not characters | taken: 22 `★` is refused |
+| a texture path a later file replaces had to exist too | taken: only the path the chain leaves counts, as RetroArch opens textures after the chain is laid over |
+| a `#reference` line naming nothing, an empty include, a second or unknown `#pragma format`, a value in hex | taken: the first is passed over, the next two are scanner problems, the last is read as `strtod` reads it |
+| a missing file deep in a chain is `unusable` here, and RetroArch only warns | kept, as the design says "anywhere in its chain"; the docs and the docstring now say it is reap's rule. 104 presets, each also unusable for a wildcard |
+| `ResolvedPreset` has no `feedback_pass` | not taken: the design leaves that line out of what S4 writes, and the facts hold it for whoever wants it |
+| the order of a pass file's parameters isn't RetroArch's where a file declares one after an `#include` (34 pass files) | the cost named on the card. scanning.md says so now |
+| three doc faults: "6,428 lines", "each shader", "followed by `=`" | corrected |
+| three tests restated the code | two removed; the one that pins the stored reason being raised is kept, since S3 relies on it |
 
 ## Decided by the user, 2026-12-24
 

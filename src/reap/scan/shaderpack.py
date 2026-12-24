@@ -85,7 +85,8 @@ def parse_lines(text: str) -> tuple[list[str], dict[str, str]]:
         comment = line.find("#")
         if comment == 0:
             if line.startswith("#reference "):
-                references.append(_value(line[len("#reference "):]))
+                if line[len("#reference "):]:  # RetroArch passes over one that names nothing at all
+                    references.append(_value(line[len("#reference "):]))
             elif line.startswith("#include "):
                 raise ScanError("it has an #include line, which the reader doesn't follow")
             continue
@@ -133,10 +134,24 @@ class Files:
         return self._lines[path]
 
 
-_FLOAT = rf"[{_SPACE}]*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
 # sscanf's "#pragma parameter %63s \"%63[^\"]\" %f %f %f %f" (glslang_util_cxx.cpp, glslang_parse_meta): an id of up to
-# 63 characters, a text of 1 to 63 between quotes, then three or four numbers. Each count is possessive, as sscanf is.
+# 63 bytes, a text of 1 to 63 between quotes, then three or four numbers. sscanf never gives back what it has read, so
+# each count is possessive and each number atomic: "0.5 10" is two numbers, never 0.5, 1 and 0.
+_FLOAT = rf"[{_SPACE}]*+((?>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))"
 _PARAMETER = re.compile(rf'#pragma parameter[{_SPACE}]*(\S{{1,63}}+)[{_SPACE}]*"([^"]{{1,63}}+)"{_FLOAT}{_FLOAT}{_FLOAT}(?:{_FLOAT})?')
+
+
+# The framebuffer formats RetroArch knows (gfx/drivers_shader/glslang_util.c, glslang_find_format).
+_FORMATS = frozenset(
+    f"{channels}_{kind}"
+    for channels, kinds in (
+        ("R8", "UNORM UINT SINT"), ("R8G8", "UNORM UINT SINT"), ("R8G8B8A8", "UNORM UINT SINT SRGB"),
+        ("A2B10G10R10", "UNORM_PACK32 UINT_PACK32"),
+        ("R16", "UINT SINT SFLOAT"), ("R16G16", "UINT SINT SFLOAT"), ("R16G16B16A16", "UINT SINT SFLOAT"),
+        ("R32", "UINT SINT SFLOAT"), ("R32G32", "UINT SINT SFLOAT"), ("R32G32B32A32", "UINT SINT SFLOAT"),
+    )
+    for kind in kinds.split()
+)
 
 
 def _held(value: float) -> float:
@@ -145,12 +160,15 @@ def _held(value: float) -> float:
 
 
 def _parameter(line: str) -> tuple[str, ShaderParameter] | None:
-    """One `#pragma parameter` line, or None for one RetroArch refuses. A line with no step gets a tenth of its range,
-    worked out in 32-bit floats as RetroArch does."""
+    """One `#pragma parameter` line, or None for one the reader can't read as sscanf would: RetroArch refuses a line with
+    fewer than three numbers or a text over 63 bytes, and reads a number in hex or an infinity, which the reader doesn't.
+    A line with no step gets a tenth of its range, worked out in 32-bit floats as RetroArch does."""
     found = _PARAMETER.match(line)
     if found is None:
         return None
     name, text, default, lowest, highest, step = found.groups()
+    if len(name.encode()) > 63 or len(text.encode()) > 63:  # sscanf counts bytes
+        return None
     try:
         low, high = _held(float(lowest)), _held(float(highest))
         stride = float32(float(step)) if step is not None else float32(_held(0.1) * _held(high - low))
@@ -184,10 +202,11 @@ def _flat(files: Files, path: str, top: bool, depth: int = 0) -> list[tuple[str,
             raise ScanError(f"{path}:{number}: an include that isn't UTF-8 ({exc})") from exc
         # RetroArch joins an include to its file's folder and leaves a backslash alone, which no folder's name holds.
         included = None if "\\" in written else shader_path(path, written)
-        if included is not None and files.holds(included):
+        # RetroArch fails to read an empty file as it fails to open a missing one.
+        if included is not None and files.holds(included) and files.lines(included) != [b""]:
             flat += _flat(files, included, False, depth + 1)
         elif not optional:
-            raise ScanError(f"{path}:{number}: it includes {written}, which the pack doesn't hold, so RetroArch refuses it")
+            raise ScanError(f"{path}:{number}: it includes {written}, which the pack doesn't hold or holds empty, so RetroArch refuses it")
     return flat
 
 
@@ -195,8 +214,9 @@ def declarations(files: Files, shader: str) -> tuple[str | None, list[str], dict
     """What RetroArch reads from the pass file `shader` and its includes (glslang_util_cxx.cpp, glslang_parse_meta):
     its `#pragma name`, the files that hold its `#pragma parameter` lines, in the order first read, and each such
     file's own declarations. A file RetroArch would refuse is a ScanError: a second name, a parameter line it can't
-    read, an id declared two ways."""
+    read, an id declared two ways, a second `#pragma format` or one that names no format."""
     name: str | None = None
+    formats = 0
     declared: dict[str, dict[str, ShaderParameter]] = {}
     seen: dict[str, tuple[ShaderParameter, str]] = {}
     for file, raw in _flat(files, shader, True):
@@ -213,12 +233,16 @@ def declarations(files: Files, shader: str) -> tuple[str | None, list[str], dict
         elif line.startswith("#pragma parameter "):
             read = _parameter(line)
             if read is None:
-                raise ScanError(f"{file}: RetroArch can't read the line {line!r}, so it refuses {shader}")
+                raise ScanError(f"{file}: the reader can't read the line {line!r} as RetroArch does; if RetroArch can't either, it refuses {shader}")
             each, parameter = read
             if each in seen and seen[each][0] != parameter:
                 raise ScanError(f"{shader}: {each} is declared two ways, in {seen[each][1]} and in {file}, so RetroArch refuses it")
             seen.setdefault(each, (parameter, file))
             declared.setdefault(file, {}).setdefault(each, parameter)
+        elif line.startswith("#pragma format "):
+            formats += 1
+            if formats > 1 or line[len("#pragma format "):].lstrip(" ") not in _FORMATS:
+                raise ScanError(f"{shader}: a second #pragma format, or one RetroArch doesn't know ({file}: {line!r}), so RetroArch refuses it")
     return name, list(declared), declared
 
 

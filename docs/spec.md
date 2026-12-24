@@ -275,7 +275,7 @@ checked, and on which device.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
   - `reap-scan shaders` reads the shader pack inside the RetroArch APK reap installs: every preset, the values files
-    presets reference, and every parameter each shader declares. The pack isn't in RetroArch's source, so this part
+    presets reference, and every parameter declared by a shader file a preset uses. The pack isn't in RetroArch's source, so this part
     reads an APK where the others read git.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
     mapping uses has gone.

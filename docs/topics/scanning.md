@@ -15,7 +15,7 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
 - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
   table](#the-folder-table)).
 - **`reap-scan shaders`:** reads the shader pack inside the RetroArch APK reap installs: every preset, and every
-  parameter each shader declares ([The shader pack](#the-shader-pack)).
+  parameter declared by a shader file a preset's pass names ([The shader pack](#the-shader-pack)).
 
 All but the folder table follow the same cycle. A new scan is compared with what's stored, and only `accept` changes
 the stored facts. The folder table is imported in one step, checked before anything is written.
@@ -929,8 +929,11 @@ yet. Abridged:
 | `parameters.<file>` | each `#pragma parameter` line that file itself holds, in order, by its id: `text`, `default`, `min`, `max`, `step` |
 
 - **Each declaration is stored once,** under the file that holds its line, since a pass file repeats what its includes
-  declare: the pack has 6,428 such lines, and its 1,089 pass files read 49,247. A pass file's parameters are those of
-  the files it `reads`, in that order.
+  declare: the 639 files the pack's 1,089 pass files read hold 6,428 declarations, and the pass files read 49,247. A
+  pass file's parameters are those of the files it `reads`, in that order. That isn't always the order RetroArch lists
+  them in: where a file declares a parameter after an `#include` line, RetroArch has the include's parameters first,
+  and here the file's own come first. 34 pass files differ so. The ids, the declarations and the values are the same.
+- **Only a file a pass names is read,** with its includes: 1,089 of the pack's 1,355 `.slang` files.
 - **A number is as RetroArch holds it,** a 32-bit float, written as the shortest decimal that reads back to it. A
   declaration with no step has a tenth of its range, which is what RetroArch gives it.
 - **All five of a declaration are kept,** because RetroArch's Vulkan driver fails a chain in which two passes declare
@@ -952,8 +955,9 @@ scanner problem. The APK is opened as a zip and nothing in it is run.
 
 - a line whose first character is `#` is a comment, unless it starts `#reference `, which names a file. A `#` later
   in a line ends it, unless it sits inside the line's first quotes;
-- a key is a run of printable characters followed by `=`; its value is what is between quotes, or the next run of
-  printable characters. Of two lines with one key, the first stands;
+- a key is a run of printable characters, and an `=` must follow it after a space: `sat="1"` is one run with no
+  `=` after it, and the line is ignored. Its value is what is between quotes, or the next run of printable
+  characters. Of two lines with one key, the first stands;
 - a path is taken from the folder of the file it is written in, a backslash read as a slash;
 - a pass's lines are `filter_linear`, `wrap_mode`, `frame_count_mod`, `srgb_framebuffer`, `float_framebuffer`,
   `mipmap_input`, `alias`, `scale_type`, `scale_type_x`, `scale_type_y`, `scale`, `scale_x` and `scale_y`, each with
@@ -975,7 +979,10 @@ parameter its passes declare, and each one's value.
 4. A line whose id no pass declares is never read. A line for one of the root's texture ids replaces that texture's
    path, taken from the folder of the file the line is in.
 
-**`unusable`** has four reasons, each naming the path, and each found anywhere in a preset's chain:
+**`unusable`** has four reasons, each naming the path, and each found anywhere in a preset's chain. RetroArch
+fails a preset for the first three where the file is a pass's or a texture's, on the way to the root, or one the
+preset itself references. Two cases are reap's, and RetroArch loads the preset: a file the pack doesn't hold that is
+referenced further down the chain, which RetroArch passes over with a warning, and a wildcard.
 
 | reason | presets, in RetroArch 1.22.2's pack |
 |---|---|
@@ -986,7 +993,8 @@ parameter its passes declare, and each one's value.
 
 479 of the 1,822 presets are unusable, 468 of them Mega Bezel's. Most reach
 `bezel/Mega_Bezel/resource/param_values/base/auto-settings.params`, whose references name a values file by the
-running core, driver and rotation (`$CORE$.params`), so what loading one gives isn't one thing.
+running core, driver and rotation (`$CORE$.params`). RetroArch fills the name in and loads the preset, so what
+loading one gives isn't one thing, and reap can't say what its values are.
 
 **The report:** `reap-scan shaders scan` reports the pack against the stored facts. A preset, a values file, a pass
 file or a declaration is New or Gone; a Changed preset names the fields that differ, with the keys of its `values`,
@@ -1003,9 +1011,11 @@ file of the pack has. It names the file, and nothing is compared or accepted unt
 - a path that is absolute or climbs out of the pack; a preset or a values file that isn't UTF-8;
 - a chain more than 16 references deep, one whose first references end at a file with no passes, or a reference
   after the first that leads to a preset that lists passes;
-- a pass file whose first line isn't `#version`, that includes a file the pack doesn't hold, that is named twice,
-  that holds a `#pragma parameter` line RetroArch can't read (a text of more than 63 characters, fewer than three
-  numbers), or whose files declare one id two ways;
+- a pass file whose first line isn't `#version`, that includes a file the pack doesn't hold or holds empty, that is
+  named twice, that has a second `#pragma format` or one RetroArch doesn't know, that holds a `#pragma parameter`
+  line RetroArch can't read (a text of more than 63 bytes, fewer than three numbers), or whose files declare one id
+  two ways. A declaration's number written in hex, or an infinity, stops the scan too: RetroArch reads those and the
+  reader doesn't;
 - an APK with no file under the root, or of another package.
 
 A preset isn't checked against RetroArch's limits on a whole chain: an id two of its passes declare differently, a

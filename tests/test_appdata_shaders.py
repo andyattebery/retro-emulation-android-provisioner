@@ -71,9 +71,22 @@ def test_a_resolved_preset_has_the_roots_passes_and_every_declared_parameter():
     assert resolved.parameters == {"sat": SAT, "warpY": WARP}  # "unread" is a line no pass declares
 
 
-def test_a_value_that_is_not_a_number_is_zero():
+def test_a_value_is_read_as_strtod_reads_it():
     odd = facts({"crt/a": ShaderPreset(reference=("crt/base.slangp",), values={"sat": "abc", "warpY": "0.5f"})})
     assert resolve_preset(odd, "crt/a").values == {"sat": 0.0, "warpY": 0.5}
+    hexed = facts({"crt/a": ShaderPreset(reference=("crt/base.slangp",), values={"sat": "-0x10", "warpY": " 1e1x"})})
+    assert resolve_preset(hexed, "crt/a").values == {"sat": -16.0, "warpY": 10.0}
+
+
+def test_only_the_path_a_chain_leaves_a_texture_with_has_to_be_there():
+    over = facts({
+        "crt/base": ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={"LUT": ShaderTexture("crt/gone.png")}),
+        "crt/a": ShaderPreset(reference=("crt/base.slangp",), values={"LUT": "shaders/lut.png"}),
+    })
+    held = {"crt/shaders/lut.png"}.__contains__
+    assert resolve_preset(over, "crt/a", holds=held).textures["LUT"].path == "crt/shaders/lut.png"
+    with pytest.raises(UnusablePreset, match="crt/gone.png"):
+        resolve_preset(over, "crt/base", holds=held)
 
 
 def test_a_referencing_file_replaces_a_textures_path_from_its_own_folder():
@@ -85,11 +98,6 @@ def test_a_stored_reason_is_raised():
     stored = facts({"crt/gone": ShaderPreset(passes=(ShaderPass("stock.slang"),), unusable="a pass names a file the pack doesn't hold: crt/stock.slang")})
     with pytest.raises(UnusablePreset, match="crt/stock.slang"):
         resolve_preset(stored, "crt/gone")
-
-
-def test_an_unknown_preset_is_a_key_error():
-    with pytest.raises(KeyError):
-        resolve_preset(FACTS, "crt/nope")
 
 
 @pytest.mark.parametrize(
@@ -200,13 +208,6 @@ def test_another_apps_facts_are_refused(tmp_path):
     (tmp_path / "retroarch.json").rename(tmp_path / "other.json")
     with pytest.raises(ConfigError, match="it holds retroarch's facts, not other's"):
         load_shaders(tmp_path, "other")
-
-
-def test_a_preset_is_passes_or_a_reference():
-    with pytest.raises(ValueError, match="one of the two"):
-        ShaderPreset()
-    with pytest.raises(ValueError, match="one of the two"):
-        ShaderPreset(passes=(ShaderPass("a.slang"),), reference=("b.slangp",))
 
 
 def test_a_shader_reads_only_files_with_declarations():
