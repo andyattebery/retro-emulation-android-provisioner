@@ -906,3 +906,7 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
 - 2026-12-24 on-screen-controls → the next change to those scanners: ARMSX2's and hakuX's touch controls are in files their scanners leave unread, so
   `plan` says "no key for it" of apps that have them. (src/reap/scan/apps/armsx2.py:177, src/reap/scan/apps/hakux.py:58)
+- 2026-12-24 gc-ps2-rp5 (the on-screen controls merge) → whoever next edits melonDS's or WatermelonDS's mapping: their
+  `controls.on_screen` lines are by hand with the two choices' labels typed in (`Always visible`, `Always invisible`) and
+  no key. The other by-hand lines there name the file and the key, so the scan vouches for them; this one should name
+  `soft_input_behaviour` if the stored scans carry its values. (src/reap/data/apps/melonds.yaml, watermelonds.yaml)
