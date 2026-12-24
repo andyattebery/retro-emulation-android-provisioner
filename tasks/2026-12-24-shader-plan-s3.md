@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 10:04 CST
-The plan is written and waits for the user's approval. Nothing built, nothing written to a device. Baseline: 2333 passed, 1 skipped.
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 10:24 CST
+The plan is approved. The by-hand device checks are running with the user, S-g first. Nothing built. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
 
@@ -72,7 +72,12 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   first, the device checks as Task 8 and the thirteen systems' defaults as Task 9, after the checks that gate them.
   Five of the seven checks need no code, so the plan puts them before Task 1 while the RP5 is here.
 
+- 2026-12-24 10:24 CST: the user approved the plan and chose the by-hand checks first ("Approve, checks first").
+  On the RP5, with RetroArch closed: `retroarch.cfg` copied to the scratchpad (114,223 bytes), and
+  `RetroArch/config/Snes9x/snes.slangp` (the three lines) and `snes.cfg` (`video_shader_enable = "true"`) pushed.
+  `retroarch.cfg` still has `video_driver = "gl"` and the switch false. Asked the user for S-g.
+
 ## Open / blocked
 
-- The user's approval of the plan.
+- S-g: the user's report of an SNES game under `gl`.
 - The device checks S-a to S-g wait for the user's "ready".

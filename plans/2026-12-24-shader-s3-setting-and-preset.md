@@ -22,7 +22,7 @@ on 2026-12-24 00:52 CST; its review, `tasks/2026-12-24-display-shaders-design-re
 **Not in this plan:** a name of several presets, and the Game Boy Advance and Game Boy Color defaults (S4); 120 Hz;
 adopting into the config what was set on the device; pushing the pack, which is planned only if check S-a fails; GLSL.
 
-**Status: written 2026-12-24, waiting for the user's approval.** Nothing is built. The record is
+**Status: approved by the user on 2026-12-24 ("Approve, checks first"),** the by-hand device checks before Task 1. The record is
 `tasks/2026-12-24-shader-plan-s3.md`.
 
 ## Decided by the user, in the design
