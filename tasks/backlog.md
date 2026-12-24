@@ -169,6 +169,18 @@ the item, and where the detail is.
   says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
   (docs/topics/scanning.md, "Keeping up with releases")
 
+From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
+
+- 2026-12-24 on-screen-controls: whether Nintendo systems get the Nintendo layout by default for every reap user; for now it's in the RP5's config only.
+  They would see A and B trade places, and X and Y, in the Nintendo systems on RetroArch, GameCube and Wii: A east, B south, but on the N64 A south
+  and B west. WatermelonDS's by-hand line would ask for its own default map. On a pad with Xbox letters, A would then be the button marked B.
+  (src/reap/data/defaults.yaml)
+- 2026-12-24 on-screen-controls: whether on-screen controls are hidden by default, in all but Dolphin, whose Wii games would have no controls.
+  (src/reap/data/defaults.yaml)
+- 2026-12-24 on-screen-controls (then a design): `controls.layout` turns RetroArch's own pad, not the console's buttons, so no value puts the
+  N64's A east and B south, and under `xbox` the Genesis's A, B and C are north, east and south. Where each core takes its console's buttons would have
+  to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
+
 ## Waits on a named plan
 
 - 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
@@ -803,10 +815,5 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 
 From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
 
-- 2026-12-24 on-screen-controls → the user: whether Nintendo's layout for Nintendo's systems, and hidden on-screen controls (all but Dolphin's, for the
-  Wii), become built-in defaults. Today each is a line in a config.
-- 2026-12-24 on-screen-controls → the user, then a design: `controls.layout` turns RetroArch's own pad, not the console's buttons, so no value puts the
-  N64's A east and B south, and under `xbox` the Genesis's A, B and C are north, east and south. Where each core takes its console's buttons would have
-  to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
 - 2026-12-24 on-screen-controls → the next change to those scanners: ARMSX2's and hakuX's touch controls are in files their scanners leave unread, so
   `plan` says "no key for it" of apps that have them. (src/reap/scan/apps/armsx2.py:177, src/reap/scan/apps/hakux.py:58)
