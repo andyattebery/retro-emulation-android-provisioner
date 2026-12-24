@@ -16,7 +16,7 @@ RP5 = device_props(**{
     "ro.product.device": "kona", "ro.build.version.sdk": "33",
 })
 OTHER = device_props(**{"ro.serialno": "NOVA0001", "ro.product.model": "Another handheld", "ro.product.device": "other", "ro.build.version.sdk": "33"})
-CHORDS = {"btn_menu": "109,99", "btn_quick_save": "109,103", "btn_jump_state": "109,102", "btn_fforward": "109,18+", "btn_escape": "109,108"}
+CHORDS = {"btn_menu": "109,99", "btn_quick_save": "109,103", "btn_jump_state": "109,102", "btn_fforward": "109,105", "btn_escape": "109,108"}
 # What Flycast v2.7 saves for the RP5's pad at its first press: its keys sorted as text, so bind10 comes before bind2.
 DEFAULT = b"""\
 [analog]

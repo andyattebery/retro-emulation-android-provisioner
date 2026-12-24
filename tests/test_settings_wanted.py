@@ -69,7 +69,7 @@ def test_an_axis_only_hotkey_is_a_note_naming_the_probe():
 
 
 def test_a_modifier_that_cannot_be_written_skips_the_hotkeys_with_one_note():
-    got = wanted("retroarch", eff(**{"hotkeys.modifier": "l2"}), RP5.arrangements["xbox"])  # the RP5's l2 is an axis
+    got = wanted("retroarch", eff(**{"hotkeys.modifier": "l2"}), THOR.arrangements["xbox"])  # the Thor's l2 is an axis
     assert notes(got) == [
         "retroarch: l2 sends only an axis on this model; probe it with reap-scan models probe --slots l2; its hotkeys"
         " aren't written without the modifier"

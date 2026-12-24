@@ -384,7 +384,7 @@ class Nova:
         self.dev.on("settings put", self._put)
         self.dev.on("getevent -p", lambda c: NOVA_RANGES)
         self.dev.on("getevent /dev/input/", self._capture)
-        self.dev.on("pkill -x getevent", lambda c: "")
+        self.dev.on("pkill -x getevent", self._pkill)
         self.dev.on("cmd notification", lambda c: "")
 
     def _xbox(self):
@@ -403,6 +403,12 @@ class Nova:
         if isinstance(capture, BaseException):
             raise capture
         return capture
+
+    def _pkill(self, command):
+        """`pkill` exits 1 with no getevent left to stop, as after its own timeout with nothing pressed (seen on the RP5)."""
+        if not command.endswith("|| true"):
+            raise DeviceError(f"FAKE1: `{command}` failed: ")
+        return ""
 
     def _switch(self, value, change):
         old, old_dumpsys = self._listed(), self._dumpsys()
@@ -477,7 +483,7 @@ def test_a_probe_session_records_both_arrangements_and_restores_the_switch():
     streamed = [record[0] for record in nova.dev.streams]
     assert streamed.count("getevent /dev/input/event5 2>&1") == 24 and streamed.count("getevent /dev/input/event6 2>&1") == 24 and len(streamed) == 48
     assert all(record[2] - record[1] <= 1 for record in nova.dev.streams)  # each stream closes at the release, before its SYN line
-    assert nova.dev.commands.count("pkill -x getevent") == 48 and nova.dev.commands.count("cmd notification cancel reap-probe") == 1
+    assert nova.dev.commands.count("pkill -x getevent || true") == 48 and nova.dev.commands.count("cmd notification cancel reap-probe") == 1
     assert session.facts.screen == ScreenFacts(c.probed, (Screen("Built-in Screen", (1280, 960), (960, 1280), (60, 120)),))
     assert session.raw["02-dumpsys-display.txt"] == NOVA_DISPLAY and nova.dev.commands[1] == "dumpsys display"  # before any press
     assert "03-input-devices.txt" in session.raw and "Vendor_2022_Product_3002.kl" in session.raw

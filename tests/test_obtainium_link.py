@@ -25,6 +25,12 @@ def test_the_link_holds_every_entry_exactly_as_published():
     assert not set(link) & set("'\" ;&|<>$`\\\n")
 
 
+def test_what_a_path_may_hold_as_it_is_stays_unescaped():
+    """Android takes no argument over 131,072 bytes, and v9.0.0's 84 entries are 144,101 with every sign escaped."""
+    link = pack_link([{"id": "a", "url": "https://example.org/x"}])
+    assert link == "obtainium://apps/%5B%7B%22id%22:%22a%22,%22url%22:%22https://example.org/x%22%7D%5D"
+
+
 def device(am_start):
     dev = FakeDevice()
     dev.on("mkdir -p", lambda c: "")

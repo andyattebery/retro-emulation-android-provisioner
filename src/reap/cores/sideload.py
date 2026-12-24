@@ -12,7 +12,8 @@ from reap.errors import DeviceError
 ACTIVITY = "com.retroarch.browser.debug.CoreSideloadActivity"
 STAGING = "/data/local/tmp/reap"
 SUCCESS = "Running RetroArch with core"
-POLLS = 16  # every 0.25 s: a fixed 4 s ceiling, which worked in earlier work; a 6 MB core copied in about 100 ms
+START_POLLS = 16  # every 0.25 s: 4 s for the copy to start, which takes a fraction of a second
+COPY_POLLS = 240  # 60 s for one that has started: the RP5 took over 4 s for fbneo (81 MB) and mame2003_plus (45 MB)
 sleep = time.sleep
 
 
@@ -32,6 +33,7 @@ def _installed(log: str, name: str) -> bool:
 def sideload(device: DeviceLike, package: str, local: Path, build_id: str) -> tuple[bool, str]:
     name = f"{build_id}{SUFFIX}"
     remote = f"{STAGING}/{name}"
+    copying = f"Copying {remote} "
     device.shell(f"mkdir -p {STAGING}")
     try:
         try:
@@ -47,15 +49,17 @@ def sideload(device: DeviceLike, package: str, local: Path, build_id: str) -> tu
         if errors:
             return False, f"the sideload activity refused to start: {'; '.join(errors)}"
         log = ""
-        for _ in range(POLLS):
+        for poll in range(COPY_POLLS):
             sleep(0.25)
             log = device.shell(f"logcat -d -T '{since}' -s sideload:D")
             if _installed(log, name):
                 return True, "installed"
+            if poll + 1 >= START_POLLS and copying not in log:
+                break
     finally:
         device.shell(f"am force-stop {package}")
         device.shell(f"rm -f {remote}")
-    if f"Copying {remote} " in log:
+    if copying in log:
         return False, "the copy started but never finished; see `adb logcat -s sideload System.err`"
     return False, (
         "the sideload logged nothing: RetroArch could not find the staged file, "

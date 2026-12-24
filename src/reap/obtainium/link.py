@@ -15,9 +15,9 @@ SCRIPT = f"{STAGING}/obtainium-import.sh"
 
 
 def pack_link(apps) -> str:
-    """Every entry as published, as compact JSON, percent-encoded as one path segment. With safe="" the link
-    holds only unreserved characters and %XX, so it is safe inside single quotes."""
-    return PREFIX + quote(json.dumps(list(apps), separators=(",", ":")), safe="")
+    """Every entry as published, as compact JSON, percent-encoded but for `:`, `,` and `/`, which a URI's path may hold and the
+    JSON is full of: Android takes no argument over 131,072 bytes. Nothing in the link needs care inside single quotes."""
+    return PREFIX + quote(json.dumps(list(apps), separators=(",", ":")), safe=":,/")
 
 
 def send(device: DeviceLike, link: str) -> str | None:

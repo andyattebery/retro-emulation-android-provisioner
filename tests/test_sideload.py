@@ -34,6 +34,20 @@ def test_successful_sideload(tmp_path):
     assert dev.commands[-2:] == [f"am force-stop {PACKAGE}", f"rm -f {staged}"]
 
 
+def test_a_copy_that_has_started_is_given_time_to_finish(tmp_path):
+    dev = retroarch_device()
+    staged = f"{STAGING}/fbneo_libretro_android.so"
+    reads = []
+
+    def slow_copy(command):
+        reads.append(command)
+        done = f"I sideload: Running RetroArch with core /data/user/0/{PACKAGE}/cores/fbneo_libretro_android.so\n"
+        return f"D sideload: Copying {staged} to /data/user/0/{PACKAGE}/cores\n" + (done if len(reads) > 80 else "")  # 20 s
+
+    dev.on(f"logcat -d -T '10-12 17:00:00.000' -s sideload:D", slow_copy)
+    assert sideload(dev, PACKAGE, core_file(tmp_path), "fbneo") == (True, "installed")
+
+
 def test_the_previous_cores_success_line_does_not_count(tmp_path):
     dev = retroarch_device()
     assert sideload(dev, PACKAGE, core_file(tmp_path), "snes9x") == (True, "installed")

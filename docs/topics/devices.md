@@ -100,8 +100,8 @@ attaches to the model's built-in profile as `controller:` when it loads
   ([Recorded properties](#recorded-properties)), not that file. Where that probe recorded an axis but
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
-- **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
-  fingerprint and date; the rest of its controller facts are the imported ones, which the probe's pre-checks confirmed
+- **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, and the RP5's on 2026-12-24, which gave their files
+  reap's own fingerprint and date; the rest of their controller facts are the imported ones, which the Nova's pre-checks confirmed
   where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
@@ -119,12 +119,12 @@ attaches to the model's built-in profile as `controller:` when it loads
     on axes 15 and 16, with no d-pad keycodes;
   - the triggers are 17 and 18 on the RP5 and the Thor in the Xbox arrangement, and 23 and 22 in retro;
   - the Nova, in both arrangements, and the DMG report 23 and 22.
-- **Trigger keycodes:** the DMG's and the Nova's triggers send a keycode as well as the axis, 104 and 105:
-  each press sent both (the DMG in the earlier probe, the Nova by reap on 2026-10-20, in both arrangements).
-  On the Nova the key came first, then the axis, in each of five recorded pulls; the DMG's order wasn't recorded.
-  For the RP5 and the Thor the earlier probe recorded only the axis; their key layouts also map the triggers
-  to 104 and 105, but no recorded press sent them, so their facts hold the axis alone until
-  `reap-scan models probe --slots l2,r2` is run on each.
+- **Trigger keycodes:** the DMG's, the Nova's and the RP5's triggers send a keycode as well as the axis, 104 and 105:
+  each press sent both (the DMG in the earlier probe, the Nova by reap on 2026-10-20 and the RP5 on 2026-12-24, in
+  both arrangements). On the Nova the key came first, then the axis, in each of five recorded pulls, and on the RP5
+  in each of four; the DMG's order wasn't recorded. For the Thor the earlier probe recorded only the axis; its key
+  layout also maps the triggers to 104 and 105, but no recorded press sent them, so its facts hold the axis alone until
+  `reap-scan models probe --slots l2,r2` is run on it.
 - **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so they
   aren't slots, and no controller facts name them.
 - **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so
@@ -162,7 +162,9 @@ Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel
 These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
-ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG, and 52, which needs a device of each chipset family. Checks 55 to 61 are the shaders': each needs RetroArch installed, started once and, but for 61, on Vulkan. No check has the number 31.
+ES-DE's gamelists, on the Nova; those from 19 on ran in part on the RP5, and the rest wait on a device where each app is set up from the
+start; 39 needs a Nova or a Pocket DMG, and 52 still needs a device on the Snapdragon 8 Gen 2. Checks 55 to 61 are the
+shaders': each needs RetroArch installed, started once and, but for 61, on Vulkan. No check has the number 31.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -245,6 +247,19 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 13 | passed, with reap copying into the existing file: after `apply` wrote 13 keys, RetroArch's `retroarch.cfg` kept its owner (uid 10113) and mode 660; RetroArch read the binds, and a setting changed in its menu followed by a normal quit rewrote the file (its time and size changed, `menu_show_advanced_settings` went to `"false"`) with every key reap wrote still in it, and the next `plan` listed nothing. The first try, pushing the file and moving it over the old one, had failed this half: the file became the adb shell user's (uid 2000, mode 644, group 1078), which RetroArch's process (groups 3003, 1023 and 1015) could read but not write, so a normal quit with `config_save_on_exit = "true"` left it untouched | the Nova, Android 13, 2026-10-21 |
 | 15 | passed: `dumpsys activity permissions` lists each app's persisted picker grants under its uid: ES-DE's data folder (`primary:ES-DE`) and ROM folder (`75D7-DC5F:ROMs`), and Azahar's, Cemu's and DuckStation's picked folders | the Thor, Android 13, 2026-10-14 |
 | 15 | passed: right after ES-DE's first-run wizard (all-files access, then Android's folder picker for the data folder and for the ROM folder, each any folder, each with a persistable grant, then an optional "create system directories" step), the two grants `6AA3-1574:ES-DE` and `6AA3-1574:ROMs` appeared under ES-DE's uid; nothing was created under `Android/data`, and an existing data folder with `settings/es_settings.xml` was accepted as is | the Nova, Android 13, 2026-10-14 |
+| 12 | passed: on an exFAT card, reap (as the adb shell user) created a folder's file and wrote existing ones: ES-DE's gamelists under `ES-DE/gamelists/`, 11 of them, each read back | the RP5, Android 13, 2026-12-24 |
+| 21 | passed: under ARMSX2's uid the table lists `ROMs/ps2`, `BIOS/sony_playstation_2` and the data folder picked in its setup, and the next `plan` listed no pick | the RP5, Android 13, 2026-12-24 |
+| 22 | passed for a folder picked in setup's Custom folder: `Emulators/ARMSX2` holds `PCSX2-Android.ini`, and with `data_folder` naming it `plan` notes `armsx2 keeps its saves in .../Emulators/ARMSX2/memcards` | the RP5, Android 13, 2026-12-24 |
+| 24 | passed: `versionName=3.0.5` | the RP5, Android 13, 2026-12-24 |
+| 25 | passed: after one launch with no tap both files were there within the 30 s, Dolphin's own (`u0_a105`, mode 660), and still so after reap wrote them. The time wasn't measured, and `GFX.ini`, which the check asks for too, wasn't looked at | the RP5, Android 13, 2026-12-24 |
+| 26 | passed in the `xbox` arrangement: `ControllerNumber: 1`. `retro` wasn't looked at | the RP5, Android 13, 2026-12-24 |
+| 29 | passed: `ISOPaths = 1`, `ISOPath0` is the address of `ROMs/gc`, and `plan` listed no pick | the RP5, Android 13, 2026-12-24 |
+| 32 | passed for the files: `emu.cfg` and `data`, and no `mappings`. Whether it showed a dialog wasn't asked | the RP5, Android 13, 2026-12-24 |
+| 33 | passed in the `xbox` arrangement: `mappings/Android_Xbox Wireless Controller.cfg`, `version = 4`, but `triggers = 17,18,22,23`. `retro` wasn't tried | the RP5, Android 13, 2026-12-24 |
+| 36 | passed for the table: `ROMs/dreamcast` and `ROMs/naomi` under Flycast's uid. The game list wasn't looked at | the RP5, Android 13, 2026-12-24 |
+| 41 | passed: `ROMs/xbox` under hakuX's uid, and `plan` listed no pick for it | the RP5, Android 13, 2026-12-24 |
+| 49 | passed for the copy: two BIOSes, each with its `.mec`, in `Android/data/com.armsx2/files/bios`, and `plan` no longer asks. No game has been started yet | the RP5, Android 13, 2026-12-24 |
+| 51 | DuckStation 0.1-8969 imports a file: `scph5501.bin`, picked by the user, is in `Android/data/com.github.stenzek.duckstation/files/bios` under the name of its MD5, and its grants hold `ROMs/psx` alone | the RP5, Android 13, 2026-12-24 |
 | 52 | passed on the Snapdragon 865: with `video_driver = "vulkan"`, an N64 game (mupen64plus_next, the GLES 3 build) and a Saturn game (yabasanshiro) both worked. Not tried on an 8 Gen 2 | the RP5, RetroArch 1.22.2, 2026-12-24 |
 | 55 | passed: the three-line preset in `RetroArch/config/Snes9x/snes.slangp` gave an SNES game the CRT look. `dataDir` and `bundle_assets_dst_path` were both `/data/user/0/com.retroarch.aarch64` | the RP5, RetroArch 1.22.2, 2026-12-24 |
 | 56 | the first half passed: with the switch true in `Snes9x/snes.cfg` and false in `retroarch.cfg`, an SNES game had the shader and an NES game didn't. The second half, `"false"` in a folder over a core's preset, wasn't looked at | the RP5, 2026-12-24 |
@@ -316,5 +331,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 - Check 15: neither result recorded the lines' exact shape. reap reads the table as `uri_grants` does:
   every tree URI in the lines under the app's `* UID <uid> holds:` header, skipping one marked as not
   persisted, each decoded to a folder on the primary volume or an SD card
-  ([writing.md](writing.md#where-a-place-is-now)). The shape stays unrecorded until a capture of
-  `adb shell dumpsys activity permissions` on the Nova, before the settings step's first `apply` there.
+  ([writing.md](writing.md#where-a-place-is-now)). On the RP5 a kept grant is three lines: `UriPermission{<hash> <uri> [user 0]
+  [prefix]}`, then `targetUserId=… sourcePkg=… targetPkg=…`, then `mode=… persistable=0x3 persisted=0x1 persistedCreate=…`. The dump can
+  stop part way with a Java exception, and the grants after that point are then missing: a grant with no owner, which the picker leaves behind
+  after it has shown Dolphin's own folder, does it. `am force-stop com.android.documentsui` takes that grant away.
