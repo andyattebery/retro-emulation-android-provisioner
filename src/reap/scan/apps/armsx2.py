@@ -20,6 +20,7 @@ Files read:
 - ui/memorycards/, ui/saves/ and pcsx2/Pcsx2Config.cpp: the memory card and save state folders. The core would take
   others from [Folders] in the INI, but the app's own screens read the folders under the data folder, so nothing moves
   these places but the data folder;
+- pcsx2/GS/: the size of a game's picture at a resolution of 1x, and its shape;
 - app/build.gradle.kts and tools/build-release-apk.sh: the build. The source names no current version: the script passes
   one in, which ARMSX2's release workflow takes from the tag, so the version is the release's name.
 
@@ -45,6 +46,7 @@ from reap.net import Http
 from reap.scan.apps import android, armsx2settings
 from reap.scan.apps.android import Layout, Spec, Unread
 from reap.scan.apps.cpp import find, strip_comment
+from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.models import KEYCODES
 from reap.scan.release import Release, pack_release
@@ -66,11 +68,38 @@ STATES = PKG + "ui/saves/SaveCatalog.kt"
 NATIVE = ROOT + "app/src/main/cpp/native-lib.cpp"
 NATIVE_APP = MAIN + "kr/co/iefriends/pcsx2/NativeApp.java"
 CORE = "pcsx2/Pcsx2Config.cpp"
+VIDEO = "pcsx2/GS/GSState.cpp"
+MODES = "pcsx2/GS/GS.h"
+RENDERER = "pcsx2/GS/Renderers/Common/GSRenderer.cpp"
 GRADLE = ROOT + "app/build.gradle.kts"
 RELEASE_APK = ROOT + "tools/build-release-apk.sh"
 FILES = (MAPPINGS, RUNTIME, SETUP, SETUP_MODEL, CARDS, STATES, NATIVE, NATIVE_APP, CORE, GRADLE, RELEASE_APK, *armsx2settings.FILES)
 PREFS = "ARMSX2.xml"
 INI = "PCSX2-Android.ini"
+
+# A game's picture in the console's NTSC mode, which the resolution multiplies. The table has a field's lines, and two fields
+# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more.
+_NTSC = r"^static inline constexpr GSVector4i VideoModeOffsets\[6\] = \{\n\tGSVector4i::cxpr\("
+_CARRIED = (  # from the table's first row to the picture: the mode it is for, the table overscan off takes, the resolution
+    (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
+    (VIDEO, r"^\tvideomode = static_cast<int>\(videoModeIn\) - 1;$"),
+    (VIDEO, r"^\tconst GSVector4i offsets = !GSConfig\.PCRTCOverscan \? VideoModeOffsets\[videomode\] : "),
+    (RENDERER, r"^\tconst GSVector2i resolution = PCRTCDisplays\.GetResolution\(\);\n\tfs = GSVector2i\("
+     r"static_cast<int>\(static_cast<float>\(resolution\.x\) \* GetUpscaleMultiplier\(\)\),\n"
+     r"\t\tstatic_cast<int>\(static_cast<float>\(resolution\.y\) \* GetUpscaleMultiplier\(\)\)\);$"),
+)
+FRAME = Frame(
+    Read(VIDEO, _NTSC + r"(\d+), 224, ", (*_CARRIED, (VIDEO, r"^\tresolution\.x = std::min\(resolution\.x, offsets\.x\);$"))),
+    Stated(224 * 2, (
+        (VIDEO, _NTSC + r"\d+, 224, "),
+        (VIDEO, r"^\tconst bool is_full_height = interlaced \|\| "),
+        (VIDEO, r"^\tresolution\.y = std::min\(resolution\.y, is_full_height \? offsets\.y << 1 : offsets\.y\);$"),
+        *_CARRIED,
+    )),
+    Read(RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n"
+         r"\t\telse\n\t\t\ttargetAr = ([\d.]+)f / ([\d.]+)f;$"),
+)
+FRAME_AT = {(armsx2settings.SAVED_AS, "showOverscan"): "false", (armsx2settings.SAVED_AS, "aspectRatio"): "1"}  # 1 is Auto
 
 # A label with an escape or a template isn't read: it isn't the text the app shows.
 _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
@@ -219,8 +248,10 @@ def scan(tree: Tree) -> Scan:
     keys += armsx2settings.keys(tree.read, PREFS, where)
     where["input"] = f"{MAPPINGS}:{find(lines[MAPPINGS], 'put(physical, action.targetKeyCode)', MAPPINGS, 'the bind lookup')}"
     _pins(lines)
+    at_defaults(keys, FRAME_AT)
+    native, where["native"] = read_native(tree, FRAME)
     android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
-    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
 
 def _lines(text: str, path: str) -> list[str]:

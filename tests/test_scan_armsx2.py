@@ -4,12 +4,12 @@ import json
 
 import pytest
 
-from reap.appdata import Alternative, Build, Input, Key, Mover, Place, key_item, data_dir, load_mapping, load_stored, place_item
+from reap.appdata import Alternative, Build, Input, Key, Mover, Native, Place, key_item, data_dir, load_mapping, load_stored, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, STATES
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, MODES, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RENDERER, RUNTIME, SETUP, SETUP_MODEL, STATES, VIDEO
 from reap.scan.tree import DictTree
 from tests.armsx2_tree import SETTINGS_FILES
 from tests.fakenet import FakeWeb
@@ -115,6 +115,30 @@ Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(JNIEnv *env, jclass clazz,
     CORE: '''	Savestates = LoadPathFromSettings(si, DataRoot, "Savestates", "sstates");
 	MemoryCards = LoadPathFromSettings(si, DataRoot, "MemoryCards", "memcards");
 ''',
+    VIDEO: '''static inline constexpr GSVector4i VideoModeOffsets[6] = {
+	GSVector4i::cxpr(640, 224, 642, 25),
+	GSVector4i::cxpr(640, 256, 676, 36),
+};
+static inline constexpr GSVector4i VideoModeOffsetsOverscan[6] = {
+	GSVector4i::cxpr(711, 240, 498, 17),
+};
+	videomode = static_cast<int>(videoModeIn) - 1;
+	const GSVector4i offsets = !GSConfig.PCRTCOverscan ? VideoModeOffsets[videomode] : VideoModeOffsetsOverscan[videomode];
+	const bool is_full_height = interlaced || GSConfig.InterlaceMode == GSInterlaceMode::Off;
+	resolution.x = std::min(resolution.x, offsets.x);
+	resolution.y = std::min(resolution.y, is_full_height ? offsets.y << 1 : offsets.y);
+''',
+    MODES: "enum class GSVideoMode : u8\n{\n\tUnknown,\n\tNTSC,\n\tPAL,\n};\n",
+    RENDERER: '''	const GSVector2i resolution = PCRTCDisplays.GetResolution();
+	fs = GSVector2i(static_cast<int>(static_cast<float>(resolution.x) * GetUpscaleMultiplier()),
+		static_cast<int>(static_cast<float>(resolution.y) * GetUpscaleMultiplier()));
+	if (EmuConfig.CurrentAspectRatio == AspectRatioType::RAuto4_3_3_2)
+	{
+		if (is_progressive)
+			targetAr = 3.0f / 2.0f;
+		else
+			targetAr = 4.0f / 3.0f;
+''',
     GRADLE: '''val armsx2ApplicationId = providers.gradleProperty("armsx2.applicationId").orElse("com.armsx2")
         applicationId = armsx2ApplicationId.get()
         targetSdk = 37
@@ -168,8 +192,18 @@ def test_the_places_build_version_and_input():
 
 def test_every_item_says_where_it_was_found():
     scan = scanned()
-    items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places} | {"build", "version", "input"}
+    items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places} | {"build", "version", "input", "native"}
     assert set(scan.where) == items
+
+
+def test_a_games_1x_size_is_the_consoles_ntsc_mode():
+    scan = scanned()
+    assert scan.facts.native == Native((640, 448), 1.333)
+    assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:9"
+    with pytest.raises(ScanError, match="^the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
+        scanned(**edited(CONFIG, "val showOverscan: Boolean = false", "val showOverscan: Boolean = true"))
+    with pytest.raises(ScanError, match=rf"^{RENDERER}: .*, which native width rests on, matches nothing"):
+        scanned(**edited(RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"))
 
 
 def test_a_scan_that_isnt_told_its_release_is_a_scanner_problem():
@@ -243,7 +277,7 @@ def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
             calls.append((sorted(paths), len(self.reads)))
 
     armsx2.scan(Recording(FILES, "3.0.5"))
-    assert calls[0] == (sorted(armsx2.FILES), 0) and len(calls) == 2  # then the sweep's own
+    assert calls[0] == (sorted(armsx2.FILES), 0) and len(calls) == 3  # then those of the 1x size, and the sweep's own
 
 
 def test_newest_is_the_packs_github_pick(tmp_path):

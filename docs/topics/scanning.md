@@ -537,7 +537,9 @@ stored file it can't read, saying so.
 A native size is the size a picture is drawn at before anything scales it. For a core it's the frame the core hands
 RetroArch while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not
 the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
-its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. No setting uses one yet.
+its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480, hakuX's 640x480 and ARMSX2's
+640x448. An Xbox's and a PS2's games differ, so those two are the usual size, each app at its defaults. No setting uses
+one yet.
 
 | field | holds |
 |---|---|
@@ -556,6 +558,9 @@ of two ways:
   matches nothing or two places is a scanner problem: of two, the one that counts could change unseen. The Genesis's aspect
   is worked out from the TV's sample rate, the VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names
   the lines of the formula and the clock, and, as every core's aspect does, the one that reports it.
+
+An app's size is the one at the app's own defaults. hakuX's and ARMSX2's scanners name the settings theirs depends on, each
+with the default it was read at (`FRAME_AT`), and a default that has changed is a scanner problem.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
 the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
@@ -990,7 +995,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |

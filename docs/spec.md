@@ -271,7 +271,8 @@ checked, and on which device.
     model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
   - `reap-scan cores` reads two facts of each RetroArch core from its source, at the head of the branch the libretro
     buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, and the
-    size and shape it draws each system at. PPSSPP's, Dolphin's and Flycast's scanners read their app's own size.
+    size and shape it draws each system at. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
+    app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a

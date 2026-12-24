@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Build, Input, Key, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, Build, Input, Key, Mover, Native, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -89,6 +89,19 @@ class AppPrefs(context: Context) {
     get() = if (sp.contains(KEY_CLOCK_OFFSET)) sp.getLong(KEY_CLOCK_OFFSET, 0L) else null
     set(value) = sp.edit { if (value == null) remove(KEY_CLOCK_OFFSET) else putLong(KEY_CLOCK_OFFSET, value) }
 
+  /** normal (4:3) or widescreen. */
+  var screenFormat: String
+    get() = sp.getString(KEY_SCREEN_FORMAT, FORMAT_NORMAL) ?: FORMAT_NORMAL
+    set(value) = sp.edit { putString(KEY_SCREEN_FORMAT, value) }
+
+  var video720p: Boolean
+    get() = sp.getBoolean(KEY_720P, false)
+    set(value) = sp.edit { putBoolean(KEY_720P, value) }
+
+  var video1080i: Boolean
+    get() = sp.getBoolean(KEY_1080I, false)
+    set(value) = sp.edit { putBoolean(KEY_1080I, value) }
+
   fun rememberLaunch(title: String?) {
     sp.edit(commit = true) {
       putString("current_game_title", title)
@@ -104,6 +117,10 @@ class AppPrefs(context: Context) {
     private const val KEY_HITCHES = "show_hitches"
     private const val KEY_LANGUAGE = "console_language"
     const val LANG_AUTO = "auto"
+    private const val KEY_SCREEN_FORMAT = "video_screen_format"
+    const val FORMAT_NORMAL = "normal"
+    private const val KEY_720P = "video_720p"
+    private const val KEY_1080I = "video_1080i"
   }
 }
 """
@@ -261,6 +278,38 @@ TEXTS_XML = """\
   <string name="settings_language">Language</string>
 </resources>
 """
+DISPLAY_C = """\
+static uint32_t sd_height(uint32_t cur, unsigned hz)
+{
+    if (cur == 480 || cur == 576) {
+        return cur;
+    }
+    return hz == 50 ? 576 : 480;
+}
+static bool mode_size(uint32_t cur, uint32_t *w, uint32_t *h, uint32_t *seq)
+{
+    static const uint32_t k_w[] = { 640, 720, 1280, 1920 };
+    for (unsigned i = 0; bytes && i < ARRAY_SIZE(k_w); i++) {
+        if (k_w[i] * bytes == pitch) {
+            *w = k_w[i];
+            *h = k_w[i] == 1920 ? 1080 : k_w[i] == 1280 ? 720 : sd_height(cur, hz);
+        }
+    }
+}
+"""
+DEVICE_C = "static void cmd_device(const HleCmdDevice *c, bool reset)\n{\n    hle_disp_init(c->disp_w * scale, c->disp_h * scale);\n}\n"
+PRESENT_C = """\
+static void place(uint32_t fw, uint32_t fh, uint32_t ww, uint32_t wh, float *sx, float *sy)
+{
+    float fa = (float)fw / (float)fh;
+    switch (g_aspect) {
+    default:
+        if (g_widescreen && fa < 1.6f) {
+            fa = 16.0f / 9.0f;
+        }
+    }
+}
+"""
 SETUP_KT = """\
 package com.rfandango.haku_x.ui.setup
 
@@ -306,6 +355,9 @@ FILES = {
     hakux.CORE: CORE_KT,
     hakux.SCREEN: SCREEN_KT,
     hakux.TEXTS: TEXTS_XML,
+    hakux.DISPLAY: DISPLAY_C,
+    hakux.DEVICE: DEVICE_C,
+    hakux.PRESENT: PRESENT_C,
     hakux.SETUP: SETUP_KT,
     hakux.STORAGE: STORAGE_KT,
     hakux.HDD_STORE: HDD_STORE_KT,
@@ -391,7 +443,23 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
         Key(PREFS, ("show_hitches",), "bool", "true"),  # shown only by a debug build
         Key(PREFS, ("uncap_fps",), "bool", "false", label="Uncapped frame rate", menu_path=display),
         Key(PREFS, ("upscale_filter",), "enum", "bilinear", values=(("bilinear", "Bilinear"), ("sgsr", "Snapdragon GSR")), label="Upscaling filter", menu_path=graphics),
+        Key(PREFS, ("video_1080i",), "bool", "false"),
+        Key(PREFS, ("video_720p",), "bool", "false"),
+        Key(PREFS, ("video_screen_format",), "string", "normal"),
     )
+
+
+def test_a_games_1x_size_is_its_480_lines():
+    got = scan()
+    assert got.facts.native == Native((640, 480), 1.333)
+    assert got.where["native"] == f"{hakux.DISPLAY}:10, {hakux.DISPLAY}:6, {hakux.PRESENT}:3"
+    with pytest.raises(ScanError, match=rf"^{hakux.DEVICE}: .*, which native width rests on, matches nothing"):
+        scan(replaced(hakux.DEVICE, "c->disp_w * scale", "c->disp_w"))
+
+
+def test_a_1x_size_read_at_another_default_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="^the 1x size is the one with video_720p at false, and its default is true now: "):
+        scan(replaced(hakux.PREFS, "sp.getBoolean(KEY_720P, false)", "sp.getBoolean(KEY_720P, true)"))
 
 
 def test_the_build_the_version_and_the_input():
@@ -402,7 +470,7 @@ def test_the_build_the_version_and_the_input():
 
 def test_where_covers_every_fact():
     got = scan()
-    expected = {"build", "version", "input"} | {place_item(name) for name in got.facts.places} | {key_item(k.file, k.key) for k in got.facts.keys}
+    expected = {"build", "version", "input", "native"} | {place_item(name) for name in got.facts.places} | {key_item(k.file, k.key) for k in got.facts.keys}
     assert set(got.where) == expected
     assert got.where[place_item("saves")] == f"{hakux.HDD_STORE}:8"
     assert got.where["build"] == f"{hakux.GRADLE}:5" and got.where["version"] == f"{hakux.GRADLE}:10"

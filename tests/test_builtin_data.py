@@ -87,7 +87,7 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
 def test_the_apps_whose_scanner_reads_a_1x_size():
     apps = load_builtin().apps
     native = {app: apps.stored(app).facts.native for app in SCANNERS}
-    assert {app for app, size in native.items() if size is not None} == {"dolphin", "flycast", "ppsspp"}
+    assert {app for app, size in native.items() if size is not None} == {"armsx2", "dolphin", "flycast", "hakux", "ppsspp"}
 
 
 def shipped_data(tmp_path):

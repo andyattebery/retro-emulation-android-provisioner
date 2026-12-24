@@ -5,9 +5,9 @@ hakuX is a fork of X1 BOX, xemu's Android port, that replaced xemu's core at v1.
 storage, its screens are Compose, not preference XML, and it needs no BIOS, so nothing known of Xemu's storage holds for
 it. At the release's commit this reads the settings class and the core's activity for the keys, the settings screen and
 the app's texts for their labels, values and headings, the setup screen and the storage helper for the picked games
-folder, the hard disk and savestate classes for saves and states, the controllers' default binds, and the Gradle file for
-the build and the version. The lines below are the facts the places rest on: one that has gone or changed is a ScanError
-(docs/topics/scanning.md#building-or-fixing-a-scanner).
+folder, the hard disk and savestate classes for saves and states, the controllers' default binds, the core for a game's
+1x size, and the Gradle file for the build and the version. The lines below are the facts the places rest on: one that
+has gone or changed is a ScanError (docs/topics/scanning.md#building-or-fixing-a-scanner).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from reap.net import Http
 from reap.scan.apps import android, kotlin
 from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread
 from reap.scan.apps.kotlin import Row
+from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
@@ -42,6 +43,9 @@ STATES = PKG + "data/SaveStateStore.kt"
 CONTROLLERS = PKG + "data/Controllers.kt"
 SCREEN = PKG + "ui/settings/SettingsScreen.kt"
 TEXTS = APP + "src/main/res/values/strings.xml"
+DISPLAY = "hw/xbox/hle/pb/pbdraw.c"
+DEVICE = "hw/xbox/hle/vk/back.c"
+PRESENT = "native/app/present.c"
 
 LAYOUT = Layout(settings="android/settings.gradle.kts", strings=TEXTS, values=(TEXTS,))
 SPEC = Spec(
@@ -98,6 +102,20 @@ SAVES_LINES = (
 )
 STATES_LINES = ((STATES, 'private val root = File(context.filesDir, "native/states")', "the savestates' folder"),)
 INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the default binds"),)
+
+# A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
+# games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
+_HEIGHT = (DISPLAY, r"^            \*h = k_w\[i\] == 1920 \? 1080 : k_w\[i\] == 1280 \? 720 : sd_height\(cur, hz\);$")
+_SCALED = (DEVICE, r"^    hle_disp_init\(c->disp_w \* scale, c->disp_h \* scale\);$")
+FRAME = Frame(
+    Read(DISPLAY, r"^    static const uint32_t k_w\[\] = \{ (\d+), 720, 1280, 1920 \};$", ((DISPLAY, r"^            \*w = k_w\[i\];$"), _SCALED)),
+    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_HEIGHT, _SCALED)),
+    Stated(640 / 480, (
+        (PRESENT, r"^    float fa = \(float\)fw / \(float\)fh;$"),
+        (PRESENT, r"^        if \(g_widescreen && fa < 1\.6f\) \{$"),
+    )),
+)
+FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
 
 # A property of AppPrefs, whose getter and setter name one key. The getter may run on for a line.
 _PROPERTY = re.compile(
@@ -159,7 +177,9 @@ def scan(tree: Tree) -> Scan:
     for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
         where[place_item(name)] = shown(read, lines)
     where["input"] = shown(read, INPUT_LINES)
-    return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys)), where)
+    at_defaults(keys, FRAME_AT)
+    native, where["native"] = read_native(tree, FRAME)
+    return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
 
 # --- the settings screen --------------------------------------------------------------------------------
