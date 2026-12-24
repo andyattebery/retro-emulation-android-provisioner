@@ -24,7 +24,7 @@ def test_all_good(tmp_path):
     assert code == 0
     assert "ok    adb: Android Debug Bridge version 1.0.41" in text
     assert "ok    devices: THOR0001" in text
-    assert "ok    config: no config.yaml (nothing enabled)" in text
+    assert "ok    config: no config.yaml (built-in defaults only)" in text
 
 
 def test_missing_adb_fails(tmp_path):
@@ -102,3 +102,9 @@ def test_an_unexpected_rate_limit_answer_fails(tmp_path):
     code, text = run_doctor(tmp_path, FakeAdb([FakeDevice()]), FakeWeb({**NET, RATE_LIMIT: '{"message": "nope"}'}))
     assert code == 1
     assert "FAIL  github: api.github.com sent an unexpected rate_limit answer" in text
+
+
+def test_the_config_line_names_the_set_your_top_level_picks(tmp_path):
+    (tmp_path / "config.yaml").write_text("system_set: up-to-sixth-gen\nsystems: {nintendo_wii: {enabled: true}}\n", encoding="utf-8")
+    _, text = run_doctor(tmp_path, FakeAdb([FakeDevice()]))
+    assert "(1 systems enabled by name at top level, system_set up-to-sixth-gen)" in text

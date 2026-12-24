@@ -1,12 +1,13 @@
 # Built-in defaults
 
 This is the data reap ships with. It forms tiers 1–3 of the waterfall
-([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
+([configuration.md](configuration.md#the-waterfall)), and any value in them can be overridden in `config.yaml`. The system sets
+are in no tier: a config picks one, and can't redefine it ([configuration.md](configuration.md#system-sets)).
 
 The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
-families), `src/reap/data/profiles.yaml` (model profiles) and `src/reap/data/models/<profile>.json` (each
-model profile's controller and screen facts). The tables below describe that data; if they disagree, the data
-files win. Fix the table.
+families), `src/reap/data/system_sets.yaml` (system sets), `src/reap/data/profiles.yaml` (chipset and model profiles) and
+`src/reap/data/models/<profile>.json` (each model profile's controller and screen facts). The tables below describe that data;
+if they disagree, the data files win. Fix the table.
 
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
@@ -17,7 +18,8 @@ Where the facts come from:
 
 ## Systems
 
-All 49 systems ship with `enabled: false`. You enable the ones you want.
+All 49 systems are `enabled: false` in the built-in defaults. A [system set](#system-sets) turns some on together, and your config
+turns any one on or off.
 
 | system | emulator | core |
 |---|---|---|
@@ -103,6 +105,19 @@ All 49 systems ship with `enabled: false`. You enable the ones you want.
 - **Wii U:** `cemu` installs whichever build the pack's `info.cemu.cemu` entry names. In `v8.0.1` that
   is Cemu (DS), the dual-screen fork, and the standard Cemu is outside the pack. What that means for a
   device that already has the standard Cemu is in [pack.md](pack.md#releases).
+
+## System sets
+
+`system_set` picks one ([configuration.md](configuration.md#system-sets)).
+
+| set | systems |
+|---|---|
+| `up-to-sixth-gen` | everything up to the GameCube, PS2 and Xbox, with the DS and PSP: the 49 systems less Xbox 360, 3DS, Switch, Wii U, Wii, PICO-8, PS3 and Vita, so 41 |
+
+- **What it installs:** RetroArch with 24 cores, DuckStation, PPSSPP, Dolphin, WatermelonDS, Flycast, hakuX and ARMSX2.
+- **What it leaves out:** Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8. Each is installed once you enable its system.
+- **The DS and PSP** are a generation later than the set's name, and are in it. The Wii isn't, though it would run on Dolphin,
+  which the GameCube installs anyway.
 
 ## Apps
 
@@ -228,6 +243,18 @@ these on every app that can take them.
 Open check 1 read every part number in this table from a device of each model on 2026-10-12
 ([devices.md](devices.md#recorded-properties)).
 
+## Chipset profiles
+
+| profile | tier | match | sets |
+|---|---|---|---|
+| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen` |
+| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen` |
+
+- **The 8 Gen 2 gets the same set as the 865,** so an empty config means the same on all four target models. The user decided this on
+  2026-12-23.
+- **How well an 865 runs each of the 41** hasn't been measured.
+- **A device in no family** gets no set: `system_set` stays `none`.
+
 ## Model profiles
 
 | profile | tier | match | settings |
@@ -245,6 +272,3 @@ isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
 - **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.
-
-There are no built-in chipset profiles in revision 1. No difference between chipsets affects
-installation yet. Later revisions (resolution caps, shader weight) add them.

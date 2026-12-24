@@ -6,7 +6,7 @@ from reap.appdata import (
     Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored,
 )
 from reap.config.user import load_user
-from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
+from reap.config.validate import check_chipsets, check_system_sets, is_package_name, validate_layer, validate_resolved
 from reap.errors import ConfigError
 from tests.test_appdata import FACTS, NOVA_CONTROLLER, NOVA_SCREEN
 
@@ -358,3 +358,31 @@ def test_a_profiles_mistyped_key_gets_the_closest_one(typed, meant):
 
 def test_a_models_facts_belong_in_a_profile():
     assert "top level: unknown key `screen`" in problems({"screen": NOVA_SCREEN})
+
+
+@pytest.mark.parametrize("value, message", [
+    ("up-to-sixth", "system_set: `up-to-sixth` is not a system set (did you mean `up-to-sixth-gen`?)"),
+    ("up-to-gamecube-ps2", "system_set: `up-to-gamecube-ps2` is not a system set (they are: none, up-to-sixth-gen)"),
+    ("None", "system_set: `None` is not a system set (did you mean `none`?)"),
+    (None, "system_set: expected the name of a system set, or none"),
+    (["up-to-sixth-gen"], "system_set: expected the name of a system set, or none"),
+])
+def test_a_system_set_is_one_of_the_built_in_names(value, message):
+    assert message in problems({"system_set": value}, system_sets={"up-to-sixth-gen"})
+    mine = {"profiles": [{"name": "rp5", "match": {"model": "Retroid Pocket 5"}, "system_set": value}]}
+    assert f"profiles[0].{message}" in problems(mine, system_sets={"up-to-sixth-gen"})
+
+
+def test_a_config_cannot_define_a_set():
+    assert "unknown key `system_sets` (did you mean `system_set`?)" in problems({"system_sets": {"mine": {"systems": []}}})
+
+
+@pytest.mark.parametrize("name, systems, message", [
+    ("old", ["nintendo_sness"], "old.systems: unknown key `nintendo_sness` (did you mean `nintendo_snes`?)"),
+    ("old", ["nintendo_ds", "nintendo_ds"], "old.systems: `nintendo_ds` is listed twice"),
+    ("none", ["nintendo_ds"], "picks no set, so none can have that name"),
+])
+def test_a_built_in_set_that_is_wrong_is_refused(name, systems, message):
+    with pytest.raises(ConfigError) as info:
+        check_system_sets({name: {"description": "d", "systems": systems}}, "built-in system_sets.yaml", IDS)
+    assert message in str(info.value)

@@ -1,4 +1,4 @@
-"""The data reap ships with: waterfall tiers 1-3 (docs/topics/defaults.md)."""
+"""The data reap ships with: waterfall tiers 1-3 and the system sets (docs/topics/defaults.md)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from reap.appdata import Apps, Setting, controller_json, data_dir, load_model, load_settings, screen_json
-from reap.config.validate import validate_layer
+from reap.config.validate import check_system_sets, validate_layer
 from reap.errors import ConfigError
 
 
@@ -20,6 +20,7 @@ class Builtin:
     profiles: list[dict[str, Any]]
     settings: dict[str, Setting] = field(default_factory=load_settings)
     apps: Apps = field(default_factory=Apps)
+    system_sets: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _read(name: str, data: Path | None) -> Any:
@@ -50,19 +51,23 @@ def load_builtin(data: Path | None = None) -> Builtin:
     package."""
     defaults = _read("defaults.yaml", data)
     profiles = _read("profiles.yaml", data)["profiles"]
+    sets = _read("system_sets.yaml", data)
     settings = load_settings(data / "settings.json" if data is not None else None)
     apps = Apps(data / "apps" if data is not None else None, settings)
     _attach_models(profiles, (data if data is not None else data_dir()) / "models")
-    validate_layer(defaults, "built-in defaults.yaml", user=False, system_ids=None, settings=settings, apps=apps)
+    check_system_sets(sets, "built-in system_sets.yaml", set(defaults["systems"]))
+    validate_layer(defaults, "built-in defaults.yaml", user=False, system_ids=None, system_sets=sets, settings=settings, apps=apps)
     validate_layer(
         {"profiles": profiles},
         "built-in profiles.yaml",
         user=False,
         system_ids=set(defaults["systems"]),
+        system_sets=sets,
         settings=settings,
         apps=apps,
     )
-    return Builtin(defaults=defaults, profiles=profiles, settings=settings, apps=apps)
+    return Builtin(defaults=defaults, profiles=profiles, settings=settings, apps=apps,
+                   system_sets={name: spec["systems"] for name, spec in sets.items()})
 
 
 def system_ids(builtin: Builtin) -> set[str]:

@@ -13,7 +13,7 @@
 | command | does |
 |---|---|
 | `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profiles and your profiles that match, Android SDK and ABIs. |
-| `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry behind every value ([configuration.md](configuration.md#reap-config-show)). |
+| `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry, or the system set, behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), and the Obtainium import ([install.md](install.md#outcomes)). |
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
 | `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
@@ -61,7 +61,7 @@ The workspace is the folder reap works in. It is the current directory unless yo
 
 | path | what | committed? |
 |---|---|---|
-| `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it no system is enabled, and only Obtainium and any extra APKs get installed | your choice |
+| `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it a device gets the systems its chipset's profile picks ([defaults.md](defaults.md#chipset-profiles)), and one with no such profile gets only Obtainium and any extra APKs | your choice |
 | `extra-apks/` | APKs you supply ([install.md](install.md#extra-apks)) | never |
 | `var/` | cache and per-device state ([install.md](install.md#state-and-cache)) | never |
 

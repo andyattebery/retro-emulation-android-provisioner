@@ -56,7 +56,8 @@ checked, and on which device.
 - **Chipset family:** every SoC part number built from the same silicon, such as
   `snapdragon_8_gen_2`.
 - **Profile:** settings plus a `match:` on a chipset family, a model or a serial. reap has built-in
-  profiles for its target models and none for a chipset yet, and yours can match any of the three.
+  profiles for its target models and for their two chipset families, and yours can match any of the three.
+- **System set:** a named list of systems that ships with reap, such as `up-to-sixth-gen`. `system_set` picks one.
 - **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
@@ -101,7 +102,7 @@ checked, and on which device.
   7. your serial profiles.
 
   Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
-  merge; other values replace. `reap config show` names the tier behind every value.
+  merge; other values replace. `reap config show` names the tier, or the system set, behind every value.
 - **Why:**
   - one config covers many devices;
   - shared hardware gets sensible defaults;
@@ -120,10 +121,18 @@ checked, and on which device.
 ### 4. Systems with default emulators
 
 - **How:** there are 49 system IDs, named `<maker>_<system>` (`nintendo_snes`, `sony_playstation_2`).
-  Each has a built-in default emulator, plus a core when that emulator is RetroArch. You enable the
-  systems you want, and you can change the emulator or core at any tier.
+  Each has a built-in default emulator, plus a core when that emulator is RetroArch, and you can change the
+  emulator or core at any tier.
+
+  Which systems are on comes from a **system set** and from you. `system_set: up-to-sixth-gen` turns on the 41 systems up to the
+  GameCube, PS2 and Xbox, with the DS and PSP. The built-in Snapdragon 865 and 8 Gen 2 profiles pick it, so all four target
+  models get those systems with no config. `systems.<system>.enabled` in your config adds or removes one, and
+  `system_set: none` turns on only what you name.
 - **Why:**
   - people think in systems, not apps;
+  - what a device can run is its chipset's matter, so a chipset profile picks the set; which systems make up an era is the
+    same everywhere, so the list is written once and named;
+  - a newer system's emulator is installed only when you ask for that system;
   - each ID has one folder under `folders.roms` in the folder table (feature 13), which a file per system
     follows;
   - the defaults make a nearly empty config useful.

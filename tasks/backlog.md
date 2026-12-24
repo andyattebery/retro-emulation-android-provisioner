@@ -7,6 +7,7 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+
 - 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
   `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
   stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
@@ -175,6 +176,9 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-12-23 system set → display plan 4: the chipset profiles `snapdragon-865` and `snapdragon-8-gen-2` exist now, each with
+  `system_set: up-to-sixth-gen`; add the display values to them. The tests' default fake device is on a chip in no family (`SM0000`), so a
+  test of a chipset's values passes its own `ro.soc.model`. (tasks/2026-12-23-system-set.md)
 - 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
   worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
   user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")

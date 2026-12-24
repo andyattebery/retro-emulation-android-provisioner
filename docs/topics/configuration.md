@@ -27,6 +27,8 @@ Two rules produce this order:
 - **Yours beat built-in.** Any user tier (4–7) overrides any built-in tier (1–3).
 - **Specific beats general.** Within the built-in tiers and within the user tiers, chipset < model < serial.
 
+The systems that a [system set](#system-sets) turns on come between tiers 3 and 4.
+
 When several of your profiles match at the same tier, they apply in file order, so the later one wins.
 A device can match at most one built-in model profile. If two match, the built-in data is wrong and
 reap stops with an error.
@@ -72,7 +74,8 @@ The `chipsets:` table lists each family's part numbers:
   ([devices.md](devices.md#recorded-properties)).
 
 **`chipsets:` is read only from tier 1 (built-in) and tier 4 (your top level)**, and it is read before
-any device is matched. You can add a family or more part numbers at your top level. No profile,
+any device is matched. You can add a family or more part numbers at your top level. A part number you add to a family with a
+built-in profile brings what that profile sets, its [system set](#system-sets) included. No profile,
 built-in or yours, can change the table. *Why:* if one could, it could change which chipset profiles
 match the device, which is circular.
 
@@ -88,6 +91,39 @@ nothing takes the value `none` ([settings.md](settings.md#the-settings)).
 
 **`systems` is a map, not a list.** *Why:* a list can only be replaced whole, so a tweak in one
 profile would have to repeat the entire list.
+
+## System sets
+
+`system_set` picks a named list of systems to turn on ([defaults.md](defaults.md#system-sets) has the sets), or `none`. The
+built-in chipset profiles pick one ([defaults.md](defaults.md#chipset-profiles)), and you can at any of your tiers.
+
+1. The highest tier that has a `system_set` picks the set. Picking another replaces it whole.
+2. The set turns its systems on, above the built-in tiers (1–3) and below yours (4–7). It changes `enabled` and nothing else.
+3. So your own `systems.<system>.enabled`, at any of your tiers, beats the set, even one that a more specific tier of yours picked.
+
+*Why:* `system_set` is for the bulk and a system's own line for an exception. An exception holds wherever you write it.
+
+```yaml
+# the set, plus Wii and less Xbox
+systems:
+  nintendo_wii: {enabled: true}
+  microsoft_xbox: {enabled: false}
+```
+
+```yaml
+# only the SNES, on a device whose chipset profile picks a set
+system_set: none
+systems:
+  nintendo_snes: {enabled: true}
+```
+
+```yaml
+# the set, on a device whose chipset has no built-in profile
+system_set: up-to-sixth-gen
+```
+
+The sets are reap's own: a config picks one and can't define one. A list of your own is a `systems:` block, at the top level or in
+a profile.
 
 ## Validation
 
@@ -110,6 +146,8 @@ reap validates each tier and each device's merged result before doing anything:
     the built-in `core` when you change only `emulator`, and there is no "unset", so treating it as an
     error would make every switch away from RetroArch fail.
 - **System IDs:** a system ID must be one of the 49 in [defaults.md](defaults.md#systems).
+- **System sets:** `system_set` is `none` or the name of a set in [defaults.md](defaults.md#system-sets), and reap suggests the
+  closest one, or lists them.
 - **Allowed values:** `pack.version` is `latest` or a release tag.
 - **`profiles:`**
   - each needs a unique `name` and a `match:` with at least one key;
@@ -161,14 +199,18 @@ reap validates each tier and each device's merged result before doing anything:
 
 ## `reap config show`
 
-This prints a device's merged config. Each value is labelled with the tier and profile that set it. The
+This prints a device's merged config. Each value is labelled with what set it: the tier and profile, or the system set. The
 shape is shown below; the exact format is up to the implementation.
 
 ```
-pack.version                       latest         built-in defaults
-systems.nintendo_ds.enabled        true           config.yaml top level
-systems.nintendo_ds.emulator       watermelonds   built-in defaults
+pack.version                       latest           built-in defaults
+system_set                         up-to-sixth-gen  built-in chipset profile "snapdragon-8-gen-2"
+systems.nintendo_ds.emulator       watermelonds     built-in defaults
+systems.nintendo_ds.enabled        true             system set "up-to-sixth-gen"
+systems.nintendo_wii.enabled       true             config.yaml top level
 ```
+
+A system that a set turned on names the set, and the `system_set` row names the tier that picked it.
 
 A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
 model and each screen's size as held.
@@ -183,7 +225,8 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `pack.version` | `latest` or a tag | `latest` | Which pack release to use ([pack.md](pack.md)). |
 | `chipsets.<family>.description` | string | built-in | Shown in `reap devices`. |
 | `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family. |
-| `systems.<system>.enabled` | bool | `false` | Install what this system needs. |
+| `system_set` | a set's name, or `none` | `none`; `up-to-sixth-gen` on the chipsets with a built-in profile | The systems turned on together ([System sets](#system-sets)). |
+| `systems.<system>.enabled` | bool | `true` when the set has the system, else `false` | Install what this system needs. |
 | `systems.<system>.emulator` | an app's name | [defaults.md](defaults.md#systems) | The app that runs this system. |
 | `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
 | `systems.<system>.settings` | the keys of `settings` | none | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
@@ -224,11 +267,13 @@ sets `package` explicitly.
 ```yaml
 # tier 1, built-in defaults (excerpt)
 pack: {version: latest}
+system_set: none
 systems:
   nintendo_ds:     {enabled: false, emulator: watermelonds}
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_3ds:    {enabled: false, emulator: azahar}
-# tier 2: no built-in chipset profiles in revision 1
+# tier 2, built-in chipset profile "snapdragon-8-gen-2"
+system_set: up-to-sixth-gen                  # the DS is in it; the Switch and the 3DS aren't
 # tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
 ```
 
@@ -236,7 +281,7 @@ systems:
 
 ```yaml
 systems:
-  nintendo_ds: {enabled: true}               # tier 4: every device
+  sony_playstation_portable: {enabled: false}  # tier 4: every device
 profiles:
   - name: sd8g2
     match: {chipset: snapdragon_8_gen_2}
@@ -255,13 +300,15 @@ profiles:
 **What `reap config show -d my-thor` reports:**
 
 ```
-systems.nintendo_ds.enabled        true           config.yaml top level
-systems.nintendo_ds.emulator       watermelonds   built-in defaults
-systems.nintendo_switch.enabled    true           config.yaml profile "sd8g2" (chipset)
-systems.nintendo_switch.emulator   eden           built-in defaults
-systems.nintendo_3ds.enabled       true           config.yaml profile "thor" (model)
-systems.nintendo_3ds.emulator      azahar         built-in defaults
-apps.eden.hold                     true           config.yaml profile "my-thor" (serial)
+system_set                                 up-to-sixth-gen  built-in chipset profile "snapdragon-8-gen-2"
+systems.nintendo_ds.enabled                true             system set "up-to-sixth-gen"
+systems.nintendo_ds.emulator               watermelonds     built-in defaults
+systems.sony_playstation_portable.enabled  false            config.yaml top level
+systems.nintendo_switch.enabled            true             config.yaml profile "sd8g2" (chipset)
+systems.nintendo_switch.emulator           eden             built-in defaults
+systems.nintendo_3ds.enabled               true             config.yaml profile "thor" (model)
+systems.nintendo_3ds.emulator              azahar           built-in defaults
+apps.eden.hold                             true             config.yaml profile "my-thor" (serial)
 ```
 
 `AYN Thor` is the Thor's `ro.product.model` ([devices.md](devices.md#recorded-properties)). The serial is

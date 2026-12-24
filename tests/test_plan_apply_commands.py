@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from reap import cli
+from reap.config.builtin import load_builtin
+from reap.cores.index import BUILDBOT
 from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
@@ -373,3 +375,33 @@ def test_pack_resolve_shows_urls_without_installing(tmp_path):
     assert text.splitlines()[0] == "THOR0001: pack v7.19.0, 2 entries"
     assert "ppsspp" in text and PPSSPP_APK in text
     assert dev.installed == []
+
+
+def whole_pack_web(defaults):
+    """`web`, with a pack that has every catalog app of the pack, and a core index that has every core."""
+    entries, pages = [], {}
+    for spec in defaults["apps"].values():
+        if "pack_id" not in spec:
+            continue
+        package = spec.get("package", spec["pack_id"])
+        page = f"https://{package}.example/"
+        entries.append({"id": spec["pack_id"], "url": page, "name": package, "overrideSource": "HTML", "preferredApkIndex": 0,
+                        "additionalSettings": json.dumps({"sortMethodChoice": "date"})})
+        pages |= {page: f'<a href="/{package}.apk">dl</a>', f"{page}{package}.apk": Page(make_apk(package, 1))}
+    builds = [build["id"] for spec in defaults["cores"].values() for build in spec["builds"]]
+    pages[f"{BUILDBOT}/arm64-v8a/.index-extended"] = "".join(f"2026-10-12 0000000a {b}_libretro_android.so.zip\n" for b in builds)
+    pages["https://dl.example/pack.json"] = json.dumps({"apps": entries, "settings": {}})
+    return FakeWeb({**web().pages, **pages})
+
+
+@pytest.mark.parametrize("model, soc", [("Retroid Pocket 5", "SM8250"), ("AYN Thor", "QCS8550")])
+def test_with_no_config_plan_installs_the_sets_emulators_and_none_of_the_newer_ones(tmp_path, model, soc):
+    builtin = load_builtin()
+    dev = InstallingDevice("FAKE1", device_props(**{"ro.product.model": model, "ro.soc.model": soc}))
+    dev.on("settings get ", lambda c: "0\n")
+    code, text = run(tmp_path, ["plan"], dev, whole_pack_web(builtin.defaults))
+    assert code == 2, text
+    installs = {line.split()[1] for line in text.splitlines() if line.startswith("  install ") and line.split()[1] != "core"}
+    systems = builtin.defaults["systems"]
+    assert installs == {"obtainium"} | {systems[system]["emulator"] for system in builtin.system_sets["up-to-sixth-gen"]}
+    assert not installs & {"azahar", "cemu", "eden", "vita3k", "aps3e", "xendroid", "pico8"}

@@ -38,7 +38,8 @@ FACTS_THOR = DeviceFacts(connection_id="T1", serial="SERIAL1", manufacturer="AYN
 def data_with_a_made_up_setting(tmp_path) -> Path:
     data = tmp_path / "data"; (data / "apps").mkdir(parents=True)
     shipped = data_dir()
-    shutil.copy(shipped / "profiles.yaml", data / "profiles.yaml")
+    for name in ("profiles.yaml", "system_sets.yaml"):
+        shutil.copy(shipped / name, data / name)
     settings = json.loads((shipped / "settings.json").read_text())
     settings["display.scale"] = {"type": "enum", "values": ["1", "2"]}
     (data / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
