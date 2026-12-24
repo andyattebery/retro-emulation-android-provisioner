@@ -1,12 +1,13 @@
 """hakuX's scanner: its keys and places, read from hakuX's source with the generic Android readers
-(reap.scan.apps.android).
+(reap.scan.apps.android), and what its settings screen shows of the keys, with the Kotlin ones (reap.scan.apps.kotlin).
 
 hakuX is a fork of X1 BOX, xemu's Android port, that replaced xemu's core at v1.0.0. It keeps every setting in private
 storage, its screens are Compose, not preference XML, and it needs no BIOS, so nothing known of Xemu's storage holds for
-it. At the release's commit this reads the settings class and the core's activity for the keys, the setup screen and the
-storage helper for the picked games folder, the hard disk and savestate classes for saves and states, the controllers'
-default binds, and the Gradle file for the build and the version. The lines below are the facts the places rest on: one
-that has gone or changed is a ScanError (docs/topics/scanning.md#building-or-fixing-a-scanner).
+it. At the release's commit this reads the settings class and the core's activity for the keys, the settings screen and
+the app's texts for their labels, values and headings, the setup screen and the storage helper for the picked games
+folder, the hard disk and savestate classes for saves and states, the controllers' default binds, and the Gradle file for
+the build and the version. The lines below are the facts the places rest on: one that has gone or changed is a ScanError
+(docs/topics/scanning.md#building-or-fixing-a-scanner).
 """
 
 from __future__ import annotations
@@ -14,11 +15,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from reap.appdata import Alternative, Build, Facts, Input, Key, Mover, Place, Scan, place_item
+from reap.appdata import Alternative, Build, Facts, Input, Key, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
-from reap.scan.apps import android
-from reap.scan.apps.android import CodeFile, Layout, Spec, Unread
+from reap.scan.apps import android, kotlin
+from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread
+from reap.scan.apps.kotlin import Row
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
@@ -38,8 +40,10 @@ HDD_STORE = PKG + "data/hdd/HddStore.kt"
 XBOX_HDD = PKG + "data/hdd/XboxHdd.kt"
 STATES = PKG + "data/SaveStateStore.kt"
 CONTROLLERS = PKG + "data/Controllers.kt"
+SCREEN = PKG + "ui/settings/SettingsScreen.kt"
+TEXTS = APP + "src/main/res/values/strings.xml"
 
-LAYOUT = Layout(settings="android/settings.gradle.kts")
+LAYOUT = Layout(settings="android/settings.gradle.kts", strings=TEXTS, values=(TEXTS,))
 SPEC = Spec(
     code_files=(CodeFile(PREFS), CodeFile(CORE)),
     constants_from=((CORE, "NativeCoreActivity"),),
@@ -63,6 +67,21 @@ SPEC = Spec(
 )
 BEYOND = SPEC.beyond
 
+# What the settings screen has that this doesn't read, each with why: a choice by the name of its title, which keeps its
+# label where it sets a property; a property of AppPrefs the screen sets some other way; a part of the screen in a file of
+# its own, by its function.
+LEFT = {
+    "settings_language": "its labels: each language in its own words, from a map, and one the app builds as it runs",
+    "settings_clock": "the console's clock, a time you pick",
+    "settings_theme": "set through AppTheme, not AppPrefs",
+    "clockOffset": "the clock again, as an offset from the phone's time",
+    "gamesFolders": "the folders you pick",
+    "NetworkSettings": "the network's mode and addresses",
+}
+# What the screen's list is made of: the parts this reads, and those that show no setting. Another stops the scan: it might
+# show one, or be a heading for the rows after it.
+PARTS = frozenset({"ActionItem", "Column", "DeleteButton", "Hint", "ListItem", "Section", "SwitchItem", "Text"})
+
 # Each place's facts: (file, line, what it shows). Each is a whole line of the source, not a part of one, so a line that
 # gains a condition or a fallback (`folder ?: File(filesDir, …)`) is a scanner problem. A place's `where` is its first.
 ROMS_LINES = (
@@ -79,6 +98,25 @@ SAVES_LINES = (
 )
 STATES_LINES = ((STATES, 'private val root = File(context.filesDir, "native/states")', "the savestates' folder"),)
 INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the default binds"),)
+
+# A property of AppPrefs, whose getter and setter name one key. The getter may run on for a line.
+_PROPERTY = re.compile(
+    r"^  var (?P<name>\w+): [\w<>?]+\n    get\(\) = sp\.get\w+\((?P<key>[\w.]+), .*\n(?:      .*\n)?"
+    r"    set\(value\) = sp\.edit \{ put\w+\((?P=key), value\) \}$",
+    re.MULTILINE,
+)
+_TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
+_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]')  # an escape, quotes, another text's name, a place for a value
+_HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
+_SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
+_PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
+_SET = re.compile(r"\bprefs\.(\w+) = ")
+_DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
+_DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
+_OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
+_RANGE = re.compile(r"\((\d+)\.\.(\d+)\)\.toList\(\)")
+_BRANCH = re.compile(r'([\w.]+|"[^"\\$]*") -> R\.string\.(\w+)')
+_NUMBERED = r'if \(value == (\d+)\) stringResource\(R\.string\.(\w+)\) else "\$\{value\}(\w*)"$'
 
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (\d+)\s*$")
@@ -108,6 +146,11 @@ def scan(tree: Tree) -> Scan:
         only_file(read(path), prefs, path, read)
     keys: list[Key] = []
     android.code_keys(read, SPEC, {"default": prefs}, [], {}, keys, where)
+    rows = _Screen(read).rows()
+    for index, key in enumerate(keys):
+        if row := rows.get(key.key[0]):
+            keys[index] = row.describe(key)
+            where[key_item(key.file, key.key)] += f", {row.at}"
     places["roms"] = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
     places["saves"] = Place("folder", purpose="saves", at=(Alternative("private", "files/native/hdd/Partition1/UDATA"),))
     places["states"] = Place("folder", purpose="states", at=(Alternative("private", "files/native/states"),))
@@ -115,6 +158,172 @@ def scan(tree: Tree) -> Scan:
         where[place_item(name)] = shown(read, lines)
     where["input"] = shown(read, INPUT_LINES)
     return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys)), where)
+
+
+# --- the settings screen --------------------------------------------------------------------------------
+
+
+class _Screen:
+    """hakuX's settings screen, for what it shows of each key: its label, the titles above it, and a choice's values.
+
+    It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
+    choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
+    the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
+    scanner problem, and so is a part of the list that isn't in PARTS, and anything else that sets a property or is given
+    the settings, unless LEFT names it. A row that has left the screen is none: its key has no label then."""
+
+    def __init__(self, read: android.Reader) -> None:
+        self.text = kotlin.code(read(SCREEN), SCREEN)
+        self.xml, self.texts = read(TEXTS), Resources(read, layout=LAYOUT)
+        prefs = read(PREFS)
+        self.constants = {f"AppPrefs.{name}": value for name, value in android.constant_values(prefs).items()}
+        self.constants |= {f"NativeCoreActivity.{name}": value for name, value in android.constant_values(read(CORE)).items()}
+        named = {found["name"]: found["key"] for found in _PROPERTY.finditer(kotlin.code(prefs, PREFS))}
+        self.keys = {name: self.constants.get(key if "." in key else f"AppPrefs.{key}") for name, key in named.items()}
+        screens = kotlin.calls(self.text, "SubScreen", SCREEN)
+        if len(screens) != 1 or screens[0].block is None:
+            raise ScanError(f"{SCREEN}: not one screen with a list")
+        self.title, self.list = self._title(screens[0]), screens[0].block
+        self.debug = self._debug_only()
+        self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
+        for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list):
+            if _inside(call.start, self.debug):
+                continue
+            if call.name == "Section" or call.name in LEFT:
+                self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
+            elif call.name not in PARTS:
+                raise ScanError(f"{self._at(call.start)}: the list has {call.name}, which this scanner doesn't read")
+
+    def rows(self) -> dict[str, Row]:
+        """The row of each key the screen shows."""
+        known = list(self.debug)  # the text read here, or passed over
+        rows: dict[str, Row] = {}
+        for call in kotlin.calls(self.text, "SwitchItem|ChoiceDialog", SCREEN):
+            if _inside(call.start, self.debug):
+                continue
+            known.append((call.start, call.end))
+            at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
+            choice = call.name == "ChoiceDialog"
+            sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
+            if sets is None and title in LEFT:
+                continue
+            key = self.keys.get(sets[1]) if sets else None
+            if sets is None or key is None:
+                raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
+            start = self._opener(sets[2], title, at) if choice else call.start
+            if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
+                continue
+            if not _inside(start, [self.list]):
+                raise ScanError(f"{self._at(start)}: {title}'s row isn't in the screen's list, so what is above it isn't known")
+            if key in rows:
+                raise ScanError(f"{self._at(start)}: {title} is the second row for {key}, after {rows[key].at}")
+            above = [heading for index, heading in self.headings if index < start]
+            if above[-1:] == [None]:
+                raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
+            values = self._values(call, at) if choice and title not in LEFT else None
+            rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
+        given = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
+        for start, name in [(found.start(), found[1]) for found in _SET.finditer(self.text)] + [(call.start, call.name) for call in given]:
+            if name not in LEFT and not _inside(start, known):
+                raise ScanError(f"{self._at(start)}: {name} is a setting, or a part of the screen with some, that this scanner doesn't read")
+        if not rows:
+            raise ScanError(f"{SCREEN}: no setting this scanner reads")
+        return rows
+
+    def _at(self, index: int) -> str:
+        return f"{SCREEN}:{kotlin.line(self.text, index)}"
+
+    def _name(self, expression: str, index: int) -> str:
+        """The name of the app's text a title is."""
+        title = _TITLE.fullmatch(expression)
+        if title is None:
+            raise ScanError(f"{self._at(index)}: a title that isn't one of the app's texts: {expression or 'none'}")
+        return title[1]
+
+    def _text(self, name: str) -> str:
+        text = self.texts.string(f"@string/{name}", SCREEN)
+        if _NOT_PLAIN.search(text) or not re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>[^<]*</string>', self.xml):
+            raise ScanError(f"{TEXTS}: {name} is a text this scanner doesn't read: {text}")
+        return text
+
+    def _title(self, call: kotlin.Call) -> str:
+        return self._text(self._name(call.argument("title", 0), call.start))
+
+    def _debug_only(self) -> list[tuple[int, int]]:
+        """Where each block only a debug build shows starts and ends."""
+        blocks = {found.start(1): found.end() - 1 for found in _DEBUG_ONLY.finditer(self.text)}
+        for found in _DEBUG.finditer(self.text):
+            if found.start() not in blocks:
+                raise ScanError(f"{self._at(found.start())}: what a debug build shows, told apart in a way this scanner doesn't read")
+        return [(start, kotlin.close(self.text, start, SCREEN)) for start in blocks.values()]
+
+    def _opener(self, dialog: str, title: str, at: str) -> int:
+        """Where the row that opens a choice's dialog is. It has the dialog's title, which is the label to look for."""
+        opens = [found.start() for found in re.finditer(rf"\b{dialog} = true\b", self.text)]
+        rows = [call for call in kotlin.calls(self.text, "ListItem", SCREEN) if len(opens) == 1 and call.start < opens[0] < call.end]
+        headline = _HEADLINE.fullmatch(rows[0].named.get("headlineContent", "")) if len(rows) == 1 else None
+        if headline is None or headline[1] != title:
+            raise ScanError(f"{at}: {title}'s dialog isn't opened by one row with its title")
+        return rows[0].start
+
+    def _values(self, call: kotlin.Call, at: str) -> tuple[tuple[str, str], ...]:
+        """A choice's values, as the app stores them, each with its label: a list of the file, and the function of the file
+        that gives a value its label."""
+        options = _OPTIONS.fullmatch(call.named.get("options", ""))
+        if options is None:
+            raise ScanError(f"{at}: options this scanner doesn't read: {call.named.get('options', 'none')}")
+        stored = self._stored(options[1], at)
+        if options[3]:
+            number, label, suffix = self._numbered(options[3], at)
+            return tuple((value, label if value == number else value + suffix) for value in stored)
+        labels, other = self._labels(options[2], at)
+        unnamed = [value for value in stored if value not in labels]
+        if len(unnamed) > 1:
+            raise ScanError(f"{at}: {options[2]} gives {' and '.join(unnamed)} one label")
+        return tuple((value, labels.get(value, other)) for value in stored)
+
+    def _stored(self, name: str, at: str) -> list[str]:
+        """The values of a list the file declares: texts and constants, or a range of numbers."""
+        expression = kotlin.declared(self.text, name, SCREEN)
+        if numbers := _RANGE.fullmatch(expression):
+            return [str(number) for number in range(int(numbers[1]), int(numbers[2]) + 1)]
+        values = [self._value(item) for item in kotlin.items(expression, SCREEN) or [""]]
+        if None in values:
+            raise ScanError(f"{at}: {name} isn't a list this scanner reads")
+        return values
+
+    def _value(self, expression: str) -> str | None:
+        return kotlin.string(expression) if expression.startswith('"') else self.constants.get(expression)
+
+    def _labels(self, function: str, at: str) -> tuple[dict[str, str], str]:
+        """The label a `when` gives each value it names, and the one it gives any other."""
+        when = re.search(rf"\bfun {function}\(value: String\) = when \(value\) \{{", self.text)
+        body = self.text[when.end() : kotlin.close(self.text, when.end() - 1, SCREEN) - 1] if when else ""
+        labels: dict[str, str] = {}
+        for branch in filter(None, (line.strip() for line in body.splitlines())):
+            given = _BRANCH.fullmatch(branch)
+            value = None if given is None else "else" if given[1] == "else" else self._value(given[1])
+            if given is None or value is None:
+                raise ScanError(f"{at}: {function} gives a label in a way this scanner doesn't read: {branch}")
+            labels[value] = self._text(given[2])
+        if "else" not in labels:
+            raise ScanError(f"{at}: {function} isn't a function this scanner reads")
+        other = labels.pop("else")
+        return labels, other
+
+    def _numbered(self, function: str, at: str) -> tuple[str, str, str]:
+        """The number a function has a text for, that text, and what it puts after any other number."""
+        found = re.search(rf"\bfun {function}\(value: Int\) = {_NUMBERED}", self.text, re.MULTILINE)
+        if found is None:
+            raise ScanError(f"{at}: {function} isn't a function this scanner reads")
+        return found[1], self._text(found[2]), found[3]
+
+
+def _inside(index: int, spans: list[tuple[int, int]]) -> bool:
+    return any(start <= index < end for start, end in spans)
+
+
+# --- places, build and version ---------------------------------------------------------------------------
 
 
 def shown(read: android.Reader, lines: tuple[tuple[str, str, str], ...]) -> str:

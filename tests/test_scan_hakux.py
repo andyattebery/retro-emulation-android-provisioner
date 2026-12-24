@@ -2,6 +2,7 @@
 project is in a subfolder and its Spec names no key helpers, so this also covers the generic readers for both."""
 
 import json
+import re
 
 import pytest
 
@@ -62,6 +63,24 @@ class AppPrefs(context: Context) {
     get() = sp.getInt(NativeCoreActivity.PREF_SCALE, NativeCoreActivity.DEFAULT_SCALE)
     set(value) = sp.edit { putInt(NativeCoreActivity.PREF_SCALE, value) }
 
+  /** The picture's shape: auto, 4:3 or stretch. */
+  var aspectRatio: String
+    get() = sp.getString(NativeCoreActivity.PREF_ASPECT, NativeCoreActivity.ASPECT_AUTO) ?: NativeCoreActivity.ASPECT_AUTO
+    set(value) = sp.edit { putString(NativeCoreActivity.PREF_ASPECT, value) }
+
+  var upscaleFilter: String
+    get() = sp.getString(NativeCoreActivity.PREF_UPSCALE, NativeCoreActivity.UPSCALE_BILINEAR)
+      ?: NativeCoreActivity.UPSCALE_BILINEAR
+    set(value) = sp.edit { putString(NativeCoreActivity.PREF_UPSCALE, value) }
+
+  var showHitches: Boolean
+    get() = sp.getBoolean(KEY_HITCHES, true)
+    set(value) = sp.edit { putBoolean(KEY_HITCHES, value) }
+
+  var language: String
+    get() = sp.getString(KEY_LANGUAGE, LANG_AUTO) ?: LANG_AUTO
+    set(value) = sp.edit { putString(KEY_LANGUAGE, value) }
+
   var theme: String
     get() = sp.getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
     set(value) = sp.edit { putString(KEY_THEME, value) }
@@ -82,6 +101,9 @@ class AppPrefs(context: Context) {
     private const val KEY_THEME = "app_theme"
     const val THEME_SYSTEM = "system"
     private const val KEY_CLOCK_OFFSET = "console_clock_offset"
+    private const val KEY_HITCHES = "show_hitches"
+    private const val KEY_LANGUAGE = "console_language"
+    const val LANG_AUTO = "auto"
   }
 }
 """
@@ -104,8 +126,140 @@ class NativeCoreActivity : SDLActivity() {
     const val PREF_UNCAP = "uncap_fps"
     const val PREF_SCALE = "render_scale"
     const val DEFAULT_SCALE = 1
+    const val PREF_ASPECT = "aspect_ratio"
+    const val ASPECT_AUTO = "auto"
+    const val PREF_UPSCALE = "upscale_filter"
+    const val UPSCALE_BILINEAR = "bilinear"
+    const val UPSCALE_SGSR = "sgsr"
   }
 }
+"""
+SCREEN_KT = """\
+package com.rfandango.haku_x.ui.settings
+
+import com.rfandango.haku_x.BuildConfig
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+  val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+    prefs.gamesFolders = folders + uri
+  }
+  SubScreen(title = stringResource(R.string.settings_title), onBack = onBack) { padding ->
+    Column(Modifier.padding(padding)) {
+      Section(stringResource(R.string.settings_section_display))
+      SwitchItem(
+        title = stringResource(R.string.settings_uncap),
+        summary = stringResource(R.string.settings_uncap_desc) + " " + stringResource(R.string.settings_next_start),
+        checked = uncapped,
+        onChange = { uncapped = it; prefs.uncapped = it },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_aspect)) },
+        modifier = Modifier.clickable { aspectDialog = true },
+      )
+      if (BuildConfig.DEBUG) {
+        SwitchItem(
+          title = stringResource(R.string.settings_show_hitches),
+          summary = null,
+          checked = showHitches,
+          onChange = { showHitches = it; prefs.showHitches = it },
+        )
+      }
+      NetworkSettings(prefs, onInsignia)
+
+      Section(stringResource(R.string.settings_section_graphics))
+      // the title's own resolution, times this
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_scale)) },
+        modifier = Modifier.clickable { scaleDialog = true },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_upscale)) },
+        modifier = Modifier.clickable { upscaleDialog = true },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_language)) },
+        modifier = Modifier.clickable { languageDialog = true },
+      )
+    }
+  }
+  if (languageDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.settings_language),
+      options = LANGUAGES.map { it to languageLabel(it) },
+      onPick = { language = it; prefs.language = it; languageDialog = false },
+    )
+  }
+  if (clockDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.settings_clock),
+      options = listOf(false to stringResource(R.string.settings_clock_phone)),
+      onPick = { set ->
+        prefs.clockOffset = null
+      },
+    )
+  }
+  if (aspectDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.settings_aspect),
+      options = ASPECTS.map { it to stringResource(aspectLabel(it)) },
+      onPick = { aspect = it; prefs.aspectRatio = it; aspectDialog = false },
+    )
+  }
+  if (upscaleDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.settings_upscale),
+      options = UPSCALERS.map { it to stringResource(upscaleLabel(it)) },
+      onPick = { upscale = it; prefs.upscaleFilter = it; upscaleDialog = false },
+    )
+  }
+  if (scaleDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.settings_scale),
+      options = SCALES.map { it to scaleLabel(it) },
+      onPick = { scale = it; prefs.renderScale = it; scaleDialog = false },
+    )
+  }
+}
+
+/** The render scales: native, then 2x and 3x. */
+internal val SCALES = (1..3).toList()
+
+@Composable
+internal fun scaleLabel(value: Int) = if (value == 1) stringResource(R.string.settings_scale_native) else "${value}x"
+
+internal val ASPECTS = listOf("auto", "4:3", "stretch")
+
+internal val UPSCALERS = listOf(NativeCoreActivity.UPSCALE_BILINEAR, NativeCoreActivity.UPSCALE_SGSR)
+
+internal fun aspectLabel(value: String) = when (value) {
+  "4:3" -> R.string.settings_aspect_4_3
+  "stretch" -> R.string.settings_aspect_stretch
+  else -> R.string.settings_aspect_auto
+}
+
+internal fun upscaleLabel(value: String) = when (value) {
+  NativeCoreActivity.UPSCALE_SGSR -> R.string.settings_upscale_sgsr
+  else -> R.string.settings_upscale_bilinear
+}
+"""
+TEXTS_XML = """\
+<resources>
+  <string name="settings_title">Settings</string>
+  <string name="settings_section_display">Display</string>
+  <string name="settings_section_graphics">Graphics</string>
+  <string name="settings_uncap">Uncapped frame rate</string>
+  <string name="settings_aspect">Aspect ratio</string>
+  <string name="settings_aspect_auto">Auto (the game\\'s own)</string>
+  <string name="settings_aspect_4_3">4:3</string>
+  <string name="settings_aspect_stretch">Stretch to the screen</string>
+  <string name="settings_scale">Resolution scale</string>
+  <string name="settings_scale_native">1x (native)</string>
+  <string name="settings_upscale">Upscaling filter</string>
+  <string name="settings_upscale_bilinear">Bilinear</string>
+  <string name="settings_upscale_sgsr">Snapdragon GSR</string>
+  <string name="settings_language">Language</string>
+</resources>
 """
 SETUP_KT = """\
 package com.rfandango.haku_x.ui.setup
@@ -150,6 +304,8 @@ FILES = {
     hakux.GRADLE: GRADLE_KTS,
     hakux.PREFS: APP_PREFS_KT,
     hakux.CORE: CORE_KT,
+    hakux.SCREEN: SCREEN_KT,
+    hakux.TEXTS: TEXTS_XML,
     hakux.SETUP: SETUP_KT,
     hakux.STORAGE: STORAGE_KT,
     hakux.HDD_STORE: HDD_STORE_KT,
@@ -220,15 +376,21 @@ def test_the_places():
     }
 
 
-def test_the_keys_with_their_types_and_defaults():
+def test_the_keys_with_what_the_settings_screen_shows_of_them():
+    display, graphics = ("Settings", "Display"), ("Settings", "Graphics")
+    shapes = (("auto", "Auto (the game's own)"), ("4:3", "4:3"), ("stretch", "Stretch to the screen"))
     assert scan().facts.keys == (
         Key(PREFS, ("app_theme",), "string", "system"),
+        Key(PREFS, ("aspect_ratio",), "enum", "auto", values=shapes, label="Aspect ratio", menu_path=display),
         Key(PREFS, ("console_clock_offset",), "int", "0"),
+        Key(PREFS, ("console_language",), "string", "auto", label="Language", menu_path=graphics),  # its labels aren't read
         Key(PREFS, ("current_game_title",), "string"),
         Key(PREFS, ("gamesFolders",), "string"),
-        Key(PREFS, ("render_scale",), "int", "1"),
+        Key(PREFS, ("render_scale",), "enum", "1", values=(("1", "1x (native)"), ("2", "2x"), ("3", "3x")), label="Resolution scale", menu_path=graphics),
         Key(PREFS, ("show_fps",), "bool", "true"),  # read only by the core's activity
-        Key(PREFS, ("uncap_fps",), "bool", "false"),
+        Key(PREFS, ("show_hitches",), "bool", "true"),  # shown only by a debug build
+        Key(PREFS, ("uncap_fps",), "bool", "false", label="Uncapped frame rate", menu_path=display),
+        Key(PREFS, ("upscale_filter",), "enum", "bilinear", values=(("bilinear", "Bilinear"), ("sgsr", "Snapdragon GSR")), label="Upscaling filter", menu_path=graphics),
     )
 
 
@@ -244,6 +406,8 @@ def test_where_covers_every_fact():
     assert set(got.where) == expected
     assert got.where[place_item("saves")] == f"{hakux.HDD_STORE}:8"
     assert got.where["build"] == f"{hakux.GRADLE}:5" and got.where["version"] == f"{hakux.GRADLE}:10"
+    assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:35"  # the getter, then the row
+    assert got.where[key_item(PREFS, ("show_hitches",))] == f"{hakux.PREFS}:35"
 
 
 # --- what a release may change -------------------------------------------------------------------------
@@ -266,6 +430,78 @@ def test_where_covers_every_fact():
 def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new):
     with pytest.raises(ScanError, match=f"^{path}: .* no longer has the line "):  # a fallback added beside the old path too
         scan(replaced(path, old, new))
+
+
+UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    # a row, or what it sets, in another shape
+    (UNCAP, "        onChange = { model.uncap(it) },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
+    (UNCAP, "        onChange = { uncapped = it; prefs.frameCap = it },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
+    (UNCAP, UNCAP.replace("uncapped = it }", "renderScale = it }"), "settings_scale is the second row for render_scale, after "),
+    ("title = stringResource(R.string.settings_uncap)", 'title = "Uncapped"', 'a title that isn\'t one of the app\'s texts: "Uncapped"'),
+    ("title = stringResource(R.string.settings_uncap)", 'title = stringResource(R.string.settings_uncap) + " (beta)"', 'a title that isn\'t one of the app\'s texts: stringResource(R.string.settings_uncap) + " (beta)"'),
+    (UNCAP, UNCAP.replace("= it }", "= it }.andRestart()"), "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
+    # a setting shown by something else, or by a part of the screen in another file
+    ("      NetworkSettings(prefs, onInsignia)\n", "      SliderItem(stringResource(R.string.settings_sharpness), onChange = { prefs.sharpness = it })\n", "the list has SliderItem, which this scanner doesn't read"),
+    ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
+    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness = it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting, or a part of the screen with some, that this scanner doesn't read"),
+    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "SharpnessDialog is a setting, or a part of the screen with some, that this scanner doesn't read"),
+    # what the rows are under
+    ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
+    ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
+    ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
+    ("  SubScreen(title = ", "  Scaffold(title = ", "not one screen with a list"),
+    ("/** The render scales", "@Composable\nfun Pacing() {\n  SwitchItem(title = stringResource(R.string.settings_uncap), onChange = { v = it; prefs.showHitches = it })\n}\n\n/** The render scales",
+     "settings_uncap's row isn't in the screen's list, so what is above it isn't known"),
+    ("if (BuildConfig.DEBUG) {", "if (BuildConfig.DEBUG && hitches) {", "what a debug build shows, told apart in a way this scanner doesn't read"),
+    # a choice's dialog, its values and their labels
+    ("clickable { scaleDialog = true }", "clickable(onClick = openScale)", "settings_scale's dialog isn't opened by one row with its title"),
+    ("Text(stringResource(R.string.settings_scale)) }", "Text(stringResource(R.string.settings_scale_native)) }", "settings_scale's dialog isn't opened by one row with its title"),
+    ("SCALES.map { it to scaleLabel(it) }", "SCALES.map { it to scaleLabel(it) } + custom", "options this scanner doesn't read: SCALES.map { it to scaleLabel(it) } + custom"),
+    ("(1..3).toList()", "(1..3).toList() + 6", "SCALES isn't a list this scanner reads"),
+    ('listOf("auto", "4:3", "stretch")', 'listOf("auto", "4:3") + MORE', "ASPECTS isn't a list this scanner reads"),
+    ("NativeCoreActivity.UPSCALE_BILINEAR, ", "NativeCoreActivity.UPSCALE_LANCZOS, ", "UPSCALERS isn't a list this scanner reads"),
+    ('"auto", "4:3", "stretch"', '"auto", "4:3", "16:9", "stretch"', "aspectLabel gives auto and 16:9 one label"),
+    ('  "4:3" -> R.string', '  "4:3", "16:10" -> R.string', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3", "16:10" -> R.string.settings_aspect_4_3'),
+    ("  NativeCoreActivity.UPSCALE_SGSR -> R.string", "  NativeCoreActivity.UPSCALE_FSR -> R.string", "upscaleLabel gives a label in a way this scanner doesn't read: NativeCoreActivity.UPSCALE_FSR -> R.string.settings_upscale_sgsr"),
+    ("fun upscaleLabel(value: String) = when (value) {", "fun upscaleLabel(value: String) = when (value.lowercase()) {", "upscaleLabel isn't a function this scanner reads"),
+    ('else "${value}x"', 'else "×$value"', "scaleLabel isn't a function this scanner reads"),
+])
+def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}(:\d+)?: {re.escape(problem)}"):
+        scan(replaced(hakux.SCREEN, old, new))
+
+
+def test_a_choice_whose_row_only_a_debug_build_shows_is_as_if_it_had_none():
+    row = "      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_scale)) },\n        modifier = Modifier.clickable { scaleDialog = true },\n      )\n"
+    keys = {key.key: key for key in scan(replaced(hakux.SCREEN, row, f"      if (BuildConfig.DEBUG) {{\n{row}      }}\n")).facts.keys}
+    assert keys["render_scale",] == Key(PREFS, ("render_scale",), "int", "1")
+
+
+@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"'])
+def test_a_text_the_app_doesnt_show_as_it_is_written_is_a_scanner_problem(written):
+    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}: settings_scale is a text this scanner doesn't read: "):
+        scan(replaced(hakux.TEXTS, ">Resolution scale<", f">{written}<"))
+
+
+def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=f"^{hakux.TEXTS}: no string settings_scale, which {hakux.SCREEN} refers to$"):
+        scan(replaced(hakux.TEXTS, 'name="settings_scale"', 'name="settings_render_scale"'))
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: render_scale's default '5' isn't one of the values its row offers$"):
+        scan(replaced(hakux.CORE, "DEFAULT_SCALE = 1", "DEFAULT_SCALE = 5"))
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}: no setting this scanner reads$"):
+        scan({hakux.SCREEN: 'SubScreen(title = stringResource(R.string.settings_title)) {\n  Section(stringResource(R.string.settings_section_display))\n}\n'})
+
+
+def test_a_settings_screen_that_only_moved_things_around_still_scans():
+    tidied = SCREEN_KT.replace("        checked = uncapped,\n" + UNCAP, "        // on by default\n" + UNCAP + "        checked = uncapped,\n")
+    tidied = tidied.replace('listOf("auto", "4:3", "stretch")', 'listOf(\n  "auto",  // the game\'s\n  "4:3",\n  "stretch",\n)')
+    display = "      Section(stringResource(R.string.settings_section_display))\n"
+    debug = '      if (BuildConfig.DEBUG) {\n        Section("Debug")\n        DebugPanel(raw)\n        SwitchItem(title = "Raw", onChange = { raw = it })\n      }\n'
+    tidied = tidied.replace(display, display + debug)  # whatever only a debug build shows
+    assert tidied.count("// ") == SCREEN_KT.count("// ") + 2 and "DebugPanel" in tidied and scan({hakux.SCREEN: tidied}).facts == scan().facts
 
 
 @pytest.mark.parametrize("text, marker", [
@@ -324,7 +560,7 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
     (hakux.PREFS, "class AppPrefs(", "/**\n * The SharedPreferences (not a DataStore) both processes read.\n */\nclass AppPrefs("),
 ])
 def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
-    assert len(scan(replaced(path, old, new)).facts.keys) == 7
+    assert len(scan(replaced(path, old, new)).facts.keys) == len(scan().facts.keys)
 
 
 def test_a_renamed_preferences_file_takes_its_keys_with_it():

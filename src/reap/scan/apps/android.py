@@ -128,8 +128,8 @@ class Unread:
 @dataclass(frozen=True, kw_only=True)
 class Layout:
     """Where an app's source keeps what the readers read, each a path from the repository's root. Only `settings` is
-    needed by every scanner: the rest are for the preference-screen readers, and an app with no such screens (hakuX,
-    whose screens are Compose) leaves them out."""
+    needed by every scanner: the rest are for the preference-screen readers. An app with no such screens leaves them out,
+    but for `strings` and `values` where its scanner reads the app's texts (hakuX, whose screens are Compose)."""
 
     settings: str  # the Gradle settings file; the modules it includes are folders beside it
     java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
