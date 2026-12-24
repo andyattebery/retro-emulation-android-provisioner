@@ -263,7 +263,7 @@ Rules:
 ## How a setting is defined
 
 The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
-`group.name`, with its value type and, for an enum, its values. A setting in the `device` group applies
+`group.name`, with its value type and what that type takes. A setting in the `device` group applies
 to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
 Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
 Validation, `reap config show` and the settings step all read that list, and none of them names a
@@ -285,7 +285,17 @@ since JSON has no trailing comma:
 | `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
+| `bool` | `true` or `false` | no setting yet |
+| `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | no setting yet |
 
+An entry may hold two more fields:
+
+- **`derived`** maps a value to the rule that works it out, for one app or one system on one device, giving one of the
+  setting's plain values: `{"true": "integer_fit"}` on a `bool`, or a word a `number` takes beside its numbers,
+  `{"auto": "resolution_fit"}`.
+- **`input`** names the rule that reads the setting. Such a setting is a number, and reaches no app.
+
+The rules are a closed vocabulary in `reap.appdata`, `integer_fit` and `resolution_fit`.
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
 closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
 

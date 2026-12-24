@@ -107,4 +107,4 @@ from reap.appdata.scan import (
     you_pick,
 )
 from reap.appdata.screen import Screen, ScreenFacts, screen_from, screen_json, stored_rate
-from reap.appdata.settings import SETTING_TYPES, Setting, load_settings
+from reap.appdata.settings import RULES, SETTING_TYPES, Setting, load_settings

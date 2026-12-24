@@ -602,6 +602,50 @@ def test_only_a_folder_that_can_stay_put_takes_none():
     assert settings["folders.saves"].check(None) == "expected a path on the device, as text, or none"  # an empty `saves:`
 
 
+SCALE = Setting("x.scale", "number", min=1, max=8, whole=True, derived={"auto": "resolution_fit"})
+
+
+def test_a_bool_and_a_number_check_their_values():
+    assert Setting("x.y", "bool").check(True) is None
+    assert Setting("x.y", "bool").check("true") == "expected true or false, not 'true'"
+    assert Setting("x.y", "bool").check(1) == "expected true or false, not 1"
+    share = Setting("x.share", "number", min=0, max=1)
+    assert [share.check(value) for value in (0, 0.93, 1)] == [None, None, None]
+    for wrong in (1.01, -1, True, "0.5", float("nan"), None):
+        assert share.check(wrong) == f"expected a number from 0 to 1, not {wrong!r}"
+    assert SCALE.check(8) is None and SCALE.check("auto") is None
+    for wrong in (9, 2.0, "2", "off"):
+        assert SCALE.check(wrong) == f"expected a whole number from 1 to 8, or auto, not {wrong!r}"
+
+
+def test_a_derived_value_names_its_rule_and_a_plain_one_none():
+    switch = Setting("x.y", "bool", derived={"true": "integer_fit"})
+    assert switch.rule_for(True) == "integer_fit" and switch.rule_for(False) is None
+    assert SCALE.rule_for("auto") == "resolution_fit" and SCALE.rule_for(2) is None
+
+
+@pytest.mark.parametrize("fields, message", [
+    ({"type": "number", "min": 1}, "a number needs min and max"),
+    ({"type": "number", "min": 2, "max": 1}, "the smaller first"),
+    ({"type": "number", "min": 0.5, "max": 2, "whole": True}, "a whole number's min and max are whole numbers"),
+    ({"type": "bool", "min": 0, "max": 1}, "only a number has min, max or whole"),
+    ({"type": "number", "min": 0, "max": 1, "whole": "yes"}, "whole is true or false"),
+    ({"type": "bool", "derived": {"true": "best_fit"}}, "derived.true: a rule must be one of integer_fit, resolution_fit"),
+    ({"type": "bool", "derived": {"auto": "integer_fit"}}, "a bool's derived value must be one of true, false"),
+    ({"type": "number", "min": 0, "max": 1, "derived": {"1": "integer_fit"}}, "a number's derived value is a word"),
+    ({"type": "button", "derived": {"none": "integer_fit"}}, "only a bool or a number has a derived value"),
+    ({"type": "bool", "derived": ["true"]}, "derived maps a value to the rule"),
+    ({"type": "number", "min": 0, "max": 1, "input": "share"}, "input must be one of integer_fit, resolution_fit"),
+    ({"type": "bool", "input": "integer_fit"}, "a rule's input is a number with no derived value"),
+    ({"type": "button", "default": "north"}, "a setting holds only type, values, min, max, whole, derived, input, not default"),
+])
+def test_a_setting_that_mixes_what_its_type_takes_is_refused(tmp_path, fields, message):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"x.y": fields}), encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_settings(path)
+
+
 def test_a_setting_outside_the_vocabulary_is_refused():
     with pytest.raises(ValueError, match="type must be one of button, enum, path, folder, absolute_path"):
         Setting("x.y", "text")
