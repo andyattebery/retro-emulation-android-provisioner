@@ -5,11 +5,13 @@ scanner knows which of them are settings.
 
 `code` comes first: it blanks out the comments, so nothing commented out is read, and leaves every other character where
 it was, so an index still gives its line. The rest take its text. A bracket or a comma inside a text never counts, and
-one that never closes is a ScanError naming the file and the line."""
+one that never closes is a ScanError naming the file and the line. A name before a bracket inside a text does count, as a
+call (`"Vulkan (beta)"` doesn't, `"Vulkan(beta)"` does): one call too many, never one too few."""
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
@@ -27,7 +29,9 @@ _BLOCK = re.compile(r"\s*\{")
 _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
 _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
+_TYPES = r"(?:<(?:[^<>(){}]|<[^<>(){}]*>)*>)?"  # the types a call is given: `Card<List<Mode>>(…)`
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
+_ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
 
 
 def line(text: str, index: int) -> int:
@@ -112,7 +116,7 @@ def split(text: str, path: str) -> list[str]:
 @dataclass(frozen=True)
 class Call:
     """A call: its function's name without the package, where it starts and ends, its arguments as they are written, and
-    the braces after its ), which hold its last argument."""
+    the braces after them, which hold its last one. An argument given by name leaves "" at its place in `positional`."""
 
     name: str
     start: int
@@ -130,46 +134,49 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
     arguments or block too, and one with a block alone (`Column { … }`)."""
     found = []
-    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})(\(|(?= ?\{{))").finditer(text, start, len(text) if end is None else end):
-        if (_DECLARED if match[2] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
+    call = re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names}){_TYPES}(?P<opened>\(|(?= ?\{{))")
+    for match in call.finditer(text, start, len(text) if end is None else end):
+        if (_DECLARED if match["opened"] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
             continue
-        after = close(text, match.end() - 1, path) if match[2] else match.end()
+        after = close(text, match.end() - 1, path) if match["opened"] else match.end()
         positional, named = [], {}
         for part in split(text[match.end() : after - 1], path):
             given = _NAMED.match(part)
             if given:
                 named[given[1]] = part[given.end() :]
-            else:
-                positional.append(part)
+            positional.append("" if given else part)
         brace = _BLOCK.match(text, after)
         block = (brace.end() - 1, close(text, brace.end() - 1, path)) if brace else None
-        found.append(Call(match[1], match.start(), block[1] if block else after, tuple(positional), named, block))
+        found.append(Call(match["name"], match.start(), block[1] if block else after, tuple(positional), named, block))
     return found
 
 
 def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
     """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
-    start and end. A name declared twice is left out, since this can't tell which one a call means."""
-    found: dict[str, list[tuple[int, int]]] = {}
+    start and end. A name declared twice, however it is, is left out, since this can't tell which one a call means."""
+    declared_as, found = Counter(_ANY_FUNCTION.findall(text)), {}
     for match in _FUNCTION.finditer(text):
         body = _BLOCK.match(text, close(text, match.end() - 1, path))
-        if body:
-            found.setdefault(match[1], []).append((body.end() - 1, close(text, body.end() - 1, path)))
-    return {name: spans[0] for name, spans in found.items() if len(spans) == 1}
+        if body and declared_as[match[1]] == 1:
+            found[match[1]] = (body.end() - 1, close(text, body.end() - 1, path))
+    return found
 
 
 def declared(text: str, name: str, path: str) -> str:
     """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there, and on over the
-    lines that go on with it (`.reversed()`); "" where the file has none, or more than one."""
-    found = list(re.finditer(rf"\bval {name}(?:: [^=\n]+)? = ", text))
-    if len(found) != 1:
+    lines that go on with it (`.reversed()`); "" where the file has none, more than one, or one that isn't set to a value."""
+    found = re.search(rf"\bval {name}(?:: [^=\n]+)? =\s+", text)
+    if found is None or len(re.findall(rf"\bva[lr] {name}\b", text)) != 1:
         return ""
-    end = start = found[0].end()
+    end = start = found.end()
     while end < len(text) and (text[end] != "\n" or _GOES_ON.match(text, end)):
-        if text[end] in _OPEN:
+        token = _NEXT.match(text, end)
+        if token and token[0] in _OPEN:
             end = close(text, end, path)
+        elif token and token[0].startswith('"'):
+            end = _text_end(text, end, path)
         else:
-            end = _text_end(text, end, path) if text[end] == '"' else end + 1
+            end = token.end() if token else end + 1
     return text[start:end].strip()
 
 
