@@ -97,6 +97,20 @@ def close(text: str, start: int, path: str) -> int:
     raise ScanError(f"{path}:{line(text, start)}: a {text[start]} that never closes")
 
 
+def around(text: str, index: int, path: str, start: int) -> list[int]:
+    """Where each bracket that is open at `index` opens, from `start` on, the outermost first."""
+    opened, at = [], start
+    while (match := _NEXT.search(text, at)) and match.start() < index:
+        at = match.end()
+        if match[0] in _OPEN:
+            opened.append(match.start())
+        elif match[0] in _CLOSE:
+            opened.pop()
+        elif match[0].startswith('"'):
+            at = _text_end(text, match.start(), path)
+    return opened
+
+
 def split(text: str, path: str) -> list[str]:
     """What the commas outside any bracket or text divide: a call's arguments, a list's items. A comma between the types
     of a <…> divides too, so an argument with one reads as two."""

@@ -50,12 +50,13 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
 def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     where = {}
     scanned(where=where)
-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:66"
+    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:65"
     assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:71, {BACKEND}:7"
     assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:83" and len(where) == 14
 
 
 FXAA = "s.graphics.copy(fxaa = it)"
+PART = "            OverlayArtSection(s) { apply(it) }\n"
 
 
 @pytest.mark.parametrize("path, old, new, problem", [
@@ -91,15 +92,19 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
     (TAB, "            SettingsDivider()\n", '            GroupTitle(str("renderer.section.overlayArt"))\n', "the Renderer tab shows GroupTitle, which this scanner doesn't read"),
-    (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "showOverscan is a setting this scanner finds no row for"),
-    (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "showOverscan is a setting this scanner finds no row for"),
+    (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
+    (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
     # a row
-    (TAB, "if (upscaleIndex == customIndex)", "if (upscaleIndex == customIndex && scope == SettingsScope.Game)", "IntSliderRow is only shown on a condition that isn't about a setting: upscaleIndex == customIndex && scope == SettingsScope.Game"),
-    (TAB, "            OverlayArtSection(s) { apply(it) }\n", "            if (tv) {\n                Spacer()\n            } else {\n                OverlayArtSection(s) { apply(it) }\n            }\n", "OverlayArtSection is only shown on a condition that isn't about a setting: tv"),
-    (TAB, "            RendererBackendSection(state)\n", "            when (scope) {\n                SettingsScope.Global -> RendererBackendSection(state)\n            }\n", "RendererBackendSection is only shown on a condition that isn't about a setting: scope"),
-    (TAB, "            RendererBackendSection(state)\n", "            if (tv)\n                RendererBackendSection(state)\n", "RendererBackendSection is only shown on a condition that isn't about a setting: tv"),
-    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    if (tv) return\n", "IntSliderRow is only shown on a condition that isn't about a setting: tv"),
+    (TAB, PART, f"            if (s.graphics.fxaa && scope == SettingsScope.Game) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa && scope == SettingsScope.Game"),
+    (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv"),
+    (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else if (s.graphics.fxaa) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv && s.graphics.fxaa"),
+    (TAB, PART, f"            if (tv)\n                Spacer()\n            else\n{PART}", "OverlayArtSection may not be there: it rests on an else"),
+    (TAB, PART, f"            LocalGame.current?.let {{ game ->\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),
+    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: a return comes before it"),
+    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if (tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
+    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return\n", "IntSliderRow may not be there: a return comes before it"),
     (TAB, 'field = "displayBilinear",\n', 'field = "displayBilinear",\n                hidden = setOf(1),\n', "displayBilinear's row is given hidden, which this scanner doesn't read"),
+    (TAB, "                s.graphics.fxaa,\n", "                s.graphics.fxaa,\n                isAdreno,\n", "fxaa's row is given isAdreno, which this scanner doesn't read"),
     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
     (TAB, '                field = "fxaa",\n', "", "a row whose setting isn't the one it names, none"),
     (TAB, FXAA, "s.graphics.copy(shaderChainEnabled = it)", "a row whose setting isn't the one it names, fxaa"),
@@ -111,7 +116,7 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (TAB, 'str("renderer.fxaa.label")', 'str("renderer.fxaa.label") + suffix', 'a label this scanner doesn\'t read: str("renderer.fxaa.label") + suffix'),
     # its values
     (TAB, 'listOf(str("common.off"), "Smooth")', 'listOf("common.off", "Smooth")', 'a label this scanner doesn\'t read: "common.off"'),
-    (TAB, "copy(displayBilinear = it))) }", "copy(displayBilinear = it))); if (it == 1) apply(s.copy(graphics = s.graphics.copy(displayBilinear = 2))) }", "the values of displayBilinear are given in a way this scanner doesn't read"),
+    (TAB, "copy(displayBilinear = it))) }", "copy(displayBilinear = it))); if (it == 1) apply(s.copy(graphics = s.graphics.copy(fxaa = true, displayBilinear = 2))) }", "the values of displayBilinear are given in a way this scanner doesn't read"),
     (TAB, "s.output.aspectRatio.coerceIn(0, 2)", "s.output.aspectRatio.coerceIn(0, 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, "copy(aspectRatio = it)", "copy(aspectRatio = it + 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, 'listOf("Stretch", "Auto", "4:3")', "SHAPES.map { str(it) }", "the values of aspectRatio are given in a way this scanner doesn't read"),
@@ -134,6 +139,7 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
     (SETTINGS, "    val fxaa: Boolean = false,\n", "    /** A cheap pass (off by default). */\n    val fxaa: Boolean =\n        false,  // was on\n"),
     (TAB, "                label = str(\"renderer.displayMode.label\"),\n                // A new shape goes last.\n", "                // A new shape goes last, here and in the menu's copy.\n                label = str(\"renderer.displayMode.label\"),\n"),
     (SETTINGS, 'renderer: String = "vulkan"', "renderer: String = Settings.RENDERER_VULKAN"),
+    (TAB, PART, f"            val smooth = s.graphics.displayBilinear != 0\n            if (smooth || s.graphics.fxaa) {{\n{PART}            }}\n"),  # while another setting is on
     (TAB, "            SettingsDivider()\n", "            /* SegmentedRow(label = old) */\n            SettingsDivider()\n"),
     (HUB, 'SettingsSection(SettingsCategory.General, "tab.app", "a"),\n', ""),
     (BACKEND, "@Composable\nfun RendererBackendSection(", "private fun OverlayArtSection() {\n}\n\n@Composable\nfun RendererBackendSection("),  # the tab has its own

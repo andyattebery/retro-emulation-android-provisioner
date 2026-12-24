@@ -131,7 +131,6 @@ fun RendererTab(state: MutableState<Settings>) {
             ) {
                 apply(s.copy(display = s.display.copy(gsSplitChoice = it)))
             }
-            val presetIndex = UPSCALE_OPTIONS.indexOfFirst { abs(it.value - s.output.upscaleFloat) < 0.01f }
             val upscaleIndex = if (showCustom) customIndex else presetIndex
             SegmentedGridRow(
                 label = str("renderer.upscale.label"),
