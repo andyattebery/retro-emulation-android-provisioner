@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: Blocked
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:07 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:31 CST
 Built, reviewed and in `main` (`4eace4e`) but for two things that wait on the user's ready: check S-f on a handheld, and after it Task 9, the thirteen systems' built-in looks. 2454 tests pass on 3.14 and 3.11. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
@@ -165,6 +165,13 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   taken out (four lines) and eight lines added. S-f's dry run on the RP5 still lists the same seven lines.
 - 2026-12-24 12:07 CST: the orchestration session merged the branch into `main` at `4eace4e`, with no conflicts; it reports 2454
   passed and 1 skipped on the merged tree. A Task 9 after S-f goes to it as a new head, for a follow-up merge.
+- 2026-12-24 12:31 CST: **S-f, the writing half.** On the user's "Ready", and with the RP5 run's thread told: the harness's first
+  two dry runs hung on a connection to GitHub (the pack's release, nothing of the device's), so it now plans RetroArch's
+  settings alone, from the cached APK, with no network. Its `apply` wrote the seven lines through `SettingsStep.apply`,
+  all ok: `video_driver` to `vulkan`, the switch in `Snes9x/snes.cfg`, `Genesis Plus GX/gamegear.cfg` and
+  `Gambatte/gb.cfg`, and the three presets. Read back: the presets are the `#reference` form (`crt` with its two
+  numbers, the other two the reference alone); `retroarch.cfg` kept its owner and still has `input_overlay_enable =
+  "false"`; `Snes9x/Snes9x.cfg` still has the RP5 run's four binds. A second plan lists nothing. Asked the user to look.
 
 ## Summary of the final read
 
