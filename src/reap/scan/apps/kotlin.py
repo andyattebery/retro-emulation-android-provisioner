@@ -180,11 +180,11 @@ def declared(text: str, name: str, path: str) -> str:
     return text[start:end].strip()
 
 
-def items(expression: str, path: str) -> list[str] | None:
-    """The items of a `listOf(…)`; None for anything else, a list with more added to it among them."""
-    if not expression.startswith("listOf(") or close(expression, len("listOf"), path) != len(expression):
+def items(expression: str, path: str, of: str = "listOf") -> list[str] | None:
+    """The items of a `listOf(…)`, or of another such call; None for anything else, one with more added to it among them."""
+    if not expression.startswith(f"{of}(") or close(expression, len(of), path) != len(expression):
         return None
-    return split(expression[len("listOf(") : -1], path)
+    return split(expression[len(of) + 1 : -1], path)
 
 
 def string(expression: str) -> str | None:

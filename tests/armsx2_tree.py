@@ -131,6 +131,7 @@ fun RendererTab(state: MutableState<Settings>) {
             ) {
                 apply(s.copy(display = s.display.copy(gsSplitChoice = it)))
             }
+            val presetIndex = UPSCALE_OPTIONS.indexOfFirst { abs(it.value - s.output.upscaleFloat) < 0.01f }
             val upscaleIndex = if (showCustom) customIndex else presetIndex
             SegmentedGridRow(
                 label = str("renderer.upscale.label"),
@@ -266,6 +267,15 @@ private val BASE_EN: Map<String, String> = mapOf(
 
 val EN: Map<String, String> = BASE_EN + LSFG_EN
 """
+SCRUBBER_KT = """package com.armsx2.bugreport
+
+class Scrubber {
+    companion object {
+        /** Settings that are removed outright. */
+        val DROPPED_SETTINGS = setOf("localLinkRoomCode", "micDevice1", "micDevice2")
+    }
+}
+"""
 SETTINGS_FILES = {
     armsx2settings.SETTINGS: SETTINGS_KT,
     armsx2settings.STORE: STORE_KT,
@@ -273,4 +283,5 @@ SETTINGS_FILES = {
     armsx2settings.BACKEND: BACKEND_KT,
     armsx2settings.HUB: HUB_KT,
     armsx2settings.ENGLISH: ENGLISH_KT,
+    armsx2settings.SCRUBBER: SCRUBBER_KT,
 }

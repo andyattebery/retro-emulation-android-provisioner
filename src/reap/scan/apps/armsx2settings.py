@@ -5,11 +5,13 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
   property as it is saved. `toGlobalJson` leaves out the names only a game has, and config/ConfigStore.kt saves its text;
 - ui/settings/RendererTab.kt and RendererBackendSection.kt: the tab's rows. A row names its setting (`field = "fxaa"`)
   and changes it. The rest is what the app shows: the label, the values, and the sections it is in;
-- ui/settingshub/SettingsScreen.kt: the settings' title and the tab's; i18n/I18n.kt: every label in English.
+- ui/settingshub/SettingsScreen.kt: the settings' title and the tab's; i18n/I18n.kt: every label in English;
+- bugreport/Scrubber.kt: the settings the app leaves out of its bug reports, where a new secret would be.
 
 A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
 shown in a way these can't follow is a ScanError naming the file and the line. So is a setting the tab so much as mentions
-with no row for it. LEFT names what is passed over, with the reason."""
+with no row for it, and a row shown on a condition that isn't about a setting. LEFT names what is passed over, with the
+reason."""
 
 from __future__ import annotations
 
@@ -31,7 +33,8 @@ TAB = PKG + "ui/settings/RendererTab.kt"
 BACKEND = PKG + "ui/settings/RendererBackendSection.kt"
 HUB = PKG + "ui/settingshub/SettingsScreen.kt"
 ENGLISH = PKG + "i18n/I18n.kt"
-FILES = (SETTINGS, STORE, TAB, BACKEND, HUB, ENGLISH)
+SCRUBBER = PKG + "bugreport/Scrubber.kt"
+FILES = (SETTINGS, STORE, TAB, BACKEND, HUB, ENGLISH, SCRUBBER)
 SAVED_AS = "config.global"  # the preferences key
 
 # What this doesn't read, each with why: a setting of more than one value, by the name it is saved under; a row of the
@@ -54,6 +57,11 @@ LEFT = {
     "ShaderManagerSection": "getting shader packs, which sets nothing",
 }
 ROWS = frozenset({"ToggleRow", "IntSliderRow", "SegmentedRow", "SegmentedGridRow"})  # the app's widgets for a setting
+# What the tab gives them by name. Another might hide a value, or the row.
+ARGUMENTS = frozenset({
+    "columns", "description", "field", "label", "max", "min", "onChange", "onReset", "options", "selectedIndex", "value",
+    "valueFormatter",
+})
 # What else the tab calls by a name with a capital, or gives its settings to: what it draws with, classes, and two helpers.
 # None shows a setting. A name that isn't here stops the scan, since what it draws might, or might be a title for the rows
 # after it.
@@ -65,10 +73,11 @@ PLAIN = frozenset({
 GIVEN = {"s", "state", "settings"}  # what the tab's functions call the settings
 KINDS = {"Boolean": "bool", "Int": "int", "Float": "float", "String": "string"}
 NO_DEFAULT = frozenset({"customAspectRatio"})  # its default is a sum the source works out, 16f / 9f, so the scan has none
-SECRETS = frozenset({"localLinkRoomCode"})  # the code devices share to play together; the app's bug reports leave it out
+SECRETS = frozenset({"localLinkRoomCode"})  # the code devices share to play together
+NOT_SECRET = frozenset({"micDevice1", "micDevice2"})  # a microphone's name, which the bug reports leave out too
 _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|api_?key|stream_?key)|[Uu]ser")
 
-_SAVED = re.compile(r"\bputString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\)")
+_SAVED = re.compile(r"\bMainActivityRuntime\.prefs\.edit \{ putString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\) \}")
 _CLASS = re.compile(r"^data class (\w+)\(", re.MULTILINE)
 _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
 _ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN$", re.MULTILINE)  # the second is frame generation's
@@ -76,12 +85,13 @@ _TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group
 _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
 _LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}')
 _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
-_ENTRY = re.compile(r'^    "([\w.]+)" to "([^"\\$]*)",?[ ]*$', re.MULTILINE)
-_GIVEN = re.compile(r'"([\w.]+)" to\b')
+_ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
 _NAMED = re.compile(r'str\("([\w.]+)"\)')
-_MENTIONED = re.compile(r"(?<=\.)(?=(\w+)\.(\w+)\b)")  # `graphics.fxaa` in `s.graphics.fxaa`
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
-_PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), "([^"\\$]*)"\)')
+_PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
+_ASKS = re.compile(r"\b(?:if|when) \(")
+_BRACES = re.compile(r"\s*(?:else )?\{")
+_LEAVES = re.compile(r"^    if \((.*)\) (?:\{\s*)?return$", re.MULTILINE)  # at a function's own level
 
 
 @dataclass(frozen=True)
@@ -105,10 +115,15 @@ def keys(read: Callable[[str], str], file: str, where: dict[str, str]) -> list[K
     settings = _settings(texts[SETTINGS])
     if missing := SECRETS - set(settings):
         raise ScanError(f"{SETTINGS}: no longer saves {', '.join(sorted(missing))}, which the scanner keeps secret")
+    withheld = kotlin.items(kotlin.declared(texts[SCRUBBER], "DROPPED_SETTINGS", SCRUBBER), SCRUBBER, "setOf")
+    if withheld is None:
+        raise ScanError(f"{SCRUBBER}: what the bug reports leave out isn't a list this scanner reads")
+    if unknown := {*withheld} - {f'"{name}"' for name in SECRETS | NOT_SECRET}:
+        raise ScanError(f"{SCRUBBER}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
     rows = _Tab(texts, settings).rows()
     found = []
     for name, setting in settings.items():
-        if setting.type == "string" and name not in SECRETS and _SECRET_LIKE.search(name):
+        if setting.type != "bool" and name not in SECRETS and _SECRET_LIKE.search(name):
             raise ScanError(f"{setting.at}: {name} is named like a secret, and the scanner doesn't say whether it is one")
         key, row = Key(file, (SAVED_AS, name), setting.type, setting.default, secret=name in SECRETS), rows.get(name)
         where[key_item(file, key.key)] = f"{setting.at}, {row.at}" if row else setting.at
@@ -195,11 +210,11 @@ class _Tab:
 
     def __init__(self, texts: dict[str, str], settings: dict[str, Setting]) -> None:
         self.texts = texts
-        self.settings = settings
-        english = kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH)
-        self.english, self.given = dict(_ENTRY.findall(english)), Counter(_GIVEN.findall(english))
-        if not _ENGLISH.search(texts[ENGLISH]):
-            raise ScanError(f"{ENGLISH}: the English texts aren't BASE_EN and LSFG_EN, so a label may be another")
+        self.settings, self.held = settings, {f"{setting.holder}.{setting.name}" for setting in settings.values()}
+        entries = [_ENTRY.fullmatch(entry) for entry in kotlin.items(kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH), ENGLISH, "mapOf") or [""]]
+        if None in entries or not _ENGLISH.search(texts[ENGLISH]):
+            raise ScanError(f"{ENGLISH}: the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another")
+        self.english, self.given = {entry[1]: kotlin.string(entry[2]) for entry in entries}, Counter(entry[1] for entry in entries)
         self.functions = {path: kotlin.functions(texts[path], path) for path in (TAB, BACKEND)}
         self.found: dict[str, Row] = {}
         self.left: list[tuple[str, int, int]] = []  # the parts left with a reason
@@ -211,13 +226,17 @@ class _Tab:
         listed = rf'{_TABS}?\s*SettingsSection\(SettingsCategory\.{tab}, ("[\w.]+"), "[^"]*"\),?{_TABS}\s*'
         chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)", "the Renderer tab's title, in one list of tabs,")
         self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
-        held = {(setting.holder, setting.name): name for name, setting in self.settings.items()}
-        for path in (TAB, BACKEND):  # a setting these files so much as mention has a row, since each shows its value
-            for found in _MENTIONED.finditer(self.texts[path]):
-                name = held.get((found[1], found[2]))
-                if name and name not in self.found and not any(path == of and start <= found.start() < end for of, start, end in self.left):
-                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], found.start())}: {name} is a setting this scanner finds no row for")
+        rowless = {setting.name: name for name, setting in self.settings.items() if name not in self.found}
+        for path in (TAB, BACKEND):
+            for index, mentioned in self._mentioned(path):
+                if mentioned in rowless and not any(path == of and start <= index < end for of, start, end in self.left):
+                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], index)}: {rowless[mentioned]} is a setting this scanner finds no row for")
         return self.found
+
+    def _mentioned(self, path: str) -> Iterator[tuple[int, str]]:
+        """Each property the file reads (`.fxaa`) or changes (`copy(fxaa = it)`), with where."""
+        yield from ((found.start(), found[1]) for found in re.finditer(r"\.(\w+)", self.texts[path]))
+        yield from ((call.start, name) for call in kotlin.calls(self.texts[path], "copy", path) for name in call.named)
 
     def _one(self, pattern: str, what: str) -> str:
         found = re.findall(pattern, self.texts[HUB])
@@ -232,14 +251,19 @@ class _Tab:
             raise ScanError(f"{TAB}: no {function}")
         text, (start, end) = self.texts[path], self.functions[path][function]
         sections: list[tuple[int, int, str]] = []
+        doubts = self._doubts(path, start, end)
         for call in kotlin.calls(text, r"\w+", path, start, end):
             if not call.name[0].isupper() and not GIVEN & {*call.positional, *call.named.values()}:
                 continue
             at = f"{path}:{kotlin.line(text, call.start)}"
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
+            walked = any(call.name in of for of in self.functions.values())
+            asked = next((condition for first, last, condition in doubts if first < call.start < last), None)
+            if asked and (walked or call.name in ROWS):
+                raise ScanError(f"{at}: {call.name} is only shown on a condition that isn't about a setting: {asked}")
             if call.name == "CollapsibleSection" and call.block:
                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
-            elif any(call.name in of for of in self.functions.values()):
+            elif walked:
                 self._walk(call.name, path, titles)
             elif call.name in ROWS:
                 self._row(call, path, titles, at)
@@ -247,6 +271,29 @@ class _Tab:
                 self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
+
+    def _doubts(self, path: str, start: int, end: int) -> list[tuple[int, int, str]]:
+        """Where a part of a function is only shown on a condition that isn't about a setting, its `else` included, and the
+        condition. What shows while another setting is on counts as shown; what only a game's own settings show, or a debug
+        build, may never be there."""
+        text = self.texts[path]
+        found = [(leaves.start(), end, leaves[1]) for leaves in _LEAVES.finditer(text, start, end)]
+        for asks in _ASKS.finditer(text, start, end):
+            first = last = kotlin.close(text, asks.end() - 1, path)
+            while braces := _BRACES.match(text, last):
+                last = kotlin.close(text, braces.end() - 1, path)
+            if last == first:  # no braces: the one thing after it
+                last = re.compile(r"\s*\S").match(text, first).end()
+            found.append((first, last, " ".join(text[asks.end() : first - 1].split())))
+        return [doubt for doubt in found if not self._about_settings(doubt[2], path, frozenset())]
+
+    def _about_settings(self, condition: str, path: str, seen: frozenset[str]) -> bool:
+        """Whether each part of a condition names a setting (`graphics.fxaa`), itself or through a `val`."""
+        return all(
+            self.held & {*re.findall(r"(?=\b(\w+\.\w+))", part)}
+            or any(self._about_settings(kotlin.declared(self.texts[path], name, path), path, seen | {name}) for name in {*re.findall(r"(?<![\w.])[a-z]\w*", part)} - seen)
+            for part in re.split(r"&&|\|\|", condition)
+        )
 
     def _row(self, call: kotlin.Call, path: str, titles: tuple[str, ...], at: str) -> None:
         """Read one row. The setting it names has to be the one it changes: the name is for the app's own marks, and what a
@@ -257,6 +304,8 @@ class _Tab:
         change = rf"\b{setting.holder}\.copy\({setting.name} = " if setting else ""
         if setting is None or not re.search(change, written):
             raise ScanError(f"{at}: a row whose setting isn't the one it names, {name or 'none'}")
+        if more := {*call.named} - ARGUMENTS:
+            raise ScanError(f"{at}: {name}'s row is given {', '.join(sorted(more))}, which this scanner doesn't read")
         label = call.argument("label", 0)
         named = _NAMED.fullmatch(label)
         left = named is not None and named[1] in LEFT
@@ -272,25 +321,30 @@ class _Tab:
         self.found[name] = Row(self._label(label, at), titles, values, at)
 
     def _label(self, expression: str, at: str) -> str:
-        """What the app shows for `str("…")` in English, or for a text."""
+        """What the app shows for `str("…")` in English."""
         named = _NAMED.fullmatch(expression)
         if named and self.given[named[1]] > 1:
             raise ScanError(f"{ENGLISH}: {named[1]} has more than one text")
-        label = self.english.get(named[1]) if named else kotlin.string(expression)
+        label = self.english.get(named[1]) if named else None
         if label is None:
             raise ScanError(f"{at}: a label this scanner doesn't read: {expression or 'none'}")
         return label
+
+    def _option(self, expression: str, at: str) -> str:
+        """A choice's label, which may be a text of its own (`"4:3"`), but not the name of one of the app's."""
+        text = kotlin.string(expression)
+        return self._label(expression, at) if text is None or text in self.english else text
 
     def _values(self, call: kotlin.Call, path: str, setting: Setting, written: str, at: str) -> tuple[tuple[str, str], ...]:
         """A choice's values, as they are saved, each with its label. The row shows labels, and saves the place of the one
         picked, or what is at that place in a list beside them, or the number a preset holds with its label."""
         text, held = self.texts[path], rf"\w+\.{setting.holder}\.{setting.name}"
         options, selected = call.argument("options", 1), call.argument("selectedIndex", 2)
-        picked = re.search(rf"\.copy\({setting.name} = (\w+)\)", written)
+        picked = re.search(rf"\.copy\({setting.name} = (\w+)\)", written) if written.count(f".copy({setting.name} = ") == 1 else None
         saves = (kotlin.declared(written, picked[1], path) or picked[1]) if picked else ""  # a name the row gives it first
         shown = kotlin.items(options, path)
         if shown:
-            labels = [self._label(option, at) for option in shown]
+            labels = [self._option(option, at) for option in shown]
             if saves == "it" and re.fullmatch(rf"{held}\.coerceIn\(0, {len(labels) - 1}\)", selected):
                 return tuple((str(place), label) for place, label in enumerate(labels))
             beside = re.fullmatch(rf"(\w+)\.indexOf\({held}\)\.coerceAtLeast\(0\)", selected)
@@ -302,5 +356,5 @@ class _Tab:
         if presets and re.fullmatch(rf"{presets[1]}\[\w+\]\.value", saves):
             given = [_PRESET.fullmatch(item) for item in kotlin.items(kotlin.declared(text, presets[1], path), path) or []]
             if given and None not in given:
-                return tuple((_default("Float", preset[1], {}), preset[2]) for preset in given)
+                return tuple((_default("Float", preset[1], {}), self._option(preset[2], at)) for preset in given)
         raise ScanError(f"{at}: the values of {setting.name} are given in a way this scanner doesn't read")

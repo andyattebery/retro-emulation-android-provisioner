@@ -7,7 +7,7 @@ import pytest
 from reap.appdata import Key
 from reap.errors import ScanError
 from reap.scan.apps import armsx2settings
-from reap.scan.apps.armsx2settings import BACKEND, ENGLISH, HUB, SETTINGS, STORE, TAB
+from reap.scan.apps.armsx2settings import BACKEND, ENGLISH, HUB, SCRUBBER, SETTINGS, STORE, TAB
 from reap.scan.tree import DictTree
 from tests.armsx2_tree import SETTINGS_FILES
 
@@ -50,7 +50,7 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
 def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     where = {}
     scanned(where=where)
-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:65"
+    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:66"
     assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:71, {BACKEND}:7"
     assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:83" and len(where) == 14
 
@@ -61,6 +61,7 @@ FXAA = "s.graphics.copy(fxaa = it)"
 @pytest.mark.parametrize("path, old, new, problem", [
     # how the settings are saved
     (STORE, "s.toGlobalJson().toString()", "s.toSparseJson().toString()", "the settings aren't saved as toGlobalJson gives them, under config.global"),
+    (STORE, "MainActivityRuntime.prefs.edit", "gamePrefs.edit", "the settings aren't saved as toGlobalJson gives them, under config.global"),
     (STORE, '"config.global"', '"config.v2"', "the settings aren't saved as toGlobalJson gives them, under config.global"),
     (SETTINGS, '{ remove("dynamicPacing") }', "{ GAME_ONLY.forEach(::remove) }", "toGlobalJson isn't toJson with names taken out"),
     (SETTINGS, "fun toJson(): JSONObject = JSONObject().apply {", "fun toJson(): JSONObject = toJson(false).apply {", "no fun toJson(): JSONObject = JSONObject().apply {"),
@@ -74,21 +75,31 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (SETTINGS, "= DisplaySettings()", "= DisplaySettings(showOverscan = true)", "gsSplitChoice is saved from display.gsSplitChoice, which this scanner doesn't read"),
     (SETTINGS, "val fxaa: Boolean = false", "val fxaa: Level = Level.Off", "fxaa is saved from graphics.fxaa, which this scanner doesn't read"),
     (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', "no longer saves localLinkRoomCode, which the scanner keeps secret"),
-    (SETTINGS, "        // The picture's own.\n", '        put("shareToken", network.localLinkRoomCode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
+    (SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
+    (SCRUBBER, '"micDevice1"', '"netplayRoom", "micDevice1"', "the bug reports leave out \"netplayRoom\", and the scanner doesn't say whether it is a secret"),
+    (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", "what the bug reports leave out isn't a list this scanner reads"),
     # the tab, its sections and its parts
     (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", "the Renderer tab is there 0 times, not once"),
     (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
     (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
-    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", "the English texts aren't BASE_EN and LSFG_EN, so a label may be another"),
+    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
+    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
     (HUB, 'str("action.settings")', "settingsTitle()", "the settings' title is there 0 times, not once"),
     (TAB, "fun RendererTab(", "fun RenderTab(", "no RendererTab"),
-    (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', "CollapsibleSection(effects.title)", "a label this scanner doesn't read: effects.title"),
+    (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', 'CollapsibleSection("displayEffects")', 'a label this scanner doesn\'t read: "displayEffects"'),
     (TAB, "            ToggleRow(\n", "            PostProcessRows(s)\n            ToggleRow(\n", "the Renderer tab shows PostProcessRows, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
     (TAB, "            SettingsDivider()\n", '            GroupTitle(str("renderer.section.overlayArt"))\n', "the Renderer tab shows GroupTitle, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "showOverscan is a setting this scanner finds no row for"),
+    (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "showOverscan is a setting this scanner finds no row for"),
     # a row
+    (TAB, "if (upscaleIndex == customIndex)", "if (upscaleIndex == customIndex && scope == SettingsScope.Game)", "IntSliderRow is only shown on a condition that isn't about a setting: upscaleIndex == customIndex && scope == SettingsScope.Game"),
+    (TAB, "            OverlayArtSection(s) { apply(it) }\n", "            if (tv) {\n                Spacer()\n            } else {\n                OverlayArtSection(s) { apply(it) }\n            }\n", "OverlayArtSection is only shown on a condition that isn't about a setting: tv"),
+    (TAB, "            RendererBackendSection(state)\n", "            when (scope) {\n                SettingsScope.Global -> RendererBackendSection(state)\n            }\n", "RendererBackendSection is only shown on a condition that isn't about a setting: scope"),
+    (TAB, "            RendererBackendSection(state)\n", "            if (tv)\n                RendererBackendSection(state)\n", "RendererBackendSection is only shown on a condition that isn't about a setting: tv"),
+    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    if (tv) return\n", "IntSliderRow is only shown on a condition that isn't about a setting: tv"),
+    (TAB, 'field = "displayBilinear",\n', 'field = "displayBilinear",\n                hidden = setOf(1),\n', "displayBilinear's row is given hidden, which this scanner doesn't read"),
     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
     (TAB, '                field = "fxaa",\n', "", "a row whose setting isn't the one it names, none"),
     (TAB, FXAA, "s.graphics.copy(shaderChainEnabled = it)", "a row whose setting isn't the one it names, fxaa"),
@@ -99,6 +110,8 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (ENGLISH, '    "tab.app" to "App",\n', '    "tab.app" to "App",\n    "renderer.fxaa.label" to\n        "Fast AA",\n', "renderer.fxaa.label has more than one text"),
     (TAB, 'str("renderer.fxaa.label")', 'str("renderer.fxaa.label") + suffix', 'a label this scanner doesn\'t read: str("renderer.fxaa.label") + suffix'),
     # its values
+    (TAB, 'listOf(str("common.off"), "Smooth")', 'listOf("common.off", "Smooth")', 'a label this scanner doesn\'t read: "common.off"'),
+    (TAB, "copy(displayBilinear = it))) }", "copy(displayBilinear = it))); if (it == 1) apply(s.copy(graphics = s.graphics.copy(displayBilinear = 2))) }", "the values of displayBilinear are given in a way this scanner doesn't read"),
     (TAB, "s.output.aspectRatio.coerceIn(0, 2)", "s.output.aspectRatio.coerceIn(0, 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, "copy(aspectRatio = it)", "copy(aspectRatio = it + 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, 'listOf("Stretch", "Auto", "4:3")', "SHAPES.map { str(it) }", "the values of aspectRatio are given in a way this scanner doesn't read"),
