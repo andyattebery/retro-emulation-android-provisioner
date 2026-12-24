@@ -514,16 +514,14 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
 
 @pytest.mark.parametrize("old, new, problem", [
     # a row, or what it sets, in another shape
-    (UNCAP, "        onChange = { model.uncap(it) },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
-    (UNCAP, "        onChange = { uncapped = it; prefs.frameCap = it },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
     (UNCAP, UNCAP.replace("uncapped = it }", "renderScale = it }"), "settings_scale is the second row for render_scale, after "),
-    ("title = stringResource(R.string.settings_uncap)", 'title = "Uncapped"', 'a title that isn\'t one of the app\'s texts: "Uncapped"'),
+    (UNCAP, UNCAP + "        enabled = hd,\n", "settings_uncap is given enabled, which this scanner doesn't read"),
+    ("      Section(stringResource(R.string.settings_section_display))\n", "      Section(stringResource(R.string.settings_section_display))\n      if (tv) return@Column\n", "settings_uncap's row may not be there: the return of line "),
+    ("Section(stringResource(R.string.settings_section_graphics))", "Section(stringResource(R.string.settings_section_graphics), visible = tv)", "a heading is given visible, which this scanner doesn't read"),
     ("title = stringResource(R.string.settings_uncap)", 'title = stringResource(R.string.settings_uncap) + " (beta)"', 'a title that isn\'t one of the app\'s texts: stringResource(R.string.settings_uncap) + " (beta)"'),
     (UNCAP, UNCAP.replace("= it }", "= it }.andRestart()"), "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
     ("      SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "      if (tv) SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "settings_uncap's row isn't straight in the list, so it may only be there on some condition"),
     # a setting shown by something else, or by a part of the screen in another file
-    ("      NetworkSettings(prefs, onInsignia)\n", "      SliderItem(stringResource(R.string.settings_sharpness), onChange = { prefs.sharpness = it })\n", "the list has SliderItem, which this scanner doesn't read"),
-    ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
     ("  if (scaleDialog) {\n", "  if (BuildConfig.DEBUG) {\n    Log.d(TAG, prefs.sharpness)\n  }\n  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness += it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting this scanner finds no row for"),
     ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "the settings are handed to something this scanner doesn't read"),
     ("      NetworkSettings(prefs, onInsignia)\n", "      networkSettings(prefs, onInsignia)\n", "the list has networkSettings, which this scanner doesn't read"),
@@ -533,7 +531,7 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "      if (hd) {\n        Text(stringResource(R.string.settings_section_graphics))\n      }\n      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "Text where this can't tell which rows it is a heading for"),
     ("Section(stringResource(R.string.settings_section_graphics))", "ListItem(headlineContent = { Text(stringResource(R.string.settings_section_graphics)) })", "ListItem where this can't tell which rows it is a heading for"),
     ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
-    ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
+    ("Section(stringResource(R.string.settings_section_graphics))", "if (hd) SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
     ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
     ("/** The render scales", "@Composable\nfun Pacing() {\n  SwitchItem(title = stringResource(R.string.settings_uncap), onChange = { v = it; prefs.showHitches = it })\n}\n\n/** The render scales",
      "settings_uncap's row isn't in the screen's list, so what is above it isn't known"),
@@ -543,7 +541,6 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("Text(stringResource(R.string.settings_scale)) }", "Text(stringResource(R.string.settings_scale_native)) }", "settings_scale's dialog isn't opened by one row with its title"),
     ("SCALES.map { it to scaleLabel(it) }", "SCALES.map { it to scaleLabel(it) } + custom", "options this scanner doesn't read: SCALES.map { it to scaleLabel(it) } + custom"),
     ("(1..3).toList()", "(1..3).toList() + 6", "SCALES isn't a list this scanner reads"),
-    ('listOf("auto", "4:3", "stretch")', 'listOf("auto", "4:3") + MORE', "ASPECTS isn't a list this scanner reads"),
     ("NativeCoreActivity.UPSCALE_BILINEAR, ", "NativeCoreActivity.UPSCALE_LANCZOS, ", "UPSCALERS isn't a list this scanner reads"),
     ('"auto", "4:3", "stretch"', '"auto", "4:3", "16:9", "stretch"', "aspectLabel gives auto and 16:9 one label"),
     ('  "4:3" -> R.string', '  "4:3", "16:10" -> R.string', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3", "16:10" -> R.string.settings_aspect_4_3'),
@@ -556,6 +553,13 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
 def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: {re.escape(problem)}"):
         scan(replaced(hakux.SCREEN, old, new))
+
+
+def test_what_left_names_is_passed_over(monkeypatch):
+    monkeypatch.setattr(hakux, "LEFT", {**hakux.LEFT, "settings_uncap": "", "HdrDialog": ""})
+    shown = SCREEN_KT.replace("      SwitchItem(\n        title = stringResource(R.string.settings_uncap)", "      if (hd) SwitchItem(\n        title = stringResource(R.string.settings_uncap)")
+    keys = {key.key: key for key in scan({hakux.SCREEN: shown.replace("  if (scaleDialog) {\n", "  if (hdr) HdrDialog(prefs)\n  if (scaleDialog) {\n")}).facts.keys}
+    assert keys["uncap_fps",] == Key(PREFS, ("uncap_fps",), "bool", "false") and keys["render_scale",].label == "Resolution scale"
 
 
 def test_a_choice_whose_row_only_a_debug_build_shows_is_as_if_it_had_none():

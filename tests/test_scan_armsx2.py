@@ -306,8 +306,8 @@ def test_newest_is_the_packs_github_pick(tmp_path):
     assert list((tmp_path / "packs").rglob("*.json")) and not (tmp_path.parent / "cache").exists()  # the pack is kept where it was told
 
 
-# Every piece of the source a fact rests on, but for the 1x size, one per line. Each is commented out in turn, which must stop
-# the scan.
+# Every piece of the source a fact rests on, one per line, but for the 1x size and config.global's settings
+# (test_scan_armsx2settings.py). Each is commented out in turn, which must stop the scan.
 PINNED = [
     (MAPPINGS, 'private const val MOD_SUFFIX = ".mod"'),
     (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)"),

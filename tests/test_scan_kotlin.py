@@ -18,7 +18,6 @@ def test_comments_are_blanked_and_everything_else_stays_where_it_was():
 def test_a_bracket_or_a_comma_inside_a_text_never_counts():
     text = 'f("a)", \')\', "${g(")", 1)}, b", h { it[0], 1 }, """raw " ) """) + 1'
     assert text[kotlin.close(text, 1, FILE) :] == " + 1"
-    assert kotlin.around(text, text.index("it["), FILE, 0) == [1, text.index("{ it")]
     assert kotlin.split(text[2:-5], FILE) == ['"a)"', "')'", '"${g(")", 1)}, b"', "h { it[0], 1 }", '"""raw " ) """']
 
 

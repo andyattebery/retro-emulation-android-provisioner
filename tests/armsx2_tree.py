@@ -41,6 +41,7 @@ data class OutputSettings(
 data class GraphicsSettings(
     val displayBilinear: Int = 1,
     val fxaa: Boolean = false,
+    val overlayArt: String = "",
     val overlayOpacity: Int = 100,
     val shaderChainEnabled: Boolean = false,
     val shaderChainParams: Map<String, Map<String, Float>> = emptyMap(),
@@ -88,6 +89,7 @@ data class Settings(
         // The picture's own.
         put("displayBilinear", graphics.displayBilinear)
         put("fxaa", graphics.fxaa)
+        put("overlayArt", graphics.overlayArt)
         put("overlayOpacity", graphics.overlayOpacity)
         put("shaderChainEnabled", graphics.shaderChainEnabled)
         // What the 1x size was read at, besides.
@@ -203,12 +205,21 @@ fun RendererTab(state: MutableState<Settings>) {
 
 @Composable
 private fun OverlayArtSection(s: Settings, apply: (Settings) -> Unit) {
-    IntSliderRow(
-        label = str("renderer.overlayArt.opacity"),
-        value = s.graphics.overlayOpacity.coerceIn(5, 100),
-        field = "overlayOpacity",
-        onChange = { apply(s.copy(graphics = s.graphics.copy(overlayOpacity = it))) },
+    SegmentedGridRow(
+        label = str("renderer.overlayArt.label"),
+        options = options,
+        selectedIndex = selected,
+        field = "overlayArt",
+        onChange = { idx -> apply(s.copy(graphics = s.graphics.copy(overlayArt = paths[idx]))) },
     )
+    if (s.graphics.overlayArt.isNotBlank()) {
+        IntSliderRow(
+            label = str("renderer.overlayArt.opacity"),
+            value = s.graphics.overlayOpacity.coerceIn(5, 100),
+            field = "overlayOpacity",
+            onChange = { apply(s.copy(graphics = s.graphics.copy(overlayOpacity = it))) },
+        )
+    }
 }
 """
 BACKEND_KT = """package com.armsx2.ui.settings
@@ -275,6 +286,7 @@ private val BASE_EN: Map<String, String> = mapOf(
     "renderer.fxaa.label" to "FXAA",
     "renderer.fxaa.description" to
         "Smooths jagged edges.",
+    "renderer.overlayArt.label" to "Overlay artwork",
     "renderer.overlayArt.opacity" to "Overlay opacity",
 )
 

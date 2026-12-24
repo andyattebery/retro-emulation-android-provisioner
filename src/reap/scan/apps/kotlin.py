@@ -32,11 +32,16 @@ _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and be
 _ALONE = re.compile(r" ?\{")  # the braces of a call that has nothing before them
 _IN_TYPES = re.compile(r"->|[<>()]|[^\w\s.,?*:@]")  # an arrow, a bracket, or what no type holds
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
-_ANY_FUNCTION = re.compile(r"^[ \t]*(?:\S.*? )?fun (?:<[^{}]*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however, and wherever
+# However it is declared, and wherever.
+_ANY_FUNCTION = re.compile(r"^[ \t]*(?:\S.*? )?fun (?:<[^{}]*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)
 
 
 def line(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
+
+
+def column(text: str, index: int) -> int:
+    return index - text.rfind("\n", 0, index) - 1
 
 
 def code(text: str, path: str) -> str:
@@ -98,20 +103,6 @@ def close(text: str, start: int, path: str) -> int:
     raise ScanError(f"{path}:{line(text, start)}: a {text[start]} that never closes")
 
 
-def around(text: str, index: int, path: str, start: int) -> list[int]:
-    """Where each bracket that is open at `index` opens, from `start` on, the outermost first."""
-    opened, at = [], start
-    while (match := _NEXT.search(text, at)) and match.start() < index:
-        at = match.end()
-        if match[0] in _OPEN:
-            opened.append(match.start())
-        elif match[0] in _CLOSE:
-            opened.pop()
-        elif match[0].startswith('"'):
-            at = _text_end(text, match.start(), path)
-    return opened
-
-
 def split(text: str, path: str) -> list[str]:
     """What the commas outside any bracket or text divide: a call's arguments, a list's items. A comma between the types
     of a <…> divides too, so an argument with one reads as two."""
@@ -160,10 +151,16 @@ class Call:
         """The argument given by name, else the one at `position`; "" where the call has neither."""
         return self.named.get(name) or (self.positional[position] if position < len(self.positional) else "")
 
+    def others(self, known: frozenset[str], places: int = 0) -> str:
+        """What it is given beside the arguments named in `known` and the first `places` by their place: any of it might
+        hide a value, or all that is in the call."""
+        return ", ".join(sorted({*self.named} - known | {*filter(None, self.positional[places:])}))
+
 
 def calls(text: str, names: str, path: str, start: int = 0, end: int | None = None) -> list[Call]:
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
-    arguments or block too, and one with a block alone (`Column { … }`)."""
+    arguments or block too, and one with a block alone (`Column { … }`). A call on an expression (`tab?.Content(s)`) isn't
+    given."""
     found = []
     for match in re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names})(?=[<( {{])").finditer(text, start, len(text) if end is None else end):
         at = _types_end(text, match.end())

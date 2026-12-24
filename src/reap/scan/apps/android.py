@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Callable, Mapping
 
@@ -649,7 +649,7 @@ def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
     """A screen key with no android:defaultValue takes the code's default (firmware_settings_colour's 0)."""
     for index, key in enumerate(keys):
         if key.file == prefs and key.key == (name,) and key.default is None and key.type not in ("picker_uri", "string_set"):
-            keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
+            keys[index] = replace(key, default=default)
             return
 
 

@@ -86,6 +86,8 @@ NO_VALUES = {"settings_language": "each language is in its own words, from a map
 # show one, or be a heading for the rows after it. One with a lower-case name does so only where it is straight in the list,
 # since inside another part it may be any function's call.
 PARTS = frozenset({"ActionItem", "Column", "DeleteButton", "Hint", "ListItem", "Section", "SwitchItem", "Text"})
+# What the screen gives a switch and a choice. Another might hide a value, or the row.
+ARGUMENTS = frozenset({"checked", "current", "onChange", "onDismiss", "onPick", "options", "summary", "title"})
 
 # Each place's facts: (file, line, what it shows). Each is a whole line of the source, not a part of one, so a line that
 # gains a condition or a fallback (`folder ?: File(filesDir, …)`) is a scanner problem. A place's `where` is its first.
@@ -136,6 +138,7 @@ _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
 _OURS = "val prefs = remember { AppPrefs(context) }"  # how the screen gets the settings
 _MENTIONED = re.compile(r"\bprefs\b(?:\.(\w+))?|\bAppPrefs\(")
+_RETURN = re.compile(r"\breturn\b")
 _DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
 _DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
 _OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
@@ -197,8 +200,9 @@ class _Screen:
     choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
     the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
     scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
-    mentions that no row read here sets, unless LEFT names it. Two things go by without one: a row that has left the
-    screen, and a setting in a class of its own, as the theme is. Their keys have no label."""
+    mentions that no row read here sets, unless LEFT names it. Three things go by without one: a row that has left the
+    screen, a setting in a class of its own, as the theme is, and one that only a dialog in another file sets. Their keys
+    have no label."""
 
     def __init__(self, read: android.Reader) -> None:
         self.text = kotlin.code(read(SCREEN), SCREEN)
@@ -216,21 +220,23 @@ class _Screen:
         self.debug = self._debug_only()
         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
         parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
-        self.margin = min((self._column(call.start) for call in parts if call.name == "Section"), default=0)
+        self.margin = min((kotlin.column(self.text, call.start) for call in parts if call.name in PARTS - {"Column"}), default=0)
         in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
         for call in parts:
-            straight = self._column(call.start) == self.margin
+            straight = kotlin.column(self.text, call.start) == self.margin
             loose = call.name == "Text" and not _inside(call.start, in_rows)
             idle = call.name == "ListItem" and "clickable" not in call.named.get("modifier", "")
             if call.name in {"Section", *LEFT} and not straight or loose or idle:
-                # A heading in an `if` is there for some rows and not others. A Text in no row, or a row with nothing to
-                # tap, could be a heading.
+                # A heading in an `if` is there for some rows and not others. A Text in no row, or a ListItem that isn't
+                # `clickable`, could be a heading.
                 raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
+            if call.name == "Section" and (others := call.others(frozenset({"title"}), 1)):
+                raise ScanError(f"{self._at(call.start)}: a heading is given {others}, which this scanner doesn't read")
             if call.name == "Section" or call.name in LEFT:
                 self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
             elif call.name not in PARTS and (straight or call.name[0].isupper()):
                 raise ScanError(f"{self._at(call.start)}: the list has {call.name}, which this scanner doesn't read")
-        self.left = [(call.start, call.end) for call in parts if call.name in LEFT]
+        self.left = [(call.start, call.end) for call in kotlin.calls(self.text, "|".join(LEFT), SCREEN)]
 
     def rows(self) -> dict[str, Row]:
         """The row of each key the screen shows."""
@@ -244,8 +250,10 @@ class _Screen:
             if _inside(call.start, self.debug):
                 continue
             at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
-            if sets is None and title in LEFT:
+            if title in LEFT:
                 continue
+            if others := call.others(ARGUMENTS):
+                raise ScanError(f"{at}: {title} is given {others}, which this scanner doesn't read")
             key = self.keys.get(sets[1]) if sets else None
             if sets is None or key is None:
                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
@@ -254,8 +262,10 @@ class _Screen:
                 continue
             if not _inside(start, [self.list]):
                 raise ScanError(f"{self._at(start)}: {title}'s row isn't in the screen's list, so what is above it isn't known")
-            if self._column(start) != self.margin:
+            if kotlin.column(self.text, start) != self.margin:
                 raise ScanError(f"{self._at(start)}: {title}'s row isn't straight in the list, so it may only be there on some condition")
+            if left := _RETURN.search(self.text, self.list[0], start):
+                raise ScanError(f"{self._at(start)}: {title}'s row may not be there: the return of line {kotlin.line(self.text, left.start())} may come before it")
             if key in rows:
                 raise ScanError(f"{self._at(start)}: {title} is the second row for {key}, after {rows[key].at}")
             above = [heading for index, heading in self.headings if index < start]
@@ -273,9 +283,6 @@ class _Screen:
 
     def _at(self, index: int) -> str:
         return f"{SCREEN}:{kotlin.line(self.text, index)}"
-
-    def _column(self, index: int) -> int:
-        return index - self.text.rfind("\n", 0, index) - 1
 
     def _name(self, expression: str, index: int) -> str:
         """The name of the app's text a title is."""
@@ -305,8 +312,7 @@ class _Screen:
 
     def _opener(self, dialog: str, title: str, at: str) -> int:
         """Where the row that opens a choice's dialog is. It has the dialog's title, which is the label to look for."""
-        opens = [found.start() for found in re.finditer(rf"\b{dialog} = true\b", self.text)]
-        rows = [call for call in kotlin.calls(self.text, "ListItem", SCREEN) if len(opens) == 1 and call.start < opens[0] < call.end]
+        rows = [call for call in kotlin.calls(self.text, "ListItem", SCREEN) if call.named.get("modifier") == f"Modifier.clickable {{ {dialog} = true }}"]
         headline = _HEADLINE.fullmatch(rows[0].named.get("headlineContent", "")) if len(rows) == 1 else None
         if headline is None or headline[1] != title:
             raise ScanError(f"{at}: {title}'s dialog isn't opened by one row with its title")

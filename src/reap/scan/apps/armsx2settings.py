@@ -10,8 +10,8 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
 
 A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
 shown in a way these can't follow is a ScanError naming the file, and the line where there is one. So is a setting the tab
-so much as mentions with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed
-over, with the reason."""
+so much as mentions with no row for it, and a row that may not be there. LEFT names what is passed over, with the reason,
+and SOMETIMES the rows that wait for another setting."""
 
 from __future__ import annotations
 
@@ -37,12 +37,11 @@ SCRUBBER = PKG + "bugreport/Scrubber.kt"
 FILES = (SETTINGS, STORE, TAB, BACKEND, HUB, ENGLISH, SCRUBBER)
 SAVED_AS = "config.global"  # the preferences key
 
-# What this doesn't read, each with why: a setting of more than one value, by the name it is saved under; a row of the
-# tab, by the name of its label, which still gives its setting the label; a part of the tab kept in another file, by its
-# function.
+# The settings of more than one value, by the name each is saved under: they aren't recorded.
+SEVERAL = {"dev9EthHosts": "a list of network hosts", "shaderChainParams": "each shader preset's parameters"}
+# What the tab has that this doesn't read, each with why: a row, by the name of its label, which still gives its setting the
+# label; a part kept in another file, by its function; a setting it mentions with no row, by the name it is saved under.
 LEFT = {
-    "dev9EthHosts": "a list of network hosts",
-    "shaderChainParams": "each shader preset's parameters",
     "renderer.upscale.customScale": "the slider of the choice Custom, for the setting of the row above it",
     "renderer.gsBackThread.label": "its choices come from a function of another tab",
     "renderer.portraitPosition.label": "a switch, shown as two choices",
@@ -57,7 +56,7 @@ LEFT = {
     "ShaderManagerSection": "getting shader packs, which sets nothing",
 }
 ROWS = frozenset({"ToggleRow", "IntSliderRow", "SegmentedRow", "SegmentedGridRow"})  # the app's widgets for a setting
-# What the tab gives them by name.
+# What the tab gives them by name. Another might hide a value, or the row.
 ARGUMENTS = frozenset({
     "columns", "description", "field", "label", "max", "min", "onChange", "onReset", "options", "selectedIndex", "value",
     "valueFormatter",
@@ -70,11 +69,23 @@ PLAIN = frozenset({
     "Ps2Collected", "Ps2OverlayGetItems", "RoundedCornerShape", "Row", "SettingsDivider", "Spacer", "Text",
     "importTexturePack", "importTexturePackZip",
 })
+# A row that shows only while another setting is on, by its setting: it counts as shown. Another row that isn't straight in its
+# section stops the scan: it may be there for a game's own settings alone, or on some devices.
+SOMETIMES = {
+    "customAspectRatio": "Display Mode or FMV Aspect Ratio is Custom",
+    "vrSize": "VR mode", "vrDistance": "VR mode", "vrHeight": "VR mode",
+    "shadeBoostBrightness": "Shadeboost", "shadeBoostContrast": "Shadeboost",
+    "shadeBoostSaturation": "Shadeboost", "shadeBoostGamma": "Shadeboost",
+    "sgsrSharpness": "Display upscaler is SGSR", "fsrSharpness": "Display upscaler is FSR 1",
+    "casMode": "Display upscaler is off", "casSharpness": "CAS Sharpening",
+    "overlayOpacity": "an overlay is picked",
+}
 GIVEN = {"s", "state", "settings"}  # what the tab's functions call the settings
 KINDS = {"Boolean": "bool", "Int": "int", "Float": "float", "String": "string"}
 NO_DEFAULT = frozenset({"customAspectRatio"})  # its default is a sum the source works out, 16f / 9f, so the scan has none
 SECRETS = frozenset({"localLinkRoomCode"})  # the code devices share to play together
-NOT_SECRET = frozenset({"micDevice1", "micDevice2"})  # a microphone's name, which the bug reports leave out too
+# Named like a secret, or left out of the app's bug reports as one is, and none: a microphone's name.
+NOT_SECRET = frozenset({"micDevice1", "micDevice2"})
 _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|api_?key|stream_?key)|[Uu]ser")
 
 _SAVED = re.compile(r"\bMainActivityRuntime\.prefs\.edit \{ putString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\) \}")
@@ -89,12 +100,7 @@ _ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
 _NAMED = re.compile(r'str\("([\w.]+)"\)')
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
 _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
-_IF = re.compile(r"\b(?:if|for|while) ?\(")
-_ELSE = re.compile(r"\s*\belse\s+")
-_SPACE = re.compile(r"\s*")
-_RETURN = re.compile(r"(?:^|[{};)]|\?:|->|\belse)[ \t]*(return)\b(?:@(\w+))?", re.MULTILINE)  # and what it leaves by name
-_INNER = re.compile(r"\bfun \w+\(")  # a function declared inside another, which a return in it leaves
-_BODY = re.compile(r"(?:: [^={\n]+)?\s*\{")
+_RETURN = re.compile(r"\breturn\b")
 
 
 @dataclass(frozen=True)
@@ -127,7 +133,7 @@ def keys(read: Callable[[str], str], file: str, where: dict[str, str]) -> list[K
     rows = _Tab(texts, settings).rows()
     found = []
     for name, setting in settings.items():
-        if setting.type != "bool" and name not in SECRETS and _SECRET_LIKE.search(name):
+        if setting.type != "bool" and name not in SECRETS | NOT_SECRET and _SECRET_LIKE.search(name):
             raise ScanError(f"{setting.at}: {name} is named like a secret, and the scanner doesn't say whether it is one")
         key, row = Key(file, (SAVED_AS, name), setting.type, setting.default, secret=name in SECRETS), rows.get(name)
         where[key_item(file, key.key)] = f"{setting.at}, {row.at}" if row else setting.at
@@ -148,7 +154,7 @@ def _settings(text: str) -> dict[str, Setting]:
     less = _LESS.search(text)
     if less is None:
         raise ScanError(f"{SETTINGS}: toGlobalJson isn't toJson with names taken out")
-    left = {*re.findall(r'"(\w+)"', less[1]), *LEFT}
+    left = {*re.findall(r'"(\w+)"', less[1]), *SEVERAL}
     settings: dict[str, Setting] = {}
     for name, value, at in _saved(text):
         if name in settings:
@@ -216,7 +222,7 @@ class _Tab:
 
     def __init__(self, texts: dict[str, str], settings: dict[str, Setting]) -> None:
         self.texts = texts
-        self.settings, self.held = settings, {f"{setting.holder}.{setting.name}" for setting in settings.values()}
+        self.settings = settings
         entries = [_ENTRY.fullmatch(entry) for entry in kotlin.items(kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH), ENGLISH, "mapOf") or [""]]
         if None in entries or not _ENGLISH.search(texts[ENGLISH]):
             raise ScanError(f"{ENGLISH}: the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another")
@@ -230,9 +236,9 @@ class _Tab:
         tab = self._one(r"\bSettingsCategory\.(\w+) -> RendererTab\(", "the Renderer tab")
         title = self._one(r'\btitle = scopeGame\?\.title \?: (str\("[\w.]+"\))', "the settings' title")
         listed = rf'{_TABS}?\s*SettingsSection\(SettingsCategory\.{tab}, ("[\w.]+"), "[^"]*"\),?{_TABS}\s*'
-        chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)", "the Renderer tab's title, in one list of tabs,")
+        chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)(?!\s*[.?+])", "the Renderer tab's title, in one list of tabs,")
         self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
-        rowless = {setting.name: name for name, setting in self.settings.items() if name not in self.found}
+        rowless = {setting.name: name for name, setting in self.settings.items() if name not in {*self.found, *LEFT}}
         for path in (TAB, BACKEND):
             for index, mentioned in self._mentioned(path):
                 if mentioned in rowless and not any(path == of and start <= index < end for of, start, end in self.left):
@@ -256,16 +262,17 @@ class _Tab:
         if path is None:
             raise ScanError(f"{TAB}: no {function}")
         text, (start, end) = self.texts[path], self.functions[path][function]
-        calls, asked = kotlin.calls(text, r"\w+", path, start, end), self._asked(path, start, end)
+        calls = kotlin.calls(text, r"\w+", path, start, end)
         sections: list[tuple[int, int, str]] = []
         for call in calls:
             if not call.name[0].isupper() and not GIVEN & {*call.positional, *call.named.values()}:
                 continue
             at = f"{path}:{kotlin.line(text, call.start)}"
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
-            rows = len(self.found)
+            before = {*self.found}
             if call.name == "CollapsibleSection" and call.block:
-                self._given(call, frozenset({"title", "initiallyExpanded"}), 1, "a section", at)
+                if others := call.others(frozenset({"title", "initiallyExpanded"}), 1):
+                    raise ScanError(f"{at}: a section is given {others}, which this scanner doesn't read")
                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
             elif any(call.name in of for of in self.functions.values()):
                 self._walk(call.name, path, titles)
@@ -275,84 +282,41 @@ class _Tab:
                 self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
-            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, function)):
-                raise ScanError(f"{at}: {call.name} may not be there: {doubt}")
+            if {*self.found} - before - {*SOMETIMES} and not self._straight(call, calls, text, (start, end)):
+                raise ScanError(f"{at}: {call.name} may not be there: it isn't straight in its section")
+            if {*self.found} - before and (left := _RETURN.search(text, start, call.start)):
+                raise ScanError(f"{at}: {call.name} may not be there: the return of line {kotlin.line(text, left.start())} may come before it")
 
-    def _asked(self, path: str, start: int, end: int) -> dict[int, str]:
-        """What has to be so for what stands in each `if` or loop of a function, or in an `else`: the condition, by where the
-        braces open or, where there are none, where the one thing in it starts."""
-        text = self.texts[path]
-        asked = {found.end(): "an else" for found in _ELSE.finditer(text, start, end)}  # of an `if` without braces
-        for found in _IF.finditer(text, start, end):
-            closed = kotlin.close(text, found.end() - 1, path)
-            both = asked.get(found.start()), " ".join(text[found.end() : closed - 1].split())  # an `else if` rests on two
-            then = _SPACE.match(text, closed).end()
-            asked[then] = " && ".join(filter(None, both))
-            if text[then] == "{" and (other := _ELSE.match(text, kotlin.close(text, then, path))):
-                asked[other.end()] = asked[then]
-        return asked
-
-    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, function: str) -> str | None:
-        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in a section, in the parts
-        the tab is drawn with (PLAIN) and in an `if` about a setting, and in nothing else; and nothing before it may leave any
-        of them. What shows while another setting is on counts as shown. What only a game's own settings show, or a debug
-        build, may never be there."""
-        text, (start, _end) = self.texts[path], self.functions[path][function]
-        blocks = {part.block[0]: part for part in calls if part.block and part.name in {"CollapsibleSection", *PLAIN}}
-        opened = kotlin.around(text, call.start, path, start + 1)
-        parts = [blocks[index] for index in opened if index in blocks]
-        for index in [index for index in opened if index not in blocks] + [part.start for part in (*parts, call)]:
-            if index in asked and not self._about_settings(asked[index], path, frozenset()):
-                return f"it rests on {asked[index]}"
-            if index not in asked and text[index] in "([{":
-                return f"it is in the {text[index]} of line {kotlin.line(text, index)}, which this scanner doesn't read"
-        inner = [(found.start(), kotlin.close(text, body.end() - 1, path)) for found in _INNER.finditer(text, start, call.start)
-                 if (body := _BODY.match(text, kotlin.close(text, found.end() - 1, path)))]
-        for found in _RETURN.finditer(text, start, call.start):
-            index, left = found.start(1), found[2] or function
-            whole = left == function and not any(first < index < last for first, last in inner)
-            if whole or any(left == part.name and part.block[0] < index for part in parts):
-                return f"the return of line {kotlin.line(text, index)} may come before it"
-        return None
-
-    def _about_settings(self, condition: str, path: str, seen: frozenset[str]) -> bool:
-        """Whether each part of a condition names a setting (`graphics.fxaa`), itself or through a `val`."""
-        if condition.startswith("remember("):  # a `val`, whose keys only say when to work it out again
-            condition = condition[kotlin.close(condition, len("remember"), path) :]
-        return all(
-            self.held & {*re.findall(r"(?=\b(\w+\.\w+))", part)}
-            or any(self._about_settings(kotlin.declared(self.texts[path], name, path), path, seen | {name}) for name in {*re.findall(r"(?<![\w.])[a-z]\w*", part)} - seen)
-            for part in re.split(r"&&|\|\||\band\b|\bor\b", condition)
-        )
+    def _straight(self, call: kotlin.Call, calls: list[kotlin.Call], text: str, body: tuple[int, int]) -> bool:
+        """Whether a row, or a part with one, stands straight in its function, and in the sections and the parts the tab is
+        drawn with (PLAIN) around it: each one step in from the brace that closes what it is in, so in no `if` or loop."""
+        parts = [part for part in calls if part.block and part.name in {"CollapsibleSection", *PLAIN} and part.block[0] < call.start < part.block[1]]
+        ends = [body[1], *(part.block[1] for part in parts)]
+        return all(kotlin.column(text, part.start) == kotlin.column(text, end - 1) + 4 for part, end in zip((*parts, call), ends))
 
     def _row(self, call: kotlin.Call, path: str, titles: tuple[str, ...], at: str) -> None:
         """Read one row. The setting it names has to be the one it changes: the name is for the app's own marks, and what a
         row changes is what counts."""
         name = kotlin.string(call.named.get("field", "")) or ""
         setting = self.settings.get(name)
-        written = self.texts[path][call.start : call.end]
-        change = rf"\b{setting.holder}\.copy\({setting.name} = " if setting else ""
-        if setting is None or not re.search(change, written):
-            raise ScanError(f"{at}: a row whose setting isn't the one it names, {name or 'none'}")
-        self._given(call, ARGUMENTS, 2, f"{name}'s row", at)  # a switch has two by their place
-        label = call.argument("label", 0)
+        text, label = self.texts[path], call.argument("label", 0)
         named = _NAMED.fullmatch(label)
         left = named is not None and named[1] in LEFT
+        changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named] if setting else []
+        if setting is None or not (changes or left):
+            raise ScanError(f"{at}: a row that names {name or 'no setting'}, and doesn't change it in a way this scanner reads")
+        if not left and (others := call.others(ARGUMENTS, 2)):  # a switch has two by their place
+            raise ScanError(f"{at}: {name}'s row is given {others}, which this scanner doesn't read")
         if call.name == "ToggleRow" and not left:  # `!it` would turn its label around
             shown = re.fullmatch(rf"\w+\.{setting.holder}\.{setting.name}", call.argument("value", 1))
-            if not shown or not re.search(change + r"it\)", written):
+            if not shown or changes != ["it"]:
                 raise ScanError(f"{at}: a switch that shows or saves something other than {name} itself")
         if name in self.found:
             if left:
                 return
             raise ScanError(f"{at}: a second row for {name}, after {self.found[name].at}")
-        values = self._values(call, path, setting, written, at) if call.name.startswith("Segmented") and not left else None
+        values = self._values(call, path, setting, changes, at) if call.name.startswith("Segmented") and not left else None
         self.found[name] = Row(self._label(label, at), titles, values, at)
-
-    def _given(self, call: kotlin.Call, known: frozenset[str], places: int, what: str, at: str) -> None:
-        """Refuse an argument that isn't known: it might hide a value, or all that is in the call."""
-        if more := {*call.named} - known | {*filter(None, call.positional[places:])}:
-            raise ScanError(f"{at}: {what} is given {', '.join(sorted(more))}, which this scanner doesn't read")
 
     def _label(self, expression: str, at: str) -> str:
         """What the app shows for `str("…")` in English."""
@@ -370,15 +334,14 @@ class _Tab:
         text = kotlin.string(expression)
         return self._label(expression, at) if text is None or text in self.english else text
 
-    def _values(self, call: kotlin.Call, path: str, setting: Setting, written: str, at: str) -> tuple[tuple[str, str], ...]:
+    def _values(self, call: kotlin.Call, path: str, setting: Setting, changes: list[str], at: str) -> tuple[tuple[str, str], ...]:
         """A choice's values, as they are saved, each with its label. The row shows labels, and saves the place of the one
         picked, or what is at that place in a list beside them, or the number a preset holds with its label."""
         text, held = self.texts[path], rf"\w+\.{setting.holder}\.{setting.name}"
         options, selected = call.argument("options", 1), call.argument("selectedIndex", 2)
-        changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named]
         saves = changes[0] if len(changes) == 1 else ""
         if saves.isidentifier():  # or what the row gave that name first
-            saves = kotlin.declared(written, saves, path) or saves
+            saves = kotlin.declared(text[call.start : call.end], saves, path) or saves
         shown = kotlin.items(options, path)
         if shown:
             labels = [self._option(option, at) for option in shown]
