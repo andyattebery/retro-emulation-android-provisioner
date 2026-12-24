@@ -34,10 +34,11 @@ findings are in.
   them. The five are three that never were the only one to notice something, and a case for each line a 1x size rests on,
   where one an app is now left, as in plan 2.
 - **An edit to a test that is gone is gone:** the made-up key in `tests/test_appdata.py`.
-- **Three things the Kotlin readers let by are closed** (`kotlin.py`; found by Task 2's implementer): a value that goes on
-  on the next line (`.reversed()`) was read to the end of the first; a part of the screen written with braces alone
-  (`HdrCard { … }`) wasn't seen as a part; and of two functions with one name, the last was taken for both. Each would have
-  stored a wrong or missing fact in silence. Nothing either app has today reads differently.
+- **What the Kotlin readers let by in silence is closed** (`kotlin.py`; found by Task 2's implementer and its reviewer): a
+  value that goes on, or starts, on another line (`.reversed()`); a part of the screen written with braces alone
+  (`HdrCard { … }`) or with types (`HdrCard<Mode>(…)`); and a function or a value declared twice, where one was taken for
+  both. In Task 4, a function that both of the tab's files declare is the caller's own. Each would have stored a wrong or
+  missing fact. Nothing either app has today reads differently.
 
 ## Decided by the user, 2026-12-23
 
@@ -532,12 +533,15 @@ com.app.ui.ToggleRow(
 MyToggleRow(1)
 """
     outer, inner = kotlin.calls(text, "ToggleRow", FILE)
-    assert (outer.name, outer.positional, set(outer.named)) == ("ToggleRow", ('str("a.label")', "on"), {"field", "onChange"})
+    assert (outer.name, outer.positional, set(outer.named)) == ("ToggleRow", ('str("a.label")', "on", "", ""), {"field", "onChange"})
     assert (outer.argument("label", 0), outer.argument("field", 2), outer.argument("options", 2)) == ('str("a.label")', '"a"', "")
     assert text[slice(*outer.block)] == "{\n    apply(it)\n}" and outer.end == outer.block[1]
     assert inner.positional == ('"inner"',) and inner.block is None and outer.start < inner.start < outer.end
     (alone,) = kotlin.calls("class Tab {\n  fun tab(): Tab { Tab { row(1) } }\n}", "Tab", FILE)  # braces alone, and not a type's
     assert (alone.positional, alone.named, alone.block) == ((), {}, (35, 45))
+    assert [call.name for call in kotlin.calls("a ?: Card { }\nCard<List<Mode>>(1)\nCardRow<Mode> { }", "Card(Row)?", FILE)] == ["Card", "Card", "CardRow"]
+    (mixed,) = kotlin.calls("Row(label = a, options, 2)", "Row", FILE)
+    assert mixed.argument("options", 1) == "options"
 
 
 def test_a_function_and_a_value_are_found_by_name():
@@ -547,8 +551,9 @@ def test_a_function_and_a_value_are_found_by_name():
     assert kotlin.items(kotlin.declared(text, "ids", FILE), FILE) == ['"a"', '"b"']
     assert kotlin.declared(text, "SCALES", FILE) == "(1..4).toList()"
     assert [kotlin.declared(text, name, FILE) for name in ("last", "two", "three")] == ["3", "", ""]  # one of each, or none
-    assert kotlin.declared("val ids = listOf(1)\n    .plus(2)\nval last = 3", "ids", FILE) == "listOf(1)\n    .plus(2)"
-    assert kotlin.functions("fun a() {}\nfun a(x: Int) {}\nfun b() {}", FILE).keys() == {"b"}
+    assert kotlin.declared("val ids =\n    listOf('(')\n    ?.plus(2)\n    ?: none\nval last = 3", "ids", FILE) == "listOf('(')\n    ?.plus(2)\n    ?: none"
+    assert kotlin.declared("val ids = listOf(1)\nval ids by lazy { listOf(2) }", "ids", FILE) == ""
+    assert kotlin.functions("fun a() {}\n@Composable fun a(x: Int): Int = x\nfun b() {}", FILE).keys() == {"b"}
 
 
 def test_a_list_and_a_text_are_read_only_where_they_are_spelled_out():
@@ -577,11 +582,13 @@ scanner knows which of them are settings.
 
 `code` comes first: it blanks out the comments, so nothing commented out is read, and leaves every other character where
 it was, so an index still gives its line. The rest take its text. A bracket or a comma inside a text never counts, and
-one that never closes is a ScanError naming the file and the line."""
+one that never closes is a ScanError naming the file and the line. A name before a bracket inside a text does count, as a
+call (`"Vulkan (beta)"` doesn't, `"Vulkan(beta)"` does): one call too many, never one too few."""
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
@@ -599,7 +606,9 @@ _BLOCK = re.compile(r"\s*\{")
 _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
 _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
+_TYPES = r"(?:<(?:[^<>(){}]|<[^<>(){}]*>)*>)?"  # the types a call is given: `Card<List<Mode>>(…)`
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
+_ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
 
 
 def line(text: str, index: int) -> int:
@@ -684,7 +693,7 @@ def split(text: str, path: str) -> list[str]:
 @dataclass(frozen=True)
 class Call:
     """A call: its function's name without the package, where it starts and ends, its arguments as they are written, and
-    the braces after its ), which hold its last argument."""
+    the braces after them, which hold its last one. An argument given by name leaves "" at its place in `positional`."""
 
     name: str
     start: int
@@ -702,46 +711,49 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
     arguments or block too, and one with a block alone (`Column { … }`)."""
     found = []
-    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})(\(|(?= ?\{{))").finditer(text, start, len(text) if end is None else end):
-        if (_DECLARED if match[2] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
+    call = re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names}){_TYPES}(?P<opened>\(|(?= ?\{{))")
+    for match in call.finditer(text, start, len(text) if end is None else end):
+        if (_DECLARED if match["opened"] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
             continue
-        after = close(text, match.end() - 1, path) if match[2] else match.end()
+        after = close(text, match.end() - 1, path) if match["opened"] else match.end()
         positional, named = [], {}
         for part in split(text[match.end() : after - 1], path):
             given = _NAMED.match(part)
             if given:
                 named[given[1]] = part[given.end() :]
-            else:
-                positional.append(part)
+            positional.append("" if given else part)
         brace = _BLOCK.match(text, after)
         block = (brace.end() - 1, close(text, brace.end() - 1, path)) if brace else None
-        found.append(Call(match[1], match.start(), block[1] if block else after, tuple(positional), named, block))
+        found.append(Call(match["name"], match.start(), block[1] if block else after, tuple(positional), named, block))
     return found
 
 
 def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
     """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
-    start and end. A name declared twice is left out, since this can't tell which one a call means."""
-    found: dict[str, list[tuple[int, int]]] = {}
+    start and end. A name declared twice, however it is, is left out, since this can't tell which one a call means."""
+    declared_as, found = Counter(_ANY_FUNCTION.findall(text)), {}
     for match in _FUNCTION.finditer(text):
         body = _BLOCK.match(text, close(text, match.end() - 1, path))
-        if body:
-            found.setdefault(match[1], []).append((body.end() - 1, close(text, body.end() - 1, path)))
-    return {name: spans[0] for name, spans in found.items() if len(spans) == 1}
+        if body and declared_as[match[1]] == 1:
+            found[match[1]] = (body.end() - 1, close(text, body.end() - 1, path))
+    return found
 
 
 def declared(text: str, name: str, path: str) -> str:
     """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there, and on over the
-    lines that go on with it (`.reversed()`); "" where the file has none, or more than one."""
-    found = list(re.finditer(rf"\bval {name}(?:: [^=\n]+)? = ", text))
-    if len(found) != 1:
+    lines that go on with it (`.reversed()`); "" where the file has none, more than one, or one that isn't set to a value."""
+    found = re.search(rf"\bval {name}(?:: [^=\n]+)? =\s+", text)
+    if found is None or len(re.findall(rf"\bva[lr] {name}\b", text)) != 1:
         return ""
-    end = start = found[0].end()
+    end = start = found.end()
     while end < len(text) and (text[end] != "\n" or _GOES_ON.match(text, end)):
-        if text[end] in _OPEN:
+        token = _NEXT.match(text, end)
+        if token and token[0] in _OPEN:
             end = close(text, end, path)
+        elif token and token[0].startswith('"'):
+            end = _text_end(text, end, path)
         else:
-            end = _text_end(text, end, path) if text[end] == '"' else end + 1
+            end = token.end() if token else end + 1
     return text[start:end].strip()
 
 
@@ -1910,6 +1922,7 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
     (SETTINGS, 'renderer: String = "vulkan"', "renderer: String = Settings.RENDERER_VULKAN"),
     (TAB, "            SettingsDivider()\n", "            /* SegmentedRow(label = old) */\n            SettingsDivider()\n"),
     (HUB, 'SettingsSection(SettingsCategory.General, "tab.app", "a"),\n', ""),
+    (BACKEND, "@Composable\nfun RendererBackendSection(", "private fun OverlayArtSection() {\n}\n\n@Composable\nfun RendererBackendSection("),  # the tab has its own
     (ENGLISH, '    "renderer.overlayArt.opacity" to "Overlay opacity",\n)\n', '    "renderer.overlayArt.opacity" to "Overlay opacity",\n)\n\nprivate val BASE_DE: Map<String, String> = mapOf(\n    "renderer.fxaa.label" to "Kantengl\u00e4ttung",\n)\n'),
 ])
 def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
@@ -2170,7 +2183,7 @@ class _Tab:
         self.settings = settings
         english = kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH)
         self.english, self.given = dict(_ENTRY.findall(english)), Counter(_GIVEN.findall(english))
-        self.functions = {name: (path, span) for path in (TAB, BACKEND) for name, span in kotlin.functions(texts[path], path).items()}
+        self.functions = {path: kotlin.functions(texts[path], path) for path in (TAB, BACKEND)}
         self.found: dict[str, Row] = {}
         self.known: list[tuple[str, int, int]] = []  # the calls read here, or left with a reason
 
@@ -2179,7 +2192,7 @@ class _Tab:
         tab = self._one(r"\bSettingsCategory\.(\w+) -> RendererTab\(", "the Renderer tab")
         title = self._one(r'\btitle = scopeGame\?\.title \?: (str\("[\w.]+"\))', "the settings' title")
         chip = self._one(rf'\bSettingsSection\(SettingsCategory\.{tab}, ("[\w.]+")', "the Renderer tab's title")
-        self._walk("RendererTab", (self._label(title, HUB), self._label(f"str({chip})", HUB)))
+        self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
         for path in (TAB, BACKEND):
             for change in _CHANGE.finditer(self.texts[path]):
                 if not any(path == of and start <= change.start() < end for of, start, end in self.known):
@@ -2192,19 +2205,20 @@ class _Tab:
             raise ScanError(f"{HUB}: {what} is there {len(found)} times, not once")
         return found[0]
 
-    def _walk(self, function: str, above: tuple[str, ...]) -> None:
-        if function not in self.functions:
+    def _walk(self, function: str, caller: str, above: tuple[str, ...]) -> None:
+        """Go through a function that the file `caller` calls: its own, or the other file's."""
+        path = next((of for of in (caller, TAB, BACKEND) if function in self.functions[of]), None)
+        if path is None:
             raise ScanError(f"{TAB}: no {function}")
-        path, (start, end) = self.functions[function]
-        text = self.texts[path]
+        text, (start, end) = self.texts[path], self.functions[path][function]
         sections: list[tuple[int, int, str]] = []
         for call in kotlin.calls(text, r"[A-Z]\w*", path, start, end):
             at = f"{path}:{kotlin.line(text, call.start)}"
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
             if call.name == "CollapsibleSection" and call.block:
                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
-            elif call.name in self.functions:
-                self._walk(call.name, titles)
+            elif any(call.name in of for of in self.functions.values()):
+                self._walk(call.name, path, titles)
             elif call.name in ROWS:
                 self.known.append((path, call.start, call.end))
                 self._row(call, path, titles, at)
@@ -2369,7 +2383,7 @@ index fbddf79..8501ca4 100644
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 ```
 
-- [ ] **Step 5: Run the two files again.** Expected: 140 passed.
+- [ ] **Step 5: Run the two files again.** Expected: 141 passed.
 
 - [ ] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
 
@@ -2402,7 +2416,7 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 (`upscaleFloat`, `aspectRatio`, `displayBilinear`, `renderer`) against `RendererTab.kt`, `RendererBackendSection.kt` and
 `I18n.kt` at the release: values, labels, section. One line has `"secret": true`, `localLinkRoomCode`'s.
 
-- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2037 passed, 1 skipped.
+- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2038 passed, 1 skipped.
 
 - [ ] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
 
@@ -2969,7 +2983,7 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2040 passed, 1 skipped.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2041 passed, 1 skipped.
 
 - [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
