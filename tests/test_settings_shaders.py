@@ -584,6 +584,94 @@ def test_none_for_a_system_of_an_app_with_no_shader_says_nothing(tmp_path):
     assert notes("crt") == ["duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it"]
 
 
+# --- a look of several presets -------------------------------------------------------------------------------------
+
+GBC_PRESET, GBC_CFG = f"{CONFIG}/Gambatte/gbc.slangp", f"{CONFIG}/Gambatte/gbc.cfg"
+GBC = BASE + "systems: {nintendo_game_boy_color: {enabled: true, settings: {display: {shader: game-boy-color}}}}\n"
+GBC_LOOK = (
+    'shaders = "3"\n'
+    f'shader0 = "{ROOT}/pixel-art-scaling/shaders/pixel_aa/to_lin.slang"\nfilter_linear0 = "false"\nfloat_framebuffer0 = "true"\nscale_type0 = "source"\n'
+    f'shader1 = "{ROOT}/pixel-art-scaling/shaders/pixel_aa/pixel_aa.slang"\nfilter_linear1 = "true"\nscale_type1 = "viewport"\n'
+    f'shader2 = "{ROOT}/handheld/shaders/lcd3x.slang"\nfilter_linear2 = "false"\nscale_type2 = "viewport"\n'
+)
+
+
+def gbc_saved(*more):
+    """The look as RetroArch saves it over reap's file from its menu: a full preset, each path from the file's folder
+    and every pass's lines spelt out (video_shader_write_root_preset)."""
+    up = "../../../../../.." + ROOT
+    passes = (("pixel-art-scaling/shaders/pixel_aa/to_lin.slang", "false", "true", "source"),
+              ("pixel-art-scaling/shaders/pixel_aa/pixel_aa.slang", "true", "false", "viewport"),
+              ("handheld/shaders/lcd3x.slang", "false", "false", "viewport"))
+    lines = ['shaders = "3"']
+    for n, (shader, linear, floating, scale) in enumerate(passes):
+        lines += [f'shader{n} = "{up}/{shader}"', f'alias{n} = ""', f'wrap_mode{n} = "clamp_to_border"', f'mipmap_input{n} = "false"',
+                  f'filter_linear{n} = "{linear}"', f'float_framebuffer{n} = "{floating}"', f'srgb_framebuffer{n} = "false"',
+                  f'scale_type_x{n} = "{scale}"', f'scale_x{n} = "1.000000"', f'scale_type_y{n} = "{scale}"', f'scale_y{n} = "1.000000"']
+    return "".join(line + "\n" for line in [*lines, *more])
+
+
+def test_a_look_of_several_presets_is_one_file_that_lists_their_passes(tmp_path):
+    b = handheld(tmp_path, GBC)
+    plan, outcomes = apply(b)
+    assert shader_lines(plan) == [
+        "Gambatte/gbc.cfg video_shader_enable (absent) -> 'true'",
+        "Gambatte/gbc.slangp shader (absent) -> 'game-boy-color'",
+    ]
+    assert all(outcome.ok for outcome in outcomes) and text_of(b, GBC_PRESET) == GBC_LOOK
+    assert b.run.state.presets_written("retroarch", INSTALLED) == {GBC_PRESET: GBC_LOOK}
+    second = again(b, GBC)
+    plan = second.step.plan(second.run, second.earlier)
+    assert shader_lines(plan) == [] and shader_notes(plan) == []
+
+
+def test_a_number_of_a_look_of_several_rewrites_what_reap_wrote(tmp_path):
+    b = handheld(tmp_path, GBC)
+    apply(b)
+    brighter = GBC + "shaders: {game-boy-color: {parameters: {brighten_lcd: 5.0}}}\n"  # the Nova's, in your config
+    changed = again(b, brighter)
+    plan, _outcomes = apply(changed)
+    assert shader_lines(plan) == ["Gambatte/gbc.slangp brighten_lcd '4' -> '5'"]
+    assert text_of(changed, GBC_PRESET) == GBC_LOOK + 'brighten_lcd = "5.000000"\n'
+    assert shader_lines(again(changed, brighter).step.plan(changed.run, changed.earlier)) == []
+
+
+def test_what_retroarch_saves_over_a_look_of_several_is_left_with_what_differs(tmp_path):
+    b = handheld(tmp_path, GBC)
+    apply(b)
+    b.dev.remote_files[GBC_PRESET] = gbc_saved().encode()  # saved from the menu with nothing changed: the same look
+    same = again(b, GBC)
+    plan = same.step.plan(same.run, same.earlier)
+    assert shader_lines(plan) == [] and shader_notes(plan) == []
+    saved = gbc_saved('brighten_lcd = "5.500000"')
+    b.dev.remote_files[GBC_PRESET] = saved.encode()
+    later = again(b, GBC)
+    plan, _outcomes = apply(later)
+    assert shader_lines(plan) == [] and text_of(later, GBC_PRESET) == saved
+    assert shader_notes(plan) == [
+        "retroarch: Gambatte/gbc.slangp was changed on the device (brighten_lcd 5.5; your config gives 4); reap leaves it"]
+    adopted = again(later, GBC + "shaders: {game-boy-color: {parameters: {brighten_lcd: 5.5}}}\n")
+    plan, _outcomes = apply(adopted)
+    assert shader_lines(plan) == ["Gambatte/gbc.slangp is your config's look already; reap takes it as its own"] and shader_notes(plan) == []
+
+
+def test_a_look_cut_to_one_preset_rewrites_reaps_file_as_a_reference(tmp_path):
+    b = handheld(tmp_path, GBC)
+    apply(b)
+    one = again(b, GBC + "shaders: {game-boy-color: {presets: [handheld/lcd3x]}}\n")
+    plan, _outcomes = apply(one)
+    assert shader_lines(plan) == ["Gambatte/gbc.slangp shader 'passes of its own' -> 'game-boy-color'"]
+    assert text_of(one, GBC_PRESET) == f'#reference "{ROOT}/handheld/lcd3x.slangp"\n'
+
+
+def test_a_built_in_look_whose_chain_no_longer_loads_is_the_apps_problem(tmp_path, monkeypatch):
+    b = handheld(tmp_path, GBC)
+    monkeypatch.setattr("reap.settings.shaders.chain_problems", lambda facts, presets: ["66 passes in all, and RetroArch reads the first 64"])
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any(".slangp" in line for line in plan.lines)
+    assert "retroarch: shaders.game-boy-color doesn't load as it stands: 66 passes in all, and RetroArch reads the first 64" in plan.problems
+
+
 # --- the built-in looks -------------------------------------------------------------------------------------------
 
 EVERY = "system_set: up-to-sixth-gen\n"

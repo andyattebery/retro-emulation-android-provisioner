@@ -4,7 +4,7 @@ import shutil
 import pytest
 import yaml
 
-from reap.appdata import data_dir, dump_model, load_shaders, model_from, resolve_preset, save_model
+from reap.appdata import chain_problems, data_dir, dump_model, load_shaders, model_from, resolve_preset, save_model
 from reap.config.builtin import load_builtin, system_ids
 from reap.config.merge import Layer, merge_layers
 from reap.config.resolve import resolve
@@ -81,6 +81,9 @@ def test_the_shipped_shader_facts_load_and_every_usable_preset_resolves():
     for name, preset in facts.presets.items():
         if preset.unusable is None:
             resolve_preset(facts, name)
+            # no usable preset of this pack is one RetroArch's Vulkan driver would refuse or cut short by itself; one
+            # that a later pack brings is refused by name when a look uses it, not marked unusable
+            assert chain_problems(facts, [name]) == [], name
 
 
 def test_every_built_in_shader_name_is_right_for_the_stored_facts():
@@ -92,7 +95,10 @@ def test_every_built_in_shader_name_is_right_for_the_stored_facts():
     for profile in builtin.profiles:
         layers = [Layer(1, "defaults", {"shaders": builtin.defaults["shaders"]}), Layer(3, profile["name"], {"shaders": profile.get("shaders", {})})]
         tables.append((profile["name"], merge_layers(layers).values["shaders"]))
-    assert sorted(builtin.defaults["shaders"]) == ["crt", "game-boy", "lcd-grid"]
+    assert sorted(builtin.defaults["shaders"]) == ["crt", "game-boy", "game-boy-advance", "game-boy-color", "lcd-grid"]
+    assert builtin.defaults["shaders"]["game-boy-advance"] == {
+        "presets": ["handheld/color-mod/gba-color", "pixel-art-scaling/pixel_aa", "handheld/lcd3x"]}
+    assert builtin.defaults["shaders"]["game-boy-color"] == {"presets": ["pixel-art-scaling/pixel_aa", "handheld/lcd3x"]}
     for where, table in tables:
         assert [problem for name, entry in table.items() for problem in shader_problems(name, entry, facts)] == [], where
 
@@ -121,7 +127,10 @@ def test_a_nova_gets_its_own_shader_numbers():
     assert nova.sources[("shaders", "crt", "parameters", "sat")] == 'built-in model profile "rp-nova"'
     assert nova.values["shaders"]["game-boy"]["parameters"] == {
         "GRID_INTENSITY": 0.9, "DARKEN_GRID": 0.15, "BACKGROUND_INTENSITY": 0.8, "DARKEN_COLOUR": 0.25}
+    assert nova.values["shaders"]["game-boy-advance"]["parameters"] == {"mode": 2.0, "darken_screen": 0.4, "brighten_lcd": 6.0}
+    assert nova.values["shaders"]["game-boy-color"]["parameters"] == {"brighten_lcd": 5.0}
     assert rp5.values["shaders"]["crt"]["parameters"] == {"warpY": 0.0, "sat": 1.0}
+    assert "parameters" not in rp5.values["shaders"]["game-boy-advance"] and "parameters" not in rp5.values["shaders"]["game-boy-color"]
     assert "parameters" not in rp5.values["shaders"]["game-boy"]  # the pack's own numbers
 
 

@@ -255,13 +255,25 @@ def test_the_same_pack_is_no_change_and_nothing_stored_says_what_accept_would_st
 
 
 def test_a_name_that_uses_what_the_pack_no_longer_gives_is_broken(tmp_path):
-    facts = read_pack(apk(tmp_path, {**SMALL, "crt/broken.slangp": 'shaders = 1\nshader0 = "gone.slang"\n'}))
-    uses = [Use("shaders.crt", "crt/one", ("sat", "glow")), Use("shaders.lcd", "handheld/lcd"), Use("shaders.old", "crt/broken")]
+    tinted = ONE.replace('"Saturation" 1.2', '"Saturation" 1.0')  # another pass file that declares sat, its default changed
+    facts = read_pack(apk(tmp_path, {
+        **SMALL, "crt/broken.slangp": 'shaders = 1\nshader0 = "gone.slang"\n',
+        "crt/tint.slangp": 'shaders = 1\nshader0 = "shaders/tint.slang"\n', "crt/shaders/tint.slang": tinted,
+    }))
+    uses = [
+        Use("shaders.crt", ("crt/one",), ("sat", "glow")), Use("shaders.lcd", ("handheld/lcd",)), Use("shaders.old", ("crt/broken",)),
+        Use("shaders.two", ("crt/one", "crt/one"), ("sat", "warpY", "glow")), Use("shaders.mixed", ("crt/one", "crt/tint")),
+        Use("shaders.half", ("crt/one", "handheld/lcd"), ("glow",)),
+    ]
     report = compare_shaders(None, facts, uses)
     assert report.broken == [
         "shaders.crt: crt/one doesn't declare glow",
         "shaders.lcd: preset handheld/lcd is gone",
         "shaders.old: preset crt/broken is unusable: a pass names a file the pack doesn't hold: crt/gone.slang",
+        "shaders.two: its presets don't declare glow",
+        "shaders.mixed: crt/shaders/one.slang and crt/shaders/tint.slang declare `sat` differently (default 1.2 and 1.0), and RetroArch"
+        " loads no chain in which two passes do",
+        "shaders.half: preset handheld/lcd is gone",  # and nothing more is said of a look with a preset gone
     ]
     assert report.failed
 

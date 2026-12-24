@@ -35,6 +35,7 @@ from reap.appdata import (
     ShaderTexture,
     ShaderValues,
     UnusablePreset,
+    chain_problems,
     float32,
     resolve_preset,
     shader_path,
@@ -366,11 +367,11 @@ def pack_apk(http: Http, apks_dir: Path, pack_dir: Path, pack_id: str) -> Path:
 
 @dataclass(frozen=True)
 class Use:
-    """What a built-in name uses of the pack: a preset, and the parameter ids the name sets. `label` says whose it is in
-    a Broken line, such as `shaders.crt`."""
+    """What a built-in name uses of the pack: its presets, in order, and the parameter ids the name sets. `label` says
+    whose it is in a Broken line, such as `shaders.crt`."""
 
     label: str
-    preset: str
+    presets: tuple[str, ...]
     parameters: tuple[str, ...] = ()
 
 
@@ -436,17 +437,22 @@ def _compare(report: ShaderReport, word: str, stored: dict[str, Any], new: dict[
 def compare_shaders(stored: ShaderFacts | None, new: ShaderFacts, uses: Iterable[Use] = ()) -> ShaderReport:
     """The pack just read against the stored facts: a preset, a values file, a pass file or a declaration is New, Gone
     or Changed. Broken is what `uses` names and the pack just read doesn't give: a preset that is gone or unusable, a
-    parameter its passes don't declare."""
+    parameter none of the name's passes declares, and presets RetroArch no longer loads as one chain."""
     report = ShaderReport(new.app, new.build.version_name, str(new.build.version_code), str(stored.build.version_code) if stored else None, holds=summary(new))
     for use in uses:
-        preset = new.presets.get(use.preset)
-        if preset is None:
-            report.broken.append(f"{use.label}: preset {use.preset} is gone")
-        elif preset.unusable is not None:
-            report.broken.append(f"{use.label}: preset {use.preset} is unusable: {preset.unusable}")
-        else:
-            declared = resolve_preset(new, use.preset).parameters
-            report.broken += [f"{use.label}: {use.preset} doesn't declare {each}" for each in use.parameters if each not in declared]
+        broken = []
+        for name in use.presets:
+            preset = new.presets.get(name)
+            if preset is None:
+                broken.append(f"{use.label}: preset {name} is gone")
+            elif preset.unusable is not None:
+                broken.append(f"{use.label}: preset {name} is unusable: {preset.unusable}")
+        if not broken:
+            declared = {each for name in use.presets for each in resolve_preset(new, name).parameters}
+            whose = f"{use.presets[0]} doesn't" if len(use.presets) == 1 else "its presets don't"
+            broken += [f"{use.label}: {whose} declare {each}" for each in use.parameters if each not in declared]
+            broken += [f"{use.label}: {problem}" for problem in chain_problems(new, use.presets)]
+        report.broken += broken
     if stored is None:
         return report
     if stored.build != new.build:

@@ -28,11 +28,14 @@ settings:
   display: {aspect: original, integer_scale: true, integer_scale_share: 0.93, resolution_target: 1.0, resolution_scale_max: 8}
 
 # The table of shader names (docs/topics/settings.md#shaders): each look is one preset of RetroArch's own shader pack,
-# with the pack's own numbers but for the two the user chose for crt. A number tuned on one model is in its profile.
+# or several whose passes run in the order written, with the pack's own numbers but for the two the user chose for
+# crt. A number tuned on one model is in its profile.
 shaders:
   crt: {presets: [crt/crt-gdv-mini-ultra-trinitron], parameters: {warpY: 0.0, sat: 1.0}}
   lcd-grid: {presets: [handheld/lcd-grid-v2]}
   game-boy: {presets: [handheld/simpletex_lcd]}
+  game-boy-advance: {presets: [handheld/color-mod/gba-color, pixel-art-scaling/pixel_aa, handheld/lcd3x]}
+  game-boy-color: {presets: [pixel-art-scaling/pixel_aa, handheld/lcd3x]}
 
 chipsets:
   snapdragon_865:

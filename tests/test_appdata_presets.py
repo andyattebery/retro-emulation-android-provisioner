@@ -11,9 +11,12 @@ from reap.appdata import (
     ShaderTexture,
     Unfollowed,
     UnusablePreset,
+    chain_problems,
     differences,
+    loaded_look,
     loaded_pack,
     loaded_text,
+    look_text,
     number_text,
     preset_text,
 )
@@ -205,3 +208,197 @@ def test_number_text_is_the_shortest():
 
 def test_loaded_is_what_it_says():
     assert isinstance(loaded_pack(PACK, "crt/one"), Loaded) and SAT.default == 1.2 and WARP.default == 0.05
+
+
+# --- a look of several presets -------------------------------------------------------------------------------------
+
+BRIGHT = ShaderParameter("Brighten", 4.0, 1.0, 12.0, 0.1)
+MODE = ShaderParameter("Colour profile", 1.0, 1.0, 3.0, 1.0)
+SHARP = ShaderParameter("Sharpness", 1.5, 0.0, 2.0, 0.05)
+# col/tint is one pass and a texture, and sets `bright`, which lcd/3x's pass declares too; px/aa is two passes; lcd/3x
+# sets no number and lcd/5 sets `bright`: the shapes of gba-color, pixel_aa and lcd3x, with one id shared.
+STACKS = facts(
+    presets={
+        "col/tint": ShaderPreset(
+            passes=(ShaderPass("col/shaders/tint.slang", {"filter_linear": "false", "scale_type": "source", "scale": "1.0"}),),
+            textures={"LUT": ShaderTexture("col/lut.png", {"linear": "true"})},
+            values={"bright": "6.0"},
+        ),
+        "px/aa": ShaderPreset(passes=(
+            ShaderPass("px/shaders/lin.slang", {"filter_linear": "false", "float_framebuffer": "true", "scale_type": "source"}),
+            ShaderPass("px/shaders/aa.slang", {"filter_linear": "true", "scale_type": "viewport"}),
+        ), feedback_pass="0"),
+        "lcd/3x": ShaderPreset(passes=(ShaderPass("lcd/shaders/3x.slang", {"filter_linear": "false", "scale_type": "viewport"}),)),
+        "lcd/5": ShaderPreset(passes=(ShaderPass("lcd/shaders/3x.slang", {"filter_linear": "false", "scale_type": "viewport"}),), values={"bright": "5.0"}),
+    },
+    shaders={
+        "col/shaders/tint.slang": ShaderFile(("col/shaders/tint.slang",)),
+        "px/shaders/lin.slang": ShaderFile(),
+        "px/shaders/aa.slang": ShaderFile(("px/shaders/aa.slang",)),
+        "lcd/shaders/3x.slang": ShaderFile(("lcd/shaders/3x.slang",)),
+    },
+    parameters={
+        "col/shaders/tint.slang": {"mode": MODE, "bright": BRIGHT},
+        "px/shaders/aa.slang": {"SHARP": SHARP},
+        "lcd/shaders/3x.slang": {"bright": BRIGHT},
+    },
+)
+THREE = ["col/tint", "px/aa", "lcd/3x"]
+GBC_AT = "/storage/emulated/0/RetroArch/config/Gambatte/gbc.slangp"
+
+
+def test_a_look_of_several_is_one_file_that_lists_every_pass():
+    assert look_text(STACKS, ROOT, THREE, {"mode": 2.0}) == text(
+        'shaders = "4"',
+        f'shader0 = "{ROOT}/col/shaders/tint.slang"', 'filter_linear0 = "false"', 'scale_type0 = "source"', 'scale0 = "1.0"',
+        f'shader1 = "{ROOT}/px/shaders/lin.slang"', 'filter_linear1 = "false"', 'float_framebuffer1 = "true"', 'scale_type1 = "source"',
+        f'shader2 = "{ROOT}/px/shaders/aa.slang"', 'filter_linear2 = "true"', 'scale_type2 = "viewport"',
+        f'shader3 = "{ROOT}/lcd/shaders/3x.slang"', 'filter_linear3 = "false"', 'scale_type3 = "viewport"',
+        'textures = "LUT"', f'LUT = "{ROOT}/col/lut.png"', 'LUT_linear = "true"',  # a texture keeps its lines, which Append drops
+        'mode = "2.000000"',  # no feedback_pass, though px/aa has one; no line for bright, back at its shader's default
+    )
+    assert look_text(PACK, ROOT, ["crt/one"], LOOK) == preset_text(PACK, ROOT, "crt/one", LOOK)  # one preset stays a #reference
+
+
+def test_an_id_two_presets_share_takes_the_later_presets_value():
+    def bright(presets, parameters=None):
+        return loaded_look(STACKS, presets, parameters).values["bright"]
+
+    assert bright(["col/tint", "lcd/3x"]) == 4.0  # the later preset sets none: its shader's default, not the earlier 6
+    assert bright(["col/tint", "lcd/5"]) == 5.0
+    assert bright(["lcd/5", "col/tint"]) == 6.0
+    assert bright(["col/tint", "px/aa"]) == 6.0  # the one preset that declares it
+    assert bright(["col/tint", "lcd/5"], {"bright": 7.5}) == 7.5  # then the look's own
+    assert 'bright = "5.000000"' in look_text(STACKS, ROOT, ["col/tint", "lcd/5"]) and "bright" not in look_text(STACKS, ROOT, ["col/tint", "lcd/3x"])
+    assert "bright" not in look_text(STACKS, ROOT, ["col/tint", "lcd/5"], {"bright": 4.0})  # the shader's default needs no line
+
+
+@pytest.mark.parametrize("parameters", [{}, {"mode": 2.0, "bright": 5.5}, {"SHARP": 1.23456789}])
+def test_what_reap_writes_for_several_loads_as_the_look(parameters):
+    wanted = loaded_look(STACKS, THREE, parameters)
+    assert loaded_text(STACKS, look_text(STACKS, ROOT, THREE, parameters), GBC_AT, ROOT) == wanted
+    assert len(wanted.passes) == 4 and wanted.textures["LUT"].filter is True and wanted.preset is None
+    assert wanted.passes[0].scale == (("source", 1.0), ("source", 1.0)) and wanted.passes[1].float_buffer is True
+
+
+def saved_by_retroarch(*more):
+    """THREE as RetroArch saves it over reap's file (video_shader_write_root_preset): each path from the file's own
+    folder, every pass's alias, wrap, mipmap and framebuffer lines, the scale an axis at a time, and each texture's."""
+    up = "../../../../../.." + ROOT
+    return text(
+        'shaders = "4"',
+        f'shader0 = "{up}/col/shaders/tint.slang"', 'alias0 = ""', 'wrap_mode0 = "clamp_to_border"', 'mipmap_input0 = "false"', 'filter_linear0 = "false"',
+        'float_framebuffer0 = "false"', 'srgb_framebuffer0 = "false"', 'scale_type_x0 = "source"', 'scale_x0 = "1.000000"', 'scale_type_y0 = "source"', 'scale_y0 = "1.000000"',
+        f'shader1 = "{up}/px/shaders/lin.slang"', 'alias1 = ""', 'wrap_mode1 = "clamp_to_border"', 'mipmap_input1 = "false"', 'filter_linear1 = "false"',
+        'float_framebuffer1 = "true"', 'srgb_framebuffer1 = "false"', 'scale_type_x1 = "source"', 'scale_x1 = "1.000000"', 'scale_type_y1 = "source"', 'scale_y1 = "1.000000"',
+        f'shader2 = "{up}/px/shaders/aa.slang"', 'alias2 = ""', 'wrap_mode2 = "clamp_to_border"', 'mipmap_input2 = "false"', 'filter_linear2 = "true"',
+        'float_framebuffer2 = "false"', 'srgb_framebuffer2 = "false"', 'scale_type_x2 = "viewport"', 'scale_x2 = "1.000000"', 'scale_type_y2 = "viewport"', 'scale_y2 = "1.000000"',
+        f'shader3 = "{up}/lcd/shaders/3x.slang"', 'alias3 = ""', 'wrap_mode3 = "clamp_to_border"', 'mipmap_input3 = "false"', 'filter_linear3 = "false"',
+        'float_framebuffer3 = "false"', 'srgb_framebuffer3 = "false"', 'scale_type_x3 = "viewport"', 'scale_x3 = "1.000000"', 'scale_type_y3 = "viewport"', 'scale_y3 = "1.000000"',
+        *more,
+        'textures = "LUT"', f'LUT = "{up}/col/lut.png"', 'LUT_mipmap = "false"', 'LUT_linear = "true"', 'LUT_wrap_mode = "clamp_to_border"',
+    )
+
+
+def test_what_retroarch_saves_over_a_composed_file_loads_the_same():
+    assert loaded_text(STACKS, saved_by_retroarch(), GBC_AT, ROOT) == loaded_look(STACKS, THREE)
+    assert loaded_text(STACKS, saved_by_retroarch('mode = "2.000000"'), GBC_AT, ROOT) == loaded_look(STACKS, THREE, {"mode": 2.0})
+    changed = loaded_text(STACKS, saved_by_retroarch('bright = "5.500000"'), GBC_AT, ROOT)
+    assert differences(changed, loaded_look(STACKS, THREE)) == [("bright", 5.5, 4.0)]
+    assert (changed.passes, changed.textures) == (loaded_look(STACKS, THREE).passes, loaded_look(STACKS, THREE).textures)
+    assert loaded_text(STACKS, saved_by_retroarch().replace('filter_linear2 = "true"', 'filter_linear2 = "false"'), GBC_AT, ROOT) != loaded_look(STACKS, THREE)
+    assert loaded_look(STACKS, ["px/aa", "lcd/3x"]) != loaded_look(STACKS, ["lcd/3x", "px/aa"])  # the order is part of the look
+
+
+def test_a_look_of_several_with_an_unknown_or_unusable_preset_is_no_look():
+    with pytest.raises(KeyError):
+        loaded_look(STACKS, ["px/aa", "px/nope"])
+    with pytest.raises(UnusablePreset):
+        look_text(PACK, ROOT, ["crt/one", "crt/gone"])
+
+
+# --- what RetroArch would refuse or drop of a chain ----------------------------------------------------------------
+
+NO_CHAIN = "and RetroArch loads no chain in which two"
+
+
+def one(shader, **lines):
+    return ShaderPreset(passes=(ShaderPass(shader, lines),))
+
+
+def test_presets_retroarch_loads_as_one_chain_have_no_problem():
+    assert chain_problems(STACKS, THREE) == [] and chain_problems(STACKS, ["col/tint", "lcd/5", "col/tint"]) == []
+    assert chain_problems(STACKS, ["crt/base"]) == []  # a named pass and a texture, each by its own name
+
+
+def test_an_id_two_passes_declare_differently_fails_the_chain():
+    other = ShaderParameter("Brighten LCD", 4.0, 1.0, 12.0, 0.5)
+    pack = facts(
+        presets={"a": one("a.slang"), "b": one("b.slang"), "c": one("c.slang")},
+        shaders={name: ShaderFile((name,)) for name in ("a.slang", "b.slang", "c.slang")},
+        parameters={"a.slang": {"bright": BRIGHT}, "b.slang": {"bright": other}, "c.slang": {"bright": BRIGHT}},
+    )
+    assert chain_problems(pack, ["a", "b", "b"]) == [
+        f"a.slang and b.slang declare `bright` differently (text 'Brighten' and 'Brighten LCD'; step 0.1 and 0.5), {NO_CHAIN} passes do"]
+    assert chain_problems(pack, ["a", "c"]) == []  # the same declaration twice is what RetroArch allows
+
+
+def test_two_things_with_one_name_fail_the_chain():
+    pack = facts(presets={
+        "a": one("stock.slang", alias="PASS0"), "b": one("stock.slang", alias="PASS0"), "fb": one("stock.slang", alias="PASS0Feedback"),
+        "named": one("crt/shaders/one.slang"), "as-one": one("stock.slang", alias="One"), "renamed": one("crt/shaders/one.slang", alias="Two"),
+        "tex": ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={"PASS0": ShaderTexture("a.png")}),
+        "self": ShaderPreset(passes=(ShaderPass("stock.slang", {"alias": "A"}), ShaderPass("stock.slang", {"alias": "A"}))),
+    })
+    things = f"{NO_CHAIN} things share a name"
+    assert chain_problems(pack, ["a", "b"]) == [f"pass 0 (stock.slang) and pass 1 (stock.slang) both go by `PASS0`, {things}"]
+    # a pass's last frame goes by its name and `Feedback`, so a pass of that very name collides with it
+    assert chain_problems(pack, ["a", "fb"]) == [f"pass 0 (stock.slang) and pass 1 (stock.slang) both go by `PASS0Feedback`, {things}"]
+    assert chain_problems(pack, ["a", "tex"]) == [f"pass 0 (stock.slang) and the texture `PASS0` both go by `PASS0`, {things}"]
+    # a shader's own `#pragma name` is its pass's name, unless the preset gives an alias
+    assert chain_problems(pack, ["named", "as-one"]) == [f"pass 0 (crt/shaders/one.slang) and pass 1 (stock.slang) both go by `One`, {things}"]
+    assert len(chain_problems(pack, ["named", "named"])) == 1 and chain_problems(pack, ["named", "renamed"]) == []
+    assert len(chain_problems(pack, ["self"])) == 1  # one pack preset is a chain too
+
+
+def test_two_textures_with_one_id_must_be_the_same():
+    def tex(path, **lines):
+        return ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={"LUT": ShaderTexture(path, lines)})
+
+    pack = facts(presets={"a": tex("a.png"), "same": tex("a.png"), "b": tex("b.png"), "smooth": tex("a.png", linear="true")})
+    assert chain_problems(pack, ["a", "same"]) == []
+    assert chain_problems(pack, ["a", "b"]) == ["a and b both have a texture `LUT` (a.png and b.png), and RetroArch keeps the first"]
+    assert chain_problems(pack, ["a", "smooth"]) == ["a and smooth both have a texture `LUT` (a.png, read two ways), and RetroArch keeps the first"]
+    assert loaded_look(pack, ["a", "same"]).textures == loaded_look(pack, ["a"]).textures
+
+
+def test_a_texture_and_a_parameter_with_one_id_cannot_both_be_written():
+    pack = facts(
+        presets={"mask": ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={"MASK": ShaderTexture("mask.png")}), "simple": one("simple.slang")},
+        shaders={"simple.slang": ShaderFile(("simple.slang",))},
+        parameters={"simple.slang": {"MASK": MODE}},
+    )
+    assert chain_problems(pack, ["mask", "simple"]) == [
+        "`MASK` is a texture of mask and a parameter of simple.slang, and a preset file has one line for the two"]
+
+
+def test_more_than_retroarch_reads_is_a_problem():
+    many = ShaderPreset(passes=tuple(ShaderPass("stock.slang") for _ in range(33)))
+    half = ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={f"T{n}": ShaderTexture(f"{n}.png") for n in range(33)})
+    rest = ShaderPreset(passes=(ShaderPass("stock.slang"),), textures={f"U{n}": ShaderTexture(f"{n}.png") for n in range(32)})
+    pack = facts(
+        presets={"many": many, "half": half, "rest": rest, "full": one("full.slang"), "again": one("again.slang"), "over": one("over.slang")},
+        shaders={name: ShaderFile((name,)) for name in ("full.slang", "again.slang", "over.slang")},
+        parameters={
+            "full.slang": {f"p{n}": MODE for n in range(1024)},
+            "again.slang": {"p0": MODE},
+            "over.slang": {f"p{n}": MODE for n in range(1025)},
+        },
+    )
+    assert chain_problems(pack, ["many", "many"]) == ["66 passes in all, and RetroArch reads the first 64"]
+    assert chain_problems(pack, ["many"]) == []
+    assert chain_problems(pack, ["half", "rest"]) == ["65 textures in all, and RetroArch reads the first 64"]
+    assert chain_problems(pack, ["half", "half"]) == []  # the same 33, kept once
+    too_many = ["more than 1,024 parameters, and RetroArch loads no chain with that many"]
+    assert chain_problems(pack, ["full"]) == [] and chain_problems(pack, ["over"]) == too_many
+    assert chain_problems(pack, ["full", "again"]) == too_many  # RetroArch counts before it looks whether it knows the id

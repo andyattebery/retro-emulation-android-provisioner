@@ -1,11 +1,15 @@
 """A shader preset file on a device, by what RetroArch would load from it (docs/topics/writing.md#retroarchs-shader-
-presets): `Loaded`, from a preset of the pack with a look's numbers laid over (`loaded_pack`) or from a file's text
-(`loaded_text`), the text reap writes for a look (`preset_text`), and what differs between two (`differences`). Two
+presets): `Loaded`, from a look's presets with its numbers laid over (`loaded_look`) or from a file's text
+(`loaded_text`), the text reap writes for a look (`look_text`), and what differs between two (`differences`). Two
 files are the same preset when what they load is equal, however each is written: a `#reference` line or the passes
-listed, a path absolute or relative, a number as `1` or `1.000000`.
+listed, a path absolute or relative, a number as `1` or `1.000000`. A look of one pack preset is that preset
+(`loaded_pack`, `preset_text`); a look of several is their passes as one chain, and `chain_problems` says what
+RetroArch would refuse or drop of one.
 
 Read from RetroArch's source at v1.22.2: `gfx/video_shader_parse.c` (`video_shader_parse_pass`,
-`video_shader_parse_textures`, `video_shader_load_preset_into_shader`, `video_shader_write_referenced_preset`) and
+`video_shader_parse_textures`, `video_shader_load_preset_into_shader`, `video_shader_write_referenced_preset`,
+`video_shader_write_root_preset`, `video_shader_combine_shaders`), `gfx/drivers_shader/shader_vulkan.cpp`
+(`vulkan_filter_chain_create_from_preset`, `vulkan_filter_chain::init_alias`) and
 `libretro-common/file/config_file.c` (`config_file_parse_line`, `config_get_bool`, `config_get_int`,
 `config_set_float`)."""
 
@@ -14,14 +18,16 @@ from __future__ import annotations
 import math
 import posixpath
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from reap.appdata.shaders import (
-    PASS_LINES, PRESET_EXT, TEXTURE_LINES, ResolvedPreset, ShaderFacts, UnusablePreset, float32, number, resolve_preset,
+    PASS_LINES, PRESET_EXT, TEXTURE_LINES, ResolvedPreset, ShaderFacts, ShaderParameter, ShaderPass, ShaderTexture,
+    UnusablePreset, float32, number, resolve_preset,
 )
 
 MAX_PASSES = MAX_TEXTURES = 64  # GFX_MAX_SHADERS, GFX_MAX_TEXTURES: RetroArch reads no more
+MAX_PARAMETERS = 1024  # GFX_MAX_PARAMETERS: a chain that declares more doesn't load
 _SPACE = " \t\n\v\f\r"
 _WRAPS = ("clamp_to_border", "clamp_to_edge", "repeat", "mirrored_repeat")  # the first is what any other word falls back to
 _SCALES = ("source", "viewport", "absolute")
@@ -230,6 +236,145 @@ def preset_text(facts: ShaderFacts, root: str, preset: str, parameters: Mapping[
         if name in own and _held(value) != own[name]
     ]
     return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class _Chain:
+    """Several presets as the one chain RetroArch's Append makes of them (video_shader_combine_shaders): the passes of
+    each in turn; the first texture of each id; each parameter's `defaults`, its first declaration's; and its `values`,
+    the last preset's that declares the id, which is that preset's own line or else its shader's default."""
+
+    passes: tuple[ShaderPass, ...]
+    textures: dict[str, ShaderTexture]
+    defaults: dict[str, float]
+    values: dict[str, float]
+
+
+def _chain(facts: ShaderFacts, presets: Sequence[str]) -> _Chain:
+    passes: list[ShaderPass] = []
+    textures: dict[str, ShaderTexture] = {}
+    defaults: dict[str, float] = {}
+    values: dict[str, float] = {}
+    for preset in presets:
+        resolved = resolve_preset(facts, preset)
+        passes += resolved.passes
+        for name, texture in resolved.textures.items():
+            textures.setdefault(name, texture)
+        for name, parameter in resolved.parameters.items():
+            defaults.setdefault(name, parameter.default)
+        values.update(resolved.values)
+    return _Chain(tuple(passes), textures, defaults, values)
+
+
+def _settled(chain: _Chain, parameters: Mapping[str, float]) -> dict[str, float]:
+    """Each parameter's value as the file reap writes for the chain gives it back: the look's own number, else the
+    chain's; the shader's default where it is that, which needs no line; else what six places keep of it."""
+    values = {}
+    for name, default in chain.defaults.items():
+        value = parameters[name] if name in parameters else chain.values[name]
+        values[name] = default if float32(value) == default else _held(value)
+    return values
+
+
+def loaded_look(facts: ShaderFacts, presets: Sequence[str], parameters: Mapping[str, float] | None = None) -> Loaded:
+    """What a look loads. Of one preset: that preset (`loaded_pack`). Of several: their passes as one chain, each
+    pass and each texture as its own preset states it, each parameter at the last preset's value that declares it,
+    and the look's `parameters` over those. A KeyError for a preset the facts don't hold, UnusablePreset for one reap
+    can't use."""
+    if len(presets) == 1:
+        return loaded_pack(facts, presets[0], parameters)
+    chain = _chain(facts, presets)
+    return Loaded(
+        tuple(_pass(each.shader, each.lines) for each in chain.passes),
+        {name: _texture(each.path, each.lines) for name, each in chain.textures.items()},
+        _settled(chain, parameters or {}),
+    )
+
+
+def look_text(facts: ShaderFacts, root: str, presets: Sequence[str], parameters: Mapping[str, float] | None = None) -> str:
+    """The file reap writes for a look. Of one preset: the `#reference` form (`preset_text`). Of several: a preset
+    that lists every pass, numbered through, each with the lines its own preset gave it and its file's absolute path
+    under `root`; the textures, each with its lines; and a line for each parameter whose value isn't its shader's
+    default, sorted by id. It differs from what RetroArch's Append would save in two things: a texture keeps its
+    filter, wrap and mipmap lines, and there is no `feedback_pass`, which no Vulkan code reads."""
+    if len(presets) == 1:
+        return preset_text(facts, root, presets[0], parameters)
+    chain = _chain(facts, presets)
+    lines = [f'shaders = "{len(chain.passes)}"']
+    for index, each in enumerate(chain.passes):
+        lines.append(f'shader{index} = "{root}/{each.shader}"')
+        lines += [f'{name}{index} = "{each.lines[name]}"' for name in PASS_LINES if name in each.lines]
+    if chain.textures:
+        lines.append(f'textures = "{";".join(chain.textures)}"')
+        for name, texture in chain.textures.items():
+            lines.append(f'{name} = "{root}/{texture.path}"')
+            lines += [f'{name}_{line} = "{texture.lines[line]}"' for line in TEXTURE_LINES if line in texture.lines]
+    values = _settled(chain, parameters or {})
+    lines += [f'{name} = "{number_line(values[name])}"' for name in sorted(values) if values[name] != chain.defaults[name]]
+    return "\n".join(lines) + "\n"
+
+
+_DECLARED = ("text", "default", "min", "max", "step")
+
+
+def chain_problems(facts: ShaderFacts, presets: Sequence[str]) -> list[str]:
+    """What RetroArch's Vulkan driver would refuse, or silently drop, of `presets` loaded as one chain, each a
+    sentence; none for a look it loads whole. Walked as the driver walks it (vulkan_filter_chain_create_from_preset,
+    init_alias): passes and textures past the 64 it reads; two textures with one id that aren't the same file read the
+    same way, of which Append keeps the first; a parameter declared when 1,024 are held already, or declared a second
+    time with another text, default, lowest, highest or step; and a name two things go by, a pass's being its preset's
+    `alias` or else its shader's `#pragma name`, with `Feedback` after it for its last frame, and a texture's its id.
+    One thing is the file's and not the driver's: a texture's id that is a parameter's too, since a preset file gives
+    both on one line and RetroArch reads the parameter from the path. One pack preset is a chain too. A KeyError or UnusablePreset as `resolve_preset` gives it."""
+    problems: list[str] = []
+    passes: list[ShaderPass] = []
+    textures: dict[str, tuple[str, LoadedTexture]] = {}
+    for preset in presets:
+        resolved = resolve_preset(facts, preset)
+        passes += resolved.passes
+        for name, each in resolved.textures.items():
+            texture = _texture(each.path, each.lines)
+            first, kept = textures.setdefault(name, (preset, texture))
+            if kept != texture:
+                how = f"{kept.path} and {texture.path}" if kept.path != texture.path else f"{kept.path}, read two ways"
+                problems.append(f"{first} and {preset} both have a texture `{name}` ({how}), and RetroArch keeps the first")
+    if len(passes) > MAX_PASSES:
+        problems.append(f"{len(passes)} passes in all, and RetroArch reads the first {MAX_PASSES}")
+    if len(textures) > MAX_TEXTURES:
+        problems.append(f"{len(textures)} textures in all, and RetroArch reads the first {MAX_TEXTURES}")
+
+    held: dict[str, tuple[str, ShaderParameter]] = {}
+    over, differing = False, set()
+    for each in passes:
+        for name, parameter in facts.declared(each.shader).items():
+            if len(held) >= MAX_PARAMETERS and not over:  # tested before RetroArch looks whether it knows the id
+                over = True
+                problems.append(f"more than {MAX_PARAMETERS:,} parameters, and RetroArch loads no chain with that many")
+            shader, first = held.setdefault(name, (each.shader, parameter))
+            if first != parameter and name not in differing:
+                differing.add(name)
+                parts = [f"{part} {getattr(first, part)!r} and {getattr(parameter, part)!r}" for part in _DECLARED if getattr(first, part) != getattr(parameter, part)]
+                problems.append(f"{shader} and {each.shader} declare `{name}` differently ({'; '.join(parts)}), and RetroArch loads no chain in which two passes do")
+
+    names: dict[str, str] = {}
+
+    def goes_by(key: str, owner: str) -> bool:
+        other = names.setdefault(key, owner)
+        if other is not owner:
+            problems.append(f"{other} and {owner} both go by `{key}`, and RetroArch loads no chain in which two things share a name")
+        return other is owner
+
+    for index, each in enumerate(passes):
+        name = each.lines.get("alias") or facts.shaders[each.shader].name
+        if name:
+            owner = f"pass {index} ({each.shader})"
+            if goes_by(name, owner):  # two passes of one name are said once, not for their last frames too
+                goes_by(f"{name}Feedback", owner)
+    for name, (preset, _texture_read) in textures.items():
+        goes_by(name, f"the texture `{name}`")
+        if name in held:  # RetroArch reads the parameter from the texture's line: the number its path starts with, 0
+            problems.append(f"`{name}` is a texture of {preset} and a parameter of {held[name][0]}, and a preset file has one line for the two")
+    return problems
 
 
 def _in_pack(at: str, written: str, root: str) -> str:
