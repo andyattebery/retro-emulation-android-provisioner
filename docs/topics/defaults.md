@@ -248,13 +248,16 @@ these on every app that can take them.
 
 ## Shaders
 
-The built-in looks ([settings.md](settings.md#shaders)), each one preset of RetroArch's own shader pack:
+The built-in looks ([settings.md](settings.md#shaders)), each one preset of RetroArch's own shader pack, or several
+in the order their passes run:
 
-| look | preset | numbers |
+| look | presets | numbers |
 |---|---|---|
 | `crt` | `crt/crt-gdv-mini-ultra-trinitron` | `warpY` 0 and `sat` 1.0 |
 | `lcd-grid` | `handheld/lcd-grid-v2` | the preset's own |
 | `game-boy` | `handheld/simpletex_lcd` | the preset's own |
+| `game-boy-advance` | `handheld/color-mod/gba-color`, `pixel-art-scaling/pixel_aa`, `handheld/lcd3x` | the presets' own |
+| `game-boy-color` | `pixel-art-scaling/pixel_aa`, `handheld/lcd3x` | the presets' own |
 
 - **`crt`'s two numbers are the user's choice:** a flat picture, where the shader curves it by 0.05, and the game's own
   saturation, where the shader raises it to 1.2.
@@ -262,6 +265,8 @@ The built-in looks ([settings.md](settings.md#shaders)), each one preset of Retr
   panel ([Model profiles](#model-profiles)).
 - **`game-boy` is one preset.** The guide it comes from puts a second, `pixel-art-scaling/sharp-shimmerless`, in front
   of it; where that pass stands it returns each pixel unchanged, so the look is the same without it.
+- **`game-boy-advance` is the handheld's colours, then smooth scaling, then an LCD grid:** five passes and two
+  textures. `game-boy-color` is the last two of those, three passes. No two of the three presets share a parameter.
 Thirteen systems have a look built in, each as `systems.<system>.settings.display.shader`:
 
 | look | systems |
@@ -337,8 +342,10 @@ probe ([devices.md](devices.md#controllers), which tables them). reap attaches e
 as `controller:` and `screen:` when it loads, so the resolved profile carries them there; a block that is `null`
 isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
-- **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's; `game-boy`'s
-  `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY` 0.8 and `DARKEN_COLOUR` 0.25 are a guide's, as the
-  earlier project recorded them. reap hasn't seen any of the five on a Nova.
+- **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's. The rest are a guide's,
+  as the earlier project recorded them: `game-boy`'s `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY`
+  0.8 and `DARKEN_COLOUR` 0.25; `game-boy-advance`'s `mode` 2.0 (the colour profile for a DCI-P3 panel),
+  `darken_screen` 0.4 and `brighten_lcd` 6.0; `game-boy-color`'s `brighten_lcd` 5.0. reap hasn't seen any of the nine
+  on a Nova.
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
 - **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.

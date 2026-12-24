@@ -667,15 +667,47 @@ reap wants in that level's file, else what that level's override holds on the de
   - one no setting writes: `retroarch: auto_shaders_enable is false, so the shaders for nintendo_snes won't take effect`,
     naming only the levels whose look your config set.
 
-**The preset at a level whose look can load.** The file reap writes is the form RetroArch itself saves: a
-`#reference` to the pack's preset by its absolute path, then a line for each of the look's numbers that isn't what the
-preset gives alone, sorted by id.
+**The preset at a level whose look can load.** For a look of one pack preset, the file reap writes is the form
+RetroArch itself saves: a `#reference` to the pack's preset by its absolute path, then a line for each of the look's
+numbers that isn't what the preset gives alone, sorted by id.
 
 ```
 #reference "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang/crt/crt-gdv-mini-ultra-trinitron.slangp"
 sat = "1.000000"
 warpY = "0.000000"
 ```
+
+For a look of several presets, a `#reference` can't say it: RetroArch takes its passes from the first reference alone.
+So the file lists every pass. `game-boy-color` with `brighten_lcd: 5.0`:
+
+```
+shaders = "3"
+shader0 = "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang/pixel-art-scaling/shaders/pixel_aa/to_lin.slang"
+filter_linear0 = "false"
+float_framebuffer0 = "true"
+scale_type0 = "source"
+shader1 = "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang/pixel-art-scaling/shaders/pixel_aa/pixel_aa.slang"
+filter_linear1 = "true"
+scale_type1 = "viewport"
+shader2 = "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang/handheld/shaders/lcd3x.slang"
+filter_linear2 = "false"
+scale_type2 = "viewport"
+brighten_lcd = "5.000000"
+```
+
+- **Each preset is resolved to its passes, and the passes are numbered through,** each with the lines its own preset
+  gave it and its file's absolute path in the pack. A pass that had no scale line and was its preset's last runs at
+  the size it is given once another preset follows it, as under RetroArch's Append.
+- **A texture comes with its file's absolute path and its filter, wrap and mipmap lines;** of two with one id, the
+  first, which validation has held to be the same.
+- **A parameter's value is the one RetroArch's Append leaves:** the last preset's that declares the id, which is that
+  preset's own line or else its shader's default; then the look's own number. A line is written only where the value
+  isn't the shader's default, sorted by id.
+- **Two things differ from what Append then Save would write, on purpose.** A texture keeps its lines, which Append
+  drops; and there is no `feedback_pass`, which only RetroArch's OpenGL drivers read.
+- **A list RetroArch wouldn't load whole is never written:** your looks are refused as the config loads
+  ([configuration.md](configuration.md#validation)), and `plan` walks each look it writes, so a built-in one the shader
+  facts no longer agree with is a problem line, `retroarch: shaders.<name> doesn't load as it stands: <why>`.
 
 A preset isn't a file of independent keys: a line left over from another look changes this one. So reap writes the
 whole file, never a line of it, and when it writes is the rule:
@@ -694,14 +726,17 @@ whole file, never a line of it, and when it writes is the rule:
   a full preset lists, each line a pass doesn't have as RetroArch's default for it; the textures; and every parameter
   the passes declare, as a number, one the file doesn't set at the value loading gives it. So `sat = "1.0"` and
   `sat = "1.000000"` are the same, and so is a full preset RetroArch saved with relative paths and every line spelt out.
-  A look's own number counts as the six places the file keeps of it.
+  A look's own number counts as the six places the file keeps of it. Saved from RetroArch's menu over a look of
+  several presets, the file is such a full preset: with nothing changed it is still the config's look, and with a
+  number changed it is left, with that number in the note.
 - **A file reap can't follow is left,** unless it is byte for byte what reap last wrote there, which is reap's to
   rewrite whatever the pack has become: more than one `#reference`; a path outside the pack's folder, or one RetroArch
   abbreviates with `:` or `~`; a preset the pack doesn't have, or that reap can't use; a line RetroArch's own parser
   would refuse. The note says which.
 - **The note for a preset reap leaves** says what differs: `retroarch: Snes9x/snes.slangp was changed on the device (sat
   0.95; your config gives 1); reap leaves it`. Several numbers are listed, three at most: `(sat 0.95, warpY 0.02; your
-  config gives sat 1, warpY 0)`. Another preset: `(it loads crt/crt-royale; your config gives crt)`. A path reap never
+  config gives sat 1, warpY 0)`. Another preset: `(it loads crt/crt-royale; your config gives crt)`, or, for a file
+  that lists other passes, `(it loads passes of its own; your config gives crt)`. A path reap never
   wrote starts `isn't one reap wrote`. To hand it back to reap, write those numbers under `shaders:`, or remove the
   preset in RetroArch (Shaders > Remove).
 - **Other presets in the core's folder** are read by name only, never changed: one for a game, or for a folder that

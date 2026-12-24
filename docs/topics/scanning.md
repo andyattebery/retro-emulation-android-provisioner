@@ -1060,8 +1060,10 @@ loading one gives isn't one thing, and reap can't say what its values are.
 file or a declaration is New or Gone; a Changed preset names the fields that differ, with the keys of its `values`,
 and a Changed declaration each of its five that does. A preset that became unusable is Changed, with the reason. The
 build is Changed when the APK is another. Broken is for what reap's built-in shader names use and the pack no longer
-gives: a preset that is gone or unusable, a parameter its passes don't declare. What they use is read from
-`shaders:` in `defaults.yaml` and in each profile of `profiles.yaml`: each look's preset, and every parameter id any of
+gives: a preset that is gone or unusable, a parameter none of the look's passes declares, and a look whose presets
+RetroArch would no longer load whole as one chain
+([configuration.md](configuration.md#validation) lists what it wouldn't). What they use is read from
+`shaders:` in `defaults.yaml` and in each profile of `profiles.yaml`: each look's presets, and every parameter id any of
 them sets for it. With nothing stored, the report gives the counts `accept` would store.
 
 **A scanner problem** is a shape the reader doesn't know, or a file RetroArch's own loader would refuse and that no
@@ -1079,8 +1081,10 @@ file of the pack has. It names the file, and nothing is compared or accepted unt
   reader doesn't;
 - an APK with no file under the root, or of another package.
 
-A preset isn't checked against RetroArch's limits on a whole chain: an id two of its passes declare differently, a
-name two passes share, more than 1,024 parameters. No preset of the pack breaks one.
+`unusable` doesn't cover RetroArch's limits on a whole chain: an id two passes declare differently, a name two passes
+share, more than 64 passes or 1,024 parameters. Those are checked for a look, of one preset or of several, when a
+config that names it loads ([configuration.md](configuration.md#validation)). No usable preset of the pack breaks one
+by itself, which a test holds.
 
 ## Starting facts
 

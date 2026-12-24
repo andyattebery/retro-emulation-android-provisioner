@@ -170,10 +170,23 @@ reap validates each tier and each device's merged result before doing anything:
   allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
   settings or apps.<app>.settings".
 - **Shaders:** in each tier, a look's name has a name's form and isn't `none`, it holds only `presets` and `parameters`,
-  `presets` is a list of one pack preset, and each parameter is a finite number. Once the tiers merge, every look has `presets`,
+  `presets` is a list of pack presets, one at least, and each parameter is a finite number. Once the tiers merge, every look has `presets`,
   and every `display.shader` value is `none` or a name in the table. A look one of your tiers touches is then checked
-  against RetroArch's shader facts ([scanning.md](scanning.md#the-shader-pack)): its preset is in the pack and usable, and
-  its passes declare each parameter id. The built-in looks aren't checked on each run: a test holds them to the facts.
+  against RetroArch's shader facts ([scanning.md](scanning.md#the-shader-pack)): each preset is in the pack and usable,
+  and a pass of one of them declares each parameter id. Its presets are also walked as the one chain RetroArch would
+  load, and each of these is an error that names the look, for a look of one preset too:
+  - a parameter two passes declare with a different text, default, lowest, highest or step: RetroArch loads no pass
+    of such a chain;
+  - two passes, or a pass and a texture, that go by one name. A pass's name is its preset's `alias`, else its shader's
+    `#pragma name`; its last frame goes by that name and `Feedback`, so a pass called `XFeedback` beside one called `X`
+    fails as well;
+  - two textures with one id that aren't the same file read the same way: RetroArch keeps the first;
+  - a texture's id that is a parameter's too: a preset file gives both on one line;
+  - more than 64 passes or 64 textures, of which RetroArch reads the first 64, or more than 1,024 parameters, which
+    it refuses.
+
+  The built-in looks aren't checked on each config load: a test holds them to the facts, and `plan` walks the chain of each look it
+  writes.
   A number isn't checked against the parameter's range ([settings.md](settings.md#shaders)).
 - **A `device.*` setting, a `folders.*` setting and a number a rule reads** each have a value once the tiers merge; one with
   no built-in default is an error naming it. Any other setting may have none, and reap then leaves it alone
@@ -272,8 +285,8 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target`, `resolution_scale_max` or `shader` ([settings.md](settings.md#display)). |
-| `shaders.<name>.presets` | a list of one pack preset | built in for `crt`, `lcd-grid` and `game-boy` ([defaults.md](defaults.md#shaders)) | The preset a look loads, by its path in RetroArch's shader pack ([settings.md](settings.md#shaders)). |
-| `shaders.<name>.parameters.<id>` | number | the preset's own, but for `crt`'s two | A number for one of the preset's parameters. |
+| `shaders.<name>.presets` | a list of pack presets | built in for five looks ([defaults.md](defaults.md#shaders)) | The presets a look loads, in the order their passes run, each by its path in RetroArch's shader pack ([settings.md](settings.md#shaders)). |
+| `shaders.<name>.parameters.<id>` | number | the presets' own, but for `crt`'s two | A number for one of the look's parameters. |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
