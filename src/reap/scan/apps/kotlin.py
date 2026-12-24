@@ -29,7 +29,7 @@ _BLOCK = re.compile(r"\s*\{")
 _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
 _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
-_TYPES = r"(?:<(?:[^<>(){}]|<[^<>(){}]*>)*>)?"  # the types a call is given: `Card<List<Mode>>(…)`
+_TYPES = r"(?:<(?:->|[^<>{}]|<(?:->|[^<>{}])*>)*>)?"  # the types a call is given: `Card<List<(Mode) -> Unit>>(…)`
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
 _ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
 
