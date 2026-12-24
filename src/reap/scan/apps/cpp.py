@@ -1,7 +1,11 @@
 """Source-reading helpers the scanners share: `find`, a token's line, and `strip_comment`, a line without its //
-comment, for every scanner that needs them; and the C++ readers esde, ppsspp and dolphin use: a method's body, an
-enum's names and numbers, and the lines a build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif. Each
-app's scanner decides which macros its build defines; the walk is the same."""
+comment, for every scanner that needs them; and the C and C++ readers:
+- `compiled_lines`, the lines a build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif, which esde,
+  ppsspp, dolphin, flycastoptions and retroarch use. Each app's scanner decides which macros its build defines; the
+  walk is the same;
+- `if_holds`, whether a #if's expression holds, by C's rules, which retroarch uses;
+- `method`, a method's body, which esde and dolphin use;
+- `enum`, an enum's names and numbers, which dolphin uses."""
 
 from __future__ import annotations
 
@@ -12,6 +16,14 @@ from reap.errors import ScanError
 
 _DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
 _ENUMERATOR = re.compile(r"(\w+)(?:\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|0|[1-9]\d*)))?")
+_IF_COMMENT = re.compile(r"/\*.*?\*/")
+_IF_TOKEN = re.compile(r"\s*(?:([A-Za-z_]\w*)|(0[xX][0-9a-fA-F]+|\d+)[uUlL]*|(&&|\|\||[=!<>]=|[!<>()]))")
+_IF_LEVELS: tuple[dict[str, Callable[[int, int], bool]], ...] = (  # the binary operators, loosest first
+    {"||": lambda a, b: bool(a) or bool(b)},
+    {"&&": lambda a, b: bool(a) and bool(b)},
+    {"==": lambda a, b: a == b, "!=": lambda a, b: a != b},
+    {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b},
+)
 
 
 def find(lines: list[str], token: str, file: str, context: str) -> int:
@@ -78,6 +90,84 @@ def compiled_lines(lines: list[str], start: int, end: int, condition: Callable[[
     if stack:
         raise ScanError(f"{file}: a #if never ends")
     return out
+
+
+def if_holds(expression: str, value: Callable[[str], str | None], where: str) -> bool:
+    """Whether a #if's expression holds, by C's rules: `defined NAME` and `defined(NAME)`, whole numbers, `!`, `&&`,
+    `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` and parentheses. `value(name)` is a macro's value as text, or None when the
+    build doesn't define it; it may raise for a name it refuses. A bare NAME is its value as a whole number, 0 when it
+    isn't defined. Anything else (another operator, a call, a bare name whose value isn't a number, an expression cut
+    short) is a scanner problem at `where`, a file and line."""
+    problem = ScanError(f"{where}: can't read #if {expression.strip()}")
+    text = _IF_COMMENT.sub(" ", expression).split("//")[0].rstrip()
+    tokens: list[tuple[str, str, str]] = []  # (name, number, operator), one of them set
+    at = 0
+    while at < len(text):
+        match = _IF_TOKEN.match(text, at)
+        if match is None:
+            raise problem
+        tokens.append((match.group(1) or "", match.group(2) or "", match.group(3) or ""))
+        at = match.end()
+    position = 0
+
+    def take() -> tuple[str, str, str]:
+        nonlocal position
+        if position >= len(tokens):
+            raise problem
+        position += 1
+        return tokens[position - 1]
+
+    def operator() -> str:
+        return tokens[position][2] if position < len(tokens) else ""
+
+    def name() -> str:
+        found = take()[0]
+        if not found or found == "defined":
+            raise problem
+        return found
+
+    def primary() -> int:
+        found, number, op = take()
+        if found == "defined":
+            if operator() != "(":
+                return int(value(name()) is not None)
+            take()
+            is_defined = value(name()) is not None
+            if take()[2] != ")":
+                raise problem
+            return int(is_defined)
+        if found:
+            text = value(found)
+            try:
+                return 0 if text is None else int(text, 0)
+            except ValueError:
+                raise problem from None
+        if number:
+            try:
+                return int(number, 0)
+            except ValueError:  # an octal number, 010: no file read today has one
+                raise problem from None
+        if op == "!":
+            return int(not primary())
+        if op == "(":
+            inner = level(0)
+            if take()[2] != ")":
+                raise problem
+            return inner
+        raise problem
+
+    def level(depth: int) -> int:
+        if depth == len(_IF_LEVELS):
+            return primary()
+        left = level(depth + 1)
+        while operator() in _IF_LEVELS[depth]:
+            left = int(_IF_LEVELS[depth][take()[2]](left, level(depth + 1)))
+        return left
+
+    result = level(0)
+    if position != len(tokens):
+        raise problem
+    return bool(result)
 
 
 def enum(lines: list[str], name: str, file: str) -> list[tuple[str, int]]:

@@ -1,3 +1,6 @@
+import re
+from dataclasses import replace
+
 import pytest
 
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Place, Key, place_item, key_item
@@ -11,6 +14,36 @@ REMAP = retroarch.REMAP
 CONFIG = """\
 #define DECLARE_BIND(base, bind, desc) { #base, desc, 0, bind, true }
 #define DECLARE_META_BIND(level, base, bind, desc) { #base, desc, level, bind, true }
+
+#if defined(HAVE_METAL)
+#if defined(HAVE_VULKAN)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_VULKAN;
+#else
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_METAL;
+#endif
+#elif defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_GL;
+#elif defined(HAVE_VULKAN)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_VULKAN;
+#else
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_NULL;
+#endif
+
+const char *config_get_default_video(void)
+{
+   enum video_driver_enum default_driver = VIDEO_DEFAULT_DRIVER;
+
+   switch (default_driver)
+   {
+      case VIDEO_GL:
+         return "gl";
+      case VIDEO_VULKAN:
+         return "vulkan";
+      case VIDEO_NULL:
+         break;
+   }
+   return "null";
+}
 
 const struct input_bind_map input_config_bind_map[RARCH_BIND_LIST_END_NULL] = {
    DECLARE_BIND(b,                             RETRO_DEVICE_ID_JOYPAD_B,     MENU_ENUM_LABEL_VALUE_INPUT_JOYPAD_B),
@@ -31,12 +64,23 @@ static struct config_bool_setting *populate_settings_bool(settings_t *settings, 
    SETTING_BOOL("auto_remaps_enable",            &settings->bools.auto_remaps_enable, true, true, false);
    SETTING_BOOL("global_core_options",           &settings->bools.global_core_options, true, false, false);
    SETTING_BOOL("input_remap_sort_by_controller_enable",      &settings->bools.input_remap_sort_by_controller_enable, true, false, false);
+   SETTING_BOOL("video_shader_enable",           &settings->bools.video_shader_enable, true, DEFAULT_SHADER_ENABLE, false);
+   SETTING_BOOL("auto_shaders_enable",           &settings->bools.auto_shaders_enable, true, DEFAULT_AUTO_SHADERS_ENABLE, false);
+#ifdef HAVE_WASAPI
+   SETTING_BOOL("audio_wasapi_exclusive_mode",   &settings->bools.audio_wasapi_exclusive_mode, true, DEFAULT_WASAPI_EXCLUSIVE_MODE, false);
+#endif
 }
 
 static struct config_uint_setting *populate_settings_uint(settings_t *settings, int *size)
 {
    SETTING_UINT("content_history_size",          &settings->uints.content_history_size, true, DEFAULT_CONTENT_HISTORY_SIZE, false);
    SETTING_FLOAT("video_scale",                  &settings->floats.video_scale, true, 3.0f, false);
+   SETTING_FLOAT("menu_scale_factor",            &settings->floats.menu_scale_factor, true, DEFAULT_MENU_SCALE_FACTOR, false);
+#ifdef __WINRT__
+   SETTING_UINT("video_fullscreen_x",            &settings->uints.video_fullscreen_x, true, uwp_get_width(), false);
+#else
+   SETTING_UINT("video_fullscreen_x",            &settings->uints.video_fullscreen_x, true, DEFAULT_FULLSCREEN_X, false);
+#endif
    SETTING_PATH("system_directory",              settings->paths.directory_system, false, NULL, true);
    SETTING_PATH("savefile_directory",            settings->paths.directory_savefile, false, NULL, true);
    SETTING_PATH("savestate_directory",           settings->paths.directory_savestate, false, NULL, true);
@@ -44,6 +88,7 @@ static struct config_uint_setting *populate_settings_uint(settings_t *settings, 
    SETTING_PATH("input_remapping_directory",     settings->paths.directory_input_remapping, false, NULL, true);
    SETTING_PATH("core_options_path",             settings->paths.path_core_options, false, NULL, true);
    SETTING_ARRAY("audio_driver",                 settings->arrays.audio_driver, false, NULL, true);
+   SETTING_ARRAY("video_driver",                 settings->arrays.video_driver, false, NULL, true);
    SETTING_ARRAY("cheevos_password",             settings->arrays.cheevos_password, false, NULL, true);
    for (i = 0; i < MAX_USERS; i++)
    {
@@ -53,6 +98,16 @@ static struct config_uint_setting *populate_settings_uint(settings_t *settings, 
       strlcpy(key + _len, "_reserved_device", sizeof(key) - _len);
       SETTING_ARRAY(strdup(key), settings->arrays.input_reserved_devices[i], false, NULL, true);
    }
+}
+
+void config_set_defaults(void *data)
+{
+   const char *def_video            = config_get_default_video();
+   const char *def_audio            = config_get_default_audio();
+   if (def_video)
+      configuration_set_string(settings,
+            settings->arrays.video_driver,
+            def_video);
 }
 
 static bool config_load_file(global_t *global, const char *path, settings_t *settings)
@@ -179,13 +234,73 @@ bool input_remapping_save_file(const char *path)
 """
 
 DEFAULTS = """\
-#if defined(HAVE_X)
+#ifndef __CONFIG_DEF_H
+#define __CONFIG_DEF_H
+#if defined(_3DS) || defined(GEKKO)
 #define DEFAULT_VIDEO_SMOOTH true
 #else
 #define DEFAULT_VIDEO_SMOOTH false
 #endif
+#ifdef RARCH_CONSOLE
+#define DEFAULT_SHADER_ENABLE true
+#else
+#define DEFAULT_SHADER_ENABLE false
+#endif
+#define DEFAULT_AUTO_SHADERS_ENABLE true
+#ifdef HAVE_WASAPI
+#define DEFAULT_WASAPI_EXCLUSIVE_MODE false
+#endif
 #define DEFAULT_CONFIG_SAVE_ON_EXIT true
 #define DEFAULT_CONTENT_HISTORY_SIZE 200
+#if defined(VITA)
+#define DEFAULT_MENU_SCALE_FACTOR 1.5f
+#elif defined(__ANDROID__)
+#define DEFAULT_MENU_SCALE_FACTOR 0.75f
+#else
+#define DEFAULT_MENU_SCALE_FACTOR 1.0f
+#endif
+#define DEFAULT_FULLSCREEN_X 0
+#endif
+"""
+
+ANDROID_MK = """\
+# what ndk-build compiles RetroArch with
+HAVE_VULKAN := 1
+GIT_VERSION := $(shell git rev-parse --short HEAD 2>/dev/null)
+ifneq ($(GIT_VERSION),)
+   DEFINES += -DHAVE_GIT_VERSION -DGIT_VERSION=$(GIT_VERSION)
+endif
+ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
+   DEFINES += -D__ARM_NEON__ -DANDROID_ARM_V7
+endif
+ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
+   DEFINES += -DANDROID_AARCH64
+endif
+ifeq ($(GLES),3)
+   DEFINES += -DHAVE_OPENGLES3
+else
+   DEFINES += -DHAVE_OPENGLES2
+endif
+DEFINES += -DRARCH_MOBILE \\
+\t   -DANDROID \\
+\t   -DHAVE_OPENGLES \\
+\t   -DHAVE_GLSL \\
+\t   -DINLINE=inline
+ifeq ($(HAVE_VULKAN),1)
+DEFINES += -DHAVE_VULKAN \\
+\t   -DHAVE_SLANG \\
+\t   -DHAVE_SPIRV_CROSS
+endif
+LOCAL_CFLAGS += -Wall -std=gnu99 $(DEFINES)
+"""
+
+APPLICATION_MK = """\
+ifeq ($(GLES),3)
+   APP_PLATFORM := android-18
+else
+   APP_PLATFORM := android-9
+endif
+APP_STL := c++_static
 """
 
 PREFERENCES = """\
@@ -198,6 +313,12 @@ PREFERENCES = """\
 		final boolean globalConfigEnabled = prefs.getBoolean("global_config_enable", true);
 			append_path = File.separator + "retroarch.cfg";
 	}
+	public static void updateConfigFile(Context ctx)
+	{
+		final String dataDir = ctx.getApplicationInfo().dataDir;
+		final String dstPath	= dataDir;
+			config.setString("bundle_assets_dst_path", dstPath);
+	}
 """
 
 PLATFORM = """\
@@ -207,6 +328,13 @@ PLATFORM = """\
          (*env)->NewStringUTF(env, "SDCARD"));
       jstr = (*env)->CallObjectMethod(env, obj, android_app->getStringExtra,
          (*env)->NewStringUTF(env, "EXTERNAL"));
+   CALL_OBJ_METHOD_PARAM(env, jstr, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "DATADIR"));
+         strlcpy(app_dir, argv, sizeof(app_dir));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_ASSETS], app_dir,
+                  "assets", sizeof(g_defaults.dirs[DEFAULT_DIR_ASSETS]));
+            fill_pathname_join(g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir,
+                  "shaders", sizeof(g_defaults.dirs[DEFAULT_DIR_SHADER]));
             switch (storage_permissions)
             {
                case INTERNAL_STORAGE_APPDIR_WRITABLE:
@@ -259,6 +387,173 @@ static void runloop_init_core_options_path(bool game_specific_options, bool per_
 }
 """
 
+SHADERS = """\
+const char *video_shader_get_preset_extension(enum rarch_shader_type type)
+{
+   switch (type)
+   {
+      case RARCH_SHADER_GLSL:
+         return ".glslp";
+      case RARCH_SHADER_SLANG:
+         return ".slangp";
+      default:
+         break;
+   }
+
+   return NULL;
+}
+
+static bool video_shader_load_shader_preset_internal(
+      char *s,
+      size_t len,
+      const char *shader_directory,
+      const char *core_name,
+      const char *special_name)
+{
+   static enum rarch_shader_type types[] =
+   {
+      /* Shader preset priority, highest to lowest */
+      RARCH_SHADER_SLANG, RARCH_SHADER_GLSL, RARCH_SHADER_CG, RARCH_SHADER_HLSL
+   };
+
+   for (i = 0; i < (int)ARRAY_SIZE(types); i++)
+   {
+      if (!BIT32_GET(flags.flags, video_shader_type_to_flag(types[i])))
+            continue;
+
+      if (!string_is_empty(core_name))
+         fill_pathname_join_special_ext(s,
+               shader_directory, core_name,
+               special_name,
+               video_shader_get_preset_extension(types[i]),
+               len);
+      else
+      {
+         _len = fill_pathname_join(s, shader_directory, special_name, len);
+         strlcpy(s + _len, video_shader_get_preset_extension(types[i]), len - _len);
+      }
+
+      if (path_is_valid(s))
+         return true;
+   }
+
+   return false;
+}
+
+static size_t video_shader_load_auto_shader_preset(
+      const char *video_shader_directory,
+      const char *menu_config_directory,
+      const char *core_name,
+      char *s, size_t len)
+{
+   if (has_content)
+   {
+      fill_pathname_parent_dir_name(content_dir_name,
+            rarch_path_basename, sizeof(content_dir_name));
+      game_name = path_basename(rarch_path_basename);
+   }
+
+   dirs[0]                            = menu_config_directory;
+   dirs[1]                            = config_file_directory;
+   dirs[2]                            = old_presets_directory;
+
+   for (i = 0; i < ARRAY_SIZE(dirs); i++)
+   {
+      if (has_content)
+      {
+         /* Game-specific shader preset found? */
+         if (video_shader_load_shader_preset_internal(
+                  shader_path,
+                  sizeof(shader_path),
+                  dirs[i], core_name,
+                  game_name))
+            return strlcpy(s, shader_path, len);
+
+         /* Folder-specific shader preset found? */
+         if (video_shader_load_shader_preset_internal(
+                  shader_path,
+                  sizeof(shader_path),
+                  dirs[i], core_name,
+                  content_dir_name))
+            return strlcpy(s, shader_path, len);
+      }
+
+      /* Core-specific shader preset found? */
+      if (video_shader_load_shader_preset_internal(
+               shader_path,
+               sizeof(shader_path),
+               dirs[i], core_name,
+               core_name))
+         return strlcpy(s, shader_path, len);
+
+      /* Global shader preset found? */
+      if (video_shader_load_shader_preset_internal(
+               shader_path,
+               sizeof(shader_path),
+               dirs[i], NULL,
+               "global"))
+         return strlcpy(s, shader_path, len);
+   }
+
+   return 0;
+}
+
+const char *video_shader_get_current_shader_preset(void)
+{
+   bool video_shader_enable       = settings->bools.video_shader_enable;
+   bool auto_shaders_enable       = settings->bools.auto_shaders_enable;
+
+   if (!video_shader_enable)
+      return NULL;
+
+   if (video_st->flags & VIDEO_FLAG_SHADER_PRESETS_NEED_RELOAD)
+   {
+         if (auto_shaders_enable) /* sets runtime_shader_preset_path */
+         {
+            if (video_shader_load_auto_shader_preset(
+                     settings->paths.directory_video_shader,
+                     settings->paths.directory_menu_config,
+                     runloop_st->system.info.library_name,
+                     runloop_st->runtime_shader_preset_path,
+                     sizeof(runloop_st->runtime_shader_preset_path)))
+               RARCH_LOG("[Shaders] Specific shader preset found.\\n");
+         }
+      return runloop_st->runtime_shader_preset_path;
+   }
+   return NULL;
+}
+"""
+
+VULKAN_CONTEXT = """\
+static uint32_t android_gfx_ctx_vk_get_flags(void *data)
+{
+   uint32_t flags = 0;
+
+#if defined(HAVE_SLANG) && defined(HAVE_SPIRV_CROSS)
+   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_SLANG);
+#endif
+
+   return flags;
+}
+
+static void android_gfx_ctx_vk_set_flags(void *data, uint32_t flags) { }
+"""
+
+EGL_CONTEXT = """\
+static uint32_t android_gfx_ctx_get_flags(void *data)
+{
+   uint32_t flags = 0;
+
+#ifdef HAVE_GLSL
+   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);
+#endif
+
+   return flags;
+}
+
+static void android_gfx_ctx_set_flags(void *data, uint32_t flags) { }
+"""
+
 MANIFEST = """\
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.retroarch"
@@ -274,16 +569,29 @@ android {
   compileSdkVersion 30
   defaultConfig {
     minSdkVersion 16
+    externalNativeBuild {
+      ndkBuild {
+        arguments "-j4"
+      }
+    }
     targetSdkVersion 28
   }
   productFlavors {
     aarch64 {
       applicationIdSuffix '.aarch64'
+      ndk {
+        abiFilters 'arm64-v8a', 'x86_64'
+      }
     }
     playStorePlus {
       minSdkVersion 26
       targetSdkVersion 35
       applicationIdSuffix '.aarch64'
+    }
+  }
+  externalNativeBuild {
+    ndkBuild {
+      path '../phoenix-common/jni/Android.mk'
     }
   }
 }
@@ -299,6 +607,11 @@ def tree(**changes):
         retroarch.RUNLOOP: RUNLOOP,
         retroarch.MANIFEST: MANIFEST,
         retroarch.GRADLE: GRADLE,
+        retroarch.ANDROID_MK: ANDROID_MK,
+        retroarch.APPLICATION_MK: APPLICATION_MK,
+        retroarch.SHADERS: SHADERS,
+        retroarch.VULKAN_CONTEXT: VULKAN_CONTEXT,
+        retroarch.EGL_CONTEXT: EGL_CONTEXT,
     }
     files.update({getattr(retroarch, name): text for name, text in changes.items()})
     return DictTree(files)
@@ -331,10 +644,151 @@ def test_keys_come_with_types_and_plain_defaults():
     assert scan.where[key_item(CFG, ("config_save_on_exit",))] == where('"config_save_on_exit"')
 
 
-def test_a_default_defined_per_platform_or_not_a_macro_is_left_out():
-    s = by_key(retroarch.scan(tree()))
-    assert s[(CFG, ("video_smooth",))].default is None
-    assert s[(CFG, ("input_autodetect_enable",))].default is None
+def test_a_default_set_per_platform_is_the_android_builds():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("video_smooth",))].default == "false"
+    assert s[(CFG, ("video_shader_enable",))].default == "false"
+    assert s[(CFG, ("auto_shaders_enable",))].default == "true"
+    assert s[(CFG, ("audio_wasapi_exclusive_mode",))].default is None  # its macro is another platform's
+    assert s[(CFG, ("input_autodetect_enable",))].default is None  # not a macro
+    assert s[(CFG, ("menu_scale_factor",))].default == "0.75"  # by a name the compiler defines, not Android.mk
+
+
+def test_of_a_keys_two_lines_the_one_the_build_compiles_gives_the_default():
+    scan = retroarch.scan(tree())
+    assert by_key(scan)[(CFG, ("video_fullscreen_x",))] == Key(CFG, ("video_fullscreen_x",), "int", "0")
+    assert scan.where[key_item(CFG, ("video_fullscreen_x",))] == where("DEFAULT_FULLSCREEN_X, false);")
+    assert by_key(scan)[(CFG, ("config_save_on_exit",))].default == "true"  # both compiled: the first
+
+
+def test_the_build_file_reader_follows_makes_conditionals():
+    mk = """\
+A := 1
+B := $(shell date)
+C := 1 # a comment, not part of the value
+export E := 3
+ifeq ($(A),1)
+   DEFINES += -DANDROID -DTAKEN=2   # -DIN_A_COMMENT
+else
+   DEFINES += -DNOT_TAKEN
+endif
+ifneq ($(A),1)
+   DEFINES += -DSKIPPED
+else
+   DEFINES += -DELSE_TAKEN
+endif
+ifeq ($(UNSET),)
+   DEFINES += -DUNSET_IS_EMPTY
+endif
+ifeq ($(C), 1)
+   DEFINES += -DCOMMENT_STRIPPED
+endif
+ifeq ($(E),3)
+   DEFINES += -DEXPORTED
+endif
+ifeq ($(TARGET_ARCH),arm64)
+   DEFINES += -DARM64
+endif
+ifeq ($(TARGET_ARCH),arm)
+   DEFINES += -DARM32
+endif
+ifeq ($(B),x)
+   DEFINES += -DMAYBE_ONE
+   D := 1
+else
+   DEFINES += -DMAYBE_TWO
+endif
+ifeq ($(D),1)
+   DEFINES += -DAFTER_UNKNOWN
+endif
+ifeq ($(B),x)
+   ifeq ($(A),1)
+      DEFINES += -DKNOWN_IN_UNKNOWN
+   endif
+endif
+ifeq ($(A),1)
+   ifeq ($(A),0)
+      DEFINES += -DINNER_SKIPPED
+   else
+      ifeq ($(B),x)
+         DEFINES += -DINNER_MAYBE
+      endif
+      DEFINES += -DINNER_TAKEN
+   endif
+endif
+ifeq ($(A),0)
+   ifeq ($(A),1)
+      DEFINES += -DNESTED_IN_SKIPPED
+   endif
+endif
+A += 2
+ifeq ($(A),1)
+   DEFINES += -DAFTER_APPEND
+endif
+"""
+    defines = retroarch._build_defines(mk.splitlines(), APPLICATION_MK.splitlines(), GRADLE.splitlines())
+    passed = {"ANDROID": "1", "TAKEN": "2", "ELSE_TAKEN": "1", "UNSET_IS_EMPTY": "1", "COMMENT_STRIPPED": "1", "EXPORTED": "1", "ARM64": "1", "INNER_TAKEN": "1"}
+    maybe = {"MAYBE_ONE", "MAYBE_TWO", "AFTER_UNKNOWN", "KNOWN_IN_UNKNOWN", "INNER_MAYBE", "AFTER_APPEND"}
+    assert defines.passed == passed
+    assert defines.maybe == maybe
+    assert defines.named == passed.keys() | maybe | {"NOT_TAKEN", "SKIPPED", "ARM32", "INNER_SKIPPED", "NESTED_IN_SKIPPED"}
+
+
+def test_the_video_drivers_default_is_the_one_the_build_compiles():
+    scan = retroarch.scan(tree())
+    assert by_key(scan)[(CFG, ("video_driver",))] == Key(CFG, ("video_driver",), "string", "gl")
+    assert scan.where[key_item(CFG, ("video_driver",))] == where("VIDEO_DEFAULT_DRIVER = VIDEO_GL;")
+
+
+def test_a_build_without_opengl_defaults_to_vulkan():
+    mk = ANDROID_MK.replace("\t   -DHAVE_OPENGLES \\\n", "")
+    assert mk != ANDROID_MK
+    assert by_key(retroarch.scan(tree(ANDROID_MK=mk)))[(CFG, ("video_driver",))].default == "vulkan"
+
+
+def test_a_macro_the_build_compiles_twice_has_no_default():
+    defaults = DEFAULTS.replace("#define DEFAULT_CONFIG_SAVE_ON_EXIT true", "#define DEFAULT_CONFIG_SAVE_ON_EXIT true\n#define DEFAULT_CONFIG_SAVE_ON_EXIT false")
+    assert by_key(retroarch.scan(tree(DEFAULTS=defaults)))[(CFG, ("config_save_on_exit",))].default is None
+
+
+@pytest.mark.parametrize(
+    "name, old, new, message",
+    [
+        ("DEFAULTS", "defined(_3DS)", "defined(__NEW_OS__)", r"config\.def\.h:3: #if names __NEW_OS__, a compiler's or a system's macro this scanner doesn't know"),
+        ("DEFAULTS", "#ifdef RARCH_CONSOLE", "#ifdef HAVE_GIT_VERSION", r"config\.def\.h:8: #if names HAVE_GIT_VERSION, which pkg/android/phoenix-common/jni/Android\.mk passes only under a condition"),
+        ("DEFAULTS", "defined(_3DS) || defined(GEKKO)", "defined(_3DS) + 1", r"config\.def\.h:3: can't read #if"),
+        ("DEFAULTS", "#ifdef HAVE_WASAPI", "#ifdef __ARM_NEON__", None),  # a name Android.mk passes for another ABI is known
+        ("ANDROID_MK", "ifeq ($(GLES),3)", "ifdef GLES", r"Android\.mk:13: can't follow ifdef GLES"),
+        ("ANDROID_MK", "ifeq ($(GLES),3)", "ifeq ($(findstring 3,$(GLES)),3)", r"Android\.mk:13: can't follow ifeq"),
+        ("ANDROID_MK", "\t   -DANDROID \\\n", "", r"Android\.mk: no -DANDROID"),
+        ("ANDROID_MK", "ifeq ($(HAVE_VULKAN),1)", "ifeq ($(HAVE_VULKAN),1)\nifeq ($(X),1)", r"Android\.mk: a conditional never ends"),
+        ("ANDROID_MK", "LOCAL_CFLAGS", "endif\nLOCAL_CFLAGS", r"Android\.mk:28: endif with no conditional open"),
+        ("GRADLE", "abiFilters 'arm64-v8a', 'x86_64'", "abiFilters 'x86_64'", r"build\.gradle: the aarch64 flavor no longer builds arm64-v8a"),
+        ("GRADLE", 'arguments "-j4"', 'arguments "-j4", "GLES=3"', r"build\.gradle:7: ndk-build is given arguments"),
+        ("GRADLE", 'arguments "-j4"', 'arguments "-j4",\n          "GLES=3"', r"build\.gradle:7: ndk-build is given arguments"),
+        ("GRADLE", 'arguments "-j4"', 'arguments "-j4"\n        cFlags "-DRARCH_CONSOLE"', r"build\.gradle:8: ndk-build is given cFlags"),
+        ("GRADLE", "path '../phoenix-common/jni/Android.mk'", "path '../other/jni/Android.mk'", r"build\.gradle:\d+: ndk-build is given path"),
+        ("GRADLE", "      path '../phoenix-common/jni/Android.mk'\n", "", r"build\.gradle: ndk-build no longer builds from pkg/android/phoenix-common/jni/Android\.mk"),
+        ("APPLICATION_MK", "APP_STL := c++_static", "GLES := 3", r"Application\.mk:6: sets GLES, which pkg/android/phoenix-common/jni/Android\.mk's conditionals read"),
+        ("APPLICATION_MK", "APP_STL := c++_static", "APP_CFLAGS := -DRARCH_CONSOLE", r"Application\.mk:6: passes -DRARCH_CONSOLE"),
+        ("ANDROID_MK", "   DEFINES += -DHAVE_OPENGLES2\nendif", "   DEFINES += -DHAVE_OPENGLES2\nelse\n   DEFINES += -DHAVE_OPENGLES1\nendif", r"Android\.mk:17: a second else"),
+        ("ANDROID_MK", "DEFINES += -DRARCH_MOBILE", "DEFINES := -DRARCH_MOBILE", r"Android\.mk:18: DEFINES is set again"),
+        ("CONFIG", "            settings->arrays.video_driver,\n            def_video);", "            settings->arrays.video_driver,\n            def_audio);", r"configuration\.c: video_driver no longer takes config_get_default_video"),
+        ("CONFIG", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;\nstatic const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_NULL;", r"configuration\.c: the build compiles 2 VIDEO_DEFAULT_DRIVER lines, not one"),
+        ("CONFIG", 'return "gl";', "return video_gl_name();", r"configuration\.c: config_get_default_video no longer names VIDEO_GL"),
+        ("CONFIG", "def_video            = config_get_default_video();", "def_video            = NULL;", r"configuration\.c: video_driver no longer takes config_get_default_video"),
+        ("CONFIG", 'SETTING_ARRAY("video_driver"', 'SETTING_ARRAY("video_drv"', r"configuration\.c: video_driver isn't a key"),
+    ],
+)
+def test_a_build_the_scanner_cant_follow_is_a_scanner_problem(name, old, new, message):
+    text = globals()[name].replace(old, new)
+    assert text != globals()[name]
+    if message is None:
+        retroarch.scan(tree(**{name: text}))
+        return
+    with pytest.raises(ScanError, match=message):
+        retroarch.scan(tree(**{name: text}))
 
 
 def test_secrets_are_matched_by_whole_suffix():
@@ -403,11 +857,11 @@ def test_the_remap_files_keys_are_listed_once_under_the_core_remap():
 
 
 def test_every_key_is_counted_once():
-    # retroarch.cfg: 18 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
+    # retroarch.cfg: 24 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
     # families x 16, 2 keys read by name; core_remap: 823
     scan = retroarch.scan(tree())
-    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 18 + 192 + 12 + 48 + 2
-    assert len(scan.facts.keys) == 272 + 823
+    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 24 + 192 + 12 + 48 + 2
+    assert len(scan.facts.keys) == 278 + 823
 
 
 def test_the_data_folder_and_its_launcher_extras():
@@ -497,6 +951,74 @@ def test_core_options_are_per_core_unless_global():
     assert scan.where[place_item("core_options")] == where("runloop_init_core_options_path(", RUNLOOP, retroarch.RUNLOOP)
 
 
+def test_one_preset_is_loaded_the_most_specific_while_three_keys_allow():
+    scan = retroarch.scan(tree())
+    on = (
+        Condition(CFG, ("video_shader_enable",), "true"),
+        Condition(CFG, ("auto_shaders_enable",), "true"),
+        Condition(CFG, ("video_driver",), "vulkan"),
+    )
+    places = scan.facts.places
+    assert places["core_preset"] == Place(
+        "file", format="shader_preset", keys_from="shaders", takes="all", scope="core", layering="first",
+        at=(Alternative("config", "{library_name}/{library_name}.slangp", "key", if_=on),),
+    )
+    assert places["content_folder_preset"] == replace(
+        places["core_preset"], scope="content_folder", at=(Alternative("config", "{library_name}/{content_folder}.slangp", "key", if_=on),)
+    )
+    assert places["game_preset"] == replace(
+        places["core_preset"], scope="game", at=(Alternative("config", "{library_name}/{game}.slangp", "key", if_=on),)
+    )
+    assert places["global_preset"] == Place(
+        "file", format="shader_preset", keys_from="shaders", takes="all", at=(Alternative("config", "global.slangp", "key", if_=on),)
+    )
+    assert scan.where[place_item("game_preset")] == where("size_t video_shader_load_auto_shader_preset(", SHADERS, retroarch.SHADERS)
+    assert scan.where[place_item("global_preset")] == scan.where[place_item("game_preset")]
+
+
+def test_the_bundled_shaders_are_in_the_apps_own_folder_and_nothing_moves_them():
+    scan = retroarch.scan(tree())
+    assert scan.facts.places["bundled_shaders"] == Place("folder", at=(Alternative("private", "shaders"),))
+    assert scan.where[place_item("bundled_shaders")] == where("g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir", PLATFORM, retroarch.PLATFORM)
+
+
+@pytest.mark.parametrize(
+    "name, old, new, message",
+    [
+        ("SHADERS", "dirs[0]                            = menu_config_directory;", "dirs[0]                            = config_file_directory;", "no longer looks in the menu config folder first"),
+        ("SHADERS", "dirs[i], core_name,\n                  game_name))", "dirs[i], core_name,\n                  rom_name))", "no longer tries the game's, the content folder's, the core's, then global"),
+        ("SHADERS", 'dirs[i], NULL,\n               "global"))\n         return strlcpy(s, shader_path, len);', "dirs[i], NULL,\n               global_name))\n         return strlcpy(s, shader_path, len);", "no longer tries the game's, the content folder's, the core's, then global"),
+        ("SHADERS", 'return ".slangp";', "return slang_extension();", "video_shader_get_preset_extension no longer names RARCH_SHADER_SLANG"),
+        ("SHADERS", "if (!video_shader_enable)", "if (!shaders_on)", "no longer returns nothing while video_shader_enable is off"),
+        ("SHADERS", "if (!video_shader_enable)\n      return NULL;", "if (!video_shader_enable)\n      RARCH_LOG(\"off\");", "no longer returns nothing while video_shader_enable is off"),
+        ("SHADERS", "= settings->bools.video_shader_enable;", "= settings->bools.video_shader_on;", "no longer returns nothing while video_shader_enable is off"),
+        ("SHADERS", "if (auto_shaders_enable)", "if (true)", "no longer looks for a preset only while auto_shaders_enable is on"),
+        ("SHADERS", "settings->paths.directory_video_shader,\n                     settings->paths.directory_menu_config,", "settings->paths.directory_menu_config,\n                     settings->paths.directory_video_shader,", "no longer looks for a preset only while auto_shaders_enable is on"),
+        ("SHADERS", "const char *video_shader_directory,\n      const char *menu_config_directory,", "const char *menu_config_directory,\n      const char *video_shader_directory,", "no longer looks in the menu config folder first"),
+        ("SHADERS", "game_name))\n            return strlcpy(s, shader_path, len);", "game_name))\n            found = strlcpy(s, shader_path, len);", "no longer tries the game's, the content folder's, the core's, then global"),
+        ("SHADERS", "game_name = path_basename(rarch_path_basename);", "game_name = rarch_path_basename;", "no longer names a preset after the game's file or its folder"),
+        ("SHADERS", "RARCH_SHADER_SLANG, RARCH_SHADER_GLSL, RARCH_SHADER_CG", "RARCH_SHADER_GLSL, RARCH_SHADER_CG", "no longer tries Slang presets"),
+        ("SHADERS", "shader_directory, core_name,\n               special_name,", "shader_directory, special_name,\n               core_name,", "no longer builds a preset's path from the folder, the core's name, the name and the extension"),
+        ("SHADERS", "fill_pathname_join(s, shader_directory, special_name, len);", "fill_pathname_join(s, shader_directory, core_name, len);", "no longer builds a preset's path from the folder, the core's name, the name and the extension"),
+        ("SHADERS", "if (!BIT32_GET(flags.flags, video_shader_type_to_flag(types[i])))\n            continue;", "", "no longer goes by the video context's flags"),
+        ("SHADERS", "static bool video_shader_load_shader_preset_internal(", "static bool video_shader_find_preset(", "no function video_shader_load_shader_preset_internal"),
+        ("VULKAN_CONTEXT", "defined(HAVE_SLANG) && defined(HAVE_SPIRV_CROSS)", "defined(HAVE_SLANG) && defined(HAVE_HLSL)", "the Vulkan context no longer takes Slang presets"),
+        ("EGL_CONTEXT", "BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);", "BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_GLSL);\n   BIT32_SET(flags, GFX_CTX_FLAGS_SHADERS_SLANG);", "the OpenGL ES context takes Slang presets now"),
+        ("CONFIG", 'SETTING_BOOL("auto_shaders_enable"', 'SETTING_BOOL("auto_shader_presets"', "auto_shaders_enable isn't a key"),
+        ("CONFIG", 'return "vulkan";', "return vulkan_name();", "config_get_default_video no longer names VIDEO_VULKAN"),
+        ("PLATFORM", "g_defaults.dirs[DEFAULT_DIR_SHADER], app_dir", "g_defaults.dirs[DEFAULT_DIR_SHADER], parent_path", "can't find the bundled shaders' folder"),
+        ("PLATFORM", '"DATADIR"', '"DATA_DIR"', "can't find the bundled shaders' folder"),
+        ("PREFERENCES", '"bundle_assets_dst_path"', '"assets_dst_path"', "the launcher no longer sets bundle_assets_dst_path"),
+        ("PREFERENCES", "ctx.getApplicationInfo().dataDir", "ctx.getFilesDir().getParent()", "the launcher no longer sets bundle_assets_dst_path"),
+    ],
+)
+def test_a_preset_reader_that_moved_is_a_scanner_problem(name, old, new, message):
+    text = globals()[name].replace(old, new)
+    assert text != globals()[name]
+    with pytest.raises(ScanError, match=re.escape(message)):
+        retroarch.scan(tree(**{name: text}))
+
+
 def test_build_version_and_controllers():
     scan = retroarch.scan(tree())
     assert scan.facts.build == Build("com.retroarch.aarch64", "aarch64", 28)
@@ -508,7 +1030,8 @@ def test_build_version_and_controllers():
 
 
 def test_the_aarch64_flavors_own_target_sdk_wins():
-    gradle = GRADLE.replace("applicationIdSuffix '.aarch64'\n    }\n    playStorePlus", "applicationIdSuffix '.aarch64'\n      targetSdkVersion 30\n    }\n    playStorePlus")
+    gradle = GRADLE.replace("applicationIdSuffix '.aarch64'\n      ndk {", "applicationIdSuffix '.aarch64'\n      targetSdkVersion 30\n      ndk {")
+    assert gradle != GRADLE
     assert retroarch.scan(tree(GRADLE=gradle)).facts.build.target_sdk == 30
 
 
@@ -606,7 +1129,8 @@ def test_an_aarch64_block_outside_product_flavors_isnt_the_flavor():
 
 
 def test_a_flavor_missing_from_product_flavors_is_a_scanner_problem():
-    gradle = GRADLE.replace("    aarch64 {\n      applicationIdSuffix '.aarch64'\n    }\n", "")
+    gradle = GRADLE.replace("    aarch64 {\n      applicationIdSuffix '.aarch64'\n      ndk {\n        abiFilters 'arm64-v8a', 'x86_64'\n      }\n    }\n", "")
+    assert gradle != GRADLE
     gradle = gradle.replace("  productFlavors {", SOURCE_SETS + "  productFlavors {")
     with pytest.raises(ScanError, match=r"build\.gradle: no aarch64 block in productFlavors"):
         retroarch.scan(tree(GRADLE=gradle))

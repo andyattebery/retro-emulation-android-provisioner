@@ -296,12 +296,13 @@ def test_every_shipped_scoped_path_is_filled_or_refused():  # no path is used wi
                 else:
                     assert path is not None and "{" not in path, (app, name, path)
                     filled.append(f"{name}.{index}")
-    # 15 alternatives of 12 places in 3 apps: the remaps' first alternative holds {controller}, a game place {game}
+    # 18 alternatives of 15 places in 3 apps: the remaps' first alternative holds {controller}, a game place {game}
     # (RetroArch) or {game_id} (PPSSPP)
     assert sorted(refused) == ["content_folder_remap.0", "core_remap.0", "game_config.0", "game_controls.0",
-                               "game_options.0", "game_override.0", "game_remap.0", "game_remap.1"]
-    assert sorted(filled) == ["content_folder_options.0", "content_folder_override.0", "content_folder_remap.1",
-                              "core_options.0", "core_override.0", "core_remap.1", "gamelist.xml.0"]
+                               "game_options.0", "game_override.0", "game_preset.0", "game_remap.0", "game_remap.1"]
+    assert sorted(filled) == ["content_folder_options.0", "content_folder_override.0", "content_folder_preset.0",
+                              "content_folder_remap.1", "core_options.0", "core_override.0", "core_preset.0",
+                              "core_remap.1", "gamelist.xml.0"]
 
 
 def test_a_grant_whose_folder_is_gone_is_ignored():  # design decision 9: a renamed or re-picked folder

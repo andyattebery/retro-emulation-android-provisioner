@@ -168,6 +168,15 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-12-24 shader S1 → shader plan S3: RetroArch's `bundled_shaders` place is `shaders` at the `private` base, which is
+  all `platform_unix.c:1636-1637` says (the user, 2026-12-24). The folder below it is S2's `root` less `assets/`: S3 joins
+  the two, and checks that the `root` starts with `assets/shaders/`. The design's `shaders/shaders_slang` isn't stored
+  anywhere. And `private` stands for two folders in RetroArch's scan: `retroarch.cfg`'s fallback is `getFilesDir()`, the
+  package's `dataDir` with `/files`, while `bundled_shaders` is under `dataDir` itself. The stored fact doesn't say which;
+  S3 needs `dataDir`. (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Decided by the user"; the branch's review)
+- 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
+  for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
+  shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
 - 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
   `folders.roms` and `folders.system_files`, not in `device.storage`. (tasks/2026-12-22-copy-library-facts.md, R2)
 - 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
@@ -329,7 +338,8 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → once Flycast's and Dolphin's scanners are both in: each reads C++ enums, Flycast's in
   `flycastoptions._enum`, Dolphin's in the reader its plan adds to `scan/apps/cpp.py`; one would do for both, and
   PPSSPP's `_constants` is a third. So with the `#if` conditions (`flycastoptions._condition_in`, PPSSPP's and ES-DE's own),
-  and `flycast._function`, which overlaps `cpp.method`. (plans/2026-12-22-flycast-scanner.md; the branch's final review)
+  and `flycast._function`, which overlaps `cpp.method`. Since shader plan S1, `cpp.if_holds` reads a `#if` by C's rules
+  (RetroArch's scanner uses it), and each of those, and Dolphin's, could pass it its own names. (plans/2026-12-22-flycast-scanner.md; the branch's final review)
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
@@ -774,8 +784,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 
 From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
 
-- 2026-12-23 docs pass: a docstring under `src/` is stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
-  (`flycastoptions` does too).
 - 2026-12-23 docs pass: no warning for a missing system file where the mapping doesn't say what's needed: NetherSX2 on
   `sony_playstation_2`, and every app with no mapping (aPS3e, Eden and Azahar among them). The docs now say so. A `needs` for
   NetherSX2 could be written as DuckStation's is. (src/reap/data/apps/nethersx2.yaml)
@@ -832,3 +840,32 @@ From the test measurement, 2026-12-22 (`tasks/2026-12-22-what-the-tests-catch.md
   nothing but its tests.
 - 2026-12-22 what-the-tests-catch: no test has a damaged APK in `extra-apks/`, so nothing would notice if `plan` left it out
   without a word (`install/step.py:174-176`).
+
+From shader plan S1, 2026-12-24 (`tasks/2026-12-24-shader-s1-retroarch-scanner.md`):
+
+- 2026-12-24 shader S1 → whoever next works on RetroArch's keys: 88 of the 796 `SETTING_` lines in `configuration.c` sit
+  under a `#if` the Android build doesn't take by `Android.mk`'s names (WASAPI, the 3DS, the Switch, Steam), and are stored as
+  keys all the same; 44 of them lost their default in S1. Following `#if` for the keys too would drop them, but
+  `network_cmd_enable` is among the 88 by `HAVE_COMMAND`, which `Android.mk` doesn't pass and a header may define: that
+  has to be read first. (src/reap/scan/apps/retroarch.py, `_key_lines`)
+- 2026-12-24 shader S1 → RetroArch's next accept: a macro one of RetroArch's own headers defines reads as not defined
+  when a `#if` in `config.def.h` asks for it, and a variable the libretro buildbot passes to `ndk-build` on its command
+  line isn't seen (one from `build.gradle` or `Application.mk` stops the scan). `GLES` is the one that would matter:
+  unset, `HAVE_OPENGLES2` is passed and `menu_shader_pipeline` defaults to `1`. Nothing checks either.
+  (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Enforced by code, or convention")
+- 2026-12-24 shader S1 → whoever next changes RetroArch's place readers: the preset reader pins what each stored fact
+  rests on (the order and the return of each try, the arguments' order, the early return). The older ones, for the
+  overrides, the remaps and the core options, only look for tokens in the function, so a release could change their
+  order or layering with every check still passing. (src/reap/scan/apps/retroarch.py, `_overrides`, `_remaps`,
+  `_core_options`; the branch's review, finding 1)
+- 2026-12-24 shader S1: two things `cpp`'s `#if` readers refuse though C takes them, both loudly and in no file read
+  today: `#ifdef X // comment` (`compiled_lines` wraps the comment into `defined(…)`), and a macro whose value has a
+  suffix, `-DX=1UL`, used bare. (src/reap/scan/apps/cpp.py)
+- 2026-12-24 shader S1 → when a setting needs one: fourteen driver keys take their default as `video_driver` does, from
+  a `#if` chain and a `config_get_default_…` function (`audio_driver`, `input_driver`, `input_joypad_driver`,
+  `menu_driver` and ten more, `configuration.c:2816` on at `v1.22.2`). Only `video_driver`'s is read.
+  (src/reap/scan/apps/retroarch.py, `_video_driver`)
+- 2026-12-24 shader S1: RetroArch sets a few keys after the `SETTING_` defaults, which the scanner doesn't read:
+  per device model (`video_refresh_rate`, `audio_latency`, `input_overlay_enable`, `materialui_menu_color_theme`;
+  `platform_unix.c:1750-1777`, `configuration.c:2985-3027`), none of which has a stored default; and
+  `accessibility_enable`, stored as `false`, which on Android is whether a screen reader is on (`configuration.c:3053-3056`).

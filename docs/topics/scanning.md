@@ -83,7 +83,10 @@ there ([install.md](install.md#storage-access)).
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
-- **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`.
+- **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`. Where
+  RetroArch's source sets one under `#if`, it's the one its Android arm64 build compiles: the scanner follows each `#if`
+  with the names that build's `Android.mk` passes and the few its compiler defines, and of a key's two lines takes the
+  one that build compiles. A macro RetroArch's own headers define isn't followed, and reads as not defined.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
 - **`values_from`,** for an enum whose allowed values are another field's: `systems`, meaning the labels
@@ -163,8 +166,10 @@ Each place has a `kind`, `folder` or `file`. A file that holds keys also has its
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
 DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one element per key
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
-gamelist: an element beside the `gameList` root) or `flycast_mapping` (Flycast's file for one pad, whose own keys
-only count its binds, so a key here is the action a bind names, `btn_menu`), and `keys_from`, which is `own` unless the file takes keys
+gamelist: an element beside the `gameList` root), `flycast_mapping` (Flycast's file for one pad, whose own keys
+only count its binds, so a key here is the action a bind names, `btn_menu`) or `shader_preset` (RetroArch's shader
+preset: `#reference` lines naming other presets, then `name = "value"` lines; reap has no handler for it), and
+`keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
 those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
 with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
@@ -230,10 +235,11 @@ files. Such a place has:
   it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
-  own), its core options and every `game` place aren't written, whatever their paths hold;
+  own), its core options, its shader presets and every `game` place aren't written, whatever their paths hold;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
-  [Cores](#cores)), or the name of the file place whose keys it takes;
+  [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets; reap
+  holds no facts of them yet), or the name of the file place whose keys it takes;
 - `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
   `retroarch.cfg`'s keys;
@@ -313,6 +319,14 @@ the app's own launcher passes.
   remaps use the same three names with `.rmp`, in its remap folder, and only the most specific one that
   exists is read. Both are read only while `auto_overrides_enable` and `auto_remaps_enable` are on, which
   they are by default (`configuration.c:1796-1797`, `:4577`, `:4868`, v1.22.2);
+- RetroArch loads one shader preset when a game starts, the first it finds: the game's, the content folder's and
+  the core's, in the core's folder under its config folder, then `global.slangp` in the config folder itself
+  (`first`). After the config folder it looks the same way in the folder `retroarch.cfg` is in, then in `presets` under
+  the folder `video_shader_dir` holds; neither is a place. It looks only while `video_shader_enable` and `auto_shaders_enable` are on, and only for the kind its
+  video driver takes: `.slangp` under `vulkan`, the one Android context that loads Slang shaders
+  (`gfx/video_shader_parse.c:2843-2927`, `:3089-3090`, `:3119`, `gfx/drivers_context/android_vk_ctx.c:239-248`,
+  v1.22.2). `video_shader_enable` is off by default and `video_driver` is `gl`. The shaders its APK brings are unpacked
+  under `shaders` in its private folder (`bundled_shaders`), wherever `video_shader_dir` points;
 - ES-DE's data folder (`ES-DE`) and ROM folder (`ROMs`) are each picked in Android's folder picker during
   its first-run configurator, which asks again whenever a picked folder is missing; the picks are readable
   in Android's grant table (`kept: grant`), and ES-DE writes `settings/es_settings.xml` and `.nomedia`
@@ -1017,6 +1031,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
+| Scanner problem saying a `#if` names a macro the scanner doesn't know, or one `Android.mk` passes only under a condition it can't follow (RetroArch) | reads what defines the macro: it joins the scanner's toolchain names or its other targets', or the `Android.mk` reader learns the condition |
+| Scanner problem saying `Android.mk` has a line it can't follow, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
 | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
 | Broken | gives that setting another route in the mapping, or asks the user |
