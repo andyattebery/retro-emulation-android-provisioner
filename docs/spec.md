@@ -381,7 +381,7 @@ This lists what the feature does and why. How it works is decided when it is spe
 features 12–14.
 
 - **Display:** a look made of several shader presets, with the Game Boy Advance's and the Game Boy Color's, a 120 Hz
-  recipe, Vulkan as RetroArch's default on the chipsets it is seen to work on, and
+  recipe, Vulkan as RetroArch's default on the Snapdragon 8 Gen 2, once it is seen to work there, and
   each core's own options, such as its resolution, added as settings
   ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
 - **Adopting what you set on the device:** reading a look, or any setting, back from an app into the config.
