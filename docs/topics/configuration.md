@@ -166,8 +166,9 @@ reap validates each tier and each device's merged result before doing anything:
   applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
   allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
   settings or apps.<app>.settings".
-- **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
-  naming it.
+- **A `device.*` setting, a `folders.*` setting and a number a rule reads** each have a value once the tiers merge; one with
+  no built-in default is an error naming it. Any other setting may have none, and reap then leaves it alone
+  ([settings.md](settings.md#a-setting-with-no-default)).
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
   stored scan takes no raw keys. `cores.<core>.options` is refused: a core's stored facts hold no options

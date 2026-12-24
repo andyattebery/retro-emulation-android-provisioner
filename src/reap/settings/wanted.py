@@ -127,13 +127,13 @@ def _by_hand(
     by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
     system_files: list[str],
 ) -> list[Instruction]:
-    """Every setting's value once, with where the app sets them all, but for a folder set to `none`. `roms` and
-    `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty, the
-    setting's value is the folder."""
+    """Each value in effect once, with where the app sets them all, but for a folder set to `none` and a rule's input. `roms`
+    and `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty,
+    the setting's value is the folder."""
     own = {"folders.roms": roms, "folders.system_files": system_files}
     got = []
     for name, setting in settings.items():
-        if setting.device_wide:
+        if setting.device_wide or setting.input is not None or name not in effective:
             continue
         value = effective[name].value
         shown = your_folder(storage, value) if setting.group == "folders" else text(value)
@@ -153,6 +153,11 @@ def _shape(mapping: Mapping, stored: StoredScan | None) -> str:
     if mapping.chords is not None and mapping.chords.takes:
         return "chords"
     return "none"
+
+
+def _value(effective: _Effective, name: str, unset: str) -> str:
+    """A setting's value as text; `unset` where no tier gives it one."""
+    return text(effective[name].value) if name in effective else unset
 
 
 def _is_action(name: str) -> bool:
@@ -197,11 +202,11 @@ def _unwritable_modifier(
 
 
 def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
-    """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`; an app
-    without a modifier key has nothing a modifier route could write (a chord holds it, or the app-level note says it
-    can't be held)."""
+    """The settings the app has no route for, other than folders and a rule's inputs. The binds' swap carries
+    `controls.layout`; an app without a modifier key has nothing a modifier route could write (a chord holds it, or the
+    app-level note says it can't be held)."""
     for name, setting in settings.items():
-        if setting.device_wide or setting.group == "folders" or name in mapping.settings:
+        if setting.device_wide or setting.group == "folders" or setting.input is not None or name in mapping.settings:
             continue
         if name == "controls.layout" and mapping.binds is not None:
             continue
@@ -240,7 +245,7 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
         return []
     if arrangement is None:
         return [Note(f"{app}: no controller facts for this model, so no binds")]
-    swap = text(effective["controls.layout"].value) == "nintendo" and "controls.layout" not in mapping.settings
+    swap = _value(effective, "controls.layout", "xbox") == "nintendo" and "controls.layout" not in mapping.settings
     got: list[KeyChange | Note] = []
     if binds.device is not None:
         try:
@@ -295,13 +300,13 @@ def app_wanted(
     system_files: list[str] | None = None,
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
-    for each setting it has no route for (one for all its hotkeys when it routes none), then its binds. A mapping's
-    `by_hand` block gives one instruction per setting instead, its folders on `storage`, and its ROM and system-files
-    folders the ones in `roms` and `system_files`, where there are any."""
+    for each setting of yours it has no route for (one for all its hotkeys when it routes none), then its binds. A setting
+    with no value is left alone. A mapping's `by_hand` block gives one instruction per setting instead, its folders on
+    `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any."""
     if mapping.by_hand is not None:
         return _by_hand(mapping.by_hand, settings, effective, storage, roms or [], system_files or [])
     shape = _shape(mapping, stored)
-    mod = text(effective["hotkeys.modifier"].value)
+    mod = _value(effective, "hotkeys.modifier", "none")
     got: list[KeyChange | Instruction | Note] = []
     modifier = shape == "modifier" and mod != "none"  # under none, an action on its button alone is what you asked for
     unwritable = _unwritable_modifier(app, mapping, effective, arrangement) if modifier else None
@@ -309,6 +314,8 @@ def app_wanted(
         got.append(unwritable)
     cant_hold = False  # noted once for the app
     for name, route in mapping.settings.items():
+        if name not in effective:  # no tier gives it a value: reap doesn't manage it
+            continue
         if unwritable is not None and name.startswith("hotkeys."):
             continue
         if _is_action(name) and shape == "none" and mod != "none":

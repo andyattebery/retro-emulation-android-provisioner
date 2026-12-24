@@ -683,6 +683,9 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if setting.device_wide:
                 problems.append(f"{here}: a device setting takes no route")
                 continue
+            if setting.input is not None:
+                problems.append(f"{here}: a number the {setting.input} rule reads takes no route")
+                continue
             if route.route == "file":
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")

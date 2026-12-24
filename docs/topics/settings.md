@@ -268,7 +268,7 @@ Rules:
 The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
 `group.name`, with its value type and what that type takes. A setting in the `device` group applies
 to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
-Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
+A setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
 Validation, `reap config show` and the settings step all read that list, and none of them names a
 setting in code.
 
@@ -296,11 +296,19 @@ An entry may hold two more fields:
 - **`derived`** maps a value to the rule that works it out, for one app or one system on one device, giving one of the
   setting's plain values: `{"true": "integer_fit"}` on a `bool`, or a word a `number` takes beside its numbers,
   `{"auto": "resolution_fit"}`.
-- **`input`** names the rule that reads the setting. Such a setting is a number, and reaches no app.
+- **`input`** names the rule that reads the setting. Such a setting is a number, and reaches no app: no mapping routes it,
+  `plan` never notes it, and no app set by hand is asked for it. It needs a built-in default.
 
 The rules are a closed vocabulary in `reap.appdata`, `integer_fit` and `resolution_fit`.
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
 closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
+
+### A setting with no default
+
+A setting may have no built-in default. Until some tier gives it a value, reap doesn't manage it: no key is written, no
+instruction is listed and no note is printed. Once a tier sets it, no higher one can hand it back to the app, since the
+waterfall has no "unset" ([configuration.md](configuration.md#merging)): choose another value instead. A `device.*` or a
+`folders.*` setting needs a default, since reap reads those itself.
 
 ## Adding a setting
 
@@ -309,7 +317,7 @@ features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml` where it has one; a chipset profile may set or override it | no |
 | knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
