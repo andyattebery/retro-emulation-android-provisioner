@@ -241,7 +241,8 @@ Anything the settings don't cover, you write in the app's or core's own terms.
 these keys or say that they're skipped, and `apply` leaves them as they are in the app.
 
 - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
-  names for YAML, TOML and XML, and just the name for RetroArch's `retroarch.cfg`. The names are the ones
+  names for YAML, TOML and XML and for a preference that holds JSON (ARMSX2's `config.global`), and just the name for
+  RetroArch's `retroarch.cfg`. The names are the ones
   in the app's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)).
 - **`cores.<core>.options`:** core option names and values, as the core defines them; not built yet, so
   refused ([configuration.md](configuration.md#validation)).

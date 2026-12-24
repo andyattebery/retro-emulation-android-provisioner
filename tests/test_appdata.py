@@ -290,6 +290,14 @@ def test_written_as_needs_values_and_names_the_value():
     assert list(key_json(key)) == ["file", "key", "type", "values", "written_as"]
 
 
+def test_a_menu_path_is_the_titles_above_a_key_with_a_label():
+    for wrong in ("Settings", [], ["Settings", ""], ["Settings", 1]):
+        with pytest.raises(ValueError, match="menu_path is a list of titles, not "):
+            Key(CFG, ("a",), "int", label="A", menu_path=wrong)
+    with pytest.raises(ValueError, match="a key with a menu_path has a label"):
+        Key(CFG, ("a",), "int", menu_path=("Settings",))
+
+
 def test_a_first_run_mover_may_name_where_it_leads():
     assert Mover("first_run", to="app_external").to == "app_external"
     with pytest.raises(ValueError, match="only a first_run mover has to"):

@@ -65,7 +65,8 @@ there ([install.md](install.md#storage-access)).
 
 - **`file`:** the file [place](#places) it's in.
 - **`key`:** its key path, as a list. That's `[name]` in RetroArch's `retroarch.cfg`, `[section, name]`
-  in INI, and the nested names in YAML, TOML and XML. `apps.<app>.raw` names keys by the same paths
+  in INI, and the nested names in YAML, TOML and XML. A preference that holds JSON nests the same way: ARMSX2 keeps its
+  settings in one, so its renderer is `["config.global", "renderer"]`. `apps.<app>.raw` names keys by the same paths
   ([settings.md](settings.md#an-apps-own-keys)).
 - **`type`,** which says what a value must be:
 
@@ -91,6 +92,9 @@ there ([install.md](install.md#storage-access)).
   `{label}`, such as PPSSPP's `{value} ({label})`, which writes `3 (VULKAN)` and reads the value back from
   the leading number. The encoder writes the template; `values` keep the number.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
+- **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
+  `["Settings", "Renderer", "Display & Resolution"]`. Only a scanner that reads the app's settings screens gives it, as
+  ARMSX2's and hakuX's do.
 - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
 - **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
   it lives through depends on its file's `keeps_foreign` ([Places](#places)): where the app keeps the lines
@@ -613,8 +617,8 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
-       or `list` Changed;
+     - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
+       `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes` or layering Changed;
      - a system is New or Gone, or its folder or commands Changed;
@@ -661,6 +665,13 @@ Each app's exact rule is written with its scanner.
 - **Test on a made-up tree.** Each scanner's test runs it on a made-up tree in the shape of the app's
   source. When a release reshapes a file, the scanner reads both shapes until the new release is
   accepted, because the reviewed release is one side of every comparison.
+- **Read a Compose screen call by call.** An app whose settings screens are Compose has no preference XML: a key's label,
+  its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The app's
+  scanner knows which calls show a setting and what ties each to its key: for hakuX's settings screen, a property of its
+  settings class; for ARMSX2's Renderer tab, the name the row gives. A row it can't read is a scanner problem, and so is a
+  part of the screen it doesn't know or a setting changed anywhere else, unless the scanner lists it with a reason
+  (`LEFT`). A row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the report
+  says Changed.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -974,13 +985,14 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
+| Scanner problem naming a row, a part or a title of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, lists it in `LEFT` with the reason, or, where it shows no setting and no title, lists it among the parts that don't |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
-| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
+| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an

@@ -212,6 +212,7 @@ class Key:
     values_from: str | None = None
     written_as: str | None = None
     label: str | None = None
+    menu_path: tuple[str, ...] | None = None
     secret: bool = False
     saved: bool = True
     per_game: bool = False
@@ -231,6 +232,13 @@ class Key:
             object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
         if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
             raise ValueError("written_as is a template over {value} and {label} for an enum with values")
+        if self.menu_path is not None:
+            titles = self.menu_path if isinstance(self.menu_path, (list, tuple)) else ()
+            if not titles or not all(isinstance(title, str) and title for title in titles):
+                raise ValueError(f"menu_path is a list of titles, not {self.menu_path!r}")
+            if self.label is None:
+                raise ValueError("a key with a menu_path has a label, the name it goes by there")
+            object.__setattr__(self, "menu_path", tuple(titles))
         if (self.list_ is not None) != any("{n}" in part for part in self.key):
             raise ValueError("a list key holds {n}, and only a list key does")
 
@@ -447,6 +455,7 @@ def key_json(k: Key) -> dict[str, Any]:
             ("values_from", k.values_from),
             ("written_as", k.written_as),
             ("label", k.label),
+            ("menu_path", list(k.menu_path) if k.menu_path is not None else None),
             ("secret", True if k.secret else None),
             ("saved", False if not k.saved else None),
             ("per_game", True if k.per_game else None),

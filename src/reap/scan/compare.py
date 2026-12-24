@@ -76,7 +76,7 @@ def _at(scan: Scan, item: str) -> str:
 
 def _key_diff(before: Key, after: Key) -> str:
     old, new = key_json(before), key_json(after)
-    fields = ("type", "default", "values", "values_from", "written_as", "label", "secret", "saved", "per_game", "list")
+    fields = ("type", "default", "values", "values_from", "written_as", "label", "menu_path", "secret", "saved", "per_game", "list")
     return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
 
 
