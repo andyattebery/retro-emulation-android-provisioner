@@ -90,8 +90,6 @@ the item, and where the detail is.
   debug.melonds.release_state_commands 1`, and a write with the app closed; the settings mirror's restore dialog;
   `dumpsys activity permissions` with several ROM-folder grants. (tasks/2026-10-16-watermelonds-research.md,
   2026-10-16-watermelonds-scanner.md)
-- 2026-10-13 impl-03: fbneo's sideload copy time on a slower target model (the RP5) against the 4 s ceiling; 1.74 s
-  on the Nova. (tasks/2026-10-13-impl-03-run.md)
 - 2026-10-15 ppsspp-scanner: on a device: PPSSPP's Retroid default map (`Cross` on `BUTTON_B`) on reap's models;
   melonDS's first-start writes (`theme`, the MAC address) as they land. (tasks/2026-10-15-ppsspp-research.md,
   2026-10-15-melonds-research.md)
@@ -178,8 +176,6 @@ the item, and where the detail is.
 - 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
   worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
   user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
-- 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
-  `folders.roms` and `folders.system_files`, not in `device.storage`. (tasks/2026-12-22-copy-library-facts.md, R2)
 - 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
   RetroArch file misses, since its games are in subfolders; multi-disc games are flat. (tasks/2026-12-22-copy-library-facts.md, R6)
 - 2026-11-08 impl-09 plan → when copy-library is published (a git remote, Python 3.11 or reap drops it): the folder table
@@ -190,10 +186,9 @@ the item, and where the detail is.
 - 2026-12-23 display plan 1 → the Nova, the Thor and the Pocket DMG, when at hand: `reap-scan models probe --screen`, then
   `accept`; nothing to press. Their models files hold `"screen": null` until then, so nothing that depends on the screen is
   worked out for them. (plans/2026-12-23-display-1-screen-facts.md)
-- 2026-10-20 probe-slots → the RP5 and the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's
-  triggers send a keycode (104/105) as well as the axis, probed 2026-10-20, so `hotkeys.fast_forward: r2` reaches
-  RetroArch's `_btn` key there; the RP5's and Thor's imported facts still hold the axis alone, from the earlier
-  probe's method, until probed the same way. (tasks/2026-10-20-probe-slots.md)
+- 2026-10-20 probe-slots → the Thor, when at hand: `reap-scan models probe --slots l2,r2`. The Nova's and the RP5's triggers send a
+  keycode (104/105) as well as the axis, probed 2026-10-20 and 2026-12-24, so `hotkeys.fast_forward: r2` reaches RetroArch's `_btn` key there; the Thor's
+  imported facts still hold the axis alone, from the earlier probe's method. (tasks/2026-10-20-probe-slots.md)
 - 2026-10-18 phase 3 RetroArch → phase 6 on the devices: three RetroArch facts behind its binds and `none`, from my
   understanding, not the stored scan: a `retroarch.cfg` bind beats the autoconfig profile; the menu's OK and Cancel
   move with the face swap; an unbound bind is written `nul`. (plans/2026-10-18-phase-3-retroarch-design.md)
@@ -376,11 +371,8 @@ the item, and where the detail is.
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
   (plans/2026-12-22-display-first-pieces-design.md, section 6)
-- 2026-12-22 old-project-survey → the RP5 run, before `devices.md` check 34, and the Thor: the 2026-10-20 probe-slots line has
-  evidence now. The earlier project's raw captures show both models' L2 and R2 sending key 104 or 105, then the axis. With the
-  axis-only facts reap has, RetroArch gets no `fast_forward: r2` there and Flycast gets `109,18+` instead of `109,105`;
-  `reap-scan models probe --slots l2,r2` settles it, and `devices.md`'s "Trigger keycodes" is corrected with it.
-  (tasks/2026-12-22-old-project-survey.md, 2.1a)
+- 2026-12-22 old-project-survey → the Thor: the 2026-10-20 probe-slots line has evidence now. The earlier project's raw captures show its L2 and R2 sending key
+  104 or 105, then the axis, as the RP5's did when probed. (tasks/2026-12-22-old-project-survey.md, 2.1a)
 - 2026-12-22 old-project-survey → `devices.md` check 14: RetroArch's buildbot build made folders on the SD card by path (Nova,
   2026-09-25; no save file written), against check 14 and `install.md` "By volume", while `retroarch.md` "Which RetroArch" says
   it can write anywhere. Run it with one save made in a game, then make the three agree. (tasks/2026-12-22-old-project-survey.md, 2.1c)
@@ -390,15 +382,9 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey → whoever next works on `uri_grants`: it skips `persisted=0x0` only on the address's own line, and
   in a real capture that is two lines below, so a grant that isn't kept would count as a pick. By reading; none was seen.
   (src/reap/device/facts.py:180; tasks/2026-12-22-old-project-survey.md, 2.1e)
-- 2026-12-22 old-project-survey → the RP5 run: PPSSPP wrote its generic map on the Nova (Cross on 96), not the Retroid one phase 3's
-  design expects, since the maker reads `Moorechip`. Read `controls.ini` on the RP5 before the first `apply`; that closes the two
-  "Retroid default map" lines. (tasks/2026-12-22-old-project-survey.md, 2.1f)
 - 2026-12-22 old-project-survey → the next change to how the steps launch an app: with the screen asleep or locked, RetroArch's
   process starts and does nothing, with no log (Nova, twice). reap launches apps and doesn't look.
   (tasks/2026-12-22-old-project-survey.md, 2.5)
-- 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
-  Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
-  name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 - 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
   reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
   from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
@@ -803,3 +789,15 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run, from the user using the app → DuckStation's mapping: version 0.1-8969 has no hotkey for exit (the nearest is `Reset System`; a game is
   left by `Exit game` in its menu) or for the frame rate, so `plan`'s `hotkeys.exit = start` and `hotkeys.show_fps = north` ask for what can't be done. The hotkeys are in Controller Settings, and the save-state ones are
   called `Save To Selected Slot` and `Load From Selected Slot`. (src/reap/data/apps/duckstation.yaml)
+- 2026-12-24 rp5-run → the Obtainium import's next change: `v9.0.0`'s link is 130,481 bytes and Android takes 131,071 in one argument, so a few more pack entries
+  break the import again, with `Argument list too long`. Splitting the pack into two links means two dialogs; escaping less (`"`, `{`, `[`) would save about a
+  fifth, if Obtainium reads such a link. (src/reap/obtainium/link.py, `pack_link`)
+- 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
+  connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
+- 2026-12-24 rp5-run → the pre-flight for a run on a card, or copy-library: filling a card to its last GB broke ES-DE's scraper, which keeps artwork beside its
+  settings. Leave room, or put `MediaDirectory` on internal storage first. (tasks/2026-12-23-rp5-run.md)
+- 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
+  `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
+  mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
+- 2026-12-24 rp5-run → the Nova or the Thor, since the RP5 left untested: `devices.md` checks 16 to 20, 27, 28, 30, 34, 35, 37, 38, 40, 42 to 45, 47, 48 and 50,
+  and the second half of 32, 33, 36 and 49. (docs/topics/devices.md; tasks/2026-12-23-rp5-run.md)

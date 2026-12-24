@@ -161,7 +161,7 @@ Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel
 These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
-ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG. No check has the number 31.
+ES-DE's gamelists, on the Nova; those from 19 on ran in part on the RP5, and the rest wait on a device where each app is set up from the start; 39 needs a Nova or a Pocket DMG. No check has the number 31.
 
 | # | check | how | if it fails |
 |---|---|---|---|
