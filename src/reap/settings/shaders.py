@@ -10,8 +10,8 @@ from collections.abc import Callable
 from typing import Any
 
 from reap.appdata import (
-    NO_SHADER, Apps, Condition, Loaded, ShaderFacts, Unfollowed, UnusablePreset, differences, find_key, loaded_pack,
-    loaded_text, number_text, preset_text, spelled,
+    NO_SHADER, Apps, Condition, Loaded, ShaderFacts, Unfollowed, chain_problems, differences, find_key,
+    loaded_look, loaded_text, look_text, number_text, spelled,
 )
 from reap.config.settings import InEffect
 from reap.device.facts import PackageInfo
@@ -217,19 +217,25 @@ class Looks:
     def _preset(self, look: InEffect, below: str | None, place: str, scoped: Scoped | None, given: dict[_Ref, str]) -> None:
         """A level's preset, for a name that can load (docs/topics/writing.md#retroarchs-shader-presets): created where
         it isn't there, unless the level below has the look; nothing where it loads as the config's look; rewritten
-        where it loads as the text reap last wrote there; left, with a note, where it is anything else."""
+        where it loads as the text reap last wrote there; left, with a note, where it is anything else. A look of one
+        pack preset is a `#reference` to it; a look of several is one file that lists every pass."""
         name = look.value
         entry = self.table[name]
-        preset, parameters = entry["presets"][0], entry.get("parameters") or {}
-        try:
-            wanted = loaded_pack(self._facts, preset, parameters)
-            text = preset_text(self._facts, self._root, preset, parameters)
-        except (KeyError, UnusablePreset) as exc:  # a built-in name the facts no longer give: a name of yours is checked as the config loads
-            why = f"shaders.{name} uses {preset}, which reap can't use: {exc}" if isinstance(exc, UnusablePreset) else \
-                f"shaders.{name} uses {preset}, which the shader facts don't hold"
-            if (problem := f"{self.app}: {why}") not in self.problems:
-                self.problems.append(problem)
+        presets, parameters = entry["presets"], entry.get("parameters") or {}
+        whys = []  # a built-in name the facts no longer give: a name of yours is checked as the config loads
+        for preset in presets:
+            stored = self._facts.presets.get(preset)
+            if stored is None:
+                whys.append(f"shaders.{name} uses {preset}, which the shader facts don't hold")
+            elif stored.unusable is not None:
+                whys.append(f"shaders.{name} uses {preset}, which reap can't use: {stored.unusable}")
+        if not whys:
+            whys = [f"shaders.{name} doesn't load as it stands: {problem}" for problem in chain_problems(self._facts, presets)]
+        if whys:
+            self.problems += [problem for why in whys if (problem := f"{self.app}: {why}") not in self.problems]
             return
+        wanted = loaded_look(self._facts, presets, parameters)
+        text = look_text(self._facts, self._root, presets, parameters)
         located = self.reads.located(place, scoped, given)
         if located.path is None:
             self.problems.append(f"{self.app}: {place} for {scoped.label() if scoped else self.app} is nowhere reap can see")

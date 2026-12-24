@@ -2,7 +2,7 @@
 
 import pytest
 
-from reap.appdata import Setting, ShaderPass, ShaderPreset, load_settings
+from reap.appdata import Setting, ShaderFile, ShaderParameter, ShaderPass, ShaderPreset, load_settings
 from reap.config.builtin import Builtin
 from reap.config.merge import Layer, merge_layers
 from reap.config.resolve import resolve
@@ -44,9 +44,9 @@ def test_a_tier_takes_presets_and_parameters_and_nothing_else():
     assert "shaders.crt: unknown key `preset` (did you mean `presets`?)" in problems({"shaders": {"crt": {"preset": ["crt/base"]}}})
     assert "shaders: `none` means no shader, so no look can have that name" in problems({"shaders": {"none": {"presets": ["crt/base"]}}})
     assert "shaders: `Crt` isn't a shader name" in problems({"shaders": {"Crt": {"presets": ["crt/base"]}}})
-    assert "shaders.crt.presets: expected a list of one pack preset" in problems({"shaders": {"crt": {"presets": "crt/base"}}})
-    assert "shaders.crt.presets: expected a list of one pack preset" in problems({"shaders": {"crt": {"presets": []}}})
-    assert "shaders.crt.presets: expected a list of one pack preset" in problems({"shaders": {"crt": {"presets": [3]}}})
+    assert "shaders.crt.presets: expected a list of pack presets" in problems({"shaders": {"crt": {"presets": "crt/base"}}})
+    assert "shaders.crt.presets: expected a list of pack presets" in problems({"shaders": {"crt": {"presets": []}}})
+    assert "shaders.crt.presets: expected a list of pack presets" in problems({"shaders": {"crt": {"presets": [3]}}})
     assert "shaders.crt: expected a map" in problems({"shaders": {"crt": "crt/base"}})
     assert "shaders: expected a map" in problems({"shaders": ["crt"]})
 
@@ -60,9 +60,9 @@ def test_a_parameter_is_a_number_never_text_or_true():  # Review Focus 2
     validate_layer({"shaders": {"crt": {"parameters": {"sat": 1}}}}, "config.yaml", user=True, system_ids=IDS)
 
 
-def test_two_presets_are_refused_until_stacks_are_built():
-    found = problems({"shaders": {"gbc": {"presets": ["crt/base", "crt/a"]}}})
-    assert "shaders.gbc.presets: a look of several presets isn't built yet; give one" in found
+def test_a_look_takes_several_presets():
+    validate_layer({"shaders": {"gbc": {"presets": ["crt/base", "crt/a"], "parameters": {"sat": 1.0}}}}, "config.yaml", user=True, system_ids=IDS)
+    assert "shaders.gbc.presets: expected a list of pack presets" in problems({"shaders": {"gbc": {"presets": ["crt/base", 3]}}})
 
 
 def test_one_number_merges_into_a_name():
@@ -123,6 +123,40 @@ def test_a_name_of_yours_is_checked_against_the_facts():
         "shaders.g.presets: `crt/gone` can't be used: a pass names a file the pack doesn't hold: crt/shaders/none.slang"]
     assert shader_problems("p", {"presets": ["crt/a"], "parameters": {"warpy": 0.1, "sat": 9.0}}, PACK) == [
         "shaders.p.parameters: `warpy` isn't a parameter of crt/a (did you mean `warpY`?)"]  # 9.0 is out of range, and fine
+
+
+GLOW = ShaderParameter("Glow", 0.5, 0.0, 1.0, 0.05)
+# fx/glow is one pass that declares glow; fx/one-too is a pass whose alias is the name crt/base's first pass has.
+STACK_PACK = facts(
+    {"fx/glow": ShaderPreset(passes=(ShaderPass("fx/glow.slang"),)), "fx/one-too": ShaderPreset(passes=(ShaderPass("stock.slang", {"alias": "One"}),)),
+     "fx/twice": ShaderPreset(passes=(ShaderPass("stock.slang", {"alias": "A"}), ShaderPass("stock.slang", {"alias": "A"}))),
+     "crt/gone": PACK.presets["crt/gone"]},
+    shaders={"fx/glow.slang": ShaderFile(("fx/glow.slang",))},
+    parameters={"fx/glow.slang": {"glow": GLOW}},
+)
+
+
+def test_a_look_of_several_presets_is_checked_as_one_chain():
+    stack = ["crt/base", "fx/glow"]
+    assert shader_problems("s", {"presets": stack, "parameters": {"sat": 1.0, "glow": 0.7}}, STACK_PACK) == []  # an id of either preset
+    assert shader_problems("s", {"presets": stack, "parameters": {"glo": 0.7}}, STACK_PACK) == [
+        "shaders.s.parameters: `glo` isn't a parameter of its presets (did you mean `glow`?)"]
+    assert shader_problems("s", {"presets": ["crt/base", "fx/one-too"]}, STACK_PACK) == [
+        "shaders.s.presets: pass 0 (crt/shaders/one.slang) and pass 2 (stock.slang) both go by `One`, and RetroArch loads no chain in"
+        " which two things share a name"]
+    assert shader_problems("s", {"presets": ["fx/twice"]}, STACK_PACK) == [  # one preset is a chain too
+        "shaders.s.presets: pass 0 (stock.slang) and pass 1 (stock.slang) both go by `A`, and RetroArch loads no chain in which two"
+        " things share a name"]
+    # a preset reap can't use is said, and the chain isn't walked past it
+    assert shader_problems("s", {"presets": ["fx/glow", "crt/gone", "fx/nope"], "parameters": {"nope": 1}}, STACK_PACK) == [
+        "shaders.s.presets: `crt/gone` can't be used: a pass names a file the pack doesn't hold: crt/shaders/none.slang",
+        "shaders.s.presets: `fx/nope` isn't a preset of retroarch's shader pack"]
+
+
+def test_a_broken_chain_in_your_config_is_an_error_that_names_the_look():
+    table = {"mine": {"presets": ["crt/base", "fx/one-too"]}}
+    found = resolved_problems({"shaders": table}, pack=lambda: STACK_PACK, names={"mine"})
+    assert "shaders.mine.presets: pass 0 (crt/shaders/one.slang) and pass 2 (stock.slang) both go by `One`" in found
 
 
 def test_only_the_names_given_are_checked_and_each_problem_names_its_name():

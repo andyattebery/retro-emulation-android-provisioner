@@ -13,6 +13,7 @@ from reap.appdata import (
     Setting,
     ShaderFacts,
     UnusablePreset,
+    chain_problems,
     check_raw_value,
     controller_from,
     data_folder_moves,
@@ -251,8 +252,9 @@ def _check_settings(value, path, problems, settings, *, device, level) -> None:
 
 def _check_shaders(value, path, problems) -> None:
     """A tier's `shaders:`, the table of shader names (docs/topics/settings.md#shaders): each name a look's, holding
-    `presets`, one pack preset until a look of several is built, and `parameters`, a number for a parameter id. A tier
-    may give either alone: they merge. What the names use of the pack is checked on the merged table (shader_problems)."""
+    `presets`, one pack preset or several in the order their passes run, and `parameters`, a number for a parameter
+    id. A tier may give either alone: they merge. What the names use of the pack is checked on the merged table
+    (shader_problems)."""
     if not isinstance(value, dict):
         problems.add(f"{path}: expected a map")
         return
@@ -270,9 +272,7 @@ def _check_shaders(value, path, problems) -> None:
                     problems.unknown(here, key, SHADER_KEYS)
                 elif key == "presets":
                     if not isinstance(val, list) or not val or not all(isinstance(preset, str) and preset for preset in val):
-                        problems.add(f"{here}.presets: expected a list of one pack preset, such as [crt/crt-royale]")
-                    elif len(val) > 1:
-                        problems.add(f"{here}.presets: a look of several presets isn't built yet; give one")
+                        problems.add(f"{here}.presets: expected a list of pack presets, such as [crt/crt-royale]")
                 elif not isinstance(val, dict):
                     problems.add(f"{here}.parameters: expected a map of a parameter's id to a number")
                 else:
@@ -283,23 +283,28 @@ def _check_shaders(value, path, problems) -> None:
 
 def shader_problems(name: str, entry: dict, facts: ShaderFacts) -> list[str]:
     """What is wrong with one look of the merged table against an app's shader facts: a preset the pack doesn't hold, or
-    holds as one reap can't use, and a parameter id none of its passes declares. A value outside the id's own range is
-    fine: RetroArch doesn't check it, and the pack's own presets set such values."""
+    holds as one reap can't use; a parameter id no pass of its presets declares; and what RetroArch would refuse or
+    drop of its presets loaded as one chain (chain_problems), which one preset is too. A value outside the id's own
+    range is fine: RetroArch doesn't check it, and the pack's own presets set such values."""
     problems = []
     here = f"shaders.{name}"
-    for preset in entry.get("presets", []):
+    presets = entry.get("presets", [])
+    declared: dict[str, object] = {}
+    for preset in presets:
         if preset not in facts.presets:
             problems.append(f"{here}.presets: `{preset}` isn't a preset of {facts.app}'s shader pack{_hint(preset, facts.presets)}")
             continue
         try:
-            declared = resolve_preset(facts, preset).parameters
+            declared.update(resolve_preset(facts, preset).parameters)
         except UnusablePreset as exc:
             problems.append(f"{here}.presets: `{preset}` can't be used: {exc}")
-            continue
-        for parameter in entry.get("parameters", {}):
-            if parameter not in declared:
-                problems.append(f"{here}.parameters: `{parameter}` isn't a parameter of {preset}{_hint(parameter, declared)}")
-    return problems
+    if problems:
+        return problems
+    whose = presets[0] if len(presets) == 1 else "its presets"
+    for parameter in entry.get("parameters", {}):
+        if parameter not in declared:
+            problems.append(f"{here}.parameters: `{parameter}` isn't a parameter of {whose}{_hint(parameter, declared)}")
+    return problems + [f"{here}.presets: {problem}" for problem in chain_problems(facts, presets)]
 
 
 def _check_raw(value, here, app, problems, apps) -> None:

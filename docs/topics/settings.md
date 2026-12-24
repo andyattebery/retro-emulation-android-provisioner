@@ -301,7 +301,7 @@ validation says so.
 ## Shaders
 
 A shader is chosen as a **look**: a name in `shaders:`, the table of shader names. `display.shader` names one, for every
-app under `settings:`, or for one app, core or system. Only RetroArch takes a look: each is a preset of the Slang shader
+app under `settings:`, or for one app, core or system. Only RetroArch takes a look: each is one preset, or several, of the Slang shader
 pack inside RetroArch's own APK ([scanning.md](scanning.md#the-shader-pack)), which needs RetroArch's Vulkan driver,
 `display.backend: vulkan`.
 
@@ -309,6 +309,7 @@ pack inside RetroArch's own APK ([scanning.md](scanning.md#the-shader-pack)), wh
 shaders:
   crt:    {parameters: {sat: 0.95}}                    # one number of a built-in look, on every device
   royale: {presets: [crt/crt-royale]}                  # a look of your own
+  paper:  {presets: [pixel-art-scaling/sharp-shimmerless, handheld/simpletex_lcd]}   # one of two presets
 systems:
   sega_master_system: {settings: {display: {shader: crt}}}
   nintendo_snes:      {settings: {display: {shader: none}}}
@@ -317,15 +318,26 @@ systems:
 | field | holds |
 |---|---|
 | `shaders.<name>` | a look. The name is reap's or yours: lower-case letters and digits in words joined by `-`, and never `none` |
-| `presets` | one preset of the pack, by its path in the pack without `.slangp`: `crt/crt-royale`. A look of several isn't built yet, and is refused |
-| `parameters` | a number for one of the preset's parameters, by its id, as RetroArch's Shader Parameters menu lists them |
+| `presets` | one preset of the pack or several, each by its path in the pack without `.slangp`: `crt/crt-royale`. Several run in the order written, the first nearest the game |
+| `parameters` | a number for a parameter of any of the look's presets, by its id, as RetroArch's Shader Parameters menu lists them. One map for the look: RetroArch has one set of ids for all the passes it loads |
 
-- **The built-in looks** are `crt`, `lcd-grid` and `game-boy`, and thirteen systems have one by default
+- **The built-in looks** are `crt`, `lcd-grid`, `game-boy`, `game-boy-advance` and `game-boy-color`, and thirteen systems have one by default
   ([defaults.md](defaults.md#shaders)).
 - **One number without restating the look:** the table merges like every map, so a tier gives `parameters` alone and
   the look keeps its preset and its other numbers. `reap config show` names the tier behind each number.
 - **A tier that gives a look `presets` starts it afresh:** every number the tiers below gave it is dropped, since they
   are another preset's ([configuration.md](configuration.md#merging)).
+- **A look of several presets** is what RetroArch's Shaders > Append makes of them: each preset's passes in turn. A
+  parameter two of them declare has one value for both, the later preset's, which is its shader's own where that preset
+  sets none; a number of yours goes over it. reap refuses a list RetroArch wouldn't load whole
+  ([configuration.md](configuration.md#validation)), and writes the look as one file
+  ([writing.md](writing.md#retroarchs-shader-presets)).
+- **Not every preset works after another.** A shader that reads a pass by its number (`PassOutput1`, `PassFeedback1`)
+  means a pass of its own preset, and behind another preset that number is another pass: the look loads and shows the
+  wrong picture, as it does appended in RetroArch's menu. 38 of the pack's 1,343 usable presets hold such a shader,
+  `crt/crt-geom-deluxe` and `crt/newpixie-crt` among them, and reap doesn't refuse them: its shader facts don't record
+  what a shader samples. A shader that reads `Original`, the game's own picture, passes over the presets in front of
+  it for that input. The built-in looks' presets do neither.
 - **A number goes back to the pack's own** by writing that number: the waterfall has no "unset".
 - **A number outside the parameter's own range is written as you gave it.** RetroArch doesn't check it, and the pack's
   own presets set such numbers.

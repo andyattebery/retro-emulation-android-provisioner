@@ -21,7 +21,8 @@ partly built. Updated 2026-12-24.
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
-  - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack, where a look is one pack preset;
+  - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack: a look is one pack preset or
+    several;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
@@ -36,7 +37,7 @@ partly built. Updated 2026-12-24.
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
   - the nightly run in [Maintenance](#maintenance);
-  - a look made of several shader presets, and core options, in [Planned](#planned-later-revisions).
+  - core options, in [Planned](#planned-later-revisions).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
@@ -333,7 +334,8 @@ checked, and on which device.
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
-    shaders are switched on in that level's file alone. reap records each preset it wrote. One you changed on the device
+    shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
+    and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
     since is left, and `plan` says what differs.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -381,9 +383,8 @@ where the check points.
 This lists what the feature does and why. How it works is decided when it is specified. It builds on
 features 12–14.
 
-- **Display:** a look made of several shader presets, with the Game Boy Advance's and the Game Boy Color's, a 120 Hz
-  recipe, Vulkan as RetroArch's default on the Snapdragon 8 Gen 2, once it is seen to work there, and
-  each core's own options, such as its resolution, added as settings
+- **Display:** a 120 Hz recipe, Vulkan as RetroArch's default on the Snapdragon 8 Gen 2, once it is seen to work
+  there, and each core's own options, such as its resolution, added as settings
   ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
 - **Adopting what you set on the device:** reading a look, or any setting, back from an app into the config.
 

@@ -248,13 +248,16 @@ these on every app that can take them.
 
 ## Shaders
 
-The built-in looks ([settings.md](settings.md#shaders)), each one preset of RetroArch's own shader pack:
+The built-in looks ([settings.md](settings.md#shaders)), each one preset of RetroArch's own shader pack, or several
+in the order their passes run:
 
-| look | preset | numbers |
+| look | presets | numbers |
 |---|---|---|
 | `crt` | `crt/crt-gdv-mini-ultra-trinitron` | `warpY` 0 and `sat` 1.0 |
 | `lcd-grid` | `handheld/lcd-grid-v2` | the preset's own |
 | `game-boy` | `handheld/simpletex_lcd` | the preset's own |
+| `game-boy-advance` | `handheld/color-mod/gba-color`, `pixel-art-scaling/pixel_aa`, `handheld/lcd3x` | the presets' own |
+| `game-boy-color` | `pixel-art-scaling/pixel_aa`, `handheld/lcd3x` | the presets' own |
 
 - **`crt`'s two numbers are the user's choice:** a flat picture, where the shader curves it by 0.05, and the game's own
   saturation, where the shader raises it to 1.2.
@@ -262,6 +265,8 @@ The built-in looks ([settings.md](settings.md#shaders)), each one preset of Retr
   panel ([Model profiles](#model-profiles)).
 - **`game-boy` is one preset.** The guide it comes from puts a second, `pixel-art-scaling/sharp-shimmerless`, in front
   of it; where that pass stands it returns each pixel unchanged, so the look is the same without it.
+- **`game-boy-advance` is the handheld's colours, then smooth scaling, then an LCD grid:** five passes and two
+  textures. `game-boy-color` is the last two of those, three passes. No two of the three presets share a parameter.
 Thirteen systems have a look built in, each as `systems.<system>.settings.display.shader`:
 
 | look | systems |
@@ -274,9 +279,10 @@ Thirteen systems have a look built in, each as `systems.<system>.settings.displa
   ([Chipset profiles](#chipset-profiles); [devices.md](devices.md#open-checks), check 52). Where `display.backend: vulkan`
   doesn't reach RetroArch, from a profile or from you, no shader is written, and `plan` says so in one note
   ([writing.md](writing.md#retroarchs-shader-presets)).
-- **The other twenty systems on RetroArch have none:** three are 3D, two wait for a look of several presets (the Game
-  Boy Advance and the Game Boy Color), and fifteen 2D ones, the Master System and the Neo Geo among them, were left out
-  of the choice. `systems.<system>.settings.display.shader` gives any of them one.
+- **The other twenty systems on RetroArch have none:** three are 3D; two have a look that nobody has seen on a
+  handheld yet, the Game Boy Advance (`game-boy-advance`) and the Game Boy Color (`game-boy-color`); and fifteen 2D
+  ones, the Master System and the Neo Geo among them, were left out of the choice.
+  `systems.<system>.settings.display.shader` gives any of them one.
 - **One system of each look was looked at** on an RP5, written by reap: the SNES, the Game Gear and the Game Boy
   ([devices.md](devices.md#results), check 60).
 - **Turning them off:** `settings: {display: {shader: none}}` beats every built-in look, since any value of yours does.
@@ -337,8 +343,10 @@ probe ([devices.md](devices.md#controllers), which tables them). reap attaches e
 as `controller:` and `screen:` when it loads, so the resolved profile carries them there; a block that is `null`
 isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
-- **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's; `game-boy`'s
-  `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY` 0.8 and `DARKEN_COLOUR` 0.25 are a guide's, as the
-  earlier project recorded them. reap hasn't seen any of the five on a Nova.
+- **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's. The rest are a guide's,
+  as the earlier project recorded them: `game-boy`'s `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY`
+  0.8 and `DARKEN_COLOUR` 0.25; `game-boy-advance`'s `mode` 2.0 (the shader's DCI colour profile),
+  `darken_screen` 0.4 and `brighten_lcd` 6.0; `game-boy-color`'s `brighten_lcd` 5.0. reap hasn't seen any of the nine
+  on a Nova.
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
 - **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.
