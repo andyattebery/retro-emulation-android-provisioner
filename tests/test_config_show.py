@@ -1,9 +1,11 @@
 import io
 
+import pytest
+
 from reap import cli
 from reap.config.resolve import Resolved
 from reap.config.show import render
-from tests.fakes import FakeAdb, FakeDevice
+from tests.fakes import FakeAdb, FakeDevice, device_props
 from tests.test_appdata import NOVA_CONTROLLER, NOVA_SCREEN
 
 
@@ -78,3 +80,22 @@ def test_config_show_lists_controller_as_one_row():
 def test_config_show_lists_the_screens_as_one_row():
     resolved = Resolved(values={"screen": NOVA_SCREEN}, sources={("screen",): 'built-in model profile "rp-nova"'}, family=None, layers=())
     assert render(resolved) == 'screen  Retroid Pocket Nova: Built-in Screen 1280x960, Screen-2 1240x1080  built-in model profile "rp-nova"'
+
+
+RP5 = {"ro.product.model": "Retroid Pocket 5", "ro.product.manufacturer": "Moorechip", "ro.soc.model": "SM8250"}  # its screen is stored
+
+
+@pytest.mark.parametrize("props, dolphins, shared", [
+    (RP5, "auto (1)", "auto (ppsspp 2)"), ({"ro.soc.model": "SM8550"}, "auto", "auto"),  # a model whose screen reap hasn't read
+])
+def test_config_show_says_what_auto_comes_to_for_each_wanted_app(tmp_path, props, dolphins, shared):
+    enabled = ("nintendo_gamecube", "sony_playstation_portable", "nintendo_ds", "nintendo_snes")
+    systems = "system_set: none\nsystems: {" + ", ".join(f"{system}: {{enabled: true}}" for system in enabled) + "}\n"
+    (tmp_path / "config.yaml").write_text(
+        systems + "settings: {display: {integer_scale: true}}\napps: {dolphin: {settings: {display: {resolution_scale: auto}}}}\n", encoding="utf-8")
+    out = io.StringIO()
+    assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice(props=device_props(**props))]), out=out) == 0
+    rows = {line.split()[0]: line for line in out.getvalue().splitlines()}
+    assert rows["apps.dolphin.settings.display.resolution_scale"].split("scale", 1)[1].split("  config.yaml")[0].strip() == dolphins
+    assert rows["settings.display.resolution_scale"].split("scale", 1)[1].split("  built-in")[0].strip() == shared
+    assert rows["settings.display.integer_scale"].split()[1:3] == ["true", "config.yaml"]  # its answer is each system's

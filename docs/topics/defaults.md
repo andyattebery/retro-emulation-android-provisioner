@@ -256,13 +256,26 @@ Open check 1 read every part number in this table from a device of each model on
 
 | profile | tier | match | sets |
 |---|---|---|---|
-| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen` |
-| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen` |
+| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale |
+| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen`; each app's resolution scale |
 
 - **The 8 Gen 2 gets the same set as the 865,** so an empty config means the same on all four target models. The user decided this on
   2026-12-23.
 - **How well an 865 runs each of the 41** hasn't been measured.
 - **A device in no family** gets no set: `system_set` stays `none`.
+
+What a chip can draw is a matter of the chip too, so `display.resolution_scale` is `auto` on both
+([settings.md](settings.md#values-reap-works-out)):
+
+| profile | `display.resolution_target` | `display.resolution_scale_max` |
+|---|---|---|
+| snapdragon-865 | `0.95` | `2`; `1` for Dolphin, ARMSX2 and hakuX |
+| snapdragon-8-gen-2 | `1.5` | `4`; `2` for ARMSX2 and hakuX |
+
+- **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
+- **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
+- **On a device in no family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
+  height the picture is shown at, up to 8.
 
 ## Model profiles
 

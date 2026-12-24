@@ -55,6 +55,20 @@ def test_auto_reaches_the_pictures_own_height_on_a_chipset_reap_doesnt_know():
     assert display("flycast", resolution_scale=5, resolution_scale_max=2)[0]["rend.Resolution"] == "2400"  # yours, as written
 
 
+@pytest.mark.parametrize("soc, screen, scales", [
+    ("SM8250", (1920, 1080), {"dolphin": "1", "ppsspp": "2", "flycast": "960"}),  # each at its ceiling
+    ("QCS8550", (1280, 960), {"dolphin": "3", "ppsspp": "4", "flycast": "1440"}),  # PPSSPP's picture is 725 lines there
+])
+def test_a_known_chipset_fits_each_apps_scale_to_the_screen_under_its_ceiling(soc, screen, scales):
+    held = Screen("Built-in Screen", screen, screen, (60,))
+    got = {app: display(app, soc=soc, screen=held)[0] for app in scales}
+    assert {app: changes.get("InternalResolution", changes.get("rend.Resolution")) for app, changes in got.items()} == scales
+
+
+def test_your_ceiling_for_every_app_beats_a_chipsets_for_one():
+    assert display("dolphin", soc="SM8250", resolution_scale_max=3)[0]["InternalResolution"] == "2"  # two reach 0.95 of 1080
+
+
 SYSTEMS = ("nintendo_game_boy", "nintendo_snes", "nintendo_pokemon_mini", "sega_saturn")
 WHOLE = "settings: {display: {integer_scale: true}}\nsystems: {%s}\n" % ", ".join(f"{system}: {{enabled: true}}" for system in SYSTEMS)
 

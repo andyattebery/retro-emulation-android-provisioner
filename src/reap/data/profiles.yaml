@@ -2,12 +2,22 @@
 # docs/topics/defaults.md#chipset-profiles and #model-profiles describe them. The model strings were read from the devices
 # by device check 1 (docs/topics/devices.md#open-checks).
 profiles:
+  # The scale ceilings and targets are the user's and unmeasured: ARMSX2 and hakuX have the hardest consoles to draw.
   - name: snapdragon-865
     match: {chipset: snapdragon_865}
     system_set: up-to-sixth-gen
+    settings: {display: {resolution_scale: auto, resolution_target: 0.95, resolution_scale_max: 2}}
+    apps:
+      dolphin: {settings: {display: {resolution_scale_max: 1}}}
+      armsx2: {settings: {display: {resolution_scale_max: 1}}}
+      hakux: {settings: {display: {resolution_scale_max: 1}}}
   - name: snapdragon-8-gen-2
     match: {chipset: snapdragon_8_gen_2}
     system_set: up-to-sixth-gen
+    settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}
+    apps:
+      armsx2: {settings: {display: {resolution_scale_max: 2}}}
+      hakux: {settings: {display: {resolution_scale_max: 2}}}
   - name: thor
     match: {model: "AYN Thor"}
   - name: rp5

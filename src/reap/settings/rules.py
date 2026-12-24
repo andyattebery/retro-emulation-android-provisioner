@@ -9,7 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from reap.appdata import Native, Screen, StoredScan, screen_from
+from reap.appdata import Apps, Native, Screen, Setting, StoredScan, screen_from
+from reap.config.resolve import Resolved
+from reap.config.settings import effective
+from reap.install.wanted import wanted_keys
 
 _SHAPES = {"4:3": 4 / 3, "16:9": 16 / 9}  # display.aspect's fixed ones; `original` is the picture's own
 
@@ -81,3 +84,27 @@ HANDLERS: dict[str, Callable[[Fit, dict[str, Any]], Derived]] = {"integer_fit": 
 def work_out(rule: str, fit: Fit, values: dict[str, Any]) -> Derived:
     """The rule's answer for the settings' `values` in effect, by name. Nothing where the screen hasn't been read."""
     return HANDLERS[rule](fit, values) if fit.screen is not None else Derived(None)
+
+
+def answers(resolved: Resolved, settings: dict[str, Setting], apps: Apps) -> dict[tuple[str, ...], str]:
+    """What each derived value comes to for the wanted apps that take it, for `reap config show`, by the path of the value it
+    is written as: `3` for one app's own, `dolphin 1, flycast 2` for one several apps share. A rule's answer for each system
+    isn't in it, nor one for an app with no size to go by."""
+    screen = screen_of(resolved.values)
+    got: dict[tuple[str, ...], list[tuple[str, str]]] = {}
+    for app in wanted_keys(resolved.values):
+        mapping, stored = apps.mapping(app), apps.stored(app)
+        if mapping is None or stored is None or stored.facts.native is None:
+            continue
+        effects = effective(resolved, settings, app=app)
+        values = {name: each.value for name, each in effects.items()}
+        for name in [name for name in mapping.settings if name in effects]:
+            rule = settings[name].rule_for(values[name])
+            if rule is None or (answer := work_out(rule, app_fit(screen, stored), values).value) is None:
+                continue
+            level = ("settings",) if effects[name].where == "settings" else ("apps", app, "settings")
+            got.setdefault((*level, *name.split(".")), []).append((app, str(answer)))
+    return {
+        path: ", ".join(f"{app} {value}" for app, value in each) if path[0] == "settings" else each[0][1]
+        for path, each in got.items()
+    }

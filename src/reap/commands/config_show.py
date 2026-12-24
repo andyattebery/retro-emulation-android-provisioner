@@ -6,6 +6,7 @@ from reap.commands.common import add_device_options, load_configs, select
 from reap.config.resolve import resolve
 from reap.config.settings import secret_paths
 from reap.config.show import render
+from reap.settings.rules import answers
 
 
 def add_parser(sub) -> None:
@@ -25,5 +26,6 @@ def run(ctx, args) -> int:
             "no chipset tier applies",
             file=ctx.err,
         )
-    print(render(resolved, secret_paths(resolved.values, builtin.apps)), file=ctx.out)
+    worked_out = answers(resolved, builtin.settings, builtin.apps)
+    print(render(resolved, secret_paths(resolved.values, builtin.apps), worked_out), file=ctx.out)
     return 0

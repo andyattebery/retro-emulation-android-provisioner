@@ -216,6 +216,11 @@ A system that a set turned on names the set, and the `system_set` row names the 
 A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
 model and each screen's size as held.
 
+Beside a `display.resolution_scale` of `auto` is what it comes to on this device
+([settings.md](settings.md#values-reap-works-out)): `auto (dolphin 1, flycast 2)` where several wanted apps share the value,
+`auto (3)` for one app's own. What `display.integer_scale` gives each system isn't shown: `reap plan` says it beside each file
+it changes.
+
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
 
@@ -276,6 +281,7 @@ systems:
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2, built-in chipset profile "snapdragon-8-gen-2"
 system_set: up-to-sixth-gen                  # the DS is in it; the Switch and the 3DS aren't
+settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}  # and two apps' own (defaults.md)
 # tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
 ```
 
