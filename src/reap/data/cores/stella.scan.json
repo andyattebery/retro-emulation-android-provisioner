@@ -1,7 +1,10 @@
 {
   "format": 1,
   "core": "stella",
-  "source": {"repository": "https://github.com/stella-emu/stella.git", "branch": "master", "commit": "5d206d713251ad7481ad2322742553105195968e"},
+  "source": {"repository": "https://github.com/stella-emu/stella.git", "branch": "master", "commit": "0d089213ecb4cbf2cd50e70800759a8ecedb45f1"},
   "library_name": "Stella",
+  "native": {
+    "atari_2600": {"size": [160, 228], "aspect": 1.203}
+  },
   "options": null
 }

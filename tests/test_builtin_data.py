@@ -7,6 +7,9 @@ import yaml
 from reap.appdata import data_dir, dump_model, model_from, save_model
 from reap.config.builtin import load_builtin, system_ids
 from reap.errors import ConfigError
+from reap.scan.apps import SCANNERS
+from reap.scan.apps.native import Frame, PerGame, Read
+from reap.scan.cores import SPECS
 from tests.test_appdata import NOVA, NOVA_CONTROLLER, NOVA_SCREEN
 
 SYSTEM_IDS = {
@@ -147,6 +150,27 @@ def test_every_core_has_stored_facts_with_a_library_name():
     facts = {core: builtin.apps.core(core) for core in cores}
     assert [core for core, stored in facts.items() if stored is None or not stored.library_name] == []
     assert len(cores) == 24 and len({stored.library_name for stored in facts.values()}) == 24
+
+
+def test_every_core_s_facts_hold_the_frames_its_spec_reads():
+    apps = load_builtin().apps
+    natives = {core: apps.core(core).native for core in SPECS}
+    assert {core: set(native) for core, native in natives.items()} == {core: set(spec.native) for core, spec in SPECS.items()}
+    assert {system for native in natives.values() for system, frame in native.items() if frame is None} == {
+        system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)
+    }
+    for core, spec in SPECS.items():
+        for system, frame in spec.native.items():
+            if isinstance(frame, Frame):
+                stored = natives[core][system]
+                for number, value in zip((frame.width, frame.height, frame.aspect), (*stored.size, stored.aspect)):
+                    assert isinstance(number, Read) or round(number.value, 3) == value, (core, system)
+
+
+def test_the_apps_whose_scanner_reads_a_1x_size():
+    apps = load_builtin().apps
+    native = {app: apps.stored(app).facts.native for app in SCANNERS}
+    assert {app for app, size in native.items() if size is not None} == {"dolphin", "flycast", "ppsspp"}
 
 
 def shipped_data(tmp_path):

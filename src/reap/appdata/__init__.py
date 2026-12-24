@@ -5,6 +5,7 @@
 - `mapping`: an app's mapping, data/apps/<app>.yaml, and its check against the stored scan and the settings list;
 - `model`: a model's stored facts, data/models/<profile>.json, whose two blocks are `controller`'s and `screen`'s;
 - `folders`: the folder table, data/folders.json;
+- `native`: a native size, a core's for one system or an app's;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
 - `apps`: Apps, which loads each of an app's files once;
 - `common`: what those share.
@@ -52,6 +53,7 @@ from reap.appdata.mapping import (
     save_reviewed,
 )
 from reap.appdata.model import MODEL_FORMAT, StoredModel, dump_model, load_model, model_from, save_model
+from reap.appdata.native import Native, native_from, native_json
 from reap.appdata.scan import (
     AUTODETECT,
     BASES,

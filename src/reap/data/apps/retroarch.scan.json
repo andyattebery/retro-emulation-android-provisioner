@@ -24,6 +24,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "states", "when": "always"}], "moved_by": [{"by": "key", "file": "retroarch.cfg", "key": ["savestate_directory"]}]}
   },
   "input": {"autodetect": "by_name", "modifier": "input_enable_hotkey"},
+  "native": null,
   "systems": null,
   "keys": [
     {"file": "core_remap", "key": ["input_libretro_device_p1"], "type": "int"},

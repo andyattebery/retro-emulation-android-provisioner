@@ -13,6 +13,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "sstates", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "by_keycode", "modifier": null},
+  "native": null,
   "systems": null,
   "keys": [
     {"file": "ARMSX2.xml", "key": ["bios"], "type": "path"},

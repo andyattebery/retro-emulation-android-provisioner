@@ -14,6 +14,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "saves", "when": "always"}], "moved_by": [{"by": "preference", "name": "save_state_location"}]}
   },
   "input": {"autodetect": "by_keycode", "modifier": null},
+  "native": null,
   "systems": null,
   "keys": [
     {"file": "me.magnum.melonds_preferences.xml", "key": ["audio_bitrate"], "type": "enum", "default": "auto", "values": [{"value": "auto", "label": "Auto"}, {"value": "bit10", "label": "10-bit"}, {"value": "bit16", "label": "16-bit"}], "label": "Bitrate"},

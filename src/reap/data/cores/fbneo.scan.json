@@ -1,7 +1,12 @@
 {
   "format": 1,
   "core": "fbneo",
-  "source": {"repository": "https://github.com/libretro/FBNeo.git", "branch": "master", "commit": "77016b4dff6c76beba08d24ea1c61ed2750bc0a7"},
+  "source": {"repository": "https://github.com/libretro/FBNeo.git", "branch": "master", "commit": "c552b2da74caf7461ac4669975757ae16443da77"},
   "library_name": "FinalBurn Neo",
+  "native": {
+    "arcade_finalburnneo": null,
+    "arcade_mame2003plus": null,
+    "snk_neo_geo": null
+  },
   "options": null
 }

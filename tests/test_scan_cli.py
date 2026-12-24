@@ -1,3 +1,4 @@
+from dataclasses import replace
 import io
 import json
 import re
@@ -8,11 +9,12 @@ from dataclasses import replace
 import pytest
 
 from reap.appdata import (
-    Alternative, Build, Facts, Place, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
+    Alternative, Build, Facts, Place, Native, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
     load_mapping, load_model, load_stored, place_item, key_item, save_model, save_stored,
 )
 from reap.errors import ScanError
 from reap.scan import models
+from reap.scan.apps.native import Frame, PerGame, Read, Stated
 from reap.scan.cli import main
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
@@ -606,6 +608,9 @@ class BranchCache:
             raise ScanError(f"{ref} isn't a branch head this cache holds at {commit}")
         return commit
 
+    def fetch_files(self, url, commit, paths):
+        """Nothing to bring: read has every file."""
+
     def read(self, url, commit, path):
         return self.heads[commit.removesuffix("-head")].get(path)
 
@@ -617,9 +622,9 @@ def core_source(name):
     return {"libretro.c": f'void retro_get_system_info(struct retro_system_info *info)\n{{\n   info->library_name = "{name}";\n}}\n'}
 
 
-def run_cores(tmp_path, cache, *argv):
+def run_cores(tmp_path, cache, *argv, spec=CORE):
     out, err = io.StringIO(), io.StringIO()
-    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": CORE}, data=tmp_path / "data")
+    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": spec}, data=tmp_path / "data")
     return code, out.getvalue(), err.getvalue()
 
 
@@ -666,6 +671,56 @@ def test_cores_accept_replaces_a_hand_edited_file_and_scan_refuses_it(tmp_path):
     assert err.startswith("app: the stored facts can't be read, so they're replaced as if there were none: ") and "edited by hand" in err
     _code, _out, err = run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
     assert err == ""  # a readable file is replaced without a word
+
+
+DRAWS = replace(CORE, native={
+    "arcade": PerGame((("video.c", "vis_w;"),)),
+    "gb": Frame(Read("video.c", r"^#define W (\d+)$"), Read("video.c", r"^#define H (\d+)$"), Stated(160 / 144, (("video.c", "aspect = W / H;"),))),
+})
+
+
+def drawing(width, aspect="W / H", name="App"):
+    return BranchCache({"master": {**core_source(name), "video.c": f"#define W {width}\n#define H 144\naspect = {aspect};\nbase = vis_w;\n"}})
+
+
+def test_cores_scan_and_accept_carry_the_frames(tmp_path):
+    code, out, _err = run_cores(tmp_path, drawing(160), "scan", spec=DRAWS)
+    assert code == 0 and out.endswith('  No stored facts yet: library_name "App", with 2 systems. Accept to store them.\n')
+    code, out, _err = run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
+    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 systems\n'
+    assert load_core(tmp_path / "data" / "cores", "app").native == {"arcade": None, "gb": Native((160, 144), 1.111)}
+    code, out, _err = run_cores(tmp_path, drawing(160), "scan", spec=DRAWS)
+    assert code == 0 and out.endswith("  No change.\n")
+
+
+def test_cores_scan_reports_a_changed_size_and_a_line_that_matches_nothing(tmp_path):
+    run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
+    code, out, _err = run_cores(tmp_path, drawing(240), "scan", spec=DRAWS)
+    assert code == 0  # a change isn't Broken
+    assert "  Changed (1):\n    native gb: size [160, 144] -> [240, 144] (video.c:1, video.c:2, video.c:3)" in out
+    code, out, _err = run_cores(tmp_path, drawing(160, aspect="4.0 / 3.0"), "scan", spec=DRAWS)
+    assert code == 1 and "  Scanner problem (1):\n    video.c: 'aspect = W / H;', which gb aspect rests on, matches nothing" in out
+    code, _out, err = run_cores(tmp_path, drawing(160, aspect="4.0 / 3.0"), "accept", "app", spec=DRAWS)
+    assert code == 1 and "which gb aspect rests on" in err
+    assert load_core(tmp_path / "data" / "cores", "app").native["gb"] == Native((160, 144), 1.111)  # the stored facts stand
+
+
+def test_cores_scan_reports_a_changed_library_name_beside_a_frame_it_cant_read(tmp_path):
+    now = drawing(240, aspect="4.0 / 3.0", name="App2")
+    problem = (
+        "  Scanner problem (1):\n"
+        "    video.c: 'aspect = W / H;', which gb aspect rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame\n"
+    )
+    code, out, _err = run_cores(tmp_path, now, "scan", spec=DRAWS)
+    assert code == 1 and out == "app master (master-) against no stored facts\n" + problem
+    run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
+    code, out, _err = run_cores(tmp_path, now, "scan", spec=DRAWS)
+    assert code == 1 and out == (
+        "app master (master-) against the stored facts (master-)\n" + problem + "  Changed (1):\n"
+        '    library_name: "App" -> "App2" (libretro.c:3)\n'  # and nothing of the width, which changed too
+    )
+    code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=DRAWS)
+    assert code == 1 and "which gb aspect rests on" in err and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
 
 
 def test_an_unknown_core_is_an_error(tmp_path):

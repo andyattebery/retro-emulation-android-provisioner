@@ -22,6 +22,7 @@ from reap.scan.apps import android
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.flycastoptions import FILES as OPTION_FILES
 from reap.scan.apps.flycastoptions import DEFINED, KINDS, KNOWN, OPTION_CPP, OPTION_H, STRING, Option, compiled, read_options
+from reap.scan.apps.native import Frame, Read, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
@@ -42,6 +43,8 @@ EMULATOR_CPP = "core/emulator.cpp"
 NAOMI_ROMS = "core/hw/naomi/naomi_roms.cpp"
 NAOMI_CART = "core/hw/naomi/naomi_cart.cpp"
 SETTINGS_UI = "core/ui/settings_general.cpp"
+VIDEO_UI = "core/ui/settings_video.cpp"
+TRANSFORM = "core/rend/transform_matrix.cpp"
 GUI = "core/ui/gui.cpp"
 GUI_H = "core/ui/gui.h"
 NULLDC = "core/nullDC.cpp"
@@ -144,6 +147,14 @@ _DEFINES_AN_OPTION = re.compile(r"\bOption(?:String|<.+>)\s+\w+\s*[({]")
 _OPTION_CLASS = re.compile(r": public (?:config::)?Option<")  # option.h has two, which its reader takes
 
 
+_SCALED = ((TRANSFORM, r"^\s*if \(!rendCtx\.isRTT\)\s*\{\s*if \(!config::EmulateFramebuffer\)\s*\{\s*float upscaling = config::RenderResolution / 480\.f;\s*float w = width \* upscaling;\s*float h = height \* upscaling;"),)
+FRAME = Frame(  # the Dreamcast's picture, which rend.Resolution is a multiple of
+    Read(VIDEO_UI, r'^\s*resLabels\[i\] = std::to_string\(\(int\)\(scalings\[i\] \* (\d+)\)\) \+ "x"', _SCALED),
+    Read(VIDEO_UI, r"^\s*vres\[i\] = scalings\[i\] \* (\d+);", _SCALED),
+    Read(TRANSFORM, r"^\s*else\s*\{\s*aspectRatio = ([\d.]+)f / ([\d.]+)f;"),  # not the turned screen's, nor the wide one's
+)
+
+
 def newest(cache: GitCache, http: Http | None = None, pack_dir: Path | None = None) -> Release:
     """The release the pack installs for com.flycast.emulator, at its tag's commit. The pack is cached under
     var/cache/packs beside the source caches, where `reap pack` keeps it."""
@@ -162,8 +173,8 @@ def is_secret(section: str, name: str) -> bool:
 
 def scan(tree: Tree) -> Scan:
     where: dict[str, str] = {}
-    native = [path for path in (*tree.paths("core/"), *tree.paths(NATIVE)) if path.endswith(_NATIVE_SOURCE) and not path.startswith(_NOT_ANDROID)]
-    tree.fetch({*FILES, *OPTION_FILES, *native})
+    native_files = [path for path in (*tree.paths("core/"), *tree.paths(NATIVE)) if path.endswith(_NATIVE_SOURCE) and not path.startswith(_NOT_ANDROID)]
+    tree.fetch({*FILES, *OPTION_FILES, *native_files})
     lines = {path: [strip_comment(line) for line in tree.read(path).splitlines()] for path in FILES}
     build, where["build"] = _build(lines[GRADLE])
     version, where["version"] = _version(lines[GRADLE], tree.release)
@@ -177,9 +188,10 @@ def scan(tree: Tree) -> Scan:
     keys += _pad_map(lines, places, where)
     pad = find(lines[ANDROID_PAD], "set_button(DC_BTN_X, AKEYCODE_BUTTON_X);", ANDROID_PAD, "the Dreamcast's default map")
     where["input"] = f"{ANDROID_PAD}:{pad}"
-    _native(tree, native)
+    _native(tree, native_files)
     android.sweep(tree, SPEC, {ACTIVITY, APPLICATION, CONFIG_JAVA}, set(), layout=LAYOUT)
-    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
+    native, where["native"] = read_native(tree, FRAME)
+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
 
 def _keys(options: dict[str, Option], ui: list[str], where: dict[str, str]) -> list[Key]:

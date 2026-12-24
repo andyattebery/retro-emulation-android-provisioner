@@ -3,9 +3,11 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import CoreSource, StoredCore, data_dir
+from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
+from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
+from reap.scan.corespecs import _default, _within
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
 
@@ -98,7 +100,7 @@ def test_no_assignment_or_a_macro_that_matches_nothing_is_a_scanner_problem():
     with pytest.raises(ScanError, match=r"f\.c: no library_name assignment after retro_get_system_info \(line 1\)"):
         library_name(no_name, Spec("u", "master", "f.c"))
     mgba = DictTree({"f.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "project(mGBA C)\n"})
-    with pytest.raises(ScanError, match=re.escape("CMakeLists.txt: the Spec's macro '^PROJECT\\\\((\\\\w+)' matches nothing; it reads f.c:2's library_name")):
+    with pytest.raises(ScanError, match=re.escape(r"CMakeLists.txt: the Spec's macro '^PROJECT\((\w+)' matches nothing; it reads f.c:2's library_name")):
         library_name(mgba, Spec("u", "master", "f.c", macro=("CMakeLists.txt", r"^PROJECT\((\w+)")))
     with pytest.raises(ScanError, match=r"title\.h isn't in the source"):
         library_name(mgba, Spec("u", "master", "f.c", macro=("title.h", r"(x)")))
@@ -120,13 +122,39 @@ def test_newest_is_the_head_of_the_specs_branch():
 
 def test_compare_reports_no_stored_facts_a_change_and_no_change():
     release = Release("master", "refs/heads/master", "1234567890")
-    first = compare("snes9x", release, None, "Snes9x", "libretro/libretro.cpp:4").render()
+    first = compare("snes9x", release, None, "Snes9x", "libretro/libretro.cpp:4", {}).render()
     assert first == 'snes9x master (1234567) against no stored facts\n  No stored facts yet: library_name "Snes9x". Accept to store it.'
     stored = StoredCore("snes9x", CoreSource("u", "master", "abcdef0123"), "Snes9x")
-    assert compare("snes9x", release, stored, "Snes9x", "libretro/libretro.cpp:4").render() == "snes9x master (1234567) against the stored facts (abcdef0)\n  No change."
-    changed = compare("snes9x", release, stored, "Snes9x Next", "libretro/libretro.cpp:5")
+    assert compare("snes9x", release, stored, "Snes9x", "libretro/libretro.cpp:4", {}).render() == "snes9x master (1234567) against the stored facts (abcdef0)\n  No change."
+    changed = compare("snes9x", release, stored, "Snes9x Next", "libretro/libretro.cpp:5", {})
     assert not changed.failed
     assert changed.render().endswith('  Changed (1):\n    library_name: "Snes9x" -> "Snes9x Next" (libretro/libretro.cpp:5)')
+
+
+def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
+    release = Release("master", "refs/heads/master", "1234567890")
+    now = {
+        "arcade": Reading(None, "video.c:66"),
+        "sega_genesis": Reading(Native((320, 240), 1.219), "system.c:1090, libretro.c:1269"),
+        "sega_saturn": Reading(Native((320, 240), 1.333), "libretro.c:46"),
+    }
+    assert compare("gx", release, None, "GX", "l.c:4", now).render().endswith(
+        '  No stored facts yet: library_name "GX", with 3 systems. Accept to store them.'
+    )
+    stored = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {"sega_cd": None, "sega_genesis": Native((320, 224), 1.306), "sega_saturn": None})
+    report = compare("gx", release, stored, "GX", "l.c:4", now)
+    assert report.new == ["native arcade: null (video.c:66)"]
+    assert report.gone == ["native sega_cd (was null)"]
+    assert report.changed == [
+        "native sega_genesis: size [320, 224] -> [320, 240], aspect 1.306 -> 1.219 (system.c:1090, libretro.c:1269)",
+        "native sega_saturn: null -> size [320, 240], aspect 1.333 (libretro.c:46)",
+    ]
+    assert not report.failed
+    same = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {system: reading.native for system, reading in now.items()})
+    assert compare("gx", release, same, "GX", "l.c:4", now).render().endswith("  No change.")
+    assert compare("gx", release, same, "GX", "l.c:4", now | {"sega_saturn": Reading(None, "libretro.c:50")}).changed == [
+        "native sega_saturn: size [320, 240], aspect 1.333 -> null (libretro.c:50)"
+    ]
 
 
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
@@ -137,3 +165,78 @@ def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
         assert spec.branch and spec.file, core
         if spec.macro is not None:
             assert spec.macro[0] and re.compile(spec.macro[1]).groups == 1, core
+
+
+def test_every_core_has_a_frame_for_each_system_it_may_run_and_its_patterns_have_the_groups_a_number_needs():
+    defaults, apps = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf-8")), Apps()
+    builds = {build["id"]: core for core, entry in defaults["cores"].items() for build in entry["builds"]}
+    listed, folders = apps.stored("esde").facts.systems, apps.folders()
+    runs = {core: set() for core in SPECS}
+    for system, entry in defaults["systems"].items():
+        for core in {entry.get("core"), *(builds.get(command.core) for command in listed[folders[system]].commands)} - {None}:
+            runs[core].add(system)
+    assert "nintendo_game_boy" in runs["gambatte"] & runs["mgba"]  # by default, and by one of ES-DE's commands
+    for core, spec in SPECS.items():
+        assert runs[core] <= set(spec.native) <= set(defaults["systems"]), core
+        for system, frame in spec.native.items():
+            pins = list(frame.rests_on) if isinstance(frame, PerGame) else []
+            for name in ("width", "height", "aspect") if isinstance(frame, Frame) else ():
+                number = getattr(frame, name)
+                pins += number.rests_on
+                if isinstance(number, Read):
+                    assert re.compile(number.pattern).groups in ((1, 2) if name == "aspect" else (1,)), (core, system, name)
+                assert number.rests_on or (isinstance(number, Read) and name == "aspect"), (core, system, name)  # a size, on the line that hands it over
+            for file, pattern in pins:
+                assert file and re.compile(pattern).groups == 0, (core, system, pattern)
+    assert {system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)} == {
+        "arcade_finalburnneo", "arcade_mame2003plus", "sega_saturn", "snk_neo_geo",
+    }
+
+
+def test_every_aspect_names_the_line_that_reports_it():  # else a core that comes to report another reads as no change
+    def names_it(number):
+        patterns = [pattern for _file, pattern in number.rests_on] + ([number.pattern] if isinstance(number, Read) else [])
+        return any(r"geometry\.aspect_ratio" in pattern for pattern in patterns)
+
+    frames = {(core, system): frame for core, spec in SPECS.items() for system, frame in spec.native.items() if isinstance(frame, Frame)}
+    assert [at for at, frame in frames.items() if not names_it(frame.aspect)] == []
+
+
+@pytest.mark.parametrize("last_row", ["         { NULL, NULL },\n", ""], ids=["closed", "open"])  # Genesis Plus GX leaves one open
+def test_an_options_default_is_its_own_not_a_later_options(last_row):
+    source = "".join(
+        f'   {{\n      "{key}",\n      "Label",\n      {{\n         {{ "disabled", NULL }},\n         {{ "enabled", NULL }},\n{last_row}      }},\n      "{default}"\n   }},\n'
+        for key, default in (("core_filter", "disabled"), ("core_crop", "enabled"))
+    )
+
+    def reads(key, value):
+        file, pattern = _default("o.h", key, value)
+        return file == "o.h" and re.search(pattern, source, re.MULTILINE) is not None
+
+    assert reads("core_filter", "disabled") and reads("core_crop", "enabled")
+    assert not reads("core_filter", "enabled")  # the crop's, further on
+    assert not reads("core_crop", "disabled")
+
+
+def test_an_options_default_is_the_one_in_the_table_named():  # blueMSX lists its options twice
+    option = '   {{\n      "core_crop",\n      {{\n         {{ "disabled", NULL }},\n      }},\n      "{}"\n   }},\n'
+    source = "".join(f"struct option {table}[] = {{\n{option.format(default)}}};\n" for table, default in (("defs_v2", "enabled"), ("defs_v1", "disabled")))
+
+    def reads(value, table):
+        return re.search(_default("o.h", "core_crop", value, table=table)[1], source, re.MULTILINE) is not None
+
+    assert reads("enabled", "defs_v2") and reads("disabled", "defs_v1")
+    assert not reads("disabled", "defs_v2") and not reads("enabled", "defs_v1")  # the other table's
+
+
+def test_a_functions_line_is_its_own_and_none_where_it_has_the_line_twice():  # of two, the one that counts could change unseen
+    source = "void draw(void)\n{\n   if (wide)\n   {\n      w = 320;\n   }\n   h = 224;\n}\n\nvoid turn(void)\n{\n   w = 256;\n   h = 224;\n   h = 224;\n}\n"
+
+    def places(function, line):
+        file, pattern = _within("o.c", rf"void {function}\(void\)", line)
+        assert file == "o.c"
+        return len(re.findall(pattern, source, re.MULTILINE))
+
+    assert places("draw", "w = 320;") == places("draw", "h = 224;") == places("turn", "w = 256;") == 1
+    assert places("draw", "w = 256;") == places("turn", "w = 320;") == 0  # the other function's
+    assert places("turn", "h = 224;") == 0

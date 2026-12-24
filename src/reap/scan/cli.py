@@ -16,7 +16,8 @@ from reap.device.adb import Adb
 from reap.errors import ConfigError, ReapError, ScanError
 from reap.scan import cores, folders, models
 from reap.scan.apps import SCANNERS
-from reap.scan.compare import Report, compare, reproduce
+from reap.scan.apps.native import read_natives
+from reap.scan.compare import Report, _count, compare, reproduce
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
@@ -45,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--reviewed", action="store_true", help="scan the reviewed commit, which must reproduce the stored scan")
     accept = actions.add_parser("accept", help="store the newest scan and record it as reviewed")
     accept.add_argument("app", metavar="APP")
-    core_part = parts.add_parser("cores", help="read RetroArch cores' library_name from their source")
+    core_part = parts.add_parser("cores", help="read RetroArch cores' names and frame sizes from their source")
     core_actions = core_part.add_subparsers(dest="action", metavar="ACTION")
     scan_cores = core_actions.add_parser("scan", help="read the head of each core's branch and report against its stored facts")
     scan_cores.add_argument("cores", nargs="*", metavar="CORE", help="cores to scan (default: every core with a Spec)")
@@ -227,13 +228,10 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     return specs[core]
 
 
-def _read_core(spec: cores.Spec, cache: Any, commit: str) -> tuple[str, str]:
-    return cores.library_name(GitTree(cache, spec.repository, commit), spec)
-
-
 def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
-    """Each core's library_name at the head of its branch, reported against its stored facts, as _scan reports an
-    app's: a scanner problem or a failed fetch fails the run; a changed name doesn't."""
+    """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
+    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. A name that was read is still
+    compared when a frame can't be read."""
     failed = False
     for core in names:
         spec = _spec(specs, core)
@@ -245,20 +243,21 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
             print(f"{core}: couldn't fetch its source: {exc}", file=out)
             failed = True
             continue
+        tree = GitTree(cache, spec.repository, commit)
+        report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
         try:
-            name, where = _read_core(spec, cache, commit)
+            name, where = cores.library_name(tree, spec)
+            report = cores.compare(core, release, stored, name, where, None)  # stands when a frame can't be read
+            report = cores.compare(core, release, stored, name, where, read_natives(tree, spec.native))
         except ScanError as exc:
-            report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
             report.problems.append(str(exc))
-        else:
-            report = cores.compare(core, release, stored, name, where)
         print(report.render(), file=out)
         failed |= report.failed
     return 1 if failed else 0
 
 
 def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO, err: TextIO) -> int:
-    """The library_name at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
+    """The facts at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
     break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced, and says so."""
     spec = _spec(specs, core)
     try:
@@ -268,9 +267,12 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
         print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
-    name, _where = _read_core(spec, cache, commit)
-    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name))
-    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}", file=out)
+    tree = GitTree(cache, spec.repository, commit)
+    name, _where = cores.library_name(tree, spec)
+    native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
+    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native))
+    systems = f", with {_count(len(native), 'system')}" if native else ""
+    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{systems}", file=out)
     return 0
 
 

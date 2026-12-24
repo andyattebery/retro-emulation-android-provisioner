@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Build, Input, Key, ListRule, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, Build, Input, Key, ListRule, Mover, Native, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, ppsspp
 from reap.scan.tree import DictTree
@@ -881,6 +881,20 @@ enum class AnalogGestureStick : int {
 """
 
 
+PRESENTATION_CPP = """	CalculateDisplayOutputRect(config, &rc_, 480.0f, 272.0f, frame, uvRotation, output.orientation);
+	if (IsVREnabled()) {
+		*width = 480 * zoom;
+		*height = 480 * zoom;
+	} else {
+		*width = 480 * zoom;
+		*height = 272 * zoom;
+	}
+
+	*scaleFactor = zoom;
+"""
+FILES |= {ppsspp.PRESENTATION: PRESENTATION_CPP}
+
+
 def edited(text, edits):
     for old, new in edits:
         assert old in text, old
@@ -1379,6 +1393,14 @@ def test_a_missing_version_heading_is_a_scanner_problem():
         ppsspp.scan(read)
 
 
+def test_the_1x_size_is_the_psp_s_screen():
+    scan = ppsspp.scan(tree())
+    assert scan.facts.native == Native((480, 272), 1.765)
+    assert scan.where["native"] == f"{ppsspp.PRESENTATION}:6, {ppsspp.PRESENTATION}:7, {ppsspp.PRESENTATION}:1"
+    with pytest.raises(ScanError, match=r"PresentationCommon\.cpp: .*, which gives native width, matches nothing"):
+        ppsspp.scan(edit(ppsspp.PRESENTATION, "480 * zoom;\n\t\t*height = 272 * zoom", "PSP_WIDTH * zoom;\n\t\t*height = 272 * zoom"))
+
+
 def test_a_missing_file_is_a_scanner_problem():
     with pytest.raises(ScanError, match="KeyMap.cpp isn't in the source"):
         ppsspp.scan(tree(**{ppsspp.KEYMAP: None}))
@@ -1396,7 +1418,7 @@ def test_no_keys_is_a_scanner_problem():
 
 def test_where_covers_every_fact():
     scan = ppsspp.scan(tree())
-    expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
+    expected = {"build", "version", "input", "native"} | {place_item(name) for name in scan.facts.places} | {key_item(key.file, key.key) for key in scan.facts.keys}
     assert set(scan.where) == expected
     assert len(scan.facts.keys) == 70
     assert scan.where[key_item(INI, ("General", "FirstRun"))] == f"{ppsspp.CONFIG}:31"

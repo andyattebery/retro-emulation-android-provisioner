@@ -23,6 +23,7 @@
     "states": {"kind": "folder", "purpose": "states", "at": [{"base": "data", "path": "StateSaves", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "none", "modifier": null},
+  "native": {"size": [640, 528], "aspect": 1.333},
   "systems": null,
   "keys": [
     {"file": "DSUClient.ini", "key": ["Server", "Enabled"], "type": "bool", "default": "False"},

@@ -159,6 +159,9 @@ the item, and where the detail is.
   rather than per core (`Save Files/Snes9x/`), RetroArch's default and so reap's today: four `sort_…` keys in `retroarch.cfg`
   that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
   (tasks/2026-12-22-old-project-survey.md, 2.1d)
+- 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
+  says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
+  (docs/topics/scanning.md, "Keeping up with releases")
 
 ## Waits on a named plan
 
@@ -392,6 +395,35 @@ the item, and where the detail is.
   that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 - 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
   line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
+- 2026-12-23 native-sizes run → display plan 3, before its Task 5: that task's patch to `scan/apps/native.py` was written
+  against `2738518` and no longer applies, since `read_native` is there now; its two scanners can call it, and hakuX's scale
+  line can go on the size. (src/reap/scan/apps/native.py)
+- 2026-12-23 native-sizes run → display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
+  read no size, which looks the same as an app with no one size. (docs/topics/scanning.md, "Native sizes")
+- 2026-12-23 native-sizes run → display plan 4: a size belongs to a core and a system together, and a pair with no entry wasn't
+  read, which isn't `null`; a config may put a system on any core. (docs/topics/scanning.md, "Native sizes")
+- 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
+  and 256x239 with it, so of the two stored entries only one holds on a device. (src/reap/scan/corespecs.py,
+  `_MESEN_S_GAME_BOY`)
+- 2026-12-23 native-sizes run → display plan 4: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
+  so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
+  numbers are found")
+- 2026-12-23 native-sizes run → display plan 4's device check D, with a SuperGrafx game running: its width stays stored as 352,
+  1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
+  log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
+  judgement")
+- 2026-12-23 native-sizes run → the same check, with a Jaguar game: its width stays stored as 320 for now (the user), though its
+  core draws 352, 281, 469 or 704, by the game, and six games at twice their size. 352x240 is the mode the console starts in.
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → the same check, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
+  user). The console starts at 248 wide, and a game that shows its left column is 256. It decides whole multiples on a 1240x1080
+  screen. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
+- 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
+  default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
+  (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
+  (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
+  change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 
 ## Anyone, when passing
 
@@ -684,9 +716,8 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 
 From the docs pass, 2026-12-23 (`tasks/2026-12-23-docs-pass.md`):
 
-- 2026-12-23 docs pass: two docstrings under `src/` are stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
-  (`flycastoptions` does too), and `appdata/cores.py` says the plan that reads core options bumps `CORE_FORMAT` (no format
-  number is bumped before the first release).
+- 2026-12-23 docs pass: a docstring under `src/` is stale: `scan/apps/cpp.py` says esde, ppsspp and dolphin use its C++ readers
+  (`flycastoptions` does too).
 - 2026-12-23 docs pass: no warning for a missing system file where the mapping doesn't say what's needed: NetherSX2 on
   `sony_playstation_2`, and every app with no mapping (aPS3e, Eden and Azahar among them). The docs now say so. A `needs` for
   NetherSX2 could be written as DuckStation's is. (src/reap/data/apps/nethersx2.yaml)
@@ -717,3 +748,17 @@ From the folder check, 2026-12-23 (`tasks/2026-12-23-folder-check-run.md`):
   review's eleven minor findings got no lines here (its run was limited to two files). Three were answered in the revision
   (0.2, 3.6, 3.7: R10, R8, R9); check the other eight against the design as revised: 0.1, P.1, 1.4, 2.6, 3.8, 4.7, 5.2, 6.2.
   (tasks/2026-12-22-display-design-review.md; tasks/2026-12-22-display-design-revision.md)
+
+From the native-sizes run, 2026-12-23 (`tasks/2026-12-23-display-2-native-sizes-run.md`):
+
+- 2026-12-23 native-sizes run: Mesen-S's `needs` names `SGB1.sfc`, but at the core's default options ("Use SGB2", on) it loads
+  `SGB2.sfc`, 512 KiB, so with only the first a Super Game Boy game runs as a plain Game Boy's.
+  (src/reap/data/apps/retroarch.yaml:41-44; the core's `Libretro/libretro.cpp:120` and `Core/FirmwareHelper.h:116-120` at
+  9e4fdeb; tests/test_settings_system_files.py:533, 539, 606)
+- 2026-12-23 native-sizes run: `reap-scan cores scan` reports only the first line a core has lost, so a core that reworked five
+  takes five runs to put right. (src/reap/scan/apps/native.py, `_held`)
+- 2026-12-23 native-sizes run: a pinned line that no game runs but that matches once passes the scan; Handy's did, until a
+  person traced it. Changing the line that counts in a copy, and seeing whether the scan notices, finds one.
+  (src/reap/scan/corespecs.py)
+- 2026-12-23 native-sizes run: for some aspects no line says how an option's value becomes its mode: Snes9x's `"4:3"` and VICE's
+  `"auto"` could come to mean another shape and the scan would say no change. (src/reap/scan/corespecs.py)
