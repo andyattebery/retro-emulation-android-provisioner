@@ -168,6 +168,10 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
   says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
   (docs/topics/scanning.md, "Keeping up with releases")
+- 2026-12-24 shader design → the user: ten decisions and the design's approval, put on cards: where the pack's facts
+  come from, the table's shape, the switch, a preset written whole, the note on OpenGL, the Nova's numbers, the Game
+  Boy's and the Game Boy Color's presets, when `plan` says it can't see the shaders, and where the 120 Hz recipe goes.
+  (plans/2026-12-24-display-shaders-design.md, "Decisions for the user")
 
 ## Waits on a named plan
 
@@ -348,9 +352,6 @@ the item, and where the detail is.
   first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
   defaults on a 120 Hz panel; the Thor's bottom screen's and the DMG's modes; mupen64plus_next and yabasanshiro under
   Vulkan. (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → the shader piece's design: RetroArch's stored scan has no place for a shader preset,
-  and holds no values for `aspect_ratio_index` and no default for `video_shader_enable`, `video_smooth` or
-  `video_driver` (set under `#if`). (tasks/2026-12-22-display-shaders-core-options-research.md, sections 2 and 6)
 - 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
   `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
   neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
@@ -361,9 +362,6 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
-- 2026-12-22 display research → the shader piece's design, two points the user's answers leave open: whether the
-  video's stack parameters, set on a Nova, are the default or the Nova's; and what `plan` does with a Slang shader on a
-  device still on OpenGL. (tasks/2026-12-22-display-shaders-core-options-research.md, section 10)
 - 2026-12-23 display design revision → display plans 2 to 4, from the design the user approved on 2026-12-23 (plan 1,
   screen facts, is in `main`): native sizes in the core and app scanners; ARMSX2's and hakuX's scanners; then the
   settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
@@ -434,6 +432,28 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-24 shader design → shader plan S1 (RetroArch's scanner), once the design is approved: the four preset
+  places and the bundled shaders' place; the defaults of `video_shader_enable`, `video_smooth` and `video_driver`, read
+  through `#if` with the Android build's defines. The scan still holds no values for `aspect_ratio_index`.
+  (plans/2026-12-24-display-shaders-design.md, section 2)
+- 2026-12-24 shader design → shader plans S3 and S4, before a default ships: seven device checks, none run, on the
+  RP5. S-a, a preset that names the bundled pack loads; S-b, the switch works from an override; S-f, each built-in
+  look; and S-c, S-d, S-e and S-g, which shape what `plan` says and how a preset is compared.
+  (plans/2026-12-24-display-shaders-design.md, "Device checks")
+- 2026-12-24 shader design → whoever next has an 8 Gen 2 device: the first design's check A there gates Vulkan, and
+  so every shader, on the Nova, the Thor and the Pocket DMG; and the Nova's nine shader numbers (`sat` 1.10 and the
+  video's eight) ship without reap having seen them. (plans/2026-12-24-display-shaders-design.md, decisions 5 and 6)
+- 2026-12-24 shader design → display plan 4: where the shader design leans on it: a system's value over a level
+  nothing manages; a place's condition judged by the value in effect at the file's level, not by `retroarch.cfg`
+  alone (`settings/places.py`, `switched_off`); the notes that name systems counting a value only where the config
+  set it. (plans/2026-12-24-display-shaders-design.md, sections 2 and 5)
+- 2026-12-24 shader design → the 120 Hz recipe's own design, after shader plan S4 if decision 10 stands: the panel's
+  rate held by reap, `video_refresh_rate` and `video_shader_subframes`, a two-preset name, and the beam simulator's
+  two values in the profiles of the models they suit; it waits for a Nova and the research's check 4.
+  (plans/2026-12-24-display-shaders-design.md, section 7)
+- 2026-12-24 shader design → a later display piece: no look for the fifteen 2D systems outside the decided fifteen
+  (the Famicom Disk System and the Neo Geo among them); named looks (design F); no way to hand a system's shader back
+  to RetroArch's menu. (plans/2026-12-24-display-shaders-design.md, "Not in this piece")
 
 ## Anyone, when passing
 

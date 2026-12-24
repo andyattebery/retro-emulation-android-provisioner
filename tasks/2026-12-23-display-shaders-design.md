@@ -1,8 +1,8 @@
 # Display, the shader piece: writing its design view
 
 ## Status: In progress
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:11 CST
-The design's first draft is written and committed; an independent review is next. Not reviewed, not put to the user.
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:27 CST
+The design is written, reviewed, revised and committed. Its ten decisions are being put to the user; it isn't approved.
 
 ## Goal
 
@@ -18,6 +18,22 @@ things the design has to settle and what the user already decided (the research,
 ## Decisions
 
 How this run is done; what the design proposes is in the design.
+
+- **Every finding of the review was checked against its source before it was taken,** the brief's rule. The ones that
+  rest on RetroArch's source or reap's code were re-read here: the clash of two declarations
+  (`shader_vulkan.cpp:2936-2949`), pass names (`:2977-2983`, `slang_reflection.hpp:82-92`), a pass with no scale
+  (`:3015-3018`) and what `sharp-shimmerless` does at that size, the 296 `.params` references, the cores step's
+  three-second launch (`cores/sideload.py:19-23`), `video_driver`'s default (`configuration.c:418-440`,
+  `:1080-1081`), the pack's 58,149,178 bytes. None was rejected. Five of its counts weren't run again and the design
+  says which.
+- **Where the review showed the design wrong, the fix went to the general rule,** not a patch on the case: the switch
+  became an ordinary key (its table had three holes), and `none` became the built-in look for every system without
+  one, which the research's own table already says for the 3D systems. That choice is the user's, decision 3.
+- **Two facts about the decided looks go to the user and aren't decided here:** the Game Boy stack's first pass does
+  nothing by the files, and the video's Game Boy Color chapter ended on another preset than the one the research's
+  summary offered. The user chose from that summary, so they are decisions 7 and 8.
+- **Range checking was dropped.** I had made a value outside a parameter's range an error. RetroArch doesn't check
+  it and 81 of the pack's own presets set one, so the rule was mine and nobody's fact.
 
 - **The first-pieces design is read at `762baee`** (branch `claude/display-research-6a517d`), which has R12 and R13;
   `main`'s copy doesn't yet.
@@ -91,6 +107,17 @@ How this run is done; what the design proposes is in the design.
   day it was written; this file keeps the day the task started). Seven decisions for the user in it. Committed as a
   draft before the review, so the review's changes show as a diff.
 
+- 2026-12-24 00:19 CST: the review came back, `tasks/2026-12-24-display-shaders-design-review.md`: 26 findings, 9 that
+  change the design, 6 that change a decision, 9 corrections, 2 of wording. By a fresh subagent on Opus, given the
+  design and the sources and none of this file.
+- 2026-12-24 00:27 CST: each finding checked, the design revised to all 26 and to four things the review listed as
+  not covered; its last section tables them. Seven decisions became ten. `tasks/backlog.md` has what the design
+  leaves: seven lines added, and the two older lines addressed to this design removed, since it answers them. A note
+  for the sibling sessions is in the shared folder, `display-shaders-design-for-siblings.md`.
+
 ## Open / blocked
 
-- The review, then the cards.
+- **The user's ten decisions and their approval.** Nothing is planned or built before that.
+- **After approval:** S1 and S2 can be planned at once; S3 waits for both and for plan 4 in `main`.
+- **Not in any check on the RP5:** the Nova's nine numbers, and Vulkan on the 8 Gen 2 models (the first design's
+  check A there).
