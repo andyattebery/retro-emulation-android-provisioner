@@ -5,13 +5,13 @@ What this is: the design of reap's shader piece, for the user to approve. Writte
 (`plans/2026-12-22-display-first-pieces-design.md` at `762baee`, "the first design"), RetroArch's source at `v1.22.2`
 and the shader pack inside the APK reap installs. Reviewed by a thread that saw none of the conversation behind it
 (`tasks/2026-12-24-display-shaders-design-review.md`, "the review", 26 findings) and revised here to what it found.
-**Not approved. Nothing is built.** No device was used.
+Its ten decisions were settled on 2026-12-24: five answered by the user on cards, one by a rule of theirs, and four
+small ones here, as they asked ("The decisions"). **Its approval as a whole is still to come. Nothing is built.** No device was used.
 
 What is settled and not reopened: the user's answers to the research (its section 7, answers 2, 3, 5, 6, 8 and 12, and
 section 8's designs A, B, C and F), and the first design's rulings R5, R6, R11 and R12. What this view takes from plan
 4, which isn't written yet: the `bool` and `number` types, a setting with no built-in default being unmanaged,
-`display.backend`, the two chipset profiles, and yours-before-built-in (R5). Ten decisions are open, under "Decisions
-for the user".
+`display.backend`, the two chipset profiles, and yours-before-built-in (R5).
 
 Four plans. "S" keeps them apart from the first design's plans 1 to 4.
 
@@ -20,9 +20,9 @@ Four plans. "S" keeps them apart from the first design's plans 1 to 4.
 | S1 | RetroArch's scanner: the preset places, the bundled shaders' place, defaults that sit under `#if` | no | no | once this is approved |
 | S2 | the shader pack's facts, read from the APK by a new part of `reap-scan` | no | no | the same |
 | S3 | `display.shader`, the table of names, the preset file for one pack preset, the switch | yes | the RP5, for its checks | after S1, S2 and plan 4 are in `main` |
-| S4 | a name made of several presets, and the defaults that are stacks | yes | the RP5, to look at each | after S3 |
+| S4 | a name made of several presets, and the two defaults that are stacks (Game Boy Advance, Game Boy Color) | yes | the RP5, to look at each | after S3 |
 
-Each ends in something usable: S3 alone puts the CRT look on ten systems and the grid on two.
+Each ends in something usable: S3 alone puts the CRT look on ten systems, the grid on two and the Game Boy's on one.
 
 ## The case set
 
@@ -37,7 +37,7 @@ Measured for this view. Each row says where from.
 | what those presets are | 1,155 list their passes. 667 are `#reference` lines: 296 of them name two or more files, one of which is always a `.params` file of values, and chains run up to 7 deep. 15 hold a `$…$` wildcard. 9 name a pass file the pack doesn't hold |
 | presets reap couldn't use as written | the review's count: 42 directly (the 9 and the 15, 16 that reference a missing preset, 2 a missing texture), 146 with those whose chain reaches one |
 | shader files and parameters | 1,101 files are named by a pass and 1,089 of them exist; 3,578 distinct parameter ids. The review's counts: 546 ids declared in more than one way, and 33 files that give their pass a name with `#pragma name` |
-| presets the defaults name | 7: `crt/crt-gdv-mini-ultra-trinitron`, `handheld/lcd-grid-v2`, `handheld/color-mod/gba-color`, `pixel-art-scaling/pixel_aa`, `handheld/lcd3x`, `pixel-art-scaling/sharp-shimmerless`, `handheld/simpletex_lcd`. All seven list their passes |
+| presets the defaults name | 6: `crt/crt-gdv-mini-ultra-trinitron`, `handheld/lcd-grid-v2`, `handheld/color-mod/gba-color`, `pixel-art-scaling/pixel_aa`, `handheld/lcd3x`, `handheld/simpletex_lcd`. All six list their passes. The video's Game Boy stack names a seventh, `pixel-art-scaling/sharp-shimmerless` (decision 7) |
 | parameter ids the defaults set | 2 built in (`warpY`, `sat`); 8 more for the Nova (`mode`, `darken_screen`, `brighten_lcd`, and four of `simpletex_lcd`). Each is declared in the APK's pack, and each value is inside its range |
 | RetroArch's stored scan | 17 places: overrides, remaps and core options at three scopes each, and none for a preset. `video_shader_enable` is a `bool` with no default, `video_driver` a `string` with none, `auto_shaders_enable` defaults to `true`; `bundle_assets_dst_path` and `bundle_assets_extract_last_version` are there (`src/reap/data/apps/retroarch.scan.json`) |
 | seen on a device | by reap, nothing about shaders. By the earlier project, on a Nova: presets load only with `video_shader_enable` true, and what RetroArch saves for an appended preset (`old: tests/fixtures/shaders/nova-snes-2026-09-20.slangp`). There the pack had been moved to shared storage, so nobody has seen a preset name the bundled copy |
@@ -53,7 +53,7 @@ Measured for this view. Each row says where from.
                                                     │
  data/settings.json   display.shader: a name, or none ───┐
  data/defaults.yaml   shaders: the table of names;       ├─► waterfall ─► validate: every preset and parameter id
-                      none, and a name for 15 systems    │                against data/shaders/retroarch.json
+                      a name for each of 15 systems      │                against data/shaders/retroarch.json
  data/profiles.yaml   rp-nova: its parameter values      ┘                          │
                                                                                     ▼
                           reap.settings: for each enabled system on RetroArch, the look in effect;
@@ -179,8 +179,8 @@ Every key whose default changes shows in the scan's report. This is general, not
 
 ## 3. The shader pack's facts (plan S2)
 
-**Decision 1.** The APK holds every preset and every shader's parameters. Either `reap-scan` stores them, or reap
-reads the APK at each run.
+**Decision 1, answered: stored whole.** The APK holds every preset and every shader's parameters. Either `reap-scan`
+stores them, or reap reads the APK at each run.
 
 | | stored whole | names and parameter ids stored; passes read from the APK | read from the APK at each run |
 |---|---|---|---|
@@ -190,8 +190,7 @@ reads the APK at each run.
 | writing a name of several presets | from the stored facts | needs the APK at `plan`, and two readers of one thing | from the APK |
 | cost | about 5.3 MB of generated JSON, ten times the largest stored scan, loaded by every `reap` command since names are checked as the config loads; a new part of `reap-scan` that reads an APK; an `accept` at each RetroArch release | about 2 MB, and the rest of the left column | reap reads the pack out of the APK at every run, where today it opens an APK for its manifest and signers only; no report of what a release changed |
 
-**Recommended: stored whole.** It is how reap knows every other fact about an app, and the renamed id is not
-hypothetical: the pack in the APK calls the GBA shader's colour profile `mode`, and the pack the earlier project read
+Stored whole is how reap knows every other fact about an app, and the renamed id is not hypothetical: the pack in the APK calls the GBA shader's colour profile `mode`, and the pack the earlier project read
 ten months later calls it `profile`.
 
 ### `reap-scan shaders`
@@ -273,20 +272,19 @@ shader at that level.
 
 ### The table of names
 
-**Decision 2.** Where the table lives, and how a tier changes one number.
+**Decision 2, answered: in the waterfall, names only.** Where the table lives, and how a tier changes one number.
 
-Recommended: a top-level key of the config, `shaders:`, built in through `defaults.yaml` and merged through the
-waterfall. Then a tier overrides one parameter by naming it, `reap config show` says which tier each number came
+A top-level key of the config, `shaders:`, built in through `defaults.yaml` and merged through the waterfall. Then a tier overrides one parameter by naming it, `reap config show` says which tier each number came
 from, and a name of your own is an entry in your config.
 
 ```yaml
-# defaults.yaml (built-in defaults); the three Game Boy entries as decisions 7 and 8 stand
+# defaults.yaml (built-in defaults)
 shaders:
   crt:              {presets: [crt/crt-gdv-mini-ultra-trinitron], parameters: {warpY: 0.0, sat: 1.0}}
   lcd-grid:         {presets: [handheld/lcd-grid-v2]}
   game-boy-advance: {presets: [handheld/color-mod/gba-color, pixel-art-scaling/pixel_aa, handheld/lcd3x]}
   game-boy-color:   {presets: [pixel-art-scaling/pixel_aa, handheld/lcd3x]}
-  game-boy:         {presets: [pixel-art-scaling/sharp-shimmerless, handheld/simpletex_lcd]}
+  game-boy:         {presets: [handheld/simpletex_lcd]}
 
 # profiles.yaml, the Nova's profile
   - name: rp-nova
@@ -319,15 +317,15 @@ systems:
 - **A value goes back to the pack's own** by writing that number. The waterfall has no unset.
 - **A value outside the id's declared range is written as given.** RetroArch doesn't check it, and 81 of the pack's
   own presets set one.
-- **`display.shader` takes names only.** A pack preset is used by giving it a name, which is one line. The
-  alternative, taking a pack path as a value too, saves that line and makes two kinds of value in one field.
+- **`display.shader` takes names only.** A pack preset is used by giving it a name, which is one line. Not chosen:
+  taking a pack path as a value too, which saves that line and makes two kinds of value in one field.
 - **One name with other numbers on one system** is a second name. Nothing here lets one name extend another.
 - **Named looks (design F)** aren't in this piece. A look would be a set of `display.shader` values chosen as a whole;
   the table above is what it would choose from.
 
-The third shape, for comparison: the table as a built-in data file of its own, with parameters overridden by a
-setting. It needs a new kind of setting whose value is a map keyed by name and id, and a second place to look for why
-a number is what it is.
+Also not chosen: the table as a built-in data file of its own, with parameters overridden by a setting. It needs a
+new kind of setting whose value is a map keyed by name and id, and a second place to look for why a number is what it
+is.
 
 ### Validation (design C)
 
@@ -351,46 +349,53 @@ A name nothing uses is checked too.
 | `shaders.crt` | `crt/crt-gdv-mini-ultra-trinitron`, `warpY` 0, `sat` 1.0 | built-in defaults (research 3) |
 | `shaders.crt.parameters.sat` | 1.10 | the Nova's profile (research 3) |
 | `shaders.lcd-grid` | `handheld/lcd-grid-v2`, the pack's own values | built-in defaults |
-| the three Game Boy names | the video's presets, the pack's own values | built-in defaults; decisions 6, 7 and 8 |
+| the three Game Boy names | the video's presets, less the Game Boy's first, and the pack's own values | built-in defaults; decisions 6, 7 and 8 |
 | their eight values from the video | as in the Nova's profile above | the Nova's profile; decision 6 |
-| `display.shader` under `settings:` | `none` | built-in defaults; decision 3 |
+| `display.shader` under `settings:`, an app or a core | none set, so not managed (the first design, D6) | decision 3 |
 | `display.shader` for the ten | `crt` | built-in defaults, each under `systems.<system>.settings` |
 | for the three Game Boys | `game-boy-advance`, `game-boy-color`, `game-boy` | the same |
 | for `sega_game_gear`, `snk_neo_geo_pocket_color` | `lcd-grid` | the same |
 | RetroArch's driver | `vulkan` | plan 4's chipset profiles, each once check A has passed on that chipset |
 
 - **The shader's own saturation is 1.2 and its curvature 0.05.** The user chose 1.0 and 0; both are written.
+- **reap manages a system's shader only where a look is set for it:** the fifteen, and any you add. Everywhere else it
+  leaves RetroArch's switch and presets as they are, so a shader you set up in RetroArch's menu for another system
+  keeps working. A `none` you write under `settings:` beats the fifteen built-in names (R5) and turns every one off.
 - **An app with no `shader` block meets `none` already,** so `none` is never noted for it and a by-hand app isn't told
   it. A name is another matter: for one your config set, R11's note prints. This narrows R11's wording, which speaks
   of any value your config set.
 
-**Decision 6.** By the saturation answer, a number set on a Nova belongs to the Nova. So the built-in names carry the
-pack's own values, and the video's eight sit in the Nova's profile. One is about the panel outright: the colour
-profile, DCI, chosen for the Nova's screen. That value is `mode: 2.0`, not `profile`: `gba-color.slang` in the APK's
-pack declares `mode` (line 25). The eight and the Nova's `sat` ship without reap having seen them on a Nova, and a
-Nova gets no shader at all until Vulkan is its chipset's default.
+**Decision 6, settled by the user's own rule.** By the saturation answer, a number set on a Nova belongs to the Nova.
+So the built-in names carry the pack's own values, and the video's eight sit in the Nova's profile. One is about the
+panel outright: the colour profile, DCI, chosen for the Nova's screen. That value is `mode: 2.0`, not `profile`:
+`gba-color.slang` in the APK's pack declares `mode` (line 25). The eight and the Nova's `sat` ship without reap having
+seen them on a Nova, and a Nova gets no shader at all until Vulkan is its chipset's default.
 
-**Decision 7, the Game Boy.** The video's stack, by the earlier project's record (`old: config/looks.yaml:85-91`; not
-checked against the video here), is `sharp-shimmerless` then `simpletex_lcd`. That project put `pixel_aa` in the
-first's place on the strength of a pack fix merged on 2026-09-14; the APK's pack is from 2025-11-20 and doesn't have
-it. Read from the files, the first pass does nothing where it stands: `sharp-shimmerless.slangp` has no scale line,
-so as a pass that isn't last it runs at the game's own size, and at that size its arithmetic returns each pixel
-unchanged (`pack: pixel-art-scaling/shaders/sharp-shimmerless.slang`). Not seen on a device.
+**Decision 7, the Game Boy, settled here: `simpletex_lcd` alone.** The video's stack, by the earlier project's record
+(`old: config/looks.yaml:85-91`; not checked against the video here), is `sharp-shimmerless` then `simpletex_lcd`.
+That project put `pixel_aa` in the first's place on the strength of a pack fix merged on 2026-09-14; the APK's pack is
+from 2025-11-20 and doesn't have it. Read from the files, the first pass does nothing where it stands:
+`sharp-shimmerless.slangp` has no scale line, so as a pass that isn't last it runs at the game's own size, and at that
+size its arithmetic returns each pixel unchanged (`pack: pixel-art-scaling/shaders/sharp-shimmerless.slang`). Not seen
+on a device.
 
 | | |
 |---|---|
-| `simpletex_lcd` alone (recommended) | the same picture by that reading, as one preset: it ships in S3 and needs no composing. Cost: the entry isn't literally the video's two |
+| `simpletex_lcd` alone (taken) | the same picture by that reading, as one preset: it ships in S3 and needs no composing. Cost: the entry isn't literally the video's two |
 | the two, as the video made it | faithful to the video. Cost: it waits for S4, and carries a pass that does nothing |
 
-**Decision 8, the Game Boy Color.** The earlier project's look carries `pixel_aa` then `lcd3x`, "the stack it actually
-builds and keeps working". Its record also says the video ended that chapter on `handheld/authentic_gbc` as the
-content folder's preset, a choice "entangled with Gambatte's own colour-correction core option" (`old:
-config/looks.yaml:70-74`, `docs/nova-shaders.md`, "Game Boy Color"). The research's summary, which the user chose
-from, said "a stack each" and no more.
+Check S-f looks at it on the RP5. A name of your own puts the two back: `presets:
+[pixel-art-scaling/sharp-shimmerless, handheld/simpletex_lcd]`.
+
+**Decision 8, the Game Boy Color, settled here: the stack the user was shown.** The earlier project's look carries
+`pixel_aa` then `lcd3x`, "the stack it actually builds and keeps working". Its record also says the video ended that
+chapter on `handheld/authentic_gbc` as the content folder's preset, a choice "entangled with Gambatte's own
+colour-correction core option" (`old: config/looks.yaml:70-74`, `docs/nova-shaders.md`, "Game Boy Color"). The
+research's summary, which the user chose from, said "a stack each" and no more.
 
 | | |
 |---|---|
-| `pixel_aa` then `lcd3x` (recommended) | what the user was shown and chose; it doesn't lean on a core option reap can't set yet. Cost: not where the video ended |
+| `pixel_aa` then `lcd3x` (taken) | what the user was shown and chose; it doesn't lean on a core option reap can't set yet. Cost: not where the video ended |
 | `handheld/authentic_gbc` | where the video ended; one preset, so S3. Cost: its look depends on Gambatte's colour correction, which waits for the core-options piece |
 
 The beam simulator's two values are the Nova's too, and go with the 120 Hz recipe (section 7).
@@ -411,27 +416,31 @@ default; `shaders` is a folder place; and the scan has `shader_preset` places, w
 
 ### The switch
 
-**Decision 3.** `video_shader_enable` is a key, and an override can hold it for one core or one folder.
+**Decision 3, answered: at each level, with no built-in `none`.** `video_shader_enable` is a key, and an override can
+hold it for one core or one folder.
 
-| | the switch follows the look at each level; `none` is built in for everything else (recommended) | the same, with no built-in `none` | on for the whole app |
+| | the switch follows the look at each level; `none` built in for every other system | the same, with no built-in `none` (chosen) | on for the whole app |
 |---|---|---|---|
-| what is written | true in the override of a level whose look is a name, false where it is `none`, by the rule every key in an override follows. `retroarch.cfg` holds false | the same for the fifteen; nothing anywhere else | true in `retroarch.cfg` when any system has a look |
+| what is written | true in the override of a level whose look is a name, false where it is `none`. `retroarch.cfg` holds false | the same for the fifteen and any you add; nothing anywhere else | true in `retroarch.cfg` when any system has a look |
 | `none` you write for a system | false in its override wherever true would otherwise apply | the same | false in its override |
-| a look you remove from your config | goes back to the built-in one, or to `none` | stays on: nothing is wanted there any more, so reap leaves the file and the switch | goes back to the built-in one, or nothing |
-| a shader you set up in RetroArch's menu for a system reap gives none | switched off at the next `apply`, shown in `plan` first, until you give that system a look in your config | left alone | loads |
-| cost | the row above; fifteen override files on a near-empty config; it rests on check S-b | two kinds of system, and the third row | reap turns on every preset already on the device, and `none` still needs the per-system line |
+| a look you remove from your config | goes back to the built-in one, or to `none` | one of the fifteen goes back to its built-in look. Any other stays on: nothing is wanted there any more, so reap leaves the file and the switch. Write `none` to turn it off | goes back to the built-in one, or nothing |
+| a shader you set up in RetroArch's menu for a system reap gives none | switched off at the next `apply` | left alone | loads |
 
-- **With the first, the switch is an ordinary managed key.** For a level's look: true for a name, false for `none`.
-  It is added to that level's override where it differs from what applies without it, and rewritten wherever the
-  override already holds it (writing.md, "RetroArch's per-core and per-system files"). So a `none` you later remove
-  doesn't leave a system switched off.
-- **The built-in `none` is the research's own table:** "shader, 3D systems: none, built-in defaults". Here it covers
-  the fifteen other 2D systems as well, which have no look either.
+- **The switch is an ordinary managed key, for a level that has a look.** True for a name, false for `none`. It is
+  added to that level's override where it differs from what applies without it, and rewritten wherever the override
+  already holds it (writing.md, "RetroArch's per-core and per-system files"). So a `none` you later remove from one
+  of the fifteen doesn't leave it switched off.
+- **What applies without it, where the level below has no look,** is what the device holds there: the core's
+  override, then `retroarch.cfg`, then the key's default. So a `none` for one system does switch it off on a device
+  where you turned shaders on for everything in RetroArch's menu.
+- **A level with no look is left alone,** its switch and its preset both. `retroarch.cfg` isn't touched by a
+  near-empty config.
+- **It rests on check S-b.**
 
 ### Which file
 
-For each enabled system on RetroArch, the look in effect is a name or `none`, by the order plan 4 builds: yours before
-a built-in one, then system, core, app, `settings:` (R5). The same gives a look for its core, and for the app.
+For each enabled system on RetroArch, the look in effect is a name, `none`, or nothing, by the order plan 4 builds:
+yours before a built-in one, then system, core, app, `settings:` (R5). The same gives a look for its core, and for the app.
 RetroArch loads one file and nothing stacks, so a level's file carries the whole look and hides the one below. R6
 applies to the look as it applies to a key:
 
@@ -441,6 +450,10 @@ applies to the look as it applies to a key:
 | a name, the same as below | no | none: the file below serves |
 | a name, the same as below | yes | rewritten to it, since it hides the one below |
 | `none` | either | not written. One that is there stays, and the switch keeps it from loading |
+| nothing set at any level | either | not written, and one that is there is left |
+
+"A preset of its own there" means one reap wrote, or one put back to that. A preset changed on the device is left,
+whatever the row says ("A preset changed on the device", below).
 
 - **The levels are RetroArch's three:** a system's is its content folder's (`Snes9x/snes.slangp`), a core's is
   `<library_name>/<library_name>.slangp`, the app's is `global.slangp`. The built-in looks are all at the system's
@@ -451,8 +464,8 @@ applies to the look as it applies to a key:
   then goes into the core's file, and a system's preset left from before is rewritten to it.
 - **R12:** a system whose folder is its core's name but for case (Pokémon Mini, the only one of the 33) has one preset
   and one override, the core's.
-- **Two systems on one core** get a file each. The Game Gear's grid, the Genesis's CRT and the Master System's
-  `none` all sit in `Genesis Plus GX/`.
+- **Two systems on one core** get a file each. The Game Gear's grid and the Genesis's CRT both sit in
+  `Genesis Plus GX/`, and the Master System, with no look, has nothing there.
 - **A system you move to another core or emulator** takes its look there: a file under the new core's name, or, on an
   app with no `shader` block, nothing, and a note only if the look is yours (R11). The files under the old core stay;
   nothing loads them once no game runs on it.
@@ -505,29 +518,39 @@ brighten_lcd = "5.000000"
   the files under `gfx/` that do). So a composed file is each preset as its own file states it, in order; check S-f
   compares it with the presets loaded alone, not with a file Append made.
 
-### Written whole, and compared by what would load
+### A preset changed on the device
 
-A preset isn't a file of independent keys: a parameter line left over from another look changes this one. So reap
-writes the whole file, where for every other file it changes only its own keys. That is **decision 4**:
+**Decision 4, answered in the user's words:** "leave it. but this needs a follow up later to be able to adopt settings
+that were set in retroarch directly. since testing settings on device is the way to find out what the reap settings
+should be". I had recommended writing it back to the config's.
 
-| | reap writes the file to what the config says | reap leaves a preset it didn't make |
-|---|---|---|
-| a preset you saved from RetroArch's menu at a system's or a core's level | `plan` lists what it would change, each number old → new, and `apply` puts it back. The first copy reap replaces is kept under `var/devices/<serial>/originals/` | kept, with a note. reap must record every preset it made, and one it made and you then changed in the menu is its own again only by that record |
-| how you keep a look you tuned in the menu | copy the numbers `plan` lists into `shaders:` | nothing to do |
-| a second `plan` | lists nothing | lists nothing |
+A preset isn't a file of independent keys: a parameter line left over from another look changes this one. So when reap
+writes a preset it writes the whole file. When it writes one is the rule:
 
-**Recommended: the first,** which is what reap does with a key you change in an app. Its cost: a look tuned in the
-menu and saved where reap writes is undone by the next `apply` unless its numbers go into the config. A preset saved
-for one game is never touched.
+| the preset at a path reap writes | reap |
+|---|---|
+| isn't there | creates it |
+| is what reap last wrote | rewrites it when the config's look has changed, so a number you change in `shaders:` reaches the device |
+| is anything else: changed in RetroArch's menu, or there before reap ever wrote one | leaves it, and `plan` says so on every run, with what differs: `note  retroarch: Snes9x/snes.slangp was changed on the device (sat 0.95; your config gives 1); reap leaves it` |
+| is what the config now says | nothing to write; it is reap's again from then on |
 
-`plan` compares the file with the wanted one by what RetroArch would load: the references or the passes with their
-paths resolved; a line a pass doesn't have as RetroArch's default for it; each value as a number, and an id the file
-doesn't set as the value loading gives it. So `sat = "1.0"` and `sat = "1.000000"` are the same, and so is a full
-preset RetroArch saved with relative paths and every pass's lines spelt out.
+- **reap records what it wrote,** for each device: `presets` in `state.json`, by app and path. It is dropped with the
+  app's other records when the app is reinstalled.
+- **To hand a preset back to reap,** remove it in RetroArch (Shaders > Remove) or copy the numbers `plan` lists into
+  `shaders:`.
+- **The switch is a key and follows reap's rule for keys:** `plan` shows the change and `apply` makes it.
+- **Adopting what was set on the device** is the follow-up the user asked for, and not in this piece: reading a
+  look, or any setting, back from RetroArch into the config. The note above is the part of it this piece has.
+
+`plan` compares the file with the wanted one, and with the one it last wrote, by what RetroArch would load: the
+references or the passes with their paths resolved; a line a pass doesn't have as RetroArch's default for it; each
+value as a number, and an id the file doesn't set as the value loading gives it. So `sat = "1.0"` and `sat =
+"1.000000"` are the same, and so is a full preset RetroArch saved with relative paths and every pass's lines spelt
+out. A game started and left must not count as a change (check S-e).
 
 ### The driver
 
-**Decision 5.** The built-in names are Slang presets and load only under Vulkan. The driver stays `gl` on a device
+**Decision 5, settled here: one note.** The built-in names are Slang presets and load only under Vulkan. The driver stays `gl` on a device
 with no known chipset, on one whose owner set `display.backend: opengl`, and on every model of a chipset whose Vulkan
 line is still waiting for check A. Today that last group is the Nova, the Thor and the Pocket DMG: the RP5 is the
 only device at hand and the only Snapdragon 865.
@@ -537,12 +560,12 @@ is written, and the switch isn't set. What `plan` says is the choice:
 
 | | on such a device |
 |---|---|
-| one note (recommended) | `note  retroarch: a shader needs its Vulkan driver and video_driver is gl here, so none is written; apps.retroarch.settings.display.backend: vulkan turns them on`. Once, however many systems; it names the systems where a core's own driver leaves only some out. Cost: it prints on every `plan` until the driver changes or the looks are `none`, on three of the four target models for now; and it is a note about built-in values, which R11 otherwise keeps silent |
+| one note (taken) | `note  retroarch: a shader needs its Vulkan driver and video_driver is gl here, so none is written; apps.retroarch.settings.display.backend: vulkan turns them on`. Once, however many systems; it names the systems where a core's own driver leaves only some out. Cost: it prints on every `plan` until the driver changes or the looks are `none`, on three of the four target models for now; and it is a note about built-in values, which R11 otherwise keeps silent |
 | the shader defaults move into the two chipset profiles, each beside its Vulkan line | nothing is wanted where Vulkan isn't the default, so nothing is said. Cost: the fifteen lines live in two profiles and a third chipset repeats them; the look is tied to the chip when only its driver is |
 | silent | R11 as written. Cost: a device that gets no shaders and no word why |
 
 - **The shader defaults therefore wait on two things for the 8 Gen 2 models:** this piece, and check A on one of them.
-- **The N64 and Saturn cores need OpenGL ES,** and RetroArch switches driver for them. Their look is `none`. A shader
+- **The N64 and Saturn cores need OpenGL ES,** and RetroArch switches driver for them. They have no look. A shader
   you set for one would be written and never load; reap can't see the switch.
 - **`auto_shaders_enable` false** is the same case with its own note, as for overrides: `retroarch:
   auto_shaders_enable is false, so the shaders for … won't take effect`, for looks your config set.
@@ -558,12 +581,12 @@ RetroArch's own record says, from the file it already reads:
 | anything else (0, 1, an older build's) | `apply` opens RetroArch once and waits for the record, as it waits for a first run's files, then closes it; `plan` says it will. Still not there: the outcome is pending, `open RetroArch and leave it until "Extracting" is gone` |
 | the installed versionCode, which isn't the shader facts' | `note  retroarch: build <n> is installed and reap's shader facts describe 1763607214; written anyway`, as for a newer app than its mapping |
 
-**Decision 9: when the first note prints.** The user's answer was that `plan` says so. Literally, that is every `plan`
-while RetroArch has a preset from reap.
+**Decision 9, settled here: with a change.** The user's answer to the research was that `plan` says so. Literally,
+that is every `plan` while RetroArch has a preset from reap.
 
 | | |
 |---|---|
-| on a `plan` that creates or changes a preset (recommended) | said when it bears on a change you are about to approve; a settled device prints nothing. Cost: after that the doubt isn't restated, though the updater may replace the pack at any time |
+| on a `plan` that creates or changes a preset (taken) | said when it bears on a change you are about to approve; a settled device prints nothing. Cost: after that the doubt isn't restated, though the updater may replace the pack at any time |
 | on every `plan` | as first answered. Cost: one more standing line on every run |
 
 - **The record means the unpacking ran to its end,** not that every file landed: RetroArch sets it after an error too.
@@ -590,8 +613,8 @@ the user's fallback applies: the pack unpacked from the APK and pushed. Designed
 ## 6. One `plan`, start to finish
 
 An RP5 with every system enabled, a near-empty config, RetroArch's shaders unpacked, plans 1 to 4 and S1 to S4 built,
-the first design's check A passed on it, and each recommendation above taken. Worked through by hand, not output.
-Plan 4's own lines (the driver, whole-number scaling) are left out.
+and the first design's check A passed on it. Worked through by hand, not output. Plan 4's own lines (the driver,
+whole-number scaling) are left out.
 
 ```
 retroarch
@@ -615,11 +638,12 @@ note  retroarch: its shaders are in its own storage, where reap can't look; its 
 
 - **Thirty lines for fifteen systems.** Fifteen presets are new. Of the fifteen overrides, plan 4 creates four on
   this screen for whole-number scaling (`gb`, `gbc`, `gamegear`, `ngpc`), which gain a line.
-- **Nothing in `retroarch.cfg`:** its switch is false already, which is the app's look.
-- **Nothing for the other eighteen systems:** their look is `none`, and nothing would load.
+- **Nothing in `retroarch.cfg`,** and nothing for the other eighteen systems: no look is set for the app or for them.
 - **A second `plan` lists nothing,** if checks S-b and S-e hold.
 - **After you change `sat` in RetroArch's menu and save the content folder's preset:**
-  `Snes9x/snes.slangp   sat   0.95 -> 1`.
+  `note  retroarch: Snes9x/snes.slangp was changed on the device (sat 0.95; your config gives 1); reap leaves it`.
+- **After you then write `sat: 0.95` under `shaders.crt.parameters`:** that note goes, and the nine other CRT presets
+  each list `sat   1 -> 0.95`.
 - **On a Nova,** once its chipset has Vulkan: each `crt` line reads `(warpY 0, sat 1.1)` and the Game Boys' carry
   their numbers. Before that: the one note of decision 5, and none of these lines.
 - **`reap config show`** has `shaders.crt.parameters.sat  1.1  built-in model profile rp-nova`, and
@@ -627,7 +651,7 @@ note  retroarch: its shaders are in its own storage, where reap can't look; its 
 
 ## 7. 120 Hz
 
-**Decision 10.** The user's answer: the beam-simulator recipe offered and off; 120 Hz as a default is a follow-up, in
+**Decision 10, answered: later, with a Nova.** The user's earlier answer: the beam-simulator recipe offered and off; 120 Hz as a default is a follow-up, in
 which the handheld systems get RetroArch's own `video_black_frame_insertion` and no shader.
 
 What "offered" needs beyond a shader:
@@ -644,7 +668,7 @@ at its defaults, is still open and shapes the middle two.
 
 | | |
 |---|---|
-| a piece of its own, after S4 and before the follow-up (recommended) | its design is written once a Nova can show check 4. This piece ships no 120 Hz name: selected on a 60 Hz panel it would only dim and flicker. Cost: an answer the user gave, "offered, off by default", is postponed by one more design |
+| a piece of its own, after S4 and before the follow-up (chosen) | its design is written once a Nova can show check 4. This piece ships no 120 Hz name: selected on a 60 Hz panel it would only dim and flicker. Cost: an answer the user gave, "offered, off by default", is postponed by one more design |
 | the last plan of this piece | the same work under this approval, designed before check 4 is seen |
 | folded into the follow-up | "offered" and "on by default" arrive together |
 
@@ -663,7 +687,7 @@ Three block a default:
 | | check | what waits on it | if it fails |
 |---|---|---|---|
 | S-a | a three-line preset in the config folder, `#reference "<dataDir>/shaders/shaders_slang/crt/crt-gdv-mini-ultra-trinitron.slangp"` with `sat` and `warpY`, loads with the switch on; `dumpsys package` prints `dataDir`, and `retroarch.cfg`'s `bundle_assets_dst_path` is the same (the research's checks 1 and 2) | every default | the pack is pushed ("If check S-a fails") |
-| S-b | the switch works by level: `video_shader_enable = "true"` in a content folder's override, with `retroarch.cfg` at false, shows the shader for that folder's games and no others; `"false"` in one stops a core's preset | decision 3's first two columns | its third: the switch on in `retroarch.cfg` while any system has a look. A `none` under a core's look then can't be honoured, and `plan` warns of each |
+| S-b | the switch works by level: `video_shader_enable = "true"` in a content folder's override, with `retroarch.cfg` at false, shows the shader for that folder's games and no others; `"false"` in one stops a core's preset | the switch as the user chose it | decision 3's last column: the switch on in `retroarch.cfg` while any system has a look. A `none` under a core's look then can't be honoured, and `plan` warns of each |
 | S-f | each built-in look, on a game of each of its systems: it loads and looks right. For a name of several, that it shows what its presets show loaded one after another in RetroArch's menu | that look's default | the name is corrected, or that system's default waits |
 
 Four shape what reap says or how it compares:
@@ -671,28 +695,30 @@ Four shape what reap says or how it compares:
 | | check | shapes | if it isn't as read |
 |---|---|---|---|
 | S-c | `bundle_assets_extract_last_version` is 0 or 1 before the unpacking ends and the versionCode after; how long the unpacking takes on a fresh install; and what a game started from ES-DE shows when the unpacking hasn't run | the note, the wait and its length | `plan` says only that reap can't look, and `apply` asks you to open RetroArch once |
-| S-d | RetroArch saves over a preset reap created (the research's check 3): Save > Content Directory Preset changes reap's file, as a `#reference` with the changed numbers; over a composed one, as a full preset with relative paths | what `plan` shows after a save, and the compare | where it can't write, RetroArch saves beside `retroarch.cfg`, where reap's file still wins: `plan` says a preset reap made can't be changed from the menu |
-| S-e | a game started and left with a preset loaded leaves the preset and the override as reap wrote them | "a second `plan` lists nothing" | the compare learns what RetroArch rewrote |
+| S-d | RetroArch saves over a preset reap created (the research's check 3): Save > Content Directory Preset changes reap's file, as a `#reference` with the changed numbers; over a composed one, as a full preset with relative paths | the note for a preset changed on the device, and the compare | where it can't write, RetroArch saves beside `retroarch.cfg`, where reap's file still wins: `plan` says a preset reap made can't be changed from the menu, and how to remove it |
+| S-e | a game started and left with a preset loaded leaves the preset and the override as reap wrote them | "a second `plan` lists nothing", and that playing a game doesn't make a preset look changed | the compare learns what RetroArch rewrote |
 | S-g | with `video_driver = "gl"`, a `.slangp` in place does nothing and shows no error | the driver note's wording | the note says what it does |
 
 Not covered by any check on the RP5: the Nova's nine numbers (decision 6), which wait for a Nova.
 
-## Decisions for the user
+## The decisions
 
-Each is put on a card, one at a time.
+Answered on 2026-12-24. The first four were put to the user on cards, one at a time. At the fifth they asked for
+questions to be short and plain and for small ones to be decided without asking, so 5 to 9 were settled here and 10
+was asked plainly.
 
-| | decision | recommended | its cost |
-|---|---|---|---|
-| 1 | the pack's presets and parameters: stored whole by `reap-scan`; names and ids stored and passes read from the APK; or all read from the APK at each run | stored whole | 5.3 MB of generated data that every command loads, a new part of `reap-scan`, an `accept` each RetroArch release |
-| 2 | the table of names: a `shaders:` key in the waterfall with names only; the same and a pack path as a value too; or a built-in file with parameters set by a setting | in the waterfall, names only | a pack preset needs a one-line name before a system can use it; one merge rule of its own, for a tier that sets `presets` |
-| 3 | the switch: at each level with `none` built in for everything else; the same with no built-in `none`; or on for the whole app | at each level, `none` built in | a shader you set up in RetroArch's menu for a system reap gives none is switched off at the next `apply`; fifteen override files; it rests on check S-b |
-| 4 | a preset at a path reap writes: written to the config's, or left when reap didn't make it | written | a look tuned in RetroArch's menu is undone by the next `apply` unless its numbers go into the config |
-| 5 | a Slang look where the driver is still OpenGL: one note; the defaults in the chipset profiles; or silent | one note | it prints on every `plan` there, which for now is three of the four target models, and it is a note about built-in values |
-| 6 | the video's numbers: the Nova's, with the pack's own built in | yes | the other three models show those looks at the pack's values until someone looks; the Nova's ship unseen by reap |
-| 7 | the Game Boy: `simpletex_lcd` alone, or the video's two presets, the first of which does nothing by the files | alone | the entry isn't literally the video's |
-| 8 | the Game Boy Color: `pixel_aa` then `lcd3x`, or `authentic_gbc`, where the video ended | the stack | not where the video ended |
-| 9 | "reap can't see the shaders": said on a `plan` that changes a preset, or on every `plan` | with a change | the doubt isn't restated on later runs |
-| 10 | the 120 Hz recipe, offered: its own piece after this one; this piece's last plan; or with the follow-up | its own piece | "offered, off by default" is postponed by one more design |
+| | decision | answer | whose | its cost |
+|---|---|---|---|---|
+| 1 | the pack's presets and parameters: stored whole by `reap-scan`; names and ids stored; or read from the APK at each run | stored whole | the user's | 5.3 MB of generated data that every command loads, a new part of `reap-scan`, an `accept` each RetroArch release |
+| 2 | the table of names: a `shaders:` key in the waterfall with names only; the same and a pack path as a value too; or a built-in file | in the waterfall, names only | the user's | a pack preset needs a one-line name before a system can use it; one merge rule of its own |
+| 3 | the switch: at each level with `none` built in for every other system; the same with no built-in `none`; or on for the whole app | at each level, no built-in `none`. I had recommended the first | the user's | a look you remove from your config, other than one of the fifteen, stays on until you write `none`; fifteen override files; it rests on check S-b |
+| 4 | a preset on the device that isn't what the config says | "leave it", with a follow-up to adopt what was set in RetroArch. I had recommended writing it back | the user's | a record of what reap wrote, for each device; a note on every `plan` while a preset differs |
+| 5 | a Slang look where the driver is still OpenGL | one note | settled here | it prints on every `plan` there, which for now is three of the four target models |
+| 6 | the video's numbers | the Nova's, with the pack's own built in | the user's rule | the other three models show those looks at the pack's values until someone looks; the Nova's ship unseen by reap |
+| 7 | the Game Boy | `simpletex_lcd` alone | settled here | the entry isn't literally the video's two presets |
+| 8 | the Game Boy Color | `pixel_aa` then `lcd3x`, as the user was shown | settled here | not where the video ended, which was `authentic_gbc` |
+| 9 | when `plan` says reap can't see the shaders | on a `plan` that changes a preset | settled here | the doubt isn't restated on later runs |
+| 10 | the 120 Hz recipe, offered | its own design, when a Nova is connected | the user's | "offered, off by default" waits for it |
 
 ## The review's findings, and what became of each
 
@@ -712,7 +738,7 @@ the 546 ids declared in more than one way, and the 81 presets that set a value o
 | 8 | a config that points a built-in name at another preset keeps the built-in parameters and won't load | a tier that sets `presets` starts the name afresh; it is in decision 2's cost |
 | 9 | the Game Boy's first pass does nothing; the video's Game Boy Color chapter ended elsewhere | the first read here from the shader and `shader_vulkan.cpp:3015-3018`, and so; decisions 7 and 8 |
 | 10 | a range error is stricter than RetroArch, and 81 pack presets break it | no range check |
-| 11 | the file-and-switch table broke for a `none` later removed, a `none` over something reap doesn't manage, and a look removed from the config | the switch is an ordinary key and the table is the preset's alone; `none` is built in for everything else, which is decision 3 with the other two as its columns |
+| 11 | the file-and-switch table broke for a `none` later removed, a `none` over something reap doesn't manage, and a look removed from the config | the switch is an ordinary key, judged against what the device holds where nothing below is managed, and the table is the preset's alone. The third case went to the user as decision 3's columns; they chose the one in which a removed look stays on |
 | 12 | on a fresh install the wait for the unpacking never happens: the cores step has already made `retroarch.cfg` | read at `cores/sideload.py:19-23`, and so. The wait is tied to the record; S-c times it |
 | 13 | composing isn't Append for a texture's lines or a shared parameter | parameters now as Append; texture lines kept, stated as reap's; S-f compares with the presets, not with Append |
 | 14 | two passes with one name do fail, by `#pragma name` too; the 1,024-parameter limit | read at `slang_reflection.hpp:82-92` and `shader_vulkan.cpp:2977-2983`, and so. The facts hold `name`; the three checks are in |
@@ -725,7 +751,7 @@ the 546 ids declared in more than one way, and the 81 presets that set a value o
 | 21 | 58 MB, 9 presets, 1,089 files | corrected; 66 MB was disk blocks |
 | 22 | "two" files against four | four, and each marked |
 | 23 | no check covers the Nova's numbers | said under the checks and in decision 6 |
-| 24 | checks that gate a default mixed with checks that word a message; S-b had no designed failure | two tables; S-b's failure is decision 3's third column |
+| 24 | checks that gate a default mixed with checks that word a message; S-b had no designed failure | two tables; S-b's failure is decision 3's last column |
 | 25 | the compare rule too short | lines a pass lacks compare as RetroArch's defaults, an unset id as the loaded value |
 | 26 | `video_driver`'s default left open | S1 reads it: `configuration.c:418-440` and `:1080-1081` |
 | not covered | a look on a core with no facts, and notes naming systems the user never touched; the first game after an update; decision 10 postpones an answer | notes count a look only where the config set it; S-c; said on the card |
@@ -740,7 +766,7 @@ the 546 ids declared in more than one way, and the 81 presets that set a value o
 | the built-in table is right for the stored facts | code: a test over `defaults.yaml`, `profiles.yaml` and `data/shaders/retroarch.json` |
 | the shader facts are what the APK holds | code: generated only, and compared at every `reap-scan shaders scan` |
 | the pack on the device is the one the facts describe | partly: the installed versionCode and RetroArch's own record. Nothing after the updater has run, and reap never lists the folder |
-| a preset is rewritten only when what would load differs | code: the compare, with tests on both forms and on the file RetroArch saved on a Nova |
+| a preset is rewritten only when it is the one reap last wrote and what would load differs | code: the record and the compare, with tests on both forms and on the file RetroArch saved on a Nova |
 | a look is right for a screen | nothing: taste. A value tuned on one model sits in that model's profile |
 | the Nova's numbers are what the video set | a person's reading of the earlier project's record of the video |
 | the switch reaches a system through its override | check S-b, once |
@@ -752,8 +778,10 @@ the 546 ids declared in more than one way, and the 81 presets that set a value o
 - A shader for a standalone app. WatermelonDS can load a Slang preset, by hand.
 - 120 Hz in any form (section 7).
 - A look for the fifteen 2D systems outside the decided fifteen. `systems.<system>.settings.display.shader` gives one.
-- A way to hand a system's shader back to RetroArch's menu: `none` switches it off, and no value means "leave it".
-  That is the first design's D6, more visible here because shaders are on by default.
+- Adopting into the config a look, or any setting, that was set in RetroArch directly. The user asked for it as a
+  follow-up (decision 4).
+- A way to hand one of the fifteen systems' shaders back to RetroArch's menu altogether: `none` switches it off, and
+  no value means "leave it" (the first design's D6). A preset you change there is left, which covers most of it.
 - A game's own preset, and the two folders RetroArch searches after the config folder.
 
 ## Cost
@@ -766,11 +794,11 @@ the 546 ids declared in more than one way, and the 81 presets that set a value o
 - **S3:** the `shader` type; `shaders:` through `config/validate.py`, `merge.py` (its one rule) and `show.py`;
   validation against the facts; the mapping's `shader` block and its checks; the `shader_preset` format handler,
   written whole and compared by meaning; `first`-layered files in `settings/scoped.py`; a condition judged at the
-  file's level; `dataDir` in `reap.device`; the wait for RetroArch's record; the notes; the defaults that are one
-  preset (twelve systems, thirteen with decision 7's recommendation); `sat` in the Nova's profile. Checks S-a to S-e
+  file's level; `dataDir` in `reap.device`; the wait for RetroArch's record; the record of what reap wrote, in `state.json`;
+  the notes; the thirteen systems' defaults that are one preset; the Nova's `sat` and its four Game Boy values. Checks S-a to S-e
   and S-g, and those looks, on the RP5.
-- **S4:** composing and its checks; the names that are stacks, with their systems' defaults and the Nova's values.
-  Those looks on the RP5.
+- **S4:** composing and its checks; the two names that are stacks, with their systems' defaults and the Nova's four
+  values for them. Those looks on the RP5.
 - **Docs:** settings.md, defaults.md, configuration.md, scanning.md, writing.md, devices.md, retroarch.md, spec.md,
   architecture.md.
 - **Not costed:** the pushed pack, built only if S-a fails; the 120 Hz recipe.

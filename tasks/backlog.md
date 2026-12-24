@@ -168,10 +168,10 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
   says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
   (docs/topics/scanning.md, "Keeping up with releases")
-- 2026-12-24 shader design → the user: ten decisions and the design's approval, put on cards: where the pack's facts
-  come from, the table's shape, the switch, a preset written whole, the note on OpenGL, the Nova's numbers, the Game
-  Boy's and the Game Boy Color's presets, when `plan` says it can't see the shaders, and where the 120 Hz recipe goes.
-  (plans/2026-12-24-display-shaders-design.md, "Decisions for the user")
+- 2026-12-24 shader design → the user: the design's approval as a whole. Its ten decisions are settled, five by the
+  user's answers; four small ones were settled in the design at their request and are theirs to overturn: one note
+  where the driver is OpenGL, `simpletex_lcd` alone for the Game Boy, the stack for the Game Boy Color, and "reap
+  can't see the shaders" said only with a change. (plans/2026-12-24-display-shaders-design.md, "The decisions")
 
 ## Waits on a named plan
 
@@ -447,7 +447,12 @@ the item, and where the detail is.
   nothing manages; a place's condition judged by the value in effect at the file's level, not by `retroarch.cfg`
   alone (`settings/places.py`, `switched_off`); the notes that name systems counting a value only where the config
   set it. (plans/2026-12-24-display-shaders-design.md, sections 2 and 5)
-- 2026-12-24 shader design → the 120 Hz recipe's own design, after shader plan S4 if decision 10 stands: the panel's
+- 2026-12-24 shader design → a later piece, its own design (the user: "this needs a follow up later to be able to
+  adopt settings that were set in retroarch directly. since testing settings on device is the way to find out what the
+  reap settings should be"): reading a look, or any setting, back from the device into the config. Until then reap
+  leaves a preset changed on the device and `plan` lists what differs. (plans/2026-12-24-display-shaders-design.md,
+  "A preset changed on the device")
+- 2026-12-24 shader design → the 120 Hz recipe's own design, when a Nova is connected (the user, decision 10): the panel's
   rate held by reap, `video_refresh_rate` and `video_shader_subframes`, a two-preset name, and the beam simulator's
   two values in the profiles of the models they suit; it waits for a Nova and the research's check 4.
   (plans/2026-12-24-display-shaders-design.md, section 7)

@@ -1,8 +1,8 @@
 # Display, the shader piece: writing its design view
 
-## Status: In progress
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:27 CST
-The design is written, reviewed, revised and committed. Its ten decisions are being put to the user; it isn't approved.
+## Status: Done
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:47 CST
+The design is written, reviewed, revised, and its ten decisions settled. It waits for the user's approval as a whole.
 
 ## Goal
 
@@ -115,9 +115,24 @@ How this run is done; what the design proposes is in the design.
   leaves: seven lines added, and the two older lines addressed to this design removed, since it answers them. A note
   for the sibling sessions is in the shared folder, `display-shaders-design-for-siblings.md`.
 
+- 2026-12-24 00:47 CST: the decisions settled and the design revised to them. Asked on cards, one at a time:
+  1, stored whole; 2, the table in the waterfall, names only; 3, the switch at each level with no built-in `none`,
+  where I had recommended a built-in `none`; 4, in the user's words, "leave it. but this needs a follow up later to be
+  able to adopt settings that were set in retroarch directly. since testing settings on device is the way to find out
+  what the reap settings should be", where I had recommended writing a changed preset back. To the fifth card the user
+  answered "read the questions-short-with-context memory before asking me more questions": short, plain, and small
+  things decided without asking. So 5 (one note on OpenGL), 7 (`simpletex_lcd` alone), 8 (the stack as shown) and 9
+  (the note with a change) were settled in the design and are named as mine there; 6 follows the user's own rule; and
+  10 was asked in two sentences: the 120 Hz recipe waits for a Nova.
+  - **My reading of "leave it",** which is an interpretation: reap leaves any preset that isn't the one it last wrote,
+    says so on every `plan` with what differs, and still updates its own presets when the config changes. That needs
+    a record of what reap wrote. The switch, a key, keeps reap's rule for keys.
+  - The backlog has the adopt follow-up, with the user's words, and its "waits on the user" line is now the approval.
+
 ## Open / blocked
 
-- **The user's ten decisions and their approval.** Nothing is planned or built before that.
+- **The user's approval of the design as a whole.** Nothing is planned or built before that. The four decisions
+  settled here (5, 7, 8, 9) are theirs to overturn.
 - **After approval:** S1 and S2 can be planned at once; S3 waits for both and for plan 4 in `main`.
 - **Not in any check on the RP5:** the Nova's nine numbers, and Vulkan on the 8 Gen 2 models (the first design's
   check A there).
