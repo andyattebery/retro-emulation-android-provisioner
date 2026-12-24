@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
-## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:52 CST
-All of S3, Task 9 included, is in `main` (`d3a3c33`). Left: what stays on the RP5 from check S-f, which is the user's to say.
+## Status: Done
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 13:02 CST
+All of S3 is in `main` (`d3a3c33`). The RP5 keeps Vulkan and three looks from check S-f, by the user's choice.
 
 ## Goal
 
@@ -184,6 +184,9 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   empty config now sets Vulkan and writes the thirteen presets. It corrected two passages of mine that said no profile
   sets Vulkan (defaults.md, the backlog) and gave a plan 4 test the driver-note exclusion. I named one more stale
   sentence to it, spec.md's Planned line on Vulkan; none of this branch's tests assume `gl` on every device.
+- 2026-12-24 13:02 CST: asked whether to put the RP5 back or keep the looks on it, the user said "Keep the looks". Nothing more was
+  written. Left on the RP5: `video_driver = "vulkan"` in `retroarch.cfg`, and the six files of 12:31 (a preset and a
+  one-key override each for the SNES, the Game Gear and the Game Boy). Told the RP5 run's thread, with the user's words.
 
 ## Summary of the final read
 
@@ -230,6 +233,8 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 
 ## Open / blocked
 
-- The RP5 has RetroArch on Vulkan and three looks from S-f. The RP5 run's thread wants `gl` and the looks out again
-  unless the user says to keep them; asked the user.
-- The other ten systems' looks are unseen on a device; in the backlog.
+- Nothing is open here. What S3 leaves for others is in `tasks/backlog.md`: the ten systems whose look wasn't looked
+  at, S4's entry points, check 57's timing, check 56's second half, the two-run first install, two lines no test
+  reaches, an abbreviated `#reference`.
+- The scratchpad's `tools/sf.py` and `sf/` (the harness and the copied workspace, which holds the record of the RP5's
+  three presets) go with the next reboot.
