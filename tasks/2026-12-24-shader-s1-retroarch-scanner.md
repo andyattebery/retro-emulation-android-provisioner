@@ -1,8 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:13 CST
-The plan is approved and being built on this branch; Tasks 1 and 2 of 6 are done.
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:16 CST
+The plan is approved and being built on this branch; Tasks 1 to 3 of 6 are done.
 
 ## Goal
 
@@ -103,7 +103,18 @@ push or rebase: the orchestration session merges. No device is used.
   the module docstring names each reader's users (the backlog's stale-docstring line). Its tests failed first (no
   `if_holds` to import), then passed. Added to the plan's cases: `!!defined(X)`, `!0 == 1`, two operands with no
   operator, `defined(1)`, and an octal `010`, which is refused, not read.
+- 2026-12-24 01:16 CST: **Task 3 done.** `_build_defines` (Android.mk and the flavor's ABIs), `_condition_in`, `_defaults` over
+  the compiled lines and `_video_driver` are in the scanner. The tests failed first (no `ANDROID_MK`), then passed. Run
+  on the real files from the scratchpad: 92 names passed, 488 macros with a default, `video_shader_enable` `false`,
+  `video_smooth` `false`, `video_driver` `gl` at `configuration.c:440`.
+  - Ruling: four cases added to the plan's "can't follow" test (a `_` name Android.mk passes for another ABI is known,
+    not refused; an `ifeq` on a function call; an `endif` with nothing open; `video_driver` no longer a key) — each is
+    a rule the plan states and gave no test — nothing if wrong, they only pin stated behaviour.
+  - Ruling: `_video_driver` runs only when the file has keys — otherwise a `configuration.c` with nothing in it would
+    report "no VIDEO_DEFAULT_DRIVER" in place of "no keys found", the message its test and scanning.md promise — none.
+  - Ruling: three older tests' `GRADLE` edits follow the fixture's new `ndk` block; the plan's `arguments` line number
+    was 6 and is 7 — the plan's count was off — none.
 
 ## Open / blocked
 
-- Tasks 3 to 6.
+- Tasks 4 to 6.

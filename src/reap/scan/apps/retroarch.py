@@ -4,7 +4,8 @@ At the release's commit it reads:
 - configuration.c: every retroarch.cfg key (SETTING_* lines), every bind (input_config_bind_map) in each
   form, its labels included, the per-player keys, the keys read or written by name; the override and remap
   places; the remap files' keys;
-- config.def.h: defaults, where a DEFAULT_* macro has exactly one plain definition;
+- config.def.h: defaults, where the Android build compiles exactly one plain definition of a DEFAULT_* macro;
+- Android.mk and build.gradle: the names the arm64 build passes with -D, which decide each #if;
 - UserPreferences.java: where retroarch.cfg lives;
 - platform_unix.c: the data folder and the folders under it, and the launcher's extras;
 - runloop.c: the core option places;
@@ -15,14 +16,22 @@ on, and raises ScanError when they've moved, so a reshaped release is a scanner 
 change (docs/topics/scanning.md#building-or-fixing-a-scanner). The key families are checked the same way: no
 binds, a bind label its reader no longer builds, no defaults, a SETTING_ line it can't read, or key strings of
 another count is a ScanError, not a set of keys gone.
+
+A default the source sets under #if is the Android arm64 build's. A name is defined when Android.mk passes it in a
+branch that build takes, or when it is one of TOOLCHAIN, what the NDK's compiler defines. Any other name isn't, but
+one that starts with an underscore, a compiler's or a system's own, has to be one the scanner knows (ELSEWHERE, or a
+name Android.mk passes for another ABI): no build file says what a compiler defines, so it's never guessed. A macro
+RetroArch's own headers define for themselves isn't followed and reads as not defined.
 """
 
 from __future__ import annotations
 
 import re
+from typing import Callable, NamedTuple
 
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Facts, Place, Scan, Key, place_item, key_item
 from reap.errors import ScanError
+from reap.scan.apps.cpp import compiled_lines, if_holds
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
@@ -40,7 +49,20 @@ PLATFORM = "frontend/drivers/platform_unix.c"
 RUNLOOP = "runloop.c"
 MANIFEST = "pkg/android/phoenix/AndroidManifest.xml"
 GRADLE = "pkg/android/phoenix/build.gradle"
+ANDROID_MK = "pkg/android/phoenix-common/jni/Android.mk"
 FLAVOR = "aarch64"  # the build reap installs (docs/topics/retroarch.md#which-retroarch)
+ABI = "arm64-v8a"  # of the flavor's ABIs, the one reap's devices run
+MAKE_GIVEN = {"TARGET_ARCH_ABI": ABI, "TARGET_ARCH": "arm64"}  # what ndk-build sets for that ABI
+# What the NDK's compiler defines for arm64, of the names RetroArch's #ifs ask for, each with its value.
+TOOLCHAIN = {"__ANDROID__": "1", "__aarch64__": "1", "__linux__": "1", "__linux": "1", "__ARM_ARCH": "8"}
+# The compilers' and systems' own names of other targets, which an arm64 Android build doesn't define; and
+# __CONFIG_DEF_H, config.def.h's include guard.
+ELSEWHERE = frozenset({
+    "_3DS", "_MSC_VER", "_M_ARM", "_M_ARM64", "_M_IA64", "_M_IX86", "_M_X64", "_WIN32", "_XBOX", "_XBOX1", "_XBOX360",
+    "__APPLE__", "__ARM_PCS_VFP", "__HAIKU__", "__MACH__", "__POWERPC__", "__PPC64__", "__PS3__", "__PSL1GHT__", "__QNX__",
+    "__WINRT__", "__arm__", "__i386__", "__i486__", "__i686__", "__powerpc64__", "__powerpc__", "__ppc64__", "__ppc__",
+    "__x86_64__", "__CONFIG_DEF_H",
+})  # fmt: skip
 CFG = "retroarch.cfg"
 REMAP = "core_remap"
 PLAYERS = 16  # MAX_USERS
@@ -67,6 +89,14 @@ _FUNCTION = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;]*$")
 _DEFINE = re.compile(r"^\s*#\s*define\s+(DEFAULT_\w+)\s+(.+?)\s*$")
 _LITERAL = re.compile(r'^(true|false|-?\d+(?:\.\d+)?f?|"[^"]*")$')
 _SECRET = re.compile(r"_(password|token|stream_key|username)$")
+_MAKE_SET = re.compile(r"^(\w+)\s*(:=|\+=|\?=|=)\s*(.*)$")
+_MAKE_IF = re.compile(r"^(ifeq|ifneq)\s*\(\s*\$\((\w+)\)\s*,([^,()$]*)\)$")
+_MAKE_CONDITIONAL = re.compile(r"^(ifeq|ifneq|ifdef|ifndef|else|endif)\b")
+_PASSED = re.compile(r"(?<![\w-])-D(\w+)(?:=(\S+))?")
+_ABIS = re.compile(r"^\s*abiFilters\b(.*)$")
+_ARGUMENTS = re.compile(r"^\s*arguments\b")
+_DRIVER = re.compile(r"\bVIDEO_DEFAULT_DRIVER\s*=\s*(VIDEO_\w+)\s*;")
+_CONDITIONAL = re.compile(r"^\s*#\s*(if|ifdef|ifndef|endif)\b")
 _TARGET = re.compile(r"^\s*targetSdkVersion\s+(\d+)")
 _SUFFIX_ID = re.compile(r"^\s*applicationIdSuffix\s+'([^']+)'")
 _VERSION = re.compile(r'android:versionName="([^"]+)"')
@@ -102,10 +132,14 @@ def is_secret(key: str) -> bool:
 def scan(tree: Tree) -> Scan:
     read = tree.read
     config = read(CONFIG).splitlines()
+    gradle = read(GRADLE).splitlines()
+    defines = _build_defines(read(ANDROID_MK).splitlines(), gradle)
     cfg: Found = {}
-    _key_lines(config, _defaults(read(DEFAULTS).splitlines()), cfg)
+    _key_lines(config, _defaults(read(DEFAULTS).splitlines(), _condition_in(DEFAULTS, defines)), cfg)
     binds, meta = _binds(config, cfg)
     _other_keys(config, cfg)
+    if cfg:  # scan() reports a file with no keys, below
+        _video_driver(config, _condition_in(CONFIG, defines), cfg)
     if not cfg:
         raise ScanError(f"{CONFIG}: no keys found")
     if not binds:
@@ -127,7 +161,7 @@ def scan(tree: Tree) -> Scan:
     _overrides(config, cfg, places, where)
     _remaps(config, cfg, places, where)
     _core_options(read(RUNLOOP).splitlines(), cfg, places, where)
-    build, build_where = _build(manifest, read(GRADLE).splitlines())
+    build, build_where = _build(manifest, gradle)
     where["build"] = build_where
     version, where["version"] = _version(manifest)
     input, where["input"] = _input(cfg, meta)
@@ -150,10 +184,114 @@ def _plain(literal: str) -> str:
     return literal
 
 
-def _defaults(lines: list[str]) -> dict[str, str]:
-    """DEFAULT_* macros defined exactly once, as a plain literal. Ones defined once per platform are left out."""
+class Defines(NamedTuple):
+    """What the Android arm64 build passes with -D: each name `passed` with its value ("1" where -D gives none), the
+    names passed only under a condition the reader can't follow (`maybe`), and every name Android.mk has a -D for,
+    in a branch the build takes or not (`named`)."""
+
+    passed: dict[str, str]
+    maybe: frozenset[str]
+    named: frozenset[str]
+
+
+def _build_defines(mk: list[str], gradle: list[str]) -> Defines:
+    """Android.mk's -D names for the ABI reap's devices run, following its ifeq and ifneq on a variable ndk-build
+    sets (MAKE_GIVEN) or the file itself does. A variable nothing sets is empty, as make has it, so build.gradle
+    mustn't hand ndk-build one. Where a variable's value can't be known (one set from a shell command), the names in
+    both branches are `maybe`. A conditional of another shape is a scanner problem."""
+    abis = [m.group(1) for _number, line in _flavor(gradle) if (m := _ABIS.match(line))]
+    if not any(f"'{ABI}'" in listed for listed in abis):
+        raise ScanError(f"{GRADLE}: the {FLAVOR} flavor no longer builds {ABI}")
+    for number, line in enumerate(gradle, 1):
+        if _ARGUMENTS.match(line) and "=" in line:
+            raise ScanError(f"{GRADLE}:{number}: ndk-build is given a variable, which the scanner doesn't follow")
+    variables: dict[str, str | None] = {}  # None: set, to a value the reader can't know
+    taken: list[bool | None] = []  # per open conditional: whether its branch is taken; None where that isn't known
+    passed: dict[str, str] = {}
+    maybe: set[str] = set()
+    named: set[str] = set()
+    for number, text in _joined(mk):
+        line = text.strip()
+        if not line or line.startswith("#"):
+            continue
+        if _MAKE_CONDITIONAL.match(line):
+            if line in ("else", "endif"):
+                if not taken:
+                    raise ScanError(f"{ANDROID_MK}:{number}: {line} with no conditional open")
+                if line == "endif":
+                    taken.pop()
+                elif taken[-1] is not None:
+                    taken[-1] = not taken[-1]
+                continue
+            condition = _MAKE_IF.match(line)
+            if condition is None:
+                raise ScanError(f"{ANDROID_MK}:{number}: can't follow {line}")
+            word, variable, wanted = condition.groups()
+            value = MAKE_GIVEN[variable] if variable in MAKE_GIVEN else variables.get(variable, "")
+            taken.append(None if value is None else (value == wanted.strip()) == (word == "ifeq"))
+            continue
+        names = _PASSED.findall(line)
+        named.update(name for name, _value in names)
+        if any(branch is False for branch in taken):
+            continue
+        known = all(branch is True for branch in taken)
+        assignment = _MAKE_SET.match(line)
+        if assignment:
+            variable, how, value = assignment.groups()
+            plain = how in (":=", "=") and "$(" not in value and known
+            variables[variable] = value.strip() if plain else None
+        for name, value in names:
+            if known:
+                passed[name] = value or "1"
+            else:
+                maybe.add(name)
+    if taken:
+        raise ScanError(f"{ANDROID_MK}: a conditional never ends")
+    if "ANDROID" not in passed:
+        raise ScanError(f"{ANDROID_MK}: no -DANDROID, so this isn't how the Android build is compiled any more")
+    return Defines(passed, frozenset(maybe - passed.keys()), frozenset(named))
+
+
+def _joined(lines: list[str]) -> list[tuple[int, str]]:
+    """A makefile's lines, each one that ends in a backslash joined with the next: (1-based first line, text)."""
+    out: list[tuple[int, str]] = []
+    held, first = "", 0
+    for number, line in enumerate(lines, 1):
+        first = first or number
+        if line.rstrip().endswith("\\"):
+            held += line.rstrip()[:-1] + " "
+            continue
+        out.append((first, held + line))
+        held, first = "", 0
+    if held:
+        out.append((first, held))
+    return out
+
+
+def _condition_in(file: str, defines: Defines) -> Callable[[str, int], bool]:
+    """Whether the Android arm64 build takes a #if in `file` (the module docstring has the rule)."""
+
+    def condition(expression: str, number: int) -> bool:
+        def value(name: str) -> str | None:
+            if name in defines.maybe:
+                raise ScanError(f"{file}:{number}: #if names {name}, which {ANDROID_MK} passes only under a condition this scanner can't follow")
+            if name in defines.passed:
+                return defines.passed[name]
+            if name in TOOLCHAIN:
+                return TOOLCHAIN[name]
+            if name.startswith("_") and name not in defines.named and name not in ELSEWHERE:
+                raise ScanError(f"{file}:{number}: #if names {name}, a compiler's or a system's macro this scanner doesn't know")
+            return None
+
+        return if_holds(expression, value, f"{file}:{number}")
+
+    return condition
+
+
+def _defaults(lines: list[str], condition: Callable[[str, int], bool]) -> dict[str, str]:
+    """DEFAULT_* macros the Android build compiles exactly one definition of, a plain literal."""
     seen: dict[str, list[str]] = {}
-    for line in lines:
+    for _number, line in compiled_lines(lines, 0, len(lines) - 1, condition, DEFAULTS):
         match = _DEFINE.match(line)
         if match:
             seen.setdefault(match.group(1), []).append(match.group(2))
@@ -161,6 +299,60 @@ def _defaults(lines: list[str]) -> dict[str, str]:
     if not defaults:
         raise ScanError(f"{DEFAULTS}: no DEFAULT_* macro defined once as a plain value")
     return defaults
+
+
+def _outermost_if(lines: list[str], index: int, file: str) -> tuple[int, int]:
+    """0-based (start, end) of the outermost #if around a line, to its #endif; the line itself where none is."""
+    opened: list[int] = []
+    for at, line in enumerate(lines[:index]):
+        directive = _CONDITIONAL.match(line)
+        if directive is None:
+            continue
+        if directive.group(1) != "endif":
+            opened.append(at)
+        elif not opened:
+            raise ScanError(f"{file}:{at + 1}: #endif without #if")
+        else:
+            opened.pop()
+    if not opened:
+        return index, index
+    depth = len(opened)
+    for at in range(index, len(lines)):
+        directive = _CONDITIONAL.match(lines[at])
+        if directive is not None:
+            depth += -1 if directive.group(1) == "endif" else 1
+            if depth == 0:
+                return opened[0], at
+    raise ScanError(f"{file}: a #if never ends")
+
+
+def _driver_name(lines: list[str], driver: str) -> str:
+    """The name config_get_default_video gives a video driver's enum value, which is what video_driver holds."""
+    _line, body = _body(lines, "config_get_default_video", CONFIG)
+    name = re.search(rf'case {driver}:\s*return "([^"]+)";', "\n".join(body))
+    if name is None:
+        raise ScanError(f"{CONFIG}: config_get_default_video no longer names {driver}")
+    return name.group(1)
+
+
+def _video_driver(lines: list[str], condition: Callable[[str, int], bool], found: Found) -> None:
+    """video_driver's default: its SETTING_ line has none, and config_set_defaults gives it
+    config_get_default_video(), the name of the VIDEO_DEFAULT_DRIVER the build compiles, picked by a chain of #ifs."""
+    first = next((index for index, line in enumerate(lines) if _DRIVER.search(line)), None)
+    if first is None:
+        raise ScanError(f"{CONFIG}: no VIDEO_DEFAULT_DRIVER, which video_driver's default is read from")
+    start, end = _outermost_if(lines, first, CONFIG)
+    chosen = [(number, m.group(1)) for number, line in compiled_lines(lines, start, end, condition, CONFIG) if (m := _DRIVER.search(line))]
+    if len(chosen) != 1:
+        raise ScanError(f"{CONFIG}: the build compiles {len(chosen)} VIDEO_DEFAULT_DRIVER lines, not one")
+    number, driver = chosen[0]
+    name = _driver_name(lines, driver)
+    text = "\n".join(lines)
+    takes = r"\bdef_video\s*=\s*config_get_default_video\(\);", r"settings->arrays\.video_driver,\s*def_video\)"
+    if not all(re.search(pattern, text) for pattern in takes):
+        raise ScanError(f"{CONFIG}: video_driver no longer takes config_get_default_video")
+    _require(found, "video_driver")
+    found["video_driver"] = (found["video_driver"][0], name, f"{CONFIG}:{number}")
 
 
 def _key_lines(lines: list[str], defaults: dict[str, str], found: Found) -> None:
@@ -516,14 +708,23 @@ def _target(block: Lines) -> tuple[int, int] | None:
     return next(((int(m.group(1)), n) for n, line in block if (m := _TARGET.match(line))), None)
 
 
+def _android(gradle: list[str]) -> Lines:
+    return _gradle_block(list(enumerate(gradle, 1)), "android", "at the top level")[1:-1]
+
+
+def _flavor(gradle: list[str]) -> Lines:
+    """android { productFlavors { FLAVOR } }, the build reap installs."""
+    return _gradle_block(_gradle_block(_android(gradle), "productFlavors", "in android")[1:-1], FLAVOR, "in productFlavors")
+
+
 def _build(manifest: list[str], gradle: list[str]) -> tuple[Build, str]:
-    """The manifest's package plus the suffix of android { productFlavors { FLAVOR } }, and that flavor's target
-    SDK, or else android { defaultConfig }'s."""
+    """The manifest's package plus the flavor's suffix, and that flavor's target SDK, or else
+    android { defaultConfig }'s."""
     package = next(((m.group(1), n) for n, line in enumerate(manifest, 1) if (m := _PACKAGE.search(line))), None)
     if package is None:
         raise ScanError(f"{MANIFEST}: no package")
-    android = _gradle_block(list(enumerate(gradle, 1)), "android", "at the top level")[1:-1]
-    flavor = _gradle_block(_gradle_block(android, "productFlavors", "in android")[1:-1], FLAVOR, "in productFlavors")
+    android = _android(gradle)
+    flavor = _flavor(gradle)
     suffix = next((m.group(1) for _n, line in flavor if (m := _SUFFIX_ID.match(line))), "")
     target = _target(flavor) or _target(_gradle_block(android, "defaultConfig", "in android"))
     if target is None:

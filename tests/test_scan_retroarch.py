@@ -12,6 +12,32 @@ CONFIG = """\
 #define DECLARE_BIND(base, bind, desc) { #base, desc, 0, bind, true }
 #define DECLARE_META_BIND(level, base, bind, desc) { #base, desc, level, bind, true }
 
+#if defined(HAVE_METAL)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_METAL;
+#elif defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_GL;
+#elif defined(HAVE_VULKAN)
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_VULKAN;
+#else
+static const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_NULL;
+#endif
+
+const char *config_get_default_video(void)
+{
+   enum video_driver_enum default_driver = VIDEO_DEFAULT_DRIVER;
+
+   switch (default_driver)
+   {
+      case VIDEO_GL:
+         return "gl";
+      case VIDEO_VULKAN:
+         return "vulkan";
+      case VIDEO_NULL:
+         break;
+   }
+   return "null";
+}
+
 const struct input_bind_map input_config_bind_map[RARCH_BIND_LIST_END_NULL] = {
    DECLARE_BIND(b,                             RETRO_DEVICE_ID_JOYPAD_B,     MENU_ENUM_LABEL_VALUE_INPUT_JOYPAD_B),
    DECLARE_BIND(a,                             RETRO_DEVICE_ID_JOYPAD_A,     MENU_ENUM_LABEL_VALUE_INPUT_JOYPAD_A),
@@ -31,6 +57,11 @@ static struct config_bool_setting *populate_settings_bool(settings_t *settings, 
    SETTING_BOOL("auto_remaps_enable",            &settings->bools.auto_remaps_enable, true, true, false);
    SETTING_BOOL("global_core_options",           &settings->bools.global_core_options, true, false, false);
    SETTING_BOOL("input_remap_sort_by_controller_enable",      &settings->bools.input_remap_sort_by_controller_enable, true, false, false);
+   SETTING_BOOL("video_shader_enable",           &settings->bools.video_shader_enable, true, DEFAULT_SHADER_ENABLE, false);
+   SETTING_BOOL("auto_shaders_enable",           &settings->bools.auto_shaders_enable, true, DEFAULT_AUTO_SHADERS_ENABLE, false);
+#ifdef HAVE_WASAPI
+   SETTING_BOOL("audio_wasapi_exclusive_mode",   &settings->bools.audio_wasapi_exclusive_mode, true, DEFAULT_WASAPI_EXCLUSIVE_MODE, false);
+#endif
 }
 
 static struct config_uint_setting *populate_settings_uint(settings_t *settings, int *size)
@@ -44,6 +75,7 @@ static struct config_uint_setting *populate_settings_uint(settings_t *settings, 
    SETTING_PATH("input_remapping_directory",     settings->paths.directory_input_remapping, false, NULL, true);
    SETTING_PATH("core_options_path",             settings->paths.path_core_options, false, NULL, true);
    SETTING_ARRAY("audio_driver",                 settings->arrays.audio_driver, false, NULL, true);
+   SETTING_ARRAY("video_driver",                 settings->arrays.video_driver, false, NULL, true);
    SETTING_ARRAY("cheevos_password",             settings->arrays.cheevos_password, false, NULL, true);
    for (i = 0; i < MAX_USERS; i++)
    {
@@ -53,6 +85,16 @@ static struct config_uint_setting *populate_settings_uint(settings_t *settings, 
       strlcpy(key + _len, "_reserved_device", sizeof(key) - _len);
       SETTING_ARRAY(strdup(key), settings->arrays.input_reserved_devices[i], false, NULL, true);
    }
+}
+
+void config_set_defaults(void *data)
+{
+   const char *def_video            = config_get_default_video();
+   const char *def_audio            = config_get_default_audio();
+   if (def_video)
+      configuration_set_string(settings,
+            settings->arrays.video_driver,
+            def_video);
 }
 
 static bool config_load_file(global_t *global, const char *path, settings_t *settings)
@@ -179,13 +221,56 @@ bool input_remapping_save_file(const char *path)
 """
 
 DEFAULTS = """\
-#if defined(HAVE_X)
+#ifndef __CONFIG_DEF_H
+#define __CONFIG_DEF_H
+#if defined(_3DS) || defined(GEKKO)
 #define DEFAULT_VIDEO_SMOOTH true
 #else
 #define DEFAULT_VIDEO_SMOOTH false
 #endif
+#ifdef RARCH_CONSOLE
+#define DEFAULT_SHADER_ENABLE true
+#else
+#define DEFAULT_SHADER_ENABLE false
+#endif
+#define DEFAULT_AUTO_SHADERS_ENABLE true
+#ifdef HAVE_WASAPI
+#define DEFAULT_WASAPI_EXCLUSIVE_MODE false
+#endif
 #define DEFAULT_CONFIG_SAVE_ON_EXIT true
 #define DEFAULT_CONTENT_HISTORY_SIZE 200
+#endif
+"""
+
+ANDROID_MK = """\
+# what ndk-build compiles RetroArch with
+HAVE_VULKAN := 1
+GIT_VERSION := $(shell git rev-parse --short HEAD 2>/dev/null)
+ifneq ($(GIT_VERSION),)
+   DEFINES += -DHAVE_GIT_VERSION -DGIT_VERSION=$(GIT_VERSION)
+endif
+ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
+   DEFINES += -D__ARM_NEON__ -DANDROID_ARM_V7
+endif
+ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
+   DEFINES += -DANDROID_AARCH64
+endif
+ifeq ($(GLES),3)
+   DEFINES += -DHAVE_OPENGLES3
+else
+   DEFINES += -DHAVE_OPENGLES2
+endif
+DEFINES += -DRARCH_MOBILE \\
+\t   -DANDROID \\
+\t   -DHAVE_OPENGLES \\
+\t   -DHAVE_GLSL \\
+\t   -DINLINE=inline
+ifeq ($(HAVE_VULKAN),1)
+DEFINES += -DHAVE_VULKAN \\
+\t   -DHAVE_SLANG \\
+\t   -DHAVE_SPIRV_CROSS
+endif
+LOCAL_CFLAGS += -Wall -std=gnu99 $(DEFINES)
 """
 
 PREFERENCES = """\
@@ -274,11 +359,19 @@ android {
   compileSdkVersion 30
   defaultConfig {
     minSdkVersion 16
+    externalNativeBuild {
+      ndkBuild {
+        arguments "-j4"
+      }
+    }
     targetSdkVersion 28
   }
   productFlavors {
     aarch64 {
       applicationIdSuffix '.aarch64'
+      ndk {
+        abiFilters 'arm64-v8a', 'x86_64'
+      }
     }
     playStorePlus {
       minSdkVersion 26
@@ -299,6 +392,7 @@ def tree(**changes):
         retroarch.RUNLOOP: RUNLOOP,
         retroarch.MANIFEST: MANIFEST,
         retroarch.GRADLE: GRADLE,
+        retroarch.ANDROID_MK: ANDROID_MK,
     }
     files.update({getattr(retroarch, name): text for name, text in changes.items()})
     return DictTree(files)
@@ -331,10 +425,61 @@ def test_keys_come_with_types_and_plain_defaults():
     assert scan.where[key_item(CFG, ("config_save_on_exit",))] == where('"config_save_on_exit"')
 
 
-def test_a_default_defined_per_platform_or_not_a_macro_is_left_out():
-    s = by_key(retroarch.scan(tree()))
-    assert s[(CFG, ("video_smooth",))].default is None
-    assert s[(CFG, ("input_autodetect_enable",))].default is None
+def test_a_default_set_per_platform_is_the_android_builds():
+    scan = retroarch.scan(tree())
+    s = by_key(scan)
+    assert s[(CFG, ("video_smooth",))].default == "false"
+    assert s[(CFG, ("video_shader_enable",))].default == "false"
+    assert s[(CFG, ("auto_shaders_enable",))].default == "true"
+    assert s[(CFG, ("audio_wasapi_exclusive_mode",))].default is None  # its macro is another platform's
+    assert s[(CFG, ("input_autodetect_enable",))].default is None  # not a macro
+
+
+def test_the_video_drivers_default_is_the_one_the_build_compiles():
+    scan = retroarch.scan(tree())
+    assert by_key(scan)[(CFG, ("video_driver",))] == Key(CFG, ("video_driver",), "string", "gl")
+    assert scan.where[key_item(CFG, ("video_driver",))] == where("VIDEO_DEFAULT_DRIVER = VIDEO_GL;")
+
+
+def test_a_build_without_opengl_defaults_to_vulkan():
+    mk = ANDROID_MK.replace("\t   -DHAVE_OPENGLES \\\n", "")
+    assert mk != ANDROID_MK
+    assert by_key(retroarch.scan(tree(ANDROID_MK=mk)))[(CFG, ("video_driver",))].default == "vulkan"
+
+
+def test_a_macro_the_build_compiles_twice_has_no_default():
+    defaults = DEFAULTS.replace("#define DEFAULT_CONFIG_SAVE_ON_EXIT true", "#define DEFAULT_CONFIG_SAVE_ON_EXIT true\n#define DEFAULT_CONFIG_SAVE_ON_EXIT false")
+    assert by_key(retroarch.scan(tree(DEFAULTS=defaults)))[(CFG, ("config_save_on_exit",))].default is None
+
+
+@pytest.mark.parametrize(
+    "name, old, new, message",
+    [
+        ("DEFAULTS", "defined(_3DS)", "defined(__NEW_OS__)", r"config\.def\.h:3: #if names __NEW_OS__, a compiler's or a system's macro this scanner doesn't know"),
+        ("DEFAULTS", "#ifdef RARCH_CONSOLE", "#ifdef HAVE_GIT_VERSION", r"config\.def\.h:8: #if names HAVE_GIT_VERSION, which pkg/android/phoenix-common/jni/Android\.mk passes only under a condition"),
+        ("DEFAULTS", "defined(_3DS) || defined(GEKKO)", "defined(_3DS) + 1", r"config\.def\.h:3: can't read #if"),
+        ("DEFAULTS", "#ifdef HAVE_WASAPI", "#ifdef __ARM_NEON__", None),  # a name Android.mk passes for another ABI is known
+        ("ANDROID_MK", "ifeq ($(GLES),3)", "ifdef GLES", r"Android\.mk:13: can't follow ifdef GLES"),
+        ("ANDROID_MK", "ifeq ($(GLES),3)", "ifeq ($(findstring 3,$(GLES)),3)", r"Android\.mk:13: can't follow ifeq"),
+        ("ANDROID_MK", "\t   -DANDROID \\\n", "", r"Android\.mk: no -DANDROID"),
+        ("ANDROID_MK", "ifeq ($(HAVE_VULKAN),1)", "ifeq ($(HAVE_VULKAN),1)\nifeq ($(X),1)", r"Android\.mk: a conditional never ends"),
+        ("ANDROID_MK", "LOCAL_CFLAGS", "endif\nLOCAL_CFLAGS", r"Android\.mk:28: endif with no conditional open"),
+        ("GRADLE", "abiFilters 'arm64-v8a', 'x86_64'", "abiFilters 'x86_64'", r"build\.gradle: the aarch64 flavor no longer builds arm64-v8a"),
+        ("GRADLE", 'arguments "-j4"', 'arguments "-j4", "GLES=3"', r"build\.gradle:7: ndk-build is given a variable"),
+        ("CONFIG", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;\nstatic const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_NULL;", r"configuration\.c: the build compiles 2 VIDEO_DEFAULT_DRIVER lines, not one"),
+        ("CONFIG", 'return "gl";', "return video_gl_name();", r"configuration\.c: config_get_default_video no longer names VIDEO_GL"),
+        ("CONFIG", "def_video            = config_get_default_video();", "def_video            = NULL;", r"configuration\.c: video_driver no longer takes config_get_default_video"),
+        ("CONFIG", 'SETTING_ARRAY("video_driver"', 'SETTING_ARRAY("video_drv"', r"configuration\.c: video_driver isn't a key"),
+    ],
+)
+def test_a_build_the_scanner_cant_follow_is_a_scanner_problem(name, old, new, message):
+    text = globals()[name].replace(old, new)
+    assert text != globals()[name]
+    if message is None:
+        retroarch.scan(tree(**{name: text}))
+        return
+    with pytest.raises(ScanError, match=message):
+        retroarch.scan(tree(**{name: text}))
 
 
 def test_secrets_are_matched_by_whole_suffix():
@@ -403,11 +548,11 @@ def test_the_remap_files_keys_are_listed_once_under_the_core_remap():
 
 
 def test_every_key_is_counted_once():
-    # retroarch.cfg: 18 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
+    # retroarch.cfg: 22 keys, 2 binds x 16 players x 6 forms, 2 hotkeys x 6 forms, 3 per-player or per-port
     # families x 16, 2 keys read by name; core_remap: 823
     scan = retroarch.scan(tree())
-    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 18 + 192 + 12 + 48 + 2
-    assert len(scan.facts.keys) == 272 + 823
+    assert sum(1 for s in scan.facts.keys if s.file == CFG) == 22 + 192 + 12 + 48 + 2
+    assert len(scan.facts.keys) == 276 + 823
 
 
 def test_the_data_folder_and_its_launcher_extras():
@@ -508,7 +653,8 @@ def test_build_version_and_controllers():
 
 
 def test_the_aarch64_flavors_own_target_sdk_wins():
-    gradle = GRADLE.replace("applicationIdSuffix '.aarch64'\n    }\n    playStorePlus", "applicationIdSuffix '.aarch64'\n      targetSdkVersion 30\n    }\n    playStorePlus")
+    gradle = GRADLE.replace("applicationIdSuffix '.aarch64'\n      ndk {", "applicationIdSuffix '.aarch64'\n      targetSdkVersion 30\n      ndk {")
+    assert gradle != GRADLE
     assert retroarch.scan(tree(GRADLE=gradle)).facts.build.target_sdk == 30
 
 
@@ -606,7 +752,8 @@ def test_an_aarch64_block_outside_product_flavors_isnt_the_flavor():
 
 
 def test_a_flavor_missing_from_product_flavors_is_a_scanner_problem():
-    gradle = GRADLE.replace("    aarch64 {\n      applicationIdSuffix '.aarch64'\n    }\n", "")
+    gradle = GRADLE.replace("    aarch64 {\n      applicationIdSuffix '.aarch64'\n      ndk {\n        abiFilters 'arm64-v8a', 'x86_64'\n      }\n    }\n", "")
+    assert gradle != GRADLE
     gradle = gradle.replace("  productFlavors {", SOURCE_SETS + "  productFlavors {")
     with pytest.raises(ScanError, match=r"build\.gradle: no aarch64 block in productFlavors"):
         retroarch.scan(tree(GRADLE=gradle))
