@@ -221,6 +221,9 @@ Beside a `display.resolution_scale` of `auto` is what it comes to on this device
 `auto (3)` for one app's own. What `display.integer_scale` gives each system isn't shown: `reap plan` says it beside each file
 it changes.
 
+A built-in setting for one app, core or system shows `(unused)` where you set that setting for every app, since any value of
+yours beats a built-in one ([settings.md](settings.md#overrides-for-one-app-core-or-system)).
+
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
 

@@ -432,6 +432,10 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-24 display plan 4, its code review: a system on a core of yours that has no stored facts gets no whole-number scaling and no
+  note, though a general `display.integer_scale: true` asks for it. No shipped core lacks facts. (src/reap/settings/scoped.py, `_layered`)
+- 2026-12-24 display plan 4, its code review: the note `the size <core> draws <system> at isn't known` also prints under
+  `display.aspect: stretch`, where the size doesn't matter. (src/reap/settings/wanted.py, `app_wanted`)
 - 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
   `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
   leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two

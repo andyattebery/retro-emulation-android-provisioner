@@ -5,7 +5,7 @@ a frontend's emulator for each enabled system (`_frontend`), and the cores' and 
 from __future__ import annotations
 
 import posixpath
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from reap.appdata import Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
 from reap.config.resolve import Resolved
@@ -290,14 +290,22 @@ def _core_files(
 ) -> list[KeyChange | Note]:
     """One core's files, `located` being its core file and `listed` what its folder holds: each of `levels`' files, when a
     value wanted there differs from the file below or the file is listed; then the layered-files check of what else the
-    folder holds. A note a level's values give that the level below doesn't (a value that can't be encoded) is named by
-    its level."""
+    folder holds. A key reap wants no value for in the file below compares as what that file holds now, yours or the app's.
+    A note a level's values give that the level below doesn't (a value that can't be encoded) is named by its level."""
     facts = reads.facts
     source = facts.places[core_place].keys_from
     twins = [path for path in listed if path != located.path and path.casefold() == located.path.casefold()]
     if located.path in listed or not (twins and reads.exists(located.path)):  # else storage ignores case: the core's own file
         twins = []
     ours = {located.path, *twins}
+    there = located.path in listed or bool(twins)
+
+    def held_below(key_path: tuple[str, ...], index: int) -> str | None:
+        """What the files below a level hold for a key: the core's, for a system's, else the app's own."""
+        core = reads.document(core_place, located.scoped) if index > 0 and there else None
+        held = core.get(key_path) if core is not None else None
+        return held if held is not None else reads.read_key(source, key_path)
+
     seen = {item.text for item in app_level if isinstance(item, Note)}
     got: list[KeyChange | Note] = []
     for index, level in enumerate(levels):
@@ -308,8 +316,12 @@ def _core_files(
         path = located.path if index == 0 else reads.located(place, level.scoped).path
         ours.add(path)
         if level.differs(source) or path in listed or (index == 0 and twins):
-            got += rescope(level.changes, facts, scope, level.scoped, level.below)
-    return got + _layers(reads, key, located, [path for path in listed if path not in ours], levels[0].below)
+            got += [
+                change if change.below is not None else replace(change, below=held_below(change.key, index))
+                for change in rescope(level.changes, facts, scope, level.scoped, level.below)
+            ]
+    managed = dict.fromkeys(k for level in levels for _file, k in (*level.below, *_below(level.changes, source)))
+    return got + _layers(reads, key, located, [path for path in listed if path not in ours], list(managed))
 
 
 def _listed(reads: Reads, key: str, folder: str | None) -> tuple[list[str], list[Note]]:
@@ -323,18 +335,15 @@ def _listed(reads: Reads, key: str, folder: str | None) -> tuple[list[str], list
         return [], [Note(f"{key}: can't list {folder}, so reap can't see the files in it: {exc}")]
 
 
-def _layers(
-    reads: Reads, key: str, located: Located, others: list[str], below: dict[tuple[str, tuple[str, ...]], str]
-) -> list[Note]:
+def _layers(reads: Reads, key: str, located: Located, others: list[str], managed: list[tuple[str, ...]]) -> list[Note]:
     """The layered-files check (design decision 7): each of `others`, the rest of the core's folder, that is of the
     core file's kind (its extension: a folder's or a game's file) is read, and one that holds a key reap manages
-    for the core gets a note, since it beats the core's file for the games it covers; reap leaves it. One reap
-    can't read or parse is a note too."""
+    for the core or one of its systems (`managed`) gets a note, since it beats theirs for the games it covers; reap leaves
+    it. One reap can't read or parse is a note too."""
     if not others:  # a core folder that isn't there, or can't be listed, has none
         return []
     place = reads.facts.places[located.place]
     extension = posixpath.splitext(located.path)[1]
-    managed = [k for _file, k in below]
     got = []
     for path in [path for path in others if path.endswith(extension)]:
         try:

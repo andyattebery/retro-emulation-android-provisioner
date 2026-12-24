@@ -99,3 +99,13 @@ def test_config_show_says_what_auto_comes_to_for_each_wanted_app(tmp_path, props
     assert rows["apps.dolphin.settings.display.resolution_scale"].split("scale", 1)[1].split("  config.yaml")[0].strip() == dolphins
     assert rows["settings.display.resolution_scale"].split("scale", 1)[1].split("  built-in")[0].strip() == shared
     assert rows["settings.display.integer_scale"].split()[1:3] == ["true", "config.yaml"]  # its answer is each system's
+
+
+def test_a_built_in_value_yours_beats_is_marked_unused(tmp_path):
+    (tmp_path / "config.yaml").write_text("system_set: none\nsettings: {display: {resolution_scale_max: 3}}\n", encoding="utf-8")
+    out = io.StringIO()
+    assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice(props=device_props(**RP5))]), out=out) == 0
+    rows = {line.split()[0]: line.split()[1:3] for line in out.getvalue().splitlines()}
+    assert rows["apps.dolphin.settings.display.resolution_scale_max"] == ["1", "(unused)"]
+    assert rows["settings.display.resolution_scale_max"] == ["3", "config.yaml"]
+    assert rows["cores.snes9x.builds"][0] != "(unused)"

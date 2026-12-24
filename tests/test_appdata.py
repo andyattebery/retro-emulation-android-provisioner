@@ -183,7 +183,7 @@ COMMIT = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 SOURCE = Source("https://github.com/libretro/RetroArch.git", "v1.22.2", COMMIT)
 STORED = StoredScan("retroarch", SOURCE, FACTS)
 SETTINGS = load_settings()
-QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
+QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F, 808080 or 4:3 as a number), so quote it"
 
 
 def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):

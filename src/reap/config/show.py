@@ -48,9 +48,13 @@ def _screen(value: dict) -> str:
 MODEL_ROWS = {("controller",): _controller, ("screen",): _screen}
 
 
-def _unused(path: tuple[str, ...], values: dict) -> bool:
+def _unused(path: tuple[str, ...], resolved: Resolved) -> bool:
+    """Whether a value has no effect: a core under another emulator than RetroArch, or a built-in setting for one app, core
+    or system where you set that setting for every app, since any of yours beats a built-in one."""
     if len(path) == 3 and path[0] == "systems" and path[2] == "core":
-        return values["systems"][path[1]].get("emulator") != "retroarch"
+        return resolved.values["systems"][path[1]].get("emulator") != "retroarch"
+    if len(path) == 5 and path[2] == "settings":
+        return path not in resolved.yours and path[2:] in resolved.yours
     return False
 
 
@@ -69,7 +73,7 @@ def render(
         elif path in MODEL_ROWS:
             text = MODEL_ROWS[path](value)
         else:
-            text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
+            text = _text(value) + (" (unused)" if _unused(path, resolved) else "")
             text += f" ({answers[path]})" if path in answers else ""
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
     key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)

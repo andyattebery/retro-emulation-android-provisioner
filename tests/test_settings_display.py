@@ -108,6 +108,31 @@ def test_a_value_the_rule_no_longer_gives_is_put_back(tmp_path):
     assert ("Snes9x/snes.cfg", "'false'   (4x is 83.0% of the screen)") in whole(b.step.plan(b.run, b.earlier))
 
 
+@pytest.mark.parametrize("own", ["systems", "cores"])
+def test_your_false_for_one_system_or_core_arrives_where_the_rule_has_no_screen_for_the_rest(tmp_path, own):
+    config = "settings: {display: {integer_scale: true}}\nsystems: {nintendo_snes: {enabled: true%s}}\n"
+    false = "settings: {display: {integer_scale: false}}"
+    config = config % f", {false}" if own == "systems" else config % "" + f"cores: {{snes9x: {{{false}}}}}\n"
+    b = nova_bench(tmp_path, config=config, cfg=OVERRIDES_ON + b'video_scale_integer = "true"\n')  # yours, from RetroArch's menu
+    b.run.resolved.values["screen"] = None
+    plan = b.step.plan(b.run, b.earlier)
+    assert whole(plan) == [("Snes9x/snes.cfg" if own == "systems" else "Snes9x/Snes9x.cfg", "'false'")]
+    b.step.apply(b.run, plan, b.earlier)
+    assert whole(b.step.plan(b.run, b.earlier)) == []
+    if own == "systems":  # over what the core's file holds, not only the app's
+        b = nova_bench(tmp_path / "core", config=config)
+        b.run.resolved.values["screen"] = None
+        b.dev.remote_files[f"{RA_CONFIG}/Snes9x/Snes9x.cfg"] = b'video_scale_integer = "true"\n'
+        assert whole(b.step.plan(b.run, b.earlier)) == [("Snes9x/snes.cfg", "'false'")]
+
+
+def test_a_games_file_that_beats_what_only_a_core_sets_is_noted(tmp_path):
+    b = nova_bench(tmp_path, config="systems: {nintendo_snes: {enabled: true}}\ncores: {snes9x: {settings: {display: {filter: bilinear}}}}\n")
+    game = f"{RA_CONFIG}/Snes9x/Zelda.cfg"
+    b.dev.remote_files[game] = b'video_smooth = "false"\n'
+    assert f"retroarch: {game} sets video_smooth for the games it covers; reap leaves it" in b.step.plan(b.run, b.earlier).notes
+
+
 def test_a_system_on_a_core_whose_frame_reap_never_read_is_noted_and_fills_the_screen(tmp_path):
     b = on_a_wide_screen(tmp_path, "settings: {display: {integer_scale: true}}\nsystems: {nintendo_snes: {enabled: true, core: handy}}\n")
     plan = b.step.plan(b.run, b.earlier)

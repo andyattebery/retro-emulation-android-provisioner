@@ -173,6 +173,8 @@ def test_your_value_at_any_level_beats_a_built_in_one_at_any_other():
     built_in = Builtin(BUILTIN.defaults, [{"name": "chip", "match": {"chipset": "snapdragon_8_gen_2"}, **levels["apps"]("nintendo")}])
     got = effective(resolve(built_in, {}, thor()), load_settings(), **names)["controls.layout"]
     assert got == ("nintendo", "apps.retroarch.settings", False)  # with none of yours, the most specific built-in one
+    built_in = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, **layout("nintendo")}])
+    assert effective(resolve(built_in, {}, thor()), load_settings())["controls.layout"] == ("nintendo", "settings", False)
 
 
 def test_a_user_profiles_controller_replaces_the_models_whole():

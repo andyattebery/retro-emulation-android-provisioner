@@ -599,9 +599,12 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
   <cores and systems> won't take effect`, naming each core and system that wants a value the file below doesn't give it;
   with none, there's no note.
+- **Where reap wants no value for a key in the file below,** as with a setting nobody set there or one a rule can't work out, a
+  key the file doesn't hold compares as what the file below holds now. So `false` for one system arrives over whole-number
+  scaling you turned on in RetroArch's menu.
 - **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
   in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
-  the games it covers. One that sets a key reap manages for the core gets a note, `retroarch: <path> sets <key>
+  the games it covers. One that sets a key reap manages for the core or one of its systems gets a note, `retroarch: <path> sets <key>
   for the games it covers; reap leaves it`, and one reap can't read or parse, `retroarch: can't read <path> to see
   what it sets: <why>`. A folder reap can't list gets `retroarch: can't list <folder>, so reap can't see the files
   in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.

@@ -1598,6 +1598,20 @@ def test_a_system_and_core_whose_names_differ_only_by_case_share_the_cores_file(
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
 
 
+def test_a_stale_key_in_the_shared_file_is_put_right_by_its_other_spelling(tmp_path):
+    b = nova_bench(tmp_path, config="systems: {nintendo_pokemon_mini: {enabled: true}}\n")  # wants only what applies anyway
+    b.dev.remote_files = IgnoresCase(b.dev.remote_files)
+    b.dev.remote_files[MINI_CFG.replace("PokeMini.cfg", "pokemini.cfg")] = b'input_player1_a_btn = "97"\n'
+    lines = [line for line in set_lines(b.step.plan(b.run, b.earlier)) if "PokeMini" in line]
+    assert len(lines) == 1 and lines[0].endswith("'97' -> '96'")
+
+
+def test_a_systems_value_the_app_has_already_needs_no_file_where_its_cores_cannot_be_encoded(tmp_path):
+    config = "systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: west}}}}\ncores: {snes9x: {settings: {hotkeys: {menu: up}}}}\n"
+    b = nova_bench(tmp_path, config=config)
+    assert not any("Snes9x" in line for line in b.step.plan(b.run, b.earlier).lines)
+
+
 def test_a_file_that_differs_only_by_case_is_another_one_where_case_counts(tmp_path):
     b = nova_bench(tmp_path, config=MINI)
     other = MINI_CFG.replace("PokeMini.cfg", "pokemini.cfg")
