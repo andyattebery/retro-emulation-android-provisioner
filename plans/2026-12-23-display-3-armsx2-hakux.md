@@ -23,9 +23,10 @@ all three"). It details sections 3, 4 and 6 of `plans/2026-12-22-display-first-p
 of ARMSX2's other tabs; `menu_path` for the other seven apps; `src/reap/settings/`, which another thread is changing; a
 device.
 
-**Status: approved 2026-12-23 ("Approve"); being built.** The code below was run in a scratch copy of this branch at
-`aa92ad5`, where `main` is merged in with display plans 1 and 2 and the smaller test suite: each task's commit passes the
-whole suite on both Pythons. A reviewer who saw only this file and the sources followed an earlier state of it; its ten
+**Status: built 2026-12-24;** approved 2026-12-23 ("Approve"). The run's record, with the rulings made on the way, is
+`tasks/2026-12-23-display-3-armsx2-hakux-run.md`. The code below was run in a scratch copy of this branch at `aa92ad5`, where
+`main` is merged in with display plans 1 and 2 and the smaller test suite: each task's commit passes the whole suite on both
+Pythons, and is what the branch has. A reviewer who saw only this file and the sources followed an earlier state of it; its ten
 findings are in.
 
 **Changed since the user approved it,** the first two to fit that `main`:
@@ -249,7 +250,7 @@ and newer ones are ever scanned.
     this plan uses that module and changes one docstring in it.
   - `reap-scan apps accept APP --reviewed` (2026-10-14 impl-05), which would replace the script in tasks 3 to 5.
   - Six of 2026-12-23, display plan 3 → display plan 4: they came out of this plan.
-- [ ] **Each implementer reads** its task, `CLAUDE.md`, `docs/architecture.md`, and `docs/topics/scanning.md` ("The two files
+- [x] **Each implementer reads** its task, `CLAUDE.md`, `docs/architecture.md`, and `docs/topics/scanning.md` ("The two files
   for each app", "The app scan", "Building or fixing a scanner", "Keeping up with releases").
 
 ---
@@ -269,7 +270,7 @@ branch once Task 4 is done.
 - Produces: `Key(..., label=None, menu_path: tuple[str, ...] | None = None, secret=False, ...)`. A list is taken and kept as
   a tuple. A `ValueError` for anything that isn't a list of titles, and for a `menu_path` on a key with no `label`.
 
-- [ ] **Step 1: Edit the docs**
+- [x] **Step 1: Edit the docs**
 
 `docs/spec.md`:
 
@@ -389,7 +390,7 @@ path.write_text(text, encoding="utf-8")
 PY
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `tests/test_appdata.py`:
 
@@ -439,12 +440,12 @@ index bdda5d6..fe2cb94 100644
      newer = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, places={"a.cfg": moved})
 ```
 
-- [ ] **Step 3: Run them to see them fail**
+- [x] **Step 3: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_appdata.py tests/test_scan_compare.py`
 Expected: 2 failed, each with `TypeError: Key.__init__() got an unexpected keyword argument 'menu_path'`.
 
-- [ ] **Step 4: Add the field, and compare it**
+- [x] **Step 4: Add the field, and compare it**
 
 `src/reap/appdata/scan.py`:
 
@@ -503,9 +504,9 @@ index aeb8dc1..be30cd0 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1940 passed, 1 skipped.
+- [x] **Step 5: Run the suite on both Pythons.** Expected: 1940 passed, 1 skipped.
 
-- [ ] **Step 6: Commit:** `git commit -m "a key in a stored scan can say where in the app it is: menu_path"`
+- [x] **Step 6: Commit:** `git commit -m "a key in a stored scan can say where in the app it is: menu_path"`
 
 ---
 
@@ -526,7 +527,7 @@ index aeb8dc1..be30cd0 100644
   - `items(expression, path) -> list[str] | None`; `string(expression) -> str | None`
   - `Row(label, menu_path, values, at)` with `.describe(key) -> Key`
 
-- [ ] **Step 1: Write the failing tests:** create `tests/test_scan_kotlin.py`
+- [x] **Step 1: Write the failing tests:** create `tests/test_scan_kotlin.py`
 
 ```python
 """The Kotlin readers a Compose settings screen is read with (reap.scan.apps.kotlin)."""
@@ -599,12 +600,12 @@ def test_what_never_closes_is_a_scanner_problem(text, what):
         kotlin.close(kotlin.code(text, FILE), 2, FILE)
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_scan_kotlin.py`
 Expected: `ImportError: cannot import name 'kotlin' from 'reap.scan.apps'`.
 
-- [ ] **Step 3: Create `src/reap/scan/apps/kotlin.py`**
+- [x] **Step 3: Create `src/reap/scan/apps/kotlin.py`**
 
 ```python
 """The Kotlin a Compose settings screen is written in, read as text, and a setting as such a screen shows it
@@ -821,10 +822,10 @@ class Row:
         return replace(key, type="enum", values=self.values, label=self.label, menu_path=self.menu_path)
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 9 passed. Then the suite on both Pythons: 1949 passed, 1 skipped. `Row` has no
+- [x] **Step 4: Run them again.** Expected: 9 passed. Then the suite on both Pythons: 1949 passed, 1 skipped. `Row` has no
   test of its own: both scanners' tests run it whole.
 
-- [ ] **Step 5: Commit:** `git commit -m "kotlin: the calls, lists and texts of a Compose settings screen"`
+- [x] **Step 5: Commit:** `git commit -m "kotlin: the calls, lists and texts of a Compose settings screen"`
 
 ---
 
@@ -845,7 +846,7 @@ labels each item; and the row that opens the dialog gives the heading it is unde
   `android.constant_values`.
 - Produces: `hakux.SCREEN`, `hakux.TEXTS`; `hakux._Screen(read).rows() -> dict[str, Row]`, by key.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_scan_hakux.py`:
 
@@ -1184,12 +1185,12 @@ index 574c3b0..17129b3 100644
  def test_a_renamed_preferences_file_takes_its_keys_with_it():
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_scan_hakux.py`
 Expected: `AttributeError: module 'reap.scan.apps.hakux' has no attribute 'SCREEN'`.
 
-- [ ] **Step 3: Read the screen**
+- [x] **Step 3: Read the screen**
 
 `src/reap/scan/apps/hakux.py`:
 
@@ -1518,9 +1519,9 @@ index 2fd4c61..bdfd476 100644
      java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 87 passed.
+- [x] **Step 4: Run them again.** Expected: 87 passed.
 
-- [ ] **Step 5: Store the reviewed release's scan again.** `accept` would take a newer release if there is one, so this runs
+- [x] **Step 5: Store the reviewed release's scan again.** `accept` would take a newer release if there is one, so this runs
   the scanner on the release the mapping was reviewed at. Don't commit the script:
 
 ```bash
@@ -1541,7 +1542,7 @@ for app in ("hakux",):
 PY
 ```
 
-- [ ] **Step 6: Prove it, and read what changed**
+- [x] **Step 6: Prove it, and read what changed**
 
 ```bash
 uv run reap-scan apps scan hakux --reviewed
@@ -1552,9 +1553,9 @@ change, each a key that gains a `label` and a `menu_path`; five of them become `
 removed. Check three labels and their headings against
 `android/app/src/main/res/values/strings.xml` and `…/ui/settings/SettingsScreen.kt` at the release.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 1992 passed, 1 skipped.
+- [x] **Step 7: Run the suite on both Pythons.** Expected: 1992 passed, 1 skipped.
 
-- [ ] **Step 8: Commit** the scanner and the scan together: `git commit -m "hakuX's scanner reads its settings screen: labels, values, and where each setting is"`
+- [x] **Step 8: Commit** the scanner and the scan together: `git commit -m "hakuX's scanner reads its settings screen: labels, values, and where each setting is"`
 
 ---
 
@@ -1580,7 +1581,7 @@ function of its two files it calls, so a row is under the titles its function is
   `PLAIN`, `ARGUMENTS`, `NO_DEFAULT`, `SECRETS`, `NOT_SECRET`;
   `tests.armsx2_tree.SETTINGS_FILES`, the made-up source of those seven files.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/armsx2_tree.py`:
 
@@ -2095,13 +2096,13 @@ index 2a81248..7bed2e7 100644
  
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_scan_armsx2settings.py tests/test_scan_armsx2.py`
 Expected: `ImportError: cannot import name 'armsx2settings' from 'reap.scan.apps'`, for both. The new line in
 `tests/test_scan_kotlin.py` fails too: `kotlin` has no `around` yet.
 
-- [ ] **Step 3: Create `src/reap/scan/apps/armsx2settings.py`,** with what it needs of `kotlin`: `around`, and `items` for a
+- [x] **Step 3: Create `src/reap/scan/apps/armsx2settings.py`,** with what it needs of `kotlin`: `around`, and `items` for a
   `mapOf` and a `setOf`
 
 ```python
@@ -2530,7 +2531,7 @@ index 31aa784..8b78e44 100644
  def string(expression: str) -> str | None:
 ```
 
-- [ ] **Step 4: Call it from the scanner**
+- [x] **Step 4: Call it from the scanner**
 
 `src/reap/scan/apps/armsx2.py`:
 
@@ -2628,9 +2629,9 @@ index fbddf79..8501ca4 100644
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 ```
 
-- [ ] **Step 5: Run the two files again.** Expected: 162 passed.
+- [x] **Step 5: Run the two files again.** Expected: 162 passed.
 
-- [ ] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
+- [x] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
 
 ```bash
 uv run python - <<'PY'
@@ -2650,7 +2651,7 @@ for app in ("armsx2",):
 PY
 ```
 
-- [ ] **Step 7: Prove it, and read what changed**
+- [x] **Step 7: Prove it, and read what changed**
 
 ```bash
 uv run reap-scan apps scan armsx2 --reviewed
@@ -2661,9 +2662,9 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 (`upscaleFloat`, `aspectRatio`, `displayBilinear`, `renderer`) against `RendererTab.kt`, `RendererBackendSection.kt` and
 `I18n.kt` at the release: values, labels, section. One line has `"secret": true`, `localLinkRoomCode`'s.
 
-- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2067 passed, 1 skipped.
+- [x] **Step 8: Run the suite on both Pythons.** Expected: 2067 passed, 1 skipped.
 
-- [ ] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
+- [x] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
 
 ---
 
@@ -2700,7 +2701,7 @@ scan has just read.
   `ScanError` for a key that no longer has the default named; `hakux.FRAME`, `FRAME_AT`, `DISPLAY`, `DEVICE`, `PRESENT`;
   `armsx2.FRAME`, `FRAME_AT`, `VIDEO`, `MODES`, `RENDERER`.
 
-- [ ] **Step 1: Edit the docs**
+- [x] **Step 1: Edit the docs**
 
 `docs/spec.md`:
 
@@ -2764,7 +2765,7 @@ path.write_text(text, encoding="utf-8")
 PY
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `tests/test_scan_hakux.py`:
 
@@ -3003,13 +3004,13 @@ index 8bafd3c..264f2f1 100644
  def shipped_data(tmp_path):
 ```
 
-- [ ] **Step 3: Run them to see them fail**
+- [x] **Step 3: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_scan_hakux.py tests/test_scan_armsx2.py tests/test_builtin_data.py`
 Expected: `AttributeError: module 'reap.scan.apps.hakux' has no attribute 'DISPLAY'`, and `ImportError: cannot import name
 'MODES' from 'reap.scan.apps.armsx2'`.
 
-- [ ] **Step 4: The check of the defaults, and each scanner's `FRAME`**
+- [x] **Step 4: The check of the defaults, and each scanner's `FRAME`**
 
 `src/reap/scan/apps/native.py`:
 
@@ -3199,7 +3200,7 @@ index 8501ca4..cff193e 100644
  def _lines(text: str, path: str) -> list[str]:
 ```
 
-- [ ] **Step 5: Store both reviewed releases' scans again.** Don't commit the script:
+- [x] **Step 5: Store both reviewed releases' scans again.** Don't commit the script:
 
 ```bash
 uv run python - <<'PY'
@@ -3219,7 +3220,7 @@ for app in ("hakux", "armsx2"):
 PY
 ```
 
-- [ ] **Step 6: Prove it**
+- [x] **Step 6: Prove it**
 
 ```bash
 uv run reap-scan apps scan armsx2 hakux --reviewed
@@ -3228,9 +3229,9 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2070 passed, 1 skipped.
+- [x] **Step 7: Run the suite on both Pythons.** Expected: 2070 passed, 1 skipped.
 
-- [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
+- [x] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
 ---
 
@@ -3265,7 +3266,7 @@ together, before the review of the whole branch, so that it reads them too:
 **Interfaces:** `native.at_defaults(keys, defaults, where)` takes the scan's `where` as well, for the line of a setting.
 `hakux.NO_VALUES` is new, and `hakux.LEFT` has the other five.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/test_appdata.py`:
 
@@ -3624,7 +3625,7 @@ index ec4b8dd..328ebd0 100644
      (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)"),
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run:
 
@@ -3634,7 +3635,7 @@ uv run pytest -q tests/test_appdata.py tests/test_scan_kotlin.py tests/test_scan
 
 Expected: 30 failed, 420 passed.
 
-- [ ] **Step 3: The scanners**
+- [x] **Step 3: The scanners**
 
 `src/reap/scan/apps/kotlin.py`:
 
@@ -4146,7 +4147,7 @@ index cff193e..9b6748a 100644
      return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 ```
 
-- [ ] **Step 4: The docs**
+- [x] **Step 4: The docs**
 
 `docs/spec.md`:
 
@@ -4257,9 +4258,9 @@ index e5df4e7..b1e7529 100644
  | `scan/cores.py` | the core scanner: `newest`, the head of the core's branch; `library_name`, the reader of a core's name; `compare` and `CoreReport`, a core's report against its stored facts | [scanning.md](topics/scanning.md#cores) |
 ```
 
-- [ ] **Step 5: Run the five files again.** Expected: 450 passed.
+- [x] **Step 5: Run the five files again.** Expected: 450 passed.
 
-- [ ] **Step 6: Prove that no fact moved**
+- [x] **Step 6: Prove that no fact moved**
 
 ```bash
 uv run reap-scan apps scan armsx2 hakux --reviewed
@@ -4267,9 +4268,9 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 
 Expected: both reproduce their stored scan, and `git status` shows neither changed.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2080 passed, 1 skipped.
+- [x] **Step 7: Run the suite on both Pythons.** Expected: 2080 passed, 1 skipped.
 
-- [ ] **Step 8: Commit:** `git commit -m "hakuX's and ARMSX2's scanners: the reviews' small points"`
+- [x] **Step 8: Commit:** `git commit -m "hakuX's and ARMSX2's scanners: the reviews' small points"`
 
 ---
 
@@ -4303,7 +4304,7 @@ sources, and wrote its fixes as a patch. This is that patch, with what it left o
 **Interfaces:** `kotlin.Call.others(known, places=0) -> str` and `kotlin.column(text, index) -> int` are new; `kotlin.around`
 goes. `armsx2settings.SEVERAL` and `SOMETIMES`, and `hakux.ARGUMENTS`, are new.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/armsx2_tree.py`:
 
@@ -4369,7 +4370,7 @@ index e166893..a850a5a 100644
 
 ```diff
 diff --git a/tests/test_scan_armsx2settings.py b/tests/test_scan_armsx2settings.py
-index 0354f50..fcf6a11 100644
+index 0354f50..54b2efb 100644
 --- a/tests/test_scan_armsx2settings.py
 +++ b/tests/test_scan_armsx2settings.py
 @@ -14,6 +14,7 @@ from tests.armsx2_tree import SETTINGS_FILES
@@ -4481,7 +4482,7 @@ index 0354f50..fcf6a11 100644
  ])
  def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
      line = "" if problem.startswith(": ") else r":\d+: "  # the file alone, where there is no line to name
-@@ -150,15 +136,21 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
+@@ -150,15 +136,23 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
  
  @pytest.mark.parametrize("path, old, new", [
      (SETTINGS, "    val fxaa: Boolean = false,\n", "    /** A cheap pass (off by default). */\n    val fxaa: Boolean =\n        false,  // was on\n"),
@@ -4506,6 +4507,8 @@ index 0354f50..fcf6a11 100644
 +    row = '                description = str("renderer.fxaa.description"),\n                field = "fxaa",\n            ) {\n                apply(s.copy(graphics = s.graphics.copy(fxaa = it)))\n'
 +    now = '                badge = s.display.showOverscan,\n                field = "fxaa",\n            ) {\n                applyFxaa(it)\n'
 +    assert scanned(TAB, row, now) == scanned()
++    waits = "    if (s.graphics.overlayArt.isNotBlank()) {\n"  # for another setting, in the other way to write it
++    assert scanned(TAB, waits, "    if (s.graphics.overlayArt.isBlank()) return\n    run {\n") == scanned()
 +    monkeypatch.setattr(armsx2settings, "NOT_SECRET", {*armsx2settings.NOT_SECRET, "shareToken"})
 +    assert key("shareToken", "int", "7") in scanned(SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n')
 ```
@@ -4534,7 +4537,7 @@ index 328ebd0..0bcaa76 100644
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index 1f379d5..add83d2 100644
+index 1f379d5..7dd858a 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -514,16 +514,14 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
@@ -4574,7 +4577,7 @@ index 1f379d5..add83d2 100644
      ("NativeCoreActivity.UPSCALE_BILINEAR, ", "NativeCoreActivity.UPSCALE_LANCZOS, ", "UPSCALERS isn't a list this scanner reads"),
      ('"auto", "4:3", "stretch"', '"auto", "4:3", "16:9", "stretch"', "aspectLabel gives auto and 16:9 one label"),
      ('  "4:3" -> R.string', '  "4:3", "16:10" -> R.string', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3", "16:10" -> R.string.settings_aspect_4_3'),
-@@ -558,6 +555,15 @@ def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, pro
+@@ -558,6 +555,16 @@ def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, pro
          scan(replaced(hakux.SCREEN, old, new))
  
  
@@ -4583,7 +4586,8 @@ index 1f379d5..add83d2 100644
 +    assert scan(replaced(hakux.SCREEN, "    Column(Modifier.padding(padding)) {\n", "    Spacer(Modifier.height(8.dp))\n    Column(Modifier.padding(padding)) {\n")).facts == scan().facts
 +    monkeypatch.setattr(hakux, "LEFT", {**hakux.LEFT, "settings_uncap": "", "HdrDialog": ""})
 +    shown = SCREEN_KT.replace("      SwitchItem(\n        title = stringResource(R.string.settings_uncap)", "      if (hd) SwitchItem(\n        title = stringResource(R.string.settings_uncap)")
-+    keys = {key.key: key for key in scan({hakux.SCREEN: shown.replace("  if (scaleDialog) {\n", "  if (hdr) HdrDialog(prefs)\n  if (scaleDialog) {\n")}).facts.keys}
++    shown = shown.replace("      NetworkSettings(", "      if (net) NetworkSettings(").replace("  if (scaleDialog) {\n", "  if (hdr) HdrDialog(prefs)\n  if (scaleDialog) {\n")
++    keys = {key.key: key for key in scan({hakux.SCREEN: shown}).facts.keys}
 +    assert keys["uncap_fps",] == Key(PREFS, ("uncap_fps",), "bool", "false") and keys["render_scale",].label == "Resolution scale"
 +
 +
@@ -4609,7 +4613,7 @@ index 33fea58..3baf4b7 100644
  
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run:
 
@@ -4619,7 +4623,7 @@ uv run pytest -q tests/test_scan_kotlin.py tests/test_scan_hakux.py tests/test_s
 
 Expected: 11 failed, 238 passed.
 
-- [ ] **Step 3: The scanners**
+- [x] **Step 3: The scanners**
 
 `src/reap/scan/apps/kotlin.py`:
 
@@ -4720,7 +4724,7 @@ index bdfd476..098dacf 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
-index 34667c1..81506e4 100644
+index 34667c1..dc0274c 100644
 --- a/src/reap/scan/apps/hakux.py
 +++ b/src/reap/scan/apps/hakux.py
 @@ -86,6 +86,8 @@ NO_VALUES = {"settings_language": "each language is in its own words, from a map
@@ -4770,9 +4774,10 @@ index 34667c1..81506e4 100644
 +            straight = kotlin.column(self.text, call.start) == self.margin
              loose = call.name == "Text" and not _inside(call.start, in_rows)
              idle = call.name == "ListItem" and "clickable" not in call.named.get("modifier", "")
-             if call.name in {"Section", *LEFT} and not straight or loose or idle:
+-            if call.name in {"Section", *LEFT} and not straight or loose or idle:
 -                # A heading in an `if` is there for some rows and not others. A Text in no row, or a row with nothing to
 -                # tap, could be a heading.
++            if call.name == "Section" and not straight or loose or idle:
 +                # A heading in an `if` is there for some rows and not others. A Text in no row, or a ListItem that isn't
 +                # `clickable`, could be a heading.
                  raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
@@ -4837,7 +4842,7 @@ index 34667c1..81506e4 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/armsx2settings.py b/src/reap/scan/apps/armsx2settings.py
-index 6bbb67e..4f5aef5 100644
+index 6bbb67e..50df522 100644
 --- a/src/reap/scan/apps/armsx2settings.py
 +++ b/src/reap/scan/apps/armsx2settings.py
 @@ -10,8 +10,8 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
@@ -4882,7 +4887,7 @@ index 6bbb67e..4f5aef5 100644
      "importTexturePack", "importTexturePackZip",
  })
 +# A row that shows only while another setting is on, by its setting: it counts as shown. Another row that isn't straight in its
-+# section stops the scan: it may be there for a game's own settings alone, or on some devices.
++# section, or comes after a `return`, stops the scan: it may be there for a game's own settings alone, or on some devices.
 +SOMETIMES = {
 +    "customAspectRatio": "Display Mode or FMV Aspect Ratio is Custom",
 +    "vrSize": "VR mode", "vrDistance": "VR mode", "vrHeight": "VR mode",
@@ -4976,16 +4981,17 @@ index 6bbb67e..4f5aef5 100644
                  sections.append((*call.block, self._label(call.argument("title", 0), at)))
              elif any(call.name in of for of in self.functions.values()):
                  self._walk(call.name, path, titles)
-@@ -275,85 +282,44 @@ class _Tab:
+@@ -275,85 +282,45 @@ class _Tab:
                  self.left.append((path, call.start, call.end))
              elif call.name not in PLAIN:
                  raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
 -            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, function)):
 -                raise ScanError(f"{at}: {call.name} may not be there: {doubt}")
-+            if {*self.found} - before - {*SOMETIMES} and not self._straight(call, calls, text, (start, end)):
-+                raise ScanError(f"{at}: {call.name} may not be there: it isn't straight in its section")
-+            if {*self.found} - before and (left := _RETURN.search(text, start, call.start)):
-+                raise ScanError(f"{at}: {call.name} may not be there: the return of line {kotlin.line(text, left.start())} may come before it")
++            if {*self.found} - before - {*SOMETIMES}:  # a row, or a part with one
++                if not self._straight(call, calls, text, (start, end)):
++                    raise ScanError(f"{at}: {call.name} may not be there: it isn't straight in its section")
++                if left := _RETURN.search(text, start, call.start):
++                    raise ScanError(f"{at}: {call.name} may not be there: the return of line {kotlin.line(text, left.start())} may come before it")
  
 -    def _asked(self, path: str, start: int, end: int) -> dict[int, str]:
 -        """What has to be so for what stands in each `if` or loop of a function, or in an `else`: the condition, by where the
@@ -5082,7 +5088,7 @@ index 6bbb67e..4f5aef5 100644
      def _label(self, expression: str, at: str) -> str:
          """What the app shows for `str("…")` in English."""
          named = _NAMED.fullmatch(expression)
-@@ -370,15 +336,14 @@ class _Tab:
+@@ -370,15 +337,14 @@ class _Tab:
          text = kotlin.string(expression)
          return self._label(expression, at) if text is None or text in self.english else text
  
@@ -5102,7 +5108,7 @@ index 6bbb67e..4f5aef5 100644
              labels = [self._option(option, at) for option in shown]
 ```
 
-- [ ] **Step 4: The docs**
+- [x] **Step 4: The docs**
 
 `docs/topics/scanning.md`:
 
@@ -5178,9 +5184,9 @@ index 6ab36ed..c122e54 100644
  | Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
 ```
 
-- [ ] **Step 5: Run the four files again.** Expected: 249 passed.
+- [x] **Step 5: Run the four files again.** Expected: 249 passed.
 
-- [ ] **Step 6: Prove that no fact moved**
+- [x] **Step 6: Prove that no fact moved**
 
 ```bash
 uv run reap-scan apps scan armsx2 hakux --reviewed
@@ -5188,22 +5194,22 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 
 Expected: both reproduce their stored scan, and `git status` shows neither changed.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2058 passed, 1 skipped.
+- [x] **Step 7: Run the suite on both Pythons.** Expected: 2058 passed, 1 skipped.
 
-- [ ] **Step 8: Commit:** `git commit -m "hakuX's and ARMSX2's scanners: a stop the docs can clear, and one rule for where a row may stand"`
+- [x] **Step 8: Commit:** `git commit -m "hakuX's and ARMSX2's scanners: a stop the docs can clear, and one rule for where a row may stand"`
 
 ---
 
 ### Task 8: Close the run
 
-- [ ] **Step 1: Read the affected files end to end,** and check the docs from Task 1 against what was built. Correct any
+- [x] **Step 1: Read the affected files end to end,** and check the docs from Task 1 against what was built. Correct any
   sentence that says more than the code does.
-- [ ] **Step 2: The backlog.**
+- [x] **Step 2: The backlog.**
   - Remove the three this plan closes, named in "Before Task 1".
   - The six of 2026-12-23, display plan 3 → display plan 4, stay.
   - Add whatever the run left.
-- [ ] **Step 3: The records.** The run's task file: its status, its `Updated:` stamp and its progress match what happened.
+- [x] **Step 3: The records.** The run's task file: its status, its `Updated:` stamp and its progress match what happened.
   This plan's Status says it is built; the design view no longer says nothing is.
-- [ ] **Step 4: Commit:** `git commit -m "display plan 3 run: the record and the backlog"`
-- [ ] **Step 5: Report** to the user: what each stored scan gained, anything that differs from this plan and why, and what is
+- [x] **Step 4: Commit:** `git commit -m "display plan 3 run: the record and the backlog"`
+- [x] **Step 5: Report** to the user: what each stored scan gained, anything that differs from this plan and why, and what is
   in the backlog. The branch waits for their word to merge.

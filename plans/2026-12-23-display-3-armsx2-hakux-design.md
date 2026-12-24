@@ -5,7 +5,7 @@ The design view of plan 3 of `plans/2026-12-22-display-first-pieces-design.md` (
 `tasks/2026-12-23-display-3-armsx2-hakux.md`.
 
 **Answered 2026-12-23: "Yes, all three",** the recommended answer to each question below. The plan is
-`plans/2026-12-23-display-3-armsx2-hakux.md`. Nothing is built.
+`plans/2026-12-23-display-3-armsx2-hakux.md`, and it is built (`tasks/2026-12-23-display-3-armsx2-hakux-run.md`).
 
 **The numbers below are the finished readers',** and one differs from what the user was asked: ARMSX2's scan records 261
 settings, not 262. The one less, `dynamicPacing`, is a setting only a game can have, which ARMSX2 takes out before it saves

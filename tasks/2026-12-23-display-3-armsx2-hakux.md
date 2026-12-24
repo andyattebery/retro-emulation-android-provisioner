@@ -1,9 +1,9 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
 ## Status: Done
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 20:52 CST
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-24 02:16 CST
 The report below, the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`, answered) and the plan
-(`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The user approved the plan. Nothing is built; the run has its own
+(`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The user approved the plan, and it is built: the run has its own
 file, `tasks/2026-12-23-display-3-armsx2-hakux-run.md`.
 
 Written for plan 3 of the approved display design, `plans/2026-12-22-display-first-pieces-design.md` on branch
