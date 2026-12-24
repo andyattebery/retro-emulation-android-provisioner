@@ -1,6 +1,6 @@
 # A named set of systems, picked by the chipset: design view
 
-Not approved yet: the three decisions at the end are the user's.
+Approved by the user on 2026-12-23: option D, the same set on the 8 Gen 2 models, and the name `up-to-sixth-gen`.
 
 **The request.** The user, 2026-12-23: "a profile or whatever is it called for the rp5 that doesn't install those other
 emulators". Today a config writes `systems.<system>.enabled: true` 41 times to get the GameCube/PS2-era systems.
@@ -29,8 +29,8 @@ The built-in Snapdragon 865 profile picks that set, so an RP5 needs no config li
 
 | | A. chipset profile lists them | B. RP5's model profile lists them | C. a named set, picked in your config | **D. a named set, picked by the chipset profile** |
 |---|---|---|---|---|
-| you type, RP5 | nothing | nothing | `system_set: up-to-gamecube-ps2` | nothing |
-| `config show`, one system | `built-in chipset profile "snapdragon-865"` | `built-in model profile "rp5"` | `system set "up-to-gamecube-ps2"` | the same as C |
+| you type, RP5 | nothing | nothing | `system_set: up-to-sixth-gen` | nothing |
+| `config show`, one system | `built-in chipset profile "snapdragon-865"` | `built-in model profile "rp5"` | `system set "up-to-sixth-gen"` | the same as C |
 | who picked it | the same row | the same row | the `system_set` row: `config.yaml top level` | the `system_set` row: `built-in chipset profile "snapdragon-865"` |
 | only SNES, on an RP5 | 40 lines of `enabled: false` | the same 40 lines | one `enabled: true` | `system_set: none` and one `enabled: true` |
 | Nova, Thor, Pocket DMG | nothing, or a second copy of the list | nothing, or three more copies | the same one line | the same one line, or a pick of their own (decision 2) |
@@ -60,15 +60,16 @@ in behaviour: reap goes from installing no emulator until asked to installing ei
 ```yaml
 # defaults.yaml
 system_set: none
-system_sets:
-  up-to-gamecube-ps2:
-    description: Everything up to the GameCube, PS2 and Xbox, with the DS and PSP
-    systems: [arcade_finalburnneo, …]      # 41
+
+# system_sets.yaml, a new file: a set isn't a config key, so it isn't in a tier
+up-to-sixth-gen:
+  description: Everything up to the GameCube, PS2 and Xbox, with the DS and PSP
+  systems: [arcade_finalburnneo, …]      # 41
 
 # profiles.yaml
   - name: snapdragon-865
     match: {chipset: snapdragon_865}
-    system_set: up-to-gamecube-ps2
+    system_set: up-to-sixth-gen
 ```
 
 1. **The pick** is one value, `system_set`, merged through the seven tiers like any other. `none` picks nothing and is the
@@ -84,9 +85,9 @@ already does that. An unknown name is an error that suggests the closest one.
 `reap config show`, an RP5 with no config:
 
 ```
-system_set                          up-to-gamecube-ps2  built-in chipset profile "snapdragon-865"
+system_set                          up-to-sixth-gen  built-in chipset profile "snapdragon-865"
 systems.nintendo_gamecube.emulator  dolphin             built-in defaults
-systems.nintendo_gamecube.enabled   true                system set "up-to-gamecube-ps2"
+systems.nintendo_gamecube.enabled   true                system set "up-to-sixth-gen"
 systems.nintendo_switch.enabled     false               built-in defaults
 ```
 
@@ -98,7 +99,7 @@ systems.nintendo_switch.enabled     false               built-in defaults
 The display design adds two chipset profiles in plan 4, `snapdragon-865` and `snapdragon-8-gen-2`
 (`plans/2026-12-22-display-first-pieces-design.md:286-303`). This is the same profile, by the same name: this work creates
 it with one line, `system_set`, and plan 4 adds its `settings:` and `apps:` to it. One profile for each chipset family,
-one key for each thing it says. If decision 2 leaves the 8 Gen 2 alone, plan 4 still creates that one.
+one key for each thing it says. Both profiles are created here, since decision 2 gives the 8 Gen 2 the same set.
 
 They don't touch in code: a set changes `enabled`, and the display rules read settings.
 
@@ -107,21 +108,23 @@ They don't touch in code: a set changes `enabled`, and the display rules read se
 copy-library's `up-to-gamecube-ps2` is the same 41 systems and PICO-8, which it takes from the preset it extends
 (`tasks/2026-12-22-copy-library-facts.md`, C2). It says which games to copy; reap's says which emulators to install.
 
-- **The same name** (decision 3), so one word means one thing in both.
+- **Not the same name:** the user named this one `up-to-sixth-gen` (decision 3).
 - **Not read from it:** copy-library has no remote and needs Python 3.12 (the same file, section 1 and R7), and reap runs on
   3.11. The list is reap's own data, as `folders.json` is.
 - Nothing checks that the two lists agree. The one difference today is PICO-8, whose games would have no emulator.
 
-## 6. Decisions for the user
+## 6. Decisions
 
-| # | question | recommendation |
-|---|---|---|
-| 1 | Where the systems are turned on: the chipset profile picks a named set (D), your config picks it (C), or the RP5's own profile lists them (B) | D |
-| 2 | What the 8 Gen 2 models (Nova, Thor, Pocket DMG) get with no config: the same set, nothing as today, or all 49 | the same set. That chip runs whatever the 865 does, so an empty config then means the same on all four target models. Newer systems stay one line each. Its cost: those three stop being opt-in too |
-| 3 | The set's name | `up-to-gamecube-ps2`, copy-library's name for it |
+The user, 2026-12-23, on selection cards:
 
-**Mine, unless the user says otherwise:** the key's name, `system_set`; `none` as its neutral default; sets built-in only;
-one set to start with.
+| # | question | recommended | the user's answer |
+|---|---|---|---|
+| 1 | Where the systems are turned on | D, the chipset profile picks a named set | D |
+| 2 | What the 8 Gen 2 models (Nova, Thor, Pocket DMG) get with no config | the same set: that chip should run whatever the 865 does, and an empty config then means the same on all four target models | the same 41 systems |
+| 3 | The set's name | `up-to-gamecube-ps2`, copy-library's name | `up-to-sixth-gen`, their own |
+
+**Mine:** the key's name, `system_set`; `none` as its neutral default; sets built-in only; one set to start with. The DS and PSP are
+a generation later than the name says, so the set's description names them.
 
 ## Not checked
 
