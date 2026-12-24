@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: Blocked
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:03 CST
-Built, reviewed and committed but for two things that wait on the user's ready: check S-f on a handheld, and after it Task 9, the thirteen systems' built-in looks. 2454 tests pass on 3.14 and 3.11. Baseline: 2333 passed, 1 skipped.
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:07 CST
+Built, reviewed and in `main` (`4eace4e`) but for two things that wait on the user's ready: check S-f on a handheld, and after it Task 9, the thirteen systems' built-in looks. 2454 tests pass on 3.14 and 3.11. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
 
@@ -163,6 +163,8 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   it loads, the overrides-off note, a lookless system's own preset, a launch the device refuses, the original kept).
 - 2026-12-24 12:03 CST: both suites, 2454 passed and 1 skipped, on 3.14 and on 3.11. The backlog has what S3 closes
   taken out (four lines) and eight lines added. S-f's dry run on the RP5 still lists the same seven lines.
+- 2026-12-24 12:07 CST: the orchestration session merged the branch into `main` at `4eace4e`, with no conflicts; it reports 2454
+  passed and 1 skipped on the merged tree. A Task 9 after S-f goes to it as a new head, for a follow-up merge.
 
 ## Summary of the final read
 
