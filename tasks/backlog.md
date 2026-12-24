@@ -10,11 +10,6 @@ the item, and where the detail is.
 - 2026-11-08 impl-09 plan → decision 6: which of aPS3e's three ES-DE commands (`aPS3e Game Serial (Standalone)`,
   `aPS3e Directory (Standalone)`, `aPS3e ISO (Standalone)`) goes in `esde.yaml`'s `emulator.prefer.aps3e`; it depends on
   how the PS3 library is laid out. Until then `plan` writes the first and notes it. (plans/2026-11-08-impl-09-design.md)
-- 2026-11-09 impl-09 Task 7 → `nintendo_pokemon_mini`'s content folder `pokemini` is its core's `library_name`
-  `PokeMini` but for case: on case-insensitive shared storage (to check on the Nova) `config/PokeMini/pokemini.cfg` is
-  `config/PokeMini/PokeMini.cfg`, so with both `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings`
-  set and different, reap manages two instances of one file and `plan` never settles; either alone is fine. A ruling:
-  refuse or note the pair, or merge it. (tasks/2026-11-09-impl-09-task-7-retroarch-scoped.md)
 - 2026-11-09 impl-09 → whether to give a place's `at` alternative a file-exists condition. With ES-DE's
   `LegacyGamelistFileLocation` on, ES-DE reads `<ROMs>/<system>/gamelist.xml` when that file exists, else the data
   folder's; a `when` can't say "and the file exists", and the step may name no app's key, so reap always writes the
@@ -147,9 +142,11 @@ the item, and where the detail is.
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
-- 2026-12-23 display design revision → the Pokémon Mini ruling above (2026-11-09) is now needed by default: with
-  whole-number scaling on, reap creates `PokeMini/pokemini.cfg` on any 16:9 panel, which on storage that ignores case
-  is the core's own file, and `plan` would never settle. (plans/2026-12-22-display-first-pieces-design.md, section 7)
+- 2026-12-23 display design revision → display plan 4 builds the user's ruling on Pokémon Mini (R12, which also answers
+  impl-09 Task 7's 2026-11-09 line): where a system's content folder equals its core's `library_name` apart from case
+  (`pokemini`, `PokeMini`), reap writes one file, the core's, holding the system's values. Until then, setting both
+  `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings` to different values on storage that ignores
+  case leaves `plan` unsettled. (plans/2026-12-22-display-first-pieces-design.md, section 7)
 
 ## Waits on a named plan
 
@@ -345,7 +342,8 @@ the item, and where the detail is.
   `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
 - 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
   RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
-  multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
+  multiple RetroArch shows against the rule's; E, whether shared storage ignores case (no longer gates a default,
+  since R12 holds either way). How to run each went to the RP5 set-up thread on 2026-12-23, before the RP5 is given away.
   (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
