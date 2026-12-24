@@ -15,7 +15,7 @@ from reap.appdata import Facts, Key, Mapping, find_key
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.settings.formats import Document, FormatError, parse
-from reap.settings.places import AppContext, FolderMove, Located, locate
+from reap.settings.places import AppContext, FolderMove, Given, Located, locate
 from reap.settings.wanted import Instruction, KeyChange, Scoped
 
 
@@ -120,7 +120,7 @@ class Reads:
         self.ctx: AppContext | None = None
         self.problems: dict[str, str] = {}
         self._exists: dict[str, bool] = {}
-        self._located: dict[tuple[str, Scoped | None], Located] = {}
+        self._located: dict[tuple, Located] = {}
         self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
 
     def exists(self, path: str) -> bool:
@@ -128,16 +128,20 @@ class Reads:
             self._exists[path] = self.dev.exists(path)
         return self._exists[path]
 
-    def located(self, name: str, scoped: Scoped | None = None) -> Located:
-        if (name, scoped) not in self._located:
-            self._located[(name, scoped)] = locate(self.ctx, name, scoped=scoped)
-        return self._located[(name, scoped)]
+    def located(self, name: str, scoped: Scoped | None = None, given: Given | None = None) -> Located:
+        """Where a place is, or one file of a scoped place. `given` holds the values its conditions are judged by in
+        place of the file's (places.locate): those in effect at the level the file is for."""
+        key = (name, scoped, tuple(sorted(given.items())) if given else ())
+        if key not in self._located:
+            self._located[key] = locate(self.ctx, name, scoped=scoped, **({"given": given} if given else {}))
+        return self._located[key]
 
     def found(self) -> dict[str, str]:
-        """Each place located so far that has a path, by name; a scoped place's files aren't places of their own."""
+        """Each place located so far that has a path, by name; a scoped place's files aren't places of their own, and nor
+        is one found only under values given for a level."""
         return {
-            name: located.path for (name, scoped), located in self._located.items()
-            if scoped is None and located.path is not None
+            name: located.path for (name, scoped, given), located in self._located.items()
+            if scoped is None and not given and located.path is not None
         }
 
     def document(self, file: str, scoped: Scoped | None = None) -> Document | None:
