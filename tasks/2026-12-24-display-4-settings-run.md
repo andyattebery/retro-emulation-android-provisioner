@@ -1,9 +1,9 @@
 # Display plan 4: building it
 
 ## Status: In progress
-Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:08 CST
-Tasks 1 to 8, 11 and 12 are in `main`. Task 10 is built for the Snapdragon 865, for the merge session. Task 9, and 10 for the
-8 Gen 2, wait.
+Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:21 CST
+Tasks 1 to 8, 11 and 12, and 10 for the 865, are in `main`. Task 9 is built, for the merge session. Task 10 for the 8 Gen 2
+waits on its device check.
 
 ## Goal
 `plans/2026-12-24-display-4-settings.md`, approved by the user on 2026-12-24 ("Approve the plan"): Tasks 1 to 8 and 11 now; 9 and 10
@@ -36,8 +36,12 @@ when their device checks pass; 12 when display plan 3 is in `main`.
 - 2026-12-24 12:05 CST: Task 10 for the 865. Check 52 passed on the RP5 on 2026-12-24, the user's words "both n64 and saturn work", recorded by the
   shader S3 thread (`tasks/2026-12-24-shader-plan-s3.md` at `4eace4e`) and the RP5 run's. The plan says to add one family's line
   alone where only one passed. 2334 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-24 12:21 CST: Task 9, on the user's "Turn it on now", with checks 53, 16 and 17 unseen; they were told what each costs if wrong. Three
+  shader tests had assumed no system gets whole steps on their made-up screen; they have a 1080-line one now. 2456 passed, 1
+  skipped, on 3.14 and 3.11.
 
 ## What differs from the approved plan
+- Task 9 was built before its device checks, on the user's word.
 - `Fit.largest` and `for_route` (Task 12's review).
 - The fixes above, and the doc sentences the review corrected.
 - `main` and the system set were merged in here first, on the merge session's word.
@@ -51,11 +55,6 @@ when their device checks pass; 12 when display plan 3 is in `main`.
 
 ## Open / blocked
 - Task 10 on the 8 Gen 2: check 52 there.
-- Task 9: checks 17 and 16 as written haven't run. What the RP5 showed on 2026-12-24 is close: RetroArch read `Snes9x/snes.cfg`, a file
-  adb made where reap puts a system's override, for that folder's games alone; and it saved over a shader preset adb made in the same
-  folder. Not shown: saving over an override itself. The RP5 run's twelve
-  results (`f982cbb` on `claude/rp5-run-396de1`) have neither 16, 17 nor 53.
-- Task 9 also leans on check 53, which the display design thread pointed out: were RetroArch given the RP5's 972 lines inside its
-  system bars, not 1080, a Game Boy picture would be 6x, 80% of the screen, where the rule says 7x and 93.3%. Put to the user: test
-  first (my recommendation), or on now.
-- Whether Dolphin's first launch makes `GFX.ini` (check 25): the RP5's result names only the two other files.
+- Checks 53, 16 and 17, which Task 9's default rests on: the RP5 run's thread has the steps, on the user's word.
+- Whether Dolphin's first launch makes `GFX.ini` (check 25): the RP5 has the file, 0 bytes, but had been
+  opened by hand by then.

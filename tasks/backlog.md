@@ -395,8 +395,9 @@ the item, and where the detail is.
   (src/reap/settings/wanted.py, `_route`)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
   `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-24 display plan 4 → its Task 9, once `devices.md` checks 16, 17 and 53 pass, or the user says so: `display.integer_scale: true` as the built-in
-  default. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → the next session on a device with RetroArch: `devices.md` checks 53, 16 and 17, which whole-number
+  scaling by default rests on; the user turned it on before they ran. If RetroArch is given less than the whole screen (53), the
+  rule has to go by the size it gets; if it can't save over an override (16), `plan` says so. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-24 display plan 4 → the other half of its Task 10, once `devices.md` check 52 passes on the Nova, the Thor or the Pocket DMG:
   Vulkan as RetroArch's backend on the 8 Gen 2 too, one line in its profile. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-23 display design revision → any device with RetroArch started once: check 53, the multiple RetroArch shows against the

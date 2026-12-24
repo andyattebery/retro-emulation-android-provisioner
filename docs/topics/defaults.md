@@ -224,7 +224,7 @@ these on every app that can take them.
 | `settings.folders.saves` | `Save Files` |
 | `settings.folders.states` | `Save States` |
 | `settings.display.aspect` | `original` |
-| `settings.display.integer_scale` | `false` |
+| `settings.display.integer_scale` | `true` |
 | `settings.display.integer_scale_share` | `0.93` |
 | `settings.display.resolution_target` | `1.0` |
 | `settings.display.resolution_scale_max` | `8` |
@@ -238,8 +238,11 @@ these on every app that can take them.
 - **No default** for `display.filter`, `display.backend`, `display.resolution_scale` and `display.shader`: each app keeps its own
   ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets and RetroArch's backend on
   the 865, which their profiles set ([Chipset profiles](#chipset-profiles)).
-- **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
-  (open checks 16 and 17 in [devices.md](devices.md#open-checks)).
+- **`display.integer_scale` is `true`,** so with a near-empty config reap makes RetroArch an override file for each enabled
+  system that whole steps nearly fill the screen for ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), on a
+  model whose screen reap has read. It rests on three things not yet seen on a device: that RetroArch is given the whole screen
+  the rule goes by, and that it reads and can save over an override reap made (open checks 53, 17 and 16 in
+  [devices.md](devices.md#open-checks)).
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
 
