@@ -712,7 +712,7 @@ class _Probe:
                         break
             finally:
                 lines.close()
-                self.dev.shell("pkill -x getevent")  # the device-side reader outlives a closed pipe until its timeout
+                self.dev.shell("pkill -x getevent || true")  # the reader outlives a closed pipe, or has timed out: none to stop
             capture = "".join(f"{line}\n" for line in kept)
             self.keep(f"{name}-{slot}.txt", capture)
             signal, warnings = signal_from(events, read.layout, ranges)
