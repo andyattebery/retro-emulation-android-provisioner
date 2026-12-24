@@ -800,6 +800,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run → whoever next copies or compares many files on a device's card: on the RP5 (Android 13, exFAT card, 0 KB free), after tens of thousands
   of lookups a path returned the size and contents of the file of the same name in a neighbouring folder, until the card was remounted. Whether it needs a full
   card isn't known. A check by content can fail, or pass, for that reason alone. (tasks/2026-12-23-rp5-run.md)
-- 2026-12-24 rp5-run, from the user using the app → DuckStation's mapping: version 0.1-8969 has no exit hotkey (the nearest is `Reset System`), so `plan`'s
-  `hotkeys.exit = start, in DuckStation's settings` asks for something that can't be done. The hotkeys are in Controller Settings, and the save-state ones are
+- 2026-12-24 rp5-run, from the user using the app → DuckStation's mapping: version 0.1-8969 has no hotkey for exit (the nearest is `Reset System`; a game is
+  left by `Exit game` in its menu) or for the frame rate, so `plan`'s `hotkeys.exit = start` and `hotkeys.show_fps = north` ask for what can't be done. The hotkeys are in Controller Settings, and the save-state ones are
   called `Save To Selected Slot` and `Load From Selected Slot`. (src/reap/data/apps/duckstation.yaml)
