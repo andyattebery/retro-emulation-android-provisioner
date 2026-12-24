@@ -25,5 +25,9 @@ profiles:
     match: {model: "Retroid Pocket 5"}
   - name: rp-nova
     match: {model: "Retroid Pocket Nova"}
+    # tuned on a Nova's screen, so the Nova's: crt's saturation is the user's, the Game Boy's four are a guide's
+    shaders:
+      crt: {parameters: {sat: 1.10}}
+      game-boy: {parameters: {GRID_INTENSITY: 0.9, DARKEN_GRID: 0.15, BACKGROUND_INTENSITY: 0.8, DARKEN_COLOUR: 0.25}}
   - name: pocket-dmg
     match: {model: "Pocket DMG"}

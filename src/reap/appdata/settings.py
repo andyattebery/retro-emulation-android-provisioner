@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,15 @@ from typing import Any
 from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, no_folder, text
 from reap.errors import ConfigError
 
-SETTING_TYPES = ("button", "enum", "path", "folder", "absolute_path", "bool", "number")
+SETTING_TYPES = ("button", "enum", "path", "folder", "absolute_path", "bool", "number", "shader")
+NO_SHADER = "none"  # a shader setting's value for no shader at that level
+_SHADER_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def shader_name(value: Any) -> bool:
+    """Whether a value has a shader name's form, lower-case words joined by `-`: a name in the table of shader names, or
+    `none` (docs/topics/settings.md#shaders). Whether the table has the name is the merged config's to check."""
+    return isinstance(value, str) and _SHADER_NAME.fullmatch(value) is not None
 RULES = ("integer_fit", "resolution_fit")  # what works a derived value out; each has its handler in reap.settings.rules
 _FIELDS = ("values", "min", "max", "whole", "derived", "input")  # what an entry may hold beside its type
 
@@ -100,6 +109,8 @@ class Setting:
             return f"expected one of {', '.join(self.values)}, not {value!r}{quote}"
         if self.type == "bool":
             return None if isinstance(value, bool) else f"expected true or false, not {value!r}"
+        if self.type == "shader":
+            return None if shader_name(value) else f"expected a shader name (lower-case words joined by -) or {NO_SHADER}, not {value!r}"
         if self.type == "number":
             words = [word for word, _rule in self.derived]
             if value in words or (_is_number(value, self.whole) and self.min <= value <= self.max):

@@ -100,6 +100,21 @@ def test_only_a_value_you_set_is_noted_where_the_app_has_no_key_for_it():
     assert notes(wanted("dolphin", yours, xbox)) == ["dolphin: no hotkey keys"] and notes(wanted("dolphin", arrangement=xbox)) == []
 
 
+def test_no_shader_is_never_noted_and_a_look_of_yours_is():  # an app with no shader block has none already
+    def shader(value, yours=True):
+        return {**eff(), "display.shader": InEffect(value, "settings", yours)}
+
+    xbox = NOVA.arrangements["xbox"]
+    assert notes(wanted("ppsspp", shader("none"), xbox)) == []
+    assert notes(wanted("ppsspp", shader("crt"), xbox)) == ["ppsspp display.shader: no key for it"]
+    assert notes(wanted("ppsspp", shader("crt", yours=False), xbox)) == []
+    assert notes(wanted("retroarch", shader("crt"), xbox)) == []  # its mapping's shader block carries the setting
+    by_hand = [app_wanted("duckstation", apps.mapping("duckstation"), None, settings, shader(value, yours), None)
+               for value, yours in (("none", True), ("crt", True), ("crt", False))]
+    assert [notes(got) for got in by_hand] == [[], ["duckstation display.shader: no key for it"], []]
+    assert not any(item.label == "display.shader" for got in by_hand for item in got if not isinstance(item, Note))
+
+
 def test_a_hotkey_set_to_none_is_the_unbound_word():
     values = eff(**{"hotkeys.menu": "none"})
     retroarch = {c.key: c.value for c in wanted("retroarch", values, NOVA.arrangements["xbox"]) if isinstance(c, KeyChange)}

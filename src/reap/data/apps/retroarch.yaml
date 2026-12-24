@@ -52,6 +52,12 @@ system_files:  # each need read in the core's source; a core or a system without
         sega_saturn:
           needs: [[{name: saturn_bios.bin}, {name: sega_101.bin}, {name: mpr-17933.bin}]]
           source: "src/libretro/libretro.c:1074-1096 at 848ad362"
+shader:  # a look from RetroArch's own shader pack; its preset files are the stored scan's shader_preset places
+  setting: display.shader
+  switch: {file: retroarch.cfg, key: [video_shader_enable]}
+  shaders: bundled_shaders
+  unpacked: {file: retroarch.cfg, key: [bundle_assets_extract_last_version]}  # the versionCode, once it has unpacked its bundle: menu/menu_driver.c:3722-3749
+  unpacked_to: {file: retroarch.cfg, key: [bundle_assets_dst_path]}  # the launcher writes the package's dataDir there: UserPreferences.java:119-151
 settings:
   hotkeys.modifier:     {route: file, file: retroarch.cfg, key: input_enable_hotkey_btn, encoder: keycode}
   hotkeys.menu:         {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}

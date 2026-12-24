@@ -241,6 +241,45 @@ class Emulator:
             raise ValueError(f"prefer maps an app to a command's label, as text, not {self.prefer!r}")
 
 
+@dataclass(frozen=True)
+class KeyRef:
+    """A key of one of the app's files, by the file place and the key path."""
+
+    file: str
+    key: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.file, str) or not self.file:
+            raise ValueError(f"file is non-empty text, not {self.file!r}")
+        object.__setattr__(self, "key", _path(self.key))
+
+
+@dataclass(frozen=True)
+class Shader:
+    """How the app takes a look from its own shader pack (docs/topics/scanning.md#appyaml-the-mapping): `setting`
+    names the look; `switch` is the key that turns the app's shaders on; `shaders` is the folder place the pack is in;
+    `unpacked` is the key that holds the build whose bundle the app last unpacked, and `unpacked_to` the one that holds
+    where. The preset files are the stored scan's `shader_preset` places, taken by their scope."""
+
+    setting: str
+    switch: KeyRef
+    shaders: str
+    unpacked: KeyRef
+    unpacked_to: KeyRef
+
+    def __post_init__(self) -> None:
+        for name in ("setting", "shaders"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{name} is non-empty text, not {value!r}")
+        for name in ("switch", "unpacked", "unpacked_to"):
+            if not isinstance(getattr(self, name), KeyRef):
+                raise ValueError(f"{name} names a key: {{file: …, key: […]}}")
+
+    def keys(self) -> tuple[KeyRef, KeyRef, KeyRef]:
+        return self.switch, self.unpacked, self.unpacked_to
+
+
 def _byte_counts(name: str, value: Any) -> tuple[int, ...]:
     if not isinstance(value, (list, tuple)) or not all(type(size) is int and size > 0 for size in value):
         raise ValueError(f"{name} is a list of byte counts, not {value!r}")
@@ -370,7 +409,8 @@ class Mapping:
     first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
     is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
     `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
-    each system's emulator. `system_files` says whose files each of its system-files places takes."""
+    each system's emulator. `system_files` says whose files each of its system-files places takes. `shader` says how the
+    app takes a look from its own shader pack."""
 
     app: str
     reviewed: Reviewed | None
@@ -383,14 +423,15 @@ class Mapping:
     by_hand: ByHand | None = None
     emulator: Emulator | None = None
     system_files: dict[str, SystemFiles] = field(default_factory=dict)
+    shader: Shader | None = None
 
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key a by-hand route sends you to."""
         return {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes or sends you to: each file route's, each by-hand route's that names
-        one, each of a bind slot's, the device key, and the emulator's."""
+        """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
+        names one, each of a bind slot's, the device key, the emulator's, and the shader block's three."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
@@ -398,6 +439,8 @@ class Mapping:
                 used.add((self.binds.file, self.binds.device.key))
         if self.emulator is not None:
             used.add((self.emulator.file, self.emulator.key))
+        if self.shader is not None:
+            used |= {(ref.file, ref.key) for ref in self.shader.keys()}
         return used
 
 
@@ -417,7 +460,8 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
 
 
 _MAPPING_BLOCKS = (
-    "reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "emulator", "system_files", "settings",
+    "reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "emulator", "system_files", "shader",
+    "settings",
 )
 
 
@@ -436,6 +480,19 @@ def _binds_from(data: Any) -> Binds:
         except (ValueError, TypeError) as exc:
             raise ValueError(f"device: {exc}") from None
     return Binds(**data, device=device)
+
+
+def _key_ref(name: str, data: Any) -> KeyRef:
+    try:
+        return KeyRef(**_map(data))
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{name}: {exc}") from None
+
+
+def _shader_from(data: Any) -> Shader:
+    data = dict(_map(data))
+    refs = {name: _key_ref(name, data.pop(name)) for name in ("switch", "unpacked", "unpacked_to") if name in data}
+    return Shader(**data, **refs)
 
 
 def _unbound(data: Any) -> str:
@@ -541,6 +598,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         by_hand=block("by_hand", lambda d: ByHand(**_map(d))),
         emulator=block("emulator", lambda d: Emulator(**_map(d))),
         system_files=block("system_files", _system_files_from) or {},
+        shader=block("shader", _shader_from),
     )
 
 
@@ -646,6 +704,41 @@ def _value_problems(setting: Setting, route: Route, key: Key | None) -> list[str
     return problems
 
 
+_PRESET_SCOPES = (None, "core", "content_folder")  # the levels a look is written at: the app, a core, a system's folder
+
+
+def _shader_problems(mapping: Mapping, facts: Any, own: dict, settings: dict[str, Setting], key_problem: Callable) -> list[str]:
+    """What is wrong with a mapping's shader block against the stored scan and the settings list."""
+    shader = mapping.shader
+    problems = []
+    setting = settings.get(shader.setting)
+    if setting is None or setting.type != "shader":
+        problems.append(f"setting: {shader.setting} isn't a setting of type shader")
+    elif shader.setting in mapping.settings:
+        problems.append(f"setting: {shader.setting} has a route in settings too; the block is how it reaches the app")
+    kinds = {"switch": "bool", "unpacked": "int", "unpacked_to": "path"}
+    for name, ref in zip(kinds, shader.keys()):
+        place = own.get(ref.file)
+        if place is None or place.scope is not None:
+            problems.append(f"{name}: {ref.file} isn't an unscoped file place with its own keys")
+        elif problem := key_problem(ref.file, ref.key):
+            problems.append(f"{name}: {problem}")
+        else:
+            key = find_key(facts, ref.file, ref.key)
+            if key.type != kinds[name]:
+                problems.append(f"{name}: {'/'.join(ref.key)} is a {key.type} key, not a {kinds[name]} one")
+            elif name == "switch" and bool_words(key) is None:
+                problems.append(f"switch: {'/'.join(ref.key)} has no stored default, which says how the app spells true and false")
+    pack = facts.places.get(shader.shaders)
+    if pack is None or pack.kind != "folder" or not pack.at or any(alternative.base != "private" for alternative in pack.at):
+        problems.append(f"shaders: {shader.shaders} isn't a folder place in the app's private storage")
+    scopes = {place.scope for place in facts.places.values() if place.format == "shader_preset" and place.keys_from == "shaders"}
+    for scope in _PRESET_SCOPES:
+        if scope not in scopes:
+            problems.append(f"the stored scan has no shader_preset place {'for the app itself' if scope is None else f'of scope {scope}'}")
+    return problems
+
+
 def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
@@ -661,6 +754,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             unusable = any(feed.into or feed.beside_rom or feed.only_beside_rom or not feed.needs for feed in feeds)
             if files.cores or files.ask or files.also or unusable:
                 problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs")
+    if mapping.by_hand is not None and mapping.shader is not None:
+        problems.append("shader: a by_hand mapping takes no shader block")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -725,6 +820,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             for app, label in emulator.prefer.items():
                 if label not in labels:
                     problems.append(f"emulator.prefer.{app}: no command of any system is labelled {label}")
+        if mapping.shader is not None:
+            problems.extend(f"shader: {problem}" for problem in _shader_problems(mapping, facts, own, settings, key_problem))
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"

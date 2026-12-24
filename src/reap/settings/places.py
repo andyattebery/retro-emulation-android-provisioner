@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Callable, Iterable
 
 from reap.access import Access
@@ -37,10 +39,15 @@ _NOT_IN_A_NAME = re.compile(r'[/\\:?*|"<>]')  # an app puts another character fo
 SYSTEM_PURPOSES = ("bios", "firmware")  # system files, which reap.settings.system_files brings to each place
 DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recorded under
 
+# A value for a key, by file and key path, that stands in for what the file holds when a condition is judged: the value
+# in effect at the level a scoped file is for, which an override may set for one core or one folder.
+Given = Mapping[tuple[str, tuple[str, ...]], str]
+_NONE_GIVEN: Given = MappingProxyType({})
+
 __all__ = [  # absolute and join_and: reap.settings.wanted's
-    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Located", "absolute", "data_place",
-    "holds_instead", "is_default", "is_volume_root", "join_and", "locate", "move", "named_after_pad", "picker_refuses",
-    "switched_off", "system_files", "volume_of", "within",
+    "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Given", "Located", "absolute", "conditions",
+    "data_place", "holds_instead", "is_default", "is_volume_root", "join_and", "locate", "move", "named_after_pad",
+    "picker_refuses", "switched_off", "system_files", "volume_of", "within",
 ]
 
 
@@ -284,9 +291,12 @@ def _unknowable(ctx: AppContext, alternative: Alternative) -> bool:
     return alternative.when == "key" and _private(ctx, alternative.if_) and _in_sdk(ctx, alternative)
 
 
-def _value(ctx: AppContext, condition: Condition) -> str | None:
-    """A condition's key as the app reads it: its value in the file, else, where the file doesn't hold it, the stored
-    key's default (RetroArch's auto_overrides_enable is on when retroarch.cfg has no line for it)."""
+def _value(ctx: AppContext, condition: Condition, given: Given = _NONE_GIVEN) -> str | None:
+    """A condition's key as the app reads it: the value `given` for it, else its value in the file, else, where the file
+    doesn't hold it, the stored key's default (RetroArch's auto_overrides_enable is on when retroarch.cfg has no line
+    for it)."""
+    if (condition.file, condition.key) in given:
+        return given[(condition.file, condition.key)]
     value = ctx.read_key(condition.file, condition.key)
     if value is None:
         stored = find_key(ctx.facts, condition.file, condition.key)
@@ -294,7 +304,7 @@ def _value(ctx: AppContext, condition: Condition) -> str | None:
     return value
 
 
-def _holds(ctx: AppContext, alternative: Alternative) -> bool:
+def _holds(ctx: AppContext, alternative: Alternative, given: Given = _NONE_GIVEN) -> bool:
     if not _in_sdk(ctx, alternative):
         return False
     if alternative.when == "always":
@@ -302,35 +312,43 @@ def _holds(ctx: AppContext, alternative: Alternative) -> bool:
     if alternative.when == "path_access":
         return ctx.access.can_read(alternative.volume) and ctx.access.can_write(alternative.volume)
     if alternative.when == "key":
-        return all(_value(ctx, c) == c.is_ for c in alternative.if_)
+        return all(_value(ctx, c, given) == c.is_ for c in alternative.if_)
     return False  # in_roms: each game's own folder, never one place; fallback: a working device never gets there
 
 
-def _holding(ctx: AppContext, place: Place) -> Alternative | None:
+def _holding(ctx: AppContext, place: Place, given: Given = _NONE_GIVEN) -> Alternative | None:
     """The first `at` alternative whose `when` holds here. One whose `when: key` is on a private file ends the search:
     reap can't tell whether it holds, and taking a later one would be a guess."""
     for alternative in place.at:
         if _unknowable(ctx, alternative):
             return None
-        if _holds(ctx, alternative):
+        if _holds(ctx, alternative, given):
             return alternative
     return None
 
 
-def switched_off(ctx: AppContext, name: str) -> tuple[Condition, str] | None:
+def conditions(ctx: AppContext, name: str) -> tuple[Condition, ...]:
+    """The conditions place `name` is in use under: its first `when: key` alternative's on this device's SDK; none
+    where it has no such alternative."""
+    place = ctx.facts.places[name]
+    return next((a.if_ for a in place.at if a.when == "key" and _in_sdk(ctx, a)), ())
+
+
+def switched_off(ctx: AppContext, name: str, given: Given = _NONE_GIVEN) -> tuple[Condition, str] | None:
     """Why place `name` isn't in use here, when a key switches it off (RetroArch's auto_overrides_enable): no `at`
     alternative holds, and the first `when: key` one has a condition its key doesn't meet. Returns that condition and
     the value read; None when an alternative holds, none is on a key, or reap can't tell: a key in a private file, or
-    one the file doesn't hold that has no stored default (with one, the key reads as it)."""
+    one the file doesn't hold that has no stored default (with one, the key reads as it). `given` holds the values to
+    judge by in place of the file's: those in effect at the level a scoped file is for."""
     place = ctx.facts.places[name]
-    if _holding(ctx, place) is not None:
+    if _holding(ctx, place, given) is not None:
         return None
     for alternative in place.at:  # none holds up to where _holding stops: a key reap can't read
         if _unknowable(ctx, alternative):
             return None
         if alternative.when == "key" and _in_sdk(ctx, alternative):
-            condition = next(c for c in alternative.if_ if _value(ctx, c) != c.is_)
-            value = _value(ctx, condition)
+            condition = next(c for c in alternative.if_ if _value(ctx, c, given) != c.is_)
+            value = _value(ctx, condition, given)
             return (condition, value) if value is not None else None
     return None
 
@@ -343,13 +361,15 @@ def _searches(ctx: AppContext, place: Place) -> bool:
     return hidden or _private(ctx, conditions)
 
 
-def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str], scoped: Scoped | None) -> list[str]:
+def _candidates(
+    ctx: AppContext, name: str, place: Place, seen: frozenset[str], scoped: Scoped | None, given: Given = _NONE_GIVEN
+) -> list[str]:
     """The folders reap knows about for a place, in order, each once: yours; each `at` alternative's that resolves and
     may hold here (one the app can't reach holds only a stale copy); each first_run mover's `to`; and where reap last
     found the marker."""
     folders = [_wanted(ctx, place)]
     for alternative in place.at:
-        if _holds(ctx, alternative) or _unknowable(ctx, alternative):
+        if _holds(ctx, alternative, given) or _unknowable(ctx, alternative):
             base, _ = _base(ctx, alternative.base, seen)
             folders.append(_under(base, _path(ctx, alternative, scoped)) if base is not None else None)
     folders += [_base(ctx, m.to, seen)[0] for m in place.moved_by if m.by == "first_run" and m.to is not None]
@@ -358,13 +378,14 @@ def _candidates(ctx: AppContext, name: str, place: Place, seen: frozenset[str], 
 
 
 def _search(
-    ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None, scoped: Scoped | None
+    ctx: AppContext, name: str, place: Place, seen: frozenset[str], inner: Located | None, scoped: Scoped | None,
+    given: Given = _NONE_GIVEN,
 ) -> Located:
     """The marker search (docs/topics/writing.md#where-a-place-is-now, a place moved privately)."""
     carried, looked = (inner.note, inner.looked) if inner is not None else (None, ())
     if place.marker is None:
         return Located(name, None, "primary", "unknown", carried, looked)
-    candidates = _candidates(ctx, name, place, seen, scoped)
+    candidates = _candidates(ctx, name, place, seen, scoped, given)
     found = [folder for folder in candidates if ctx.exists(f"{folder}/{place.marker}")]
     if len(found) == 1:
         folder, wanted = found[0], _wanted(ctx, place)
@@ -388,24 +409,26 @@ def _beside_rom(ctx: AppContext, name: str, place: Place, located: Located) -> L
 
 
 def locate(
-    ctx: AppContext, name: str, _seen: frozenset[str] = frozenset(), scoped: Scoped | None = None
+    ctx: AppContext, name: str, _seen: frozenset[str] = frozenset(), scoped: Scoped | None = None,
+    given: Given = _NONE_GIVEN,
 ) -> Located:
     """Where place `name` is now (docs/topics/writing.md#where-a-place-is-now): the first mover reap can read that
     gives a path; else its first `at` alternative that holds here, unless a mover needs a key reap can't read; else,
     for a place moved where reap can't read or under a condition it can't read, the marker search. A place inside
     another that reap can't place takes that place's `how` and `note`. A place beside the ROM for games under the
     ROM folder says so, with where the rest are. A scoped place is located one file at a time, `scoped` filling its
-    path's placeholders; a placeholder it can't fill raises ValueError, as does a scoped place asked for without it."""
+    path's placeholders; a placeholder it can't fill raises ValueError, as does a scoped place asked for without it.
+    `given` holds the values this place's own `when: key` conditions are judged by, in place of the file's."""
     place = ctx.facts.places[name]
     if place.scope is not None and scoped is None:
         raise ValueError(f"{ctx.app}'s {name} has a file per {place.scope}, and locate wasn't told which")
     if name in _seen:
         return Located(name, None, "primary", "unknown", f"{ctx.app}'s places refer to each other in a loop")
-    located = _beside_rom(ctx, name, place, _locate(ctx, name, _seen, scoped))
+    located = _beside_rom(ctx, name, place, _locate(ctx, name, _seen, scoped, given))
     return located if scoped is None else replace(located, scoped=scoped)
 
 
-def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | None) -> Located:
+def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | None, given: Given) -> Located:
     place = ctx.facts.places[name]
     unnamed = _unnamed(ctx, name, place)
     if unnamed is not None:
@@ -416,7 +439,7 @@ def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | 
         if got is not None:
             return Located(name, got[0], volume_of(got[0]), got[1])
     inner = None
-    alternative = None if _private(ctx, (c for m in place.moved_by for c in m.needs)) else _holding(ctx, place)
+    alternative = None if _private(ctx, (c for m in place.moved_by for c in m.needs)) else _holding(ctx, place, given)
     if alternative is not None:
         if alternative.base == "private":
             return Located(name, None, "primary", "private")
@@ -425,7 +448,7 @@ def _locate(ctx: AppContext, name: str, _seen: frozenset[str], scoped: Scoped | 
             path = _under(base, _path(ctx, alternative, scoped))
             return Located(name, path, volume_of(path), "at")
     if _searches(ctx, place):
-        return _search(ctx, name, place, seen, inner, scoped)
+        return _search(ctx, name, place, seen, inner, scoped, given)
     if inner is not None:
         return Located(name, None, "primary", inner.how, inner.note, inner.looked, inner.found)
     return Located(name, None, "primary", "unknown")

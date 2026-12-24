@@ -4,7 +4,10 @@ This doc covers installing **cores**. RetroArch's settings are declared and writ
 ([settings.md](settings.md), [writing.md](writing.md)), a core's and a system's into its per-core and
 per-folder override files ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), named by each
 core's `library_name` ([scanning.md](scanning.md#cores)). Each core's options aren't written yet
-([configuration.md](configuration.md#validation)). Shaders are planned ([spec.md](../spec.md#planned-later-revisions)).
+([configuration.md](configuration.md#validation)). A shader is a look from the pack inside RetroArch's own APK
+([settings.md](settings.md#shaders)), written as a preset for a system, a core or the whole app
+([writing.md](writing.md#retroarchs-shader-presets)); RetroArch unpacks that pack into its private storage on its first
+start, and records the build it unpacked in `retroarch.cfg`.
 
 ## Which RetroArch
 

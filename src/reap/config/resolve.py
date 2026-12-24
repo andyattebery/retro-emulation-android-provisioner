@@ -96,7 +96,11 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             spec["builds"] = [{"id": key}]
             merged.sources.pop(("cores", key), None)
             merged.sources[("cores", key, "builds")] = "built-in defaults"
-    validate_resolved(merged.values, f"config for {facts.serial}", settings=builtin.settings)
     labels = {layer.label for layer in layers if layer.tier >= _YOURS}
     yours = frozenset(path for path, label in merged.sources.items() if label in labels)
+    # a look one of your tiers touches is checked against the shader facts; the built-in ones are a test's to check
+    touched = {path[1] for path in yours if path[0] == "shaders" and len(path) > 1}
+    validate_resolved(
+        merged.values, f"config for {facts.serial}", settings=builtin.settings, pack=builtin.apps.shader_pack, names=touched
+    )
     return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers), yours)

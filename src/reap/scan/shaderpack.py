@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from reap import appdata
 from reap.apk.inspect import file_sha256, inspect_apk
 from reap.appdata import (
     PASS_LINES,
@@ -55,52 +56,13 @@ _MAX_INCLUDES = 32  # how deep includes may nest here; RetroArch has no limit, a
 _SPACE = " \t\n\v\f\r"
 
 
-def _printable(text: str, start: int) -> int:
-    """Where the run of printable ASCII characters starting at `start` ends: C's isgraph."""
-    end = start
-    while end < len(text) and "!" <= text[end] <= "~":
-        end += 1
-    return end
-
-
-def _value(text: str) -> str:
-    """A line's value (libretro-common/file/config_file.c, config_file_extract_value): what is between a quote and the
-    next, or the end of the line where there is no next; without a quote, the first run of printable characters."""
-    text = text.lstrip(_SPACE)
-    if text.startswith('"'):
-        end = text.find('"', 1)
-        return text[1:] if end < 0 else text[1:end]
-    return text[: _printable(text, 0)]
-
-
 def parse_lines(text: str) -> tuple[list[str], dict[str, str]]:
-    """A preset's or a values file's lines as RetroArch reads them (config_file.c, config_file_parse_line): the files
-    its `#reference` lines name, in order, and each key's value. A line that starts with `#` is otherwise a comment; a
-    `#` later in a line ends it, unless it is inside the line's first quotes; a line with no `=` after its key is
-    ignored; of two lines with one key, the first stands. An `#include` line, which appends another file, is a
-    ScanError: no file of the pack has one."""
-    references: list[str] = []
-    entries: dict[str, str] = {}
-    for line in text.split("\n"):
-        comment = line.find("#")
-        if comment == 0:
-            if line.startswith("#reference "):
-                if line[len("#reference "):]:  # RetroArch passes over one that names nothing at all
-                    references.append(_value(line[len("#reference "):]))
-            elif line.startswith("#include "):
-                raise ScanError("it has an #include line, which the reader doesn't follow")
-            continue
-        if comment > 0:
-            opening = line.find('"')
-            closing = line.find('"', opening + 1) if 0 <= opening < comment else -1
-            if closing < comment:
-                line = line[:comment]
-        line = line.lstrip(_SPACE)
-        end = _printable(line, 0)
-        rest = line[end:].lstrip(_SPACE)
-        if rest.startswith("="):
-            entries.setdefault(line[:end], _value(rest[1:]))
-    return references, entries
+    """A preset's or a values file's lines as RetroArch reads them: `reap.appdata.parse_lines`, which the settings step
+    reads a device's presets with too. An `#include` line is a ScanError: no file of the pack has one."""
+    try:
+        return appdata.parse_lines(text)
+    except ValueError as exc:
+        raise ScanError(str(exc)) from None
 
 
 class Files:

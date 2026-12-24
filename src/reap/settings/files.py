@@ -15,21 +15,26 @@ from reap.appdata import Facts, Key, Mapping, find_key
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.settings.formats import Document, FormatError, parse
-from reap.settings.places import AppContext, FolderMove, Located, locate
+from reap.settings.places import AppContext, FolderMove, Given, Located, locate
 from reap.settings.wanted import Instruction, KeyChange, Scoped
 
 
-def shown_name(place: str, path: str, scoped: Scoped | None) -> str:
+def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False) -> str:
     """What `plan` and the outcomes call a file: its place's name, or, for a scoped place's file, the last two
-    segments of its path (`Snes9x/Snes9x.cfg`, `snes/gamelist.xml`), which tell its instances apart."""
-    return place if scoped is None else "/".join(path.split("/")[-2:])
+    segments of its path (`Snes9x/Snes9x.cfg`, `snes/gamelist.xml`), which tell its instances apart. A file written
+    `whole` that isn't scoped goes by its own name (`global.slangp`): its place's name is the stored scan's word."""
+    if scoped is None:
+        return path.rsplit("/", 1)[-1] if whole else place
+    return "/".join(path.split("/")[-2:])
 
 
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
     for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
-    there. `scoped` names which of a scoped place's files it is: one that isn't there is created."""
+    there. `scoped` names which of a scoped place's files it is: one that isn't there is created. `whole` is the file's
+    every byte, for a file that is written whole and never key by key (a shader preset): its changes are then what
+    `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there."""
 
     place: str
     path: str
@@ -39,10 +44,18 @@ class FileWork:
     old: dict[tuple[str, ...], str | None] = field(default_factory=dict)
     secret: frozenset[tuple[str, ...]] = frozenset()
     scoped: Scoped | None = None
+    whole: bytes | None = None
+    was: bytes | None = None
 
     @property
     def shown(self) -> str:
-        return shown_name(self.place, self.path, self.scoped)
+        return shown_name(self.place, self.path, self.scoped, self.whole is not None)
+
+    @property
+    def created(self) -> bool:
+        """A file that isn't there and that reap makes itself: a scoped place's, or one written whole. Any other waits
+        for the app's first run."""
+        return not self.present and (self.scoped is not None or self.whole is not None)
 
 
 @dataclass(frozen=True)
@@ -71,7 +84,12 @@ class AppWork:
     folder it moves to: what tells a folder that holds only the moving place from one another place shares, with `picked`,
     the folders you picked in the app that reap can't tell the place of. `copies` are
     the system files to copy to the app, `warnings` what `plan` warns about them, and `loose` your folder they come from with
-    the files there, and their sizes, that are in no system's folder, as far as this app can tell; None where it takes none."""
+    the files there, and their sizes, that are in no system's folder, as far as this app can tell; None where it takes none.
+    `adopt` maps a shader preset's path to its shown name and its text, for one that is the config's look already and
+    isn't on record as written: `plan` lists it and `apply` records it. `unpack` is the key that holds the build whose
+    bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
+    that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
+    its per-core and per-system files follow on a later run."""
 
     key: str
     package: str
@@ -92,6 +110,10 @@ class AppWork:
     copies: list[Copies] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     loose: tuple[str, dict[str, int]] | None = None
+    adopt: dict[str, tuple[str, str]] = field(default_factory=dict)
+    unpack: tuple[str, tuple[str, ...], str] | None = None
+    build: int | None = None
+    later: bool = False
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -120,7 +142,7 @@ class Reads:
         self.ctx: AppContext | None = None
         self.problems: dict[str, str] = {}
         self._exists: dict[str, bool] = {}
-        self._located: dict[tuple[str, Scoped | None], Located] = {}
+        self._located: dict[tuple, Located] = {}
         self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
 
     def exists(self, path: str) -> bool:
@@ -128,24 +150,29 @@ class Reads:
             self._exists[path] = self.dev.exists(path)
         return self._exists[path]
 
-    def located(self, name: str, scoped: Scoped | None = None) -> Located:
-        if (name, scoped) not in self._located:
-            self._located[(name, scoped)] = locate(self.ctx, name, scoped=scoped)
-        return self._located[(name, scoped)]
+    def located(self, name: str, scoped: Scoped | None = None, given: Given | None = None) -> Located:
+        """Where a place is, or one file of a scoped place. `given` holds the values its conditions are judged by in
+        place of the file's (places.locate): those in effect at the level the file is for."""
+        key = (name, scoped, tuple(sorted(given.items())) if given else ())
+        if key not in self._located:
+            self._located[key] = locate(self.ctx, name, scoped=scoped, **({"given": given} if given else {}))
+        return self._located[key]
 
     def found(self) -> dict[str, str]:
-        """Each place located so far that has a path, by name; a scoped place's files aren't places of their own."""
+        """Each place located so far that has a path, by name; a scoped place's files aren't places of their own, and nor
+        is one found only under values given for a level."""
         return {
-            name: located.path for (name, scoped), located in self._located.items()
-            if scoped is None and located.path is not None
+            name: located.path for (name, scoped, given), located in self._located.items()
+            if scoped is None and not given and located.path is not None
         }
 
-    def document(self, file: str, scoped: Scoped | None = None) -> Document | None:
-        """The file parsed; None when it isn't there, or can't be read or parsed (then it has a problem)."""
+    def document(self, file: str, scoped: Scoped | None = None, given: Given | None = None) -> Document | None:
+        """The file parsed; None when it isn't there, or can't be read or parsed (then it has a problem). `given` is as
+        for `located`: the values the file's place is found by."""
         if (file, scoped) in self._docs:
             return self._docs[(file, scoped)]
         self._docs[(file, scoped)] = None  # while it's read, a place that needs it again finds it absent
-        path = self.located(file, scoped).path
+        path = self.located(file, scoped, given).path
         if path is None:
             return None
         shown = shown_name(file, path, scoped)
@@ -179,22 +206,28 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
 
 def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
     """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
-    changed, pushed beside the old one as `<path>.reap-tmp`, copied into the old one and the copy removed, then read
-    back. A scoped file that wasn't there when the work was planned, and still isn't, starts empty and is created,
+    changed, or, for a file written `whole`, its every byte replaced, pushed beside the old one as `<path>.reap-tmp`,
+    copied into the old one and the copy removed, then read back. A file written whole is written only over the bytes
+    it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
+    work was planned, and still isn't, starts empty and is created,
     with no original to keep; one that appeared since (closing the app can write it) is read like any other. Returns
     None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
     or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
     failing."""
-    created = file.scoped is not None and not file.present and not dev.exists(file.path)
+    created = file.created and not dev.exists(file.path)
     data = b"" if created else dev.read(file.path)
+    if file.whole is not None and (None if created else data) != file.was:
+        # written whole only over the bytes it was decided on: a preset saved in the app since then is yours
+        raise FormatError(f"{file.path} changed since it was read; run plan again")
     doc = parse(file.format, data)
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         original.write_bytes(data)
-    for change in file.changes:  # a place that takes another file's keys has no stored keys of its own: no key_type
-        stored = find_key(facts, file.place, change.key)
-        doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
-    pushed = doc.render()
+    if file.whole is None:
+        for change in file.changes:  # a place that takes another file's keys has no stored keys of its own: no key_type
+            stored = find_key(facts, file.place, change.key)
+            doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
+    pushed = file.whole if file.whole is not None else doc.render()
     tmp.mkdir(parents=True, exist_ok=True)
     # Closed before the push and removed after it: Windows can't reopen a file that is deleted on close.
     with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as handle:
@@ -216,6 +249,8 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
     data = dev.read(file.path)
     if data == pushed:
         return None
+    if file.whole is not None:
+        return "bytes differ"
     back = parse(file.format, data)
     differs = next((change for change in file.changes if back.get(change.key) != change.value), None)
     return "/".join(differs.key) if differs is not None else "bytes differ"

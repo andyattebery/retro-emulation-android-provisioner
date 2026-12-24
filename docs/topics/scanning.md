@@ -170,7 +170,8 @@ DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
 gamelist: an element beside the `gameList` root), `flycast_mapping` (Flycast's file for one pad, whose own keys
 only count its binds, so a key here is the action a bind names, `btn_menu`) or `shader_preset` (RetroArch's shader
-preset: `#reference` lines naming other presets, then `name = "value"` lines; reap has no handler for it), and
+preset: `#reference` lines naming other presets, then `name = "value"` lines; reap writes one whole,
+[writing.md](writing.md#retroarchs-shader-presets)), and
 `keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
 those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
@@ -240,8 +241,8 @@ files. Such a place has:
   own), its core options, its shader presets and every `game` place aren't written, whatever their paths hold;
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
-  [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets; reap
-  holds no facts of them yet), or the name of the file place whose keys it takes;
+  [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the
+  app's shader facts, [The shader pack](#the-shader-pack)), or the name of the file place whose keys it takes;
 - `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
   `retroarch.cfg`'s keys;
@@ -369,6 +370,12 @@ binds:
   file: retroarch.cfg
   encoder: keycode
   slots: {south: [input_player1_a_btn], east: [input_player1_b_btn], west: [input_player1_x_btn], north: [input_player1_y_btn]}
+shader:
+  setting: display.shader
+  switch: {file: retroarch.cfg, key: [video_shader_enable]}
+  shaders: bundled_shaders
+  unpacked: {file: retroarch.cfg, key: [bundle_assets_extract_last_version]}
+  unpacked_to: {file: retroarch.cfg, key: [bundle_assets_dst_path]}
 settings:
   hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}
   hotkeys.menu: {route: file, file: retroarch.cfg, key: [input_menu_toggle_btn], encoder: keycode}
@@ -385,6 +392,7 @@ settings:
 | `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; with `system_files`, all a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
+| `shader` | how the app takes a look from its own shader pack ([writing.md](writing.md#retroarchs-shader-presets)): `setting`, the setting that names the look; `switch`, the key that turns the app's shaders on; `shaders`, the folder place the pack is in; `unpacked`, the key that holds the build whose bundle the app last unpacked, and `unpacked_to`, the key that holds where. The preset files aren't named: they are the stored scan's `shader_preset` places, taken by their scope. Absent: the app takes no look | `setting` is a setting of type `shader`, with no route in `settings`; each key is one of an unscoped file place with its own keys: `switch` a `bool` with a stored default, which says how the app spells true and false, `unpacked` an `int`, `unpacked_to` a `path`; `shaders` is a folder place at the `private` base; the stored scan has a `shader_preset` place with `keys_from: shaders` for the app itself, one of scope `core` and one of scope `content_folder`. A `by_hand` mapping takes none |
 | `system_files.<place>` | whose system files a `bios` place takes ([writing.md](writing.md#system-files)): `systems`, a map from each system to its entry, or `cores`, a map from each core to its systems' entries, for an app whose cores all look in one folder; `ask`, where in the app you bring them in, when only the app can; `also`, text added to a pick. Absent: `plan` notes where the app expects them | `<place>` is a `bios` place of the stored scan; `systems` or `cores`, one of the two; `ask` goes without `also`, `cores`, `into`, `beside_rom` and `only_beside_rom`, and with no `/` in a name in `needs`, since the app takes the top of the folder you pick; without `ask`, a place with no folder until you pick one goes without `needs`, `into`, `beside_rom` and `only_beside_rom`, since reap copies nothing there and asks for a set by the place's `holds`, and any other goes without `also`, since nothing is picked. In a `by_hand` mapping the place's name is free, and it takes only `systems`, each with `needs` and without `into`, `beside_rom` and `only_beside_rom` |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and is neither a `device.*` setting nor a number a rule reads |
 
@@ -932,8 +940,9 @@ shipped-data test checks that every folder is an ES-DE system named for its own 
 ## The shader pack
 
 `src/reap/data/shaders/retroarch.json` holds RetroArch's shader facts: every preset of the Slang shader pack inside
-its APK, the values files presets reference, and the parameters each pass file declares. Nothing in `reap` uses them
-yet. Abridged:
+its APK, the values files presets reference, and the parameters each pass file declares. A look
+([settings.md](settings.md#shaders)) is checked against them when a config loads, and the settings step works out from
+them what a preset file loads ([writing.md](writing.md#retroarchs-shader-presets)). Abridged:
 
 ```json
 {
@@ -1001,7 +1010,8 @@ already holds isn't asked for again, since RetroArch's holds its version; delete
 scanner problem. The APK is opened as a zip and nothing in it is run.
 
 **How a preset is read.** By the rules of RetroArch's own parser, read at `v1.22.2`
-(`libretro-common/file/config_file.c`, `gfx/video_shader_parse.c`):
+(`libretro-common/file/config_file.c`, `gfx/video_shader_parse.c`). The line reader is `reap.appdata.parse_lines`, which
+the settings step reads a preset on a device with too:
 
 - a line whose first character is `#` is a comment, unless it starts `#reference `, which names a file. A `#` later
   in a line ends it, unless it sits inside the line's first quotes;
@@ -1050,8 +1060,9 @@ loading one gives isn't one thing, and reap can't say what its values are.
 file or a declaration is New or Gone; a Changed preset names the fields that differ, with the keys of its `values`,
 and a Changed declaration each of its five that does. A preset that became unusable is Changed, with the reason. The
 build is Changed when the APK is another. Broken is for what reap's built-in shader names use and the pack no longer
-gives: a preset that is gone or unusable, a parameter its passes don't declare. reap has no built-in shader names
-yet, so nothing is Broken. With nothing stored, the report gives the counts `accept` would store.
+gives: a preset that is gone or unusable, a parameter its passes don't declare. What they use is read from
+`shaders:` in `defaults.yaml` and in each profile of `profiles.yaml`: each look's preset, and every parameter id any of
+them sets for it. With nothing stored, the report gives the counts `accept` would store.
 
 **A scanner problem** is a shape the reader doesn't know, or a file RetroArch's own loader would refuse and that no
 file of the pack has. It names the file, and nothing is compared or accepted until the reader handles it:

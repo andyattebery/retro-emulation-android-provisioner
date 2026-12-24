@@ -128,3 +128,9 @@ def test_uri_grants_reads_one_uids_trees_in_either_shape():
     assert uri_grants(dev, 10200) == ["/storage/1234-ABCD/ROMs/DS", "/storage/emulated/0/Save Files"]
     assert uri_grants(dev, 10999) == []
     assert dev.commands == ["dumpsys activity permissions"] * 3
+
+
+def test_dumpsys_package_gives_the_data_dir():
+    assert parse_dumpsys_package(DUMPSYS).data_dir is None
+    text = DUMPSYS.replace("    versionName=", "    dataDir=/data/user/0/com.retroarch.aarch64\n    versionName=", 1)
+    assert parse_dumpsys_package(text).data_dir == "/data/user/0/com.retroarch.aarch64"
