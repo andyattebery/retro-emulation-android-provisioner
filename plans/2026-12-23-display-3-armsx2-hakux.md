@@ -49,6 +49,7 @@ findings are in.
   setting in two ways; a part with a lower-case name given the settings; another map of English texts; a level above the
   tab; a title that isn't one of the app's texts; another way of saving the settings; and a setting the app leaves out of
   its bug reports, as it does its one secret, that the scanner doesn't know.
+- **One task more,** for the reviews' small points (Task 6). It changes no stored fact.
 
 ## Decided by the user, 2026-12-23
 
@@ -148,15 +149,14 @@ of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
 - **A new setting its screen sets without naming it:** hakuX's in a class of its own, as its theme is today, or ARMSX2's
   through a function of its settings class, with the value not shown, or in a part with a lower-case name that isn't given
   the settings. Its key shows as New, with no label.
-- **Where a function declared inside another is called.** A row in one, in the tab's own function, gets the titles above the
-  place it is written. The tab's file has three such functions today, and none holds a row.
 - **A row that shows only while another setting is on** counts as shown: 13 of ARMSX2's 50, such as the strength of a
   sharpening that is off. None is one of the four plan 4 needs, and hakuX has none. On any other condition the scan stops.
 - **What a slider shows.** Two of ARMSX2's 14 show hundredths of what they save, and one could show the opposite: the key has
   the row's label, and nothing says so. None is one of plan 4's.
 - **A secret that neither its name nor the app's list gives away.** It is stored without `secret`, as New.
 - **What only a contrived release would do.** Each was tried on ARMSX2's real source and goes by: a condition that asks a
-  function about a setting, or a `val` with an `if` of its own; a part drawn by a call on an expression
+  function about a setting, compares one with what the app runs on, or names a `val` with an `if` of its own; a part drawn
+  and made invisible; a part drawn by a call on an expression
   (`LocalHdr.current?.Rows(state)`); a slider that saves another setting than its reset does; settings changed on their way
   through `saveGlobal`; a text added after the settings' title; tabs put in groups outside their list; a default under
   0.001, which the app would write with an exponent.
@@ -185,10 +185,11 @@ and newer ones are ever scanned.
 | a text is stored as the app shows it: no escape, no place for a value, not given twice | code: the same |
 | a setting named like a secret, or left out of the app's bug reports, is marked, or known not to be one | code: the same, for ARMSX2's |
 | a choice's default is among its values | code: `Row.describe` |
-| every line a 1x size rests on, and the app's own default of each setting it depends on | code: each scan (task 5) |
+| every line a 1x size rests on, and the default of each setting named in `FRAME_AT` | code: each scan (task 5) |
 | a row that left the screen | the report says Changed; nothing stops |
 | what is in `LEFT` belongs there, and what is in `PLAIN` or `PARTS` shows no setting | a person, in review |
 | which size is the usual one | a person: the user's answer 3 |
+| which settings a size depends on, so which `FRAME_AT` names | a person, in review |
 
 ## Global Constraints
 
@@ -235,7 +236,7 @@ and newer ones are ever scanned.
 - [x] **Merge `main` in.** Done on the user's word (`aa92ad5`); one conflict, in `tasks/backlog.md`, both sides kept. Both
   suites: 1938 passed, 1 skipped.
 - [x] **All of plan 2 is here:** `tests/test_builtin_data.py` has `test_the_apps_whose_scanner_reads_a_1x_size`.
-- [x] **Backlog lines that touch these files.** Three are this plan's to close, in Task 6: "removing-tests → display plan 3"
+- [x] **Backlog lines that touch these files.** Three are this plan's to close, in Task 7: "removing-tests → display plan 3"
   (its patches), "native-sizes run → display plan 3, before its Task 5" (the call to `read_native`), and "native-sizes run →
   display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null`". The rest wait for others:
   - `scan/compare.py`: one Broken rule for both stored-scan cases (2026-10-14 impl-05); the report's line for a stale
@@ -3229,7 +3230,1046 @@ Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps`
 
 ---
 
-### Task 6: Close the run
+### Task 6: The reviews' small points
+
+Added while the plan was being built. The reviews of Tasks 1 to 5 left small points, none about a stored fact; they go in
+together, before the review of the whole branch, so that it reads them too:
+
+- **`kotlin.py`:** a call's types are read by a small function. The pattern for them could swallow the calls after a stray
+  `Name<`, and took exponentially longer with each `<` that never closes. A second declaration of a function is seen in more
+  of the ways it can be written.
+- **`hakux.py`:** a setting's row has to be straight in the list, and a `ListItem` with nothing to tap stops the scan, since
+  either might not be what it looks like; a debug block's mention of a setting says nothing about the rest of the file; a
+  text with a quote anywhere in it isn't read; a text's problem names its line. The language is a choice whose values aren't
+  read (`NO_VALUES`), not a part left out.
+- **`armsx2settings.py`:** a row counts as shown only in the block of a section or of a part in `PLAIN`; a section's
+  arguments are checked as a row's are; a loop, `if(` and `and` are read as conditions; a `val` remembered by a setting isn't
+  about it; a `return` counts for what it leaves and no more; `toJson` ends with its braces; two more problems name their line.
+- **The 1x sizes:** hakuX's shape rests on its two numbers, and its height on the lines most games' 480 comes from, not on
+  the fallback alone; ARMSX2's `FRAME_AT` names each of its settings that changes the picture's size or shape. The problem of
+  a default that changed names its line, and tells a setting that is gone from one whose default can't be read.
+- **The docs:** which scanners give `menu_path`, a row that may not be there, a default a size was read at, and what
+  `armsx2settings` takes from `android`.
+
+**Files:**
+- Modify: `src/reap/scan/apps/kotlin.py`, `src/reap/scan/apps/native.py`, `src/reap/scan/apps/hakux.py`,
+  `src/reap/scan/apps/armsx2settings.py`, `src/reap/scan/apps/armsx2.py`
+- Modify: `docs/spec.md`, `docs/topics/scanning.md`, `docs/architecture.md`
+- Test: `tests/armsx2_tree.py`, `tests/test_appdata.py`, `tests/test_scan_kotlin.py`, `tests/test_scan_hakux.py`,
+  `tests/test_scan_armsx2.py`, `tests/test_scan_armsx2settings.py`
+
+**Interfaces:** `native.at_defaults(keys, defaults, where)` takes the scan's `where` as well, for the line of a setting.
+`hakux.NO_VALUES` is new, and `hakux.LEFT` has the other five.
+
+- [ ] **Step 1: Write the failing tests**
+
+`tests/test_appdata.py`:
+
+```diff
+diff --git a/tests/test_appdata.py b/tests/test_appdata.py
+index 8ef9caf..ad0051b 100644
+--- a/tests/test_appdata.py
++++ b/tests/test_appdata.py
+@@ -294,6 +294,7 @@ def test_a_menu_path_is_the_titles_above_a_key_with_a_label():
+     for wrong in ("Settings", [], ["Settings", ""], ["Settings", 1]):
+         with pytest.raises(ValueError, match="menu_path is a list of titles, not "):
+             Key(CFG, ("a",), "int", label="A", menu_path=wrong)
++    assert Key(CFG, ("a",), "int", label="A", menu_path=["Settings"]).menu_path == ("Settings",)  # as JSON gives it
+     with pytest.raises(ValueError, match="a key with a menu_path has a label"):
+         Key(CFG, ("a",), "int", menu_path=("Settings",))
+ 
+```
+
+`tests/test_scan_kotlin.py`:
+
+```diff
+diff --git a/tests/test_scan_kotlin.py b/tests/test_scan_kotlin.py
+index 7bed2e7..33fea58 100644
+--- a/tests/test_scan_kotlin.py
++++ b/tests/test_scan_kotlin.py
+@@ -41,7 +41,8 @@ MyToggleRow(1)
+     assert inner.positional == ('"inner"',) and inner.block is None and outer.start < inner.start < outer.end
+     (alone,) = kotlin.calls("class Tab {\n  fun tab(): Tab { Tab { row(1) } }\n}", "Tab", FILE)  # braces alone, and not a type's
+     assert (alone.positional, alone.named, alone.block) == ((), {}, (35, 45))
+-    assert [call.name for call in kotlin.calls("a ?: Card { }\nCard<List<(Int) -> Unit>>(1)\nCardRow<() -> Unit> { }", "Card(Row)?", FILE)] == ["Card", "Card", "CardRow"]
++    assert [call.name for call in kotlin.calls("a ?: Card { }\nCard<Map<Mode, List<(Int) -> Unit>>>(1)\nCardRow<Mode> { }", "Card(Row)?", FILE)] == ["Card", "Card", "CardRow"]
++    assert len(kotlin.calls('f("Low<High")\nCard(1)\nf("a->(b)")', "Low|Card", FILE)) == 1  # a < that opens no types hides nothing
+     (mixed,) = kotlin.calls("Row(label = a, options, 2)", "Row", FILE)
+     assert mixed.argument("options", 1) == "options"
+ 
+@@ -55,7 +56,8 @@ def test_a_function_and_a_value_are_found_by_name():
+     assert [kotlin.declared(text, name, FILE) for name in ("last", "two", "three")] == ["3", "", ""]  # one of each, or none
+     assert kotlin.declared("val ids =\n    '(' + a(1)\n    .plus(2)\n    ?.plus(3)\n    ?: b\nval last = 3", "ids", FILE) == "'(' + a(1)\n    .plus(2)\n    ?.plus(3)\n    ?: b"
+     assert kotlin.declared("val ids = listOf(1)\nvar ids by remember { a }", "ids", FILE) == ""
+-    assert kotlin.functions("fun a() {}\n@Composable fun a(x: Int): Int = x\nfun b() {}", FILE).keys() == {"b"}
++    twice = "@Composable fun a(x: Int): Int = x\nfun <\n    T,\n> c(x: T) {}\nobject O {\n    fun d() {}\n}\n"
++    assert kotlin.functions(f"fun a() {{}}\nfun b() {{}}\nfun c() {{}}\nfun d() {{}}\n{twice}", FILE).keys() == {"b"}
+ 
+ 
+ def test_a_list_and_a_text_are_read_only_where_they_are_spelled_out():
+```
+
+`tests/test_scan_hakux.py`:
+
+```diff
+diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
+index 95e3a41..1f379d5 100644
+--- a/tests/test_scan_hakux.py
++++ b/tests/test_scan_hakux.py
+@@ -11,6 +11,7 @@ from reap.errors import ScanError
+ from reap.net import Http
+ from reap.pack.fetch import PACK_API
+ from reap.scan.apps import SCANNERS, hakux
++from reap.scan.apps.native import at_defaults
+ from reap.scan.tree import DictTree
+ from tests.fakenet import FakeWeb
+ 
+@@ -158,6 +159,9 @@ import com.rfandango.haku_x.BuildConfig
+ 
+ @Composable
+ fun SettingsScreen(onBack: () -> Unit) {
++  val prefs = remember { AppPrefs(context) }
++  var uncapped by remember { mutableStateOf(prefs.uncapped) }
++  var showHitches by remember { mutableStateOf(prefs.showHitches) }
+   val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+     prefs.gamesFolders = folders + uri
+   }
+@@ -455,11 +459,16 @@ def test_a_games_1x_size_is_its_480_lines():
+     assert got.where["native"] == f"{hakux.DISPLAY}:10, {hakux.DISPLAY}:6, {hakux.PRESENT}:3"
+     with pytest.raises(ScanError, match=rf"^{hakux.DEVICE}: .*, which native width rests on, matches nothing"):
+         scan(replaced(hakux.DEVICE, "c->disp_w * scale", "c->disp_w"))
++    with pytest.raises(ScanError, match=rf"^{hakux.DISPLAY}: .*, which native aspect rests on, matches nothing"):
++        scan(replaced(hakux.DISPLAY, "{ 640, 720", "{ 704, 720"))  # the shape is stated for these two numbers
+ 
+ 
+ def test_a_1x_size_read_at_another_default_is_a_scanner_problem():
+-    with pytest.raises(ScanError, match="^the 1x size is the one with video_720p at false, and its default is true now: "):
+-        scan(replaced(hakux.PREFS, "sp.getBoolean(KEY_720P, false)", "sp.getBoolean(KEY_720P, true)"))
++    for written, now in (("true", "its default is true"), ("defaultHd()", "its default can't be read")):
++        with pytest.raises(ScanError, match=rf"^{hakux.PREFS}:\d+: the 1x size is the one with video_720p at false, and {now} now: "):
++            scan(replaced(hakux.PREFS, "sp.getBoolean(KEY_720P, false)", f"sp.getBoolean(KEY_720P, {written})"))
++    with pytest.raises(ScanError, match="^the 1x size is the one with video_720p at false, and it is gone now: "):
++        at_defaults([], {("video_720p",): "false"}, {})
+ 
+ 
+ def test_the_build_the_version_and_the_input():
+@@ -474,7 +483,7 @@ def test_where_covers_every_fact():
+     assert set(got.where) == expected
+     assert got.where[place_item("saves")] == f"{hakux.HDD_STORE}:8"
+     assert got.where["build"] == f"{hakux.GRADLE}:5" and got.where["version"] == f"{hakux.GRADLE}:10"
+-    assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:35"  # the getter, then the row
++    assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:38"  # the getter, then the row
+     assert got.where[key_item(PREFS, ("show_hitches",))] == f"{hakux.PREFS}:35"
+ 
+ 
+@@ -511,20 +520,21 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
+     ("title = stringResource(R.string.settings_uncap)", 'title = "Uncapped"', 'a title that isn\'t one of the app\'s texts: "Uncapped"'),
+     ("title = stringResource(R.string.settings_uncap)", 'title = stringResource(R.string.settings_uncap) + " (beta)"', 'a title that isn\'t one of the app\'s texts: stringResource(R.string.settings_uncap) + " (beta)"'),
+     (UNCAP, UNCAP.replace("= it }", "= it }.andRestart()"), "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
++    ("      SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "      if (tv) SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "settings_uncap's row isn't straight in the list, so it may only be there on some condition"),
+     # a setting shown by something else, or by a part of the screen in another file
+     ("      NetworkSettings(prefs, onInsignia)\n", "      SliderItem(stringResource(R.string.settings_sharpness), onChange = { prefs.sharpness = it })\n", "the list has SliderItem, which this scanner doesn't read"),
+     ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
+-    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness += it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting this scanner finds no row for"),
++    ("  if (scaleDialog) {\n", "  if (BuildConfig.DEBUG) {\n    Log.d(TAG, prefs.sharpness)\n  }\n  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness += it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting this scanner finds no row for"),
+     ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "the settings are handed to something this scanner doesn't read"),
+     ("      NetworkSettings(prefs, onInsignia)\n", "      networkSettings(prefs, onInsignia)\n", "the list has networkSettings, which this scanner doesn't read"),
+-    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "language is a setting this scanner finds no row for"),
++    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "settings_language doesn't set a property of AppPrefs in a way this scanner reads"),
+     # what the rows are under
+     ("      Section(stringResource(R.string.settings_section_graphics))\n", "      if (hd) {\n        Section(stringResource(R.string.settings_section_graphics))\n      }\n", "Section where this can't tell which rows it is a heading for"),
+     ("      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "      if (hd) {\n        Text(stringResource(R.string.settings_section_graphics))\n      }\n      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "Text where this can't tell which rows it is a heading for"),
++    ("Section(stringResource(R.string.settings_section_graphics))", "ListItem(headlineContent = { Text(stringResource(R.string.settings_section_graphics)) })", "ListItem where this can't tell which rows it is a heading for"),
+     ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
+     ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
+     ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
+-    ("  SubScreen(title = ", "  Scaffold(title = ", "not one screen with a list"),
+     ("/** The render scales", "@Composable\nfun Pacing() {\n  SwitchItem(title = stringResource(R.string.settings_uncap), onChange = { v = it; prefs.showHitches = it })\n}\n\n/** The render scales",
+      "settings_uncap's row isn't in the screen's list, so what is above it isn't known"),
+     ("if (BuildConfig.DEBUG) {", "if (BuildConfig.DEBUG && hitches) {", "what a debug build shows, told apart in a way this scanner doesn't read"),
+@@ -544,7 +554,7 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
+     ("internal val SCALES", "object Short {\n  fun scaleLabel(value: Int) = if (value == 1) stringResource(R.string.settings_scale) else \"${value}\"\n}\n\ninternal val SCALES", "scaleLabel isn't a function this scanner reads"),
+ ])
+ def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
+-    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}(:\d+)?: {re.escape(problem)}"):
++    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: {re.escape(problem)}"):
+         scan(replaced(hakux.SCREEN, old, new))
+ 
+ 
+@@ -554,9 +564,9 @@ def test_a_choice_whose_row_only_a_debug_build_shows_is_as_if_it_had_none():
+     assert keys["render_scale",] == Key(PREFS, ("render_scale",), "int", "1")
+ 
+ 
+-@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"', "Resolution\n    scale"])
++@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", 'The "resolution" scale', "Resolution\n    scale"])
+ def test_a_text_the_app_doesnt_show_as_it_is_written_is_a_scanner_problem(written):
+-    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}: settings_scale is a text this scanner doesn't read: "):
++    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}:10: settings_scale is a text this scanner doesn't read: "):
+         scan(replaced(hakux.TEXTS, ">Resolution scale<", f">{written}<"))
+ 
+ 
+@@ -571,6 +581,8 @@ def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
+         scan(replaced(hakux.TEXTS, 'name="settings_scale"', 'name="settings_render_scale"'))
+     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: render_scale's default '5' isn't one of the values its row offers$"):
+         scan(replaced(hakux.CORE, "DEFAULT_SCALE = 1", "DEFAULT_SCALE = 5"))
++    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}: not one screen with a list$"):
++        scan(replaced(hakux.SCREEN, "  SubScreen(title = ", "  Scaffold(title = "))
+     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}: no setting this scanner reads$"):
+         scan({hakux.SCREEN: 'SubScreen(title = stringResource(R.string.settings_title)) {\n  Section(stringResource(R.string.settings_section_display))\n}\n'})
+ 
+@@ -579,7 +591,7 @@ def test_a_settings_screen_that_only_moved_things_around_still_scans():
+     tidied = SCREEN_KT.replace("        checked = uncapped,\n" + UNCAP, "        // on by default\n" + UNCAP + "        checked = uncapped,\n")
+     tidied = tidied.replace('listOf("auto", "4:3", "stretch")', 'listOf(\n  "auto",  // the game\'s\n  "4:3",\n  "stretch",\n)')
+     display = "      Section(stringResource(R.string.settings_section_display))\n"
+-    debug = '      if (BuildConfig.DEBUG) {\n        Section("Debug")\n        DebugPanel(raw)\n        SwitchItem(title = "Raw", onChange = { raw = it })\n      }\n'
++    debug = '      if (BuildConfig.DEBUG) {\n        Section("Debug")\n        DebugPanel(prefs)\n        SwitchItem(title = "Raw", onChange = { raw = it })\n      }\n'
+     tidied = tidied.replace(display, display + debug)  # whatever only a debug build shows
+     assert tidied.count("// ") == SCREEN_KT.count("// ") + 2 and "DebugPanel" in tidied and scan({hakux.SCREEN: tidied}).facts == scan().facts
+ 
+```
+
+`tests/test_scan_armsx2settings.py`:
+
+```diff
+diff --git a/tests/test_scan_armsx2settings.py b/tests/test_scan_armsx2settings.py
+index c17abf8..0354f50 100644
+--- a/tests/test_scan_armsx2settings.py
++++ b/tests/test_scan_armsx2settings.py
+@@ -44,15 +44,20 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
+         key("fxaa", "bool", "false", label="FXAA", menu_path=EFFECTS),
+         key("overlayOpacity", "int", "100", label="Overlay opacity", menu_path=("Settings", "Renderer", "Overlay Artwork")),
+         key("shaderChainEnabled", "bool", "false"),
++        key("stretchY", "int", "100"),
++        *(key(side, "int", "0") for side in ("cropLeft", "cropTop", "cropRight", "cropBottom")),
++        key("displayZoom", "int", "100"),
++        key("enableWideScreenPatches", "bool", "false"),
++        key("autoProgressiveScan", "bool", "false"),
+     ]
+ 
+ 
+ def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
+     where = {}
+     scanned(where=where)
+-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:65"
+-    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:71, {BACKEND}:7"
+-    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:83" and len(where) == 14
++    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:86, {TAB}:65"
++    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:76, {BACKEND}:7"
++    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:88" and len(where) == 22
+ 
+ 
+ FXAA = "s.graphics.copy(fxaa = it)"
+@@ -61,11 +66,13 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
+ 
+ @pytest.mark.parametrize("path, old, new, problem", [
+     # how the settings are saved
+-    (STORE, "s.toGlobalJson().toString()", "s.toSparseJson().toString()", "the settings aren't saved as toGlobalJson gives them, under config.global"),
+-    (STORE, "MainActivityRuntime.prefs.edit", "gamePrefs.edit", "the settings aren't saved as toGlobalJson gives them, under config.global"),
+-    (STORE, '"config.global"', '"config.v2"', "the settings aren't saved as toGlobalJson gives them, under config.global"),
+-    (SETTINGS, '{ remove("dynamicPacing") }', "{ GAME_ONLY.forEach(::remove) }", "toGlobalJson isn't toJson with names taken out"),
+-    (SETTINGS, "fun toJson(): JSONObject = JSONObject().apply {", "fun toJson(): JSONObject = toJson(false).apply {", "no fun toJson(): JSONObject = JSONObject().apply {"),
++    (STORE, "s.toGlobalJson().toString()", "s.toSparseJson().toString()", ": the settings aren't saved as toGlobalJson gives them, under config.global"),
++    (STORE, "MainActivityRuntime.prefs.edit", "gamePrefs.edit", ": the settings aren't saved as toGlobalJson gives them, under config.global"),
++    (STORE, '"config.global"', '"config.v2"', ": the settings aren't saved as toGlobalJson gives them, under config.global"),
++    (SETTINGS, '{ remove("dynamicPacing") }', '{ remove("dynamicPacing") }\n        .also { it.remove("fxaa") }', ": toGlobalJson isn't toJson with names taken out"),
++    (SETTINGS, "shaderChainParamsToJson(graphics.shaderChainParams))\n    }", 'shaderChainParamsToJson(graphics.shaderChainParams))\n    }.also { it.remove("fxaa") }', "toJson goes on after its braces, in a way this scanner doesn't read"),
++    (SETTINGS, '{ remove("dynamicPacing") }', "{ GAME_ONLY.forEach(::remove) }", ": toGlobalJson isn't toJson with names taken out"),
++    (SETTINGS, "fun toJson(): JSONObject = JSONObject().apply {", "fun toJson(): JSONObject = toJson(false).apply {", ": no fun toJson(): JSONObject = JSONObject().apply {"),
+     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        if (graphics.fxaa) put("fxaa", true)\n', "toJson saves something this scanner doesn't read"),
+     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put(FXAA, graphics.fxaa)\n', "toJson saves something this scanner doesn't read"),
+     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put("renderer", graphics.fxaa)\n', "renderer is saved twice"),
+@@ -75,18 +82,18 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
+     (SETTINGS, "deinterlaceMode: Int = 7", "deinterlaceMode: Int = 1 shl 3", "deinterlaceMode's default is given in a way this scanner doesn't read: 1 shl 3"),
+     (SETTINGS, "= DisplaySettings()", "= DisplaySettings(showOverscan = true)", "gsSplitChoice is saved from display.gsSplitChoice, which this scanner doesn't read"),
+     (SETTINGS, "val fxaa: Boolean = false", "val fxaa: Level = Level.Off", "fxaa is saved from graphics.fxaa, which this scanner doesn't read"),
+-    (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', "no longer saves localLinkRoomCode, which the scanner keeps secret"),
++    (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', ": no longer saves localLinkRoomCode, which the scanner keeps secret"),
+     (SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
+     (SCRUBBER, '"micDevice1"', '"netplayRoom", "micDevice1"', "the bug reports leave out \"netplayRoom\", and the scanner doesn't say whether it is a secret"),
+-    (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", "what the bug reports leave out isn't a list this scanner reads"),
++    (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", ": what the bug reports leave out isn't a list this scanner reads"),
+     # the tab, its sections and its parts
+-    (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", "the Renderer tab is there 0 times, not once"),
+-    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+-    (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+-    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
+-    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
+-    (HUB, 'str("action.settings")', "settingsTitle()", "the settings' title is there 0 times, not once"),
+-    (TAB, "fun RendererTab(", "fun RenderTab(", "no RendererTab"),
++    (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", ": the Renderer tab is there 0 times, not once"),
++    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
++    (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
++    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
++    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
++    (HUB, 'str("action.settings")', "settingsTitle()", ": the settings' title is there 0 times, not once"),
++    (TAB, "fun RendererTab(", "fun RenderTab(", ": no RendererTab"),
+     (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', 'CollapsibleSection("displayEffects")', 'a label this scanner doesn\'t read: "displayEffects"'),
+     (TAB, "            ToggleRow(\n", "            PostProcessRows(s)\n            ToggleRow(\n", "the Renderer tab shows PostProcessRows, which this scanner doesn't read"),
+     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
+@@ -95,14 +102,19 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
+     (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
+     (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
+     # a row
+-    (TAB, PART, f"            if (s.graphics.fxaa && scope == SettingsScope.Game) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa && scope == SettingsScope.Game"),
++    (TAB, PART, f"            if (s.graphics.fxaa and tv) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa and tv"),
+     (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv"),
+     (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else if (s.graphics.fxaa) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv && s.graphics.fxaa"),
+     (TAB, PART, f"            if (tv)\n                Spacer()\n            else\n{PART}", "OverlayArtSection may not be there: it rests on an else"),
++    (TAB, PART, f"            for (game in games)\n{PART}", "OverlayArtSection may not be there: it rests on game in games"),
++    (TAB, PART, f"            ShaderChainSection(on) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),  # which may not show its block
++    (TAB, PART, f"            val fast = remember(s.graphics.fxaa) {{ GpuInfo.isAdreno }}\n            if (fast) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on fast"),
++    (TAB, 'str("renderer.section.displayEffects"))', 'str("renderer.section.displayEffects"), enabled = false)', "a section is given enabled, which this scanner doesn't read"),
+     (TAB, PART, f"            LocalGame.current?.let {{ game ->\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),
+-    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: a return comes before it"),
+-    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if (tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
+-    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return\n", "IntSliderRow may not be there: a return comes before it"),
++    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: the return of line "),
++    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if(tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
++    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return@OverlayArtSection\n", "IntSliderRow may not be there: the return of line "),
++    (BACKEND, "    val settings = state.value\n", "    val settings = state.value ?: return\n", "SegmentedRow may not be there: the return of line "),
+     (TAB, 'field = "displayBilinear",\n', 'field = "displayBilinear",\n                hidden = setOf(1),\n', "displayBilinear's row is given hidden, which this scanner doesn't read"),
+     (TAB, "                s.graphics.fxaa,\n", "                s.graphics.fxaa,\n                isAdreno,\n", "fxaa's row is given isAdreno, which this scanner doesn't read"),
+     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
+@@ -131,7 +143,8 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
+     (SETTINGS, 'val renderer: String = "vulkan"', 'val renderer: String = "metal"', "config.global/renderer's default 'metal' isn't one of the values its row offers"),
+ ])
+ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
+-    with pytest.raises(ScanError, match=rf"^{re.escape(armsx2settings.PKG)}[\w/]+\.kt(:\d+)?: {re.escape(problem)}"):
++    line = "" if problem.startswith(": ") else r":\d+: "  # the file alone, where there is no line to name
++    with pytest.raises(ScanError, match=rf"^{re.escape(armsx2settings.PKG)}[\w/]+\.kt{line}{re.escape(problem)}"):
+         scanned(path, old, new)
+ 
+ 
+@@ -140,6 +153,8 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
+     (TAB, "                label = str(\"renderer.displayMode.label\"),\n                // A new shape goes last.\n", "                // A new shape goes last, here and in the menu's copy.\n                label = str(\"renderer.displayMode.label\"),\n"),
+     (SETTINGS, 'renderer: String = "vulkan"', "renderer: String = Settings.RENDERER_VULKAN"),
+     (TAB, PART, f"            val smooth = s.graphics.displayBilinear != 0\n            if (smooth || s.graphics.fxaa) {{\n{PART}            }}\n"),  # while another setting is on
++    (TAB, "    fun apply(updated: Settings) = InGameOverlay.saveSettings(updated)\n", "    fun apply(updated: Settings) {\n        if (updated == s) return\n        InGameOverlay.saveSettings(updated)\n    }\n"),  # which leaves only that
++    (TAB, "            com.armsx2.ui.common.ShaderChainSection(\n", "            if (tv) return@CollapsibleSection\n            Text(\"Press B to return\")\n            com.armsx2.ui.common.ShaderChainSection(\n"),  # and this only its section
+     (TAB, "            SettingsDivider()\n", "            /* SegmentedRow(label = old) */\n            SettingsDivider()\n"),
+     (HUB, 'SettingsSection(SettingsCategory.General, "tab.app", "a"),\n', ""),
+     (BACKEND, "@Composable\nfun RendererBackendSection(", "private fun OverlayArtSection() {\n}\n\n@Composable\nfun RendererBackendSection("),  # the tab has its own
+```
+
+`tests/armsx2_tree.py`:
+
+```diff
+diff --git a/tests/armsx2_tree.py b/tests/armsx2_tree.py
+index 7217a4f..e166893 100644
+--- a/tests/armsx2_tree.py
++++ b/tests/armsx2_tree.py
+@@ -26,10 +26,15 @@ data class DisplaySettings(
+ data class OutputSettings(
+     /** 0 Stretch, 1 Auto, 2 4:3: saved by number, so never renumber. */
+     val aspectRatio: Int = 1,
++    val autoProgressiveScan: Boolean = false,
++    val cropLeft: Int = 0, val cropTop: Int = 0, val cropRight: Int = 0, val cropBottom: Int = 0,
++    val displayZoom: Int = 100,
+     val customAspectRatio: Float = 16f / 9f,
+     val deinterlaceMode: Int = 7,
++    val enableWideScreenPatches: Boolean = false,
+     val framerateNtsc: Float = 59.94f,
+     val renderer: String = "vulkan",
++    val stretchY: Int = 100,
+     val upscaleFloat: Float = 1.0f,
+ )
+ 
+@@ -85,6 +90,15 @@ data class Settings(
+         put("fxaa", graphics.fxaa)
+         put("overlayOpacity", graphics.overlayOpacity)
+         put("shaderChainEnabled", graphics.shaderChainEnabled)
++        // What the 1x size was read at, besides.
++        put("stretchY", output.stretchY)
++        put("cropLeft", output.cropLeft)
++        put("cropTop", output.cropTop)
++        put("cropRight", output.cropRight)
++        put("cropBottom", output.cropBottom)
++        put("displayZoom", output.displayZoom)
++        put("enableWideScreenPatches", output.enableWideScreenPatches)
++        put("autoProgressiveScan", output.autoProgressiveScan)
+         put("shaderChainParams", shaderChainParamsToJson(graphics.shaderChainParams))
+     }
+ 
+```
+
+`tests/test_scan_armsx2.py`:
+
+```diff
+diff --git a/tests/test_scan_armsx2.py b/tests/test_scan_armsx2.py
+index ec4b8dd..328ebd0 100644
+--- a/tests/test_scan_armsx2.py
++++ b/tests/test_scan_armsx2.py
+@@ -200,7 +200,7 @@ def test_a_games_1x_size_is_the_consoles_ntsc_mode():
+     scan = scanned()
+     assert scan.facts.native == Native((640, 448), 1.333)
+     assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:9"
+-    with pytest.raises(ScanError, match="^the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
++    with pytest.raises(ScanError, match=rf"^{CONFIG}:\d+: the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
+         scanned(**edited(CONFIG, "val showOverscan: Boolean = false", "val showOverscan: Boolean = true"))
+     with pytest.raises(ScanError, match=rf"^{RENDERER}: .*, which native width rests on, matches nothing"):
+         scanned(**edited(RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"))
+@@ -306,7 +306,8 @@ def test_newest_is_the_packs_github_pick(tmp_path):
+     assert list((tmp_path / "packs").rglob("*.json")) and not (tmp_path.parent / "cache").exists()  # the pack is kept where it was told
+ 
+ 
+-# Every piece of the source a fact rests on, one per line. Each is commented out in turn, which must stop the scan.
++# Every piece of the source a fact rests on, but for the 1x size, one per line. Each is commented out in turn, which must stop
++# the scan.
+ PINNED = [
+     (MAPPINGS, 'private const val MOD_SUFFIX = ".mod"'),
+     (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)"),
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run:
+
+```bash
+uv run pytest -q tests/test_appdata.py tests/test_scan_kotlin.py tests/test_scan_hakux.py tests/test_scan_armsx2.py tests/test_scan_armsx2settings.py
+```
+
+Expected: 30 failed, 420 passed.
+
+- [ ] **Step 3: The scanners**
+
+`src/reap/scan/apps/kotlin.py`:
+
+```diff
+diff --git a/src/reap/scan/apps/kotlin.py b/src/reap/scan/apps/kotlin.py
+index 8b78e44..2d8987d 100644
+--- a/src/reap/scan/apps/kotlin.py
++++ b/src/reap/scan/apps/kotlin.py
+@@ -29,9 +29,10 @@ _BLOCK = re.compile(r"\s*\{")
+ _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
+ _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
+ _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
+-_TYPES = r"(?:<(?:->|[^<>{}]|<(?:->|[^<>{}])*>)*>)?"  # the types a call is given: `Card<List<(Mode) -> Unit>>(…)`
++_ALONE = re.compile(r" ?\{")  # the braces of a call that has nothing before them
++_IN_TYPES = re.compile(r"->|[<>()]|[^\w\s.,?*:@]")  # an arrow, a bracket, or what no type holds
+ _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
+-_ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
++_ANY_FUNCTION = re.compile(r"^[ \t]*(?:\S.*? )?fun (?:<[^{}]*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however, and wherever
+ 
+ 
+ def line(text: str, index: int) -> int:
+@@ -127,6 +128,22 @@ def split(text: str, path: str) -> list[str]:
+     return [part for part in (part.strip() for part in [*parts, text[done:]]) if part]
+ 
+ 
++def _types_end(text: str, start: int) -> int:
++    """The index after the types a call is given (`<List<(Mode) -> Unit>>`), which start at `start`; `start` where there are
++    none, or the < only compares."""
++    opened = ""
++    for token in _IN_TYPES.finditer(text, start) if text.startswith("<", start) else ():
++        if token[0] in ("<", "("):
++            opened += token[0]
++        elif token[0] != "->":
++            if opened[-1:] + token[0] not in ("<>", "()"):
++                break
++            opened = opened[:-1]
++            if not opened:
++                return token.end()
++    return start
++
++
+ @dataclass(frozen=True)
+ class Call:
+     """A call: its function's name without the package, where it starts and ends, its arguments as they are written, and
+@@ -148,13 +165,16 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
+     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
+     arguments or block too, and one with a block alone (`Column { … }`)."""
+     found = []
+-    call = re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names}){_TYPES}(?P<opened>\(|(?= ?\{{))")
+-    for match in call.finditer(text, start, len(text) if end is None else end):
+-        if (_DECLARED if match["opened"] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
++    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names})(?=[<( {{])").finditer(text, start, len(text) if end is None else end):
++        at = _types_end(text, match.end())
++        bracket = text.startswith("(", at)
++        if not bracket and not _ALONE.match(text, at):
+             continue
+-        after = close(text, match.end() - 1, path) if match["opened"] else match.end()
++        if (_DECLARED if bracket else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
++            continue
++        after = close(text, at, path) if bracket else at
+         positional, named = [], {}
+-        for part in split(text[match.end() : after - 1], path):
++        for part in split(text[at + 1 : after - 1], path):
+             given = _NAMED.match(part)
+             if given:
+                 named[given[1]] = part[given.end() :]
+@@ -167,7 +187,8 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
+ 
+ def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
+     """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
+-    start and end. A name declared twice, however it is, is left out, since this can't tell which one a call means."""
++    start and end. A name the file declares twice, inside another function or a class too, is left out: this can't tell which
++    one a call means."""
+     declared_as, found = Counter(_ANY_FUNCTION.findall(text)), {}
+     for match in _FUNCTION.finditer(text):
+         body = _BLOCK.match(text, close(text, match.end() - 1, path))
+```
+
+`src/reap/scan/apps/hakux.py`:
+
+```diff
+diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
+index fbee978..34667c1 100644
+--- a/src/reap/scan/apps/hakux.py
++++ b/src/reap/scan/apps/hakux.py
+@@ -71,19 +71,20 @@ SPEC = Spec(
+ )
+ BEYOND = SPEC.beyond
+ 
+-# What the settings screen has that this doesn't read, each with why: a choice by the name of its title, which keeps its
+-# label where it sets a property; a property of AppPrefs the screen sets some other way; a part of the screen in a file of
+-# its own, by its function.
++# What the settings screen has that this doesn't read, each with why: a choice by the name of its title; a property of
++# AppPrefs the screen sets some other way; a part of the screen in a file of its own, by its function.
+ LEFT = {
+-    "settings_language": "its labels: each language in its own words, from a map, and one the app builds as it runs",
+     "settings_clock": "the console's clock, a time you pick",
+     "settings_theme": "set through AppTheme, not AppPrefs",
+     "clockOffset": "the clock again, as an offset from the phone's time",
+     "gamesFolders": "the folders you pick",
+     "NetworkSettings": "the network's mode and addresses",
+ }
++# A choice whose values this doesn't read, by the name of its title, each with why. Its key has the label.
++NO_VALUES = {"settings_language": "each language is in its own words, from a map, and one is built as the app runs"}
+ # What the screen's list is made of: the parts this reads, and those that show no setting. Another stops the scan: it might
+-# show one, or be a heading for the rows after it.
++# show one, or be a heading for the rows after it. One with a lower-case name does so only where it is straight in the list,
++# since inside another part it may be any function's call.
+ PARTS = frozenset({"ActionItem", "Column", "DeleteButton", "Hint", "ListItem", "Section", "SwitchItem", "Text"})
+ 
+ # Each place's facts: (file, line, what it shows). Each is a whole line of the source, not a part of one, so a line that
+@@ -106,13 +107,16 @@ INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the
+ # A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
+ # games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
+ _HEIGHT = (DISPLAY, r"^            \*h = k_w\[i\] == 1920 \? 1080 : k_w\[i\] == 1280 \? 720 : sd_height\(cur, hz\);$")
++_KEPT = (DISPLAY, r"^    if \(cur == 480 \|\| cur == 576\) \{\n        return cur;$")  # a game that draws either; any other gets one
+ _SCALED = (DEVICE, r"^    hle_disp_init\(c->disp_w \* scale, c->disp_h \* scale\);$")
+ FRAME = Frame(
+     Read(DISPLAY, r"^    static const uint32_t k_w\[\] = \{ (\d+), 720, 1280, 1920 \};$", ((DISPLAY, r"^            \*w = k_w\[i\];$"), _SCALED)),
+-    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_HEIGHT, _SCALED)),
++    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_KEPT, _HEIGHT, _SCALED)),
+     Stated(640 / 480, (
+         (PRESENT, r"^    float fa = \(float\)fw / \(float\)fh;$"),
+         (PRESENT, r"^        if \(g_widescreen && fa < 1\.6f\) \{$"),
++        (DISPLAY, r"^    static const uint32_t k_w\[\] = \{ 640, "),
++        (DISPLAY, r"^    return hz == 50 \? 576 : 480;$"),
+     )),
+ )
+ FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
+@@ -124,8 +128,9 @@ _PROPERTY = re.compile(
+     re.MULTILINE,
+ )
+ _TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
+-# An escape, quotes, another text's name, a place for a value, or a line break or a run of spaces, which Android shows as one.
+-_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
++# An escape, a quote, another text's name, a place for a value, or a line break or a run of spaces: Android shows none of
++# them as it is written.
++_NOT_PLAIN = re.compile(r'\\|"|^@|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
+ _HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
+ _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
+ _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
+@@ -177,7 +182,7 @@ def scan(tree: Tree) -> Scan:
+     for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
+         where[place_item(name)] = shown(read, lines)
+     where["input"] = shown(read, INPUT_LINES)
+-    at_defaults(keys, FRAME_AT)
++    at_defaults(keys, FRAME_AT, where)
+     native, where["native"] = read_native(tree, FRAME)
+     return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
+ 
+@@ -191,9 +196,9 @@ class _Screen:
+     It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
+     choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
+     the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
+-    scanner problem, and so is a part of the list that isn't in PARTS, and any setting this file so much as mentions (every
+-    one it can change shows its value first) that no row read here sets, unless LEFT names it. A row that has left the
+-    screen is none: its key has no label then."""
++    scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
++    mentions that no row read here sets, unless LEFT names it. Two things go by without one: a row that has left the
++    screen, and a setting in a class of its own, as the theme is. Their keys have no label."""
+ 
+     def __init__(self, read: android.Reader) -> None:
+         self.text = kotlin.code(read(SCREEN), SCREEN)
+@@ -211,12 +216,15 @@ class _Screen:
+         self.debug = self._debug_only()
+         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
+         parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
+-        margin = min((self._column(call) for call in parts if call.name == "Section"), default=0)
++        self.margin = min((self._column(call.start) for call in parts if call.name == "Section"), default=0)
+         in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
+         for call in parts:
+-            straight = self._column(call) == margin
+-            if call.name in {"Section", *LEFT} and not straight or call.name == "Text" and not _inside(call.start, in_rows):
+-                # A heading in an `if` is there for some rows and not others, and a Text in no row could be a heading.
++            straight = self._column(call.start) == self.margin
++            loose = call.name == "Text" and not _inside(call.start, in_rows)
++            idle = call.name == "ListItem" and "clickable" not in call.named.get("modifier", "")
++            if call.name in {"Section", *LEFT} and not straight or loose or idle:
++                # A heading in an `if` is there for some rows and not others. A Text in no row, or a row with nothing to
++                # tap, could be a heading.
+                 raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
+             if call.name == "Section" or call.name in LEFT:
+                 self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
+@@ -227,36 +235,38 @@ class _Screen:
+     def rows(self) -> dict[str, Row]:
+         """The row of each key the screen shows."""
+         rows: dict[str, Row] = {}
+-        mentioned = [(found.start(), found[1]) for found in _MENTIONED.finditer(self.text.replace(_OURS, " " * len(_OURS)))]
+-        known = {*LEFT, *(name for start, name in mentioned if _inside(start, self.debug))}
++        known = {*LEFT}
+         for call in kotlin.calls(self.text, "SwitchItem|ChoiceDialog", SCREEN):
+-            if _inside(call.start, self.debug):
+-                continue
+-            at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
+             choice = call.name == "ChoiceDialog"
+             sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
++            if sets:
++                known.add(sets[1])
++            if _inside(call.start, self.debug):
++                continue
++            at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
+             if sets is None and title in LEFT:
+                 continue
+             key = self.keys.get(sets[1]) if sets else None
+             if sets is None or key is None:
+                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
+-            known.add(sets[1])
+             start = self._opener(sets[2], title, at) if choice else call.start
+             if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
+                 continue
+             if not _inside(start, [self.list]):
+                 raise ScanError(f"{self._at(start)}: {title}'s row isn't in the screen's list, so what is above it isn't known")
++            if self._column(start) != self.margin:
++                raise ScanError(f"{self._at(start)}: {title}'s row isn't straight in the list, so it may only be there on some condition")
+             if key in rows:
+                 raise ScanError(f"{self._at(start)}: {title} is the second row for {key}, after {rows[key].at}")
+             above = [heading for index, heading in self.headings if index < start]
+             if above[-1:] == [None]:
+                 raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
+-            values = self._values(call, at) if choice and title not in LEFT else None
++            values = self._values(call, at) if choice and title not in NO_VALUES else None
+             rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
+-        for start, name in mentioned:
+-            if name not in known and not _inside(start, self.left):
+-                what = f"{name} is a setting this scanner finds no row for" if name else "the settings are handed to something this scanner doesn't read"
+-                raise ScanError(f"{self._at(start)}: {what}")
++        for found in _MENTIONED.finditer(self.text.replace(_OURS, " " * len(_OURS))):
++            if found[1] not in known and not _inside(found.start(), self.left + self.debug):
++                what = f"{found[1]} is a setting this scanner finds no row for" if found[1] else "the settings are handed to something this scanner doesn't read"
++                raise ScanError(f"{self._at(found.start())}: {what}")
+         if not rows:
+             raise ScanError(f"{SCREEN}: no setting this scanner reads")
+         return rows
+@@ -264,8 +274,8 @@ class _Screen:
+     def _at(self, index: int) -> str:
+         return f"{SCREEN}:{kotlin.line(self.text, index)}"
+ 
+-    def _column(self, call: kotlin.Call) -> int:
+-        return call.start - self.text.rfind("\n", 0, call.start) - 1
++    def _column(self, index: int) -> int:
++        return index - self.text.rfind("\n", 0, index) - 1
+ 
+     def _name(self, expression: str, index: int) -> str:
+         """The name of the app's text a title is."""
+@@ -276,8 +286,10 @@ class _Screen:
+ 
+     def _text(self, name: str) -> str:
+         text = self.texts.string(f"@string/{name}", SCREEN)
+-        if _NOT_PLAIN.search(text) or not re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>[^<]*</string>', self.xml):
+-            raise ScanError(f"{TEXTS}: {name} is a text this scanner doesn't read: {text}")
++        written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', self.xml)
++        if _NOT_PLAIN.search(text) or written is None or written[1] is None:
++            at = f"{TEXTS}:{kotlin.line(self.xml, written.start())}" if written else TEXTS
++            raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
+         return text
+ 
+     def _title(self, call: kotlin.Call) -> str:
+```
+
+`src/reap/scan/apps/armsx2settings.py`:
+
+```diff
+diff --git a/src/reap/scan/apps/armsx2settings.py b/src/reap/scan/apps/armsx2settings.py
+index d11122f..6bbb67e 100644
+--- a/src/reap/scan/apps/armsx2settings.py
++++ b/src/reap/scan/apps/armsx2settings.py
+@@ -9,9 +9,9 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
+ - bugreport/Scrubber.kt: the settings the app leaves out of its bug reports, where a new secret would be.
+ 
+ A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
+-shown in a way these can't follow is a ScanError naming the file and the line. So is a setting the tab so much as mentions
+-with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed over, with the
+-reason."""
++shown in a way these can't follow is a ScanError naming the file, and the line where there is one. So is a setting the tab
++so much as mentions with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed
++over, with the reason."""
+ 
+ from __future__ import annotations
+ 
+@@ -57,7 +57,7 @@ LEFT = {
+     "ShaderManagerSection": "getting shader packs, which sets nothing",
+ }
+ ROWS = frozenset({"ToggleRow", "IntSliderRow", "SegmentedRow", "SegmentedGridRow"})  # the app's widgets for a setting
+-# What the tab gives them by name. Another might hide a value, or the row.
++# What the tab gives them by name.
+ ARGUMENTS = frozenset({
+     "columns", "description", "field", "label", "max", "min", "onChange", "onReset", "options", "selectedIndex", "value",
+     "valueFormatter",
+@@ -83,16 +83,18 @@ _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
+ _ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN$", re.MULTILINE)  # the second is frame generation's
+ _TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group in it would be a title above them
+ _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
+-_LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}')
++_LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}(?!\s*[.?])')
+ _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
+ _ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
+ _NAMED = re.compile(r'str\("([\w.]+)"\)')
+ _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
+ _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
+-_IF = re.compile(r"\bif \(")
++_IF = re.compile(r"\b(?:if|for|while) ?\(")
+ _ELSE = re.compile(r"\s*\belse\s+")
+ _SPACE = re.compile(r"\s*")
+-_RETURN = re.compile(r"\breturn\b(?:@(\w+))?")  # and what it leaves, where that isn't the function
++_RETURN = re.compile(r"(?:^|[{};)]|\?:|->|\belse)[ \t]*(return)\b(?:@(\w+))?", re.MULTILINE)  # and what it leaves by name
++_INNER = re.compile(r"\bfun \w+\(")  # a function declared inside another, which a return in it leaves
++_BODY = re.compile(r"(?:: [^={\n]+)?\s*\{")
+ 
+ 
+ @dataclass(frozen=True)
+@@ -120,7 +122,8 @@ def keys(read: Callable[[str], str], file: str, where: dict[str, str]) -> list[K
+     if withheld is None:
+         raise ScanError(f"{SCRUBBER}: what the bug reports leave out isn't a list this scanner reads")
+     if unknown := {*withheld} - {f'"{name}"' for name in SECRETS | NOT_SECRET}:
+-        raise ScanError(f"{SCRUBBER}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
++        line = kotlin.line(texts[SCRUBBER], texts[SCRUBBER].index("val DROPPED_SETTINGS"))
++        raise ScanError(f"{SCRUBBER}:{line}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
+     rows = _Tab(texts, settings).rows()
+     found = []
+     for name, setting in settings.items():
+@@ -174,6 +177,8 @@ def _saved(text: str) -> Iterator[tuple[str, str, str]]:
+         raise ScanError(f"{SETTINGS}: no {_TO_JSON}")
+     at = start + len(_TO_JSON)
+     end = kotlin.close(text, at - 1, SETTINGS) - 1
++    if re.compile(r"\s*[.?]").match(text, end + 1):
++        raise ScanError(f"{SETTINGS}:{kotlin.line(text, end)}: toJson goes on after its braces, in a way this scanner doesn't read")
+     while at < end:
+         if text[at].isspace():
+             at += 1
+@@ -260,6 +265,7 @@ class _Tab:
+             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
+             rows = len(self.found)
+             if call.name == "CollapsibleSection" and call.block:
++                self._given(call, frozenset({"title", "initiallyExpanded"}), 1, "a section", at)
+                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
+             elif any(call.name in of for of in self.functions.values()):
+                 self._walk(call.name, path, titles)
+@@ -269,12 +275,12 @@ class _Tab:
+                 self.left.append((path, call.start, call.end))
+             elif call.name not in PLAIN:
+                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
+-            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, start)):
++            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, function)):
+                 raise ScanError(f"{at}: {call.name} may not be there: {doubt}")
+ 
+     def _asked(self, path: str, start: int, end: int) -> dict[int, str]:
+-        """What has to be so for what stands in each `if` of a function, or in its `else`: the condition, by where the braces
+-        open or, where there are none, where the one thing in it starts."""
++        """What has to be so for what stands in each `if` or loop of a function, or in an `else`: the condition, by where the
++        braces open or, where there are none, where the one thing in it starts."""
+         text = self.texts[path]
+         asked = {found.end(): "an else" for found in _ELSE.finditer(text, start, end)}  # of an `if` without braces
+         for found in _IF.finditer(text, start, end):
+@@ -286,12 +292,13 @@ class _Tab:
+                 asked[other.end()] = asked[then]
+         return asked
+ 
+-    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, start: int) -> str | None:
+-        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in other parts and in an
+-        `if` about a setting, and in nothing else; and nothing before it may leave any of them. What shows while another
+-        setting is on counts as shown. What only a game's own settings show, or a debug build, may never be there."""
+-        text = self.texts[path]
+-        blocks = {part.block[0]: part for part in calls if part.block and part.name[0].isupper()}
++    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, function: str) -> str | None:
++        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in a section, in the parts
++        the tab is drawn with (PLAIN) and in an `if` about a setting, and in nothing else; and nothing before it may leave any
++        of them. What shows while another setting is on counts as shown. What only a game's own settings show, or a debug
++        build, may never be there."""
++        text, (start, _end) = self.texts[path], self.functions[path][function]
++        blocks = {part.block[0]: part for part in calls if part.block and part.name in {"CollapsibleSection", *PLAIN}}
+         opened = kotlin.around(text, call.start, path, start + 1)
+         parts = [blocks[index] for index in opened if index in blocks]
+         for index in [index for index in opened if index not in blocks] + [part.start for part in (*parts, call)]:
+@@ -299,15 +306,23 @@ class _Tab:
+                 return f"it rests on {asked[index]}"
+             if index not in asked and text[index] in "([{":
+                 return f"it is in the {text[index]} of line {kotlin.line(text, index)}, which this scanner doesn't read"
+-        left = {*_RETURN.findall(text, start, call.start)}
+-        return "a return comes before it" if left & {"", *(part.name for part in parts)} else None
++        inner = [(found.start(), kotlin.close(text, body.end() - 1, path)) for found in _INNER.finditer(text, start, call.start)
++                 if (body := _BODY.match(text, kotlin.close(text, found.end() - 1, path)))]
++        for found in _RETURN.finditer(text, start, call.start):
++            index, left = found.start(1), found[2] or function
++            whole = left == function and not any(first < index < last for first, last in inner)
++            if whole or any(left == part.name and part.block[0] < index for part in parts):
++                return f"the return of line {kotlin.line(text, index)} may come before it"
++        return None
+ 
+     def _about_settings(self, condition: str, path: str, seen: frozenset[str]) -> bool:
+         """Whether each part of a condition names a setting (`graphics.fxaa`), itself or through a `val`."""
++        if condition.startswith("remember("):  # a `val`, whose keys only say when to work it out again
++            condition = condition[kotlin.close(condition, len("remember"), path) :]
+         return all(
+             self.held & {*re.findall(r"(?=\b(\w+\.\w+))", part)}
+             or any(self._about_settings(kotlin.declared(self.texts[path], name, path), path, seen | {name}) for name in {*re.findall(r"(?<![\w.])[a-z]\w*", part)} - seen)
+-            for part in re.split(r"&&|\|\|", condition)
++            for part in re.split(r"&&|\|\||\band\b|\bor\b", condition)
+         )
+ 
+     def _row(self, call: kotlin.Call, path: str, titles: tuple[str, ...], at: str) -> None:
+@@ -319,8 +334,7 @@ class _Tab:
+         change = rf"\b{setting.holder}\.copy\({setting.name} = " if setting else ""
+         if setting is None or not re.search(change, written):
+             raise ScanError(f"{at}: a row whose setting isn't the one it names, {name or 'none'}")
+-        if more := {*call.named} - ARGUMENTS | {*filter(None, call.positional[2:])}:  # a switch has two by their place
+-            raise ScanError(f"{at}: {name}'s row is given {', '.join(sorted(more))}, which this scanner doesn't read")
++        self._given(call, ARGUMENTS, 2, f"{name}'s row", at)  # a switch has two by their place
+         label = call.argument("label", 0)
+         named = _NAMED.fullmatch(label)
+         left = named is not None and named[1] in LEFT
+@@ -335,11 +349,17 @@ class _Tab:
+         values = self._values(call, path, setting, written, at) if call.name.startswith("Segmented") and not left else None
+         self.found[name] = Row(self._label(label, at), titles, values, at)
+ 
++    def _given(self, call: kotlin.Call, known: frozenset[str], places: int, what: str, at: str) -> None:
++        """Refuse an argument that isn't known: it might hide a value, or all that is in the call."""
++        if more := {*call.named} - known | {*filter(None, call.positional[places:])}:
++            raise ScanError(f"{at}: {what} is given {', '.join(sorted(more))}, which this scanner doesn't read")
++
+     def _label(self, expression: str, at: str) -> str:
+         """What the app shows for `str("…")` in English."""
+         named = _NAMED.fullmatch(expression)
+         if named and self.given[named[1]] > 1:
+-            raise ScanError(f"{ENGLISH}: {named[1]} has more than one text")
++            line = kotlin.line(self.texts[ENGLISH], self.texts[ENGLISH].index(f'"{named[1]}" to'))
++            raise ScanError(f"{ENGLISH}:{line}: {named[1]} has more than one text")
+         label = self.english.get(named[1]) if named else None
+         if label is None:
+             raise ScanError(f"{at}: a label this scanner doesn't read: {expression or 'none'}")
+```
+
+`src/reap/scan/apps/native.py`:
+
+```diff
+diff --git a/src/reap/scan/apps/native.py b/src/reap/scan/apps/native.py
+index f47d58a..12e9b0f 100644
+--- a/src/reap/scan/apps/native.py
++++ b/src/reap/scan/apps/native.py
+@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
+ from dataclasses import dataclass
+ from functools import lru_cache
+ 
+-from reap.appdata import Key, Native
++from reap.appdata import Key, Native, key_item
+ from reap.errors import ScanError
+ from reap.scan.apps.cpp import strip_comment
+ from reap.scan.tree import Tree
+@@ -77,13 +77,16 @@ def read_native(tree: Tree, frame: Frame) -> tuple[Native | None, str]:
+     return reading.native, reading.where
+ 
+ 
+-def at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str]) -> None:
++def at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str], where: Mapping[str, str]) -> None:
+     """An app's 1x size is the one at its own defaults. A setting the size depends on that no longer has the default it was
+     read at, or is gone, is a ScanError: a report would say that the setting changed, and nothing of the size."""
+-    found = {key.key: key.default for key in keys}
++    found = {key.key: key for key in keys}
+     for name, default in defaults.items():
+-        if found.get(name) != default:
+-            raise ScanError(f"the 1x size is the one with {'/'.join(name)} at {default}, and its default is {found.get(name)} now: read the size again, and fix its Frame")
++        key = found.get(name)
++        if key is None or key.default != default:
++            at = f"{where[key_item(key.file, key.key)]}: " if key else ""
++            now = "it is gone" if key is None else "its default can't be read" if key.default is None else f"its default is {key.default}"
++            raise ScanError(f"{at}the 1x size is the one with {'/'.join(name)} at {default}, and {now} now: read the size again, fix FRAME_AT, and the Frame if the size has moved")
+ 
+ 
+ def _files(frame: Frame | PerGame) -> set[str]:
+```
+
+`src/reap/scan/apps/armsx2.py`:
+
+```diff
+diff --git a/src/reap/scan/apps/armsx2.py b/src/reap/scan/apps/armsx2.py
+index cff193e..9b6748a 100644
+--- a/src/reap/scan/apps/armsx2.py
++++ b/src/reap/scan/apps/armsx2.py
+@@ -78,7 +78,7 @@ PREFS = "ARMSX2.xml"
+ INI = "PCSX2-Android.ini"
+ 
+ # A game's picture in the console's NTSC mode, which the resolution multiplies. The table has a field's lines, and two fields
+-# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more.
++# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more, and one that isn't interlaced 224.
+ _NTSC = r"^static inline constexpr GSVector4i VideoModeOffsets\[6\] = \{\n\tGSVector4i::cxpr\("
+ _CARRIED = (  # from the table's first row to the picture: the mode it is for, the table overscan off takes, the resolution
+     (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
+@@ -99,7 +99,12 @@ FRAME = Frame(
+     Read(RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n"
+          r"\t\telse\n\t\t\ttargetAr = ([\d.]+)f / ([\d.]+)f;$"),
+ )
+-FRAME_AT = {(armsx2settings.SAVED_AS, "showOverscan"): "false", (armsx2settings.SAVED_AS, "aspectRatio"): "1"}  # 1 is Auto
++FRAME_AT = {(armsx2settings.SAVED_AS, name): default for name, default in (
++    ("showOverscan", "false"), ("aspectRatio", "1"),  # 1 is Auto
++    # A zoom above 100 takes the place of the crops.
++    ("stretchY", "100"), ("cropLeft", "0"), ("cropTop", "0"), ("cropRight", "0"), ("cropBottom", "0"), ("displayZoom", "100"),
++    ("enableWideScreenPatches", "false"), ("autoProgressiveScan", "false"),  # each for the games that have it
++)}
+ 
+ # A label with an escape or a template isn't read: it isn't the text the app shows.
+ _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
+@@ -248,7 +253,7 @@ def scan(tree: Tree) -> Scan:
+     keys += armsx2settings.keys(tree.read, PREFS, where)
+     where["input"] = f"{MAPPINGS}:{find(lines[MAPPINGS], 'put(physical, action.targetKeyCode)', MAPPINGS, 'the bind lookup')}"
+     _pins(lines)
+-    at_defaults(keys, FRAME_AT)
++    at_defaults(keys, FRAME_AT, where)
+     native, where["native"] = read_native(tree, FRAME)
+     android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
+     return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
+```
+
+- [ ] **Step 4: The docs**
+
+`docs/spec.md`:
+
+```diff
+diff --git a/docs/spec.md b/docs/spec.md
+index bb91985..db23cb1 100644
+--- a/docs/spec.md
++++ b/docs/spec.md
+@@ -253,7 +253,7 @@ checked, and on which device.
+   - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
+     the app's source at a release, and records:
+     - every key in the files it parses, with the app's own name for it, the values it takes and where in the app's
+-      menus it is, where the source says (what a scanner promises, and what it can't see, is in
++      menus it is, where its scanner reads them (what a scanner promises, and what it can't see, is in
+       [Maintenance](#maintenance));
+     - which build that describes;
+     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
+```
+
+`docs/topics/scanning.md`:
+
+```diff
+diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
+index a7e0416..6ab36ed 100644
+--- a/docs/topics/scanning.md
++++ b/docs/topics/scanning.md
+@@ -93,8 +93,8 @@ there ([install.md](install.md#storage-access)).
+   the leading number. The encoder writes the template; `values` keep the number.
+ - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
+ - **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
+-  `["Settings", "Renderer", "Display & Resolution"]`. Only a scanner that reads the app's settings screens gives it, as
+-  ARMSX2's and hakuX's do.
++  `["Settings", "Renderer", "Display & Resolution"]`. Only ARMSX2's and hakuX's scanners give it; melonDS's and
++  WatermelonDS's, which read preference screens, don't.
+ - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
+ - **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
+   it lives through depends on its file's `keeps_foreign` ([Places](#places)): where the app keeps the lines
+@@ -566,10 +566,10 @@ A system whose games each have their own size is a `PerGame`: it has `null`, and
+ the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
+ 320x240 its core starts at (twice that in the few games it doubles by default).
+ 
+-**What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner. It's which of
+-a core's sizes is the one a game runs at, the stated values, and Dolphin's 4:3. An NTSC game is meant throughout, but for
+-the Commodore 64: its frame is a PAL machine's, the default, and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs
+-on an NTSC one, 384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
++**What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` and `FRAME_AT` in its scanner.
++It's which of a core's sizes is the one a game runs at, the stated values, which of an app's settings its size depends on,
++and Dolphin's 4:3. An NTSC game is meant throughout, but for the Commodore 64: its frame is a PAL machine's, the default,
++and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs on an NTSC one, 384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
+ so. The PC Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so
+ RetroArch shows them alike. In Beetle SuperGrafx and PicoDrive the aspect goes with the width. A SNES game in a hi-res
+ mode keeps its aspect, but may be twice as high.
+@@ -637,7 +637,7 @@ For each app:
+      `accept` writes still loads), and neither is mistaken for an app change.
+    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
+      parse, the scan finds no keys, a line that gives a size, or that one rests on, matches nothing or more
+-     than it may ([Native sizes](#native-sizes)), the sweep finds a file or a build it can't account for
++     than it may, or a default it was read at has changed ([Native sizes](#native-sizes)), the sweep finds a file or a build it can't account for
+      ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's one-go fetch fails or leaves a file
+      missing. The report shows the problem instead of a comparison, so an app that moved its files doesn't look
+      like one that removed every key.
+@@ -674,9 +674,10 @@ Each app's exact rule is written with its scanner.
+   its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The app's
+   scanner knows which calls show a setting and what ties each to its key: for hakuX's settings screen, a property of its
+   settings class; for ARMSX2's Renderer tab, the name the row gives. A row it can't read is a scanner problem, and so is a
+-  part of the screen it doesn't know or a setting changed anywhere else, unless the scanner lists it with a reason
+-  (`LEFT`). A row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the report
+-  says Changed.
++  part of the screen it doesn't know, or a setting the screen mentions with no row for it, unless the scanner lists it with
++  a reason (`LEFT`). So is a row that may not be there: one shown on a condition that isn't about another setting, as a
++  game's own settings are. A row that has left the screen is none: its key loses its label, its values and its `menu_path`,
++  and the report says Changed.
+ - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
+   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
+   settings in a mechanism with a mark in source also sweeps for it
+@@ -990,12 +991,13 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+ | Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
+ | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
+ | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
+-| Scanner problem naming a row, a part or a title of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, lists it in `LEFT` with the reason, or, where it shows no setting and no title, lists it among the parts that don't |
++| Scanner problem naming a row, a part or a title of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, lists it in `LEFT` with the reason, or, where it shows no setting and no title, lists it among the parts that don't. For a row that may not be there, it finds out when it is, and teaches the scanner that condition, or that its key has no row |
+ | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
+ | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
+ | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
+ | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
+ | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
++| Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
+ | Broken | gives that setting another route in the mapping, or asks the user |
+ | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |
+ | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
+```
+
+`docs/architecture.md`:
+
+```diff
+diff --git a/docs/architecture.md b/docs/architecture.md
+index e5df4e7..b1e7529 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -96,7 +96,7 @@ pack release ──────fetch──────────────
+ | `access.py` | `Access` (an app's storage model, whether it's granted, and what it can read and write by path on each volume); `storage_model`, Android's rules; `predict`, from an APK and the planned grants; `read`, from the device (`dumpsys package`, `appops get`); `op_allowed`, an app op's state, which the grants step also reads | [install.md](topics/install.md#storage-access), [install.md](topics/install.md#by-volume) |
+ | `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`, and a branch's head (`branch`); release rules: the highest tag of a pattern (by its numbers, then a letter after them), a named tag, and the pack's GitHub pick through `reap.pack` | [scanning.md](topics/scanning.md#the-app-scan) |
+ | `scan/tree.py` | what a scanner reads from: `Tree` (`read`, `paths`, `fetch`, the paths read, and the release's name), `DictTree` for tests, `GitTree` over the cache, whose `fetch` brings the files a scanner names in one go | [scanning.md](topics/scanning.md#the-app-scan) |
+-| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`, `hakux`, `armsx2`, `dolphin`, `flycast`), registered in `SCANNERS`; `flycastoptions` reads Flycast's C++ options for `flycast`, and `armsx2settings` ARMSX2's settings for `armsx2`; `cpp` holds source-reading helpers: `find`, a token's line, and `strip_comment`, which most of them use, and the C++ readers: `compiled_lines`, which `esde`, `ppsspp`, `dolphin` and `flycastoptions` use, `method`, which `esde` and `dolphin` use, and `enum`, an enum's names and numbers, which `dolphin` uses; `native` reads a native size, a core's or an app's, by the `Frame` it's given (`Read`, `Stated`, `PerGame`; `read_natives`, and `read_native` for an app's one), for `ppsspp`, `dolphin`, `flycast`, `hakux`, `armsx2` and the core scan, and checks that a size read at an app's own defaults still is (`at_defaults`); `android` holds the Kotlin and Android-XML readers any Android app's scanner can use (preference screens, custom classes, code keys and key helpers, the preferences files), and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed, and fails on a build it can't follow, driven by the app's `Layout` (where its source keeps classes, screens, values files and the Gradle settings) and its `Spec`: `hakux`, which has no preference screens, uses its code-key readers, its reader of the app's texts and the sweep, and `armsx2`, `dolphin` and `flycast` the sweep alone; `kotlin` holds the Kotlin readers for a Compose settings screen (a call's arguments, a list's items, and `Row`, a setting as its screen shows it), which `hakux` uses for its one screen and `armsx2settings` for ARMSX2's Renderer tab and the settings it keeps as one JSON text; `melondsfamily` holds what melonDS-android and its forks share over those readers (their tree's paths and `LAYOUT`, the readers bound to it, their key helpers, the picked places, the BIOS verifier, the build), driven by each app's `Spec`, which extends `android.Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
++| `scan/apps/` | one scanner per app (`retroarch`, `esde`, `ppsspp`, `melonds`, `watermelonds`, `hakux`, `armsx2`, `dolphin`, `flycast`), registered in `SCANNERS`; `flycastoptions` reads Flycast's C++ options for `flycast`, and `armsx2settings` ARMSX2's settings for `armsx2`; `cpp` holds source-reading helpers: `find`, a token's line, and `strip_comment`, which most of them use, and the C++ readers: `compiled_lines`, which `esde`, `ppsspp`, `dolphin` and `flycastoptions` use, `method`, which `esde` and `dolphin` use, and `enum`, an enum's names and numbers, which `dolphin` uses; `native` reads a native size, a core's or an app's, by the `Frame` it's given (`Read`, `Stated`, `PerGame`; `read_natives`, and `read_native` for an app's one), for `ppsspp`, `dolphin`, `flycast`, `hakux`, `armsx2` and the core scan, and checks that a size read at an app's own defaults still is (`at_defaults`); `android` holds the Kotlin and Android-XML readers any Android app's scanner can use (preference screens, custom classes, code keys and key helpers, the preferences files), and sweeps every built source file for one that touches SharedPreferences and isn't parsed or listed, and fails on a build it can't follow, driven by the app's `Layout` (where its source keeps classes, screens, values files and the Gradle settings) and its `Spec`: `hakux`, which has no preference screens, uses its code-key readers, its reader of the app's texts and the sweep, `armsx2`, `dolphin` and `flycast` the sweep alone, and `armsx2settings` its constants; `kotlin` holds the Kotlin readers for a Compose settings screen (a call's arguments, a list's items, and `Row`, a setting as its screen shows it), which `hakux` uses for its one screen and `armsx2settings` for ARMSX2's Renderer tab and the settings it keeps as one JSON text; `melondsfamily` holds what melonDS-android and its forks share over those readers (their tree's paths and `LAYOUT`, the readers bound to it, their key helpers, the picked places, the BIOS verifier, the build), driven by each app's `Spec`, which extends `android.Spec` (`melonds`, `watermelonds`) | [scanning.md](topics/scanning.md#building-or-fixing-a-scanner) |
+ | `scan/compare.py` | comparing a scan with the stored scan (New, Gone, Changed, Broken), checking that a reviewed scan reproduces it, and the report | [scanning.md](topics/scanning.md#the-app-scan) |
+ | `scan/corespecs.py` | `Spec` and `SPECS`: each of the 24 cores' repository, branch and file, where its name's value is, and the `Frame` of each system it may run | [scanning.md](topics/scanning.md#cores) |
+ | `scan/cores.py` | the core scanner: `newest`, the head of the core's branch; `library_name`, the reader of a core's name; `compare` and `CoreReport`, a core's report against its stored facts | [scanning.md](topics/scanning.md#cores) |
+```
+
+- [ ] **Step 5: Run the five files again.** Expected: 450 passed.
+
+- [ ] **Step 6: Prove that no fact moved**
+
+```bash
+uv run reap-scan apps scan armsx2 hakux --reviewed
+```
+
+Expected: both reproduce their stored scan, and `git status` shows neither changed.
+
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2080 passed, 1 skipped.
+
+- [ ] **Step 8: Commit:** `git commit -m "hakuX's and ARMSX2's scanners: the reviews' small points"`
+
+---
+
+### Task 7: Close the run
 
 - [ ] **Step 1: Read the affected files end to end,** and check the docs from Task 1 against what was built. Correct any
   sentence that says more than the code does.
