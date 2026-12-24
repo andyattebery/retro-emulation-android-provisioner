@@ -4281,7 +4281,8 @@ sources, and wrote its fixes as a patch. This is that patch, with what it left o
 - **A stop can be cleared by the list the docs name.** Most entries didn't clear theirs, and one dropped a key. `LEFT` takes a
   row by its label whatever its shape, a part by its function wherever it is called, and a setting by its name, and every key
   stays; the two settings of several values have a list of their own (`SEVERAL`). `NOT_SECRET` clears a name that only looks
-  like a secret's. The docs say which list is for what.
+  like a secret's. A part listed in hakuX's `PARTS` may stand beside its list, and an ARMSX2 row in `LEFT` may be for none of
+  these settings. The docs say which list is for what, and what to do for a row that may not be there.
 - **Where a row may stand is one rule in both readers, hakuX's:** straight in its section or list, with no `return` above it.
   The 13 rows of ARMSX2's that wait for another setting are listed, each with what it waits for (`SOMETIMES`). The code that
   read Kotlin's conditions goes.
@@ -4368,7 +4369,7 @@ index e166893..a850a5a 100644
 
 ```diff
 diff --git a/tests/test_scan_armsx2settings.py b/tests/test_scan_armsx2settings.py
-index 0354f50..7aa0eeb 100644
+index 0354f50..fcf6a11 100644
 --- a/tests/test_scan_armsx2settings.py
 +++ b/tests/test_scan_armsx2settings.py
 @@ -14,6 +14,7 @@ from tests.armsx2_tree import SETTINGS_FILES
@@ -4480,7 +4481,7 @@ index 0354f50..7aa0eeb 100644
  ])
  def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
      line = "" if problem.startswith(": ") else r":\d+: "  # the file alone, where there is no line to name
-@@ -150,15 +136,19 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
+@@ -150,15 +136,21 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
  
  @pytest.mark.parametrize("path, old, new", [
      (SETTINGS, "    val fxaa: Boolean = false,\n", "    /** A cheap pass (off by default). */\n    val fxaa: Boolean =\n        false,  // was on\n"),
@@ -4499,7 +4500,9 @@ index 0354f50..7aa0eeb 100644
 +
 +
 +def test_what_a_list_names_is_passed_over_and_its_key_stays(monkeypatch):
-+    monkeypatch.setattr(armsx2settings, "LEFT", {**armsx2settings.LEFT, "renderer.fxaa.label": "", "showOverscan": ""})
++    monkeypatch.setattr(armsx2settings, "LEFT", {**armsx2settings.LEFT, "renderer.fxaa.label": "", "renderer.hud.label": "", "showOverscan": ""})
++    other = '            ToggleRow(str("renderer.hud.label"), hud.value) { hud.value = it }\n'  # a row for none of these settings
++    assert scanned(TAB, "            ToggleRow(\n", other + "            ToggleRow(\n") == scanned()
 +    row = '                description = str("renderer.fxaa.description"),\n                field = "fxaa",\n            ) {\n                apply(s.copy(graphics = s.graphics.copy(fxaa = it)))\n'
 +    now = '                badge = s.display.showOverscan,\n                field = "fxaa",\n            ) {\n                applyFxaa(it)\n'
 +    assert scanned(TAB, row, now) == scanned()
@@ -4531,7 +4534,7 @@ index 328ebd0..0bcaa76 100644
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index 1f379d5..d03a3e8 100644
+index 1f379d5..add83d2 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -514,16 +514,14 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
@@ -4571,11 +4574,13 @@ index 1f379d5..d03a3e8 100644
      ("NativeCoreActivity.UPSCALE_BILINEAR, ", "NativeCoreActivity.UPSCALE_LANCZOS, ", "UPSCALERS isn't a list this scanner reads"),
      ('"auto", "4:3", "stretch"', '"auto", "4:3", "16:9", "stretch"', "aspectLabel gives auto and 16:9 one label"),
      ('  "4:3" -> R.string', '  "4:3", "16:10" -> R.string', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3", "16:10" -> R.string.settings_aspect_4_3'),
-@@ -558,6 +555,13 @@ def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, pro
+@@ -558,6 +555,15 @@ def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, pro
          scan(replaced(hakux.SCREEN, old, new))
  
  
-+def test_what_left_names_is_passed_over(monkeypatch):
++def test_what_a_list_names_is_passed_over(monkeypatch):
++    monkeypatch.setattr(hakux, "PARTS", {*hakux.PARTS, "Spacer"})
++    assert scan(replaced(hakux.SCREEN, "    Column(Modifier.padding(padding)) {\n", "    Spacer(Modifier.height(8.dp))\n    Column(Modifier.padding(padding)) {\n")).facts == scan().facts
 +    monkeypatch.setattr(hakux, "LEFT", {**hakux.LEFT, "settings_uncap": "", "HdrDialog": ""})
 +    shown = SCREEN_KT.replace("      SwitchItem(\n        title = stringResource(R.string.settings_uncap)", "      if (hd) SwitchItem(\n        title = stringResource(R.string.settings_uncap)")
 +    keys = {key.key: key for key in scan({hakux.SCREEN: shown.replace("  if (scaleDialog) {\n", "  if (hdr) HdrDialog(prefs)\n  if (scaleDialog) {\n")}).facts.keys}
@@ -4715,7 +4720,7 @@ index bdfd476..098dacf 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
-index 34667c1..a73f73d 100644
+index 34667c1..81506e4 100644
 --- a/src/reap/scan/apps/hakux.py
 +++ b/src/reap/scan/apps/hakux.py
 @@ -86,6 +86,8 @@ NO_VALUES = {"settings_language": "each language is in its own words, from a map
@@ -4735,24 +4740,30 @@ index 34667c1..a73f73d 100644
  _DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
  _DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
  _OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
-@@ -197,8 +200,9 @@ class _Screen:
+@@ -195,10 +198,11 @@ class _Screen:
+ 
+     It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
      choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
-     the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
-     scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
+-    the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
+-    scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
 -    mentions that no row read here sets, unless LEFT names it. Two things go by without one: a row that has left the
 -    screen, and a setting in a class of its own, as the theme is. Their keys have no label."""
-+    mentions that no row read here sets, unless LEFT names it. Three things go by without one: a row that has left the
-+    screen, a setting in a class of its own, as the theme is, and one that only a dialog in another file sets. Their keys
-+    have no label."""
++    the list is that of the row that opens it. What only a debug build shows is passed over. A row that isn't straight in
++    the list, or that comes after a `return`, is a scanner problem, and so is a part of the list that isn't in PARTS, and any
++    property of AppPrefs this file so much as mentions that no row read here sets, unless LEFT names it. Three things go by
++    without one: a row that has left the screen, a setting in a class of its own, as the theme is, and one that only a dialog
++    in another file sets. Their keys have no label."""
  
      def __init__(self, read: android.Reader) -> None:
          self.text = kotlin.code(read(SCREEN), SCREEN)
-@@ -216,21 +220,23 @@ class _Screen:
+@@ -216,21 +220,25 @@ class _Screen:
          self.debug = self._debug_only()
          self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
          parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
 -        self.margin = min((self._column(call.start) for call in parts if call.name == "Section"), default=0)
-+        self.margin = min((kotlin.column(self.text, call.start) for call in parts if call.name in PARTS - {"Column"}), default=0)
++        # Where the headings and the rows stand; another part may be beside their list, or round it.
++        listed = [call for call in parts if call.name in {"Section", "SwitchItem", "ListItem"}]
++        self.margin = min((kotlin.column(self.text, call.start) for call in listed), default=0)
          in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
          for call in parts:
 -            straight = self._column(call.start) == self.margin
@@ -4776,7 +4787,7 @@ index 34667c1..a73f73d 100644
  
      def rows(self) -> dict[str, Row]:
          """The row of each key the screen shows."""
-@@ -244,8 +250,10 @@ class _Screen:
+@@ -244,8 +252,10 @@ class _Screen:
              if _inside(call.start, self.debug):
                  continue
              at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
@@ -4788,7 +4799,7 @@ index 34667c1..a73f73d 100644
              key = self.keys.get(sets[1]) if sets else None
              if sets is None or key is None:
                  raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
-@@ -254,8 +262,10 @@ class _Screen:
+@@ -254,8 +264,10 @@ class _Screen:
                  continue
              if not _inside(start, [self.list]):
                  raise ScanError(f"{self._at(start)}: {title}'s row isn't in the screen's list, so what is above it isn't known")
@@ -4800,7 +4811,7 @@ index 34667c1..a73f73d 100644
              if key in rows:
                  raise ScanError(f"{self._at(start)}: {title} is the second row for {key}, after {rows[key].at}")
              above = [heading for index, heading in self.headings if index < start]
-@@ -274,9 +284,6 @@ class _Screen:
+@@ -274,9 +286,6 @@ class _Screen:
      def _at(self, index: int) -> str:
          return f"{SCREEN}:{kotlin.line(self.text, index)}"
  
@@ -4810,7 +4821,7 @@ index 34667c1..a73f73d 100644
      def _name(self, expression: str, index: int) -> str:
          """The name of the app's text a title is."""
          title = _TITLE.fullmatch(expression)
-@@ -305,8 +312,7 @@ class _Screen:
+@@ -305,8 +314,7 @@ class _Screen:
  
      def _opener(self, dialog: str, title: str, at: str) -> int:
          """Where the row that opens a choice's dialog is. It has the dialog's title, which is the label to look for."""
@@ -4826,7 +4837,7 @@ index 34667c1..a73f73d 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/armsx2settings.py b/src/reap/scan/apps/armsx2settings.py
-index 6bbb67e..d96e39b 100644
+index 6bbb67e..4f5aef5 100644
 --- a/src/reap/scan/apps/armsx2settings.py
 +++ b/src/reap/scan/apps/armsx2settings.py
 @@ -10,8 +10,8 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
@@ -4965,7 +4976,7 @@ index 6bbb67e..d96e39b 100644
                  sections.append((*call.block, self._label(call.argument("title", 0), at)))
              elif any(call.name in of for of in self.functions.values()):
                  self._walk(call.name, path, titles)
-@@ -275,85 +282,42 @@ class _Tab:
+@@ -275,85 +282,44 @@ class _Tab:
                  self.left.append((path, call.start, call.end))
              elif call.name not in PLAIN:
                  raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
@@ -5044,6 +5055,8 @@ index 6bbb67e..d96e39b 100644
          named = _NAMED.fullmatch(label)
          left = named is not None and named[1] in LEFT
 +        changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named] if setting else []
++        if setting is None and left:  # a row for something other than these settings
++            return
 +        if setting is None or not (changes or left):
 +            raise ScanError(f"{at}: a row that names {name or 'no setting'}, and doesn't change it in a way this scanner reads")
 +        if not left and (others := call.others(ARGUMENTS, 2)):  # a switch has two by their place
@@ -5069,7 +5082,7 @@ index 6bbb67e..d96e39b 100644
      def _label(self, expression: str, at: str) -> str:
          """What the app shows for `str("…")` in English."""
          named = _NAMED.fullmatch(expression)
-@@ -370,15 +334,14 @@ class _Tab:
+@@ -370,15 +336,14 @@ class _Tab:
          text = kotlin.string(expression)
          return self._label(expression, at) if text is None or text in self.english else text
  
@@ -5095,7 +5108,7 @@ index 6bbb67e..d96e39b 100644
 
 ```diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 6ab36ed..5c3060e 100644
+index 6ab36ed..c122e54 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -566,13 +566,14 @@ A system whose games each have their own size is a `PerGame`: it has `null`, and
@@ -5154,11 +5167,11 @@ index 6ab36ed..5c3060e 100644
  | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
  | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 -| Scanner problem naming a row, a part or a title of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, lists it in `LEFT` with the reason, or, where it shows no setting and no title, lists it among the parts that don't. For a row that may not be there, it finds out when it is, and teaches the scanner that condition, or that its key has no row |
-+| Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2) |
++| Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
  | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
  | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 -| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
-+| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
++| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
 +| Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for |
  | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
  | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
