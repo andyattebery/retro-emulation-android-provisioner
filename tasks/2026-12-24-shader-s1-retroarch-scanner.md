@@ -1,7 +1,7 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: Done
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:35 CST
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:46 CST
 Built, accepted, reviewed and fixed on `claude/epic-bassi-2923b5`; the suite passes on both Pythons. Not merged.
 
 ## Goal
@@ -164,6 +164,18 @@ push or rebase: the orchestration session merges. No device is used.
   stored scan; the suite passes on 3.14 and 3.11 (2,032 passed, 1 skipped). 108 keys' defaults changed in all.
 - 2026-12-24 01:35 CST: leftovers are in `tasks/backlog.md` (two lines under "Waits on a named plan", a section at the end), and a
   note for S3 and the merge is in the shared notes folder (`s1-retroarch-scanner-for-s3.md`).
+- 2026-12-24 01:46 CST: **merge notes for the session that merges into `main`**, at its request (relayed by the display design
+  thread): `s1-merge/` in the top session's shared notes folder, beside `plan-2-merge/`. Made in a scratch clone, no
+  branch touched: `main` at `f23ac42`, then plan 3 (`edd6a3b`), the system set, copy-library's follow-up, the two
+  design branches, plan 4 (`5ad503e`), then this branch at `965c602`.
+  - S1 conflicts in two files, one place each: `docs/architecture.md`'s `scan/apps/` row (plan 3's row, with
+    `retroarch` and `if_holds` put into it) and scanning.md's triage table (S1's two rows, then plan 3's two). The
+    folder has both files as they should read.
+  - The merged result passes on 3.14 and 3.11 (2,262 passed, 1 skipped), and `scan --reviewed` reproduces the stored
+    scan there.
+  - With plan 4's mapping, the new defaults change one thing: where `video_smooth` or `video_driver` isn't in the
+    file and the wanted value is `false` or `gl`, `plan` lists nothing, where it listed `(absent) -> …` before. Run as
+    an experiment on the merged tree with and without S1: 33 cases, four lines differ.
 
 ## Open / blocked
 
