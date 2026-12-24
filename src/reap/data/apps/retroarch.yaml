@@ -66,6 +66,7 @@ settings:
   hotkeys.fast_forward: {route: file, file: retroarch.cfg, key: input_toggle_fast_forward_btn, encoder: keycode}
   hotkeys.exit:         {route: file, file: retroarch.cfg, key: input_exit_emulator_btn, encoder: keycode}
   hotkeys.show_fps:     {route: file, file: retroarch.cfg, key: input_fps_toggle_btn, encoder: keycode}
+  controls.on_screen:   {route: file, file: retroarch.cfg, key: input_overlay_enable, encoder: text, values: {shown: "true", hidden: "false"}}
   display.aspect:       {route: file, file: retroarch.cfg, key: aspect_ratio_index, encoder: text, values: {original: "22", "4:3": "0", "16:9": "1", stretch: "24"}}
   display.integer_scale: {route: file, file: retroarch.cfg, key: video_scale_integer, encoder: text}
   display.filter:       {route: file, file: retroarch.cfg, key: video_smooth, encoder: text, values: {nearest: "false", bilinear: "true"}}

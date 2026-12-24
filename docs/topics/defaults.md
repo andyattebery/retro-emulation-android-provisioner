@@ -235,8 +235,8 @@ these on every app that can take them.
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
-- **No default** for `display.filter`, `display.backend` and `display.resolution_scale`, and none for `display.shader` under
-  `settings`: each app keeps its own ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known
+- **No default** for `controls.on_screen`, `display.filter`, `display.backend` and `display.resolution_scale`, and none for
+  `display.shader` under `settings`: each app keeps its own ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known
   chipsets and RetroArch's backend on the 865, which their profiles set ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `true`,** so with a near-empty config reap makes RetroArch an override file for each enabled
   system that whole steps nearly fill the screen for ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), on a
