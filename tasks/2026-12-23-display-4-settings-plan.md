@@ -1,7 +1,7 @@
 # Display plan 4: writing the plan for the settings, the rules, the mapping lines and the chipset profiles
 
 ## Status: Done
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:31 CST
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:38 CST
 The plan is written and committed: `plans/2026-12-24-display-4-settings.md`. Nothing is built; it waits for the user's approval.
 
 ## Goal
@@ -10,11 +10,12 @@ The implementation plan for plan 4 of the display design (`plans/2026-12-22-disp
 
 ## Decisions
 - **The plan's code was run before it was written down:** built task by task in a scratch clone of this branch, and the plan's
-  blocks made from those commits. The plan's own text, replayed on `main` at `d19b97b`, gives the same tree, in the order 1 to 12
-  and with 11, 12, 10, 9 after 8.
-- **The chipset profiles are shared with the system-set work** (`plans/2026-12-23-system-set-design.md`, section 4, on
-  `claude/rp5-system-set-24329e` at `7cb96bf`): one profile for each family, `snapdragon-865` and `snapdragon-8-gen-2`; that work
-  owns `system_set:`, this one `settings:` and `apps:`. Whichever lands first makes the profile. Its design says the same.
+  blocks made from those commits. The plan's own text, replayed on its base, gives the same tree, in the order 1 to 12 and with
+  11, 12, 10, 9 after 8.
+- **It starts from `main` with the system set merged** (`claude/rp5-system-set-24329e` at `c3b6e54`, built and queued). That work
+  makes both chipset profiles with `system_set:`; this plan adds `settings:` and `apps:`. Its set is a layer of tier 3, so a value
+  from it never counts as the user's. It puts the tests' made-up device on a chip in no family, so four of this plan's test edits
+  went: written against `main` alone, they would have had to be taken back.
 - **`effective` takes the `Resolved`,** not its values: whose tier set a value is known there, and a caller can't forget to say.
 - **A derived value goes through its rule inside `app_wanted`,** per route, not before it over all settings: a setting the app
   has no line for keeps the note for what you set.
@@ -28,11 +29,13 @@ The implementation plan for plan 4 of the display design (`plans/2026-12-22-disp
 
 ## Progress
 - 2026-12-23 23:58 CST: read the design, the docs it names, the code, plan 3's branch and the backlog's lines for plan 4. Sent
-  the system-set thread the profiles' shape once; no answer had come by the end, and its design already agrees.
+  the system-set thread the profiles' shape once.
 - ~2026-12-24 00:30 CST: twelve commits in the scratch clone, each passing the suite on 3.13 and 3.11, each task's new tests failing
   without its code. An RP5's screen with every system on gives the seven RetroArch files the design worked out by hand.
 - 2026-12-24 00:31 CST: 49 planted faults: 44 caught, four gaps closed, one line of dead code removed. The plan generated and replayed.
+- 2026-12-24 00:38 CST: the system-set thread agreed to all of it. The plan fitted to its branch and to plan 3's at `61641d9`, which now stores
+  both 1x sizes; every commit run again on both Pythons, and the plan replayed in both orders.
 
 ## Open / blocked
 - The user: approve the plan, and its one question (a by-hand line for a value the app starts with).
-- Task 9 waits on device checks 16 and 17, Task 10 on check 52 (the design's A), Task 12 on display plan 3's merge.
+- Every task waits on the system set's merge into `main`; Task 9 also on device checks 16 and 17, Task 10 on check 52 (the design's A), Task 12 on display plan 3's merge.

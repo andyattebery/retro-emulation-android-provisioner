@@ -22,10 +22,14 @@ there differs from the file below. Everything else is data: eight settings, 14 m
 **Not in this plan:** shaders; a core's own options, its resolution among them; writing an app's raw keys; the Thor's second
 screen; PPSSPP's portrait layout; 120 Hz; a way to hand a managed setting back to the app.
 
+**Starts from:** `main` with the system-set work merged (`claude/rp5-system-set-24329e`, built and queued for its merge). That work
+makes the two chipset profiles, and puts the tests' made-up device on a chip in no family.
+
 **Status: written 2026-12-24, waiting for the user's approval. Nothing is built.** The code below was run in a scratch copy of
-`main` at `d19b97b`, one commit for each task. Each commit passes the whole suite on both Pythons, and each task's new tests
-fail without its code. Task 12 was run on a merge with plan 3's branch at `4c83ea7`. 49 faults planted in the new code: the
-tests caught 44; four more are caught by tests added since, and the last was dead code, now gone.
+`main` at `3be80b7` with the system-set branch at `c3b6e54` merged in, one commit for each task. Each commit passes the whole suite
+on both Pythons, and each task's new tests fail without its code. Task 12 was run on a merge with plan 3's branch at `61641d9`.
+49 faults were planted in the new code: the tests caught 44; four more are caught by tests added since, and the last was dead
+code, now gone.
 
 ## For the user
 
@@ -123,9 +127,8 @@ settings:
             resolution_scale: auto, resolution_target: 0.95, resolution_scale_max: 2}
 ```
 
-**`data/profiles.yaml`:** `snapdragon-865` and `snapdragon-8-gen-2`, one for each chipset family. The system-set work
-(`plans/2026-12-23-system-set-design.md` on `claude/rp5-system-set-24329e`, not approved yet) puts its `system_set:` line in the
-same profiles: that key is its, `settings:` and `apps:` are this plan's.
+**`data/profiles.yaml`:** `snapdragon-865` and `snapdragon-8-gen-2`, which the system-set work makes with one key, `system_set:`,
+gain `settings:` and `apps:`.
 
 **A mapping, `data/apps/<app>.yaml`:** a `by_hand` route may have `file` and `key`; `values` takes a whole number's or a bool's
 values too.
@@ -150,7 +153,7 @@ values too.
 | 11 | melonDS's and WatermelonDS's by-hand lines | after 8 |
 | 12 | ARMSX2's and hakuX's by-hand lines | after 11; **waits on plan 3's merge** |
 
-**Tasks 1 to 8 are one piece** that needs neither plan 3 nor a device, and can merge without the rest. 9, 10 and 11 each follow
+**Tasks 1 to 8 are one piece** that needs neither plan 3 nor a device, only the system set in `main`, and can merge without the rest. 9, 10 and 11 each follow
 from 8 alone, in any order.
 
 ## Enforced by code, or convention
@@ -178,7 +181,7 @@ from 8 alone, in any order.
 - **`diff` blocks apply with `git apply -C1`** from the repository root, saved to a file first. A `python` block after "Create" is
   the whole file. Where the branch has moved the lines, make the same edit by hand and say so in the task's report.
 - Run the whole suite on both Pythons before each commit: `uv run pytest -q` and `uv run --isolated --python 3.11 pytest -q`. They
-  can run at the same time. Each "Expected" count is from `main` at `d19b97b`: judge by the tests added, not the total.
+  can run at the same time. Each "Expected" count is from the base above: judge by the tests added, not the total.
 - Docs hold current facts only: no history, no dated counts.
 - **No connected device is used.** Tasks 9 and 10 start on the user's word that their check passed.
 
@@ -432,7 +435,7 @@ index 2fe0507..70d6d39 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index a4866fa..e5b6e98 100644
+index cf034d7..b8e71e5 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -64,7 +64,7 @@ pack release ──────fetch──────────────
@@ -482,7 +485,7 @@ index 8f246c6..34d7917 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1953 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1968 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "Settings may be true or false, or a number, and may name a rule"`
 
 ---
@@ -498,8 +501,8 @@ chipset profiles of Task 8 are the first built-in values at an app's level, so t
 `test_adding_a_setting.py`.
 
 **Interfaces:**
-- Produces: `Resolved.yours: frozenset[tuple[str, ...]]`, the paths one of tiers 4 to 7 set (`Layer.tier >= 4`; a layer the
-  system-set work adds has a tier below 4); `InEffect(value, where, yours)`, a named tuple; `effective(resolved, settings, *,
+- Produces: `Resolved.yours: frozenset[tuple[str, ...]]`, the paths one of tiers 4 to 7 set (`Layer.tier >= 4`; the picked
+  system set's layer has tier 3, so it counts as built-in); `InEffect(value, where, yours)`, a named tuple; `effective(resolved, settings, *,
   app=None, core=None, system=None) -> dict[str, InEffect]`, whose first argument was the values and is now the `Resolved`.
 - `_with_settings`, `_known_rom_folders` and `_no_folder_notes` in `scoped.py` take the `Resolved` too.
 
@@ -509,10 +512,10 @@ chipset profiles of Task 8 are the first built-in values at an app's level, so t
 
 ```diff
 diff --git a/tests/test_adding_a_setting.py b/tests/test_adding_a_setting.py
-index ca712b7..b847ac4 100644
+index 68b3ad8..64c191a 100644
 --- a/tests/test_adding_a_setting.py
 +++ b/tests/test_adding_a_setting.py
-@@ -68,7 +68,7 @@ def test_a_made_up_setting_is_validated_shown_and_resolved_without_code(tmp_path
+@@ -69,7 +69,7 @@ def test_a_made_up_setting_is_validated_shown_and_resolved_without_code(tmp_path
      config.write_text("settings: {display: {scale: '2'}}\n")
      user = load_user(config, system_ids(builtin), settings=builtin.settings, apps=builtin.apps)
      resolved = resolve(builtin, user, FACTS_THOR)     # a DeviceFacts as tests/test_resolve.py's thor()
@@ -527,7 +530,7 @@ index ca712b7..b847ac4 100644
 
 ```diff
 diff --git a/tests/test_resolve.py b/tests/test_resolve.py
-index 6da6361..51171db 100644
+index ac72a6f..9da82e7 100644
 --- a/tests/test_resolve.py
 +++ b/tests/test_resolve.py
 @@ -2,7 +2,7 @@ import pytest
@@ -727,10 +730,10 @@ index e065464..8ccb8ba 100644
 
 ```diff
 diff --git a/src/reap/config/resolve.py b/src/reap/config/resolve.py
-index e7ef9e0..1d9ef33 100644
+index 42ef3d7..a5af050 100644
 --- a/src/reap/config/resolve.py
 +++ b/src/reap/config/resolve.py
-@@ -21,12 +21,19 @@ _TIERS = {
+@@ -22,12 +22,19 @@ _TIERS = {
  }
  
  
@@ -750,7 +753,7 @@ index e7ef9e0..1d9ef33 100644
  
  
  def merged_chipsets(builtin: Builtin, user: dict) -> dict:
-@@ -74,4 +81,6 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
+@@ -90,4 +97,6 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
              merged.sources.pop(("cores", key), None)
              merged.sources[("cores", key, "builds")] = "built-in defaults"
      validate_resolved(merged.values, f"config for {facts.serial}", settings=builtin.settings)
@@ -1188,19 +1191,19 @@ index 560e3f9..f5861f8 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index e5b6e98..84cb2e8 100644
+index b8e71e5..faf4a87 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -78,8 +78,8 @@ pack release ──────fetch──────────────
  | `device/facts.py` | `DeviceFacts`, `read_facts`, `installed_packages`, `package_info` (`PackageInfo`, with an installed app's target SDK, uid, and requested and granted permissions); `uri_grants`, the folders Android's grant table holds for a uid, each tree URI decoded by `uri_to_path` | [devices.md](topics/devices.md#how-a-device-is-identified), [install.md](topics/install.md#storage-access), [writing.md](topics/writing.md#where-a-place-is-now) |
- | `config/builtin.py`, `config/user.py` | loading the built-in data, with each `data/models/` file's blocks attached to its profile as `controller` and `screen`, and `config.yaml` | [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md#model-profiles) |
- | `config/validate.py` | checks on each tier and on the resolved config | [configuration.md](topics/configuration.md#validation) |
--| `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from | [configuration.md](topics/configuration.md#the-waterfall) |
+ | `config/builtin.py`, `config/user.py` | loading the built-in data (the system sets with it, and each `data/models/` file's blocks attached to its profile as `controller` and `screen`), and `config.yaml` | [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md#model-profiles) |
+ | `config/validate.py` | checks on each tier, on the system sets and on the resolved config | [configuration.md](topics/configuration.md#validation) |
+-| `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from; `resolve` puts the picked system set in between the built-in tiers and yours | [configuration.md](topics/configuration.md#the-waterfall), [configuration.md](topics/configuration.md#system-sets) |
 -| `config/settings.py` | `effective`, the overrides' precedence with where each value came from; `secret_paths` for `config show` | [settings.md](topics/settings.md#overrides-for-one-app-core-or-system) |
-+| `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from (`Resolved`), with the paths your own tiers set (`yours`) | [configuration.md](topics/configuration.md#the-waterfall) |
++| `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from (`Resolved`), with the paths your own tiers set (`yours`); `resolve` puts the picked system set in between the built-in tiers and yours | [configuration.md](topics/configuration.md#the-waterfall), [configuration.md](topics/configuration.md#system-sets) |
 +| `config/settings.py` | `effective`, the value each setting takes (`InEffect`: the value, where it's from, and whether it's yours): the overrides' precedence, yours before a built-in one; `secret_paths` for `config show` | [settings.md](topics/settings.md#overrides-for-one-app-core-or-system) |
  | `config/show.py` | the text of `reap config show` | [configuration.md](topics/configuration.md#reap-config-show) |
- | `data/defaults.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
+ | `data/defaults.yaml`, `data/system_sets.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
  | `data/settings.json` | the settings list: each setting's value type and allowed values | [settings.md](topics/settings.md#how-a-setting-is-defined) |
 ```
 
@@ -1294,7 +1297,7 @@ index 01534dd..d951484 100644
  
 ````
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1954 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1969 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "Your value beats a built-in one at any level, and only yours is noted where an app has no key for it"`
 
 ---
@@ -1315,7 +1318,7 @@ index 01534dd..d951484 100644
 
 ```diff
 diff --git a/tests/test_adding_a_setting.py b/tests/test_adding_a_setting.py
-index b847ac4..ce8d480 100644
+index 64c191a..0102cd2 100644
 --- a/tests/test_adding_a_setting.py
 +++ b/tests/test_adding_a_setting.py
 @@ -26,6 +26,7 @@ from reap.install.wanted import Want
@@ -1326,15 +1329,15 @@ index b847ac4..ce8d480 100644
  from reap.state import DeviceState
  from reap.workspace import Workspace
  from tests.apkbuild import make_apk
-@@ -39,6 +40,7 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
-     data = tmp_path / "data"; (data / "apps").mkdir(parents=True)
+@@ -40,6 +41,7 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
      shipped = data_dir()
-     shutil.copy(shipped / "profiles.yaml", data / "profiles.yaml")
+     for name in ("profiles.yaml", "system_sets.yaml"):
+         shutil.copy(shipped / name, data / name)
 +    shutil.copy(shipped / "apps" / "nethersx2.yaml", data / "apps" / "nethersx2.yaml")  # every setting by hand
      settings = json.loads((shipped / "settings.json").read_text())
      settings["display.scale"] = {"type": "enum", "values": ["1", "2"]}
      (data / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
-@@ -105,10 +107,42 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
+@@ -106,10 +108,42 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
      assert not any(l.startswith("  set") for l in step.plan(run, earlier).lines)
  
  
@@ -1410,10 +1413,10 @@ index 3e7e8df..cf9232f 100644
 
 ```diff
 diff --git a/src/reap/config/validate.py b/src/reap/config/validate.py
-index 655de0d..e07e966 100644
+index 1260c8a..674575f 100644
 --- a/src/reap/config/validate.py
 +++ b/src/reap/config/validate.py
-@@ -394,10 +394,12 @@ def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | N
+@@ -430,10 +430,12 @@ def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | N
          elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
              problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
      for setting in settings.values():
@@ -1527,10 +1530,10 @@ index f5861f8..9be3dca 100644
 
 ```diff
 diff --git a/docs/topics/configuration.md b/docs/topics/configuration.md
-index b07a2c8..0b6c8ad 100644
+index 0a6d9cb..6a680a1 100644
 --- a/docs/topics/configuration.md
 +++ b/docs/topics/configuration.md
-@@ -128,8 +128,9 @@ reap validates each tier and each device's merged result before doing anything:
+@@ -166,8 +166,9 @@ reap validates each tier and each device's merged result before doing anything:
    applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
    allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
    settings or apps.<app>.settings".
@@ -1593,7 +1596,7 @@ index ff8efdf..37126f5 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1955 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1970 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "A setting may have no default, and a rule's input reaches no app"`
 
 ---
@@ -2067,7 +2070,7 @@ index 9be3dca..f609370 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 84cb2e8..311fca9 100644
+index faf4a87..122a6bc 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -63,7 +63,7 @@ pack release ──────fetch──────────────
@@ -2145,7 +2148,7 @@ index 37126f5..fa34a96 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1966 passed 1 skipped. Every shipped mapping still passes `check_mapping`.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1981 passed 1 skipped. Every shipped mapping still passes `check_mapping`.
 - [ ] **Step 6: Commit:** `git commit -m "A value is written as the app's own key takes it, and one the key has no room for is a note"`
 
 ---
@@ -2656,7 +2659,7 @@ index f609370..1221aad 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 311fca9..2e7b54f 100644
+index 122a6bc..e8b7ff4 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -113,6 +113,7 @@ pack release ──────fetch──────────────
@@ -2673,10 +2676,10 @@ index 311fca9..2e7b54f 100644
 
 ```diff
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index 8dea5b9..0c31a2e 100644
+index 03ea031..9a9d2e8 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
-@@ -146,8 +146,8 @@ For each:
+@@ -147,8 +147,8 @@ For each:
  They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
  ([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
  model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
@@ -2765,7 +2768,7 @@ index d951484..962bdf8 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1980 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1995 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "A rule works a derived value out from the screen and the size the picture is drawn at"`
 
 ---
@@ -3118,7 +3121,7 @@ index fd9d799..3fc005b 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 2e7b54f..31798dc 100644
+index e8b7ff4..39f4d7e 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -118,7 +118,7 @@ pack release ──────fetch──────────────
@@ -3191,7 +3194,7 @@ index 962bdf8..427bc04 100644
  - **A core's options** (`cores.<core>.options`) aren't built yet, so refused
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1985 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 2000 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "A core's or a system's file is managed when a value wanted there differs from the file below; one file for names that differ by case"`
 
 ---
@@ -3222,10 +3225,10 @@ with no app's settings.
 
 ```diff
 diff --git a/tests/test_adding_a_setting.py b/tests/test_adding_a_setting.py
-index ce8d480..f6ef5be 100644
+index 0102cd2..1a61435 100644
 --- a/tests/test_adding_a_setting.py
 +++ b/tests/test_adding_a_setting.py
-@@ -45,7 +45,7 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
+@@ -46,7 +46,7 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
      settings["display.scale"] = {"type": "enum", "values": ["1", "2"]}
      (data / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
      defaults = yaml.safe_load((shipped / "defaults.yaml").read_text())
@@ -3234,7 +3237,7 @@ index ce8d480..f6ef5be 100644
      defaults["apps"]["fakeapp"] = {"pack_id": "org.example.fakeapp", "install": False, "hold": False}
      (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
      facts = Facts(Build("org.example.fakeapp", None, 34), "1.0",
-@@ -110,8 +110,7 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
+@@ -111,8 +111,7 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
  def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path):
      data = data_with_a_made_up_setting(tmp_path)
      defaults = yaml.safe_load((data / "defaults.yaml").read_text())
@@ -3244,7 +3247,7 @@ index ce8d480..f6ef5be 100644
      (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
      builtin = load_builtin(data=data)
  
-@@ -121,7 +120,8 @@ def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path)
+@@ -122,7 +121,8 @@ def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path)
  
      assert wanted("fakeapp", {}) == []
      assert [(c.label, c.value) for c in wanted("fakeapp", {"settings": {"display": {"scale": "2"}}})] == [("display.scale", "2")]
@@ -3331,10 +3334,10 @@ index 8f9d2b2..a3e72f5 100644
 
 ```diff
 diff --git a/tests/test_plan_apply_commands.py b/tests/test_plan_apply_commands.py
-index 4a2a4d4..8630a2b 100644
+index 9ed7bf0..3ad8529 100644
 --- a/tests/test_plan_apply_commands.py
 +++ b/tests/test_plan_apply_commands.py
-@@ -28,6 +28,12 @@ def pack_json():
+@@ -30,6 +30,12 @@ def pack_json():
      return json.dumps({"apps": apps, "settings": {}})
  
  
@@ -3353,7 +3356,7 @@ index 4a2a4d4..8630a2b 100644
 
 ```diff
 diff --git a/tests/test_resolve.py b/tests/test_resolve.py
-index 51171db..466cb6f 100644
+index 9da82e7..cc655fe 100644
 --- a/tests/test_resolve.py
 +++ b/tests/test_resolve.py
 @@ -34,6 +34,7 @@ BUILTIN = Builtin(
@@ -3798,10 +3801,10 @@ index 391aae6..b3ffd8c 100644
 
 ```diff
 diff --git a/src/reap/data/defaults.yaml b/src/reap/data/defaults.yaml
-index c8198b5..f513b3b 100644
+index f5126ec..302eb5b 100644
 --- a/src/reap/data/defaults.yaml
 +++ b/src/reap/data/defaults.yaml
-@@ -22,6 +22,9 @@ settings:
+@@ -24,6 +24,9 @@ settings:
    hotkeys: {modifier: select, menu: west, save_state: r1, load_state: l1, fast_forward: r2, exit: start, show_fps: north}
    controls: {layout: xbox}
    folders: {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
@@ -3843,7 +3846,7 @@ index 0014bf9..efb4834 100644
 
 ```diff
 diff --git a/docs/spec.md b/docs/spec.md
-index cbfc229..384de0b 100644
+index 81dd642..a26805f 100644
 --- a/docs/spec.md
 +++ b/docs/spec.md
 @@ -34,7 +34,7 @@ partly built. Updated 2026-12-23.
@@ -3855,7 +3858,7 @@ index cbfc229..384de0b 100644
  
  What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
  
-@@ -221,7 +221,7 @@ checked, and on which device.
+@@ -230,7 +230,7 @@ checked, and on which device.
  ### 12. App settings in config
  
  - **How:**
@@ -3864,7 +3867,7 @@ index cbfc229..384de0b 100644
      are named by their position on the handheld. reap ships a default scheme, so a near-empty config
      configures every app reap has a mapping for.
    - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
-@@ -239,6 +239,10 @@ checked, and on which device.
+@@ -248,6 +248,10 @@ checked, and on which device.
    - When a folder changes, `plan` warns about files left in the old folder, and
      `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
      one that may hold your games.
@@ -3875,7 +3878,7 @@ index cbfc229..384de0b 100644
    - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
      own keys against its stored scan (feature 13).
  - **Why:**
-@@ -296,7 +300,7 @@ checked, and on which device.
+@@ -305,7 +309,7 @@ checked, and on which device.
    - A core's and a system's settings go into RetroArch's file for that core, or for the system's folder,
      each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
      system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
@@ -3884,7 +3887,7 @@ index cbfc229..384de0b 100644
    - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
      where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
      moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
-@@ -350,9 +354,8 @@ where the check points.
+@@ -359,9 +363,8 @@ where the check points.
  This lists what the feature does and why. How it works is decided when it is specified. It builds on
  features 12–14.
  
@@ -3902,10 +3905,10 @@ index cbfc229..384de0b 100644
 
 ```diff
 diff --git a/docs/topics/configuration.md b/docs/topics/configuration.md
-index 0b6c8ad..62b3fa9 100644
+index 6a680a1..c3a301a 100644
 --- a/docs/topics/configuration.md
 +++ b/docs/topics/configuration.md
-@@ -208,6 +208,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of
+@@ -251,6 +251,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of
  | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
  | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
  | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
@@ -3919,10 +3922,10 @@ index 0b6c8ad..62b3fa9 100644
 
 ```diff
 diff --git a/docs/topics/defaults.md b/docs/topics/defaults.md
-index d064fd5..5180cb8 100644
+index bf2f9e4..4816630 100644
 --- a/docs/topics/defaults.md
 +++ b/docs/topics/defaults.md
-@@ -208,6 +208,11 @@ these on every app that can take them.
+@@ -223,6 +223,11 @@ these on every app that can take them.
  | `settings.folders.system_files` | `BIOS` |
  | `settings.folders.saves` | `Save Files` |
  | `settings.folders.states` | `Save States` |
@@ -3934,7 +3937,7 @@ index d064fd5..5180cb8 100644
  
  - **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the earlier
    project used them, with X and Y named by position (`west`, `north`).
-@@ -215,8 +220,12 @@ these on every app that can take them.
+@@ -230,8 +235,12 @@ these on every app that can take them.
    `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
  - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
    unless you set one ([settings.md](settings.md#an-apps-data-folder)).
@@ -3955,10 +3958,10 @@ index d064fd5..5180cb8 100644
 
 ```diff
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index 0c31a2e..f613bc9 100644
+index 9a9d2e8..dacb565 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
-@@ -215,6 +215,8 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
+@@ -216,6 +216,8 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
  | 49 | ARMSX2's setup takes the folder reap names | Pick `BIOS/sony_playstation_2` on the BIOS page of its setup. A BIOS appears in `Android/data/com.armsx2/files/bios`, the next `plan` no longer asks, and a game starts. | The instruction is listed once: reap can't see whether it's done. |
  | 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. With `bios7.bin` renamed `BIOS7.BIN`, the app doesn't take the folder. | The path in its mapping changes, or case stops counting for a folder you pick. |
  | 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
@@ -4085,20 +4088,19 @@ index d5d7d5b..d547bcc 100644
 
   Set `Updated` in `docs/spec.md`'s Status to the day (`date +%F`).
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1996 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 2011 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "Eight display settings, with lines for RetroArch, Dolphin, PPSSPP and Flycast"`
 
 ---
 
 ### Task 8: The chipset profiles, and what `config show` says of `auto`
 
-**The profiles are shared with the system-set work.** If `snapdragon-865` or `snapdragon-8-gen-2` is in `profiles.yaml` already,
-with a `system_set:` line, add `settings:` and `apps:` to it and leave its line alone. If not, this task makes both. RetroArch's
-Vulkan line isn't here: it is Task 10's.
+**The profiles are shared with the system-set work:** `system_set:` is its line, and stays as it is. RetroArch's Vulkan line isn't
+here: it is Task 10's.
 
 **Files:** Modify `src/reap/data/profiles.yaml`, `src/reap/settings/rules.py`, `src/reap/config/show.py`,
 `src/reap/commands/config_show.py`; `docs/topics/defaults.md`, `configuration.md`, `docs/architecture.md`. Test:
-`tests/test_settings_display.py`, `test_config_show.py`, and four that run on a known chipset.
+`tests/test_settings_display.py`, `test_config_show.py`.
 
 **Interfaces:**
 - Produces: `answers(resolved, settings, apps) -> dict[tuple[str, ...], str]` in `reap.settings.rules`;
@@ -4110,7 +4112,7 @@ Vulkan line isn't here: it is Task 10's.
 
 ```diff
 diff --git a/tests/test_config_show.py b/tests/test_config_show.py
-index e431298..d7140eb 100644
+index e431298..5c8d167 100644
 --- a/tests/test_config_show.py
 +++ b/tests/test_config_show.py
 @@ -1,9 +1,11 @@
@@ -4136,11 +4138,11 @@ index e431298..d7140eb 100644
 +
 +
 +@pytest.mark.parametrize("props, dolphins, shared", [
-+    (RP5, "auto (1)", "auto (ppsspp 2)"), ({}, "auto", "auto"),  # a model whose screen reap hasn't read
++    (RP5, "auto (1)", "auto (ppsspp 2)"), ({"ro.soc.model": "SM8550"}, "auto", "auto"),  # a model whose screen reap hasn't read
 +])
 +def test_config_show_says_what_auto_comes_to_for_each_wanted_app(tmp_path, props, dolphins, shared):
 +    enabled = ("nintendo_gamecube", "sony_playstation_portable", "nintendo_ds", "nintendo_snes")
-+    systems = "systems: {" + ", ".join(f"{system}: {{enabled: true}}" for system in enabled) + "}\n"
++    systems = "system_set: none\nsystems: {" + ", ".join(f"{system}: {{enabled: true}}" for system in enabled) + "}\n"
 +    (tmp_path / "config.yaml").write_text(
 +        systems + "settings: {display: {integer_scale: true}}\napps: {dolphin: {settings: {display: {resolution_scale: auto}}}}\n", encoding="utf-8")
 +    out = io.StringIO()
@@ -4149,24 +4151,6 @@ index e431298..d7140eb 100644
 +    assert rows["apps.dolphin.settings.display.resolution_scale"].split("scale", 1)[1].split("  config.yaml")[0].strip() == dolphins
 +    assert rows["settings.display.resolution_scale"].split("scale", 1)[1].split("  built-in")[0].strip() == shared
 +    assert rows["settings.display.integer_scale"].split()[1:3] == ["true", "config.yaml"]  # its answer is each system's
-```
-
-`tests/test_devices_command.py`:
-
-```diff
-diff --git a/tests/test_devices_command.py b/tests/test_devices_command.py
-index 79ae4ef..7ec8762 100644
---- a/tests/test_devices_command.py
-+++ b/tests/test_devices_command.py
-@@ -128,7 +128,7 @@ def test_devices_command_lists_facts_and_matches(tmp_path):
-     assert "S1  (T1)" in text
-     assert "SM8550 -> snapdragon_8_gen_2" in text
-     assert "codename thor" in text
--    assert "profiles   built-in: none; config.yaml: mine" in text
-+    assert "profiles   built-in: snapdragon-8-gen-2; config.yaml: mine" in text
- 
- 
- def test_devices_lists_unknown_family(tmp_path):
 ```
 
 `tests/test_settings_display.py`:
@@ -4199,126 +4183,8 @@ index a57ebb0..1a40c9a 100644
  
 ```
 
-`tests/test_settings_flycast.py`:
-
-```diff
-diff --git a/tests/test_settings_flycast.py b/tests/test_settings_flycast.py
-index fe44151..64c530e 100644
---- a/tests/test_settings_flycast.py
-+++ b/tests/test_settings_flycast.py
-@@ -72,8 +72,9 @@ def on(tmp_path, props=RP5, settings="", pads=(XBOX,), data=DEFAULT):
- 
- 
- def wanted(plan):
--    """What the plan would write: {action: its inputs}."""
--    return {line.split("pad_map")[1].split()[0]: line.rpartition(" -> ")[2].strip("'") for line in set_lines(plan)}
-+    """What the plan would write to the pad's file: {action: its inputs}."""
-+    lines = [line for line in set_lines(plan) if "pad_map" in line]
-+    return {line.split("pad_map")[1].split()[0]: line.rpartition(" -> ")[2].strip("'") for line in lines}
- 
- 
- def written(b, name=XBOX):
-@@ -140,5 +141,5 @@ def test_a_hotkey_left_out_is_unbound_not_left_as_it_was(tmp_path):
- def test_a_model_without_controller_facts_gets_notes(tmp_path, settings):
-     b = on(tmp_path, props=OTHER, settings=settings)
-     plan = b.step.plan(b.run, b.earlier)
--    assert set_lines(plan) == [] and plan.problems == []
-+    assert wanted(plan) == {} and plan.problems == []
-     assert any("no controller facts for this model" in note for note in plan.notes)
-```
-
-`tests/test_settings_step.py`:
-
-```diff
-diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
-index 2374c8f..778c0e9 100644
---- a/tests/test_settings_step.py
-+++ b/tests/test_settings_step.py
-@@ -55,6 +55,7 @@ CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
- CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
- assert CFG != TASK_1_CFG
- CFG += b'aspect_ratio_index = "22"\n'  # RetroArch writes every key it has: display.aspect's default is its own
-+PPSSPP_INI = b"[General]\nFirstRun = False\n[Graphics]\nInternalResolution = 4\n"  # the scale a Nova's screen and chipset give
- SNES = "systems: {nintendo_snes: {enabled: true}}\n"
- NO_FOLDERS = "settings: {folders: {roms: none, saves: none, states: none}}\n"
- 
-@@ -406,7 +407,7 @@ def with_ppsspp(nova, tmp_path):
-     install(nova.dev, PPSSPP, 37, "v2.0.2", uid=10123)
-     nova.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
-     system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
--    nova.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
-+    nova.dev.remote_files[f"{system}/ppsspp.ini"] = PPSSPP_INI
-     nova.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\n"
-     ppsspp = planned(tmp_path / "psp", "ppsspp", PPSSPP, target_sdk=37, permissions=())
-     config = SNES + "apps: {ppsspp: {data_folder: Emulators/PPSSPP}}\n"
-@@ -729,7 +730,7 @@ def test_ppsspp_with_no_memstick_lists_the_pick_and_defers_its_keys(tmp_path):
- def test_a_file_waiting_for_a_first_run_that_needs_you_closes_nothing(tmp_path):
-     b = ppsspp_bench(tmp_path)  # the memstick picked, but PPSSPP hasn't written controls.ini yet
-     b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
--    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
-+    b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = PPSSPP_INI
-     plan = b.step.plan(b.run, b.earlier)
-     assert len(set_lines(plan)) == 9 and plan.changes
-     assert not any(l.startswith("  warning ") for l in plan.lines)  # apply won't close PPSSPP
-@@ -758,7 +759,7 @@ def test_ppsspp_with_its_memstick_picked_writes_controls_ini(tmp_path):
-     b = ppsspp_bench(tmp_path)
-     b.dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulators%2FPPSSPP [user 0]}}\n"
-     system = f"{EMULATORS_PPSSPP}/PSP/SYSTEM"
--    b.dev.remote_files[f"{system}/ppsspp.ini"] = b"[General]\nFirstRun = False\n"
-+    b.dev.remote_files[f"{system}/ppsspp.ini"] = PPSSPP_INI
-     b.dev.remote_files[f"{system}/controls.ini"] = b"[ControlMapping]\nCross = 10-97\nSave State = 10-109:10-103\n"
-     plan = b.step.plan(b.run, b.earlier)
-     assert [key_of(l) for l in set_lines(plan)] == [f"ControlMapping/{name}" for name in (
-@@ -1039,7 +1040,7 @@ def test_a_memstick_that_holds_other_folders_is_never_moved_from(tmp_path):
-     emulation = f"{STORAGE}/Emulation"
-     dev.grant_table = f"  * UID 10123 holds:\n    UriPermission{{3f2a {TREE}primary%3AEmulation [user 0]}}\n"
-     dev.remote_files.update({
--        f"{emulation}/PSP/SYSTEM/ppsspp.ini": b"[General]\nFirstRun = False\n",
-+        f"{emulation}/PSP/SYSTEM/ppsspp.ini": PPSSPP_INI,
-         f"{emulation}/PSP/SYSTEM/controls.ini": b"[ControlMapping]\nCross = 10-97\n",
-         f"{emulation}/roms/snes/a.sfc": b"rom", f"{emulation}/ES-DE/settings/es_settings.xml": ES,
-     })
-```
-
-`tests/test_settings_system_files_run.py`:
-
-```diff
-diff --git a/tests/test_settings_system_files_run.py b/tests/test_settings_system_files_run.py
-index fb57086..d89bc73 100644
---- a/tests/test_settings_system_files_run.py
-+++ b/tests/test_settings_system_files_run.py
-@@ -2,8 +2,6 @@
- Dolphin and Flycast, which reap copies to, ARMSX2, which asks for a BIOS itself, and WatermelonDS, whose folder you pick. The
- whole of what `plan`, `apply` and a second `plan` say of them. Each rule has its own tests in test_settings_system_files.py."""
- 
--from collections import Counter
--
- from reap.appdata import Apps
- from reap.run import Outcome
- from tests.test_settings_dolphin import GFX, PADS, RP5
-@@ -99,8 +97,7 @@ def test_a_copy_a_pick_and_an_ask_in_one_run(tmp_path):
-     assert said(outcome.message.replace(": ", " ", 1) for outcome in asked) == [
-         *PICKS["armsx2"], PS2, *PICKS["dolphin"], *PICKS["flycast"], *PICKS["watermelonds"], SAVES,
-         "watermelonds set watermelonds's save_state_location to ~/Save States in the app", DS]
--    wrote = Counter(outcome.message.split(":")[0] for outcome in outcomes if ": wrote " in outcome.message)
--    assert wrote == Counter(["retroarch", "dolphin", "flycast"])
-+    assert {outcome.message.split(":")[0] for outcome in outcomes if ": wrote " in outcome.message} == {"retroarch", "dolphin", "flycast"}
-     assert [outcome for outcome in outcomes if ": copied " in outcome.message] == [
-         Outcome(True, f"{app}: copied {n} from {BIOS}/{yours} to {theirs}") for app, each in COPIES.items() for n, yours, theirs in each]
-     files = b.dev.remote_files
-@@ -108,7 +105,7 @@ def test_a_copy_a_pick_and_an_ask_in_one_run(tmp_path):
-     assert new == {
-         f"{SYSTEM}/bios_CD_E.bin": 128 * KIB, f"{SYSTEM}/bios_CD_U.bin": 128 * KIB, f"{SYSTEM}/jp/sega_101.bin": 512 * KIB,
-         f"{SYSTEM}/fbneo/neogeo.zip": 5, f"{GC}/USA/IPL.bin": 2 * MIB, f"{FLYCAST}/dc_boot.bin": 2 * MIB}
--    assert all(files[path] == data for path, data in before.items() if path not in (CFG_PATH, PADS, pad_file()))
-+    assert all(files[path] == data for path, data in before.items() if path not in (CFG_PATH, PADS, GFX, f"{HOME}/emu.cfg", pad_file()))
- 
-     again = b.step.plan(b.run, b.earlier)  # what is left is yours to do, and reap can see it isn't done
-     assert about_files(again) == ([
-```
-
-- [ ] **Step 2: Run them:** `uv run pytest -q tests/test_settings_display.py tests/test_config_show.py`. Expected: the tests on a
-  known chipset and on `config show` fail: no profile sets a scale.
+- [ ] **Step 2: Run them:** `uv run pytest -q tests/test_settings_display.py tests/test_config_show.py`. Expected: 5 failed, those on a
+  known chipset and on `config show`: no profile sets a scale.
 
 - [ ] **Step 3: Add the profiles and the answers**
 
@@ -4394,23 +4260,25 @@ index 2ee1a3c..23bf386 100644
 
 ```diff
 diff --git a/src/reap/data/profiles.yaml b/src/reap/data/profiles.yaml
-index 22e2ab3..2ba1a7f 100644
+index 322cd4a..f21524b 100644
 --- a/src/reap/data/profiles.yaml
 +++ b/src/reap/data/profiles.yaml
-@@ -2,6 +2,20 @@
- # docs/topics/defaults.md#model-profiles describes them. The model strings were read from the devices
+@@ -2,12 +2,22 @@
+ # docs/topics/defaults.md#chipset-profiles and #model-profiles describe them. The model strings were read from the devices
  # by device check 1 (docs/topics/devices.md#open-checks).
  profiles:
 +  # The scale ceilings and targets are the user's and unmeasured: ARMSX2 and hakuX have the hardest consoles to draw.
-+  - name: snapdragon-865
-+    match: {chipset: snapdragon_865}
+   - name: snapdragon-865
+     match: {chipset: snapdragon_865}
+     system_set: up-to-sixth-gen
 +    settings: {display: {resolution_scale: auto, resolution_target: 0.95, resolution_scale_max: 2}}
 +    apps:
 +      dolphin: {settings: {display: {resolution_scale_max: 1}}}
 +      armsx2: {settings: {display: {resolution_scale_max: 1}}}
 +      hakux: {settings: {display: {resolution_scale_max: 1}}}
-+  - name: snapdragon-8-gen-2
-+    match: {chipset: snapdragon_8_gen_2}
+   - name: snapdragon-8-gen-2
+     match: {chipset: snapdragon_8_gen_2}
+     system_set: up-to-sixth-gen
 +    settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}
 +    apps:
 +      armsx2: {settings: {display: {resolution_scale_max: 2}}}
@@ -4475,16 +4343,16 @@ index ea24ede..500deef 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 31798dc..3696eaf 100644
+index 39f4d7e..fe6e039 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -80,7 +80,7 @@ pack release ──────fetch──────────────
- | `config/validate.py` | checks on each tier and on the resolved config | [configuration.md](topics/configuration.md#validation) |
- | `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from (`Resolved`), with the paths your own tiers set (`yours`) | [configuration.md](topics/configuration.md#the-waterfall) |
+ | `config/validate.py` | checks on each tier, on the system sets and on the resolved config | [configuration.md](topics/configuration.md#validation) |
+ | `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from (`Resolved`), with the paths your own tiers set (`yours`); `resolve` puts the picked system set in between the built-in tiers and yours | [configuration.md](topics/configuration.md#the-waterfall), [configuration.md](topics/configuration.md#system-sets) |
  | `config/settings.py` | `effective`, the value each setting takes (`InEffect`: the value, where it's from, and whether it's yours): the overrides' precedence, yours before a built-in one; `secret_paths` for `config show` | [settings.md](topics/settings.md#overrides-for-one-app-core-or-system) |
 -| `config/show.py` | the text of `reap config show` | [configuration.md](topics/configuration.md#reap-config-show) |
 +| `config/show.py` | the text of `reap config show`, given the secret paths and what the rules come to | [configuration.md](topics/configuration.md#reap-config-show) |
- | `data/defaults.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
+ | `data/defaults.yaml`, `data/system_sets.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
  | `data/settings.json` | the settings list: each setting's value type and allowed values | [settings.md](topics/settings.md#how-a-setting-is-defined) |
  | `data/apps/<app>.scan.json`, `data/apps/<app>.yaml` | each app's stored scan (generated by `reap-scan apps accept`) and its mapping | [scanning.md](topics/scanning.md#the-two-files-for-each-app) |
 @@ -113,7 +113,7 @@ pack release ──────fetch──────────────
@@ -4502,10 +4370,10 @@ index 31798dc..3696eaf 100644
 
 ````diff
 diff --git a/docs/topics/configuration.md b/docs/topics/configuration.md
-index 62b3fa9..80bba98 100644
+index c3a301a..3c98511 100644
 --- a/docs/topics/configuration.md
 +++ b/docs/topics/configuration.md
-@@ -174,6 +174,11 @@ systems.nintendo_ds.emulator       watermelonds   built-in defaults
+@@ -216,6 +216,11 @@ A system that a set turned on names the set, and the `system_set` row names the
  A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
  model and each screen's size as held.
  
@@ -4517,12 +4385,11 @@ index 62b3fa9..80bba98 100644
  A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
  ([settings.md](settings.md#an-apps-own-keys)).
  
-@@ -230,7 +235,7 @@ systems:
-   nintendo_ds:     {enabled: false, emulator: watermelonds}
-   nintendo_switch: {enabled: false, emulator: eden}
+@@ -276,6 +281,7 @@ systems:
    nintendo_3ds:    {enabled: false, emulator: azahar}
--# tier 2: no built-in chipset profiles in revision 1
-+# tier 2, built-in chipset profile "snapdragon-8-gen-2": the apps' resolution scale (defaults.md, Chipset profiles)
+ # tier 2, built-in chipset profile "snapdragon-8-gen-2"
+ system_set: up-to-sixth-gen                  # the DS is in it; the Switch and the 3DS aren't
++settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}  # and two apps' own (defaults.md)
  # tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
  ```
  
@@ -4532,40 +4399,42 @@ index 62b3fa9..80bba98 100644
 
 ```diff
 diff --git a/docs/topics/defaults.md b/docs/topics/defaults.md
-index 5180cb8..da12daa 100644
+index 4816630..de7c8e2 100644
 --- a/docs/topics/defaults.md
 +++ b/docs/topics/defaults.md
-@@ -4,7 +4,7 @@ This is the data reap ships with. It forms tiers 1–3 of the waterfall
- ([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
+@@ -256,14 +256,27 @@ Open check 1 read every part number in this table from a device of each model on
  
- The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
--families), `src/reap/data/profiles.yaml` (model profiles) and `src/reap/data/models/<profile>.json` (each
-+families), `src/reap/data/profiles.yaml` (chipset and model profiles) and `src/reap/data/models/<profile>.json` (each
- model profile's controller and screen facts). The tables below describe that data; if they disagree, the data
- files win. Fix the table.
+ | profile | tier | match | sets |
+ |---|---|---|---|
+-| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen` |
+-| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen` |
++| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale |
++| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen`; each app's resolution scale |
  
-@@ -255,5 +255,16 @@ isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
- - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
- - **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.
+ - **The 8 Gen 2 gets the same set as the 865,** so an empty config means the same on all four target models. The user decided this on
+   2026-12-23.
+ - **How well an 865 runs each of the 41** hasn't been measured.
+ - **A device in no family** gets no set: `system_set` stays `none`.
  
--There are no built-in chipset profiles in revision 1. No difference between chipsets affects
--installation yet. Later revisions (resolution caps, shader weight) add them.
-+## Chipset profiles
++What a chip can draw is a matter of the chip too, so `display.resolution_scale` is `auto` on both
++([settings.md](settings.md#values-reap-works-out)):
 +
-+What a chip can draw is a matter of the chip, so these set each app's resolution scale:
-+
-+| profile | match | `display.resolution_scale` | `display.resolution_target` | `display.resolution_scale_max` |
-+|---|---|---|---|---|
-+| snapdragon-865 | `snapdragon_865` | `auto` | `0.95` | `2`; `1` for Dolphin, ARMSX2 and hakuX |
-+| snapdragon-8-gen-2 | `snapdragon_8_gen_2` | `auto` | `1.5` | `4`; `2` for ARMSX2 and hakuX |
++| profile | `display.resolution_target` | `display.resolution_scale_max` |
++|---|---|---|
++| snapdragon-865 | `0.95` | `2`; `1` for Dolphin, ARMSX2 and hakuX |
++| snapdragon-8-gen-2 | `1.5` | `4`; `2` for ARMSX2 and hakuX |
 +
 +- **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
 +- **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
-+- **On a chipset in neither family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
++- **On a device in no family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
 +  height the picture is shown at, up to 8.
++
+ ## Model profiles
+ 
+ | profile | tier | match | settings |
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 2001 passed 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 2016 passed 1 skipped.
 - [ ] **Step 6: Commit:** `git commit -m "Built-in profiles for the two chipsets fit each app's resolution to the screen, and config show says what auto comes to"`
 - [ ] **Step 7: Take the closed lines out of `tasks/backlog.md`:** those marked `→ display plan 4` on the `no screen facts` note
   (Task 5), on Pokémon Mini's one file (Task 6), on a pair of core and system with no entry (Task 6) and on hakuX's ceiling (R13);
@@ -4582,8 +4451,9 @@ index 5180cb8..da12daa 100644
 over one reap made. If 17 fails, this task isn't done. If only 16 fails, ask the user: the design's answer is a line in `plan`
 saying that an override reap made can't be changed from RetroArch's menu, which this plan doesn't build.
 
-With this, a near-empty config makes RetroArch an override file for each enabled system whole steps nearly fill the screen for. On
-an RP5 with every system on that is seven, found by running the finished code: the two Game Boys, the Game Gear, the Lynx, the two
+With this, a near-empty config makes RetroArch an override file for each enabled system whole steps nearly fill the screen for. The
+system set turns 41 systems on for a known chipset, so an RP5 with no config at all gets them. With every system on that is seven,
+found by running the finished code: the two Game Boys, the Game Gear, the Lynx, the two
 Neo Geo Pockets and Pokémon Mini, as the design worked out by hand.
 
 **Files:** Modify `src/reap/data/defaults.yaml`; `docs/topics/settings.md`, `defaults.md`. Test: `tests/test_settings_display.py`.
@@ -4622,10 +4492,10 @@ index 1a40c9a..86a1d07 100644
 
 ```diff
 diff --git a/src/reap/data/defaults.yaml b/src/reap/data/defaults.yaml
-index f513b3b..93422b2 100644
+index 302eb5b..9926ba9 100644
 --- a/src/reap/data/defaults.yaml
 +++ b/src/reap/data/defaults.yaml
-@@ -22,9 +22,8 @@ settings:
+@@ -24,9 +24,8 @@ settings:
    hotkeys: {modifier: select, menu: west, save_state: r1, load_state: l1, fast_forward: r2, exit: start, show_fps: north}
    controls: {layout: xbox}
    folders: {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
@@ -4645,10 +4515,10 @@ index f513b3b..93422b2 100644
 
 ```diff
 diff --git a/docs/topics/defaults.md b/docs/topics/defaults.md
-index da12daa..19d6bb3 100644
+index de7c8e2..88bc584 100644
 --- a/docs/topics/defaults.md
 +++ b/docs/topics/defaults.md
-@@ -209,7 +209,7 @@ these on every app that can take them.
+@@ -224,7 +224,7 @@ these on every app that can take them.
  | `settings.folders.saves` | `Save Files` |
  | `settings.folders.states` | `Save States` |
  | `settings.display.aspect` | `original` |
@@ -4657,7 +4527,7 @@ index da12daa..19d6bb3 100644
  | `settings.display.integer_scale_share` | `0.93` |
  | `settings.display.resolution_target` | `1.0` |
  | `settings.display.resolution_scale_max` | `8` |
-@@ -222,8 +222,8 @@ these on every app that can take them.
+@@ -237,8 +237,8 @@ these on every app that can take them.
    unless you set one ([settings.md](settings.md#an-apps-data-folder)).
  - **No default** for `display.filter`, `display.backend` and `display.resolution_scale`: each app keeps its own
    ([settings.md](settings.md#a-setting-with-no-default)).
@@ -4699,8 +4569,8 @@ index d547bcc..8f24294 100644
 picture with `video_driver = "vulkan"`. If it passed on one family only, add that profile's line alone, and keep to it in the test.
 If it failed, stop and ask the user, as the design says.
 
-**Files:** Modify `src/reap/data/profiles.yaml`; `docs/topics/defaults.md`. Test: `tests/test_settings_display.py`,
-`test_settings_step.py`, whose made-up `retroarch.cfg` takes the profile's driver.
+**Files:** Modify `src/reap/data/profiles.yaml`; `docs/topics/defaults.md`. Test:
+`tests/test_settings_display.py`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -4727,100 +4597,6 @@ index 86a1d07..06d53fa 100644
  
 ```
 
-`tests/test_settings_step.py`:
-
-```diff
-diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
-index 778c0e9..5bc656e 100644
---- a/tests/test_settings_step.py
-+++ b/tests/test_settings_step.py
-@@ -54,6 +54,7 @@ RETROARCH = "com.retroarch.aarch64"
- CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
- CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
- assert CFG != TASK_1_CFG
-+CFG = CFG.replace(b'video_driver = "gl"', b'video_driver = "vulkan"')  # as the chipset's profile has it
- CFG += b'aspect_ratio_index = "22"\n'  # RetroArch writes every key it has: display.aspect's default is its own
- PPSSPP_INI = b"[General]\nFirstRun = False\n[Graphics]\nInternalResolution = 4\n"  # the scale a Nova's screen and chipset give
- SNES = "systems: {nintendo_snes: {enabled: true}}\n"
-@@ -476,7 +477,7 @@ def test_a_read_back_that_differs_fails_the_file(nova):
- def test_a_read_back_whose_other_bytes_differ_fails_the_file(nova):
-     def cp(command):  # the copy lands, but a line reap doesn't manage comes back changed
-         _cp, tmp, path = shlex.split(command)
--        nova.dev.remote_files[path] = nova.dev.remote_files[tmp].replace(b'video_driver = "gl"', b'video_driver = "vulkan"')
-+        nova.dev.remote_files[path] = nova.dev.remote_files[tmp].replace(b"# comment", b"# another")
-         return ""
- 
-     nova.dev.on("cp ", cp)
-@@ -502,11 +503,11 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
-     waits = []
-     monkeypatch.setattr(step_module, "sleep", waits.append)
-     b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
--    assert len(set_lines(plan)) == 15 and all(" (absent) -> " in l for l in set_lines(plan))  # and two at their defaults
-+    assert len(set_lines(plan)) == 16 and all(" (absent) -> " in l for l in set_lines(plan))  # and three display keys
-     assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
-     assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
-     outcomes = b.step.apply(b.run, plan, b.earlier)
--    assert outcomes[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
-+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 16 keys in retroarch.cfg")
-     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
-     assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
-     waits.clear()
-@@ -522,7 +523,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
-     monkeypatch.setattr(step_module, "sleep", waits.append)
-     b, plan = installed_this_run(tmp_path, first_run_writes=False)
-     b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
--    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
-+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 16 keys in retroarch.cfg")
-     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
- 
- 
-@@ -1287,10 +1288,10 @@ def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
- 
- 
- def test_rewrite_reads_a_scoped_file_that_appeared_since_it_was_planned(tmp_path, nova):  # closing the app made it
--    nova.dev.remote_files[SNES9X_CFG] = b'video_driver = "gl"\n'
-+    nova.dev.remote_files[SNES9X_CFG] = b'video_vsync = "true"\n'
-     assert rewrite(nova.dev, core_file(SNES9X, False), Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
--    assert nova.dev.remote_files[SNES9X_CFG] == b'video_driver = "gl"\ninput_player1_a_btn = "97"\n'
--    assert (tmp_path / "orig").read_bytes() == b'video_driver = "gl"\n'  # read like any file: its original kept
-+    assert nova.dev.remote_files[SNES9X_CFG] == b'video_vsync = "true"\ninput_player1_a_btn = "97"\n'
-+    assert (tmp_path / "orig").read_bytes() == b'video_vsync = "true"\n'  # read like any file: its original kept
- 
- 
- def test_a_scoped_file_that_cant_be_read_fails_only_that_instance(nova):  # Review Focus 5
-@@ -1488,12 +1489,12 @@ def nova_bench(tmp_path, config=SNES, cfg=OVERRIDES_ON):
- 
- def test_an_existing_core_file_is_managed_without_a_config_entry_and_a_stale_key_is_rewritten(tmp_path):  # decision 4
-     b = nova_bench(tmp_path, config=SNES)
--    b.dev.remote_files[CORE_CFG] = b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
-+    b.dev.remote_files[CORE_CFG] = b'input_player1_a_btn = "97"\nvideo_vsync = "true"\n'
-     plan = b.step.plan(b.run, b.earlier)
-     core = [l for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l]
-     assert [key_of(l) for l in core] == ["input_player1_a_btn"] and core[0].endswith("'97' -> '96'")
-     b.step.apply(b.run, plan, b.earlier)
--    assert b.dev.remote_files[CORE_CFG] == b'input_player1_a_btn = "96"\nvideo_driver = "gl"\n'
-+    assert b.dev.remote_files[CORE_CFG] == b'input_player1_a_btn = "96"\nvideo_vsync = "true"\n'
- 
- 
- def test_two_systems_on_one_core_get_their_own_folder_files_and_no_core_file(tmp_path):  # Review Focus 4
-@@ -1595,13 +1596,13 @@ def test_a_core_or_system_set_to_what_applies_anyway_gets_no_file_and_loses_noth
- def test_an_existing_system_file_is_managed_without_its_settings_and_a_stale_key_takes_the_cores_value(tmp_path):
-     b = nova_bench(tmp_path, config=SNES_NINTENDO)  # the core swaps the face binds; the system sets nothing
-     folder_file = f"{RA_CONFIG}/Snes9x/snes.cfg"
--    b.dev.remote_files[folder_file] = b'input_player1_a_btn = "96"\nvideo_driver = "gl"\n'  # retroarch.cfg's, stale here
-+    b.dev.remote_files[folder_file] = b'input_player1_a_btn = "96"\nvideo_vsync = "true"\n'  # retroarch.cfg's, stale here
-     plan = b.step.plan(b.run, b.earlier)
-     assert [l for l in set_lines(plan) if "Snes9x/snes.cfg" in l] == [
-         f"  {'set':<16} {'retroarch':<14} {'Snes9x/snes.cfg':<24} {'input_player1_a_btn':<30} '96' -> '97'"
-     ]  # its other keys are absent: they compare as the core file's, so nothing else is added
-     b.step.apply(b.run, plan, b.earlier)
--    assert b.dev.remote_files[folder_file] == b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
-+    assert b.dev.remote_files[folder_file] == b'input_player1_a_btn = "97"\nvideo_vsync = "true"\n'
-     assert set_lines(b.step.plan(b.run, b.earlier)) == []
- 
- 
-```
-
 - [ ] **Step 2: Run it:** `uv run pytest -q tests/test_settings_display.py`. Expected: 1 failed, `KeyError: 'video_driver'`.
 - [ ] **Step 3: Add the line to each profile**
 
@@ -4828,19 +4604,19 @@ index 778c0e9..5bc656e 100644
 
 ```diff
 diff --git a/src/reap/data/profiles.yaml b/src/reap/data/profiles.yaml
-index 2ba1a7f..739a7fb 100644
+index f21524b..450e1ce 100644
 --- a/src/reap/data/profiles.yaml
 +++ b/src/reap/data/profiles.yaml
-@@ -7,6 +7,7 @@ profiles:
-     match: {chipset: snapdragon_865}
+@@ -8,6 +8,7 @@ profiles:
+     system_set: up-to-sixth-gen
      settings: {display: {resolution_scale: auto, resolution_target: 0.95, resolution_scale_max: 2}}
      apps:
 +      retroarch: {settings: {display: {backend: vulkan}}}
        dolphin: {settings: {display: {resolution_scale_max: 1}}}
        armsx2: {settings: {display: {resolution_scale_max: 1}}}
        hakux: {settings: {display: {resolution_scale_max: 1}}}
-@@ -14,6 +15,7 @@ profiles:
-     match: {chipset: snapdragon_8_gen_2}
+@@ -16,6 +17,7 @@ profiles:
+     system_set: up-to-sixth-gen
      settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}
      apps:
 +      retroarch: {settings: {display: {backend: vulkan}}}
@@ -4855,25 +4631,29 @@ index 2ba1a7f..739a7fb 100644
 
 ```diff
 diff --git a/docs/topics/defaults.md b/docs/topics/defaults.md
-index 19d6bb3..bcce334 100644
+index 88bc584..0369413 100644
 --- a/docs/topics/defaults.md
 +++ b/docs/topics/defaults.md
-@@ -257,7 +257,8 @@ isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
+@@ -256,8 +256,8 @@ Open check 1 read every part number in this table from a device of each model on
  
- ## Chipset profiles
+ | profile | tier | match | sets |
+ |---|---|---|---|
+-| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale |
+-| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen`; each app's resolution scale |
++| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale; RetroArch's backend |
++| snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen`; each app's resolution scale; RetroArch's backend |
  
--What a chip can draw is a matter of the chip, so these set each app's resolution scale:
-+What a chip can draw is a matter of the chip, so these set each app's resolution scale, and `display.backend: vulkan` for
-+RetroArch, on both:
- 
- | profile | match | `display.resolution_scale` | `display.resolution_target` | `display.resolution_scale_max` |
- |---|---|---|---|---|
-@@ -268,3 +269,5 @@ What a chip can draw is a matter of the chip, so these set each app's resolution
+ - **The 8 Gen 2 gets the same set as the 865,** so an empty config means the same on all four target models. The user decided this on
+   2026-12-23.
+@@ -276,6 +276,8 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale`
  - **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
- - **On a chipset in neither family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
+ - **On a device in no family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
    height the picture is shown at, up to 8.
-+- **Vulkan is RetroArch's alone:** every other app keeps its own backend. Its two cores that need OpenGL ES,
-+  mupen64plus_next and yabasanshiro, start under it (check 52 in [devices.md](devices.md#results)).
++- **RetroArch draws with Vulkan on both,** and every other app keeps its own backend. RetroArch's two cores that need OpenGL
++  ES, mupen64plus_next and yabasanshiro, start under it (check 52 in [devices.md](devices.md#results)).
+ 
+ ## Model profiles
+ 
 ```
 
 - [ ] **Step 5: Run the suite on both Pythons.** Expected: one more than before.
@@ -4974,10 +4754,10 @@ index bdda5d6..42a7dd1 100644
 
 ```diff
 diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
-index 5bc656e..63ccd10 100644
+index 2374c8f..51c0003 100644
 --- a/tests/test_settings_step.py
 +++ b/tests/test_settings_step.py
-@@ -861,6 +861,28 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
+@@ -859,6 +859,28 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
      ]
  
  
@@ -5277,7 +5057,7 @@ index 1221aad..378f2dd 100644
 
 ```diff
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 3696eaf..5ad32aa 100644
+index fe6e039..3d43e6d 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -65,7 +65,7 @@ pack release ──────fetch──────────────
@@ -5295,7 +5075,7 @@ index 3696eaf..5ad32aa 100644
 
 ```diff
 diff --git a/docs/spec.md b/docs/spec.md
-index 384de0b..ec6244a 100644
+index a26805f..ef238c1 100644
 --- a/docs/spec.md
 +++ b/docs/spec.md
 @@ -34,7 +34,7 @@ partly built. Updated 2026-12-23.
@@ -5407,9 +5187,10 @@ index 427bc04..ffd3937 100644
 ### Task 12: ARMSX2 and hakuX, by hand — WAITS ON PLAN 3's MERGE
 
 **Don't start this until display plan 3 is in `main` and `main` is in this branch.** It needs plan 3's `Key.menu_path`, the labels
-and values of both apps' settings, and both 1x sizes (its Task 5). Written against `claude/nice-vaughan-4d550f` at `4c83ea7`, where
-the sizes weren't stored yet: the run used the two plan 3 gives, 640x448 and 640x480. First check that these print a `native` size
-each, and four and three keys:
+and values of both apps' settings, and both 1x sizes. Written against `claude/nice-vaughan-4d550f` at `61641d9`, which has them all.
+**That merge has one conflict,** in `docs/topics/scanning.md` under "Native sizes": keep plan 3's sentences with the five apps' sizes,
+and end them with this plan's, `The rules that work a setting's value out go by it`, in place of `No setting uses one yet`. First
+check that these print four, three, and a `native` size for each:
 
 ```bash
 grep -c -E '"(aspectRatio|displayBilinear|renderer|upscaleFloat)"\].*"menu_path"' src/reap/data/apps/armsx2.scan.json
@@ -5423,8 +5204,8 @@ grep -h '"native"' src/reap/data/apps/armsx2.scan.json src/reap/data/apps/hakux.
 - **ARMSX2 without Vulkan 1.1 starts at Auto,** not the `vulkan` the scan has. Both chipset families have 1.1.
 
 **Files:** Modify `src/reap/appdata/mapping.py`, `src/reap/settings/wanted.py`, `src/reap/scan/compare.py`,
-`src/reap/data/apps/armsx2.yaml`, `hakux.yaml`; six docs. Test: `tests/test_settings_display.py`, `test_armsx2_plan.py`,
-`test_scan_armsx2.py`, `test_settings_step.py`, `test_appdata.py`, `test_scan_compare.py`.
+`src/reap/data/apps/armsx2.yaml`, `hakux.yaml`; six docs. Test: `tests/test_settings_display.py`,
+`test_scan_armsx2.py`, `test_appdata.py`, `test_scan_compare.py`.
 
 **Interfaces:**
 - Consumes: `Key.menu_path: tuple[str, ...] | None` (plan 3); a by-hand route's `file` and `key`, `Mapping.shows` (Task 11).
@@ -5452,31 +5233,14 @@ index 5bbe6c7..ce0c53c 100644
  
 ```
 
-`tests/test_armsx2_plan.py`:
-
-```diff
-diff --git a/tests/test_armsx2_plan.py b/tests/test_armsx2_plan.py
-index 674f36d..c83dfa8 100644
---- a/tests/test_armsx2_plan.py
-+++ b/tests/test_armsx2_plan.py
-@@ -31,6 +31,7 @@ def test_a_first_plan_lists_each_hand_step_and_a_second_the_pick_alone(tmp_path)
-         f"  {'by hand':<16} {'armsx2':<14} hotkeys.exit: Settings > Hotkeys: Close Game & Quit = select + start",
-         f"  {'by hand':<16} {'armsx2':<14} hotkeys.show_fps: Settings > Hotkeys: Cycle Perf Stats (OSD) = select + north",
-         f"  {'by hand':<16} {'armsx2':<14} controls.layout: Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle = Cross on the south button, Circle east, Square west, Triangle north",
-+        f"  {'by hand':<16} {'armsx2':<14} display.resolution_scale: Settings > Renderer > Display & Resolution: Upscale = 2x",
-         f"  {'pick':<16} {'armsx2':<14} pick /storage/emulated/0/ROMs as armsx2's roms folder",
-     ]
-     assert plan.notes == [
-```
-
 `tests/test_scan_armsx2.py`:
 
 ```diff
 diff --git a/tests/test_scan_armsx2.py b/tests/test_scan_armsx2.py
-index 83e75a3..678ed07 100644
+index ec4b8dd..aeb1867 100644
 --- a/tests/test_scan_armsx2.py
 +++ b/tests/test_scan_armsx2.py
-@@ -368,4 +368,4 @@ def test_the_stored_scan_holds_what_the_mapping_names():
+@@ -402,4 +402,4 @@ def test_the_stored_scan_holds_what_the_mapping_names():
      named = [route.where.partition(": ")[2] for name, route in mapping.settings.items() if name.startswith("hotkeys.")]
      assert len(named) == 6 and set(named) <= labels
      assert {"Cross", "Circle", "Square", "Triangle"} <= labels
@@ -5552,49 +5316,8 @@ index 06d53fa..e84477e 100644
  
 ```
 
-`tests/test_settings_step.py`:
-
-```diff
-diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
-index 63ccd10..af816f9 100644
---- a/tests/test_settings_step.py
-+++ b/tests/test_settings_step.py
-@@ -928,16 +928,17 @@ def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
-     where = "Settings > Physical controllers > your controller (check with Test, change with Swap A/B and X/Y)"
-     assert plan.lines == [
-         f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}",
-+        f"  {'by hand':<16} {'hakux':<14} display.resolution_scale: Settings > Graphics: Resolution scale = 2x",
-         f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
-     ]
-     assert plan.notes == [
-         "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
-     ]
-     outcomes = b.step.apply(b.run, plan, b.earlier)
--    assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
-+    assert len(outcomes) == 3 and all(o.ok and o.pending for o in outcomes)
-     assert "mkdir -p /storage/emulated/0/ROMs/xbox" in dev.commands and dev.reads == []  # nothing of hakuX's is read or written
-     assert not [c for c in dev.commands if c.startswith(("am force-stop ", "monkey -p "))]  # and it isn't closed or launched
--    assert b.step.plan(b.run, b.earlier).lines == plan.lines[1:]  # the pick, until it's made
-+    assert b.step.plan(b.run, b.earlier).lines == plan.lines[-1:]  # the pick, until it's made
- 
- 
- def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
-@@ -950,9 +951,9 @@ def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
-         f"    UriPermission{{2 {TREE}primary%3AROMs%2Fxbox/document/primary%3AROMs%2Fxbox%2FGame.iso [user 0]}}\n"
-     )
-     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % "xbox")
--    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by"]
-+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "by"]
-     dev.grant_table = dev.grant_table.splitlines(True)[0] + dev.grant_table.splitlines(True)[2]  # the game's grant alone
--    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "pick"]
-+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "by", "pick"]
-     assert Apps().mapping("hakux").first_run.asks == "pick"
- 
- 
-```
-
-- [ ] **Step 2: Run them:** `uv run pytest -q tests/test_settings_display.py tests/test_armsx2_plan.py`. Expected: the tests for the
-  two apps fail: neither is asked for a display setting.
+- [ ] **Step 2: Run them:** `uv run pytest -q tests/test_settings_display.py tests/test_appdata.py tests/test_scan_compare.py`. Expected:
+  3 failed: neither app is asked for a display setting, and a by-hand route still needs `where`.
 
 - [ ] **Step 3: Take the place from the scan, and add the seven lines**
 
@@ -5731,7 +5454,7 @@ index 378f2dd..a19a10d 100644
 
 ```diff
 diff --git a/docs/spec.md b/docs/spec.md
-index 1424a20..0d45c5c 100644
+index 70c2e02..aa9be1c 100644
 --- a/docs/spec.md
 +++ b/docs/spec.md
 @@ -34,7 +34,7 @@ partly built. Updated 2026-12-23.
@@ -5749,28 +5472,28 @@ index 1424a20..0d45c5c 100644
 
 ```diff
 diff --git a/docs/topics/defaults.md b/docs/topics/defaults.md
-index bcce334..1ec2445 100644
+index 0369413..7ee9be7 100644
 --- a/docs/topics/defaults.md
 +++ b/docs/topics/defaults.md
-@@ -266,7 +266,7 @@ RetroArch, on both:
- | snapdragon-8-gen-2 | `snapdragon_8_gen_2` | `auto` | `1.5` | `4`; `2` for ARMSX2 and hakuX |
+@@ -273,7 +273,7 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale`
+ | snapdragon-8-gen-2 | `1.5` | `4`; `2` for ARMSX2 and hakuX |
  
  - **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
 -- **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
 +- **ARMSX2 and hakuX** are set by hand, so `plan` lists the scale only where it isn't the 1x each starts at.
- - **On a chipset in neither family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
+ - **On a device in no family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
    height the picture is shown at, up to 8.
- - **Vulkan is RetroArch's alone:** every other app keeps its own backend. Its two cores that need OpenGL ES,
+ - **RetroArch draws with Vulkan on both,** and every other app keeps its own backend. RetroArch's two cores that need OpenGL
 ```
 
 `docs/topics/devices.md`:
 
 ```diff
 diff --git a/docs/topics/devices.md b/docs/topics/devices.md
-index f613bc9..be4d705 100644
+index dacb565..7ffe702 100644
 --- a/docs/topics/devices.md
 +++ b/docs/topics/devices.md
-@@ -217,6 +217,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
+@@ -218,6 +218,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
  | 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
  | 52 | RetroArch's two OpenGL ES cores start under Vulkan | With `video_driver = "vulkan"`, start an N64 game (mupen64plus_next) and a Saturn game (yabasanshiro) on a device of each chipset family: each shows its picture. | `display.backend: vulkan` isn't a chipset's default for RetroArch, or those two cores get a driver of their own. |
  | 53 | RetroArch shows the whole multiple the rule names | On the RP5 with `display.integer_scale: true`, start a Game Boy game and measure its picture in a screenshot: 1120x1008, 7x, as `plan` said. RetroArch may be given less than the 1920x1080 the rule goes by, inside the system bars. | The rule goes by the size RetroArch is given, and the model probe stores that. |
@@ -5784,7 +5507,7 @@ index f613bc9..be4d705 100644
 
 ```diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 6e83844..9db12f7 100644
+index a8ac2e7..f3183fe 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -403,7 +403,7 @@ Each route:
@@ -5805,7 +5528,7 @@ index 6e83844..9db12f7 100644
  
  A mapping line is written only when the match is certain, meaning the key's name or label names the
  setting. Otherwise, ask the user, giving the key, its label, and its file and line.
-@@ -960,7 +960,7 @@ The report has these sections:
+@@ -964,7 +964,7 @@ The report has these sections:
  - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
    can't be read, the name is still compared.
  - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
