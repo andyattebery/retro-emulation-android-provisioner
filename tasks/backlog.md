@@ -797,3 +797,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   picks already made. reap should say it can't read the list. (src/reap/device/facts.py)
 - 2026-12-24 rp5-run → copy-library: `clean` takes only a local folder, so macOS's `._` files on a card inside a device stay there; PPSSPP listed them as
   broken games. An `--adb` form, or a check in `copy --adb` that names them. (tasks/2026-12-23-rp5-run.md)
+- 2026-12-24 rp5-run → whoever next copies or compares many files on a device's card: on the RP5 (Android 13, exFAT card, 0 KB free), after tens of thousands
+  of lookups a path returned the size and contents of the file of the same name in a neighbouring folder, until the card was remounted. Whether it needs a full
+  card isn't known. A check by content can fail, or pass, for that reason alone. (tasks/2026-12-23-rp5-run.md)
