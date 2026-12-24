@@ -1,4 +1,5 @@
-"""Apps: each app's stored scan and checked mapping, the folder table and the cores' facts, each loaded once."""
+"""Apps: each app's stored scan and checked mapping, the folder table, the cores' facts and the shader facts, each
+loaded once."""
 
 from __future__ import annotations
 
@@ -10,6 +11,10 @@ from reap.appdata.folders import load_folders
 from reap.appdata.mapping import Mapping, check_mapping, load_mapping
 from reap.appdata.scan import StoredScan, load_stored
 from reap.appdata.settings import Setting, load_settings
+from reap.appdata.shaders import ShaderFacts, load_shaders
+from reap.errors import ConfigError
+
+_UNREAD = object()  # the shader facts haven't been asked for yet
 
 
 class Apps:
@@ -25,6 +30,7 @@ class Apps:
         self._mappings: dict[str, Mapping | None] = {}
         self._folders: dict[str, str] | None = None
         self._cores: dict[str, StoredCore | None] = {}
+        self._pack: object = _UNREAD
 
     @property
     def settings(self) -> dict[str, Setting]:
@@ -58,3 +64,15 @@ class Apps:
         if core not in self._cores:
             self._cores[core] = load_core(self.apps_dir.parent / "cores", core)
         return self._cores[core]
+
+    def shader_pack(self) -> ShaderFacts | None:
+        """The shader facts reap ships, from the one file in shaders/ beside `apps_dir` (RetroArch's); None when there's
+        none. The table of shader names is one app's pack's, so two files are refused. Loading takes about 0.08 s, so it
+        happens once, and only when something asks."""
+        if self._pack is _UNREAD:
+            folder = self.apps_dir.parent / "shaders"
+            files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+            if len(files) > 1:
+                raise ConfigError(f"{folder}: shader facts for {' and '.join(path.stem for path in files)}; the table of shader names is one app's")
+            self._pack = load_shaders(folder, files[0].stem) if files else None
+        return self._pack  # type: ignore[return-value]

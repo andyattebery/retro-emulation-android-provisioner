@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import difflib
 import re
-from typing import Any, Iterable
+from typing import Any, Callable, Collection, Iterable
 
 from reap.appdata import (
+    NO_SHADER,
     Apps,
     Setting,
+    ShaderFacts,
+    UnusablePreset,
     check_raw_value,
     controller_from,
     data_folder_moves,
@@ -16,14 +19,16 @@ from reap.appdata import (
     load_settings,
     no_folder,
     raw_files,
+    resolve_preset,
     screen_from,
+    shader_name,
 )
 from reap.config.match import match_tier
 from reap.errors import ConfigError
 
 TOP_KEYS = (
     "pack", "chipsets", "system_set", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings",
-    "profiles",
+    "shaders", "profiles",
 )
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
@@ -41,6 +46,7 @@ ENTRY_KEYS = {
     "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
     "cores": ("builds", "settings", "options"),
 }
+SHADER_KEYS = ("presets", "parameters")  # what a look in the table of shader names holds
 NO_SET = "none"  # the `system_set` that turns nothing on
 BUILD_KEYS = ("id", "min_gles")
 _RENAMED = {"folders.bios": "system_files"}  # a setting's old name, and the leaf it has now
@@ -115,6 +121,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top, 
             _check_entries(key, value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
         elif key in ("device", "settings"):
             _check_settings(value, path, problems, settings, device=key == "device", level=None)
+        elif key == "shaders":
+            _check_shaders(value, path, problems)
         else:
             _check_profiles(value, path, problems, user=user, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
 
@@ -238,6 +246,59 @@ def _check_settings(value, path, problems, settings, *, device, level) -> None:
                 problems.unknown(here, leaf, known, moved_to=_RENAMED.get(f"{group}.{leaf}"))
             elif (message := known[leaf].check(val)) is not None:
                 problems.add(f"{here}.{leaf}: {message}")
+
+
+def _check_shaders(value, path, problems) -> None:
+    """A tier's `shaders:`, the table of shader names (docs/topics/settings.md#shaders): each name a look's, holding
+    `presets`, one pack preset until a look of several is built, and `parameters`, a number for a parameter id. A tier
+    may give either alone: they merge. What the names use of the pack is checked on the merged table (shader_problems)."""
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    for name, entry in value.items():
+        here = f"{path}.{name}"
+        if name == NO_SHADER:
+            problems.add(f"{path}: `{name}` means no shader, so no look can have that name")
+        elif not shader_name(name):
+            problems.add(f"{path}: `{name}` isn't a shader name: lower-case words joined by -")
+        elif not isinstance(entry, dict):
+            problems.add(f"{here}: expected a map")
+        else:
+            for key, val in entry.items():
+                if key not in SHADER_KEYS:
+                    problems.unknown(here, key, SHADER_KEYS)
+                elif key == "presets":
+                    if not isinstance(val, list) or not val or not all(isinstance(preset, str) and preset for preset in val):
+                        problems.add(f"{here}.presets: expected a list of one pack preset, such as [crt/crt-royale]")
+                    elif len(val) > 1:
+                        problems.add(f"{here}.presets: a look of several presets isn't built yet; give one")
+                elif not isinstance(val, dict):
+                    problems.add(f"{here}.parameters: expected a map of a parameter's id to a number")
+                else:
+                    for parameter, number in val.items():
+                        if isinstance(number, bool) or not isinstance(number, (int, float)):
+                            problems.add(f"{here}.parameters.{parameter}: expected a number, not {number!r}")
+
+
+def shader_problems(name: str, entry: dict, facts: ShaderFacts) -> list[str]:
+    """What is wrong with one look of the merged table against an app's shader facts: a preset the pack doesn't hold, or
+    holds as one reap can't use, and a parameter id none of its passes declares. A value outside the id's own range is
+    fine: RetroArch doesn't check it, and the pack's own presets set such values."""
+    problems = []
+    here = f"shaders.{name}"
+    for preset in entry.get("presets", []):
+        if preset not in facts.presets:
+            problems.append(f"{here}.presets: `{preset}` isn't a preset of {facts.app}'s shader pack{_hint(preset, facts.presets)}")
+            continue
+        try:
+            declared = resolve_preset(facts, preset).parameters
+        except UnusablePreset as exc:
+            problems.append(f"{here}.presets: `{preset}` can't be used: {exc}")
+            continue
+        for parameter in entry.get("parameters", {}):
+            if parameter not in declared:
+                problems.append(f"{here}.parameters: `{parameter}` isn't a parameter of {preset}{_hint(parameter, declared)}")
+    return problems
 
 
 def _check_raw(value, here, app, problems, apps) -> None:
@@ -408,10 +469,50 @@ def _has(values: Any, path: tuple[str, ...]) -> bool:
     return True
 
 
-def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | None = None) -> None:
-    """Check one device's merged config. `settings` is the settings list; None means the shipped one."""
+def _shader_values(values: dict, settings: dict[str, Setting], problems: _Problems) -> None:
+    """Every value of a shader setting, wherever it is set, is `none` or a name in the device's table."""
+    table = values.get("shaders") or {}
+    levels = [("settings",)]
+    levels += [(kind, name, "settings") for kind in ("apps", "cores", "systems") for name in values.get(kind) or {}]
+    for setting in (each for each in settings.values() if each.type == "shader"):
+        for level in levels:
+            path = level + (setting.group, setting.leaf)
+            if not _has(values, path):
+                continue
+            value = values
+            for key in path:
+                value = value[key]
+            if value != NO_SHADER and value not in table:
+                problems.add(f"{'.'.join(path)}: `{value}` isn't a shader name{_hint(value, table)}")
+
+
+def validate_resolved(
+    values: dict,
+    where: str,
+    settings: dict[str, Setting] | None = None,
+    *,
+    pack: Callable[[], ShaderFacts | None] | None = None,
+    names: Collection[str] = (),
+) -> None:
+    """Check one device's merged config. `settings` is the settings list; None means the shipped one. `names` are the
+    looks of the table of shader names to check against the shader facts, which `pack` loads: those one of your tiers
+    touches. The built-in table is the same on every run, so a test checks it, not each run."""
     settings = load_settings() if settings is None else settings
     problems = _Problems(where)
+    table = values.get("shaders") or {}
+    for name, entry in table.items():
+        if "presets" not in entry:
+            problems.add(f"shaders.{name}: needs `presets`; no tier gives this look a pack preset")
+    _shader_values(values, settings, problems)
+    checked = sorted(name for name in names if "presets" in table.get(name, {}))
+    if checked:
+        facts = pack() if pack is not None else None
+        for name in checked:
+            if facts is None:
+                problems.add(f"shaders.{name}: reap has no shader facts to check it against")
+            else:
+                for problem in shader_problems(name, table[name], facts):
+                    problems.add(problem)
     apps = values.get("apps", {})
     cores = values.get("cores", {})
     for system, spec in values.get("systems", {}).items():
