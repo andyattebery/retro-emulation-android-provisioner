@@ -28,14 +28,16 @@ device.
 whole suite on both Pythons. A reviewer who saw only this file and the sources followed an earlier state of it; its ten
 findings are in.
 
-**Changed since the user approved it,** to fit that `main`:
+**Changed since the user approved it,** the first two to fit that `main`:
 - **Fewer tests.** `main` lost 300 tests that repeated others or restated data, on the user's word, and this plan's own were
   held to the same: a script planted 201 faults in the new code, and the tests notice the same 172 with five fewer of
   them. The five are three that never were the only one to notice something, and a case for each line a 1x size rests on,
   where one an app is now left, as in plan 2.
 - **An edit to a test that is gone is gone:** the made-up key in `tests/test_appdata.py`.
-
-The code itself is what they approved.
+- **Three things the Kotlin readers let by are closed** (`kotlin.py`; found by Task 2's implementer): a value that goes on
+  on the next line (`.reversed()`) was read to the end of the first; a part of the screen written with braces alone
+  (`HdrCard { … }`) wasn't seen as a part; and of two functions with one name, the last was taken for both. Each would have
+  stored a wrong or missing fact in silence. Nothing either app has today reads differently.
 
 ## Decided by the user, 2026-12-23
 
@@ -534,6 +536,8 @@ MyToggleRow(1)
     assert (outer.argument("label", 0), outer.argument("field", 2), outer.argument("options", 2)) == ('str("a.label")', '"a"', "")
     assert text[slice(*outer.block)] == "{\n    apply(it)\n}" and outer.end == outer.block[1]
     assert inner.positional == ('"inner"',) and inner.block is None and outer.start < inner.start < outer.end
+    (alone,) = kotlin.calls("class Tab {\n  fun tab(): Tab { Tab { row(1) } }\n}", "Tab", FILE)  # braces alone, and not a type's
+    assert (alone.positional, alone.named, alone.block) == ((), {}, (35, 45))
 
 
 def test_a_function_and_a_value_are_found_by_name():
@@ -543,6 +547,8 @@ def test_a_function_and_a_value_are_found_by_name():
     assert kotlin.items(kotlin.declared(text, "ids", FILE), FILE) == ['"a"', '"b"']
     assert kotlin.declared(text, "SCALES", FILE) == "(1..4).toList()"
     assert [kotlin.declared(text, name, FILE) for name in ("last", "two", "three")] == ["3", "", ""]  # one of each, or none
+    assert kotlin.declared("val ids = listOf(1)\n    .plus(2)\nval last = 3", "ids", FILE) == "listOf(1)\n    .plus(2)"
+    assert kotlin.functions("fun a() {}\nfun a(x: Int) {}\nfun b() {}", FILE).keys() == {"b"}
 
 
 def test_a_list_and_a_text_are_read_only_where_they_are_spelled_out():
@@ -590,7 +596,9 @@ _IN_TEXT = re.compile(r'\\.|\$\{|"|\n')
 _PLAIN = re.compile(r'"([^"\\$]*)"')
 _NAMED = re.compile(r"(\w+)\s*=(?!=)\s*")
 _BLOCK = re.compile(r"\s*\{")
+_GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
+_TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
 
 
@@ -692,12 +700,12 @@ class Call:
 
 def calls(text: str, names: str, path: str, start: int = 0, end: int | None = None) -> list[Call]:
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
-    arguments or block too."""
+    arguments or block too, and one with a block alone (`Column { … }`)."""
     found = []
-    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})\(").finditer(text, start, len(text) if end is None else end):
-        if _DECLARED.search(text[max(0, match.start() - 100) : match.start()]):
+    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*({names})(\(|(?= ?\{{))").finditer(text, start, len(text) if end is None else end):
+        if (_DECLARED if match[2] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
             continue
-        after = close(text, match.end() - 1, path)
+        after = close(text, match.end() - 1, path) if match[2] else match.end()
         positional, named = [], {}
         for part in split(text[match.end() : after - 1], path):
             given = _NAMED.match(part)
@@ -712,23 +720,24 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
 
 
 def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
-    """Each function declared at the left margin with a body in braces, by name: where the braces start and end."""
-    found = {}
+    """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
+    start and end. A name declared twice is left out, since this can't tell which one a call means."""
+    found: dict[str, list[tuple[int, int]]] = {}
     for match in _FUNCTION.finditer(text):
         body = _BLOCK.match(text, close(text, match.end() - 1, path))
         if body:
-            found[match[1]] = (body.end() - 1, close(text, body.end() - 1, path))
-    return found
+            found.setdefault(match[1], []).append((body.end() - 1, close(text, body.end() - 1, path)))
+    return {name: spans[0] for name, spans in found.items() if len(spans) == 1}
 
 
 def declared(text: str, name: str, path: str) -> str:
-    """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there; "" where the
-    file has none, or more than one."""
+    """What the file's one `val <name>` is set to, to the end of its line or of the brackets left open there, and on over the
+    lines that go on with it (`.reversed()`); "" where the file has none, or more than one."""
     found = list(re.finditer(rf"\bval {name}(?:: [^=\n]+)? = ", text))
     if len(found) != 1:
         return ""
     end = start = found[0].end()
-    while end < len(text) and text[end] != "\n":
+    while end < len(text) and (text[end] != "\n" or _GOES_ON.match(text, end)):
         if text[end] in _OPEN:
             end = close(text, end, path)
         else:
