@@ -608,9 +608,9 @@ class SettingsStep:
         if not lost:
             for place, path in work.found.items():
                 run.state.record_place(key, place, path)
-            for path, (shown, text) in now.adopt.items():  # the config's look already: reap's from here on
+            for path, (shown, written) in now.adopt.items():  # the config's look already: reap's from here on
                 if path in planned.adopt:
-                    run.state.record_preset(key, path, text, work.first_install_time)
+                    run.state.record_preset(key, path, written, work.first_install_time)
                     outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
         return outcomes, lost
 

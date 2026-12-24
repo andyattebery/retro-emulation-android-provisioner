@@ -13,7 +13,7 @@ from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
-from reap.settings.files import AppWork, FileWork, Reads, _listing
+from reap.settings.files import AppWork, Reads, _listing
 from reap.settings.formats import FormatError, parse
 from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.rules import Fit
@@ -307,14 +307,15 @@ def _looks(
         return read
 
     before = looks.loaded()
-    carried = looks.carried
+    below: str | None = None  # the name the core's level carries for its systems
     for index, level in enumerate(levels):
         scope = "core" if index == 0 else "content_folder"
         if index > 0 and folder_place is None:
             break
         looks.own(looks.path_of(scope, level.scoped))
         mine = {(each.file, each.key): each.value for each in level.changes if isinstance(each, KeyChange)}
-        change, name = looks.level(level.name, level.look, carried if index == 0 else below, scope, level.scoped, mine, held(index))
+        under = looks.carried if index == 0 else below
+        change, name = looks.level(level.name, level.look, under, scope, level.scoped, mine, held(index))
         if index == 0:
             below = name
         if change is not None:

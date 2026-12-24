@@ -18,7 +18,7 @@ from reap.device.facts import PackageInfo
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, FileWork, Reads, shown_name
 from reap.settings.places import conditions, join_and
-from reap.settings.wanted import KeyChange, Note, Scoped
+from reap.settings.wanted import KeyChange, Scoped
 
 _Ref = tuple[str, tuple[str, ...]]  # a key, by its file place and key path
 _LISTED = 3  # how many differing numbers a note names before it counts the rest
@@ -68,13 +68,11 @@ class Looks:
         self._ready: bool | None = None
         self._facts: ShaderFacts | None = None
         self._root = ""
-        self._switch = (self.block.switch.file, self.block.switch.key)
-        self.switch_ref = self._switch
+        self.switch_ref: _Ref = (self.block.switch.file, self.block.switch.key)  # the key that turns the app's shaders on
         self._app_wanted: dict[_Ref, str] = {}
         self._ours: set[str] = set()  # every level's own preset path, written or not
         self._cant: dict[tuple[_Ref, str, str], list[tuple[str, bool]]] = {}  # (key, needed, held): each level and whether its look is yours
         self._loaded = 0  # the levels whose name can load
-        self._app_held: dict[_Ref, str | None] = {}  # what the app's own level has for each key a name was kept out by
         self.app_look: InEffect | None = None  # the app's own look, and the name its level carries for the cores
         self.carried: str | None = None
 
@@ -82,7 +80,7 @@ class Looks:
 
     def _word(self, on: bool) -> str:
         """True or false as the app spells it in the switch."""
-        return spelled(find_key(self.reads.facts, *self._switch), on)
+        return spelled(find_key(self.reads.facts, *self.switch_ref), on)
 
     def _preset_place(self, scope: str | None) -> str:
         """The app's shader_preset place of `scope`, which check_mapping says it has."""
@@ -106,13 +104,13 @@ class Looks:
         failing = None
         for condition in conditions(self.reads.ctx, self._preset_place(scope)):
             ref = (condition.file, condition.key)
-            if ref == self._switch:
+            if ref == self.switch_ref:
                 value: str | None = self._word(look.value != NO_SHADER)
             else:
                 value = wanted.get(ref) or held(ref) or self._default(ref)
             if value is not None:
                 given[ref] = value
-            if value != condition.is_ and failing is None and ref != self._switch:
+            if value != condition.is_ and failing is None and ref != self.switch_ref:
                 failing = (condition, value)
         return given, failing
 
@@ -131,21 +129,19 @@ class Looks:
             return None, None
         setting = self.block.setting
         if look.value == NO_SHADER:
-            return KeyChange(*self._switch, self._word(False), setting), None
+            return KeyChange(*self.switch_ref, self._word(False), setting), None
         given, failing = self._judge(look, scope, wanted, held)
         if failing is not None:
             condition, value = failing
             ref = (condition.file, condition.key)
             key = (ref, condition.is_, value if value is not None else "not set")
             self._cant.setdefault(key, []).append((name, look.yours))
-            if scope is None:
-                self._app_held[ref] = value
             return None, None
         if not self._prepare():
             return None, None
         self._loaded += 1
         self._preset(look, below, self._preset_place(scope), scoped, given)
-        return KeyChange(*self._switch, self._word(True), setting), look.value
+        return KeyChange(*self.switch_ref, self._word(True), setting), look.value
 
     def for_app(self, effects: dict[str, InEffect], wanted: list) -> list[KeyChange]:
         """The app's own level: its look is the one in `effects`, its file the one the switch is in, its preset the
