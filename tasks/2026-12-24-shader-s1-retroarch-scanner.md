@@ -1,8 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
 ## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:19 CST
-The plan is approved and being built on this branch; Tasks 1 to 4 of 6 are done.
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:24 CST
+Built and accepted; Tasks 1 to 5 of 6 are done. The independent review and the backlog are left.
 
 ## Goal
 
@@ -120,7 +120,139 @@ push or rebase: the orchestration session merges. No device is used.
     `_returned`, serves the extension and both driver names, with one message — none.
   - Ruling: four cases added to the plan's "moved" test (the `"global"` try, the internal function renamed, the Vulkan
     driver's name gone, the `DATADIR` extra gone) — tokens the plan lists and gave no test — none.
+- 2026-12-24 01:24 CST: **Task 5 done.** The scan of `v1.22.2` with the new scanner: 5 New (the places), 106 Changed (defaults
+  only), nothing Gone or Broken, no scanner problem. The three wanted read `false`, `false` and `gl`. The other 103
+  were reviewed (below) and nothing stopped. `accept` stored 5,541 keys in 22 places; `scan --reviewed` reproduces it
+  and a fresh `scan` says no change. The mapping's `reviewed` line didn't change. scanning.md has the default rule,
+  the presets among the cases and a triage row; architecture.md's `cpp` row has `if_holds`.
+  - Ruling: `tests/test_settings_places.py`'s shipped-data test lists every scoped place by name, so it gained the
+    three scoped presets (`game_preset` refused for `{game}`, the other two filled) — the plan missed that a test
+    outside the scanner's names RetroArch's places — none; nothing under `src/reap/settings/` changed.
+  - The plan's "65 names" was the gained keys' alone; with the lost ones' it is 77.
 
 ## Open / blocked
 
-- Tasks 5 and 6.
+- Task 6: the end-to-end read, the independent review, the backlog.
+
+## The review of the changed defaults (Task 5, step 3)
+
+Made by a throwaway script over the scanner's own `_build_defines` and `_condition_in`, then read line by line. 106
+keys change: the three wanted, 59 more that gain a default and 44 that lose one. No `plan` changes: none is a key the
+mapping writes or a place's condition names.
+
+**The 77 names in the conditions that decide them, and how each reads:**
+
+| reads as | names | why that is right for the arm64 Android build |
+|---|---|---|
+| defined: `Android.mk` passes it (11) | `ANDROID`, `HAVE_DYNAMIC`, `HAVE_GFX_WIDGETS`, `HAVE_IMAGEVIEWER`, `HAVE_MENU`, `HAVE_NETWORKING`, `HAVE_ONLINE_UPDATER`, `HAVE_OPENGLES2`, `HAVE_THREADS`, `HAVE_XMB`, `RARCH_MOBILE` | read from the file. `HAVE_OPENGLES2` hangs on `GLES` being unset, which holds for every file in the tree; it decides `menu_shader_pipeline` alone |
+| defined: the compiler's (2) | `__ANDROID__`, `__linux` | stated in the scanner. `__ANDROID__` decides `menu_scale_factor`; `__linux` only sits beside `!defined(ANDROID)` |
+| not defined: another console, handheld or OS (22) | `DINGUX`, `DINGUX_BETA`, `EMSCRIPTEN`, `GEKKO`, `HAKCHI`, `HW_RVL`, `IOS`, `MIYOO`, `OSX`, `PS2`, `PSP`, `RARCH_CONSOLE`, `RETROFW`, `RS90`, `SN_TARGET_PSP2`, `VITA`, `WEBOS`, `WIIU`, `XENON`, `HAVE_LIBNX`, `HAVE_ODROIDGO2`, `HAVE_LIBSHAKE` | each is passed by that target's own build. `RARCH_CONSOLE` is the consoles' counterpart of the `RARCH_MOBILE` that `Android.mk` passes; it decides `video_shader_enable`, `load_dummy_on_core_shutdown` and `audio_rate_control`, and the earlier project saw on a Nova that presets load only once `video_shader_enable` is set, which fits `false` |
+| not defined: another distribution or store (5) | `HAVE_LAKKA`, `HAVE_LAKKA_SWITCH`, `HAVE_STEAM`, `HAVE_MIST`, `HAVE_WINDOW_OFFSET` | build options of Lakka, Steam and others |
+| not defined: a library the Android build has none of (9) | `HAVE_CDROM`, `HAVE_D3D10`, `HAVE_D3D11`, `HAVE_D3D12`, `HAVE_FFMPEG`, `HAVE_MPV`, `HAVE_MICROPHONE`, `HAVE_WASAPI`, `UDEV_TOUCH_SUPPORT` | `Android.mk` passes none of them, and lists every `HAVE_` it does. `HAVE_FFMPEG` and `HAVE_MPV` decide `builtin_mediaplayer_enable` `false`; the rest only decide keys that lose a default |
+| not defined: another system's headers (5) | `MAC_OS_X_VERSION_MAX_ALLOWED`, `TARGET_OS_IOS`, `TARGET_OS_IPHONE`, `WINAPI_FAMILY`, `WINAPI_FAMILY_PHONE_APP` | Apple's and Windows' SDKs define them |
+| not defined: another compiler's or system's own (23) | `_3DS`, `_M_X64`, `_WIN32`, `_XBOX`, `_XBOX1`, `_XBOX360`, `__APPLE__`, `__MACH__`, `__POWERPC__`, `__PPC64__`, `__PS3__`, `__PSL1GHT__`, `__WINRT__`, `__arm__`, `__i386__`, `__i486__`, `__i686__`, `__powerpc64__`, `__powerpc__`, `__ppc64__`, `__ppc__`, `__x86_64__`, and `__CONFIG_DEF_H` | in the scanner's `ELSEWHERE`. `__arm__` is the 32-bit ARM compiler's, and arm64's defines `__aarch64__` instead; it decides `xmb_shadows_enable` `true`. `__CONFIG_DEF_H` is the file's own guard |
+
+None is a name that could be defined for Android some other way, so nothing stopped the task. What stays unproved is
+in the plan's "Enforced by code, or convention": a macro one of RetroArch's headers defines, and `GLES` on the
+buildbot's command line.
+
+**The 61 keys that gain a default** (the three wanted less `video_driver`, and 59 more), each with the branch the
+build takes:
+
+| key and default | the condition its taken branch sits under |
+|---|---|
+| `midi_output` OFF | `#if defined(_WIN32) && !defined(_XBOX) && !defined(__WINRT__) > #else` |
+| `input_osk_overlay_opacity` 0.7, `input_overlay_opacity` 0.7 | `#ifdef HAKCHI > #else` |
+| `input_bind_hold` 1 | `#if defined(ANDROID)` |
+| `menu_shader_pipeline` 1 | `#ifdef HAVE_MENU / #if defined(HAVE_OPENGLES2) \|\| (defined(__MACH__)  && defined(MAC_OS_X_VERSION_MAX_ALLOWED) && (MAC_OS_X_VERSION_MAX_ALLOWED < 101200))` |
+| `input_max_users` 8 | `#if defined(DINGUX) > #else` |
+| `menu_scale_factor` 0.75 | `#if defined(VITA) > #elif defined(__ANDROID__)` |
+| `video_aspect_ratio` 1.3333 | `#if defined(XENON) \|\| defined(_XBOX360) \|\| defined(__PSL1GHT__) \|\| defined(__PS3__) > #elif defined(_XBOX1) \|\| defined(GEKKO) \|\| defined(ANDROID)` |
+| `autosave_interval` 10 | `#if defined(__i386__) \|\| defined(__i486__) \|\| defined(__i686__) \|\| defined(__x86_64__) \|\| defined(_M_X64) \|\| defined(_WIN32) \|\| defined(OSX) \|\| defined(ANDROID) \|\| defined(IOS) \|\| defined(DINGUX)` |
+| `video_windowed_position_height` 720 | `#if defined(WEBOS) > #else` |
+| `video_font_size` 32 | `#if defined(DINGUX) > #elif defined(PS2) > #else` |
+| `video_windowed_position_width` 1280 | `#if defined(WEBOS) > #else` |
+| `xmb_layout` 0 | `#ifdef HAVE_MENU / #ifdef HAVE_XMB / #ifdef HAVE_ODROIDGO2 > #else` |
+| `audio_out_rate` 48000, `microphone_rate` 48000 | `#if defined(GEKKO) \|\| defined(MIYOO) > #elif defined(_3DS) \|\| defined(RETROFW) > #elif defined(EMSCRIPTEN) > #else` |
+| `input_rumble_gain` 100 | `#if defined(DINGUX) && defined(HAVE_LIBSHAKE) > #else` |
+| `rewind_granularity` 1 | `#if defined(RETROFW) \|\| defined(MIYOO) > #else` |
+| `input_sensors_enable` false | `#if defined(ANDROID)` |
+| `materialui_dual_thumbnail_list_view_enable` false | `#if defined(RARCH_MOBILE)` |
+| `keyboard_gamepad_enable` true | `#if TARGET_OS_IPHONE > #else` |
+| `notification_show_autoconfig` true | `#if defined(HAVE_LIBNX) && defined(HAVE_GFX_WIDGETS) > #else` |
+| `threaded_data_runloop_enable` true | `#if defined(HAVE_THREADS) / #if defined(GEKKO) \|\| defined(PSP) \|\| defined(PS2) > #else` |
+| `load_dummy_on_core_shutdown` true | `#if defined(RARCH_CONSOLE) > #else` |
+| `savestate_file_compression` true | `#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP > #else` |
+| `notification_show_refresh_rate` true | `#if defined(_3DS) \|\| (defined(DINGUX) && defined(DINGUX_BETA)) > #else` |
+| `video_waitable_swapchains` true, `video_windowed_fullscreen` true | `#if defined(__WINRT__) \|\| defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP > #else` |
+| `menu_show_core_updater` true | `#ifdef HAVE_MENU / #if defined(HAVE_LAKKA) \|\| defined(VITA) > #else` |
+| `content_show_netplay` true | `#ifdef HAVE_MENU / #if defined(HAVE_NETWORKING) / #if defined(_3DS) > #else` |
+| `menu_timedate_enable` true | `#ifdef HAVE_MENU / #if defined(RS90) \|\| defined(MIYOO) > #else` |
+| `xmb_shadows_enable` true | `#ifdef HAVE_MENU / #ifdef HAVE_XMB / #if defined(HAVE_LAKKA) \|\| defined(__arm__) \|\| defined(__PPC64__) \|\| defined(__ppc64__) \|\| defined(__powerpc64__) \|\| defined(__powerpc__) \|\| defined(__ppc__) \|\| defined(__POWERPC__) > #else` |
+| `ui_companion_start_on_boot` true | `#ifdef IOS > #else` |
+| `video_window_show_decorations` true | `#ifdef WEBOS > #else` |
+| `content_runtime_log` true, `playlist_show_sublabels` true | `#ifdef __WINRT__ > #else` |
+| `audio_rate_control` true | `#if !defined(RARCH_CONSOLE)` |
+| `input_overlay_enable_autopreferred` true, `vibrate_on_keypress` true | `#if defined(ANDROID) \|\| defined(IOS)` |
+| `bundle_assets_extract_enable` true | `#if defined(ANDROID) \|\| defined(__APPLE__)` |
+| `input_auto_mouse_grab` true | `#if defined(ANDROID)` |
+| `builtin_imageviewer_enable` true | `#if defined(HAVE_IMAGEVIEWER)` |
+| `core_updater_auto_backup` true | `#if defined(HAVE_ONLINE_UPDATER) && (defined(__i386__) \|\| defined(__i486__) \|\| defined(__i686__) \|\| defined(__x86_64__) \|\| defined(_M_X64) \|\| defined(_WIN32) \|\| defined(OSX) \|\| defined(ANDROID) \|\| defined(IOS))` |
+| `menu_pointer_enable` true | `#if defined(RARCH_MOBILE) \|\| defined(HAVE_LIBNX) \|\| defined(__WINRT__) \|\| defined(EMSCRIPTEN) \|\| defined (VITA)` |
+| `input_osk_overlay_auto_scale` true, `input_overlay_auto_rotate` true, `input_overlay_auto_scale` true, `input_overlay_pointer_enable` true | `#if defined(RARCH_MOBILE)` |
+| `menu_enable_widgets` true | `#ifdef HAVE_GFX_WIDGETS` |
+| `menu_savestate_resume` true | `#ifdef HAVE_MENU / #if defined(HAVE_THREADS)` |
+| `menu_mouse_enable` false | `#if (defined(_WIN32) && !defined(_XBOX)) \|\| (defined(__linux) && !defined(ANDROID) && !defined(HAVE_LAKKA)) \|\| (defined(__MACH__) && !defined(IOS)) \|\| defined(EMSCRIPTEN) > #else` |
+| `builtin_mediaplayer_enable` false | `#if defined(HAVE_FFMPEG) \|\| defined(HAVE_MPV) > #else` |
+| `video_threaded` false | `#if defined(HAVE_LIBNX) > #else` |
+| `video_fullscreen` false | `#if defined(HAVE_STEAM) \|\| defined(DINGUX) \|\| defined(__WINRT__) \|\| defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP > #else` |
+| `enable_device_vibration` false | `#if defined(IOS) > #else` |
+| `all_users_control_menu` false | `#if defined(WIIU) > #else` |
+| `menu_linear_filter` false, `video_smooth` false | `#if defined(_3DS) \|\| defined(GEKKO) \|\| defined(HW_RVL) \|\| defined(PSP) \|\| defined(VITA) \|\| defined(SN_TARGET_PSP2) \|\| defined(PS2) \|\| defined(_XBOX) \|\| defined(DINGUX) > #else` |
+| `savestate_thumbnail_enable` false | `#if defined(__x86_64__) > #else` |
+| `menu_use_preferred_system_color_theme` false | `#ifdef HAVE_MENU / #ifdef HAVE_LIBNX > #else` |
+| `video_shader_enable` false | `#ifdef RARCH_CONSOLE > #else` |
+| `video_window_custom_size_enable` false | `#ifdef WEBOS > #else` |
+
+`video_driver` `gl` is the 62nd: `configuration.c:439-440`, `#elif defined(HAVE_OPENGL) || defined(HAVE_OPENGLES) ||
+defined(HAVE_PSGL)`, after five branches the build doesn't take.
+
+**The 44 keys that lose one.** Each macro has one definition, under a condition the build doesn't take, and each
+key's own `SETTING_` line is under one the build doesn't take either, so none is a key of the Android build:
+
+| keys | the condition their macro is defined under |
+|---|---|
+| `video_window_offset_x`, `video_window_offset_y` | `#if defined(HAVE_WINDOW_OFFSET)` |
+| `video_overscan_correction_bottom`, `video_overscan_correction_top` | `#ifdef GEKKO` |
+| `d3d10_gpu_index` | `#ifdef HAVE_D3D10` |
+| `d3d11_gpu_index` | `#ifdef HAVE_D3D11` |
+| `d3d12_gpu_index` | `#ifdef HAVE_D3D12` |
+| `microphone_wasapi_sh_buffer_length` | `#ifdef HAVE_MICROPHONE / #ifdef HAVE_WASAPI` |
+| `audio_wasapi_sh_buffer_length` | `#ifdef HAVE_WASAPI` |
+| `input_mouse_scale` | `#if defined(GEKKO)` |
+| `bottom_font_scale` | `#ifdef _3DS` |
+| `bottom_font_color_blue`, `bottom_font_color_green`, `bottom_font_color_opacity`, `bottom_font_color_red` | `#ifdef _3DS` |
+| `input_backtouch_enable`, `input_backtouch_toggle` | `#if defined(VITA)` |
+| `bluetooth_ertm_disable`, `switch_oc` | `#ifdef HAVE_LAKKA_SWITCH` |
+| `menu_show_legacy_thumbnail_updater` | `#ifdef HAVE_MENU / #if 0` |
+| `audio_wasapi_exclusive_mode`, `audio_wasapi_float_format`, `microphone_wasapi_exclusive_mode`, `microphone_wasapi_float_format` | `#ifdef HAVE_WASAPI` |
+| `input_touch_vmouse_trackball` | `#ifdef UDEV_TOUCH_SUPPORT` |
+| `video_wiiu_prefer_drc` | `#ifdef WIIU` |
+| `audio_respect_silent_mode` | `#if TARGET_OS_IOS` |
+| `video_dingux_ipu_keep_aspect` | `#if defined(DINGUX)` |
+| `video_vfilter` | `#ifdef GEKKO` |
+| `switch_cec` | `#ifdef HAVE_LAKKA_SWITCH` |
+| `content_show_video` | `#ifdef HAVE_MENU / #if defined(HAVE_FFMPEG) \|\| defined(HAVE_MPV)` |
+| `menu_show_eject_disc` | `#ifdef HAVE_MENU / #ifdef HAVE_CDROM / #ifdef HAVE_LAKKA` |
+| `menu_show_dump_disc`, `menu_show_load_disc` | `#ifdef HAVE_MENU / #ifdef HAVE_CDROM` |
+| `menu_show_core_manager_steam` | `#ifdef HAVE_MENU / #ifdef HAVE_MIST` |
+| `microphone_enable` | `#ifdef HAVE_MICROPHONE` |
+| `input_touch_vmouse_gesture`, `input_touch_vmouse_mouse`, `input_touch_vmouse_pointer`, `input_touch_vmouse_touchpad` | `#ifdef UDEV_TOUCH_SUPPORT` |
+| `bottom_font_enable`, `new3ds_speedup_enable`, `video_3ds_lcd_bottom` | `#ifdef _3DS` |
+| `always_reload_core_on_run_content` | `#ifndef HAVE_DYNAMIC` |
+
+**Also checked:** `config_set_defaults` overrides a few keys after the `SETTING_` defaults, from what the frontend
+sets per device (`configuration.c:2985-3027`, `platform_unix.c:1750-1777`: `video_refresh_rate`, `audio_latency`,
+`microphone_latency`, `menu_materialui_color_theme`, `input_overlay_enable`) or for Android (`:3053-3056`,
+`accessibility_enable`; `:3257-3268`, the overlay paths). None is among the 106, and the first, second and fifth have
+no stored default.
