@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:02 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:08 CST
 The plan is approved. The by-hand device checks are running with the user, S-g first. Nothing built. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
@@ -85,8 +85,17 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   `retroarch.cfg` was byte for byte the 10:24 copy; `video_driver = "vulkan"` written by a push beside it and a `cp`
   into it, owner `u0_a102` kept, read back the same. Asked the user for S-a and S-b: an SNES game, then an NES game.
 
+- 2026-12-24 11:08 CST: **S-a passed, and S-b's first half:** under Vulkan the SNES game had the CRT look and the NES
+  game was plain ("Yes, both as expected"). So a `#reference` in the config folder to
+  `<dataDir>/shaders/shaders_slang/…` loads, and `video_shader_enable = "true"` in a content folder's override works
+  while `retroarch.cfg` holds false, for that folder only. **S-e passed:** after both games and RetroArch closed,
+  `snes.slangp` and `snes.cfg` are byte for byte what was pushed, and `retroarch.cfg` is unchanged (its time is still
+  11:02). RetroArch made `Snes9x/Snes9x.opt` and `Mesen/Mesen.opt` in the config folder on its own.
+- 2026-12-24 11:08 CST: two other sessions were working on the RP5 run (`d1-rp5-run`, `k1-retroarch-controls`); told
+  both of the temporary Vulkan line and the two files, so a `reap plan` there isn't a surprise.
+
 ## Open / blocked
 
-- S-a and S-b: the user's report of an SNES game and an NES game under Vulkan.
+- S-d: the user saves the content folder's preset from RetroArch's menu, then S-b's second half.
 - To undo afterwards: `video_driver` back to `gl`; the files in `RetroArch/config/Snes9x/`.
 - The device checks S-a to S-g wait for the user's "ready".
