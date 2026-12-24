@@ -132,6 +132,8 @@ of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
 - **Where a row went.** When one leaves the screen for another tab or a screen of its own, its setting loses its label, its
   values and its `menu_path`. The scan doesn't stop, the report says Changed, and `accept` would store it. Plan 4 can count
   a by-hand line whose `menu_path` has gone as Broken.
+- **Where a function declared inside another is called.** A row in one, in the tab's own function, gets the titles above the
+  place it is written. The tab's file has three such functions today, and none holds a row.
 - **A row that shows only while another setting is on** counts as shown: 13 of ARMSX2's 50, such as the strength of a
   sharpening that is off. None is one of the four plan 4 needs, and hakuX has none.
 - **A default a first run changes.** On a device without Vulkan 1.1 a new ARMSX2 install starts with `renderer` at `auto`
@@ -539,7 +541,7 @@ MyToggleRow(1)
     assert inner.positional == ('"inner"',) and inner.block is None and outer.start < inner.start < outer.end
     (alone,) = kotlin.calls("class Tab {\n  fun tab(): Tab { Tab { row(1) } }\n}", "Tab", FILE)  # braces alone, and not a type's
     assert (alone.positional, alone.named, alone.block) == ((), {}, (35, 45))
-    assert [call.name for call in kotlin.calls("a ?: Card { }\nCard<List<Mode>>(1)\nCardRow<Mode> { }", "Card(Row)?", FILE)] == ["Card", "Card", "CardRow"]
+    assert [call.name for call in kotlin.calls("a ?: Card { }\nCard<List<(Int) -> Unit>>(1)\nCardRow<() -> Unit> { }", "Card(Row)?", FILE)] == ["Card", "Card", "CardRow"]
     (mixed,) = kotlin.calls("Row(label = a, options, 2)", "Row", FILE)
     assert mixed.argument("options", 1) == "options"
 
@@ -551,8 +553,8 @@ def test_a_function_and_a_value_are_found_by_name():
     assert kotlin.items(kotlin.declared(text, "ids", FILE), FILE) == ['"a"', '"b"']
     assert kotlin.declared(text, "SCALES", FILE) == "(1..4).toList()"
     assert [kotlin.declared(text, name, FILE) for name in ("last", "two", "three")] == ["3", "", ""]  # one of each, or none
-    assert kotlin.declared("val ids =\n    listOf('(')\n    ?.plus(2)\n    ?: none\nval last = 3", "ids", FILE) == "listOf('(')\n    ?.plus(2)\n    ?: none"
-    assert kotlin.declared("val ids = listOf(1)\nval ids by lazy { listOf(2) }", "ids", FILE) == ""
+    assert kotlin.declared("val ids =\n    '(' + a(1)\n    .plus(2)\n    ?.plus(3)\n    ?: b\nval last = 3", "ids", FILE) == "'(' + a(1)\n    .plus(2)\n    ?.plus(3)\n    ?: b"
+    assert kotlin.declared("val ids = listOf(1)\nvar ids by remember { a }", "ids", FILE) == ""
     assert kotlin.functions("fun a() {}\n@Composable fun a(x: Int): Int = x\nfun b() {}", FILE).keys() == {"b"}
 
 
@@ -606,7 +608,7 @@ _BLOCK = re.compile(r"\s*\{")
 _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
 _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
-_TYPES = r"(?:<(?:[^<>(){}]|<[^<>(){}]*>)*>)?"  # the types a call is given: `Card<List<Mode>>(…)`
+_TYPES = r"(?:<(?:->|[^<>{}]|<(?:->|[^<>{}])*>)*>)?"  # the types a call is given: `Card<List<(Mode) -> Unit>>(…)`
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
 _ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
 
