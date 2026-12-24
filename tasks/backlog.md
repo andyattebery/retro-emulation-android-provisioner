@@ -7,6 +7,14 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-24 shader plan S4 → the user, with a handheld on Vulkan: the look at `game-boy-advance` and `game-boy-color`
+  (check 60 for the two), and then their systems' defaults. The looks are built and usable by name; no device has
+  shown them, because the RP5 left before the check. To do: give `nintendo_game_boy_advance` and
+  `nintendo_game_boy_color` their look in a config, `reap apply`, start one game of each, and compare with the three
+  presets appended in RetroArch's menu. If right: `settings: {display: {shader: …}}` for the two systems in
+  `defaults.yaml`, and thirteen becomes fifteen in `tests/test_builtin_data.py`, `tests/test_settings_shaders.py`,
+  defaults.md, settings.md, configuration.md and spec.md. (tasks/2026-12-24-shader-plan-s4.md; docs/topics/devices.md,
+  check 60)
 - 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
   `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
   stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
@@ -164,12 +172,6 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
-- 2026-12-24 shader plan S3 → shader plan S4: where a look of several presets comes in. The config refuses a second
-  preset (`config/validate.py`, `_check_shaders`); `settings/shaders.py`'s `_preset` takes `presets[0]`;
-  `appdata/presets.py` writes the `#reference` form only (`preset_text`) and already reads a preset that lists its
-  passes (`loaded_text`), each pass line by RetroArch's defaults. S4 also has the Game Boy Advance's and the Game Boy
-  Color's looks, the Nova's four numbers for them, and the check of a chain against RetroArch's limits.
-  (plans/2026-12-24-shader-s3-setting-and-preset.md; plans/2026-12-24-display-shaders-design.md, section 5)
 - 2026-12-24 shader plan S3 → the next fresh install of RetroArch on any handheld: check 57, how long it takes to unpack
   its shaders, and what a game started from ES-DE shows meanwhile. `apply`'s wait, `UNPACK_WAIT` in
   `settings/step.py`, is 180 seconds and unmeasured. (docs/topics/devices.md, check 57)
@@ -184,6 +186,12 @@ the item, and where the detail is.
 - 2026-12-24 shader plan S3 → whoever next has a handheld on Vulkan: check 60 looked at one system of each built-in
   look, the SNES, the Game Gear and the Game Boy, on the RP5. The other nine `crt` systems and the Neo Geo Pocket Color
   ship unseen. (docs/topics/devices.md, check 60)
+- 2026-12-24 shader plan S4 → whoever next has RetroArch on Vulkan with a look of several presets: check 58 for a file
+  that lists its passes. Read from the source, Save > Content Directory Preset over it writes a full preset with each
+  pass's path relative to the file, which reap follows, and each texture's path by
+  `fill_pathname_abbreviated_or_relative`, which may start with `:` or `~`; reap then leaves the file as one it can't
+  follow, though it may be unchanged. `game-boy-advance` has two textures. Nobody has saved over one on a device.
+  (src/reap/appdata/presets.py, `_in_pack`; docs/topics/devices.md, check 58)
 - 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
   for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
   shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
@@ -468,10 +476,6 @@ the item, and where the detail is.
 - 2026-12-24 shader design → a later display piece: no look for the fifteen 2D systems outside the decided fifteen
   (the Famicom Disk System and the Neo Geo among them); named looks (design F); no way to hand a system's shader back
   to RetroArch's menu. (plans/2026-12-24-display-shaders-design.md, "Not in this piece")
-- 2026-12-24 shader plan S2 → shader plan S4: one pack preset isn't checked against RetroArch's limits on a chain (an id
-  two passes declare differently, a name two passes share, more than 1,024 parameters). No preset of 1.22.2's pack
-  breaks one, so `unusable` has no reason for it; the check S4 builds for a name of several presets covers a name of
-  one. (src/reap/appdata/shaders.py, `resolve_preset`; docs/topics/scanning.md, "The shader pack")
 - 2026-12-24 shader plan S2 → whoever builds the nightly run: `reap-scan shaders scan` isn't in its specification
   (scanning.md, "Keeping up with releases", names `reap-scan apps scan` alone), so a RetroArch release that changes the
   pack is seen only when a maintainer runs it. It downloads a 184 MB APK once for each release. (docs/topics/scanning.md)
