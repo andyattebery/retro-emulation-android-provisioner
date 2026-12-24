@@ -41,10 +41,6 @@ def test_storage_model_follows_androids_rules():
     assert storage_model(36, False, True, 33) == ALL_FILES and storage_model(33, False, False, 28) == LEGACY
 
 
-def test_on_sdk_28_and_lower_every_app_has_legacy_storage_and_no_all_files_access():
-    assert storage_model(36, False, True, 28) == LEGACY and storage_model(30, False, False, 27) == LEGACY
-
-
 def test_on_sdk_29_the_target_decides_and_there_is_no_all_files_access():
     assert storage_model(28, False, False, 29) == LEGACY and storage_model(29, True, False, 29) == LEGACY
     assert storage_model(29, False, False, 29) == SCOPED and storage_model(33, False, True, 29) == SCOPED

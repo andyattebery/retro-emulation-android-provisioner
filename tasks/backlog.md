@@ -7,6 +7,12 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
+  `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
+  stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
+- 2026-12-22 what-the-tests-catch → fourteen tests of lines nothing reaches: remove each with its line, or keep both. The
+  removal of 2026-12-23 left them in. (tasks/2026-12-22-what-the-tests-catch.md, "Fourteen tests that go
+  with their code, or stay with it")
 - 2026-12-22 copy-library-facts → copy-library's C3, seven optional BIOS entries (Atari 5200, 7800 and Lynx, Pokémon Mini, Master
   System, Game Gear, Genesis); and a yes to measure `up-to-gamecube-ps2` before the RP5's copy.
   (tasks/2026-12-22-copy-library-facts.md, "What could change in copy-library")
@@ -165,6 +171,10 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
+- 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
+  (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
+  that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`
+  (2716) the one for the imports, go in by hand. (tasks/2026-12-23-removing-tests.md)
 - 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
   worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
   user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
@@ -762,3 +772,15 @@ From the native-sizes run, 2026-12-23 (`tasks/2026-12-23-display-2-native-sizes-
   (src/reap/scan/corespecs.py)
 - 2026-12-23 native-sizes run: for some aspects no line says how an option's value becomes its mode: Snes9x's `"4:3"` and VICE's
   `"auto"` could come to mean another shape and the scan would say no change. (src/reap/scan/corespecs.py)
+
+From the test measurement, 2026-12-22 (`tasks/2026-12-22-what-the-tests-catch.md`):
+
+- 2026-12-22 what-the-tests-catch: two tests pass with the thing they're named for taken out: `test_scan_ppsspp`'s
+  `test_newest_is_the_highest_two_or_three_part_tag` when two-part tags aren't read, so PPSSPP's v2.1 would never be seen, and
+  `test_devices_command`'s `test_select_with_no_usable_device_explains_why` without `commands/common.py:131`.
+- 2026-12-22 what-the-tests-catch: `scan/compare.py:79` and `:85` list the fields to compare by hand, and 13 of the 22 could
+  be lost with no test noticing. Taken from the facts themselves, they'd need no test.
+- 2026-12-22 what-the-tests-catch: `is_secret` in `scan/apps/melonds.py:130` and `scan/apps/watermelonds.py:201` is called by
+  nothing but its tests.
+- 2026-12-22 what-the-tests-catch: no test has a damaged APK in `extra-apks/`, so nothing would notice if `plan` left it out
+  without a word (`install/step.py:174-176`).

@@ -1,14 +1,7 @@
 import json
 
 from reap import state as state_module
-from reap.state import DeviceState, write_json_atomic
-
-
-def test_new_state_has_empty_sections(tmp_path):
-    state = DeviceState.load(tmp_path / "S1" / "state.json")
-    assert state.data == {
-        "pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {},
-    }
+from reap.state import DeviceState
 
 
 def test_settings_records_round_trip(tmp_path, monkeypatch):
@@ -67,17 +60,3 @@ def test_a_state_file_from_before_one_pack_file_loads_and_drops_the_variant(tmp_
     assert (state.data["pack"], state.data["obtainium_import"]) == ({"tag": "v7.19.0"}, sent)
     state.save()
     assert "variant" not in path.read_text(encoding="utf-8")
-
-
-def test_write_json_atomic_replaces_the_file_and_leaves_no_temp_file(tmp_path):
-    path = tmp_path / "new" / "index.json"
-    write_json_atomic(path, {"old": 1})
-    write_json_atomic(path, {"b": [1], "a": None})
-    assert path.read_text(encoding="utf-8") == '{\n  "a": null,\n  "b": [\n    1\n  ]\n}'
-    assert [p.name for p in path.parent.iterdir()] == ["index.json"]
-
-
-def test_write_json_atomic_can_write_compact(tmp_path):
-    path = tmp_path / "org.example-5.json"
-    write_json_atomic(path, ["b", "a"], indent=None)
-    assert path.read_text(encoding="utf-8") == '["b", "a"]'

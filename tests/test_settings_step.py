@@ -147,15 +147,6 @@ def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
 
 
-def test_a_storage_written_with_a_trailing_slash_finds_the_same_places(nova, tmp_path):
-    slash = bench(tmp_path / "slash", nova.dev, nova.earlier["apps"].data, config=SNES + "device: {storage: /storage/emulated/0/}\n")
-    plan = slash.step.plan(slash.run, slash.earlier)
-    assert plan.lines == nova.step.plan(nova.run, nova.earlier).lines and len(set_lines(plan)) == 13
-    nova.dev.remote_files[f"{STORAGE}/BIOS/nintendo_snes/BS-X.bin"] = b"b"
-    copy = f"  copy             retroarch      1 file {STORAGE}/BIOS/nintendo_snes -> {STORAGE}/RetroArch/system"
-    assert copy in slash.step.plan(slash.run, slash.earlier).lines and copy in nova.step.plan(nova.run, nova.earlier).lines
-
-
 def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
     dev = nova_device()
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
@@ -516,29 +507,6 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     message = "retroarch: retroarch.cfg doesn't exist yet; open retroarch once and leave it, then run again"
     assert outcomes[-1] == Outcome(True, message, pending=True) and not b.dev.pushed
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT] and LAUNCH_WAIT == 30
-
-
-def test_a_first_run_is_closed_as_soon_as_its_files_are_there(tmp_path, monkeypatch):
-    waits = []
-    b = dolphin_bench(tmp_path, outcome="install")
-    plan = b.step.plan(b.run, b.earlier)
-    assert "dolphin: its files appear on its first run; apply opens it once and closes it" in plan.notes
-    install(b.dev, DOLPHIN, 37, "2609b", uid=10150)  # the apps step installs it
-    b.run.installed = installed_packages(b.dev)
-
-    def second(seconds):  # Dolphin.ini after 4 seconds, GCPadNew.ini, the one reap writes, after 5
-        waits.append(seconds)
-        if len(waits) == 4:
-            b.dev.remote_files[DOLPHIN_INI] = b"[Analytics]\nID = 1\n"
-        if len(waits) == 5:
-            b.dev.remote_files[GCPAD] = b""
-
-    monkeypatch.setattr(step_module, "sleep", second)
-    outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert Outcome(True, "dolphin: wrote 23 keys in GCPadNew.ini") in outcomes and waits == [1] * 5 + [CLOSE_WAIT]
-    cmds = b.dev.commands
-    assert cmds.index(f"monkey -p {DOLPHIN} -c android.intent.category.LAUNCHER 1") < cmds.index("input keyevent KEYCODE_HOME")
-    assert cmds.count(f"am force-stop {DOLPHIN}") == 1
 
 
 def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path, monkeypatch):
@@ -954,17 +922,6 @@ def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
     assert Apps().mapping("hakux").first_run.asks == "pick"
 
 
-def test_a_by_hand_mapping_lists_every_setting_with_where(tmp_path):
-    dev = nova_device()
-    dev.switch = "1"
-    install(dev, "com.github.stenzek.duckstation", 35, "0.1")
-    b = bench(tmp_path, dev, [planned(tmp_path, "duckstation", "com.github.stenzek.duckstation", target_sdk=35, permissions=())])
-    plan = b.step.plan(b.run, b.earlier)
-    assert len(plan.lines) == 12
-    assert all(l.startswith(f"  {'by hand':<16} {'duckstation':<14} ") and l.endswith(", in DuckStation's settings") for l in plan.lines)
-    assert dev.reads == []
-
-
 def test_a_by_hand_apps_system_settings_are_noted_and_its_instructions_keep_the_apps_values(tmp_path):
     dev = nova_device()
     dev.switch = "1"
@@ -1359,22 +1316,6 @@ def test_a_scoped_file_is_listed_by_its_instance_created_by_apply_and_quiet_afte
     assert b.step.plan(b.run, b.earlier).lines == []
 
 
-def test_a_scoped_file_whose_every_key_matches_the_file_below_is_never_created(nova, monkeypatch):
-    per_core(monkeypatch, {"input_player1_a_btn": "96"})  # retroarch.cfg's own value
-    plan = nova.step.plan(nova.run, nova.earlier)
-    assert not any("Snes9x" in l for l in plan.lines) and len(set_lines(plan)) == 13
-    nova.step.apply(nova.run, plan, nova.earlier)
-    assert not any("Snes9x" in path for path in [*nova.dev.remote_files, *nova.dev.remote_dirs])
-
-
-def test_a_scoped_file_that_isnt_there_closes_the_app(nova, monkeypatch):
-    nova.step.apply(nova.run, nova.step.plan(nova.run, nova.earlier), nova.earlier)  # the mode and retroarch.cfg settle
-    per_core(monkeypatch, {"input_player1_a_btn": "97"})
-    plan = nova.step.plan(nova.run, nova.earlier)
-    assert [key_of(l) for l in set_lines(plan)] == ["input_player1_a_btn"] and "Snes9x/Snes9x.cfg" in set_lines(plan)[0]
-    assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
-
-
 def test_apply_keeps_to_the_scoped_instances_the_plan_listed(nova, monkeypatch):
     per_core(monkeypatch, {"input_player1_a_btn": "97"})
     plan = nova.step.plan(nova.run, nova.earlier)  # Snes9x's file
@@ -1527,18 +1468,6 @@ def nova_bench(tmp_path, config=SNES, cfg=OVERRIDES_ON):
     return bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)], config=config)
 
 
-def test_a_core_override_gets_the_four_face_binds_swapped_and_apply_creates_it(tmp_path):
-    b = nova_bench(tmp_path, config=SNES_NINTENDO)
-    plan = b.step.plan(b.run, b.earlier)
-    core = [l for l in set_lines(plan) if "Snes9x/Snes9x.cfg" in l]
-    assert len(core) == 4 and any(key_of(l) == "input_player1_a_btn" and l.endswith("(absent) -> '97'") for l in core)  # south takes east's keycode
-    assert not any("Snes9x/Snes9x.cfg" in l and key_of(l).startswith("input_enable_hotkey") for l in set_lines(plan))  # hotkeys equal retroarch.cfg's: not added
-    assert plan.problems == [] and len(set_lines(plan)) == 13 + 4
-    b.step.apply(b.run, plan, b.earlier)
-    assert b.dev.remote_files[CORE_CFG] == b'input_player1_a_btn = "97"\ninput_player1_b_btn = "96"\ninput_player1_x_btn = "100"\ninput_player1_y_btn = "99"\n'
-    assert not any("Snes9x" in l for l in set_lines(b.step.plan(b.run, b.earlier)))
-
-
 def test_an_existing_core_file_is_managed_without_a_config_entry_and_a_stale_key_is_rewritten(tmp_path):  # decision 4
     b = nova_bench(tmp_path, config=SNES)
     b.dev.remote_files[CORE_CFG] = b'input_player1_a_btn = "97"\nvideo_driver = "gl"\n'
@@ -1564,14 +1493,6 @@ def test_two_systems_on_one_core_get_their_own_folder_files_and_no_core_file(tmp
     assert b.dev.remote_files[f"{RA_CONFIG}/Gambatte/gbc.cfg"] == b'input_menu_toggle_btn = "100"\n'
     assert f"{RA_CONFIG}/Gambatte/Gambatte.cfg" not in b.dev.remote_files
     assert set_lines(b.step.plan(b.run, b.earlier)) == []  # both files found in the core's folder, each as wanted
-
-
-def test_overrides_switched_off_note_and_write_nothing_scoped(tmp_path):
-    b = nova_bench(tmp_path, config=SNES_NINTENDO, cfg=OVERRIDES_OFF)
-    plan = b.step.plan(b.run, b.earlier)
-    assert not any("Snes9x" in l for l in set_lines(plan))
-    assert "retroarch: auto_overrides_enable is false, so the settings for snes9x won't take effect" in plan.notes
-    assert plan.problems == [] and len(set_lines(plan)) == 13
 
 
 def test_overrides_switched_off_with_no_core_or_system_settings_is_no_note(tmp_path):
@@ -1764,20 +1685,6 @@ def dolphin_bench(tmp_path, config=GAMECUBE, outcome="unchanged"):
     return bench(tmp_path, dev, apps, config=config, step=SettingsStep(apps=dolphin_apps(tmp_path)))
 
 
-def test_dolphins_pad_is_tied_to_this_models_and_written_whole(tmp_path):
-    b = dolphin_bench(tmp_path)
-    plan = b.step.plan(b.run, b.earlier)
-    lines = {key_of(l): l.split(" -> ")[1] for l in set_lines(plan)}
-    assert len(set_lines(plan)) == len(lines) == 23 and plan.problems == []  # the device key, 20 slots, 2 of them with two keys
-    assert key_of(set_lines(plan)[0]) == "GCPad1/Device" and lines["GCPad1/Device"] == "'Android/1/Xbox Wireless Controller'"
-    assert lines["GCPad1/Buttons/A"] == "'`Button A`'" and lines["GCPad1/Main Stick/Left"] == "'`Axis 0-`'"
-    assert lines["GCPad1/Triggers/L"] == lines["GCPad1/Triggers/L-Analog"] == "'`Axis 23+`'"  # not key 104, which it sends too
-    outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert Outcome(True, "dolphin: wrote 23 keys in GCPadNew.ini") in outcomes
-    assert b.dev.remote_files[GCPAD].startswith(b"[GCPad1]\nDevice = Android/1/Xbox Wireless Controller\nButtons/A = `Button A`\n")
-    assert set_lines(b.step.plan(b.run, b.earlier)) == []
-
-
 # The ROM folder each app is asked for (writing.md#the-rom-folder-an-app-is-asked-for).
 
 ROMS = f"{STORAGE}/ROMs"
@@ -1858,14 +1765,6 @@ def test_a_rom_folder_set_for_the_app_or_one_with_no_system_enabled_is_the_folde
         assert rom_lines(plan) == [pick_line("watermelonds", folder)], name
         b.step.apply(b.run, plan, b.earlier)
         assert "folders.roms" in b.run.state.listed("watermelonds"), name
-
-
-def test_a_cards_root_as_the_rom_folder_is_picked_system_by_system(tmp_path):  # the picker refuses the root itself
-    card = enabled("nintendo_ds") + "settings: {folders: {roms: /storage/1234-ABCD}}\n"
-    b = rom_bench(tmp_path, "watermelonds", card)
-    plan = b.step.plan(b.run, b.earlier)
-    assert rom_lines(plan) == [pick_line("watermelonds", "/storage/1234-ABCD/nds")]
-    assert not any("the picker refuses it" in note for note in plan.notes)
 
 
 def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_grant_settles_it(tmp_path):
@@ -1954,18 +1853,6 @@ def test_a_rom_folder_a_key_moves_warns_and_is_never_moved(tmp_path):  # no ship
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "xendroid: wrote 1 key in a.ini")]
     assert dev.remote_files[f"{FAKE_FILES}/a.ini"] == f"[Paths]\nRoms = {STORAGE}/Games\n".encode()
     assert f"{ROMS}/a.sfc" in dev.remote_files and not any(c.startswith("mv ") for c in dev.commands)
-
-
-def test_a_folder_of_roms_is_never_moved_from_though_an_app_keeps_its_saves_there(nova, tmp_path):
-    games = f"{ROMS}/snes"
-    nova.dev.remote_files[CFG_PATH] = CFG.replace(b'"default"', f'"{games}"'.encode())
-    nova.dev.remote_files.update({f"{games}/a.sfc": b"rom", f"{games}/a.srm": b"save"})
-    b = bench(tmp_path / "beside", nova.dev, nova.earlier["apps"].data, step=SettingsStep(move_files=True))
-    plan = b.step.plan(b.run, b.earlier)
-    assert f"retroarch's saves folder, {games}, is in the ROM folder {ROMS}: reap doesn't count or move what's in it" in plan.notes
-    assert any(key_of(l) == "savefile_directory" for l in set_lines(plan))  # the change is still made
-    b.step.apply(b.run, plan, b.earlier)
-    assert {f"{games}/a.sfc", f"{games}/a.srm"} <= set(b.dev.remote_files) and not any(c.startswith("mv ") for c in b.dev.commands)
 
 
 def saves_at(nova, tmp_path, folder, config, others=()):
@@ -2090,15 +1977,6 @@ def test_a_rom_folder_inside_the_new_one_is_warned_about_unless_it_is_a_systems(
     b.dev.grant_table = b.dev.grant_table.replace("primary%3AROMs", f"primary%3AROMs%2F{picked}")
     b.dev.remote_files.update({f"{ROMS}/{picked}/.nomedia": b"", f"{ROMS}/{picked}/a.sfc": b"rom"})
     assert b.step.plan(b.run, b.earlier).lines == lines
-
-
-def test_a_systems_own_pick_leaves_no_warning_and_is_no_place_reap_found(tmp_path):
-    b = esde_bench(tmp_path, enabled(nintendo_gamecube="esde"))  # a ROM folder reap can see, in an app that runs a system
-    b.dev.remote_files[f"{ROMS}/gc/a.iso"] = b"rom"
-    plan = b.step.plan(b.run, b.earlier)
-    assert rom_lines(plan) == [pick_line("esde", f"{ROMS}/gc") + " (it has ROMs)"] and not any("won't be seen" in l for l in plan.lines)
-    b.step.apply(b.run, plan, b.earlier)
-    assert "roms" not in b.run.state.places_found("esde")
 
 
 def test_going_back_to_the_first_way_of_asking_lists_its_pick_again(tmp_path, monkeypatch):

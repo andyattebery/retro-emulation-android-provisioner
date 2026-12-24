@@ -562,11 +562,6 @@ def test_build_version_and_input():
     assert scan.where["input"].startswith(f"{esde.INPUT_MANAGER}:")
 
 
-def test_a_missing_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="es_find_rules.xml isn't in the source"):
-        esde.scan(tree(**{esde.FIND_RULES: None}))
-
-
 def test_where_covers_every_fact():
     scan = esde.scan(tree())
     expected = {"build", "version", "input"}

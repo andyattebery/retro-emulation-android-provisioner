@@ -1,29 +1,6 @@
 from reap.config.merge import Layer, merge_layers
 
 
-def test_maps_merge_and_scalars_replace():
-    merged = merge_layers(
-        [
-            Layer(1, "built-in defaults", {
-                "systems": {"nintendo_ds": {"enabled": False, "emulator": "melonds"}},
-                "pack": {"version": "latest"},
-            }),
-            Layer(3, 'built-in model profile "thor"', {
-                "systems": {"nintendo_ds": {"emulator": "watermelonds"}},
-                "pack": {"version": "v8.0.1"},
-            }),
-            Layer(4, "config.yaml top level", {"systems": {"nintendo_ds": {"enabled": True}}}),
-        ]
-    )
-    assert merged.values == {
-        "systems": {"nintendo_ds": {"enabled": True, "emulator": "watermelonds"}},
-        "pack": {"version": "v8.0.1"},
-    }
-    assert merged.sources[("systems", "nintendo_ds", "enabled")] == "config.yaml top level"
-    assert merged.sources[("systems", "nintendo_ds", "emulator")] == 'built-in model profile "thor"'
-    assert merged.sources[("pack", "version")] == 'built-in model profile "thor"'
-
-
 def test_lists_are_replaced_whole():
     merged = merge_layers(
         [

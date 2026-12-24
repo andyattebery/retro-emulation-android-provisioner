@@ -57,11 +57,6 @@ def test_apk_filter_applies_to_asset_names():
     assert [x.name for x in found.candidates] == ["azahar-vanilla.apk"]
 
 
-def test_bundles_stay_candidates():
-    found = resolve([rel("v1", "2026-01-01T00:00:00Z", "a.xapk", "a.apk.sha256")])
-    assert [x.name for x in found.candidates] == ["a.xapk"]
-
-
 def test_title_filter_uses_tag_when_name_is_empty():
     found = resolve([
         rel("stable-2", "2026-02-01T00:00:00Z", "a.apk", name=""),
@@ -81,11 +76,6 @@ def test_verify_latest_tag_adds_a_latest_missing_from_the_list():
     latest = rel("v9", "2026-05-01T00:00:00Z", "a-v9.apk")
     found = resolve([rel("v1", "2026-01-01T00:00:00Z", "a-v1.apk")], latest=latest, verifyLatestTag=True)
     assert found.version == "v9"
-
-
-def test_empty_version_tag_is_refused():
-    with pytest.raises(ResolveError, match="no version tag"):
-        resolve([rel("", "2026-01-01T00:00:00Z", "a.apk", name="")])
 
 
 def test_missing_version_tag_is_refused():

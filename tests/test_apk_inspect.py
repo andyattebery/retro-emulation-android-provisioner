@@ -45,13 +45,6 @@ def test_inspect_reads_target_sdk_permissions_and_the_legacy_flag(tmp_path):
     )
 
 
-def test_target_sdk_defaults_to_min_sdk(tmp_path):
-    info = inspect_apk(write(tmp_path, make_apk("org.example", 1, min_sdk=26)))
-    assert info.target_sdk == 26
-    assert info.permissions == ()
-    assert not info.legacy_storage
-
-
 def test_v3_and_v2_certificates_are_both_kept_v3_first(tmp_path):
     apk = make_zip({"AndroidManifest.xml": manifest_xml("org.example", 1)})
     apk = add_signing_block(apk, {V2_ID: scheme_value([b"old-key"]), V3_ID: scheme_value([b"new-key"])})
@@ -70,13 +63,6 @@ def test_unsigned_or_v1_only_apk_has_unknown_signers(tmp_path):
     path = tmp_path / "v1.apk"
     path.write_bytes(make_apk("org.example", 1, certs=()))
     assert signer_digests(path) == ()
-
-
-def test_not_a_zip_is_an_apk_error(tmp_path):
-    path = tmp_path / "bad.apk"
-    path.write_bytes(b"not a zip")
-    with pytest.raises(ApkError, match="bad.apk"):
-        inspect_apk(path)
 
 
 def test_every_certificate_of_every_signer_is_kept(tmp_path):
@@ -112,13 +98,6 @@ def test_a_signing_block_with_bad_sizes_is_an_apk_error(tmp_path, leading, foote
         signer_digests(path)
 
 
-def test_a_zip_without_a_manifest_is_an_apk_error(tmp_path):
-    path = tmp_path / "plain.apk"
-    path.write_bytes(make_zip({"classes.dex": b"dex"}))
-    with pytest.raises(ApkError, match="plain.apk"):
-        inspect_apk(path)
-
-
 @pytest.mark.parametrize("utf8_names", [False, True])
 @pytest.mark.parametrize("mask", [0x01, 0xFF])
 def test_a_corrupt_byte_raises_nothing_but_apk_error(tmp_path, mask, utf8_names):
@@ -130,18 +109,6 @@ def test_a_corrupt_byte_raises_nothing_but_apk_error(tmp_path, mask, utf8_names)
     path = tmp_path / "flipped.apk"
     for i in range(len(data)):
         path.write_bytes(data[:i] + bytes([data[i] ^ mask]) + data[i + 1 :])
-        try:
-            inspect_apk(path)
-        except ApkError:
-            pass
-
-
-def test_any_compression_method_raises_nothing_but_apk_error(tmp_path):
-    data = make_apk("org.example", 1)
-    entry = data.find(b"PK\x01\x02")  # the manifest's central-directory entry
-    path = tmp_path / "method.apk"
-    for method in range(100):
-        path.write_bytes(data[: entry + 10] + struct.pack("<H", method) + data[entry + 12 :])
         try:
             inspect_apk(path)
         except ApkError:

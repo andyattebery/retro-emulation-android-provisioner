@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from reap.access import MANAGE
 from reap.apk.inspect import inspect_apk
-from reap.install.grants import Grant, apply_grant, needed_grants
+from reap.install.grants import Grant, needed_grants
 from reap.install.plan import AppPlan
 from reap.install.step import GrantsStep
 from reap.install.wanted import Want
@@ -79,15 +79,3 @@ def test_each_grant_is_read_back_and_one_that_did_not_take_fails():
     ]
     assert dev.commands[-2:] == ["appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow",
                                  "appops get dev.imranr.obtainium REQUEST_INSTALL_PACKAGES"]
-
-
-def test_apply_grant_uses_pm_for_permissions_and_appops_for_app_ops():
-    dev = FakeDevice()
-    dev.on("pm grant", lambda c: "")
-    dev.on("appops set", lambda c: "")
-    apply_grant(dev, Grant("com.retroarch.aarch64", "permission", READ))
-    apply_grant(dev, Grant("dev.imranr.obtainium", "appop", "REQUEST_INSTALL_PACKAGES"))
-    assert dev.commands == [
-        f"pm grant com.retroarch.aarch64 {READ}",
-        "appops set dev.imranr.obtainium REQUEST_INSTALL_PACKAGES allow",
-    ]

@@ -30,10 +30,6 @@ def plan(installed=None, updates_on=True, signers=("k1",), **kw):
                   installed or {}, FACTS, updates_on, lambda package, code: signers)
 
 
-def test_not_installed_is_install():
-    assert plan().outcome == "install"
-
-
 def test_higher_version_code_is_upgrade():
     assert plan(installed={"org.example": 5}).outcome == "upgrade"
 

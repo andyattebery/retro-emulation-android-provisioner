@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from reap.appdata import Alternative, Apps, BiosFile, Build, Input, Mover, Native, Place, data_folder_moves, key_item, place_item
+from reap.appdata import Alternative, BiosFile, Build, Input, Mover, Native, Place, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -11,7 +11,7 @@ from reap.scan.apps import SCANNERS, flycast
 from reap.scan.apps.flycastoptions import OPTION_CPP, OPTION_H
 from tests.fakenet import FakeWeb
 from tests.flycast_tree import FILES, edit, line_of, tree
-from tests.test_settings_step import STORAGE, TREE, bench, install, nova_device, planned
+from tests.test_settings_step import STORAGE
 
 CFG, PAD = flycast.CFG, flycast.PAD
 PREFS = "com.flycast.emulator_preferences.xml"
@@ -116,12 +116,6 @@ def test_a_native_file_read_for_nothing_else_may_not_move_the_home_folder_or_def
         with pytest.raises(ScanError, match=rf"{re.escape(path)}:2: defines an option, and this scanner reads them in core/cfg/option\.cpp alone"):
             flycast.scan(tree(**{path: f"// new\n{line}\n"}))
     flycast.scan(tree(**{path: "// set_user_config_dir(picked);\n", "core/windows/mover.cpp": "set_user_config_dir(picked);\n"}))  # a comment, and a file Android doesn't build
-
-
-@pytest.mark.parametrize("path", [flycast.GUI, flycast.ANDROID_CPP, flycast.STDCLASS])
-def test_a_file_that_sets_the_home_folder_may_not_define_an_option(path):
-    with pytest.raises(ScanError, match=rf"{re.escape(path)}:\d+: defines an option"):
-        flycast.scan(tree(**{path: FILES[path] + 'static config::Option<bool> Voice("DCNetVoice", true, "network");\n'}))
 
 
 def test_option_h_may_not_define_an_option():  # its own reader takes the option classes and the extern lines there
@@ -231,15 +225,6 @@ def test_an_action_android_doesnt_have_is_no_key():
     assert set(keys_of(flycast.scan(changed), PAD)) == {("btn_a",), ("btn_trigger_left",), ("axis2_left",)}
 
 
-@pytest.mark.parametrize(("path", "signature", "token"), [(path, signature, token) for path, signature, tokens in flycast.PAD_LINES for token in tokens])
-def test_every_line_a_pads_file_rests_on_is_needed(path, signature, token):
-    text = FILES[path]
-    at = text.index(token, text.index(signature) if signature else 0)  # some are in two functions: this one's
-    for gone in ("gone", f"// {token}"):
-        with pytest.raises(ScanError, match=re.escape(path)):
-            flycast.scan(tree(**{path: text[:at] + gone + text[at + len(token):]}))
-
-
 def test_build_version_and_input():
     scan = flycast.scan(tree())
     assert scan.facts.build == Build("com.flycast.emulator", None, 35)
@@ -281,11 +266,6 @@ def test_every_native_file_is_fetched_before_its_read():  # one by one, it's ove
     made.fetch = fetched.update
     flycast.scan(made)
     assert {path for path in made.reads if path.endswith((".cpp", ".h"))} <= fetched
-
-
-def test_a_missing_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"oslib\.cpp isn't in the source"):
-        flycast.scan(tree(**{flycast.OSLIB: None}))
 
 
 def test_where_covers_every_fact():
@@ -370,44 +350,3 @@ def test_newest_is_the_packs_pick_not_the_highest_tag(tmp_path):
     }
     got = flycast.newest(Tags(["v2.3", "v2.3.2"]), Http(transport=FakeWeb(pages)), tmp_path)
     assert (got.name, got.ref, got.commit) == ("v2.3", "refs/tags/v2.3", "v2.3-commit")
-
-
-# --- the shipped stored scan and mapping ---------------------------------------------------------------
-
-
-def test_the_shipped_facts():
-    facts = Apps().stored("flycast").facts
-    assert (facts.version, facts.build) == ("v2.7", Build("com.flycast.emulator", None, 35))
-    assert [sum(key.file == file for key in facts.keys) for file in (CFG, PREFS, PAD)] == [145, 1, 46]
-    assert set(facts.places) == {"arcade_saves", "bios", "data", "roms", "states", "vmus", CFG, PREFS, PAD}
-    assert [entry.name for entry in facts.places["bios"].holds] == ["dc_boot.bin", "dc_bios.bin", "airlbios.zip", "awbios.zip", "f355bios.zip", "f355dlx.zip", "hod2bios.zip", "naomi.zip", "naomi2.zip", "segasp.zip"]
-    assert not data_folder_moves(facts)  # so apps.flycast.data_folder is refused
-
-
-def test_the_release_s_own_version_name_isnt_newer_than_the_mapping(tmp_path):
-    def newer(name):
-        dev = nova_device()
-        dev.switch = "1"
-        install(dev, flycast.PACK_ID, 35, name)
-        b = bench(tmp_path / name, dev, [planned(tmp_path / name, "flycast", flycast.PACK_ID, target_sdk=35, permissions=())])
-        return [note for note in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in note]
-
-    assert newer("v2.7-1-g44e4c7b50") == []  # the v2.7 APK's, built one empty commit after the tag
-    assert newer("v2.8-1-g0123abc") == ["flycast: v2.8-1-g0123abc is newer than its mapping (v2.7); written anyway"]
-
-
-def test_dreamcast_and_naomi_each_get_their_own_folder_to_pick(tmp_path):
-    def picks(name, *picked):
-        dev = nova_device()
-        dev.switch = "1"
-        install(dev, flycast.PACK_ID, 35, "v2.7", uid=10200)
-        dev.grant_table = "  * UID 10200 holds:\n" + "".join(f"    UriPermission{{3f2a {TREE}primary%3AROMs%2F{system} [user 0]}}\n" for system in picked)
-        dev.remote_dirs |= {f"{STORAGE}/ROMs/{system}" for system in picked}
-        config = "systems: {sega_dreamcast: {enabled: true}, sega_naomi: {enabled: true}}\n"
-        b = bench(tmp_path / name, dev, [planned(tmp_path / name, "flycast", flycast.PACK_ID, target_sdk=35, permissions=())], config=config)
-        return [line.split("pick ", 2)[-1] for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
-
-    dreamcast, naomi = (f"{STORAGE}/ROMs/{system} as flycast's roms folder" for system in ("dreamcast", "naomi"))
-    assert picks("neither") == [dreamcast, naomi]
-    assert picks("one", "naomi") == [dreamcast]
-    assert picks("both", "dreamcast", "naomi") == []

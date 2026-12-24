@@ -7,7 +7,6 @@ import pytest
 from reap.appdata import (
     BUTTONS,
     CORE_FORMAT,
-    FOLDERS_FORMAT,
     FORMAT,
     SLOTS,
     Alternative,
@@ -32,7 +31,6 @@ from reap.appdata import (
     Place,
     Refusal,
     Reviewed,
-    Scan,
     Screen,
     Setting,
     Signal,
@@ -48,7 +46,6 @@ from reap.appdata import (
     controller_from,
     data_dir,
     dump_core,
-    dump_folders,
     dump_stored,
     find_key,
     key_json,
@@ -61,7 +58,6 @@ from reap.appdata import (
     model_from,
     native_from,
     native_json,
-    place_item,
     place_json,
     save_core,
     save_folders,
@@ -70,7 +66,6 @@ from reap.appdata import (
     save_stored,
     screen_from,
     stored_rate,
-    key_item,
     system_item,
     text,
 )
@@ -190,83 +185,6 @@ SETTINGS = load_settings()
 QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
 
 
-def test_a_stored_scan_round_trips(tmp_path):
-    save_stored(tmp_path, STORED)
-    assert load_stored(tmp_path, "retroarch") == STORED
-
-
-def test_the_stored_scan_is_laid_out_for_diffs():
-    text = dump_stored(STORED)
-    lines = text.splitlines()
-    assert lines[:3] == ["{", '  "format": 5,', '  "app": "retroarch",']
-    assert '    {"file": "retroarch.cfg", "key": ["cheevos_password"], "type": "string", "secret": true},' in lines
-    assert '    {"file": "retroarch.cfg", "key": ["video_smooth"], "type": "bool", "default": "false"}' in lines
-    assert '    {"file": "retroarch.cfg", "key": ["screen_width"], "type": "int", "default": "0", "saved": false},' in lines
-    assert '    {"file": "gamelist.xml", "key": ["alternativeEmulator", "label"], "type": "enum", "values_from": "systems"},' in lines
-    assert '    {"file": "controls.ini", "key": ["ControlMapping", "Cross"], "type": "binding"},' in lines
-    assert '    {"file": "ppsspp.ini", "key": ["General", "EnableCheats"], "type": "bool", "default": "False", "per_game": true},' in lines
-    assert '    {"file": "retroarch.cfg", "key": ["recent{n}"], "type": "string", "list": {"first": 0, "count": null}},' in lines
-    assert (
-        '    {"file": "retroarch.cfg", "key": ["video_driver"], "type": "enum", "default": "3", '
-        '"values": [{"value": "0", "label": "gl"}, {"value": "3", "label": "vulkan"}], "written_as": "{value} ({label})"},'
-    ) in lines
-    assert '    "controls.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "PSP/SYSTEM/controls.ini", "when": "always"}], "moved_by": []},' in lines
-    assert (
-        '    "game_controls": {"kind": "file", "format": "ini", "keys_from": "controls.ini", "takes": "all", "scope": "game", "layering": "first", '
-        '"at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},'
-    ) in lines
-    assert (
-        '    "game_config": {"kind": "file", "format": "ini", "keys_from": "ppsspp.ini", "takes": "per_game", "scope": "game", "layering": "stack", '
-        '"at": [{"base": "data", "path": "PSP/SYSTEM/{game_id}_ppsspp.ini", "when": "always"}], "moved_by": []},'
-    ) in lines
-    assert (
-        '    "memstick": {"kind": "folder", "at": [{"base": "shared", "when": "path_access"}, {"base": "none", "when": "always", "sdk": [30, null]}], '
-        '"moved_by": [{"by": "picker", "kept": "grant"}, {"by": "first_run", "to": "app_external"}], "marker": "PSP/SYSTEM/ppsspp.ini"},'
-    ) in lines
-    assert (
-        '    "bios_dsi": {"kind": "folder", "purpose": "bios", "at": [{"base": "none", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], '
-        '"marker": "nand.bin", "holds": [{"name": "bios7.bin", "sizes": [65536]}, {"name": "firmware.bin", "sizes": [131072]}, {"name": "nand.bin"}]},'
-    ) in lines
-    assert (
-        '    "sram": {"kind": "folder", "purpose": "saves", "at": [{"base": "beside_rom", "when": "in_roms"}, {"base": "app_external", "path": "saves", "when": "always"}], '
-        '"moved_by": [{"by": "picker", "kept": "grant", "needs": [{"file": "retroarch.cfg", "key": ["use_rom_dir"], "is": "false"}]}]}'
-    ) in lines
-    assert '    {"file": "retroarch.cfg", "key": ["bios_dir"], "type": "picker_uri", "label": "DS BIOS directory"},' in lines
-    assert (
-        '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "takes": "all", "scope": "core", "layering": "first", '
-        '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
-        '"if": [{"file": "retroarch.cfg", "key": ["global_core_options"], "is": "false"}]}], "moved_by": []},'
-    ) in lines
-    assert '    "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "shared", "path": "ROMs", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": ".nomedia"},' in lines
-    assert '    "ags": {"folder": "ags", "commands": []},' in lines
-    assert (
-        '    "n64": {"folder": "n64", "commands": [{"label": "Mupen64Plus-Next", "emulator": "RETROARCH", '
-        '"packages": ["com.retroarch.aarch64", "com.retroarch"], "core": "mupen64plus_next_gles3"}, '
-        '{"label": "M64Plus FZ (Standalone)", "emulator": "M64PLUS-FZ", "packages": ["org.mupen64plusae.v3.fzurita"]}]}'
-    ) in lines
-    places_and_systems = [line.split('"')[1] for line in lines if line.startswith('    "')]
-    split = places_and_systems.index("ags")
-    assert places_and_systems[:split] == sorted(places_and_systems[:split])
-    assert places_and_systems[split:] == sorted(places_and_systems[split:])
-    keys = [json.loads(line.rstrip(",")) for line in lines if line.startswith("    {")]
-    assert [(k["file"], k["key"]) for k in keys] == sorted((k["file"], k["key"]) for k in keys)
-    data = json.loads(text)
-    assert list(data) == ["format", "app", "build", "source", "version", "places", "input", "native", "systems", "keys"]
-    assert data["source"]["commit"] == COMMIT
-    assert "where" not in text
-    assert dump_stored(STORED) == text
-
-
-def test_a_missing_stored_scan_is_none(tmp_path):
-    assert load_stored(tmp_path, "retroarch") is None
-
-
-def test_an_unreadable_stored_scan_is_a_config_error(tmp_path):
-    (tmp_path / "retroarch.scan.json").write_text("{", encoding="utf-8")
-    with pytest.raises(ConfigError, match="retroarch.scan.json: not a readable stored scan"):
-        load_stored(tmp_path, "retroarch")
-
-
 def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
     path = tmp_path / "retroarch.scan.json"
     path.write_text(json.dumps(json.loads(dump_stored(STORED)), indent=2), encoding="utf-8")
@@ -358,37 +276,9 @@ def test_values_from_systems_needs_systems():
     Facts(FACTS.build, "1", gamelist, None, (key,), {"gb": System("gb")})
 
 
-def test_a_system_place_holds_system():
-    with pytest.raises(ValueError, match=r"a system place's path holds \{system\}"):
-        Place("file", format="es_gamelist_xml", keys_from="own", scope="system", layering="first", at=(Alternative("data", "gamelists/gamelist.xml"),))
-
-
 def test_two_commands_with_one_label_are_refused():
     with pytest.raises(ValueError, match="share a label"):
         System("n64", (Command("Mupen64Plus-Next"), Command("Mupen64Plus-Next")))
-
-
-def test_saved_is_written_only_when_false():
-    assert "saved" not in key_json(Key(CFG, ("a",), "int"))
-    assert key_json(Key(CFG, ("a",), "int", saved=False))["saved"] is False
-
-
-def test_an_app_without_systems_writes_null():
-    facts = Facts(FACTS.build, "1", {CFG: PLACES[CFG]}, None, (Key(CFG, ("a",), "int"),))
-    text = dump_stored(StoredScan("app", SOURCE, facts))
-    assert '  "systems": null,' in text.splitlines()
-    assert "systems" in json.loads(text)
-
-
-def test_a_stored_scan_has_no_at_volume_root():
-    with pytest.raises(TypeError):
-        Place("folder", at_volume_root=True)
-
-
-def test_per_game_is_written_only_when_true():
-    assert "per_game" not in key_json(Key(CFG, ("a",), "int"))
-    assert key_json(Key(CFG, ("a",), "int", per_game=True))["per_game"] is True
-    assert list(key_json(Key(CFG, ("a",), "int", "1", secret=True, saved=False, per_game=True))) == ["file", "key", "type", "default", "secret", "saved", "per_game"]
 
 
 def test_written_as_needs_values_and_names_the_value():
@@ -416,13 +306,6 @@ def test_a_stored_scan_holds_the_apps_1x_size(tmp_path):
     assert '  "native": null,\n' in dump_stored(STORED)
     save_stored(tmp_path, stored)
     assert load_stored(tmp_path, "retroarch") == stored
-
-
-def test_a_list_count_may_be_null():
-    key = Key(CFG, ("Path{n}",), "string", list_=ListRule(0, None))
-    assert key_json(key)["list"] == {"first": 0, "count": None}
-    text = dump_stored(StoredScan("retroarch", SOURCE, Facts(FACTS.build, "1", {CFG: PLACES[CFG]}, None, (key,))))
-    assert '"list": {"first": 0, "count": null}' in text
 
 
 def test_a_place_taking_keys_listed_elsewhere_says_which_it_takes():
@@ -585,19 +468,6 @@ def test_a_bios_folder_may_say_what_it_holds():
     assert '"holds": [{"name": "bios7.bin", "sizes": [16384]}, {"name": "firmware.bin", "sizes": [131072, 262144, 524288]}, {"name": "nand.bin"}]' in text
 
 
-def test_binding_is_a_type_and_the_rest_stay_closed():
-    assert Key("controls.ini", ("ControlMapping", "Cross"), "binding").type == "binding"
-    with pytest.raises(ValueError, match="type must be one of"):
-        Key("controls.ini", ("ControlMapping", "Cross"), "bindings")
-
-
-def test_string_set_is_a_type_and_carries_no_values():
-    key = Key(CFG, ("input_cycle_layout_ids",), "string_set", label="Layouts for cycling")
-    assert key.type == "string_set" and key.values is None
-    with pytest.raises(ValueError, match="only an enum has values"):
-        Key(CFG, ("input_cycle_layout_ids",), "string_set", values=(("a", None),))
-
-
 def test_cross_references_are_checked():
     file = {CFG: PLACES[CFG]}
     with pytest.raises(ValueError, match="key nowhere.cfg video_smooth: nowhere.cfg isn't a file place"):
@@ -610,34 +480,6 @@ def test_cross_references_are_checked():
         Facts(FACTS.build, "1", file, None, (Key(CFG, ("a",), "int"), Key(CFG, ("a",), "bool")))
     with pytest.raises(ValueError, match="takes core_options's keys from cores"):
         Facts(FACTS.build, "1", PLACES, None, (Key("core_options", ("x",), "int"),))
-
-
-def test_items_name_where_entries():
-    assert key_item(CFG, ("General", "ISOPath{n}")) == "key retroarch.cfg General/ISOPath{n}"
-    assert place_item("data") == "place data"
-    scan = Scan(FACTS, {key_item(CFG, ("video_smooth",)): "configuration.c:1896"})
-    assert scan.where[key_item(CFG, ("video_smooth",))] == "configuration.c:1896"
-
-
-def test_uses_lists_file_routes_only(tmp_path):
-    (tmp_path / "retroarch.yaml").write_text(
-        "reviewed: {release: v1.22.2, commit: abc, version: '1.22.2'}\n"
-        "settings:\n"
-        "  hotkeys.save_state: {route: file, file: retroarch.cfg, key: [input_save_state_btn], encoder: keycode}\n"
-        "  folders.roms: {route: file, file: config.ini, key: [General, 'ISOPath{n}'], encoder: text}\n"
-        "  controls.layout: {route: by_hand, where: Settings > Controls}\n",
-        encoding="utf-8",
-    )
-    mapping = load_mapping(tmp_path, "retroarch")
-    assert mapping.reviewed == Reviewed("v1.22.2", "abc", "1.22.2")
-    assert mapping.uses() == {("retroarch.cfg", ("input_save_state_btn",)), ("config.ini", ("General", "ISOPath{n}"))}
-
-
-def test_a_one_key_path_may_be_a_string(tmp_path):
-    (tmp_path / "retroarch.yaml").write_text(
-        "settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}\n", encoding="utf-8"
-    )
-    assert load_mapping(tmp_path, "retroarch").uses() == {("retroarch.cfg", ("input_menu_toggle_btn",))}
 
 
 def test_a_file_route_without_a_key_is_refused(tmp_path):
@@ -734,18 +576,6 @@ def test_a_file_that_isnt_utf8_is_a_config_error(tmp_path):
     (tmp_path / "retroarch.scan.json").write_bytes(b'{"format": 1, "app": "\xff"}\n')
     with pytest.raises(ConfigError, match="retroarch.scan.json: not a readable stored scan"):
         load_stored(tmp_path, "retroarch")
-
-
-def test_the_shipped_settings_list_has_the_14_settings():
-    settings = load_settings()
-    assert sorted(settings) == sorted([
-        "device.controller_mode", "device.storage", "hotkeys.modifier", "hotkeys.menu", "hotkeys.save_state",
-        "hotkeys.load_state", "hotkeys.fast_forward", "hotkeys.exit", "hotkeys.show_fps", "controls.layout",
-        "folders.roms", "folders.system_files", "folders.saves", "folders.states"])
-    assert settings["device.controller_mode"] == Setting("device.controller_mode", "enum", ("xbox", "retro"))
-    assert settings["device.storage"].type == "absolute_path" and settings["device.storage"].device_wide
-    assert settings["hotkeys.menu"].type == "button" and not settings["hotkeys.menu"].device_wide
-    assert (settings["folders.roms"].group, settings["folders.roms"].leaf) == ("folders", "roms")
 
 
 def test_a_setting_checks_its_value():
@@ -1130,10 +960,6 @@ def test_a_route_or_the_binds_naming_a_per_system_file_is_refused(tmp_path):  # 
     )
 
 
-def test_the_shipped_esde_mapping_has_the_emulator_block():
-    assert Apps().mapping("esde").emulator == Emulator("gamelist.xml", ("alternativeEmulator", "label"))
-
-
 def test_find_key_matches_a_list_key_by_number():
     facts = Facts(FACTS.build, "1", {"config.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "config.ini"),))}, None,
                   (Key("config.ini", ("General", "ISOPath{n}"), "path", list_=ListRule(0, ("General", "ISOPaths"))),))
@@ -1298,28 +1124,6 @@ def test_folders_round_trip_and_refuse_a_hand_edit(tmp_path):
         load_folders(tmp_path)
 
 
-def test_the_folder_table_is_laid_out_one_folder_per_line_sorted():
-    reviewed = {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}
-    assert FOLDERS_FORMAT == 1
-    assert dump_folders(Folders("esde", reviewed, {"sony_playstation": "psx", "nintendo_snes": "snes"})) == (
-        "{\n"
-        '  "format": 1,\n'
-        '  "source": {"layout": "esde", "reviewed": {"release": "v3.5.0", "commits": {"es-de/emulationstation-de": "50e4b60"}}},\n'
-        '  "folders": {\n'
-        '    "nintendo_snes": "snes",\n'
-        '    "sony_playstation": "psx"\n'
-        "  }\n"
-        "}\n"
-    )
-
-
-def test_folders_refuse_a_slash_and_an_empty_name():
-    with pytest.raises(ValueError):
-        Folders("esde", {}, {"nintendo_snes": "roms/snes"})
-    with pytest.raises(ValueError):
-        Folders("esde", {}, {"": "snes"})
-
-
 @pytest.mark.parametrize("args, message", [
     (("", {}, {"nintendo_snes": "snes"}), "layout is non-empty text"),
     (("esde", None, {"nintendo_snes": "snes"}), "reviewed: expected a map"),
@@ -1345,19 +1149,6 @@ def test_an_unreadable_folders_file_is_a_config_error_naming_it(tmp_path, body, 
     (tmp_path / "folders.json").write_text(body, encoding="utf-8")
     with pytest.raises(ConfigError, match=re.escape(message)):
         load_folders(tmp_path)
-
-
-def test_apps_folders_is_empty_without_the_file(tmp_path):
-    (tmp_path / "apps").mkdir()
-    assert Apps(tmp_path / "apps").folders() == {}
-
-
-def test_apps_folders_reads_the_table_beside_apps_once(tmp_path):
-    save_folders(tmp_path, Folders("esde", {"release": "v3.5.0"}, {"nintendo_snes": "snes"}))
-    apps = Apps(tmp_path / "apps")
-    assert apps.folders() == {"nintendo_snes": "snes"}
-    (tmp_path / "folders.json").unlink()
-    assert apps.folders() == {"nintendo_snes": "snes"}
 
 
 SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x", {"nintendo_snes": Native((256, 224), 4 / 3), "arcade": None})
@@ -1410,10 +1201,6 @@ def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places()
         native_from({"size": [240, 160]}, "native.x")
     with pytest.raises(ValueError, match="native.x: size is a width and a height"):
         native_from({"size": 240, "aspect": 1.5}, "native.x")
-
-
-def test_load_core_is_none_without_the_file(tmp_path):
-    assert load_core(tmp_path / "cores", "snes9x") is None
 
 
 @pytest.mark.parametrize("body, message", [

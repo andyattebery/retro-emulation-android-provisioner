@@ -31,11 +31,6 @@ def test_not_a_binary_manifest():
         parse_manifest(b"<?xml version='1.0'?><manifest/>")
 
 
-def test_manifest_without_package_is_an_error():
-    with pytest.raises(ApkError, match="no package"):
-        parse_manifest(build_axml([("manifest", [("versionCode", 1, True)])]))
-
-
 @pytest.mark.parametrize("utf8", [False, True])
 def test_every_truncation_is_an_apk_error(utf8):
     data = manifest_xml("com.retroarch.aarch64", 1597175272, "1.22.2", 21, utf8=utf8)

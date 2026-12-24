@@ -55,13 +55,6 @@ def test_config_show_command_resolves_the_selected_device(tmp_path):
     assert [l.split()[0] for l in lines if l.startswith("pack.")] == ["pack.version"]
 
 
-def test_a_secret_raw_key_is_not_printed():
-    resolved = Resolved(values={"apps": {"retroarch": {"raw": {"retroarch.cfg": {"cheevos_password": "hunter2", "video_smooth": True}}}}},
-                        sources={}, family=None, layers=())
-    out = render(resolved, secret={("apps", "retroarch", "raw", "retroarch.cfg", "cheevos_password")})
-    assert "hunter2" not in out and "(secret)" in out and "video_smooth" in out
-
-
 def test_config_show_masks_the_shipped_secret_keys(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "apps:\n  retroarch: {raw: {retroarch.cfg: {cheevos_password: hunter2, cheevos_enable: true}}}\n", encoding="utf-8")

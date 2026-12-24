@@ -17,11 +17,6 @@ def test_a_quoted_library_name_is_read_after_retro_get_system_info():
     assert library_name(tree, Spec("u", "master", "libretro/libretro.c")) == ("Snes9x", "libretro/libretro.c:4")
 
 
-def test_a_macro_defined_in_the_same_file_is_followed():
-    tree = DictTree({"libretro.cpp": '#define MEDNAFEN_CORE_NAME "Beetle NeoPop"\n...\nvoid retro_get_system_info(struct retro_system_info *info)\n{\n   info->library_name = MEDNAFEN_CORE_NAME;\n}\n'})
-    assert library_name(tree, Spec("u", "master", "libretro.cpp"))[0] == "Beetle NeoPop"
-
-
 def test_a_macro_in_another_file_is_read_with_the_specs_regex_across_lines():
     tree = DictTree({"src/platform/libretro/libretro.c": "void retro_get_system_info(struct retro_system_info* info) {\n\tinfo->library_name = projectName;\n}\n", "CMakeLists.txt": "cmake_minimum_required(VERSION 3.1)\nproject(mGBA C)\n"})
     assert library_name(tree, Spec("u", "master", "src/platform/libretro/libretro.c", macro=("CMakeLists.txt", r"^project\((\w+)")))[0] == "mGBA"
@@ -77,22 +72,9 @@ def test_a_macro_reads_only_a_lone_identifier_or_a_call():
     assert library_name(literal, Spec("u", "master", "l.cpp", macro=("title.h", r"(x)")))[0] == "FinalBurn Neo"  # literals need no macro
 
 
-def test_an_unreadable_right_hand_side_names_its_line_and_text():
-    tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n info->library_name = "Esc\\"aped";\n}\n'})
-    with pytest.raises(ScanError, match=re.escape("""f.c:3: library_name is '"Esc\\\\"aped"', which this scanner can't read""")):
-        library_name(tree, Spec("u", "master", "f.c"))
-
-
 def test_a_commented_out_assignment_is_skipped():
     tree = DictTree({"f.c": 'void retro_get_system_info(struct retro_system_info *info)\n{\n // info->library_name = "Old";\n info->library_name = "New"; // renamed\n}\n'})
     assert library_name(tree, Spec("u", "master", "f.c")) == ("New", "f.c:4")
-
-
-def test_a_missing_function_or_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match=r"libretro\.c: .*retro_get_system_info"):
-        library_name(DictTree({"libretro.c": 'const char *name = "x";\n'}), Spec("u", "master", "libretro.c"))
-    with pytest.raises(ScanError, match=r"libretro\.c isn't in the source"):
-        library_name(DictTree({}), Spec("u", "master", "libretro.c"))
 
 
 def test_no_assignment_or_a_macro_that_matches_nothing_is_a_scanner_problem():

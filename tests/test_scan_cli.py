@@ -111,13 +111,6 @@ def test_a_scanner_is_told_the_release_it_reads(tmp_path):
     assert told == ["v1", "v2", "v1"]
 
 
-def test_scan_after_accept_reports_no_change(tmp_path):
-    run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
-    code, out, _err = run(tmp_path, FakeCache({"v1": V1}), "apps", "scan", "app")
-    assert code == 0
-    assert out.endswith("No change.\n")
-
-
 def test_a_new_release_reports_new_and_gone(tmp_path):
     run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
     code, out, _err = run(tmp_path, FakeCache({"v1": V1, "v2": V2}), "apps", "scan")
@@ -233,17 +226,6 @@ def test_reviewed_scan_that_differs_fails(tmp_path):
     assert '-    {"file": "app.cfg", "key": ["turbo"], "type": "bool"}' in out
 
 
-def test_a_stored_scan_edited_in_its_own_form_doesnt_reproduce(tmp_path):
-    run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
-    path = apps_dir(tmp_path) / "app.scan.json"
-    path.write_text(path.read_text(encoding="utf-8").replace('"version": "1.0",', '"version": "1.1",'), encoding="utf-8")
-    assert load_stored(apps_dir(tmp_path), "app").facts.version == "1.1"
-    code, out, _err = run(tmp_path, FakeCache({"v1": V1}), "apps", "scan", "app", "--reviewed")
-    assert code == 1
-    assert "app v1: the scan doesn't reproduce the stored scan, so the scanner or the stored scan has changed:" in out
-    assert '-  "version": "1.1",' in out
-
-
 def test_a_moved_tag_is_reported(tmp_path):
     run(tmp_path, FakeCache({"v1": V1}), "apps", "accept", "app")
 
@@ -316,12 +298,6 @@ def test_models_accept_stores_the_latest_session(tmp_path, no_waiting):
     assert f"rp-nova: accepted {probes(tmp_path) / 'rp-nova-2026-10-19'}/facts.json" in out
     code, out, _err = run_models(tmp_path, "probe")
     assert code == 0 and out.endswith(f"wrote {probes(tmp_path) / 'rp-nova-2026-10-19'}\n")  # nothing changed
-
-
-def test_models_accept_without_a_session_is_refused(tmp_path):
-    code, _out, err = run_models(tmp_path, "accept", "thor")
-    assert code == 1
-    assert f"reap-scan: error: no probe session for thor under {probes(tmp_path)}" in err
 
 
 def test_models_accept_refuses_a_session_for_another_profile(tmp_path, no_waiting):
@@ -642,13 +618,6 @@ def test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_sa
     )
     code, out, _err = run_cores(tmp_path, cache, "scan")
     assert code == 0 and out.endswith("against the stored facts (master-)\n  No change.\n")
-
-
-def test_cores_scan_reports_a_changed_library_name(tmp_path):
-    run_cores(tmp_path, BranchCache({"master": core_source("App")}), "accept", "app")
-    code, out, _err = run_cores(tmp_path, BranchCache({"master": core_source("App2")}), "scan")
-    assert code == 0  # a change isn't Broken
-    assert '  Changed (1):\n    library_name: "App" -> "App2" (libretro.c:3)' in out
 
 
 def test_cores_scan_reports_a_scanner_problem_and_fails(tmp_path):

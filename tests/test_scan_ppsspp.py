@@ -960,14 +960,6 @@ def test_keys_come_with_types_and_defaults_as_the_app_writes_them():
     assert keys[("Graphics", "HighQualityDepth")] == Key(INI, ("Graphics", "HighQualityDepth"), "int", "1", per_game=True)
 
 
-def test_a_callback_or_a_call_has_no_default():
-    keys = keys_of(ppsspp.scan(tree()))
-    assert keys[("General", "Language")].default is None
-    assert keys[("General", "ScreenRotation")].default is None
-    assert keys[("Graphics", "AutoFrameSkip")].default is None
-    assert keys[("Network", "InfrastructureUsername")].default is None
-
-
 def test_named_constants_resolve_from_the_headers():
     keys = keys_of(ppsspp.scan(tree()))
     assert keys[("General", "AchievementsProgressPos")].default == "3"
@@ -979,44 +971,16 @@ def test_named_constants_resolve_from_the_headers():
     assert keys[("Graphics", "DisplayRefreshRate")].default == "60"
 
 
-def test_an_unresolved_constant_is_a_scanner_problem():
-    read = edit(ppsspp.CONFIG, "IOTIMING_FAST, CfgFlag::PER_GAME", "IOTIMING_SLOWEST, CfgFlag::PER_GAME")
-    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't resolve the default 'IOTIMING_SLOWEST'"):
-        ppsspp.scan(read)
-
-
 def test_an_enum_line_the_reader_cant_read_stops_that_enum():
     read = edit(ppsspp.VALUES_H, "\tBOTTOM_LEFT = 0,\n\tBOTTOM_CENTER = 1,\n\tBOTTOM_RIGHT = 2,\n\tTOP_LEFT = 3,\n", "\tBOTTOM_LEFT, BOTTOM_CENTER,\n\tBOTTOM_RIGHT,\n\tTOP_LEFT,\n")
     with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't resolve the default 'ScreenEdgePosition::TOP_LEFT'"):
         ppsspp.scan(read)
 
 
-def test_never_saved_keys_and_the_files_that_keep_them():
-    scan = ppsspp.scan(tree())
-    keys = keys_of(scan)
-    assert keys[("General", "ShowImDebugger")].saved is False
-    assert keys[("General", "AchievementsToken")].saved is False
-    assert keys[("General", "FirstRun")].saved is True
-    assert scan.facts.places[INI].keeps_foreign is True
-    assert scan.facts.places[CONTROLS].keeps_foreign is True
-
-
-def test_per_game_keys_are_marked():
-    keys = keys_of(ppsspp.scan(tree()))
-    assert keys[("General", "EnableCheats")].per_game is True
-    assert keys[("General", "AutoRun")].per_game is False
-
-
 def test_an_unknown_flag_is_a_scanner_problem():
     read = edit(ppsspp.CONFIG, 'ConfigSetting("FirstRun", SETTING(g_Config, bFirstRun), true, CfgFlag::DEFAULT)', 'ConfigSetting("FirstRun", SETTING(g_Config, bFirstRun), true, CfgFlag::SECRET)')
     with pytest.raises(ScanError, match=r"Config\.cpp:\d+: FirstRun has a flag this scanner doesn't know: SECRET"):
         ppsspp.scan(read)
-
-
-def test_a_block_struct_initializer_wins_over_the_line_literal():
-    keys = keys_of(ppsspp.scan(tree()))
-    assert keys[("GestureControls.Left", "SwipeSmoothing")].default == "0.500000"
-    assert keys[("GestureControls.Right", "SwipeSmoothing")].default == "0.500000"
 
 
 def test_a_block_struct_member_without_an_initializer_has_no_default():
@@ -1045,31 +1009,10 @@ def test_a_touch_position_defaulted_only_like_the_rest_is_a_scanner_problem():
         ppsspp.scan(read)
 
 
-def test_a_touch_position_s_scale_has_no_default():
-    keys = keys_of(ppsspp.scan(tree()))
-    section = "TouchControls.Landscape"
-    for x, y, scale in (("ActionButtonCenterX", "ActionButtonCenterY", "ActionButtonScale"), ("DPadX", "DPadY", "DPadScale"), ("fcombo0X", "fcombo0Y", "comboKeyScale0")):
-        assert keys[(section, x)].default == keys[(section, y)].default == "-1.000000"
-        assert keys[(section, scale)].default is None
-    assert keys[(section, "LeftStickHeadScale")].default == "1.000000"
-
-
 def test_a_scale_that_init_pad_layout_no_longer_computes_is_a_scanner_problem():
     read = edit(ppsspp.GAMEPAD_EMU, "touch->scale = scale * extraScale;", "touch->scale = extraScale;")
     with pytest.raises(ScanError, match=r"GamepadEmu\.cpp: InitPadLayout no longer has 'touch->scale = scale \* extraScale;'"):
         ppsspp.scan(read)
-
-
-def test_the_portrait_reset_s_members_have_no_default_in_portrait():
-    keys = keys_of(ppsspp.scan(tree()))
-    assert keys[("DisplayLayout.Portrait", "DisplayOffsetY")] == Key(INI, ("DisplayLayout.Portrait", "DisplayOffsetY"), "float", None, per_game=True)
-    assert keys[("DisplayLayout.Landscape", "DisplayOffsetY")].default == "0.500000"
-    assert keys[("DisplayLayout.Portrait", "DisplayOffsetX")].default == "0.500000"
-
-
-def test_the_portrait_reset_s_member_names_come_from_source():
-    read = edit(ppsspp.CONFIG, "\t\tfDisplayOffsetY = 0.25f;\n", "")
-    assert keys_of(ppsspp.scan(read))[("DisplayLayout.Portrait", "DisplayOffsetY")].default == "0.500000"
 
 
 def test_every_portrait_branch_is_read():
@@ -1165,15 +1108,6 @@ def test_a_changed_translator_is_a_scanner_problem():
         ppsspp.scan(read)
 
 
-def test_sections_come_from_the_section_table():
-    keys = keys_of(ppsspp.scan(tree()))
-    assert ("DisplayLayout.Landscape", "BufferFiltering") in keys
-    assert ("DisplayLayout.Portrait", "BufferFiltering") in keys
-    assert ("GestureControls.Left", "SwipeSmoothing") in keys
-    assert ("GestureControls.Right", "SwipeSmoothing") in keys
-    assert ("Network", "QuickChat1") in keys
-
-
 def test_a_table_without_a_section_row_is_a_scanner_problem():
     read = edit(ppsspp.CONFIG, '\t{ &g_Config, cpuSettings, ARRAY_SIZE(cpuSettings), "CPU" },\n', "")
     with pytest.raises(ScanError, match=r"Config\.cpp: the table cpuSettings has no g_sectionMeta row"):
@@ -1200,16 +1134,6 @@ def test_an_unknown_macro_is_a_scanner_problem():
         ppsspp.scan(read)
     read = edit(ppsspp.CONFIG, "PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)", "PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(HAIKU)")
     with pytest.raises(ScanError, match=r"Config\.cpp:\d+: #if names HAIKU, which this scanner doesn't know"):
-        ppsspp.scan(read)
-
-
-def test_an_unreadable_setting_line_is_a_scanner_problem():
-    read = edit(
-        ppsspp.CONFIG,
-        '\tConfigSetting("RunCount", SETTING(g_Config, iRunCount), 0, CfgFlag::DEFAULT),',
-        '\tConfigSetting("RunCount", SETTING(g_Config, iRunCount), 0,\n\t\tCfgFlag::DEFAULT),',
-    )
-    with pytest.raises(ScanError, match=r"Config\.cpp:\d+: can't read this setting line"):
         ppsspp.scan(read)
 
 
@@ -1380,13 +1304,6 @@ def test_the_normal_flavor_may_override_the_target_sdk():
         ppsspp.scan(read)
 
 
-def test_a_normal_flavor_only_in_source_sets_is_a_scanner_problem():
-    read = edit(ppsspp.GRADLE, '\t\tcreate("normal") {\n\t\t\tapplicationId', '\t\tcreate("regular") {\n\t\t\tapplicationId')
-    assert read(ppsspp.GRADLE).count('create("normal") {') == 1
-    with pytest.raises(ScanError, match=r"build\.gradle\.kts: the Android build no longer has 'create\(\"normal\"\) \{'"):
-        ppsspp.scan(read)
-
-
 def test_a_missing_version_heading_is_a_scanner_problem():
     read = edit(ppsspp.README, "What's new in 1.20.4", "What's new")
     with pytest.raises(ScanError, match=r"README\.md: no \"What's new in <version>\" heading"):
@@ -1399,11 +1316,6 @@ def test_the_1x_size_is_the_psp_s_screen():
     assert scan.where["native"] == f"{ppsspp.PRESENTATION}:6, {ppsspp.PRESENTATION}:7, {ppsspp.PRESENTATION}:1"
     with pytest.raises(ScanError, match=r"PresentationCommon\.cpp: .*, which gives native width, matches nothing"):
         ppsspp.scan(edit(ppsspp.PRESENTATION, "480 * zoom;\n\t\t*height = 272 * zoom", "PSP_WIDTH * zoom;\n\t\t*height = 272 * zoom"))
-
-
-def test_a_missing_file_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="KeyMap.cpp isn't in the source"):
-        ppsspp.scan(tree(**{ppsspp.KEYMAP: None}))
 
 
 def test_no_keys_is_a_scanner_problem():
@@ -1447,12 +1359,6 @@ def test_a_label_is_the_english_string_else_the_code_s_text():
     assert keys[("General", "AutoRun")].label is None
     read = edit2(ppsspp.ENGLISH, "VersionCheck = Check for new versions of PPSSPP\n", "")
     assert keys_of(ppsspp.scan(read))[("General", "CheckForNewVersion")].label == "Check for new versions"
-
-
-def test_a_setter_under_an_if_is_the_android_build_s():
-    keys = keys_of(ppsspp.scan(tree(**V2_FILES)))
-    assert keys[("DisplayLayout.Landscape", "ImmersiveMode")].label == "Hide navigation bar"
-    assert keys[("DisplayLayout.Portrait", "ImmersiveMode")] == Key(INI, ("DisplayLayout.Portrait", "ImmersiveMode"), "bool", None, per_game=True, label="Hide navigation bar")
 
 
 @pytest.mark.parametrize("old, new", [

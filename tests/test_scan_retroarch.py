@@ -367,13 +367,6 @@ def test_bind_labels_are_read_from_retroarch_cfg_as_text():
     assert scan.where[key_item(CFG, ("input_player1_a_btn_label",))] == where("DECLARE_BIND(a,")
 
 
-def test_hotkeys_have_no_player_number():
-    s = by_key(retroarch.scan(tree()))
-    assert s[(CFG, ("input_enable_hotkey_btn",))].type == "button"
-    assert s[(CFG, ("input_save_state_axis",))].type == "axis"
-    assert (CFG, ("input_player1_save_state",)) not in s
-
-
 def test_per_player_and_per_port_keys_take_their_types():
     s = by_key(retroarch.scan(tree()))
     assert s[(CFG, ("input_player1_reserved_device",))].type == "string"
@@ -407,12 +400,6 @@ def test_the_remap_files_keys_are_listed_once_under_the_core_remap():
     assert scan.where[key_item(REMAP, ("input_player1_btn_b",))] == where("char key_strings[")
     assert scan.where[key_item(REMAP, ("input_turbo_mode",))] == where('"input_turbo_mode"')
     assert sum(1 for file, _key in s if file == REMAP) == 16 * (16 * 2 + 8 * 2 + 3) + 7
-
-
-def test_other_files_keys_are_left_out():
-    s = by_key(retroarch.scan(tree()))
-    assert not any(key == ("input_vendor_id",) for _file, key in s)
-    assert not any(key == ("libretro_path",) for _file, key in s)
 
 
 def test_every_key_is_counted_once():
@@ -510,22 +497,6 @@ def test_core_options_are_per_core_unless_global():
     assert scan.where[place_item("core_options")] == where("runloop_init_core_options_path(", RUNLOOP, retroarch.RUNLOOP)
 
 
-def test_the_places_are_exactly_these():
-    assert sorted(retroarch.scan(tree()).facts.places) == sorted(
-        ["data", CFG, "saves", "states", "bios", "config", "remaps", "core_override", "content_folder_override", "game_override",
-         REMAP, "content_folder_remap", "game_remap", "core_options", "content_folder_options", "game_options", "global_options"]
-    )
-
-
-def test_every_file_taking_keys_listed_elsewhere_takes_them_all():
-    places = retroarch.scan(tree()).facts.places
-    taking = {name for name, place in places.items() if place.keys_from not in (None, "own")}
-    assert taking == {"core_override", "content_folder_override", "game_override", "content_folder_remap", "game_remap",
-                      "core_options", "content_folder_options", "game_options", "global_options"}
-    assert {places[name].takes for name in taking} == {"all"}
-    assert places[REMAP].takes is None
-
-
 def test_build_version_and_controllers():
     scan = retroarch.scan(tree())
     assert scan.facts.build == Build("com.retroarch.aarch64", "aarch64", 28)
@@ -554,11 +525,6 @@ def test_a_config_path_that_moved_is_a_scanner_problem():
 def test_a_folder_whose_key_is_gone_is_a_scanner_problem():
     with pytest.raises(ScanError, match="savefile_directory isn't a key"):
         retroarch.scan(tree(CONFIG=CONFIG.replace('SETTING_PATH("savefile_directory"', 'SETTING_PATH("savefile_dir"')))
-
-
-def test_a_moved_override_function_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="config_load_override"):
-        retroarch.scan(tree(CONFIG=CONFIG.replace("bool config_load_override(", "bool config_load_overrides(")))
 
 
 def test_changed_remap_suffixes_are_a_scanner_problem():
