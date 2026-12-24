@@ -111,7 +111,8 @@ _NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 _HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
 _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
-_SET = re.compile(r"(?:\bprefs|\bAppPrefs\([^()]*\))\.(\w+)(?: = |\(| \{)")  # or a function of theirs called
+_OURS = "val prefs = remember { AppPrefs(context) }"  # how the screen gets the settings
+_MENTIONED = re.compile(r"\bprefs\b(?:\.(\w+))?|\bAppPrefs\(")
 _DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
 _DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
 _OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
@@ -170,8 +171,9 @@ class _Screen:
     It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
     choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
     the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
-    scanner problem, and so is a part of the list that isn't in PARTS, and anything else that sets a property or is given
-    the settings, unless LEFT names it. A row that has left the screen is none: its key has no label then."""
+    scanner problem, and so is a part of the list that isn't in PARTS, and any setting this file so much as mentions (every
+    one it can change shows its value first) that no row read here sets, unless LEFT names it. A row that has left the
+    screen is none: its key has no label then."""
 
     def __init__(self, read: android.Reader) -> None:
         self.text = kotlin.code(read(SCREEN), SCREEN)
@@ -188,35 +190,37 @@ class _Screen:
         self.title, self.list = self._title(screens[0]), screens[0].block
         self.debug = self._debug_only()
         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
-        parts = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list) if not _inside(call.start, self.debug)]
+        parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
         margin = min((self._column(call) for call in parts if call.name == "Section"), default=0)
+        in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
         for call in parts:
-            # A heading is straight in the list, not in an `if` there. A Text that is, and not in a row, could be one.
             straight = self._column(call) == margin
-            if call.name == "Text" and straight or call.name in {"Section", *LEFT} and not straight:
+            if call.name in {"Section", *LEFT} and not straight or call.name == "Text" and not _inside(call.start, in_rows):
+                # A heading in an `if` is there for some rows and not others, and a Text in no row could be a heading.
                 raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
             if call.name == "Section" or call.name in LEFT:
                 self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
-            elif call.name not in PARTS:
+            elif call.name not in PARTS and (straight or call.name[0].isupper()):
                 raise ScanError(f"{self._at(call.start)}: the list has {call.name}, which this scanner doesn't read")
+        self.left = [(call.start, call.end) for call in parts if call.name in LEFT]
 
     def rows(self) -> dict[str, Row]:
         """The row of each key the screen shows."""
-        known = list(self.debug)  # the text read here, or passed over
         rows: dict[str, Row] = {}
+        mentioned = [(found.start(), found[1]) for found in _MENTIONED.finditer(self.text.replace(_OURS, " " * len(_OURS)))]
+        known = {*LEFT, *(name for start, name in mentioned if _inside(start, self.debug))}
         for call in kotlin.calls(self.text, "SwitchItem|ChoiceDialog", SCREEN):
             if _inside(call.start, self.debug):
                 continue
-            known.append((call.start, call.end))
             at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
             choice = call.name == "ChoiceDialog"
             sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
-            others = {found[1] for found in _SET.finditer(self.text, call.start, call.end)} - {sets[1] if sets else None, *LEFT}
-            if sets is None and title in LEFT and not others:
+            if sets is None and title in LEFT:
                 continue
             key = self.keys.get(sets[1]) if sets else None
-            if sets is None or key is None or others:
+            if sets is None or key is None:
                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
+            known.add(sets[1])
             start = self._opener(sets[2], title, at) if choice else call.start
             if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
                 continue
@@ -229,10 +233,10 @@ class _Screen:
                 raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
             values = self._values(call, at) if choice and title not in LEFT else None
             rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
-        given = [call for call in kotlin.calls(self.text, r"\w+", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
-        for start, name in [(found.start(), found[1]) for found in _SET.finditer(self.text)] + [(call.start, call.name) for call in given]:
-            if name not in LEFT and not _inside(start, known):
-                raise ScanError(f"{self._at(start)}: {name} is a setting, or a part of the screen with some, that this scanner doesn't read")
+        for start, name in mentioned:
+            if name not in known and not _inside(start, self.left):
+                what = f"{name} is a setting this scanner finds no row for" if name else "the settings are handed to something this scanner doesn't read"
+                raise ScanError(f"{self._at(start)}: {what}")
         if not rows:
             raise ScanError(f"{SCREEN}: no setting this scanner reads")
         return rows
