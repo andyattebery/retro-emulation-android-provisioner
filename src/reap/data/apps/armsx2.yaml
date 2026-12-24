@@ -18,3 +18,7 @@ settings:
   hotkeys.show_fps:     {route: by_hand, where: "Settings > Hotkeys: Cycle Perf Stats (OSD)"}
   controls.layout:      {route: by_hand, where: "Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle",
                          values: {xbox: "Cross on the south button, Circle east, Square west, Triangle north", nintendo: "Cross on the east button, Circle south, Square north, Triangle west"}}
+  display.aspect:           {route: by_hand, file: ARMSX2.xml, key: [config.global, aspectRatio], values: {original: "1", "4:3": "2", "16:9": "3", stretch: "0"}}
+  display.filter:           {route: by_hand, file: ARMSX2.xml, key: [config.global, displayBilinear], values: {nearest: "0", bilinear: "1"}}
+  display.backend:          {route: by_hand, file: ARMSX2.xml, key: [config.global, renderer], values: {opengl: opengl, vulkan: vulkan}}
+  display.resolution_scale: {route: by_hand, file: ARMSX2.xml, key: [config.global, upscaleFloat]}

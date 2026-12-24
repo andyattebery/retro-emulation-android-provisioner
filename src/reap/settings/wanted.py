@@ -212,7 +212,8 @@ def _route(
         if key.values is not None and theirs not in dict(key.values):
             return Note(f"{app} {name}: it has no {text(value)}")
         shown = dict(key.values or ()).get(theirs) or theirs
-        return Instruction(name, f"{name}: {route.where}: {key.label} = {shown}", is_default=theirs == key.default)
+        where = " > ".join(key.menu_path) if key.menu_path is not None else route.where
+        return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord

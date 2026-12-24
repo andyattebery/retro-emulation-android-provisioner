@@ -419,7 +419,7 @@ Each route:
 | route | holds | checked |
 |---|---|---|
 | `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; `values` as below |
-| `by_hand` | `where`: where the setting is in the app; optionally `values`, and `file` and `key` for a setting whose key the scan labels: `where` is then the screen it's on, and `plan` adds the key's label and the value's | text; `file` and `key` as for `binds`, with a `label`; `values` as below |
+| `by_hand` | `where`: where the setting is in the app; optionally `values`, and `file` and `key` for a setting whose key the scan labels: `plan` then gives the key's label and the value's, under its `menu_path`, or under `where`, the screen it's on, for a key without one | text; `file` and `key` as for `binds`, with a `label`; `where` exactly when the key has no `menu_path`; `values` as below |
 | `import` | `file`: what reap writes for the app to import; `start: tap`, or `intent: <action>` for an intent the app exports | the shape only; **provisional** until the gate |
 | `automation` | `actions`: a non-empty list of adb steps; optionally `check`: what to look for on the screen afterwards | the shape only; **provisional** until the gate |
 
@@ -495,7 +495,7 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   typed: melonDS's resolution scale of 3 is `Settings > Video: Internal resolution = 3x native (768x576)`. Its `values`, required for an enum setting,
   each name one the key can hold. One of the setting's may be missing where nothing the app calls a value of that key is
   that word: melonDS's renderer is `Software` or `OpenGL`, so `plan` notes `melonds display.backend: it has no vulkan`, and a
-  release that adds one makes the missing entry an error. A scan in which such a key has lost its label is Broken.
+  release that adds one makes the missing entry an error. A scan in which such a key has lost its label or its `menu_path` is Broken.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
@@ -1128,7 +1128,7 @@ The report has these sections:
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
   can't be read, the name is still compared.
 - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
-  has lost its label. Give that
+  has lost its label or its `menu_path`. Give that
   setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.

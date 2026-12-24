@@ -43,6 +43,11 @@ def test_a_key_a_mapping_sends_you_to_is_broken_when_it_loses_its_label():
     report = compare("app", "v2", "c2c2c2c2", stored, OLD, speed, speed)
     assert report.broken == ["key a.cfg speed lost its label (was in v1): a mapping sends you to it"] and report.failed
     assert compare("app", "v2", "c2c2c2c2", stored, OLD, speed).broken == []  # one it writes needs none
+    placed = replace(labelled, keys=tuple(replace(key, menu_path=("Settings",)) if key.label else key for key in labelled.keys))
+    moved = make_scan({})
+    moved = replace(moved, facts=labelled)
+    assert compare("app", "v2", "c2c2c2c2", replace(stored, facts=placed), moved, speed, speed).broken == [
+        "key a.cfg speed lost its menu_path (was in v1): a mapping sends you to it"]
 
 
 def test_the_same_facts_from_other_lines_are_no_change():

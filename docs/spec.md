@@ -35,7 +35,7 @@ partly built. Updated 2026-12-24.
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
   - the nightly run in [Maintenance](#maintenance);
-  - ARMSX2's and hakuX's display lines, and the shaders and core options in [Planned](#planned-later-revisions).
+  - the shaders and core options in [Planned](#planned-later-revisions).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
