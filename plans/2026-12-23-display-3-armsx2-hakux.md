@@ -43,11 +43,12 @@ findings are in.
   setting the screen so much as mentions that no row read here sets, however it is changed; a heading inside an `if`, and a
   text in no row, which could be a heading; a text with a line break or two spaces; and a property, a label function or a
   value given twice. **ARMSX2's stop it too** (Task 4's implementer tried about 80): any
-  setting the tab's two files read or change with no row for it; a row shown only on a condition that isn't about a setting,
-  as a game's own settings are, which three other tabs of the app have today; a row given an argument the reader doesn't
-  know, or one that changes its setting in two ways; a part with a lower-case name given the settings; another map of
-  English texts; a level above the tab; a title that isn't one of the app's texts; another way of saving the settings; and a
-  setting the app leaves out of its bug reports, as it does its one secret, that the scanner doesn't know.
+  setting the tab's two files read or change with no row for it; a row that may not be there, since it stands in anything
+  but its function, the tab's own parts and an `if` about a setting, or after a `return`: three other tabs of the app have
+  parts that only a game's own settings show; a row given an argument the reader doesn't know, or one that changes its
+  setting in two ways; a part with a lower-case name given the settings; another map of English texts; a level above the
+  tab; a title that isn't one of the app's texts; another way of saving the settings; and a setting the app leaves out of
+  its bug reports, as it does its one secret, that the scanner doesn't know.
 
 ## Decided by the user, 2026-12-23
 
@@ -153,7 +154,12 @@ of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
   sharpening that is off. None is one of the four plan 4 needs, and hakuX has none. On any other condition the scan stops.
 - **What a slider shows.** Two of ARMSX2's 14 show hundredths of what they save, and one could show the opposite: the key has
   the row's label, and nothing says so. None is one of plan 4's.
-- **A secret that neither its name nor the app gives away.** It is stored without `secret`, as New.
+- **A secret that neither its name nor the app's list gives away.** It is stored without `secret`, as New.
+- **What only a contrived release would do.** Each was tried on ARMSX2's real source and goes by: a condition that asks a
+  function about a setting, or a `val` with an `if` of its own; a part drawn by a call on an expression
+  (`LocalHdr.current?.Rows(state)`); a slider that saves another setting than its reset does; settings changed on their way
+  through `saveGlobal`; a text added after the settings' title; tabs put in groups outside their list; a default under
+  0.001, which the app would write with an exponent.
 - **A default a first run changes.** On a device without Vulkan 1.1 a new ARMSX2 install starts with `renderer` at `auto`
   (`config/ConfigStore.kt:290-293`); the scan has `vulkan`. Nothing else differs at a first run.
 - **A text in another language than English.**
@@ -209,7 +215,7 @@ and newer ones are ever scanned.
 - **A release adds a row in a shape the reader doesn't know,** hands rows to a function in another file, or groups them under
   a new kind of heading. The scan has to stop with the file and line, never store a wrong label, value or place:
   `test_a_settings_screen_that_changed_shape_is_a_scanner_problem` (task 3, 33 cases),
-  `test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem` (task 4, 61 cases). A row that leaves the screen is the
+  `test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem` (task 4, 65 cases). A row that leaves the screen is the
   exception above: Changed, not a stop.
 - **A choice's values shift under it:** an item is added to the labels and not to the ids, or the row saves something
   other than what it shows. The wrong pairs would send someone to the wrong setting: the "its values" cases of the same two
@@ -1556,12 +1562,13 @@ function of its two files it calls, so a row is under the titles its function is
 
 **Files:**
 - Create: `src/reap/scan/apps/armsx2settings.py`, `tests/armsx2_tree.py`
-- Modify: `src/reap/scan/apps/kotlin.py` (`items`), `src/reap/scan/apps/armsx2.py`
+- Modify: `src/reap/scan/apps/kotlin.py` (`around`, `items`), `src/reap/scan/apps/armsx2.py`
 - Modify: `src/reap/data/apps/armsx2.scan.json`, by the script in Step 6
-- Test: `tests/test_scan_armsx2settings.py`, `tests/test_scan_armsx2.py`
+- Test: `tests/test_scan_armsx2settings.py`, `tests/test_scan_armsx2.py`, `tests/test_scan_kotlin.py`
 
 **Interfaces:**
-- Consumes: `kotlin` (Task 2), whose `items(expression, path, of="listOf")` takes the name of another call here;
+- Consumes: `kotlin` (Task 2), whose `items(expression, path, of="listOf")` takes the name of another call here, and which
+  gains `around(text, index, path, start) -> list[int]`, where each bracket open at an index opens;
   `android.constant_values`.
 - Produces: `armsx2settings.keys(read, file, where) -> list[Key]`, which adds each key's place to `where`;
   `armsx2settings.FILES`, `SETTINGS`, `STORE`, `TAB`, `BACKEND`, `HUB`, `ENGLISH`, `SCRUBBER`, `SAVED_AS`, `LEFT`,
@@ -1706,7 +1713,6 @@ fun RendererTab(state: MutableState<Settings>) {
             ) {
                 apply(s.copy(display = s.display.copy(gsSplitChoice = it)))
             }
-            val presetIndex = UPSCALE_OPTIONS.indexOfFirst { abs(it.value - s.output.upscaleFloat) < 0.01f }
             val upscaleIndex = if (showCustom) customIndex else presetIndex
             SegmentedGridRow(
                 label = str("renderer.upscale.label"),
@@ -1917,12 +1923,13 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
 def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     where = {}
     scanned(where=where)
-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:66"
+    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:65"
     assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:71, {BACKEND}:7"
     assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:83" and len(where) == 14
 
 
 FXAA = "s.graphics.copy(fxaa = it)"
+PART = "            OverlayArtSection(s) { apply(it) }\n"
 
 
 @pytest.mark.parametrize("path, old, new, problem", [
@@ -1958,15 +1965,19 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
     (TAB, "            SettingsDivider()\n", '            GroupTitle(str("renderer.section.overlayArt"))\n', "the Renderer tab shows GroupTitle, which this scanner doesn't read"),
-    (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "showOverscan is a setting this scanner finds no row for"),
-    (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "showOverscan is a setting this scanner finds no row for"),
+    (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
+    (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
     # a row
-    (TAB, "if (upscaleIndex == customIndex)", "if (upscaleIndex == customIndex && scope == SettingsScope.Game)", "IntSliderRow is only shown on a condition that isn't about a setting: upscaleIndex == customIndex && scope == SettingsScope.Game"),
-    (TAB, "            OverlayArtSection(s) { apply(it) }\n", "            if (tv) {\n                Spacer()\n            } else {\n                OverlayArtSection(s) { apply(it) }\n            }\n", "OverlayArtSection is only shown on a condition that isn't about a setting: tv"),
-    (TAB, "            RendererBackendSection(state)\n", "            when (scope) {\n                SettingsScope.Global -> RendererBackendSection(state)\n            }\n", "RendererBackendSection is only shown on a condition that isn't about a setting: scope"),
-    (TAB, "            RendererBackendSection(state)\n", "            if (tv)\n                RendererBackendSection(state)\n", "RendererBackendSection is only shown on a condition that isn't about a setting: tv"),
-    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    if (tv) return\n", "IntSliderRow is only shown on a condition that isn't about a setting: tv"),
+    (TAB, PART, f"            if (s.graphics.fxaa && scope == SettingsScope.Game) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa && scope == SettingsScope.Game"),
+    (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv"),
+    (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else if (s.graphics.fxaa) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv && s.graphics.fxaa"),
+    (TAB, PART, f"            if (tv)\n                Spacer()\n            else\n{PART}", "OverlayArtSection may not be there: it rests on an else"),
+    (TAB, PART, f"            LocalGame.current?.let {{ game ->\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),
+    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: a return comes before it"),
+    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if (tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
+    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return\n", "IntSliderRow may not be there: a return comes before it"),
     (TAB, 'field = "displayBilinear",\n', 'field = "displayBilinear",\n                hidden = setOf(1),\n', "displayBilinear's row is given hidden, which this scanner doesn't read"),
+    (TAB, "                s.graphics.fxaa,\n", "                s.graphics.fxaa,\n                isAdreno,\n", "fxaa's row is given isAdreno, which this scanner doesn't read"),
     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
     (TAB, '                field = "fxaa",\n', "", "a row whose setting isn't the one it names, none"),
     (TAB, FXAA, "s.graphics.copy(shaderChainEnabled = it)", "a row whose setting isn't the one it names, fxaa"),
@@ -1978,7 +1989,7 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (TAB, 'str("renderer.fxaa.label")', 'str("renderer.fxaa.label") + suffix', 'a label this scanner doesn\'t read: str("renderer.fxaa.label") + suffix'),
     # its values
     (TAB, 'listOf(str("common.off"), "Smooth")', 'listOf("common.off", "Smooth")', 'a label this scanner doesn\'t read: "common.off"'),
-    (TAB, "copy(displayBilinear = it))) }", "copy(displayBilinear = it))); if (it == 1) apply(s.copy(graphics = s.graphics.copy(displayBilinear = 2))) }", "the values of displayBilinear are given in a way this scanner doesn't read"),
+    (TAB, "copy(displayBilinear = it))) }", "copy(displayBilinear = it))); if (it == 1) apply(s.copy(graphics = s.graphics.copy(fxaa = true, displayBilinear = 2))) }", "the values of displayBilinear are given in a way this scanner doesn't read"),
     (TAB, "s.output.aspectRatio.coerceIn(0, 2)", "s.output.aspectRatio.coerceIn(0, 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, "copy(aspectRatio = it)", "copy(aspectRatio = it + 1)", "the values of aspectRatio are given in a way this scanner doesn't read"),
     (TAB, 'listOf("Stretch", "Auto", "4:3")', "SHAPES.map { str(it) }", "the values of aspectRatio are given in a way this scanner doesn't read"),
@@ -2001,6 +2012,7 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
     (SETTINGS, "    val fxaa: Boolean = false,\n", "    /** A cheap pass (off by default). */\n    val fxaa: Boolean =\n        false,  // was on\n"),
     (TAB, "                label = str(\"renderer.displayMode.label\"),\n                // A new shape goes last.\n", "                // A new shape goes last, here and in the menu's copy.\n                label = str(\"renderer.displayMode.label\"),\n"),
     (SETTINGS, 'renderer: String = "vulkan"', "renderer: String = Settings.RENDERER_VULKAN"),
+    (TAB, PART, f"            val smooth = s.graphics.displayBilinear != 0\n            if (smooth || s.graphics.fxaa) {{\n{PART}            }}\n"),  # while another setting is on
     (TAB, "            SettingsDivider()\n", "            /* SegmentedRow(label = old) */\n            SettingsDivider()\n"),
     (HUB, 'SettingsSection(SettingsCategory.General, "tab.app", "a"),\n', ""),
     (BACKEND, "@Composable\nfun RendererBackendSection(", "private fun OverlayArtSection() {\n}\n\n@Composable\nfun RendererBackendSection("),  # the tab has its own
@@ -2061,12 +2073,31 @@ index 3950107..83e75a3 100644
      assert {name for name in names if not name.startswith("pad.")} == {"systemDir", "bios", "romsDirs"}
 ```
 
+`tests/test_scan_kotlin.py`:
+
+```diff
+diff --git a/tests/test_scan_kotlin.py b/tests/test_scan_kotlin.py
+index 2a81248..7bed2e7 100644
+--- a/tests/test_scan_kotlin.py
++++ b/tests/test_scan_kotlin.py
+@@ -18,6 +18,7 @@ def test_comments_are_blanked_and_everything_else_stays_where_it_was():
+ def test_a_bracket_or_a_comma_inside_a_text_never_counts():
+     text = 'f("a)", \')\', "${g(")", 1)}, b", h { it[0], 1 }, """raw " ) """) + 1'
+     assert text[kotlin.close(text, 1, FILE) :] == " + 1"
++    assert kotlin.around(text, text.index("it["), FILE, 0) == [1, text.index("{ it")]
+     assert kotlin.split(text[2:-5], FILE) == ['"a)"', "')'", '"${g(")", 1)}, b"', "h { it[0], 1 }", '"""raw " ) """']
+ 
+ 
+```
+
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_scan_armsx2settings.py tests/test_scan_armsx2.py`
-Expected: `ImportError: cannot import name 'armsx2settings' from 'reap.scan.apps'`, for both.
+Expected: `ImportError: cannot import name 'armsx2settings' from 'reap.scan.apps'`, for both. The new line in
+`tests/test_scan_kotlin.py` fails too: `kotlin` has no `around` yet.
 
-- [ ] **Step 3: Create `src/reap/scan/apps/armsx2settings.py`,** and let `kotlin.items` read a `mapOf` and a `setOf`
+- [ ] **Step 3: Create `src/reap/scan/apps/armsx2settings.py`,** with what it needs of `kotlin`: `around`, and `items` for a
+  `mapOf` and a `setOf`
 
 ```python
 """ARMSX2's own settings, for its scanner (reap.scan.apps.armsx2): the ones it keeps as one JSON text in its private
@@ -2081,7 +2112,7 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
 
 A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
 shown in a way these can't follow is a ScanError naming the file and the line. So is a setting the tab so much as mentions
-with no row for it, and a row shown on a condition that isn't about a setting. LEFT names what is passed over, with the
+with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed over, with the
 reason."""
 
 from __future__ import annotations
@@ -2160,9 +2191,10 @@ _ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
 _NAMED = re.compile(r'str\("([\w.]+)"\)')
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
 _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
-_ASKS = re.compile(r"\b(?:if|when) \(")
-_BRACES = re.compile(r"\s*(?:else )?\{")
-_LEAVES = re.compile(r"^    if \((.*)\) (?:\{\s*)?return$", re.MULTILINE)  # at a function's own level
+_IF = re.compile(r"\bif \(")
+_ELSE = re.compile(r"\s*\belse\s+")
+_SPACE = re.compile(r"\s*")
+_RETURN = re.compile(r"\breturn\b(?:@(\w+))?")  # and what it leaves, where that isn't the function
 
 
 @dataclass(frozen=True)
@@ -2301,7 +2333,7 @@ class _Tab:
         for path in (TAB, BACKEND):
             for index, mentioned in self._mentioned(path):
                 if mentioned in rowless and not any(path == of and start <= index < end for of, start, end in self.left):
-                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], index)}: {rowless[mentioned]} is a setting this scanner finds no row for")
+                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], index)}: the tab mentions {mentioned}, and this scanner finds no row for {rowless[mentioned]}")
         return self.found
 
     def _mentioned(self, path: str) -> Iterator[tuple[int, str]]:
@@ -2321,20 +2353,17 @@ class _Tab:
         if path is None:
             raise ScanError(f"{TAB}: no {function}")
         text, (start, end) = self.texts[path], self.functions[path][function]
+        calls, asked = kotlin.calls(text, r"\w+", path, start, end), self._asked(path, start, end)
         sections: list[tuple[int, int, str]] = []
-        doubts = self._doubts(path, start, end)
-        for call in kotlin.calls(text, r"\w+", path, start, end):
+        for call in calls:
             if not call.name[0].isupper() and not GIVEN & {*call.positional, *call.named.values()}:
                 continue
             at = f"{path}:{kotlin.line(text, call.start)}"
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
-            walked = any(call.name in of for of in self.functions.values())
-            asked = next((condition for first, last, condition in doubts if first < call.start < last), None)
-            if asked and (walked or call.name in ROWS):
-                raise ScanError(f"{at}: {call.name} is only shown on a condition that isn't about a setting: {asked}")
+            rows = len(self.found)
             if call.name == "CollapsibleSection" and call.block:
                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
-            elif walked:
+            elif any(call.name in of for of in self.functions.values()):
                 self._walk(call.name, path, titles)
             elif call.name in ROWS:
                 self._row(call, path, titles, at)
@@ -2342,21 +2371,38 @@ class _Tab:
                 self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
+            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, start)):
+                raise ScanError(f"{at}: {call.name} may not be there: {doubt}")
 
-    def _doubts(self, path: str, start: int, end: int) -> list[tuple[int, int, str]]:
-        """Where a part of a function is only shown on a condition that isn't about a setting, its `else` included, and the
-        condition. What shows while another setting is on counts as shown; what only a game's own settings show, or a debug
-        build, may never be there."""
+    def _asked(self, path: str, start: int, end: int) -> dict[int, str]:
+        """What has to be so for what stands in each `if` of a function, or in its `else`: the condition, by where the braces
+        open or, where there are none, where the one thing in it starts."""
         text = self.texts[path]
-        found = [(leaves.start(), end, leaves[1]) for leaves in _LEAVES.finditer(text, start, end)]
-        for asks in _ASKS.finditer(text, start, end):
-            first = last = kotlin.close(text, asks.end() - 1, path)
-            while braces := _BRACES.match(text, last):
-                last = kotlin.close(text, braces.end() - 1, path)
-            if last == first:  # no braces: the one thing after it
-                last = re.compile(r"\s*\S").match(text, first).end()
-            found.append((first, last, " ".join(text[asks.end() : first - 1].split())))
-        return [doubt for doubt in found if not self._about_settings(doubt[2], path, frozenset())]
+        asked = {found.end(): "an else" for found in _ELSE.finditer(text, start, end)}  # of an `if` without braces
+        for found in _IF.finditer(text, start, end):
+            closed = kotlin.close(text, found.end() - 1, path)
+            both = asked.get(found.start()), " ".join(text[found.end() : closed - 1].split())  # an `else if` rests on two
+            then = _SPACE.match(text, closed).end()
+            asked[then] = " && ".join(filter(None, both))
+            if text[then] == "{" and (other := _ELSE.match(text, kotlin.close(text, then, path))):
+                asked[other.end()] = asked[then]
+        return asked
+
+    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, start: int) -> str | None:
+        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in other parts and in an
+        `if` about a setting, and in nothing else; and nothing before it may leave any of them. What shows while another
+        setting is on counts as shown. What only a game's own settings show, or a debug build, may never be there."""
+        text = self.texts[path]
+        blocks = {part.block[0]: part for part in calls if part.block and part.name[0].isupper()}
+        opened = kotlin.around(text, call.start, path, start + 1)
+        parts = [blocks[index] for index in opened if index in blocks]
+        for index in [index for index in opened if index not in blocks] + [part.start for part in (*parts, call)]:
+            if index in asked and not self._about_settings(asked[index], path, frozenset()):
+                return f"it rests on {asked[index]}"
+            if index not in asked and text[index] in "([{":
+                return f"it is in the {text[index]} of line {kotlin.line(text, index)}, which this scanner doesn't read"
+        left = {*_RETURN.findall(text, start, call.start)}
+        return "a return comes before it" if left & {"", *(part.name for part in parts)} else None
 
     def _about_settings(self, condition: str, path: str, seen: frozenset[str]) -> bool:
         """Whether each part of a condition names a setting (`graphics.fxaa`), itself or through a `val`."""
@@ -2375,7 +2421,7 @@ class _Tab:
         change = rf"\b{setting.holder}\.copy\({setting.name} = " if setting else ""
         if setting is None or not re.search(change, written):
             raise ScanError(f"{at}: a row whose setting isn't the one it names, {name or 'none'}")
-        if more := {*call.named} - ARGUMENTS:
+        if more := {*call.named} - ARGUMENTS | {*filter(None, call.positional[2:])}:  # a switch has two by their place
             raise ScanError(f"{at}: {name}'s row is given {', '.join(sorted(more))}, which this scanner doesn't read")
         label = call.argument("label", 0)
         named = _NAMED.fullmatch(label)
@@ -2411,8 +2457,10 @@ class _Tab:
         picked, or what is at that place in a list beside them, or the number a preset holds with its label."""
         text, held = self.texts[path], rf"\w+\.{setting.holder}\.{setting.name}"
         options, selected = call.argument("options", 1), call.argument("selectedIndex", 2)
-        picked = re.search(rf"\.copy\({setting.name} = (\w+)\)", written) if written.count(f".copy({setting.name} = ") == 1 else None
-        saves = (kotlin.declared(written, picked[1], path) or picked[1]) if picked else ""  # a name the row gives it first
+        changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named]
+        saves = changes[0] if len(changes) == 1 else ""
+        if saves.isidentifier():  # or what the row gave that name first
+            saves = kotlin.declared(written, saves, path) or saves
         shown = kotlin.items(options, path)
         if shown:
             labels = [self._option(option, at) for option in shown]
@@ -2435,10 +2483,31 @@ class _Tab:
 
 ```diff
 diff --git a/src/reap/scan/apps/kotlin.py b/src/reap/scan/apps/kotlin.py
-index 31aa784..bcf16b2 100644
+index 31aa784..8b78e44 100644
 --- a/src/reap/scan/apps/kotlin.py
 +++ b/src/reap/scan/apps/kotlin.py
-@@ -180,11 +180,11 @@ def declared(text: str, name: str, path: str) -> str:
+@@ -97,6 +97,20 @@ def close(text: str, start: int, path: str) -> int:
+     raise ScanError(f"{path}:{line(text, start)}: a {text[start]} that never closes")
+ 
+ 
++def around(text: str, index: int, path: str, start: int) -> list[int]:
++    """Where each bracket that is open at `index` opens, from `start` on, the outermost first."""
++    opened, at = [], start
++    while (match := _NEXT.search(text, at)) and match.start() < index:
++        at = match.end()
++        if match[0] in _OPEN:
++            opened.append(match.start())
++        elif match[0] in _CLOSE:
++            opened.pop()
++        elif match[0].startswith('"'):
++            at = _text_end(text, match.start(), path)
++    return opened
++
++
+ def split(text: str, path: str) -> list[str]:
+     """What the commas outside any bracket or text divide: a call's arguments, a list's items. A comma between the types
+     of a <…> divides too, so an argument with one reads as two."""
+@@ -180,11 +194,11 @@ def declared(text: str, name: str, path: str) -> str:
      return text[start:end].strip()
  
  
@@ -2554,7 +2623,7 @@ index fbddf79..8501ca4 100644
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 ```
 
-- [ ] **Step 5: Run the two files again.** Expected: 157 passed.
+- [ ] **Step 5: Run the two files again.** Expected: 162 passed.
 
 - [ ] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
 
@@ -2587,7 +2656,7 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 (`upscaleFloat`, `aspectRatio`, `displayBilinear`, `renderer`) against `RendererTab.kt`, `RendererBackendSection.kt` and
 `I18n.kt` at the release: values, labels, section. One line has `"secret": true`, `localLinkRoomCode`'s.
 
-- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2062 passed, 1 skipped.
+- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2067 passed, 1 skipped.
 
 - [ ] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
 
@@ -3154,7 +3223,7 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2065 passed, 1 skipped.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2070 passed, 1 skipped.
 
 - [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
