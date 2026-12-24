@@ -1,7 +1,7 @@
 # Display plan 3: ARMSX2's and hakuX's display settings
 
 ## Status: Done
-Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 12:21 CST
+Started: 2026-12-23 07:58 CST · Updated: 2026-12-23 20:52 CST
 The report below, the design view (`plans/2026-12-23-display-3-armsx2-hakux-design.md`, answered) and the plan
 (`plans/2026-12-23-display-3-armsx2-hakux.md`) are done. The user approved the plan. Nothing is built; the run has its own
 file, `tasks/2026-12-23-display-3-armsx2-hakux-run.md`.
@@ -249,11 +249,7 @@ readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed th
 
 ## Open / blocked
 
-- **The run waits for plan 2 to be in `main`.** The display design's thread, which the user asked to set the merge order, puts
-  this branch fifth and last (`tasks/2026-12-23-display-merge-order.md` on `claude/display-research-6a517d`). The run starts
-  by merging `main` in, which the user approved with the plan. A trial merge conflicts in `tasks/backlog.md` alone.
-- **Not tried: all five tasks on `main` with plan 2 in it.** Plan 2 conflicts with `main` in six files, which its own thread
-  settles.
+- **The run waits to be started;** what for, and what comes first, is in its own file.
 - For plan 4: six lines in `tasks/backlog.md`.
 - The scratch commits and the scripts that made and replayed the plan are in the session group's notes folder, outside the
   repo, under `display-plan-3-code/`.

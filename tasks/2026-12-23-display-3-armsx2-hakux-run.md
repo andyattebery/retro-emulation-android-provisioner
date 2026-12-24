@@ -1,8 +1,8 @@
 # Display plan 3, ARMSX2 and hakuX: the run
 
 ## Status: Blocked
-Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 12:27 CST
-Approved and not started: it waits for the orchestration session's message that display plan 2 is in `main`.
+Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 20:52 CST
+Approved and not started: plan 2 is in `main`, and it waits for the orchestration session's "build now".
 
 ## Goal
 
@@ -16,20 +16,25 @@ for the user to merge.
   merging main into its branch once plan 2 is in?", with the branch named, and answered "Approve" (2026-12-23). The merge of
   this branch into `main` at the end isn't covered: it needs its own.
 - **It runs with subagents on Opus, one a task, with a review after each,** as told to the user before they approved.
-- **It starts on the orchestration session's message "plan 2 is in",** not on my own look at `main`. That session does the
+- **It starts on the orchestration session's message "build now",** not on my own look at `main`. That session does the
   merges into `main`, in the order the user had it set (`tasks/2026-12-22-gc-ps2-rp5.md` on `main`, "Merge order": this
-  branch is step 7). `main` isn't merged in before then, since the branches ahead of this one each move the backlog. On the
-  message, check the plan's gate too: `test_the_apps_whose_scanner_reads_a_1x_size` is in `tests/test_builtin_data.py`.
+  branch is step 7). `main` isn't merged in before then. Plan 2 is in; the removal of about 300 tests goes in between, so that
+  this is built once, on the smaller suite. On the message, check the plan's gate too: `test_the_apps_whose_scanner_reads_a_1x_size` is in `tests/test_builtin_data.py`.
 
 ## Progress
 
 - 2026-12-23 12:21 CST: approved. `main` is at `9df816e`: plan 1 is in, plan 2 isn't. This branch is at `e7f604a`.
 - 2026-12-23 12:27 CST: the start moved from my own watch of `main` to the orchestration session's message; the watch is stopped.
+- 2026-12-23 20:52 CST: plan 2 is in `main` (`8ec8798`). The whole plan replayed on it in a scratch clone, all five tasks as
+  written: 2400 passed, 1 skipped, on 3.11 and 3.14, and `--reviewed` reproduces both scans. This branch is untouched.
 
 ## Open / blocked
 
-- **Waits for the message that plan 2 is in `main`.** Five document branches and plan 2 go in first.
+- **Waits for "build now",** which follows the test removal (`claude/brave-herschel-d900a4`; not committed yet).
+- **First thing after merging `main`:** fit the plan's blocks to it. The removal takes out a test that Task 1 edits
+  (`test_the_stored_scan_is_laid_out_for_diffs`, in `tests/test_appdata.py`) and tests that two hunks of
+  `tests/test_scan_hakux.py` sit against. The first edit goes with its test; the other two keep their content.
 - **When the build is done,** with both suites green: report to the user here, then send the orchestration session
   ("Orchestrator 2: reap goal and display merges") one message: the commit, the two counts, and what differs from the
-  approved plan. If `main` has moved since, it says whether to take it again. It asks the user for the merge into `main`;
-  this session doesn't.
+  approved plan. If `main` has moved since, it says whether to take it again. The merge into `main` is that session's
+  to make and to clear with the user, not this one's.
