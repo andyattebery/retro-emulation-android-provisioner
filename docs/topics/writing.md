@@ -857,8 +857,8 @@ default the app can't take is passed over in silence. Neither is a failure, so t
 - **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's and
-    Azahar's files and of Flycast's `emu.cfg`;
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini`, and Flycast's
+    `emu.cfg`, and the format of Eden's and Azahar's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
   - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
@@ -882,8 +882,8 @@ default the app can't take is passed over in silence. Neither is a failure, so t
   reach private storage.
 - **Encoders** turn a value into the form one app writes. For example, a button can be written as the
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
-  The step itself knows nothing about any particular setting, which is what keeps a new setting free of
-  code ([settings.md](settings.md#adding-a-setting)).
+  The step treats every setting alike but for the few it has to name ([settings.md](settings.md#how-a-setting-is-defined)),
+  which is what keeps a new setting free of code ([settings.md](settings.md#adding-a-setting)).
 - **A `binding`** is written in the app's own list encoding (the `binding` row of
   [scanning.md](scanning.md#the-two-files-for-each-app)'s types), by the encoder the mapping names.
 
@@ -906,7 +906,8 @@ default the app can't take is passed over in silence. Neither is a failure, so t
   folder there was before doesn't: its text is still on record. One that reap can see isn't done is listed on every run,
   recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in the grant table or in a key reap can
   read, and an app's own folder still without the BIOS a system needs ([System files](#system-files)). An app reinstalled
-  since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again. An
+  since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again, but a by-hand value it starts with
+  ([The other routes](#the-other-routes)). An
   instruction that failed, because its folder couldn't be made or the device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a

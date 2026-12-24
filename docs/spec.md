@@ -316,7 +316,7 @@ checked, and on which device.
     `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
-  - A setting reap can't write itself is listed with what to do, once for each value it takes.
+  - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;

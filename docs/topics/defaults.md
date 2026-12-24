@@ -236,10 +236,11 @@ these on every app that can take them.
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
 - **No default** for `display.filter`, `display.backend` and `display.resolution_scale`: each app keeps its own
-  ([settings.md](settings.md#a-setting-with-no-default)).
+  ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets, whose profiles set it
+  ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
   (open checks 16 and 17 in [devices.md](devices.md#open-checks)).
-- **The share, 0.93,** is the user's choice. On a 16:9 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
+- **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
 
 ## Chipset families
@@ -274,8 +275,11 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 
 - **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
 - **ARMSX2's and hakuX's ceilings** wait for their by-hand lines.
-- **On a device in no family,** no app's scale is set. `display.resolution_scale: auto` in your config then reaches the
-  height the picture is shown at, up to 8.
+- **A model whose screen reap hasn't read** gets no scale from `auto`, whatever its chip: each app keeps its own. Which models
+  have screen facts is in [devices.md](devices.md#screens).
+- **On a device in no family,** no app's scale is set. With `display.resolution_scale: auto` in your config and a `screen:` block in
+  a profile of yours for the model ([configuration.md](configuration.md#validation)), an app's scale reaches the height its picture
+  is shown at, up to 8.
 
 ## Model profiles
 

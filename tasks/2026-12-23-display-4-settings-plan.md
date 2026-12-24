@@ -31,7 +31,7 @@ The implementation plan for plan 4 of the display design (`plans/2026-12-22-disp
 ## Progress
 - 2026-12-23 23:58 CST: read the design, the docs it names, the code, plan 3's branch and the backlog's lines for plan 4. Sent
   the system-set thread the profiles' shape once.
-- ~2026-12-24 00:30 CST: twelve commits in the scratch clone, each passing the suite on 3.13 and 3.11, each task's new tests failing
+- ~2026-12-24 00:30 CST: twelve commits in the scratch clone, each passing the suite on 3.14 and 3.11, each task's new tests failing
   without its code. An RP5's screen with every system on gives the seven RetroArch files the design worked out by hand.
 - 2026-12-24 00:31 CST: 49 planted faults: 44 caught, four gaps closed, one line of dead code removed. The plan generated and replayed.
 - 2026-12-24 00:38 CST: the system-set thread agreed to all of it. The plan fitted to its branch and to plan 3's at `61641d9`, which now stores

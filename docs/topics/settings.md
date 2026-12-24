@@ -57,7 +57,7 @@ systems:
 | `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
 | `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 | `display.aspect` | `original`, `4:3`, `16:9`, `stretch` | the picture's shape. `original` is the one the system gave it |
-| `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. RetroArch only |
+| `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. reap writes it for RetroArch only |
 | `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them always |
 | `display.filter` | `nearest`, `bilinear` | how pixels are smoothed when the picture is scaled |
 | `display.backend` | `opengl`, `vulkan` | what the app draws with |
@@ -192,13 +192,15 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
   filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
   filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
-  filter, the backend and a scale of your own, by hand. A RetroArch core's own resolution is
+  filter, the backend and a scale of your own, by hand, and DuckStation and NetherSX2, whose every setting is by hand, are listed
+  every value but one worked out. A RetroArch core's own resolution is
   one of its options, which reap doesn't write yet.
 - **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
-  ([A setting with no default](#a-setting-with-no-default)).
+  ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
+  `auto` ([defaults.md](defaults.md#chipset-profiles)).
 - **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
   ([Values reap works out](#values-reap-works-out)). The share, the target and the most are what those go by, so you can
-  set them for one app or one system too.
+  set each for one app too, and the share for one system.
 - **PPSSPP in portrait** has a layout of its own, which reap doesn't write.
 
 ### An app's data folder
@@ -294,8 +296,9 @@ The settings are data, not code. `src/reap/data/settings.json` lists each settin
 `group.name`, with its value type and what that type takes. A setting in the `device` group applies
 to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
 A setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
-Validation, `reap config show` and the settings step all read that list, and none of them names a
-setting in code.
+Validation, `reap config show` and the settings step all read that list. In code a setting is named only where its value
+decides more than one key: the rules name the settings they read, and the settings step the hotkey modifier, the layout and
+the folders.
 
 The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 22 settings,
 one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
@@ -346,7 +349,8 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max`. The ceiling
   bounds this answer only: a number you write is written as you wrote it.
 
-Where a rule has nothing to go by, the setting is left alone:
+A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note. Otherwise, where a rule has
+nothing to go by, the setting is left alone:
 
 - **no screen facts for the model:** one note for the device;
 - **an app with no one size,** such as a DS app, which draws two screens as you lay them out: nothing is said;
@@ -371,7 +375,9 @@ features:
 | knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
+A setting of a new type, or one worked out by a new rule, needs that type or rule in code first.
+
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
 app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`,
-and that the settings step plans it and writes it. If adding a setting ever needs code outside an
+and that the settings step plans it and writes it. If adding a setting of a known type ever needs code outside an
 encoder, that test fails.

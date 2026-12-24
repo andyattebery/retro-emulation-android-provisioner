@@ -167,9 +167,6 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
-- 2026-12-23 system set → display plan 4: the chipset profiles `snapdragon-865` and `snapdragon-8-gen-2` exist now, each with
-  `system_set: up-to-sixth-gen`; add the display values to them. The tests' default fake device is on a chip in no family (`SM0000`), so a
-  test of a chipset's values passes its own `ro.soc.model`. (tasks/2026-12-23-system-set.md)
 - 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
   (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
   that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`
@@ -320,8 +317,8 @@ the item, and where the detail is.
   now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
 - 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
   `src/reap/settings/` writes it. When it's built, a raw `true`
-  needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
-  would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
+  needs each app's own word, which `appdata.spelled` gives: Flycast writes `yes` and PPSSPP `True`. Written as `true`, a second
+  `plan` would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
 - 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
   and descriptor pad files, which win over the one it writes.
   (plans/2026-12-22-flycast-pad-file.md, "Known limits")
@@ -364,10 +361,15 @@ the item, and where the detail is.
   included, and the scanner stops there. Its four by-hand display lines are for 3.0.5. (plans/2026-12-24-display-4-settings.md, Task 12)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
   `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
-  RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
-  multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
-  (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
+- 2026-12-24 display plan 4 → its Task 9, once `devices.md` checks 16 and 17 pass: `display.integer_scale: true` as the built-in
+  default. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → its Task 10, once `devices.md` check 52 passes on a device of each chipset family: Vulkan as
+  RetroArch's backend on both. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → its Task 12, once display plan 3 is in `main`: ARMSX2's and hakuX's by-hand display lines.
+  (plans/2026-12-24-display-4-settings.md)
+- 2026-12-23 display design revision → any device with RetroArch started once: check 53, the multiple RetroArch shows against the
+  rule's; and whether shared storage ignores case, which no default waits on. (plans/2026-12-22-display-first-pieces-design.md,
+  "Device checks before a default ships")
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
   (plans/2026-12-22-display-first-pieces-design.md, section 6)
@@ -394,7 +396,7 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
   Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
   name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
-- 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
+- 2026-12-22 old-project-survey, decided by the user → the mappings' other lines (display's are done, worked out from the scan):
   reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
   from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
   that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
@@ -403,15 +405,15 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → display plan 3, before its Task 5: that task's patch to `scan/apps/native.py` was written
   against `2738518` and no longer applies, since `read_native` is there now; its two scanners can call it, and hakuX's scale
   line can go on the size. (src/reap/scan/apps/native.py)
-- 2026-12-23 native-sizes run → display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
+- 2026-12-23 native-sizes run → display plan 4's Task 12, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
   read no size, which looks the same as an app with no one size. (docs/topics/scanning.md, "Native sizes")
-- 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
+- 2026-12-23 native-sizes run → the next change to the cores' sizes: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
   and 256x239 with it, so of the two stored entries only one holds on a device. (src/reap/scan/corespecs.py,
   `_MESEN_S_GAME_BOY`)
-- 2026-12-23 native-sizes run → display plan 4: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
+- 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
   so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
   numbers are found")
-- 2026-12-23 native-sizes run → display plan 4's device check D, with a SuperGrafx game running: its width stays stored as 352,
+- 2026-12-23 native-sizes run → `devices.md` check 53, with a SuperGrafx game running: its width stays stored as 352,
   1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
   log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
   judgement")
@@ -424,7 +426,7 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
   default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
-- 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
+- 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 
