@@ -180,7 +180,9 @@ def test_a_hand_edited_file_is_refused(tmp_path):
         ('"format": 1', '"format": 2', "format 2 isn't 1; run `reap-scan shaders accept`"),
         ('"default": 1.2', '"default": 1', "default is a finite number with a decimal point"),
         ('"reads": []', '"reads": [], "extra": 1', "unknown field extra"),
-        ('"filter_linear": "true"', '"filter": "true"', "unknown field filter"),
+        ('"filter_linear": "true"', '"filter": "true"', "a pass: unknown line filter"),
+        ('"step": 0.05}', '"step": 0.05, "extra": 1}', "it holds text, default, min, max and step"),
+        ('{"shader": "stock.slang"}', '{"shadr": "stock.slang"}', "shader is non-empty text"),
     ],
 )
 def test_a_file_outside_the_schema_is_refused(tmp_path, old, new, message):

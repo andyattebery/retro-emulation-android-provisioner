@@ -4,7 +4,7 @@ import shutil
 import pytest
 import yaml
 
-from reap.appdata import data_dir, dump_model, model_from, save_model
+from reap.appdata import data_dir, dump_model, load_shaders, model_from, resolve_preset, save_model
 from reap.config.builtin import load_builtin, system_ids
 from reap.errors import ConfigError
 from reap.scan.apps import SCANNERS
@@ -67,6 +67,16 @@ def test_every_core_has_stored_facts_with_a_library_name():
     facts = {core: builtin.apps.core(core) for core in cores}
     assert [core for core, stored in facts.items() if stored is None or not stored.library_name] == []
     assert len(cores) == 24 and len({stored.library_name for stored in facts.values()}) == 24
+
+
+def test_the_shipped_shader_facts_load_and_every_usable_preset_resolves():
+    """What breaks it: a change to the dumper or the loader that leaves the shipped file unreadable, or to the resolver
+    that a real chain trips."""
+    facts = load_shaders(data_dir() / "shaders", "retroarch")
+    assert facts.build.package == load_builtin().defaults["apps"]["retroarch"]["package"]
+    for name, preset in facts.presets.items():
+        if preset.unusable is None:
+            resolve_preset(facts, name)
 
 
 def test_every_core_s_facts_hold_the_frames_its_spec_reads():

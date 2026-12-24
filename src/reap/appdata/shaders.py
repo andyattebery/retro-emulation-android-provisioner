@@ -38,12 +38,15 @@ def _texts(name: str, value: Any) -> None:
 
 
 def _lines_of(name: str, value: Any, allowed: tuple[str, ...] | None) -> None:
-    """`value` is a map of text to text, its keys among `allowed` when that is given."""
-    if not isinstance(value, dict) or any(not isinstance(key, str) or not key or not isinstance(text, str) for key, text in value.items()):
+    """`value` is a map of text to text, its keys among `allowed` when that is given. One plain loop: the loader runs it
+    for each of some ten thousand passes."""
+    if type(value) is not dict:
         raise ValueError(f"{name} is a map of text to text, not {value!r}")
-    unknown = [] if allowed is None else [key for key in value if key not in allowed]
-    if unknown:
-        raise ValueError(f"{name}: unknown line {', '.join(unknown)}; it holds {', '.join(allowed or ())}")
+    for key, text in value.items():
+        if type(key) is not str or not key or type(text) is not str:
+            raise ValueError(f"{name} is a map of text to text, not {value!r}")
+        if allowed is not None and key not in allowed:
+            raise ValueError(f"{name}: unknown line {key}; it holds {', '.join(allowed)}")
 
 
 @dataclass(frozen=True)
@@ -79,9 +82,8 @@ class ShaderParameter:
 
     def __post_init__(self) -> None:
         _text_field("text", self.text)
-        for name in ("default", "min", "max", "step"):
-            value = getattr(self, name)
-            if not isinstance(value, float) or not math.isfinite(value):
+        for name, value in (("default", self.default), ("min", self.min), ("max", self.max), ("step", self.step)):
+            if type(value) is not float or not math.isfinite(value):
                 raise ValueError(f"{name} is a finite number with a decimal point, not {value!r}")
 
 
@@ -351,13 +353,20 @@ def _named(path: str, build: Callable[[], Any]) -> Any:
 
 
 def _pass_from(data: Any, path: str) -> ShaderPass:
-    _record(data, path, ("shader",), PASS_LINES)
-    return _named(path, lambda: ShaderPass(data["shader"], {name: text for name, text in data.items() if name != "shader"}))
+    """A pass as the file holds it, `shader` beside its lines. ShaderPass checks both, so nothing is checked twice."""
+    try:
+        lines = dict(_map(data, path))
+        return ShaderPass(lines.pop("shader", None), lines)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
 
 
 def _texture_from(data: Any, path: str) -> ShaderTexture:
-    _record(data, path, ("path",), TEXTURE_LINES)
-    return _named(path, lambda: ShaderTexture(data["path"], {name: text for name, text in data.items() if name != "path"}))
+    try:
+        lines = dict(_map(data, path))
+        return ShaderTexture(lines.pop("path", None), lines)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
 
 
 def _preset_from(data: Any, path: str) -> ShaderPreset:
@@ -382,8 +391,12 @@ def _shader_from(data: Any, path: str) -> ShaderFile:
 def _parameters_from(data: Any, path: str) -> dict[str, ShaderParameter]:
     declared = {}
     for name, each in _map(data, path).items():
-        _record(each, f"{path}.{name}", ("text", "default", "min", "max", "step"))
-        declared[name] = _named(f"{path}.{name}", lambda each=each: ShaderParameter(each["text"], each["default"], each["min"], each["max"], each["step"]))
+        try:
+            declared[name] = ShaderParameter(**_map(each, "a declaration"))
+        except TypeError:
+            raise ValueError(f"{path}.{name}: it holds text, default, min, max and step, not {', '.join(each)}") from None
+        except ValueError as exc:
+            raise ValueError(f"{path}.{name}: {exc}") from None
     return declared
 
 
