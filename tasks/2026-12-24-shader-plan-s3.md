@@ -81,7 +81,12 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   user started an SNES game: "it looks fine". Both files are byte for byte what was pushed. Nothing in logcat about
   shaders (RetroArch's logging is off). Not shown: that RetroArch read `snes.cfg` at all, which S-b shows.
 
+- 2026-12-24 11:02 CST: on the user's "Yes, switch to Vulkan": RetroArch closed (Home, 3 s, force-stop);
+  `retroarch.cfg` was byte for byte the 10:24 copy; `video_driver = "vulkan"` written by a push beside it and a `cp`
+  into it, owner `u0_a102` kept, read back the same. Asked the user for S-a and S-b: an SNES game, then an NES game.
+
 ## Open / blocked
 
-- The user's go-ahead to set `video_driver = "vulkan"` in `retroarch.cfg`, for S-a and S-b.
+- S-a and S-b: the user's report of an SNES game and an NES game under Vulkan.
+- To undo afterwards: `video_driver` back to `gl`; the files in `RetroArch/config/Snes9x/`.
 - The device checks S-a to S-g wait for the user's "ready".
