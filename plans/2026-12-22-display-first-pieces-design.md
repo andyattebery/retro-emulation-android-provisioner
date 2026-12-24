@@ -7,7 +7,7 @@ to them. **The user approved this revision on 2026-12-23 07:52 CST.** The four p
 
 What is settled and not reopened: the user's twelve answers to the research
 (`tasks/2026-12-22-display-shaders-core-options-research.md`, "the research", section 7 and section 10), their nine
-answers to this view's first form, and their eleven after the review. The twenty given here are listed under "The user's
+answers to this view's first form, and their thirteen after the review. The twenty-two given here are listed under "The user's
 decisions", with the ones a later answer changed marked.
 
 One design view, four plans, each on its own branch (the user, R10):
@@ -256,7 +256,7 @@ release first, then the reader. Until plan 3 lands, plan 4's lines for the two a
 | `display.backend` | none | `apps.retroarch`: `vulkan` on both, once device check A passes | research 5 |
 | `display.resolution_scale` | none | `auto` on both | research 9 |
 | `display.resolution_target` | `1.0` | 865: `0.95`. 8 Gen 2: `1.5` | D5, D9; unmeasured |
-| `display.resolution_scale_max` | `8` | 865: `2`, with `apps.dolphin` and `apps.armsx2` at `1`. 8 Gen 2: `4`, with `apps.armsx2` at `2` | research 9; unmeasured |
+| `display.resolution_scale_max` | `8` | 865: `2`, with `apps.dolphin`, `apps.armsx2` and `apps.hakux` at `1`. 8 Gen 2: `4`, with `apps.armsx2` and `apps.hakux` at `2` | research 9; R13; unmeasured |
 
 - **A setting with no default isn't managed** until some tier gives it a value (D6): no key is written, no instruction
   is listed, no note is printed. `effective` already leaves such a setting out. What changes: built-in data may leave
@@ -293,12 +293,14 @@ today, since no built-in tier sets a value below `settings:`.
       retroarch: {settings: {display: {backend: vulkan}}}
       dolphin: {settings: {display: {resolution_scale_max: 1}}}
       armsx2: {settings: {display: {resolution_scale_max: 1}}}
+      hakux: {settings: {display: {resolution_scale_max: 1}}}
   - name: snapdragon-8-gen-2
     match: {chipset: snapdragon_8_gen_2}
     settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}
     apps:
       retroarch: {settings: {display: {backend: vulkan}}}
       armsx2: {settings: {display: {resolution_scale_max: 2}}}
+      hakux: {settings: {display: {resolution_scale_max: 2}}}
 ```
 
 ## 5. The rules (plan 4)
@@ -491,7 +493,7 @@ retroarch
   Beetle NeoPop/ngp.cfg        (new)  video_scale_integer    false -> true   (7x is 98.5% of the screen)
   Beetle NeoPop/ngpc.cfg       (new)  video_scale_integer    false -> true   (7x is 98.5% of the screen)
   Handy/atarilynx.cfg          (new)  video_scale_integer    false -> true   (10x is 94.4% of the screen)
-  PokeMini/pokemini.cfg        (new)  video_scale_integer    false -> true   (4x is 94.8% of the screen)
+  PokeMini/PokeMini.cfg        (new)  video_scale_integer    false -> true   (4x is 94.8% of the screen)
 flycast
   emu.cfg                             rend.Resolution        480 -> 960      (3 reaches 0.95 of 1080 lines; ceiling 2)
 ```
@@ -508,12 +510,13 @@ flycast
 
 The file names are each system's folder in `data/folders.json`.
 
-**One of those files is a known clash.** Pokémon Mini's folder, `pokemini`, is its core's name, `PokeMini`, but for
-case. On storage that ignores case, `PokeMini/pokemini.cfg` is the core's own file, `PokeMini/PokeMini.cfg`
-(`tasks/backlog.md`, the 2026-11-09 line, which waits on the user for a ruling and on a look at the Nova). Today it
-bites only a config that sets both the core's and the system's settings. With whole-number scaling on by default it
-is hit on any 16:9 panel: reap creates the system's file with true, the core's file is then there, and the core's
-level wants false in it, so `plan` would never settle. The ruling is needed before the default ships.
+**One of those files was a clash, now ruled on (R12).** Pokémon Mini's folder, `pokemini`, is its core's name,
+`PokeMini`, but for case. On storage that ignores case, `PokeMini/pokemini.cfg` is the core's own file,
+`PokeMini/PokeMini.cfg`, and reap would want true in it for the system and false for the core, so `plan` would never
+settle. The user's ruling: where a system's folder name equals its core's name apart from case, reap writes one file,
+the core's, holding the system's values. It holds whether or not the storage ignores case, since that core runs only
+that system, and reap can tell from its own data. So the example's last RetroArch line is `PokeMini/PokeMini.cfg`.
+This also answers the backlog's 2026-11-09 line.
 
 ## Device checks before a default ships
 
@@ -524,12 +527,12 @@ None is run. Each needs RetroArch installed and started once; the RP5 is the dev
 | A | mupen64plus_next and yabasanshiro, which need OpenGL ES, start with `video_driver = "vulkan"` (the research's check 6) | the `backend: vulkan` line in each chipset profile, which isn't merged until A passes on a device of that chipset | put to the user: the driver written per core for those two, which they turned down once (research 5), or no Vulkan default |
 | B | RetroArch reads an override where reap puts it (devices.md, check 17) | `display.integer_scale: true` as the built-in default | the default is false |
 | C | RetroArch can save over an override reap created (devices.md, check 16) | the same | `plan` says an override reap made can't be changed from RetroArch's menu |
-| E | whether shared storage ignores case, so that `PokeMini/pokemini.cfg` and `PokeMini/PokeMini.cfg` are one file | the ruling on that pair (the backlog's 2026-11-09 line), which the default now needs | |
+| E | whether shared storage ignores case, so that `PokeMini/pokemini.cfg` and `PokeMini/PokeMini.cfg` are one file | nothing now: R12's rule holds either way. Worth knowing for other files | |
 | D | with whole steps on, the multiple RetroArch shows is the one the rule named. The RP5 reports `app 1920 x 972` inside its system bars and the rule uses `real 1920 x 1080` | trusting the rule's table | the rule takes the size RetroArch is given, and the probe stores that |
 
 ## The user's decisions
 
-In the order given. "Research n" is answer n in the research file; "D n" this view's first nine; "R n" the eleven after
+In the order given. "Research n" is answer n in the research file; "D n" this view's first nine; "R n" the thirteen after
 the review.
 
 | | decision | answer | still stands |
@@ -554,6 +557,8 @@ the review.
 | R9 | the name of the aspect's default value | `original` | |
 | R10 | how the work is planned | one design view, four plans | |
 | R11 | when `<app> <setting>: no key for it` prints | only for a value your config set | |
+| R12 | a system's folder file and its core's file that differ only by case (Pokémon Mini) | one file, the core's, holding the system's values (2026-12-23 23:48 CST) | |
+| R13 | hakuX's resolution ceiling | as ARMSX2's: 1 on the Snapdragon 865, 2 on the 8 Gen 2; unmeasured (2026-12-23 23:48 CST) | |
 
 Two of mine the user corrected by asking: at D1, whether format changes need tracking at all; at D9, a plain switch
 where I had proposed a three-way policy. Three I had put to them wrongly, which the review showed: D2 against "24
