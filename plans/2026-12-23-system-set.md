@@ -28,6 +28,12 @@ installs their eight emulators and Obtainium, none of the newer emulators.
 4. A chip in no family: nothing turned on, as today. (Task 2)
 5. `reap doctor` with no config says "nothing enabled", which is no longer true. (Task 3)
 
+## Pre-flight, 2026-12-24
+
+A subagent carried out Tasks 2 and 3 on a scratch copy: 1952 passed, 1 skipped on both Pythons. Nine of its ten findings are worked into the
+tasks. The tenth is the user's: `plan` doesn't name the set, so someone whose config names one system on an RP5 sees nine apps and 24 cores with
+no word on why. It suggests one note naming the set and `system_set: none`.
+
 ## Task 1: the docs
 
 **Files:** `docs/spec.md`, `docs/topics/configuration.md`, `docs/topics/defaults.md`, `docs/topics/cli.md`, `docs/architecture.md`.
@@ -42,9 +48,12 @@ installs their eight emulators and Obtainium, none of the newer emulators.
   "`false`, or `true` when the set has it". The worked example's tier 2 and its output follow (the Thor is an 8 Gen 2).
 - [ ] `defaults.md`: `system_sets.yaml` among the sources of truth; "Systems" says which ship on where; a "System sets" section with
   the set and the eight systems it leaves out; a "Chipset profiles" table replacing "There are no built-in chipset profiles".
+- [ ] A set is neither a tier nor a profile: the sentences on what `config show` labels a value with (`configuration.md`, `cli.md`,
+  `spec.md`) and on what the built-in data forms (`defaults.md`) say so. `configuration.md` and `devices.md` say that a part number added to
+  a family brings its built-in profile's set.
 - [ ] `cli.md`: the workspace table's `config.yaml` row. `architecture.md`: the module table's `config/builtin.py`, `validate.py`,
   `resolve.py` and data rows.
-- [ ] `grep -rn "no built-in chipset\|none for a chipset\|You enable the ones\|no system is enabled\|nothing enabled" docs src` finds
+- [ ] `grep -rn "no built-in chipset\|none for a chipset\|You enable the ones\|no system is enabled\|nothing enabled" docs` finds
   nothing untrue. `pytest tests/test_docs_terms.py tests/test_architecture.py` passes. Commit: `System sets: the docs`.
 
 ## Task 2: the data, the key and the layer
@@ -56,11 +65,11 @@ installs their eight emulators and Obtainium, none of the newer emulators.
 **Interfaces it produces:**
 - `Builtin.system_sets: dict[str, list[str]]`, set name to system ids, default empty.
 - `validate.NO_SET = "none"`; `validate.check_system_sets(sets, where: str, system_ids: set[str]) -> None`, which refuses a set named
-  `none`, one without exactly `description` and a list of `systems`, an id reap doesn't have, and an id listed twice.
+  `none`, one without exactly a text `description` and a non-empty list of `systems`, an id reap doesn't have, and an id listed twice.
 - `validate_layer(…, system_ids, system_sets: Iterable[str] | None = None, settings=…, apps=…)` and
   `load_user(path, system_ids, *, system_sets=None, settings=None, apps=None)`; None means any name. `system_set` is in `TOP_KEYS`.
 - `resolve._set_layer(builtin, layers) -> list[Layer]`: the picked set's `Layer(3, 'system set "<name>"', {"systems": {id: {"enabled": True}}})`,
-  or `[]` for `none`. `resolve` builds the built-in layers, then yours, and joins them with this between.
+  or `[]` for `none`. A name `builtin` has no set for is a `ConfigError`. `resolve` builds the built-in layers, then yours, and joins them with this between.
 
 - [ ] **Failing tests.** `test_resolve.py`, over a `Builtin` with a chipset profile that picks a made-up set of two systems:
   - the set's systems are on, with the source `system set "both-handhelds"`, no others are, and `system_set`'s source is the profile; an
@@ -69,15 +78,15 @@ installs their eight emulators and Obtainium, none of the newer emulators.
   - with your **serial** profile picking the set, your **top level**'s `nintendo_ds: {enabled: false}` still wins.
 
   `test_validate.py`: at the top level and in a profile, `up-to-sixth` → ``system_set: `up-to-sixth` is not a system set (did you mean
-  `up-to-sixth-gen`?)``; `"None"` suggests `none`; a null and a list → `system_set: expected the name of a system set, or none`;
+  `up-to-sixth-gen`?)``; a name nothing is close to, such as copy-library's `up-to-gamecube-ps2`, lists the names; `"None"` suggests `none`; a null and a list → `system_set: expected the name of a system set, or none`;
   `system_sets:` in a config is an unknown key that suggests `system_set`; `check_system_sets` refuses an unknown id, a repeated one and
   the name `none`.
 
   `test_plan_apply_commands.py`: an RP5 (SM8250) and a Thor (QCS8550), no `config.yaml`, a fake pack with every catalog app and a core
-  index with every core: the apps `plan` lists as `install` are the set's emulators and Obtainium, and none of `azahar`, `cemu`, `eden`,
+  index with every core: the apps `plan` lists as `install` (not `install core`) are the set's emulators and Obtainium, and none of `azahar`, `cemu`, `eden`,
   `vita3k`, `aps3e`, `xendroid`, `pico8`.
 - [ ] Run them; they fail on the missing `system_sets` and `check_system_sets`.
-- [ ] **Data and code**, as above. In `defaults.yaml`, `system_set: none` goes before `extra_apks`. The error texts are the tests'.
+- [ ] **Data and code**, as above, with the comments that describe the tiers (`profiles.yaml:1-3`, `builtin.py:1`, `resolve.py:1`). In `defaults.yaml`, `system_set: none` goes before `extra_apks`. The error texts are the tests'.
 - [ ] **The fake device.** The default `ro.soc.model` in `tests/fakes.py` becomes `SM0000`, a chip in no family. With SM8550, 105 tests that
   name one or two systems would get all 41 (measured). Then: `test_facts.test_read_facts`, `test_devices_command`'s
   `…lists_facts_and_matches` (now `built-in: snapdragon-8-gen-2`) and `…shows_the_chipset_description` pass `SM8550` themselves, and

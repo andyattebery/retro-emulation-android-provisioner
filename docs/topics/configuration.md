@@ -74,7 +74,8 @@ The `chipsets:` table lists each family's part numbers:
   ([devices.md](devices.md#recorded-properties)).
 
 **`chipsets:` is read only from tier 1 (built-in) and tier 4 (your top level)**, and it is read before
-any device is matched. You can add a family or more part numbers at your top level. No profile,
+any device is matched. You can add a family or more part numbers at your top level. A part number you add to a family with a
+built-in profile brings what that profile sets, its [system set](#system-sets) included. No profile,
 built-in or yours, can change the table. *Why:* if one could, it could change which chipset profiles
 match the device, which is circular.
 
@@ -146,7 +147,7 @@ reap validates each tier and each device's merged result before doing anything:
     error would make every switch away from RetroArch fail.
 - **System IDs:** a system ID must be one of the 49 in [defaults.md](defaults.md#systems).
 - **System sets:** `system_set` is `none` or the name of a set in [defaults.md](defaults.md#system-sets), and reap suggests the
-  closest one.
+  closest one, or lists them.
 - **Allowed values:** `pack.version` is `latest` or a release tag.
 - **`profiles:`**
   - each needs a unique `name` and a `match:` with at least one key;
@@ -198,7 +199,7 @@ reap validates each tier and each device's merged result before doing anything:
 
 ## `reap config show`
 
-This prints a device's merged config. Each value is labelled with the tier and profile that set it. The
+This prints a device's merged config. Each value is labelled with what set it: the tier and profile, or the system set. The
 shape is shown below; the exact format is up to the implementation.
 
 ```

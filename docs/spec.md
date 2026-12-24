@@ -102,7 +102,7 @@ checked, and on which device.
   7. your serial profiles.
 
   Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
-  merge; other values replace. `reap config show` names the tier behind every value.
+  merge; other values replace. `reap config show` names the tier, or the system set, behind every value.
 - **Why:**
   - one config covers many devices;
   - shared hardware gets sensible defaults;

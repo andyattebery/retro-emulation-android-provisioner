@@ -1,7 +1,8 @@
 # Built-in defaults
 
 This is the data reap ships with. It forms tiers 1–3 of the waterfall
-([configuration.md](configuration.md#the-waterfall)). Any of it can be overridden in `config.yaml`.
+([configuration.md](configuration.md#the-waterfall)), and any value in them can be overridden in `config.yaml`. The system sets
+are in no tier: a config picks one, and can't redefine it ([configuration.md](configuration.md#system-sets)).
 
 The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
 families), `src/reap/data/system_sets.yaml` (system sets), `src/reap/data/profiles.yaml` (chipset and model profiles) and
