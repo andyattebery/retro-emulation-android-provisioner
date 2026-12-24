@@ -106,11 +106,12 @@ _PROPERTY = re.compile(
     re.MULTILINE,
 )
 _TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
-_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]')  # an escape, quotes, another text's name, a place for a value
+# An escape, quotes, another text's name, a place for a value, or a line break or a run of spaces, which Android shows as one.
+_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 _HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
 _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
-_SET = re.compile(r"\bprefs\.(\w+) = ")
+_SET = re.compile(r"(?:\bprefs|\bAppPrefs\([^()]*\))\.(\w+)(?: = |\(| \{)")  # or a function of theirs called
 _DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
 _DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
 _OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
@@ -178,7 +179,8 @@ class _Screen:
         prefs = read(PREFS)
         self.constants = {f"AppPrefs.{name}": value for name, value in android.constant_values(prefs).items()}
         self.constants |= {f"NativeCoreActivity.{name}": value for name, value in android.constant_values(read(CORE)).items()}
-        named = {found["name"]: found["key"] for found in _PROPERTY.finditer(kotlin.code(prefs, PREFS))}
+        code = kotlin.code(prefs, PREFS)
+        named = {found["name"]: found["key"] for found in _PROPERTY.finditer(code) if len(re.findall(rf"\bva[lr] {found['name']}\b", code)) == 1}
         self.keys = {name: self.constants.get(key if "." in key else f"AppPrefs.{key}") for name, key in named.items()}
         screens = kotlin.calls(self.text, "SubScreen", SCREEN)
         if len(screens) != 1 or screens[0].block is None:
@@ -186,9 +188,13 @@ class _Screen:
         self.title, self.list = self._title(screens[0]), screens[0].block
         self.debug = self._debug_only()
         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
-        for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list):
-            if _inside(call.start, self.debug):
-                continue
+        parts = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list) if not _inside(call.start, self.debug)]
+        margin = min((self._column(call) for call in parts if call.name == "Section"), default=0)
+        for call in parts:
+            # A heading is straight in the list, not in an `if` there. A Text that is, and not in a row, could be one.
+            straight = self._column(call) == margin
+            if call.name == "Text" and straight or call.name in {"Section", *LEFT} and not straight:
+                raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
             if call.name == "Section" or call.name in LEFT:
                 self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
             elif call.name not in PARTS:
@@ -205,10 +211,11 @@ class _Screen:
             at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
             choice = call.name == "ChoiceDialog"
             sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
-            if sets is None and title in LEFT:
+            others = {found[1] for found in _SET.finditer(self.text, call.start, call.end)} - {sets[1] if sets else None, *LEFT}
+            if sets is None and title in LEFT and not others:
                 continue
             key = self.keys.get(sets[1]) if sets else None
-            if sets is None or key is None:
+            if sets is None or key is None or others:
                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
             start = self._opener(sets[2], title, at) if choice else call.start
             if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
@@ -222,7 +229,7 @@ class _Screen:
                 raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
             values = self._values(call, at) if choice and title not in LEFT else None
             rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
-        given = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
+        given = [call for call in kotlin.calls(self.text, r"\w+", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
         for start, name in [(found.start(), found[1]) for found in _SET.finditer(self.text)] + [(call.start, call.name) for call in given]:
             if name not in LEFT and not _inside(start, known):
                 raise ScanError(f"{self._at(start)}: {name} is a setting, or a part of the screen with some, that this scanner doesn't read")
@@ -232,6 +239,9 @@ class _Screen:
 
     def _at(self, index: int) -> str:
         return f"{SCREEN}:{kotlin.line(self.text, index)}"
+
+    def _column(self, call: kotlin.Call) -> int:
+        return call.start - self.text.rfind("\n", 0, call.start) - 1
 
     def _name(self, expression: str, index: int) -> str:
         """The name of the app's text a title is."""
@@ -298,12 +308,12 @@ class _Screen:
     def _labels(self, function: str, at: str) -> tuple[dict[str, str], str]:
         """The label a `when` gives each value it names, and the one it gives any other."""
         when = re.search(rf"\bfun {function}\(value: String\) = when \(value\) \{{", self.text)
-        body = self.text[when.end() : kotlin.close(self.text, when.end() - 1, SCREEN) - 1] if when else ""
+        body = self.text[when.end() : kotlin.close(self.text, when.end() - 1, SCREEN) - 1] if when and self._once(function) else ""
         labels: dict[str, str] = {}
         for branch in filter(None, (line.strip() for line in body.splitlines())):
             given = _BRANCH.fullmatch(branch)
             value = None if given is None else "else" if given[1] == "else" else self._value(given[1])
-            if given is None or value is None:
+            if given is None or value is None or value in labels:
                 raise ScanError(f"{at}: {function} gives a label in a way this scanner doesn't read: {branch}")
             labels[value] = self._text(given[2])
         if "else" not in labels:
@@ -311,10 +321,14 @@ class _Screen:
         other = labels.pop("else")
         return labels, other
 
+    def _once(self, function: str) -> bool:
+        """Whether the file has one function of the name, so that this reads the one that is called."""
+        return len(re.findall(rf"\bfun {function}\b", self.text)) == 1
+
     def _numbered(self, function: str, at: str) -> tuple[str, str, str]:
         """The number a function has a text for, that text, and what it puts after any other number."""
         found = re.search(rf"\bfun {function}\(value: Int\) = {_NUMBERED}", self.text, re.MULTILINE)
-        if found is None:
+        if found is None or not self._once(function):
             raise ScanError(f"{at}: {function} isn't a function this scanner reads")
         return found[1], self._text(found[2]), found[3]
 

@@ -448,7 +448,13 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
     ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness = it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting, or a part of the screen with some, that this scanner doesn't read"),
     ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "SharpnessDialog is a setting, or a part of the screen with some, that this scanner doesn't read"),
+    ("      NetworkSettings(prefs, onInsignia)\n", "      networkSettings(prefs, onInsignia)\n", "networkSettings is a setting, or a part of the screen with some, that this scanner doesn't read"),
+    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.setSharpness(it) })\n  }\n  if (scaleDialog) {\n", "setSharpness is a setting, or a part of the screen with some, that this scanner doesn't read"),
+    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "settings_language doesn't set a property of AppPrefs in a way this scanner reads"),
+    (UNCAP, UNCAP + "        onReset = { prefs.showHitches = false },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
     # what the rows are under
+    ("      Section(stringResource(R.string.settings_section_graphics))\n", "      if (hd) {\n        Section(stringResource(R.string.settings_section_graphics))\n      }\n", "Section where this can't tell which rows it is a heading for"),
+    ("      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "      Text(stringResource(R.string.settings_section_graphics))\n      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "Text where this can't tell which rows it is a heading for"),
     ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
     ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
     ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
@@ -468,6 +474,8 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("  NativeCoreActivity.UPSCALE_SGSR -> R.string", "  NativeCoreActivity.UPSCALE_FSR -> R.string", "upscaleLabel gives a label in a way this scanner doesn't read: NativeCoreActivity.UPSCALE_FSR -> R.string.settings_upscale_sgsr"),
     ("fun upscaleLabel(value: String) = when (value) {", "fun upscaleLabel(value: String) = when (value.lowercase()) {", "upscaleLabel isn't a function this scanner reads"),
     ('else "${value}x"', 'else "×$value"', "scaleLabel isn't a function this scanner reads"),
+    ('  "stretch" -> R.string.settings_aspect_stretch\n', '  "stretch" -> R.string.settings_aspect_stretch\n  "4:3" -> R.string.settings_aspect_auto\n', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3" -> R.string.settings_aspect_auto'),
+    ("internal val SCALES", "object Short {\n  fun scaleLabel(value: Int) = if (value == 1) stringResource(R.string.settings_scale) else \"${value}\"\n}\n\ninternal val SCALES", "scaleLabel isn't a function this scanner reads"),
 ])
 def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}(:\d+)?: {re.escape(problem)}"):
@@ -480,10 +488,16 @@ def test_a_choice_whose_row_only_a_debug_build_shows_is_as_if_it_had_none():
     assert keys["render_scale",] == Key(PREFS, ("render_scale",), "int", "1")
 
 
-@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"'])
+@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"', "Resolution\n    scale"])
 def test_a_text_the_app_doesnt_show_as_it_is_written_is_a_scanner_problem(written):
     with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}: settings_scale is a text this scanner doesn't read: "):
         scan(replaced(hakux.TEXTS, ">Resolution scale<", f">{written}<"))
+
+
+def test_a_property_the_settings_class_file_has_twice_is_a_scanner_problem():
+    again = 'class GamePrefs(private val sp: SharedPreferences) {\n  var renderScale: Int\n    get() = sp.getInt("game_scale", 1)\n    set(value) = sp.edit { putInt("game_scale", value) }\n}\n'
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: settings_scale doesn't set a property of AppPrefs in a way this scanner reads$"):
+        scan({hakux.PREFS: APP_PREFS_KT + again})
 
 
 def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
