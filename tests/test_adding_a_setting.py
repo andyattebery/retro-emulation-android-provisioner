@@ -26,6 +26,7 @@ from reap.install.wanted import Want
 from reap.pack.model import Pack
 from reap.run import DeviceRun, StepPlan
 from reap.settings.step import SettingsStep
+from reap.settings.wanted import app_wanted
 from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
@@ -105,10 +106,22 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
     assert not any(l.startswith("  set") for l in step.plan(run, earlier).lines)
 
 
-def test_a_setting_without_a_default_fails_for_every_device(tmp_path):
+def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path):
     data = data_with_a_made_up_setting(tmp_path)
-    defaults = yaml.safe_load((data / "defaults.yaml").read_text()); del defaults["settings"]["display"]
+    shutil.copy(data_dir() / "apps" / "nethersx2.yaml", data / "apps" / "nethersx2.yaml")  # every setting by hand
+    defaults = yaml.safe_load((data / "defaults.yaml").read_text())
+    del defaults["settings"]["display"], defaults["settings"]["hotkeys"], defaults["settings"]["controls"]
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     builtin = load_builtin(data=data)
-    with pytest.raises(ConfigError, match="gives no value for settings.display.scale"):
-        resolve(builtin, {}, FACTS_THOR)
+
+    def wanted(app, user):
+        effects = effective(resolve(builtin, user, FACTS_THOR).values, builtin.settings, app=app)
+        return app_wanted(app, builtin.apps.mapping(app), builtin.apps.stored(app), builtin.settings, effects, None)
+
+    assert wanted("fakeapp", {}) == []
+    assert [(c.label, c.value) for c in wanted("fakeapp", {"settings": {"display": {"scale": "2"}}})] == [("display.scale", "2")]
+    assert {i.label.split(".")[0] for i in wanted("nethersx2", {})} == {"folders"}
+    del defaults["settings"]["folders"]["saves"]  # where a folder is, reap has to know
+    (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
+    with pytest.raises(ConfigError, match="gives no value for settings.folders.saves"):
+        resolve(load_builtin(data=data), {}, FACTS_THOR)

@@ -800,3 +800,13 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run → whoever next copies or compares many files on a device's card: on the RP5 (Android 13, exFAT card, 0 KB free), after tens of thousands
   of lookups a path returned the size and contents of the file of the same name in a neighbouring folder, until the card was remounted. Whether it needs a full
   card isn't known. A check by content can fail, or pass, for that reason alone. (tasks/2026-12-23-rp5-run.md)
+
+From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
+
+- 2026-12-24 on-screen-controls → the user: whether Nintendo's layout for Nintendo's systems, and hidden on-screen controls (all but Dolphin's, for the
+  Wii), become built-in defaults. Today each is a line in a config.
+- 2026-12-24 on-screen-controls → the user, then a design: `controls.layout` turns RetroArch's own pad, not the console's buttons, so no value puts the
+  N64's A east and B south, and under `xbox` the Genesis's A, B and C are north, east and south. Where each core takes its console's buttons would have
+  to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
+- 2026-12-24 on-screen-controls → the next change to those scanners: ARMSX2's and hakuX's touch controls are in files their scanners leave unread, so
+  `plan` says "no key for it" of apps that have them. (src/reap/scan/apps/armsx2.py:177, src/reap/scan/apps/hakux.py:58)

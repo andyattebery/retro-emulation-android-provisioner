@@ -2086,3 +2086,21 @@ def test_with_roms_set_to_none_files_still_leave_the_apps_own_storage(tmp_path):
     b.dev.remote_files[f"{STORAGE}/Android/data/{PPSSPP}/files/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # "Skip for now" in its setup
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     assert f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini" in b.dev.remote_files
+
+
+def test_on_screen_controls_are_left_alone_until_set_and_one_system_can_keep_its_own(tmp_path):
+    def lines(plan):
+        return [(l[34:58].strip(), l.split(" -> ")[1]) for l in set_lines(plan) if key_of(l) == "input_overlay_enable"]
+
+    b = nova_bench(tmp_path / "unset")
+    assert lines(b.step.plan(b.run, b.earlier)) == []
+    config = (
+        "settings: {controls: {on_screen: hidden}}\n"
+        "systems: {nintendo_snes: {enabled: true}, nintendo_nes: {enabled: true, settings: {controls: {on_screen: shown}}}}\n"
+    )
+    b = nova_bench(tmp_path / "set", config=config)
+    plan = b.step.plan(b.run, b.earlier)
+    assert lines(plan) == [("retroarch.cfg", "'false'"), ("Mesen/nes.cfg", "'true'")]
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'input_overlay_enable = "false"\n' in b.dev.remote_files[CFG_PATH]
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []

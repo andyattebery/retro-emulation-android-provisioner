@@ -206,6 +206,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `device.storage` | absolute path | `/storage/emulated/0` | The storage the folders live on; every relative folder is under it ([settings.md](settings.md#folders)). |
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
+| `settings.controls.on_screen` | `shown` \| `hidden` | none: each app keeps its own | Whether apps draw their touch controls over the game ([settings.md](settings.md#controls)). |
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |

@@ -394,10 +394,12 @@ def validate_resolved(values: dict, where: str, settings: dict[str, Setting] | N
         elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
             problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
     for setting in settings.values():
+        if not (setting.device_wide or setting.group == "folders"):
+            continue  # no value means reap doesn't manage it
         path = ("device", setting.leaf) if setting.device_wide else ("settings", setting.group, setting.leaf)
         if not _has(values, path):
             problems.add(
-                f"the built-in data gives no value for {'.'.join(path)}; every setting needs a default"
-                " (docs/topics/settings.md#adding-a-setting)"
+                f"the built-in data gives no value for {'.'.join(path)}; a device setting and a folder each"
+                " need a default (docs/topics/settings.md#adding-a-setting)"
             )
     problems.raise_if_any()

@@ -211,6 +211,7 @@ these on every app that can take them.
 
 - **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the earlier
   project used them, with X and Y named by position (`west`, `north`).
+- **No default** for `controls.on_screen`: each app keeps its own ([settings.md](settings.md#a-setting-with-no-default)).
 - **The folders** are relative to `device.storage`, so the saves default is
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data

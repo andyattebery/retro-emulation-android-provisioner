@@ -52,6 +52,7 @@ systems:
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
+| `controls.on_screen` | `shown`, `hidden` | whether the app draws its touch controls over the game |
 | `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
 | `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 
@@ -113,6 +114,17 @@ keys, which reap doesn't write yet ([An app's own keys](#an-apps-own-keys)).
 
   The default is `xbox` everywhere. Set `nintendo` for one app or one core, such as the SNES core
   ([Overrides](#overrides-for-one-app-core-or-system)).
+
+  On RetroArch the layout turns RetroArch's own pad, and the core decides which of that pad's buttons is the console's
+  A. By their source, it's A in Mesen, Mesen-S, mGBA, Gambatte, PokeMini, Beetle VB and Snes9x. Mupen64Plus-Next puts the N64's A on RetroArch's B and
+  its B on RetroArch's Y, so under `nintendo` A is south and B west, and under `xbox` A is east and B north. Genesis Plus GX
+  puts the Genesis's A, B and C on RetroArch's Y, B and A: west, south and east under `nintendo`, north, east and south
+  under `xbox`.
+- **`controls.on_screen`** says whether an app draws its touch controls: RetroArch's overlay, Dolphin's, PPSSPP's and ES-DE's
+  touch controls, and the DS apps' soft input, which is by hand. It has no built-in value
+  ([A setting with no default](#a-setting-with-no-default)), so each app keeps its own until you set one. A Wii Remote has no
+  binds from reap ([writing.md](writing.md#controller-binds)), so with Dolphin's hidden a Wii game has no controls until you
+  bind some in Dolphin.
 
 The same position does the same thing on every model, in every app. reap writes the controller binds each
 app's mapping names, which are the ones the app wouldn't get right by itself
@@ -233,6 +245,25 @@ validation says so.
     sega_game_gear: {settings: {controls: {layout: nintendo}}}
   ```
 
+- **Nintendo's layout for Nintendo's systems, Xbox's for the rest:** set it for the cores that run only Nintendo systems,
+  which covers a game in a subfolder too, and for the apps that do. These are the built-in choices for the systems up to the
+  Wii, less the 3DS:
+
+  ```yaml
+  apps:
+    dolphin: {settings: {controls: {layout: nintendo}}}
+    watermelonds: {settings: {controls: {layout: nintendo}}}
+  cores:
+    gambatte: {settings: {controls: {layout: nintendo}}}
+    mednafen_vb: {settings: {controls: {layout: nintendo}}}
+    mesen: {settings: {controls: {layout: nintendo}}}
+    mesen-s: {settings: {controls: {layout: nintendo}}}
+    mgba: {settings: {controls: {layout: nintendo}}}
+    mupen64plus_next: {settings: {controls: {layout: nintendo}}}
+    pokemini: {settings: {controls: {layout: nintendo}}}
+    snes9x: {settings: {controls: {layout: nintendo}}}
+  ```
+
 ## An app's own keys
 
 Anything the settings don't cover, you write in the app's or core's own terms.
@@ -265,11 +296,11 @@ Rules:
 The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
 `group.name`, with its value type and, for an enum, its values. A setting in the `device` group applies
 to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
-Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
+A setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
 Validation, `reap config show` and the settings step all read that list, and none of them names a
 setting in code.
 
-The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 15 settings,
 one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
 since JSON has no trailing comma:
 
@@ -281,13 +312,20 @@ since JSON has no trailing comma:
 | type | a value is | used by |
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
-| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
+| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout`, `controls.on_screen` |
 | `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
 closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
+
+### A setting with no default
+
+A setting may have no built-in default. Until some tier gives it a value, reap doesn't manage it: no key is written, no
+instruction is listed and no note is printed. Once a tier sets it, no higher one can hand it back to the app, since the
+waterfall has no "unset" ([configuration.md](configuration.md#merging)): choose another value instead. A `device.*` or a
+`folders.*` setting needs a default, since reap reads those itself.
 
 ## Adding a setting
 
@@ -296,8 +334,8 @@ features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
-| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml` where it has one; a chipset profile may set or override it | no |
+| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where the setting has a value | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake

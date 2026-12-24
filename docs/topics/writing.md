@@ -836,7 +836,7 @@ key, the setting doesn't stick and the next `plan` isn't empty. The maintainers'
 
 ## A setting an app can't express
 
-A setting with no line in an app's mapping is skipped for that app, with a note in `plan`. It
+A setting with no line in an app's mapping is skipped for that app, with a note in `plan` where the setting has a value. It
 isn't a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
@@ -844,7 +844,7 @@ isn't a failure, so the run's exit code doesn't change.
 - **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's and
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `Dolphin.ini` and `GCPadNew.ini`, and the format of Eden's and
     Azahar's files and of Flycast's `emu.cfg`;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;

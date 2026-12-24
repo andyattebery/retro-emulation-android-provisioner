@@ -223,7 +223,8 @@ checked, and on which device.
 - **How:**
   - `settings:` holds the settings: hotkeys, controls and folders, in reap's own terms. Buttons
     are named by their position on the handheld. reap ships a default scheme, so a near-empty config
-    configures every app reap has a mapping for.
+    configures every app reap has a mapping for. A setting with no default, such as whether the on-screen controls are
+    drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
     own keys, and a core its options; neither is written yet.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say

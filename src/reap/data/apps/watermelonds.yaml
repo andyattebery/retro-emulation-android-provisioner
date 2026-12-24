@@ -17,3 +17,4 @@ settings:
   hotkeys.exit:         {route: by_hand, where: "Settings > Input > Key mapping: Exit game"}
   controls.layout:      {route: by_hand, where: "Settings > Input > Key mapping: A, B, X, Y",
                          values: {xbox: "A on the south button, B east, X west, Y north", nintendo: "WatermelonDS's default map (A east, B south, X north, Y west)"}}
+  controls.on_screen:   {route: by_hand, where: "Settings > Input > Soft input behaviour", values: {shown: Always visible, hidden: Always invisible}}

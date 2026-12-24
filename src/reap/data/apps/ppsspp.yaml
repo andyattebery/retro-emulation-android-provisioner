@@ -14,3 +14,4 @@ settings:
   hotkeys.load_state:   {route: file, file: controls.ini, key: [ControlMapping, Load State], encoder: ppsspp_binding}
   hotkeys.fast_forward: {route: file, file: controls.ini, key: [ControlMapping, Fast-forward], encoder: ppsspp_binding}
   hotkeys.exit:         {route: file, file: controls.ini, key: [ControlMapping, Exit App], encoder: ppsspp_binding}
+  controls.on_screen:   {route: file, file: ppsspp.ini, key: [Control, ShowTouchControls], encoder: text, values: {shown: "True", hidden: "False"}}
