@@ -325,7 +325,8 @@ def chain_problems(facts: ShaderFacts, presets: Sequence[str]) -> list[str]:
     time with another text, default, lowest, highest or step; and a name two things go by, a pass's being its preset's
     `alias` or else its shader's `#pragma name`, with `Feedback` after it for its last frame, and a texture's its id.
     One thing is the file's and not the driver's: a texture's id that is a parameter's too, since a preset file gives
-    both on one line and RetroArch reads the parameter from the path. One pack preset is a chain too. A KeyError or UnusablePreset as `resolve_preset` gives it."""
+    both on one line and RetroArch reads the parameter from the path. One pack preset is a chain too. A KeyError or
+    UnusablePreset as `resolve_preset` gives it."""
     problems: list[str] = []
     passes: list[ShaderPass] = []
     textures: dict[str, tuple[str, LoadedTexture]] = {}
