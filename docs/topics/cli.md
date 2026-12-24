@@ -61,7 +61,7 @@ The workspace is the folder reap works in. It is the current directory unless yo
 
 | path | what | committed? |
 |---|---|---|
-| `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it no system is enabled, and only Obtainium and any extra APKs get installed | your choice |
+| `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it a device gets the systems its chipset's profile picks ([defaults.md](defaults.md#chipset-profiles)), and one with no such profile gets only Obtainium and any extra APKs | your choice |
 | `extra-apks/` | APKs you supply ([install.md](install.md#extra-apks)) | never |
 | `var/` | cache and per-device state ([install.md](install.md#state-and-cache)) | never |
 
