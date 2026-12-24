@@ -250,7 +250,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `systems.<system>.enabled` | bool | `true` when the set has the system, else `false` | Install what this system needs. |
 | `systems.<system>.emulator` | an app's name | [defaults.md](defaults.md#systems) | The app that runs this system. |
 | `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
-| `systems.<system>.settings` | the keys of `settings` | none | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
+| `systems.<system>.settings` | the keys of `settings` | none, but a shader for thirteen systems ([defaults.md](defaults.md#shaders)) | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
 | `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). With no `pack_id` or `source`, the app comes only from `extra-apks/`. |
 | `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |

@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
-## Status: Blocked
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:31 CST
-Built, reviewed and in `main` (`4eace4e`) but for two things that wait on the user's ready: check S-f on a handheld, and after it Task 9, the thirteen systems' built-in looks. 2454 tests pass on 3.14 and 3.11. Baseline: 2333 passed, 1 skipped.
+## Status: In progress
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:44 CST
+Built, reviewed, checked on the RP5 and committed, Task 9 included. S3 without Task 9 is in `main` (`4eace4e`); the new head goes to the orchestration session. Left: what stays on the RP5, which is the user's to say.
 
 ## Goal
 
@@ -172,6 +172,13 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   `Gambatte/gb.cfg`, and the three presets. Read back: the presets are the `#reference` form (`crt` with its two
   numbers, the other two the reference alone); `retroarch.cfg` kept its owner and still has `input_overlay_enable =
   "false"`; `Snes9x/Snes9x.cfg` still has the RP5 run's four binds. A second plan lists nothing. Asked the user to look.
+- 2026-12-24 12:44 CST: **S-f passed** for one system of each look: the user started an SNES, a Game Gear and a Game Boy game,
+  "All three look right". The presets and overrides were byte for byte what reap wrote afterwards (their times still
+  12:31), and a second plan listed nothing. **Task 9:** the thirteen systems' looks are in `defaults.yaml`, with a test
+  that names them, one for an empty config on Vulkan (thirteen presets, thirteen switches, nothing in `retroarch.cfg`),
+  one on `gl` (the one note) and one for `none` under `settings:`. Two older tests met the built-in looks: the display
+  test's "no note about display" now leaves the driver note aside, and the shader tests' second system is the Master
+  System, which has no look. Both suites: 2458 passed, 1 skipped, on 3.14 and 3.11.
 
 ## Summary of the final read
 
@@ -218,9 +225,6 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 
 ## Open / blocked
 
-- S-f (check 60) waits for the user's ready. The RP5 is a gift for tomorrow, so it is today or on another device.
-  The harness and the copied workspace are in the scratchpad, which a reboot clears: `tools/sf.py`, `sf/`.
-- Task 9, the thirteen systems' looks, waits on S-f.
-- Merging: the RP5 run's branch has a setting this branch doesn't (`controls.on_screen`); nothing in S3 touches it.
-- S-c's timing waits for a fresh install of RetroArch on any device.
-- The device checks S-a to S-g wait for the user's "ready".
+- The RP5 has RetroArch on Vulkan and three looks from S-f. The RP5 run's thread wants `gl` and the looks out again
+  unless the user says to keep them; asked the user.
+- The other ten systems' looks are unseen on a device; in the backlog.

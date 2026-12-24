@@ -254,7 +254,8 @@ checked, and on which device.
     core and app draws at.
   - A shader is a **look**: a name in `shaders:`, a table that merges through the waterfall like everything else, so a
     model's profile or yours changes one number of a look. `display.shader` takes a name, or `none`. reap manages a
-    system's shader only where a look is set for it.
+    system's shader only where a look is set for it: thirteen systems have one built in, which loads once RetroArch
+    draws with Vulkan.
   - Any value you set beats a built-in one, whether it's for every app or for one app, core or system. A setting nobody sets
     is left as the app has it.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
@@ -379,7 +380,8 @@ where the check points.
 This lists what the feature does and why. How it works is decided when it is specified. It builds on
 features 12–14.
 
-- **Display:** a look made of several shader presets, a built-in look for each system it suits, a 120 Hz recipe, and
+- **Display:** a look made of several shader presets, with the Game Boy Advance's and the Game Boy Color's, a 120 Hz
+  recipe, Vulkan as RetroArch's default on the chipsets it is seen to work on, and
   each core's own options, such as its resolution, added as settings
   ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
 - **Adopting what you set on the device:** reading a look, or any setting, back from an app into the config.

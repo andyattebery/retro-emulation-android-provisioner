@@ -114,7 +114,8 @@ def test_whole_steps_go_to_the_systems_they_fit_each_with_why(tmp_path):
     plan = b.step.plan(b.run, b.earlier)
     assert whole(plan) == [
         ("Gambatte/gb.cfg", "'true'   (7x is 93.3% of the screen)"), ("PokeMini/PokeMini.cfg", "'true'   (4x is 94.8% of the screen)")]
-    assert not any("sega_saturn" in note or "display." in note for note in plan.notes)  # each of its games has its own size
+    rules = [note for note in plan.notes if not note.startswith("retroarch: a shader needs")]  # the built-in looks' own note, on gl
+    assert not any("sega_saturn" in note or "display." in note for note in rules)  # each of its games has its own size
     b.step.apply(b.run, plan, b.earlier)
     assert b.dev.remote_files[f"{RA_CONFIG}/Gambatte/gb.cfg"] == b'video_scale_integer = "true"\n'
     assert set_lines(b.step.plan(b.run, b.earlier)) == []

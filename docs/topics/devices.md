@@ -250,6 +250,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 57 | half: after the unpacking the record was the versionCode, 1763607214. Not timed: it needs a fresh install | the RP5, 2026-12-24 |
 | 58 | passed: RetroArch wrote over the file adb had made, kept the `#reference` line as the same absolute path, and wrote `warpY = "0.000000"` and `sat = "1.200000"`. It writes a number even where it equals the referenced preset's own | the RP5, 2026-12-24 |
 | 59 | passed: after an SNES and an NES game and RetroArch closed, the preset, the override and `retroarch.cfg` were byte for byte what was written | the RP5, 2026-12-24 |
+| 60 | passed for one system of each look: `reap` wrote the preset and the switch for the SNES (`crt`), the Game Gear (`lcd-grid`) and the Game Boy (`game-boy`), each game showed its look, and a second plan listed nothing. The other ten systems weren't looked at | the RP5, RetroArch 1.22.2, 2026-12-24 |
 | 61 | passed as far as it shows: under `gl` an SNES game looked as it does without the preset, and both files were unchanged | the RP5, 2026-12-24 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.

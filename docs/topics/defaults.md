@@ -235,7 +235,7 @@ these on every app that can take them.
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
-- **No default** for `display.filter`, `display.backend`, `display.resolution_scale` and `display.shader`: each app keeps its own
+- **No default** for `display.filter`, `display.backend` and `display.resolution_scale`, and none for `display.shader` under `settings`: each app keeps its own
   ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets, whose profiles set it
   ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
@@ -259,7 +259,23 @@ The built-in looks ([settings.md](settings.md#shaders)), each one preset of Retr
   panel ([Model profiles](#model-profiles)).
 - **`game-boy` is one preset.** The guide it comes from puts a second, `pixel-art-scaling/sharp-shimmerless`, in front
   of it; where that pass stands it returns each pixel unchanged, so the look is the same without it.
-- **No system has a look built in.** A look is on where your config names one: `systems.<system>.settings.display.shader`.
+Thirteen systems have a look built in, each as `systems.<system>.settings.display.shader`:
+
+| look | systems |
+|---|---|
+| `crt` | `nintendo_nes`, `nintendo_snes`, `sega_genesis`, `sega_cd`, `sega_32x`, `nec_turbografx_16`, `nec_turbografx_cd`, `snk_neo_geo_cd`, `arcade_finalburnneo`, `arcade_mame2003plus` |
+| `lcd-grid` | `sega_game_gear`, `snk_neo_geo_pocket_color` |
+| `game-boy` | `nintendo_game_boy` |
+
+- **They load only under RetroArch's Vulkan driver,** which no chipset profile sets yet
+  ([devices.md](devices.md#open-checks), check 52). Until `display.backend: vulkan` reaches RetroArch, from a profile
+  or from you, no shader is written, and `plan` says so in one note ([writing.md](writing.md#retroarchs-shader-presets)).
+- **The other twenty systems on RetroArch have none:** three are 3D, two wait for a look of several presets (the Game
+  Boy Advance and the Game Boy Color), and fifteen 2D ones, the Master System and the Neo Geo among them, were left out
+  of the choice. `systems.<system>.settings.display.shader` gives any of them one.
+- **One system of each look was looked at** on an RP5, written by reap: the SNES, the Game Gear and the Game Boy
+  ([devices.md](devices.md#results), check 60).
+- **Turning them off:** `settings: {display: {shader: none}}` beats every built-in look, since any value of yours does.
 
 ## Chipset families
 

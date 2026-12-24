@@ -7,12 +7,6 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-24 shader plan S3 → the user, with an RP5 or another handheld on Vulkan: check 60, each built-in look written
-  by reap and looked at (`crt`, `lcd-grid`, `game-boy`), hasn't run. The thirteen systems' built-in looks, the plan's
-  Task 9, wait on it: until then a look is on only where a config names one. A dry run on the RP5 listed the right seven
-  lines for three systems. (plans/2026-12-24-shader-s3-setting-and-preset.md, Tasks 8 and 9; docs/topics/devices.md)
-
-
 - 2026-12-22 what-the-tests-catch → whether to close the gaps it found: faults of one line that no test notices, such as
   `--move-files` carrying off another app's folder, or `n` applying the changes. About eight new tests and three stricter
   stand-ins. (tasks/2026-12-22-what-the-tests-catch.md, "What would close them")
@@ -184,10 +178,12 @@ the item, and where the detail is.
   `gfx/video_shader_parse.c:3089-3090`; and whether a Slang look shows for the N64 and Saturn cores, which draw with
   OpenGL ES themselves. (docs/topics/devices.md, check 56; docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the plan that makes Vulkan a chipset's default (display plan 4, Task 10): check 52 passed
-  on the RP5 on 2026-12-24, "both n64 and saturn work"; the RP5 run's thread has the record. Until Vulkan is a default
-  and Task 9 is in, an empty config writes no shader. Once Task 9 is in and Vulkan isn't, `plan` prints the driver note
-  on every run. (tasks/2026-12-24-shader-plan-s3.md)
-
+  on the RP5 on 2026-12-24, "both n64 and saturn work"; the RP5 run's thread has the record. Thirteen systems have a
+  built-in look since S3, and it loads only under Vulkan: until a chipset's profile sets it, an empty config writes no
+  shader there and `plan` prints the driver note on every run. (docs/topics/defaults.md, "Shaders")
+- 2026-12-24 shader plan S3 → whoever next has a handheld on Vulkan: check 60 looked at one system of each built-in
+  look, the SNES, the Game Gear and the Game Boy, on the RP5. The other nine `crt` systems and the Neo Geo Pocket Color
+  ship unseen. (docs/topics/devices.md, check 60)
 - 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
   for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
   shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
