@@ -29,9 +29,10 @@ _BLOCK = re.compile(r"\s*\{")
 _GOES_ON = re.compile(r"\s*(?:\.|\?[.:])")  # how a line starts that goes on with the one above it
 _DECLARED = re.compile(r"\bfun\s+(?:<[^<>]*>\s+)?$")  # what comes before a name that is being declared, not called
 _TYPE = re.compile(r"(?:\b(?:class|object|interface)\s|(?<!\?):)\s*$")  # and before one whose braces are its body
-_TYPES = r"(?:<(?:->|[^<>{}]|<(?:->|[^<>{}])*>)*>)?"  # the types a call is given: `Card<List<(Mode) -> Unit>>(…)`
+_ALONE = re.compile(r" ?\{")  # the braces of a call that has nothing before them
+_IN_TYPES = re.compile(r"->|[<>()]|[^\w\s.,?*:@]")  # an arrow, a bracket, or what no type holds
 _FUNCTION = re.compile(r"^(?:(?:private|internal|public|inline) )*fun (?:<[^<>]*> )?(?:\w+\.)?(\w+)\(", re.MULTILINE)
-_ANY_FUNCTION = re.compile(r"^(?:\S.*? )?fun (?:<.*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however it is declared
+_ANY_FUNCTION = re.compile(r"^[ \t]*(?:\S.*? )?fun (?:<[^{}]*?> )?(?:[^\n(]*?\.)?(\w+)\(", re.MULTILINE)  # however, and wherever
 
 
 def line(text: str, index: int) -> int:
@@ -127,6 +128,22 @@ def split(text: str, path: str) -> list[str]:
     return [part for part in (part.strip() for part in [*parts, text[done:]]) if part]
 
 
+def _types_end(text: str, start: int) -> int:
+    """The index after the types a call is given (`<List<(Mode) -> Unit>>`), which start at `start`; `start` where there are
+    none, or the < only compares."""
+    opened = ""
+    for token in _IN_TYPES.finditer(text, start) if text.startswith("<", start) else ():
+        if token[0] in ("<", "("):
+            opened += token[0]
+        elif token[0] != "->":
+            if opened[-1:] + token[0] not in ("<>", "()"):
+                break
+            opened = opened[:-1]
+            if not opened:
+                return token.end()
+    return start
+
+
 @dataclass(frozen=True)
 class Call:
     """A call: its function's name without the package, where it starts and ends, its arguments as they are written, and
@@ -148,13 +165,16 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
     """Every call between two indices of a function whose name `names`, a regex, matches, in order, one inside another's
     arguments or block too, and one with a block alone (`Column { … }`)."""
     found = []
-    call = re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names}){_TYPES}(?P<opened>\(|(?= ?\{{))")
-    for match in call.finditer(text, start, len(text) if end is None else end):
-        if (_DECLARED if match["opened"] else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
+    for match in re.compile(rf"(?<![\w.])(?:\w+\.)*(?P<name>{names})(?=[<( {{])").finditer(text, start, len(text) if end is None else end):
+        at = _types_end(text, match.end())
+        bracket = text.startswith("(", at)
+        if not bracket and not _ALONE.match(text, at):
             continue
-        after = close(text, match.end() - 1, path) if match["opened"] else match.end()
+        if (_DECLARED if bracket else _TYPE).search(text[max(0, match.start() - 100) : match.start()]):
+            continue
+        after = close(text, at, path) if bracket else at
         positional, named = [], {}
-        for part in split(text[match.end() : after - 1], path):
+        for part in split(text[at + 1 : after - 1], path):
             given = _NAMED.match(part)
             if given:
                 named[given[1]] = part[given.end() :]
@@ -167,7 +187,8 @@ def calls(text: str, names: str, path: str, start: int = 0, end: int | None = No
 
 def functions(text: str, path: str) -> dict[str, tuple[int, int]]:
     """Each function declared at the left margin that returns nothing and has a body in braces, by name: where the braces
-    start and end. A name declared twice, however it is, is left out, since this can't tell which one a call means."""
+    start and end. A name the file declares twice, inside another function or a class too, is left out: this can't tell which
+    one a call means."""
     declared_as, found = Counter(_ANY_FUNCTION.findall(text)), {}
     for match in _FUNCTION.finditer(text):
         body = _BLOCK.match(text, close(text, match.end() - 1, path))

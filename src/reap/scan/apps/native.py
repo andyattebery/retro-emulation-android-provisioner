@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 
-from reap.appdata import Key, Native
+from reap.appdata import Key, Native, key_item
 from reap.errors import ScanError
 from reap.scan.apps.cpp import strip_comment
 from reap.scan.tree import Tree
@@ -77,13 +77,16 @@ def read_native(tree: Tree, frame: Frame) -> tuple[Native | None, str]:
     return reading.native, reading.where
 
 
-def at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str]) -> None:
+def at_defaults(keys: Iterable[Key], defaults: Mapping[tuple[str, ...], str], where: Mapping[str, str]) -> None:
     """An app's 1x size is the one at its own defaults. A setting the size depends on that no longer has the default it was
     read at, or is gone, is a ScanError: a report would say that the setting changed, and nothing of the size."""
-    found = {key.key: key.default for key in keys}
+    found = {key.key: key for key in keys}
     for name, default in defaults.items():
-        if found.get(name) != default:
-            raise ScanError(f"the 1x size is the one with {'/'.join(name)} at {default}, and its default is {found.get(name)} now: read the size again, and fix its Frame")
+        key = found.get(name)
+        if key is None or key.default != default:
+            at = f"{where[key_item(key.file, key.key)]}: " if key else ""
+            now = "it is gone" if key is None else "its default can't be read" if key.default is None else f"its default is {key.default}"
+            raise ScanError(f"{at}the 1x size is the one with {'/'.join(name)} at {default}, and {now} now: read the size again, fix FRAME_AT, and the Frame if the size has moved")
 
 
 def _files(frame: Frame | PerGame) -> set[str]:

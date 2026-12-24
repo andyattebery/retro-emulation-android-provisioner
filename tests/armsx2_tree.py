@@ -26,10 +26,15 @@ data class DisplaySettings(
 data class OutputSettings(
     /** 0 Stretch, 1 Auto, 2 4:3: saved by number, so never renumber. */
     val aspectRatio: Int = 1,
+    val autoProgressiveScan: Boolean = false,
+    val cropLeft: Int = 0, val cropTop: Int = 0, val cropRight: Int = 0, val cropBottom: Int = 0,
+    val displayZoom: Int = 100,
     val customAspectRatio: Float = 16f / 9f,
     val deinterlaceMode: Int = 7,
+    val enableWideScreenPatches: Boolean = false,
     val framerateNtsc: Float = 59.94f,
     val renderer: String = "vulkan",
+    val stretchY: Int = 100,
     val upscaleFloat: Float = 1.0f,
 )
 
@@ -85,6 +90,15 @@ data class Settings(
         put("fxaa", graphics.fxaa)
         put("overlayOpacity", graphics.overlayOpacity)
         put("shaderChainEnabled", graphics.shaderChainEnabled)
+        // What the 1x size was read at, besides.
+        put("stretchY", output.stretchY)
+        put("cropLeft", output.cropLeft)
+        put("cropTop", output.cropTop)
+        put("cropRight", output.cropRight)
+        put("cropBottom", output.cropBottom)
+        put("displayZoom", output.displayZoom)
+        put("enableWideScreenPatches", output.enableWideScreenPatches)
+        put("autoProgressiveScan", output.autoProgressiveScan)
         put("shaderChainParams", shaderChainParamsToJson(graphics.shaderChainParams))
     }
 

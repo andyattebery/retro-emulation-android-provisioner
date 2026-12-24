@@ -11,6 +11,7 @@ from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import SCANNERS, hakux
+from reap.scan.apps.native import at_defaults
 from reap.scan.tree import DictTree
 from tests.fakenet import FakeWeb
 
@@ -158,6 +159,9 @@ import com.rfandango.haku_x.BuildConfig
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
+  val prefs = remember { AppPrefs(context) }
+  var uncapped by remember { mutableStateOf(prefs.uncapped) }
+  var showHitches by remember { mutableStateOf(prefs.showHitches) }
   val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
     prefs.gamesFolders = folders + uri
   }
@@ -455,11 +459,16 @@ def test_a_games_1x_size_is_its_480_lines():
     assert got.where["native"] == f"{hakux.DISPLAY}:10, {hakux.DISPLAY}:6, {hakux.PRESENT}:3"
     with pytest.raises(ScanError, match=rf"^{hakux.DEVICE}: .*, which native width rests on, matches nothing"):
         scan(replaced(hakux.DEVICE, "c->disp_w * scale", "c->disp_w"))
+    with pytest.raises(ScanError, match=rf"^{hakux.DISPLAY}: .*, which native aspect rests on, matches nothing"):
+        scan(replaced(hakux.DISPLAY, "{ 640, 720", "{ 704, 720"))  # the shape is stated for these two numbers
 
 
 def test_a_1x_size_read_at_another_default_is_a_scanner_problem():
-    with pytest.raises(ScanError, match="^the 1x size is the one with video_720p at false, and its default is true now: "):
-        scan(replaced(hakux.PREFS, "sp.getBoolean(KEY_720P, false)", "sp.getBoolean(KEY_720P, true)"))
+    for written, now in (("true", "its default is true"), ("defaultHd()", "its default can't be read")):
+        with pytest.raises(ScanError, match=rf"^{hakux.PREFS}:\d+: the 1x size is the one with video_720p at false, and {now} now: "):
+            scan(replaced(hakux.PREFS, "sp.getBoolean(KEY_720P, false)", f"sp.getBoolean(KEY_720P, {written})"))
+    with pytest.raises(ScanError, match="^the 1x size is the one with video_720p at false, and it is gone now: "):
+        at_defaults([], {("video_720p",): "false"}, {})
 
 
 def test_the_build_the_version_and_the_input():
@@ -474,7 +483,7 @@ def test_where_covers_every_fact():
     assert set(got.where) == expected
     assert got.where[place_item("saves")] == f"{hakux.HDD_STORE}:8"
     assert got.where["build"] == f"{hakux.GRADLE}:5" and got.where["version"] == f"{hakux.GRADLE}:10"
-    assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:35"  # the getter, then the row
+    assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:38"  # the getter, then the row
     assert got.where[key_item(PREFS, ("show_hitches",))] == f"{hakux.PREFS}:35"
 
 
@@ -511,20 +520,21 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("title = stringResource(R.string.settings_uncap)", 'title = "Uncapped"', 'a title that isn\'t one of the app\'s texts: "Uncapped"'),
     ("title = stringResource(R.string.settings_uncap)", 'title = stringResource(R.string.settings_uncap) + " (beta)"', 'a title that isn\'t one of the app\'s texts: stringResource(R.string.settings_uncap) + " (beta)"'),
     (UNCAP, UNCAP.replace("= it }", "= it }.andRestart()"), "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
+    ("      SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "      if (tv) SwitchItem(\n        title = stringResource(R.string.settings_uncap),", "settings_uncap's row isn't straight in the list, so it may only be there on some condition"),
     # a setting shown by something else, or by a part of the screen in another file
     ("      NetworkSettings(prefs, onInsignia)\n", "      SliderItem(stringResource(R.string.settings_sharpness), onChange = { prefs.sharpness = it })\n", "the list has SliderItem, which this scanner doesn't read"),
     ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
-    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness += it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting this scanner finds no row for"),
+    ("  if (scaleDialog) {\n", "  if (BuildConfig.DEBUG) {\n    Log.d(TAG, prefs.sharpness)\n  }\n  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness += it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting this scanner finds no row for"),
     ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "the settings are handed to something this scanner doesn't read"),
     ("      NetworkSettings(prefs, onInsignia)\n", "      networkSettings(prefs, onInsignia)\n", "the list has networkSettings, which this scanner doesn't read"),
-    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "language is a setting this scanner finds no row for"),
+    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "settings_language doesn't set a property of AppPrefs in a way this scanner reads"),
     # what the rows are under
     ("      Section(stringResource(R.string.settings_section_graphics))\n", "      if (hd) {\n        Section(stringResource(R.string.settings_section_graphics))\n      }\n", "Section where this can't tell which rows it is a heading for"),
     ("      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "      if (hd) {\n        Text(stringResource(R.string.settings_section_graphics))\n      }\n      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "Text where this can't tell which rows it is a heading for"),
+    ("Section(stringResource(R.string.settings_section_graphics))", "ListItem(headlineContent = { Text(stringResource(R.string.settings_section_graphics)) })", "ListItem where this can't tell which rows it is a heading for"),
     ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
     ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
     ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
-    ("  SubScreen(title = ", "  Scaffold(title = ", "not one screen with a list"),
     ("/** The render scales", "@Composable\nfun Pacing() {\n  SwitchItem(title = stringResource(R.string.settings_uncap), onChange = { v = it; prefs.showHitches = it })\n}\n\n/** The render scales",
      "settings_uncap's row isn't in the screen's list, so what is above it isn't known"),
     ("if (BuildConfig.DEBUG) {", "if (BuildConfig.DEBUG && hitches) {", "what a debug build shows, told apart in a way this scanner doesn't read"),
@@ -544,7 +554,7 @@ UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
     ("internal val SCALES", "object Short {\n  fun scaleLabel(value: Int) = if (value == 1) stringResource(R.string.settings_scale) else \"${value}\"\n}\n\ninternal val SCALES", "scaleLabel isn't a function this scanner reads"),
 ])
 def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
-    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}(:\d+)?: {re.escape(problem)}"):
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: {re.escape(problem)}"):
         scan(replaced(hakux.SCREEN, old, new))
 
 
@@ -554,9 +564,9 @@ def test_a_choice_whose_row_only_a_debug_build_shows_is_as_if_it_had_none():
     assert keys["render_scale",] == Key(PREFS, ("render_scale",), "int", "1")
 
 
-@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"', "Resolution\n    scale"])
+@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", 'The "resolution" scale', "Resolution\n    scale"])
 def test_a_text_the_app_doesnt_show_as_it_is_written_is_a_scanner_problem(written):
-    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}: settings_scale is a text this scanner doesn't read: "):
+    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}:10: settings_scale is a text this scanner doesn't read: "):
         scan(replaced(hakux.TEXTS, ">Resolution scale<", f">{written}<"))
 
 
@@ -571,6 +581,8 @@ def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
         scan(replaced(hakux.TEXTS, 'name="settings_scale"', 'name="settings_render_scale"'))
     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: render_scale's default '5' isn't one of the values its row offers$"):
         scan(replaced(hakux.CORE, "DEFAULT_SCALE = 1", "DEFAULT_SCALE = 5"))
+    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}: not one screen with a list$"):
+        scan(replaced(hakux.SCREEN, "  SubScreen(title = ", "  Scaffold(title = "))
     with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}: no setting this scanner reads$"):
         scan({hakux.SCREEN: 'SubScreen(title = stringResource(R.string.settings_title)) {\n  Section(stringResource(R.string.settings_section_display))\n}\n'})
 
@@ -579,7 +591,7 @@ def test_a_settings_screen_that_only_moved_things_around_still_scans():
     tidied = SCREEN_KT.replace("        checked = uncapped,\n" + UNCAP, "        // on by default\n" + UNCAP + "        checked = uncapped,\n")
     tidied = tidied.replace('listOf("auto", "4:3", "stretch")', 'listOf(\n  "auto",  // the game\'s\n  "4:3",\n  "stretch",\n)')
     display = "      Section(stringResource(R.string.settings_section_display))\n"
-    debug = '      if (BuildConfig.DEBUG) {\n        Section("Debug")\n        DebugPanel(raw)\n        SwitchItem(title = "Raw", onChange = { raw = it })\n      }\n'
+    debug = '      if (BuildConfig.DEBUG) {\n        Section("Debug")\n        DebugPanel(prefs)\n        SwitchItem(title = "Raw", onChange = { raw = it })\n      }\n'
     tidied = tidied.replace(display, display + debug)  # whatever only a debug build shows
     assert tidied.count("// ") == SCREEN_KT.count("// ") + 2 and "DebugPanel" in tidied and scan({hakux.SCREEN: tidied}).facts == scan().facts
 

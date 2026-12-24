@@ -200,7 +200,7 @@ def test_a_games_1x_size_is_the_consoles_ntsc_mode():
     scan = scanned()
     assert scan.facts.native == Native((640, 448), 1.333)
     assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:9"
-    with pytest.raises(ScanError, match="^the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
+    with pytest.raises(ScanError, match=rf"^{CONFIG}:\d+: the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
         scanned(**edited(CONFIG, "val showOverscan: Boolean = false", "val showOverscan: Boolean = true"))
     with pytest.raises(ScanError, match=rf"^{RENDERER}: .*, which native width rests on, matches nothing"):
         scanned(**edited(RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"))
@@ -306,7 +306,8 @@ def test_newest_is_the_packs_github_pick(tmp_path):
     assert list((tmp_path / "packs").rglob("*.json")) and not (tmp_path.parent / "cache").exists()  # the pack is kept where it was told
 
 
-# Every piece of the source a fact rests on, one per line. Each is commented out in turn, which must stop the scan.
+# Every piece of the source a fact rests on, but for the 1x size, one per line. Each is commented out in turn, which must stop
+# the scan.
 PINNED = [
     (MAPPINGS, 'private const val MOD_SUFFIX = ".mod"'),
     (MAPPINGS, "MainActivityRuntime.prefs.getInt(h.prefKey, KeyEvent.KEYCODE_UNKNOWN)"),

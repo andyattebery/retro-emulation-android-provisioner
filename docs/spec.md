@@ -253,7 +253,7 @@ checked, and on which device.
   - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
     the app's source at a release, and records:
     - every key in the files it parses, with the app's own name for it, the values it takes and where in the app's
-      menus it is, where the source says (what a scanner promises, and what it can't see, is in
+      menus it is, where its scanner reads them (what a scanner promises, and what it can't see, is in
       [Maintenance](#maintenance));
     - which build that describes;
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,

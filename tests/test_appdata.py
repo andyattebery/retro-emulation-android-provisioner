@@ -294,6 +294,7 @@ def test_a_menu_path_is_the_titles_above_a_key_with_a_label():
     for wrong in ("Settings", [], ["Settings", ""], ["Settings", 1]):
         with pytest.raises(ValueError, match="menu_path is a list of titles, not "):
             Key(CFG, ("a",), "int", label="A", menu_path=wrong)
+    assert Key(CFG, ("a",), "int", label="A", menu_path=["Settings"]).menu_path == ("Settings",)  # as JSON gives it
     with pytest.raises(ValueError, match="a key with a menu_path has a label"):
         Key(CFG, ("a",), "int", menu_path=("Settings",))
 

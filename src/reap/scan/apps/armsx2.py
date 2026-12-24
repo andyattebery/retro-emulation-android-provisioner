@@ -78,7 +78,7 @@ PREFS = "ARMSX2.xml"
 INI = "PCSX2-Android.ini"
 
 # A game's picture in the console's NTSC mode, which the resolution multiplies. The table has a field's lines, and two fields
-# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more.
+# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more, and one that isn't interlaced 224.
 _NTSC = r"^static inline constexpr GSVector4i VideoModeOffsets\[6\] = \{\n\tGSVector4i::cxpr\("
 _CARRIED = (  # from the table's first row to the picture: the mode it is for, the table overscan off takes, the resolution
     (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
@@ -99,7 +99,12 @@ FRAME = Frame(
     Read(RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n"
          r"\t\telse\n\t\t\ttargetAr = ([\d.]+)f / ([\d.]+)f;$"),
 )
-FRAME_AT = {(armsx2settings.SAVED_AS, "showOverscan"): "false", (armsx2settings.SAVED_AS, "aspectRatio"): "1"}  # 1 is Auto
+FRAME_AT = {(armsx2settings.SAVED_AS, name): default for name, default in (
+    ("showOverscan", "false"), ("aspectRatio", "1"),  # 1 is Auto
+    # A zoom above 100 takes the place of the crops.
+    ("stretchY", "100"), ("cropLeft", "0"), ("cropTop", "0"), ("cropRight", "0"), ("cropBottom", "0"), ("displayZoom", "100"),
+    ("enableWideScreenPatches", "false"), ("autoProgressiveScan", "false"),  # each for the games that have it
+)}
 
 # A label with an escape or a template isn't read: it isn't the text the app shows.
 _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
@@ -248,7 +253,7 @@ def scan(tree: Tree) -> Scan:
     keys += armsx2settings.keys(tree.read, PREFS, where)
     where["input"] = f"{MAPPINGS}:{find(lines[MAPPINGS], 'put(physical, action.targetKeyCode)', MAPPINGS, 'the bind lookup')}"
     _pins(lines)
-    at_defaults(keys, FRAME_AT)
+    at_defaults(keys, FRAME_AT, where)
     native, where["native"] = read_native(tree, FRAME)
     android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
     return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)

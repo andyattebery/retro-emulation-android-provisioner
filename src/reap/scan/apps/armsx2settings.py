@@ -9,9 +9,9 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
 - bugreport/Scrubber.kt: the settings the app leaves out of its bug reports, where a new secret would be.
 
 A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
-shown in a way these can't follow is a ScanError naming the file and the line. So is a setting the tab so much as mentions
-with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed over, with the
-reason."""
+shown in a way these can't follow is a ScanError naming the file, and the line where there is one. So is a setting the tab
+so much as mentions with no row for it, and a row that may not be there, but for other settings. LEFT names what is passed
+over, with the reason."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ LEFT = {
     "ShaderManagerSection": "getting shader packs, which sets nothing",
 }
 ROWS = frozenset({"ToggleRow", "IntSliderRow", "SegmentedRow", "SegmentedGridRow"})  # the app's widgets for a setting
-# What the tab gives them by name. Another might hide a value, or the row.
+# What the tab gives them by name.
 ARGUMENTS = frozenset({
     "columns", "description", "field", "label", "max", "min", "onChange", "onReset", "options", "selectedIndex", "value",
     "valueFormatter",
@@ -83,16 +83,18 @@ _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
 _ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN$", re.MULTILINE)  # the second is frame generation's
 _TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group in it would be a title above them
 _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
-_LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}')
+_LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}(?!\s*[.?])')
 _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
 _ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
 _NAMED = re.compile(r'str\("([\w.]+)"\)')
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
 _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
-_IF = re.compile(r"\bif \(")
+_IF = re.compile(r"\b(?:if|for|while) ?\(")
 _ELSE = re.compile(r"\s*\belse\s+")
 _SPACE = re.compile(r"\s*")
-_RETURN = re.compile(r"\breturn\b(?:@(\w+))?")  # and what it leaves, where that isn't the function
+_RETURN = re.compile(r"(?:^|[{};)]|\?:|->|\belse)[ \t]*(return)\b(?:@(\w+))?", re.MULTILINE)  # and what it leaves by name
+_INNER = re.compile(r"\bfun \w+\(")  # a function declared inside another, which a return in it leaves
+_BODY = re.compile(r"(?:: [^={\n]+)?\s*\{")
 
 
 @dataclass(frozen=True)
@@ -120,7 +122,8 @@ def keys(read: Callable[[str], str], file: str, where: dict[str, str]) -> list[K
     if withheld is None:
         raise ScanError(f"{SCRUBBER}: what the bug reports leave out isn't a list this scanner reads")
     if unknown := {*withheld} - {f'"{name}"' for name in SECRETS | NOT_SECRET}:
-        raise ScanError(f"{SCRUBBER}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
+        line = kotlin.line(texts[SCRUBBER], texts[SCRUBBER].index("val DROPPED_SETTINGS"))
+        raise ScanError(f"{SCRUBBER}:{line}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
     rows = _Tab(texts, settings).rows()
     found = []
     for name, setting in settings.items():
@@ -174,6 +177,8 @@ def _saved(text: str) -> Iterator[tuple[str, str, str]]:
         raise ScanError(f"{SETTINGS}: no {_TO_JSON}")
     at = start + len(_TO_JSON)
     end = kotlin.close(text, at - 1, SETTINGS) - 1
+    if re.compile(r"\s*[.?]").match(text, end + 1):
+        raise ScanError(f"{SETTINGS}:{kotlin.line(text, end)}: toJson goes on after its braces, in a way this scanner doesn't read")
     while at < end:
         if text[at].isspace():
             at += 1
@@ -260,6 +265,7 @@ class _Tab:
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
             rows = len(self.found)
             if call.name == "CollapsibleSection" and call.block:
+                self._given(call, frozenset({"title", "initiallyExpanded"}), 1, "a section", at)
                 sections.append((*call.block, self._label(call.argument("title", 0), at)))
             elif any(call.name in of for of in self.functions.values()):
                 self._walk(call.name, path, titles)
@@ -269,12 +275,12 @@ class _Tab:
                 self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
-            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, start)):
+            if len(self.found) > rows and (doubt := self._doubt(call, calls, asked, path, function)):
                 raise ScanError(f"{at}: {call.name} may not be there: {doubt}")
 
     def _asked(self, path: str, start: int, end: int) -> dict[int, str]:
-        """What has to be so for what stands in each `if` of a function, or in its `else`: the condition, by where the braces
-        open or, where there are none, where the one thing in it starts."""
+        """What has to be so for what stands in each `if` or loop of a function, or in an `else`: the condition, by where the
+        braces open or, where there are none, where the one thing in it starts."""
         text = self.texts[path]
         asked = {found.end(): "an else" for found in _ELSE.finditer(text, start, end)}  # of an `if` without braces
         for found in _IF.finditer(text, start, end):
@@ -286,12 +292,13 @@ class _Tab:
                 asked[other.end()] = asked[then]
         return asked
 
-    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, start: int) -> str | None:
-        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in other parts and in an
-        `if` about a setting, and in nothing else; and nothing before it may leave any of them. What shows while another
-        setting is on counts as shown. What only a game's own settings show, or a debug build, may never be there."""
-        text = self.texts[path]
-        blocks = {part.block[0]: part for part in calls if part.block and part.name[0].isupper()}
+    def _doubt(self, call: kotlin.Call, calls: list[kotlin.Call], asked: dict[int, str], path: str, function: str) -> str | None:
+        """Why a row, or a part of the tab with one, may not be there. It may stand in its function, in a section, in the parts
+        the tab is drawn with (PLAIN) and in an `if` about a setting, and in nothing else; and nothing before it may leave any
+        of them. What shows while another setting is on counts as shown. What only a game's own settings show, or a debug
+        build, may never be there."""
+        text, (start, _end) = self.texts[path], self.functions[path][function]
+        blocks = {part.block[0]: part for part in calls if part.block and part.name in {"CollapsibleSection", *PLAIN}}
         opened = kotlin.around(text, call.start, path, start + 1)
         parts = [blocks[index] for index in opened if index in blocks]
         for index in [index for index in opened if index not in blocks] + [part.start for part in (*parts, call)]:
@@ -299,15 +306,23 @@ class _Tab:
                 return f"it rests on {asked[index]}"
             if index not in asked and text[index] in "([{":
                 return f"it is in the {text[index]} of line {kotlin.line(text, index)}, which this scanner doesn't read"
-        left = {*_RETURN.findall(text, start, call.start)}
-        return "a return comes before it" if left & {"", *(part.name for part in parts)} else None
+        inner = [(found.start(), kotlin.close(text, body.end() - 1, path)) for found in _INNER.finditer(text, start, call.start)
+                 if (body := _BODY.match(text, kotlin.close(text, found.end() - 1, path)))]
+        for found in _RETURN.finditer(text, start, call.start):
+            index, left = found.start(1), found[2] or function
+            whole = left == function and not any(first < index < last for first, last in inner)
+            if whole or any(left == part.name and part.block[0] < index for part in parts):
+                return f"the return of line {kotlin.line(text, index)} may come before it"
+        return None
 
     def _about_settings(self, condition: str, path: str, seen: frozenset[str]) -> bool:
         """Whether each part of a condition names a setting (`graphics.fxaa`), itself or through a `val`."""
+        if condition.startswith("remember("):  # a `val`, whose keys only say when to work it out again
+            condition = condition[kotlin.close(condition, len("remember"), path) :]
         return all(
             self.held & {*re.findall(r"(?=\b(\w+\.\w+))", part)}
             or any(self._about_settings(kotlin.declared(self.texts[path], name, path), path, seen | {name}) for name in {*re.findall(r"(?<![\w.])[a-z]\w*", part)} - seen)
-            for part in re.split(r"&&|\|\|", condition)
+            for part in re.split(r"&&|\|\||\band\b|\bor\b", condition)
         )
 
     def _row(self, call: kotlin.Call, path: str, titles: tuple[str, ...], at: str) -> None:
@@ -319,8 +334,7 @@ class _Tab:
         change = rf"\b{setting.holder}\.copy\({setting.name} = " if setting else ""
         if setting is None or not re.search(change, written):
             raise ScanError(f"{at}: a row whose setting isn't the one it names, {name or 'none'}")
-        if more := {*call.named} - ARGUMENTS | {*filter(None, call.positional[2:])}:  # a switch has two by their place
-            raise ScanError(f"{at}: {name}'s row is given {', '.join(sorted(more))}, which this scanner doesn't read")
+        self._given(call, ARGUMENTS, 2, f"{name}'s row", at)  # a switch has two by their place
         label = call.argument("label", 0)
         named = _NAMED.fullmatch(label)
         left = named is not None and named[1] in LEFT
@@ -335,11 +349,17 @@ class _Tab:
         values = self._values(call, path, setting, written, at) if call.name.startswith("Segmented") and not left else None
         self.found[name] = Row(self._label(label, at), titles, values, at)
 
+    def _given(self, call: kotlin.Call, known: frozenset[str], places: int, what: str, at: str) -> None:
+        """Refuse an argument that isn't known: it might hide a value, or all that is in the call."""
+        if more := {*call.named} - known | {*filter(None, call.positional[places:])}:
+            raise ScanError(f"{at}: {what} is given {', '.join(sorted(more))}, which this scanner doesn't read")
+
     def _label(self, expression: str, at: str) -> str:
         """What the app shows for `str("…")` in English."""
         named = _NAMED.fullmatch(expression)
         if named and self.given[named[1]] > 1:
-            raise ScanError(f"{ENGLISH}: {named[1]} has more than one text")
+            line = kotlin.line(self.texts[ENGLISH], self.texts[ENGLISH].index(f'"{named[1]}" to'))
+            raise ScanError(f"{ENGLISH}:{line}: {named[1]} has more than one text")
         label = self.english.get(named[1]) if named else None
         if label is None:
             raise ScanError(f"{at}: a label this scanner doesn't read: {expression or 'none'}")

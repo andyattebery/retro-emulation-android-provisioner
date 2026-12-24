@@ -44,15 +44,20 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
         key("fxaa", "bool", "false", label="FXAA", menu_path=EFFECTS),
         key("overlayOpacity", "int", "100", label="Overlay opacity", menu_path=("Settings", "Renderer", "Overlay Artwork")),
         key("shaderChainEnabled", "bool", "false"),
+        key("stretchY", "int", "100"),
+        *(key(side, "int", "0") for side in ("cropLeft", "cropTop", "cropRight", "cropBottom")),
+        key("displayZoom", "int", "100"),
+        key("enableWideScreenPatches", "bool", "false"),
+        key("autoProgressiveScan", "bool", "false"),
     ]
 
 
 def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     where = {}
     scanned(where=where)
-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:81, {TAB}:65"
-    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:71, {BACKEND}:7"
-    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:83" and len(where) == 14
+    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:86, {TAB}:65"
+    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:76, {BACKEND}:7"
+    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:88" and len(where) == 22
 
 
 FXAA = "s.graphics.copy(fxaa = it)"
@@ -61,11 +66,13 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
 
 @pytest.mark.parametrize("path, old, new, problem", [
     # how the settings are saved
-    (STORE, "s.toGlobalJson().toString()", "s.toSparseJson().toString()", "the settings aren't saved as toGlobalJson gives them, under config.global"),
-    (STORE, "MainActivityRuntime.prefs.edit", "gamePrefs.edit", "the settings aren't saved as toGlobalJson gives them, under config.global"),
-    (STORE, '"config.global"', '"config.v2"', "the settings aren't saved as toGlobalJson gives them, under config.global"),
-    (SETTINGS, '{ remove("dynamicPacing") }', "{ GAME_ONLY.forEach(::remove) }", "toGlobalJson isn't toJson with names taken out"),
-    (SETTINGS, "fun toJson(): JSONObject = JSONObject().apply {", "fun toJson(): JSONObject = toJson(false).apply {", "no fun toJson(): JSONObject = JSONObject().apply {"),
+    (STORE, "s.toGlobalJson().toString()", "s.toSparseJson().toString()", ": the settings aren't saved as toGlobalJson gives them, under config.global"),
+    (STORE, "MainActivityRuntime.prefs.edit", "gamePrefs.edit", ": the settings aren't saved as toGlobalJson gives them, under config.global"),
+    (STORE, '"config.global"', '"config.v2"', ": the settings aren't saved as toGlobalJson gives them, under config.global"),
+    (SETTINGS, '{ remove("dynamicPacing") }', '{ remove("dynamicPacing") }\n        .also { it.remove("fxaa") }', ": toGlobalJson isn't toJson with names taken out"),
+    (SETTINGS, "shaderChainParamsToJson(graphics.shaderChainParams))\n    }", 'shaderChainParamsToJson(graphics.shaderChainParams))\n    }.also { it.remove("fxaa") }', "toJson goes on after its braces, in a way this scanner doesn't read"),
+    (SETTINGS, '{ remove("dynamicPacing") }', "{ GAME_ONLY.forEach(::remove) }", ": toGlobalJson isn't toJson with names taken out"),
+    (SETTINGS, "fun toJson(): JSONObject = JSONObject().apply {", "fun toJson(): JSONObject = toJson(false).apply {", ": no fun toJson(): JSONObject = JSONObject().apply {"),
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        if (graphics.fxaa) put("fxaa", true)\n', "toJson saves something this scanner doesn't read"),
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put(FXAA, graphics.fxaa)\n', "toJson saves something this scanner doesn't read"),
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put("renderer", graphics.fxaa)\n', "renderer is saved twice"),
@@ -75,18 +82,18 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (SETTINGS, "deinterlaceMode: Int = 7", "deinterlaceMode: Int = 1 shl 3", "deinterlaceMode's default is given in a way this scanner doesn't read: 1 shl 3"),
     (SETTINGS, "= DisplaySettings()", "= DisplaySettings(showOverscan = true)", "gsSplitChoice is saved from display.gsSplitChoice, which this scanner doesn't read"),
     (SETTINGS, "val fxaa: Boolean = false", "val fxaa: Level = Level.Off", "fxaa is saved from graphics.fxaa, which this scanner doesn't read"),
-    (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', "no longer saves localLinkRoomCode, which the scanner keeps secret"),
+    (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', ": no longer saves localLinkRoomCode, which the scanner keeps secret"),
     (SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
     (SCRUBBER, '"micDevice1"', '"netplayRoom", "micDevice1"', "the bug reports leave out \"netplayRoom\", and the scanner doesn't say whether it is a secret"),
-    (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", "what the bug reports leave out isn't a list this scanner reads"),
+    (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", ": what the bug reports leave out isn't a list this scanner reads"),
     # the tab, its sections and its parts
-    (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", "the Renderer tab is there 0 times, not once"),
-    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
-    (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
-    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
-    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', "the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
-    (HUB, 'str("action.settings")', "settingsTitle()", "the settings' title is there 0 times, not once"),
-    (TAB, "fun RendererTab(", "fun RenderTab(", "no RendererTab"),
+    (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", ": the Renderer tab is there 0 times, not once"),
+    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
+    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
+    (HUB, 'str("action.settings")', "settingsTitle()", ": the settings' title is there 0 times, not once"),
+    (TAB, "fun RendererTab(", "fun RenderTab(", ": no RendererTab"),
     (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', 'CollapsibleSection("displayEffects")', 'a label this scanner doesn\'t read: "displayEffects"'),
     (TAB, "            ToggleRow(\n", "            PostProcessRows(s)\n            ToggleRow(\n", "the Renderer tab shows PostProcessRows, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
@@ -95,14 +102,19 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
     (BACKEND, "    if (settings", "    Box(Modifier.clickable { save(d.copy(\n        showOverscan = true,\n    )) })\n    if (settings", "the tab mentions showOverscan, and this scanner finds no row for showOverscan"),
     # a row
-    (TAB, PART, f"            if (s.graphics.fxaa && scope == SettingsScope.Game) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa && scope == SettingsScope.Game"),
+    (TAB, PART, f"            if (s.graphics.fxaa and tv) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on s.graphics.fxaa and tv"),
     (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv"),
     (TAB, PART, f"            if (tv) {{\n                Spacer()\n            }} else if (s.graphics.fxaa) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on tv && s.graphics.fxaa"),
     (TAB, PART, f"            if (tv)\n                Spacer()\n            else\n{PART}", "OverlayArtSection may not be there: it rests on an else"),
+    (TAB, PART, f"            for (game in games)\n{PART}", "OverlayArtSection may not be there: it rests on game in games"),
+    (TAB, PART, f"            ShaderChainSection(on) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),  # which may not show its block
+    (TAB, PART, f"            val fast = remember(s.graphics.fxaa) {{ GpuInfo.isAdreno }}\n            if (fast) {{\n{PART}            }}\n", "OverlayArtSection may not be there: it rests on fast"),
+    (TAB, 'str("renderer.section.displayEffects"))', 'str("renderer.section.displayEffects"), enabled = false)', "a section is given enabled, which this scanner doesn't read"),
     (TAB, PART, f"            LocalGame.current?.let {{ game ->\n{PART}            }}\n", "OverlayArtSection may not be there: it is in the { of line "),
-    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: a return comes before it"),
-    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if (tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
-    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return\n", "IntSliderRow may not be there: a return comes before it"),
+    (TAB, PART, f"            if (tv) return@CollapsibleSection\n{PART}", "OverlayArtSection may not be there: the return of line "),
+    (TAB, "        CollapsibleSection(str(\"renderer.section.displayEffects", "        if(tv) CollapsibleSection(str(\"renderer.section.displayEffects", "SegmentedRow may not be there: it rests on tv"),
+    (TAB, "apply: (Settings) -> Unit) {\n", "apply: (Settings) -> Unit) {\n    val game = LocalGame.current ?: return@OverlayArtSection\n", "IntSliderRow may not be there: the return of line "),
+    (BACKEND, "    val settings = state.value\n", "    val settings = state.value ?: return\n", "SegmentedRow may not be there: the return of line "),
     (TAB, 'field = "displayBilinear",\n', 'field = "displayBilinear",\n                hidden = setOf(1),\n', "displayBilinear's row is given hidden, which this scanner doesn't read"),
     (TAB, "                s.graphics.fxaa,\n", "                s.graphics.fxaa,\n                isAdreno,\n", "fxaa's row is given isAdreno, which this scanner doesn't read"),
     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
@@ -131,7 +143,8 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (SETTINGS, 'val renderer: String = "vulkan"', 'val renderer: String = "metal"', "config.global/renderer's default 'metal' isn't one of the values its row offers"),
 ])
 def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
-    with pytest.raises(ScanError, match=rf"^{re.escape(armsx2settings.PKG)}[\w/]+\.kt(:\d+)?: {re.escape(problem)}"):
+    line = "" if problem.startswith(": ") else r":\d+: "  # the file alone, where there is no line to name
+    with pytest.raises(ScanError, match=rf"^{re.escape(armsx2settings.PKG)}[\w/]+\.kt{line}{re.escape(problem)}"):
         scanned(path, old, new)
 
 
@@ -140,6 +153,8 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
     (TAB, "                label = str(\"renderer.displayMode.label\"),\n                // A new shape goes last.\n", "                // A new shape goes last, here and in the menu's copy.\n                label = str(\"renderer.displayMode.label\"),\n"),
     (SETTINGS, 'renderer: String = "vulkan"', "renderer: String = Settings.RENDERER_VULKAN"),
     (TAB, PART, f"            val smooth = s.graphics.displayBilinear != 0\n            if (smooth || s.graphics.fxaa) {{\n{PART}            }}\n"),  # while another setting is on
+    (TAB, "    fun apply(updated: Settings) = InGameOverlay.saveSettings(updated)\n", "    fun apply(updated: Settings) {\n        if (updated == s) return\n        InGameOverlay.saveSettings(updated)\n    }\n"),  # which leaves only that
+    (TAB, "            com.armsx2.ui.common.ShaderChainSection(\n", "            if (tv) return@CollapsibleSection\n            Text(\"Press B to return\")\n            com.armsx2.ui.common.ShaderChainSection(\n"),  # and this only its section
     (TAB, "            SettingsDivider()\n", "            /* SegmentedRow(label = old) */\n            SettingsDivider()\n"),
     (HUB, 'SettingsSection(SettingsCategory.General, "tab.app", "a"),\n', ""),
     (BACKEND, "@Composable\nfun RendererBackendSection(", "private fun OverlayArtSection() {\n}\n\n@Composable\nfun RendererBackendSection("),  # the tab has its own

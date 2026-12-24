@@ -71,19 +71,20 @@ SPEC = Spec(
 )
 BEYOND = SPEC.beyond
 
-# What the settings screen has that this doesn't read, each with why: a choice by the name of its title, which keeps its
-# label where it sets a property; a property of AppPrefs the screen sets some other way; a part of the screen in a file of
-# its own, by its function.
+# What the settings screen has that this doesn't read, each with why: a choice by the name of its title; a property of
+# AppPrefs the screen sets some other way; a part of the screen in a file of its own, by its function.
 LEFT = {
-    "settings_language": "its labels: each language in its own words, from a map, and one the app builds as it runs",
     "settings_clock": "the console's clock, a time you pick",
     "settings_theme": "set through AppTheme, not AppPrefs",
     "clockOffset": "the clock again, as an offset from the phone's time",
     "gamesFolders": "the folders you pick",
     "NetworkSettings": "the network's mode and addresses",
 }
+# A choice whose values this doesn't read, by the name of its title, each with why. Its key has the label.
+NO_VALUES = {"settings_language": "each language is in its own words, from a map, and one is built as the app runs"}
 # What the screen's list is made of: the parts this reads, and those that show no setting. Another stops the scan: it might
-# show one, or be a heading for the rows after it.
+# show one, or be a heading for the rows after it. One with a lower-case name does so only where it is straight in the list,
+# since inside another part it may be any function's call.
 PARTS = frozenset({"ActionItem", "Column", "DeleteButton", "Hint", "ListItem", "Section", "SwitchItem", "Text"})
 
 # Each place's facts: (file, line, what it shows). Each is a whole line of the source, not a part of one, so a line that
@@ -106,13 +107,16 @@ INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the
 # A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
 # games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
 _HEIGHT = (DISPLAY, r"^            \*h = k_w\[i\] == 1920 \? 1080 : k_w\[i\] == 1280 \? 720 : sd_height\(cur, hz\);$")
+_KEPT = (DISPLAY, r"^    if \(cur == 480 \|\| cur == 576\) \{\n        return cur;$")  # a game that draws either; any other gets one
 _SCALED = (DEVICE, r"^    hle_disp_init\(c->disp_w \* scale, c->disp_h \* scale\);$")
 FRAME = Frame(
     Read(DISPLAY, r"^    static const uint32_t k_w\[\] = \{ (\d+), 720, 1280, 1920 \};$", ((DISPLAY, r"^            \*w = k_w\[i\];$"), _SCALED)),
-    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_HEIGHT, _SCALED)),
+    Read(DISPLAY, r"^    return hz == 50 \? 576 : (\d+);$", (_KEPT, _HEIGHT, _SCALED)),
     Stated(640 / 480, (
         (PRESENT, r"^    float fa = \(float\)fw / \(float\)fh;$"),
         (PRESENT, r"^        if \(g_widescreen && fa < 1\.6f\) \{$"),
+        (DISPLAY, r"^    static const uint32_t k_w\[\] = \{ 640, "),
+        (DISPLAY, r"^    return hz == 50 \? 576 : 480;$"),
     )),
 )
 FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
@@ -124,8 +128,9 @@ _PROPERTY = re.compile(
     re.MULTILINE,
 )
 _TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
-# An escape, quotes, another text's name, a place for a value, or a line break or a run of spaces, which Android shows as one.
-_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
+# An escape, a quote, another text's name, a place for a value, or a line break or a run of spaces: Android shows none of
+# them as it is written.
+_NOT_PLAIN = re.compile(r'\\|"|^@|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 _HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
 _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
@@ -177,7 +182,7 @@ def scan(tree: Tree) -> Scan:
     for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
         where[place_item(name)] = shown(read, lines)
     where["input"] = shown(read, INPUT_LINES)
-    at_defaults(keys, FRAME_AT)
+    at_defaults(keys, FRAME_AT, where)
     native, where["native"] = read_native(tree, FRAME)
     return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
@@ -191,9 +196,9 @@ class _Screen:
     It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
     choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
     the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
-    scanner problem, and so is a part of the list that isn't in PARTS, and any setting this file so much as mentions (every
-    one it can change shows its value first) that no row read here sets, unless LEFT names it. A row that has left the
-    screen is none: its key has no label then."""
+    scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
+    mentions that no row read here sets, unless LEFT names it. Two things go by without one: a row that has left the
+    screen, and a setting in a class of its own, as the theme is. Their keys have no label."""
 
     def __init__(self, read: android.Reader) -> None:
         self.text = kotlin.code(read(SCREEN), SCREEN)
@@ -211,12 +216,15 @@ class _Screen:
         self.debug = self._debug_only()
         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
         parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
-        margin = min((self._column(call) for call in parts if call.name == "Section"), default=0)
+        self.margin = min((self._column(call.start) for call in parts if call.name == "Section"), default=0)
         in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
         for call in parts:
-            straight = self._column(call) == margin
-            if call.name in {"Section", *LEFT} and not straight or call.name == "Text" and not _inside(call.start, in_rows):
-                # A heading in an `if` is there for some rows and not others, and a Text in no row could be a heading.
+            straight = self._column(call.start) == self.margin
+            loose = call.name == "Text" and not _inside(call.start, in_rows)
+            idle = call.name == "ListItem" and "clickable" not in call.named.get("modifier", "")
+            if call.name in {"Section", *LEFT} and not straight or loose or idle:
+                # A heading in an `if` is there for some rows and not others. A Text in no row, or a row with nothing to
+                # tap, could be a heading.
                 raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
             if call.name == "Section" or call.name in LEFT:
                 self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
@@ -227,36 +235,38 @@ class _Screen:
     def rows(self) -> dict[str, Row]:
         """The row of each key the screen shows."""
         rows: dict[str, Row] = {}
-        mentioned = [(found.start(), found[1]) for found in _MENTIONED.finditer(self.text.replace(_OURS, " " * len(_OURS)))]
-        known = {*LEFT, *(name for start, name in mentioned if _inside(start, self.debug))}
+        known = {*LEFT}
         for call in kotlin.calls(self.text, "SwitchItem|ChoiceDialog", SCREEN):
+            choice = call.name == "ChoiceDialog"
+            sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
+            if sets:
+                known.add(sets[1])
             if _inside(call.start, self.debug):
                 continue
             at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
-            choice = call.name == "ChoiceDialog"
-            sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
             if sets is None and title in LEFT:
                 continue
             key = self.keys.get(sets[1]) if sets else None
             if sets is None or key is None:
                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
-            known.add(sets[1])
             start = self._opener(sets[2], title, at) if choice else call.start
             if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
                 continue
             if not _inside(start, [self.list]):
                 raise ScanError(f"{self._at(start)}: {title}'s row isn't in the screen's list, so what is above it isn't known")
+            if self._column(start) != self.margin:
+                raise ScanError(f"{self._at(start)}: {title}'s row isn't straight in the list, so it may only be there on some condition")
             if key in rows:
                 raise ScanError(f"{self._at(start)}: {title} is the second row for {key}, after {rows[key].at}")
             above = [heading for index, heading in self.headings if index < start]
             if above[-1:] == [None]:
                 raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
-            values = self._values(call, at) if choice and title not in LEFT else None
+            values = self._values(call, at) if choice and title not in NO_VALUES else None
             rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
-        for start, name in mentioned:
-            if name not in known and not _inside(start, self.left):
-                what = f"{name} is a setting this scanner finds no row for" if name else "the settings are handed to something this scanner doesn't read"
-                raise ScanError(f"{self._at(start)}: {what}")
+        for found in _MENTIONED.finditer(self.text.replace(_OURS, " " * len(_OURS))):
+            if found[1] not in known and not _inside(found.start(), self.left + self.debug):
+                what = f"{found[1]} is a setting this scanner finds no row for" if found[1] else "the settings are handed to something this scanner doesn't read"
+                raise ScanError(f"{self._at(found.start())}: {what}")
         if not rows:
             raise ScanError(f"{SCREEN}: no setting this scanner reads")
         return rows
@@ -264,8 +274,8 @@ class _Screen:
     def _at(self, index: int) -> str:
         return f"{SCREEN}:{kotlin.line(self.text, index)}"
 
-    def _column(self, call: kotlin.Call) -> int:
-        return call.start - self.text.rfind("\n", 0, call.start) - 1
+    def _column(self, index: int) -> int:
+        return index - self.text.rfind("\n", 0, index) - 1
 
     def _name(self, expression: str, index: int) -> str:
         """The name of the app's text a title is."""
@@ -276,8 +286,10 @@ class _Screen:
 
     def _text(self, name: str) -> str:
         text = self.texts.string(f"@string/{name}", SCREEN)
-        if _NOT_PLAIN.search(text) or not re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>[^<]*</string>', self.xml):
-            raise ScanError(f"{TEXTS}: {name} is a text this scanner doesn't read: {text}")
+        written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', self.xml)
+        if _NOT_PLAIN.search(text) or written is None or written[1] is None:
+            at = f"{TEXTS}:{kotlin.line(self.xml, written.start())}" if written else TEXTS
+            raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
         return text
 
     def _title(self, call: kotlin.Call) -> str:
