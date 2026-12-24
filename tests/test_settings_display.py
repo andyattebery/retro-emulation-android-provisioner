@@ -128,6 +128,15 @@ def test_whole_steps_go_to_the_systems_they_fit_each_with_why(tmp_path):
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
 
 
+def test_a_near_empty_config_scales_in_whole_steps_where_they_fit(tmp_path):
+    near_empty = WHOLE.partition("\n")[2]
+    assert "display" not in near_empty
+    b = on_a_wide_screen(tmp_path, near_empty)
+    plan = b.step.plan(b.run, b.earlier)
+    assert [file for file, _why in whole(plan)] == ["Gambatte/gb.cfg", "PokeMini/PokeMini.cfg"]
+    assert not any("display." in note for note in plan.notes)
+
+
 def test_a_systems_own_values_decide_its_steps(tmp_path):
     config = WHOLE.replace("nintendo_snes: {enabled: true}", "nintendo_snes: {enabled: true, settings: {display: {integer_scale_share: 0.8}}}")
     config = config.replace("nintendo_game_boy: {enabled: true}", "nintendo_game_boy: {enabled: true, settings: {display: {integer_scale: false}}}")

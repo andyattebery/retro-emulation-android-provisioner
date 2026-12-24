@@ -25,6 +25,7 @@ GLOBAL_PRESET = f"{CONFIG}/global.slangp"
 BASE = "system_set: none\napps: {retroarch: {settings: {display: {backend: vulkan}}}}\n"
 SNES_CRT = BASE + "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}, nintendo_nes: {enabled: true}}\n"
 # a model with no profile of its own: the built-in table's numbers, not the Nova's
+SCREEN = (1920, 1080)  # neither the SNES nor the NES nearly fills it in whole steps, so what's written is the look's
 PROPS = device_props(**{"ro.serialno": "HAND0001", "ro.product.model": "TestHandheld", "ro.build.version.sdk": "33"})
 PACK_NOTE = f"retroarch: its shaders are in its own storage, where reap can't look; its record says it unpacked build {CODE}'s"
 
@@ -47,12 +48,14 @@ def handheld(tmp_path, config=SNES_CRT, files=None, code=CODE, data_dir=DATA_DIR
     dev.remote_files[CFG_PATH] = cfg(**cfg_lines)
     for path, text in (files or {}).items():
         dev.remote_files[path] = text.encode()
-    return bench(tmp_path, dev, [planned(tmp_path, "retroarch", RETROARCH)], config=config, step=SettingsStep(apps=APPS))
+    apps = [planned(tmp_path, "retroarch", RETROARCH)]
+    return bench(tmp_path, dev, apps, config=config, step=SettingsStep(apps=APPS), held=SCREEN)
 
 
 def again(b, config):
     """The same device and state, with another config."""
-    return bench(b.ws.root, b.dev, [planned(b.ws.root, "retroarch", RETROARCH)], config=config, step=SettingsStep(apps=APPS))
+    apps = [planned(b.ws.root, "retroarch", RETROARCH)]
+    return bench(b.ws.root, b.dev, apps, config=config, step=SettingsStep(apps=APPS), held=SCREEN)
 
 
 def shader_lines(plan):

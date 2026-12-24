@@ -28,7 +28,7 @@ settings:                     # every app
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
   folders:  {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
-  display:  {aspect: original, integer_scale: false, integer_scale_share: 0.93,
+  display:  {aspect: original, integer_scale: true, integer_scale_share: 0.93,
              resolution_target: 1.0, resolution_scale_max: 8}
 apps:
   <app>:
