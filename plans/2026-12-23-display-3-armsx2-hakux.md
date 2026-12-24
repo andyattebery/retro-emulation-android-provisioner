@@ -39,6 +39,11 @@ findings are in.
   (`HdrCard { … }`) or with types (`HdrCard<Mode>(…)`); and a function or a value declared twice, where one was taken for
   both. In Task 4, a function that both of the tab's files declare is the caller's own. Each would have stored a wrong or
   missing fact. Nothing either app has today reads differently.
+- **Seven changes hakuX could make to its screen stop the scan now** (Task 3's implementer tried them on the real source): a
+  heading inside an `if`; a plain text straight in the list, which could be one; a text with a line break or two spaces; a
+  dialog that does more than set its property; a property, a label function or a value given twice; and a setting changed
+  some other way than `prefs.<name> =`. **Three for ARMSX2,** found by trying the same there: a part with a lower-case name
+  given the settings; another map of English texts; and a level above the tab.
 
 ## Decided by the user, 2026-12-23
 
@@ -120,7 +125,7 @@ Real lines, as the scratch run wrote them:
   some other way, the clock's offset and the games folders; and the network's part, which is in another file.
 
 **Any other part of the screen the reader doesn't know stops the scan.** Each scanner also lists the parts that show no
-setting, a divider or a file picker (`PLAIN`, 15 names on ARMSX2's tab; `PARTS`, 8 in hakuX's list, 3 of them read). Without
+setting, a divider or a file picker (`PLAIN`, 17 names on ARMSX2's tab; `PARTS`, 8 in hakuX's list, 3 of them read). Without
 that, a row moved into another file, or a new kind of heading, would go by unseen.
 **What it costs:** a release that adds a purely decorative part stops the scan as well, until its name is on the list. Two
 of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
@@ -189,8 +194,8 @@ scanned.
 
 - **A release adds a row in a shape the reader doesn't know,** hands rows to a function in another file, or groups them under
   a new kind of heading. The scan has to stop with the file and line, never store a wrong label, value or place:
-  `test_a_settings_screen_that_changed_shape_is_a_scanner_problem` (task 3, 27 cases),
-  `test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem` (task 4, 45 cases). A row that leaves the screen is the
+  `test_a_settings_screen_that_changed_shape_is_a_scanner_problem` (task 3, 35 cases),
+  `test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem` (task 4, 48 cases). A row that leaves the screen is the
   exception above: Changed, not a stop.
 - **A choice's values shift under it:** an item is added to the labels and not to the ids, or the row saves something
   other than what it shows. The wrong pairs would send someone to the wrong setting: the "its values" cases of the same two
@@ -821,7 +826,7 @@ labels each item; and the row that opens the dialog gives the heading it is unde
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index 574c3b0..f5e49e6 100644
+index 574c3b0..adab6dd 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -2,6 +2,7 @@
@@ -1052,7 +1057,7 @@ index 574c3b0..f5e49e6 100644
  
  
  # --- what a release may change -------------------------------------------------------------------------
-@@ -268,6 +432,78 @@ def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new
+@@ -268,6 +432,92 @@ def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new
          scan(replaced(path, old, new))
  
  
@@ -1072,7 +1077,13 @@ index 574c3b0..f5e49e6 100644
 +    ("NetworkSettings(prefs, onInsignia)", "GraphicsSettings(Modifier.padding(8.dp))", "the list has GraphicsSettings, which this scanner doesn't read"),
 +    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.sharpness = it })\n  }\n  if (scaleDialog) {\n", "sharpness is a setting, or a part of the screen with some, that this scanner doesn't read"),
 +    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SharpnessDialog(prefs)\n  }\n  if (scaleDialog) {\n", "SharpnessDialog is a setting, or a part of the screen with some, that this scanner doesn't read"),
++    ("      NetworkSettings(prefs, onInsignia)\n", "      networkSettings(prefs, onInsignia)\n", "networkSettings is a setting, or a part of the screen with some, that this scanner doesn't read"),
++    ("  if (scaleDialog) {\n", "  if (sharpnessDialog) {\n    SliderDialog(onPick = { prefs.setSharpness(it) })\n  }\n  if (scaleDialog) {\n", "setSharpness is a setting, or a part of the screen with some, that this scanner doesn't read"),
++    ("language = it; languageDialog = false }", "language = it; languageDialog = false; restart() }", "settings_language doesn't set a property of AppPrefs in a way this scanner reads"),
++    (UNCAP, UNCAP + "        onReset = { prefs.showHitches = false },\n", "settings_uncap doesn't set a property of AppPrefs in a way this scanner reads"),
 +    # what the rows are under
++    ("      Section(stringResource(R.string.settings_section_graphics))\n", "      if (hd) {\n        Section(stringResource(R.string.settings_section_graphics))\n      }\n", "Section where this can't tell which rows it is a heading for"),
++    ("      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "      Text(stringResource(R.string.settings_section_graphics))\n      ListItem(\n        headlineContent = { Text(stringResource(R.string.settings_aspect))", "Text where this can't tell which rows it is a heading for"),
 +    ("Section(stringResource(R.string.settings_section_graphics))", 'Section("Graphics")', 'a title that isn\'t one of the app\'s texts: "Graphics"'),
 +    ("Section(stringResource(R.string.settings_section_graphics))", "SectionHeader(stringResource(R.string.settings_section_graphics))", "the list has SectionHeader, which this scanner doesn't read"),
 +    ("      Section(stringResource(R.string.settings_section_graphics))\n", "", "settings_language's row comes after a part in another file, so what is above it isn't known"),
@@ -1092,6 +1103,8 @@ index 574c3b0..f5e49e6 100644
 +    ("  NativeCoreActivity.UPSCALE_SGSR -> R.string", "  NativeCoreActivity.UPSCALE_FSR -> R.string", "upscaleLabel gives a label in a way this scanner doesn't read: NativeCoreActivity.UPSCALE_FSR -> R.string.settings_upscale_sgsr"),
 +    ("fun upscaleLabel(value: String) = when (value) {", "fun upscaleLabel(value: String) = when (value.lowercase()) {", "upscaleLabel isn't a function this scanner reads"),
 +    ('else "${value}x"', 'else "×$value"', "scaleLabel isn't a function this scanner reads"),
++    ('  "stretch" -> R.string.settings_aspect_stretch\n', '  "stretch" -> R.string.settings_aspect_stretch\n  "4:3" -> R.string.settings_aspect_auto\n', 'aspectLabel gives a label in a way this scanner doesn\'t read: "4:3" -> R.string.settings_aspect_auto'),
++    ("internal val SCALES", "object Short {\n  fun scaleLabel(value: Int) = if (value == 1) stringResource(R.string.settings_scale) else \"${value}\"\n}\n\ninternal val SCALES", "scaleLabel isn't a function this scanner reads"),
 +])
 +def test_a_settings_screen_that_changed_shape_is_a_scanner_problem(old, new, problem):
 +    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}(:\d+)?: {re.escape(problem)}"):
@@ -1104,10 +1117,16 @@ index 574c3b0..f5e49e6 100644
 +    assert keys["render_scale",] == Key(PREFS, ("render_scale",), "int", "1")
 +
 +
-+@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"'])
++@pytest.mark.parametrize("written", ["Resolution <b>scale</b>", "Resolution scale (%1$s)", "Resolution\\u00a0scale", "@string/settings_scale_native", '"Resolution scale"', "Resolution\n    scale"])
 +def test_a_text_the_app_doesnt_show_as_it_is_written_is_a_scanner_problem(written):
 +    with pytest.raises(ScanError, match=rf"^{hakux.TEXTS}: settings_scale is a text this scanner doesn't read: "):
 +        scan(replaced(hakux.TEXTS, ">Resolution scale<", f">{written}<"))
++
++
++def test_a_property_the_settings_class_file_has_twice_is_a_scanner_problem():
++    again = 'class GamePrefs(private val sp: SharedPreferences) {\n  var renderScale: Int\n    get() = sp.getInt("game_scale", 1)\n    set(value) = sp.edit { putInt("game_scale", value) }\n}\n'
++    with pytest.raises(ScanError, match=rf"^{hakux.SCREEN}:\d+: settings_scale doesn't set a property of AppPrefs in a way this scanner reads$"):
++        scan({hakux.PREFS: APP_PREFS_KT + again})
 +
 +
 +def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
@@ -1131,7 +1150,7 @@ index 574c3b0..f5e49e6 100644
  @pytest.mark.parametrize("text, marker", [
      (MARKED, "sharedpreferences"), ('package x\n\nclass Net\nval Context.net by preferencesDataStore(name = "network")\n', "datastore"),
  ])
-@@ -324,7 +560,7 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
+@@ -324,7 +574,7 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
      (hakux.PREFS, "class AppPrefs(", "/**\n * The SharedPreferences (not a DataStore) both processes read.\n */\nclass AppPrefs("),
  ])
  def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
@@ -1153,7 +1172,7 @@ Expected: `AttributeError: module 'reap.scan.apps.hakux' has no attribute 'SCREE
 
 ```diff
 diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
-index f06181b..8f35fe4 100644
+index f06181b..a65b591 100644
 --- a/src/reap/scan/apps/hakux.py
 +++ b/src/reap/scan/apps/hakux.py
 @@ -1,12 +1,13 @@
@@ -1225,7 +1244,7 @@ index f06181b..8f35fe4 100644
  # Each place's facts: (file, line, what it shows). Each is a whole line of the source, not a part of one, so a line that
  # gains a condition or a fallback (`folder ?: File(filesDir, …)`) is a scanner problem. A place's `where` is its first.
  ROMS_LINES = (
-@@ -80,6 +99,25 @@ SAVES_LINES = (
+@@ -80,6 +99,26 @@ SAVES_LINES = (
  STATES_LINES = ((STATES, 'private val root = File(context.filesDir, "native/states")', "the savestates' folder"),)
  INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the default binds"),)
  
@@ -1236,11 +1255,12 @@ index f06181b..8f35fe4 100644
 +    re.MULTILINE,
 +)
 +_TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
-+_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]')  # an escape, quotes, another text's name, a place for a value
++# An escape, quotes, another text's name, a place for a value, or a line break or a run of spaces, which Android shows as one.
++_NOT_PLAIN = re.compile(r'\\|^["@]|"$|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 +_HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
 +_SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 +_PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
-+_SET = re.compile(r"\bprefs\.(\w+) = ")
++_SET = re.compile(r"(?:\bprefs|\bAppPrefs\([^()]*\))\.(\w+)(?: = |\(| \{)")  # or a function of theirs called
 +_DEBUG = re.compile(r"\bBuildConfig\.DEBUG\b")
 +_DEBUG_ONLY = re.compile(r"\bif \((BuildConfig\.DEBUG)\) \{")
 +_OPTIONS = re.compile(r"([A-Z_]+)\.map \{ it to (?:stringResource\((\w+)\(it\)\)|(\w+)\(it\)) \}")
@@ -1251,7 +1271,7 @@ index f06181b..8f35fe4 100644
  _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
  _TARGET = re.compile(r"^\s*targetSdk = (\d+)\s*$")
  _VERSION = re.compile(r'^\s*versionName = "([^"]+)"\s*$')
-@@ -108,6 +146,11 @@ def scan(tree: Tree) -> Scan:
+@@ -108,6 +147,11 @@ def scan(tree: Tree) -> Scan:
          only_file(read(path), prefs, path, read)
      keys: list[Key] = []
      android.code_keys(read, SPEC, {"default": prefs}, [], {}, keys, where)
@@ -1263,7 +1283,7 @@ index f06181b..8f35fe4 100644
      places["roms"] = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
      places["saves"] = Place("folder", purpose="saves", at=(Alternative("private", "files/native/hdd/Partition1/UDATA"),))
      places["states"] = Place("folder", purpose="states", at=(Alternative("private", "files/native/states"),))
-@@ -117,6 +160,172 @@ def scan(tree: Tree) -> Scan:
+@@ -117,6 +161,185 @@ def scan(tree: Tree) -> Scan:
      return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys)), where)
  
  
@@ -1285,7 +1305,8 @@ index f06181b..8f35fe4 100644
 +        prefs = read(PREFS)
 +        self.constants = {f"AppPrefs.{name}": value for name, value in android.constant_values(prefs).items()}
 +        self.constants |= {f"NativeCoreActivity.{name}": value for name, value in android.constant_values(read(CORE)).items()}
-+        named = {found["name"]: found["key"] for found in _PROPERTY.finditer(kotlin.code(prefs, PREFS))}
++        code = kotlin.code(prefs, PREFS)
++        named = {found["name"]: found["key"] for found in _PROPERTY.finditer(code) if len(re.findall(rf"\bva[lr] {found['name']}\b", code)) == 1}
 +        self.keys = {name: self.constants.get(key if "." in key else f"AppPrefs.{key}") for name, key in named.items()}
 +        screens = kotlin.calls(self.text, "SubScreen", SCREEN)
 +        if len(screens) != 1 or screens[0].block is None:
@@ -1293,9 +1314,13 @@ index f06181b..8f35fe4 100644
 +        self.title, self.list = self._title(screens[0]), screens[0].block
 +        self.debug = self._debug_only()
 +        self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
-+        for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list):
-+            if _inside(call.start, self.debug):
-+                continue
++        parts = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN, *self.list) if not _inside(call.start, self.debug)]
++        margin = min((self._column(call) for call in parts if call.name == "Section"), default=0)
++        for call in parts:
++            # A heading is straight in the list, not in an `if` there. A Text that is, and not in a row, could be one.
++            straight = self._column(call) == margin
++            if call.name == "Text" and straight or call.name in {"Section", *LEFT} and not straight:
++                raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
 +            if call.name == "Section" or call.name in LEFT:
 +                self.headings.append((call.start, self._title(call) if call.name == "Section" else None))
 +            elif call.name not in PARTS:
@@ -1312,10 +1337,11 @@ index f06181b..8f35fe4 100644
 +            at, title = self._at(call.start), self._name(call.argument("title", 0), call.start)
 +            choice = call.name == "ChoiceDialog"
 +            sets = _PICKED.fullmatch(call.named.get("onPick", "")) if choice else _SWITCHED.fullmatch(call.named.get("onChange", ""))
-+            if sets is None and title in LEFT:
++            others = {found[1] for found in _SET.finditer(self.text, call.start, call.end)} - {sets[1] if sets else None, *LEFT}
++            if sets is None and title in LEFT and not others:
 +                continue
 +            key = self.keys.get(sets[1]) if sets else None
-+            if sets is None or key is None:
++            if sets is None or key is None or others:
 +                raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
 +            start = self._opener(sets[2], title, at) if choice else call.start
 +            if _inside(start, self.debug):  # a choice whose row is in such a block, and its dialog outside it
@@ -1329,7 +1355,7 @@ index f06181b..8f35fe4 100644
 +                raise ScanError(f"{self._at(start)}: {title}'s row comes after a part in another file, so what is above it isn't known")
 +            values = self._values(call, at) if choice and title not in LEFT else None
 +            rows[key] = Row(self._text(title), (self.title, *above[-1:]), values, self._at(start))
-+        given = [call for call in kotlin.calls(self.text, r"[A-Z]\w*", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
++        given = [call for call in kotlin.calls(self.text, r"\w+", SCREEN) if "prefs" in (*call.positional, *call.named.values())]
 +        for start, name in [(found.start(), found[1]) for found in _SET.finditer(self.text)] + [(call.start, call.name) for call in given]:
 +            if name not in LEFT and not _inside(start, known):
 +                raise ScanError(f"{self._at(start)}: {name} is a setting, or a part of the screen with some, that this scanner doesn't read")
@@ -1339,6 +1365,9 @@ index f06181b..8f35fe4 100644
 +
 +    def _at(self, index: int) -> str:
 +        return f"{SCREEN}:{kotlin.line(self.text, index)}"
++
++    def _column(self, call: kotlin.Call) -> int:
++        return call.start - self.text.rfind("\n", 0, call.start) - 1
 +
 +    def _name(self, expression: str, index: int) -> str:
 +        """The name of the app's text a title is."""
@@ -1405,12 +1434,12 @@ index f06181b..8f35fe4 100644
 +    def _labels(self, function: str, at: str) -> tuple[dict[str, str], str]:
 +        """The label a `when` gives each value it names, and the one it gives any other."""
 +        when = re.search(rf"\bfun {function}\(value: String\) = when \(value\) \{{", self.text)
-+        body = self.text[when.end() : kotlin.close(self.text, when.end() - 1, SCREEN) - 1] if when else ""
++        body = self.text[when.end() : kotlin.close(self.text, when.end() - 1, SCREEN) - 1] if when and self._once(function) else ""
 +        labels: dict[str, str] = {}
 +        for branch in filter(None, (line.strip() for line in body.splitlines())):
 +            given = _BRANCH.fullmatch(branch)
 +            value = None if given is None else "else" if given[1] == "else" else self._value(given[1])
-+            if given is None or value is None:
++            if given is None or value is None or value in labels:
 +                raise ScanError(f"{at}: {function} gives a label in a way this scanner doesn't read: {branch}")
 +            labels[value] = self._text(given[2])
 +        if "else" not in labels:
@@ -1418,10 +1447,14 @@ index f06181b..8f35fe4 100644
 +        other = labels.pop("else")
 +        return labels, other
 +
++    def _once(self, function: str) -> bool:
++        """Whether the file has one function of the name, so that this reads the one that is called."""
++        return len(re.findall(rf"\bfun {function}\b", self.text)) == 1
++
 +    def _numbered(self, function: str, at: str) -> tuple[str, str, str]:
 +        """The number a function has a text for, that text, and what it puts after any other number."""
 +        found = re.search(rf"\bfun {function}\(value: Int\) = {_NUMBERED}", self.text, re.MULTILINE)
-+        if found is None:
++        if found is None or not self._once(function):
 +            raise ScanError(f"{at}: {function} isn't a function this scanner reads")
 +        return found[1], self._text(found[2]), found[3]
 +
@@ -1458,7 +1491,7 @@ index 2fd4c61..bdfd476 100644
      java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 79 passed.
+- [ ] **Step 4: Run them again.** Expected: 89 passed.
 
 - [ ] **Step 5: Store the reviewed release's scan again.** `accept` would take a newer release if there is one, so this runs
   the scanner on the release the mapping was reviewed at. Don't commit the script:
@@ -1492,7 +1525,7 @@ change, each a key that gains a `label` and a `menu_path`; five of them become `
 removed. Check three labels and their headings against
 `android/app/src/main/res/values/strings.xml` and `…/ui/settings/SettingsScreen.kt` at the release.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 1984 passed, 1 skipped.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 1994 passed, 1 skipped.
 
 - [ ] **Step 8: Commit** the scanner and the scan together: `git commit -m "hakuX's scanner reads its settings screen: labels, values, and where each setting is"`
 
@@ -1788,6 +1821,8 @@ private val BASE_EN: Map<String, String> = mapOf(
         "Smooths jagged edges.",
     "renderer.overlayArt.opacity" to "Overlay opacity",
 )
+
+val EN: Map<String, String> = BASE_EN + LSFG_EN
 """
 SETTINGS_FILES = {
     armsx2settings.SETTINGS: SETTINGS_KT,
@@ -1881,12 +1916,15 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (SETTINGS, "        // The picture's own.\n", '        put("shareToken", network.localLinkRoomCode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
     # the tab, its sections and its parts
     (HUB, "RendererTab(viewModel.settings)", "GraphicsTab(viewModel.settings)", "the Renderer tab is there 0 times, not once"),
-    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", "the Renderer tab's title is there 0 times, not once"),
+    (HUB, "SettingsSection(SettingsCategory.Graphics, ", "SettingsSection(SettingsCategory.Video, ", "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', "the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", "the English texts aren't BASE_EN and LSFG_EN, so a label may be another"),
     (HUB, 'str("action.settings")', "settingsTitle()", "the settings' title is there 0 times, not once"),
     (TAB, "fun RendererTab(", "fun RenderTab(", "no RendererTab"),
     (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', "CollapsibleSection(effects.title)", "a label this scanner doesn't read: effects.title"),
     (TAB, "            ToggleRow(\n", "            PostProcessRows(s)\n            ToggleRow(\n", "the Renderer tab shows PostProcessRows, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
+    (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
     (TAB, "            SettingsDivider()\n", '            GroupTitle(str("renderer.section.overlayArt"))\n', "the Renderer tab shows GroupTitle, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            Box(Modifier.clickable { save(s.graphics.copy(\n                sharpen = true,\n            )) })\n            ToggleRow(\n", "sharpen is changed in a way this scanner doesn't read"),
     # a row
@@ -2046,12 +2084,15 @@ LEFT = {
     "ShaderManagerSection": "getting shader packs, which sets nothing",
 }
 ROWS = frozenset({"ToggleRow", "IntSliderRow", "SegmentedRow", "SegmentedGridRow"})  # the app's widgets for a setting
-# What else the tab calls by a name with a capital: what it draws with, and classes. None shows a setting. A name that isn't
-# here stops the scan, since what it draws might, or might be a title for the rows after it.
+# What else the tab calls by a name with a capital, or gives its settings to: what it draws with, classes, and two helpers.
+# None shows a setting. A name that isn't here stops the scan, since what it draws might, or might be a title for the rows
+# after it.
 PLAIN = frozenset({
     "Action", "Box", "Column", "ControllerAutoScroll", "File", "OpenDocument", "OpenDocumentTree", "OutlinedButton",
     "Ps2Collected", "Ps2OverlayGetItems", "RoundedCornerShape", "Row", "SettingsDivider", "Spacer", "Text",
+    "importTexturePack", "importTexturePackZip",
 })
+GIVEN = {"s", "state", "settings"}  # what the tab's functions call the settings
 KINDS = {"Boolean": "bool", "Int": "int", "Float": "float", "String": "string"}
 NO_DEFAULT = frozenset({"customAspectRatio"})  # its default is a sum the source works out, 16f / 9f, so the scan has none
 SECRETS = frozenset({"localLinkRoomCode"})  # the code devices share to play together; the app's bug reports leave it out
@@ -2060,6 +2101,8 @@ _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|a
 _SAVED = re.compile(r"\bputString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\)")
 _CLASS = re.compile(r"^data class (\w+)\(", re.MULTILINE)
 _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
+_ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN$", re.MULTILINE)  # the second is frame generation's
+_TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group in it would be a title above them
 _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
 _LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}')
 _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
@@ -2185,6 +2228,8 @@ class _Tab:
         self.settings = settings
         english = kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH)
         self.english, self.given = dict(_ENTRY.findall(english)), Counter(_GIVEN.findall(english))
+        if not _ENGLISH.search(texts[ENGLISH]):
+            raise ScanError(f"{ENGLISH}: the English texts aren't BASE_EN and LSFG_EN, so a label may be another")
         self.functions = {path: kotlin.functions(texts[path], path) for path in (TAB, BACKEND)}
         self.found: dict[str, Row] = {}
         self.known: list[tuple[str, int, int]] = []  # the calls read here, or left with a reason
@@ -2193,7 +2238,8 @@ class _Tab:
         """The row of each setting the tab shows, by the name the setting is saved under."""
         tab = self._one(r"\bSettingsCategory\.(\w+) -> RendererTab\(", "the Renderer tab")
         title = self._one(r'\btitle = scopeGame\?\.title \?: (str\("[\w.]+"\))', "the settings' title")
-        chip = self._one(rf'\bSettingsSection\(SettingsCategory\.{tab}, ("[\w.]+")', "the Renderer tab's title")
+        listed = rf'{_TABS}?\s*SettingsSection\(SettingsCategory\.{tab}, ("[\w.]+"), "[^"]*"\),?{_TABS}\s*'
+        chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)", "the Renderer tab's title, in one list of tabs,")
         self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
         for path in (TAB, BACKEND):
             for change in _CHANGE.finditer(self.texts[path]):
@@ -2214,7 +2260,9 @@ class _Tab:
             raise ScanError(f"{TAB}: no {function}")
         text, (start, end) = self.texts[path], self.functions[path][function]
         sections: list[tuple[int, int, str]] = []
-        for call in kotlin.calls(text, r"[A-Z]\w*", path, start, end):
+        for call in kotlin.calls(text, r"\w+", path, start, end):
+            if not call.name[0].isupper() and not GIVEN & {*call.positional, *call.named.values()}:
+                continue
             at = f"{path}:{kotlin.line(text, call.start)}"
             titles = above + tuple(title for first, last, title in sections if first < call.start < last)
             if call.name == "CollapsibleSection" and call.block:
@@ -2385,7 +2433,7 @@ index fbddf79..8501ca4 100644
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 ```
 
-- [ ] **Step 5: Run the two files again.** Expected: 141 passed.
+- [ ] **Step 5: Run the two files again.** Expected: 144 passed.
 
 - [ ] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
 
@@ -2418,7 +2466,7 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 (`upscaleFloat`, `aspectRatio`, `displayBilinear`, `renderer`) against `RendererTab.kt`, `RendererBackendSection.kt` and
 `I18n.kt` at the release: values, labels, section. One line has `"secret": true`, `localLinkRoomCode`'s.
 
-- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2038 passed, 1 skipped.
+- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2051 passed, 1 skipped.
 
 - [ ] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
 
@@ -2527,7 +2575,7 @@ PY
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index f5e49e6..5d82436 100644
+index adab6dd..961926e 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -6,7 +6,7 @@ import re
@@ -2811,7 +2859,7 @@ index 20a33cd..f47d58a 100644
 
 ```diff
 diff --git a/src/reap/scan/apps/hakux.py b/src/reap/scan/apps/hakux.py
-index 8f35fe4..98d78bd 100644
+index a65b591..e992925 100644
 --- a/src/reap/scan/apps/hakux.py
 +++ b/src/reap/scan/apps/hakux.py
 @@ -5,9 +5,9 @@ hakuX is a fork of X1 BOX, xemu's Android port, that replaced xemu's core at v1.
@@ -2866,7 +2914,7 @@ index 8f35fe4..98d78bd 100644
  # A property of AppPrefs, whose getter and setter name one key. The getter may run on for a line.
  _PROPERTY = re.compile(
      r"^  var (?P<name>\w+): [\w<>?]+\n    get\(\) = sp\.get\w+\((?P<key>[\w.]+), .*\n(?:      .*\n)?"
-@@ -157,7 +175,9 @@ def scan(tree: Tree) -> Scan:
+@@ -158,7 +176,9 @@ def scan(tree: Tree) -> Scan:
      for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
          where[place_item(name)] = shown(read, lines)
      where["input"] = shown(read, INPUT_LINES)
@@ -2985,7 +3033,7 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2041 passed, 1 skipped.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2054 passed, 1 skipped.
 
 - [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
