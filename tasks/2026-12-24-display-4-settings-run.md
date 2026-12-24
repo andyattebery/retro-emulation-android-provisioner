@@ -1,9 +1,9 @@
 # Display plan 4: building it
 
 ## Status: In progress
-Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 02:37 CST
-Every task that can be built is: 1 to 8 and 11 are in `main`, 12 is on this branch for the merge session. 9 and 10 wait on
-their device checks.
+Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:05 CST
+Tasks 1 to 8, 11 and 12 are in `main`. Task 10 is built for the Snapdragon 865, for the merge session. Task 9, and 10 for the
+8 Gen 2, wait.
 
 ## Goal
 `plans/2026-12-24-display-4-settings.md`, approved by the user on 2026-12-24 ("Approve the plan"): Tasks 1 to 8 and 11 now; 9 and 10
@@ -33,6 +33,9 @@ when their device checks pass; 12 when display plan 3 is in `main`.
   at their reviewed commits: every value maps to the right one. Fixed from it: `auto` could give hakuX 5x, which it doesn't have,
   so nothing was asked; it now stops at the largest the app's stored scan lists. A key a by-hand line names that loses its values is
   Broken. Check 54 covers the filter and the backend too. 2333 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-24 12:05 CST: Task 10 for the 865. Check 52 passed on the RP5 on 2026-12-24, the user's words "both n64 and saturn work", recorded by the
+  shader S3 thread (`tasks/2026-12-24-shader-plan-s3.md` at `4eace4e`) and the RP5 run's. The plan says to add one family's line
+  alone where only one passed. 2334 passed, 1 skipped, on 3.14 and 3.11.
 
 ## What differs from the approved plan
 - `Fit.largest` and `for_route` (Task 12's review).
@@ -47,4 +50,7 @@ when their device checks pass; 12 when display plan 3 is in `main`.
   device yet.
 
 ## Open / blocked
-- Tasks 9 and 10: device checks 17 and 16, and 52.
+- Task 10 on the 8 Gen 2: check 52 there.
+- Task 9: checks 17 and 16 as written haven't run. What the RP5 showed on 2026-12-24 is close: RetroArch read `Snes9x/snes.cfg`, a file
+  adb made where reap puts a system's override, for that folder's games alone; and it saved over a shader preset adb made in the same
+  folder. Not shown: saving over an override itself. Whether that is enough is the user's to say.

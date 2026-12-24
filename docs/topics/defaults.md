@@ -236,8 +236,8 @@ these on every app that can take them.
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
 - **No default** for `display.filter`, `display.backend`, `display.resolution_scale` and `display.shader`: each app keeps its own
-  ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets, whose profiles set it
-  ([Chipset profiles](#chipset-profiles)).
+  ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets and RetroArch's backend on
+  the 865, which their profiles set ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
   (open checks 16 and 17 in [devices.md](devices.md#open-checks)).
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
@@ -275,7 +275,7 @@ Open check 1 read every part number in this table from a device of each model on
 
 | profile | tier | match | sets |
 |---|---|---|---|
-| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale |
+| snapdragon-865 | chipset | `snapdragon_865` | `system_set: up-to-sixth-gen`; each app's resolution scale; RetroArch's backend |
 | snapdragon-8-gen-2 | chipset | `snapdragon_8_gen_2` | `system_set: up-to-sixth-gen`; each app's resolution scale |
 
 - **The 8 Gen 2 gets the same set as the 865,** so an empty config means the same on all four target models. The user decided this on
@@ -298,6 +298,9 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 - **On a device in no family,** no app's scale is set. With `display.resolution_scale: auto` in your config and a `screen:` block in
   a profile of yours for the model ([configuration.md](configuration.md#validation)), an app's scale reaches the height its picture
   is shown at, up to 8.
+- **RetroArch draws with Vulkan on the 865,** and every other app keeps its own backend. RetroArch's two cores that need OpenGL
+  ES, mupen64plus_next and yabasanshiro, start under it there. On the 8 Gen 2 nobody has tried them, so RetroArch keeps its own
+  driver (check 52 in [devices.md](devices.md#results)).
 
 ## Model profiles
 

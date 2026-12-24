@@ -8,6 +8,7 @@ profiles:
     system_set: up-to-sixth-gen
     settings: {display: {resolution_scale: auto, resolution_target: 0.95, resolution_scale_max: 2}}
     apps:
+      retroarch: {settings: {display: {backend: vulkan}}}
       dolphin: {settings: {display: {resolution_scale_max: 1}}}
       armsx2: {settings: {display: {resolution_scale_max: 1}}}
       hakux: {settings: {display: {resolution_scale_max: 1}}}
