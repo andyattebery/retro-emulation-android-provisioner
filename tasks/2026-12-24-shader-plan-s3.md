@@ -1,8 +1,8 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:44 CST
-Built, reviewed, checked on the RP5 and committed, Task 9 included. S3 without Task 9 is in `main` (`4eace4e`); the new head goes to the orchestration session. Left: what stays on the RP5, which is the user's to say.
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 12:52 CST
+All of S3, Task 9 included, is in `main` (`d3a3c33`). Left: what stays on the RP5 from check S-f, which is the user's to say.
 
 ## Goal
 
@@ -179,6 +179,11 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   one on `gl` (the one note) and one for `none` under `settings:`. Two older tests met the built-in looks: the display
   test's "no note about display" now leaves the driver note aside, and the shader tests' second system is the Master
   System, which has no look. Both suites: 2458 passed, 1 skipped, on 3.14 and 3.11.
+- 2026-12-24 12:52 CST: the orchestration session merged `e9299eb` into `main` (`d3a3c33`; it reports 2460 passed, 1 skipped). `main`
+  had meanwhile made Vulkan RetroArch's backend on the Snapdragon 865 and turned whole-number scaling on, so on an 865 an
+  empty config now sets Vulkan and writes the thirteen presets. It corrected two passages of mine that said no profile
+  sets Vulkan (defaults.md, the backlog) and gave a plan 4 test the driver-note exclusion. I named one more stale
+  sentence to it, spec.md's Planned line on Vulkan; none of this branch's tests assume `gl` on every device.
 
 ## Summary of the final read
 
