@@ -23,14 +23,19 @@ all three"). It details sections 3, 4 and 6 of `plans/2026-12-22-display-first-p
 of ARMSX2's other tabs; `menu_path` for the other seven apps; `src/reap/settings/`, which another thread is changing; a
 device.
 
-**Status: approved 2026-12-23 ("Approve"). Not started: it waits for plan 2 to be in `main`.** The code below was run in a
-scratch copy of the repository at `536682e`: each task's commit passes the whole suite, and the last passes it on 3.14 and
-3.11. Task 5 was run on top of plan 2's branch at `cdd1d60`, which has all of plan 2's code. A reviewer who saw only this
-file and the sources followed an earlier state of it; its ten findings are in, and Task 5 has been fitted to plan 2 as built
-since.
+**Status: approved 2026-12-23 ("Approve"); being built.** The code below was run in a scratch copy of this branch at
+`aa92ad5`, where `main` is merged in with display plans 1 and 2 and the smaller test suite: each task's commit passes the
+whole suite on both Pythons. A reviewer who saw only this file and the sources followed an earlier state of it; its ten
+findings are in.
 
-**When:** once plan 2 is in `main`. It is the last of five display branches to merge
-(`tasks/2026-12-23-display-merge-order.md`, on `claude/display-research-6a517d` until that merges).
+**Changed since the user approved it,** to fit that `main`:
+- **Fewer tests.** `main` lost 300 tests that repeated others or restated data, on the user's word, and this plan's own were
+  held to the same: a script planted 201 faults in the new code, and the tests notice the same 172 with five fewer of
+  them. The five are three that never were the only one to notice something, and a case for each line a 1x size rests on,
+  where one an app is now left, as in plan 2.
+- **An edit to a test that is gone is gone:** the made-up key in `tests/test_appdata.py`.
+
+The code itself is what they approved.
 
 ## Decided by the user, 2026-12-23
 
@@ -168,8 +173,7 @@ scanned.
   report.
 - Run the whole suite on both Pythons before each commit: `uv run pytest -q` and `uv run --isolated --python 3.11
   pytest -q`. They can run at the same time.
-- Each "Expected" total is for `536682e`, where the suite gives **2145 passed, 1 skipped**. On a branch where more has
-  merged, every total is higher by the same number.
+- Each "Expected" total is for this branch at `aa92ad5`, where the suite gives **1938 passed, 1 skipped**.
 - Tasks 3 to 5 need the network: `reap-scan` fetches from GitHub into this checkout's `var/sources/`.
 - Add a task's files by name. A commit message is a subject line only. Never merge, push or rebase, but for
   the one merge before Task 1.
@@ -198,23 +202,20 @@ scanned.
 
 ## Before Task 1
 
-- [ ] **Read** `CLAUDE.md`, `docs/architecture.md`, `docs/topics/scanning.md` ("The two files for each app", "The app
-  scan", "Building or fixing a scanner", "Keeping up with releases"), and the spec.
-- [ ] **Bring the run's task file up to date:** `tasks/2026-12-23-display-3-armsx2-hakux-run.md`, started on approval.
-- [ ] **Merge `main` in, once plan 2 is there.** The user has said yes to this merge; their words are in the run's task
-  file. Expected: one conflict, in `tasks/backlog.md`, where both sides added lines: keep both, and leave out what either
-  side removed. Run both suites: what they give is the total the "Expected" ones below grow from.
-- [ ] **Check what moved:** `git diff --stat 536682e..HEAD -- src tests docs`. If plan 2 has landed, each stored scan has
-  one more line, `native`; the scripts below handle it.
-- [ ] **Is all of plan 2 here?** `tests/test_builtin_data.py` has `test_the_apps_whose_scanner_reads_a_1x_size`, which its
-  last building task adds. If not, do tasks 1 to 4 and 6.
-- [ ] **Backlog lines that touch these files.** None is this plan's to do:
+- [x] **Merge `main` in.** Done on the user's word (`aa92ad5`); one conflict, in `tasks/backlog.md`, both sides kept. Both
+  suites: 1938 passed, 1 skipped.
+- [x] **All of plan 2 is here:** `tests/test_builtin_data.py` has `test_the_apps_whose_scanner_reads_a_1x_size`.
+- [x] **Backlog lines that touch these files.** Three are this plan's to close, in Task 6: "removing-tests → display plan 3"
+  (its patches), "native-sizes run → display plan 3, before its Task 5" (the call to `read_native`), and "native-sizes run →
+  display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null`". The rest wait for others:
   - `scan/compare.py`: one Broken rule for both stored-scan cases (2026-10-14 impl-05); the report's line for a stale
     `checked_on` (2026-10-17 impl-07).
   - `scan/apps/android.py`, five lines that wait for its next change or a new Android scanner (2026-10-16 to 2026-12-22):
     this plan uses that module and changes one docstring in it.
   - `reap-scan apps accept APP --reviewed` (2026-10-14 impl-05), which would replace the script in tasks 3 to 5.
   - Six of 2026-12-23, display plan 3 → display plan 4: they came out of this plan.
+- [ ] **Each implementer reads** its task, `CLAUDE.md`, `docs/architecture.md`, and `docs/topics/scanning.md` ("The two files
+  for each app", "The app scan", "Building or fixing a scanner", "Keeping up with releases").
 
 ---
 
@@ -239,10 +240,10 @@ branch once Task 4 is done.
 
 ```diff
 diff --git a/docs/spec.md b/docs/spec.md
-index 2924c58..bd7836d 100644
+index cbfc229..c5b5db4 100644
 --- a/docs/spec.md
 +++ b/docs/spec.md
-@@ -250,7 +250,8 @@ checked, and on which device.
+@@ -252,7 +252,8 @@ checked, and on which device.
  - **How:**
    - A maintainer command, `reap-scan`, runs one scanner for each app. The scanner reads named files of
      the app's source at a release, and records:
@@ -258,29 +259,29 @@ index 2924c58..bd7836d 100644
 
 ```diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 4290c0a..dd881aa 100644
+index 5801520..00f8b4d 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
-@@ -65,3 +65,4 @@ there ([install.md](install.md#storage-access)).
+@@ -67,3 +67,4 @@ there ([install.md](install.md#storage-access)).
  - **`key`:** its key path, as a list. That's `[name]` in RetroArch's `retroarch.cfg`, `[section, name]`
 -  in INI, and the nested names in YAML, TOML and XML. `apps.<app>.raw` names keys by the same paths
 +  in INI, and the nested names in YAML, TOML and XML. A preference that holds JSON nests the same way: ARMSX2 keeps its
 +  settings in one, so its renderer is `["config.global", "renderer"]`. `apps.<app>.raw` names keys by the same paths
    ([settings.md](settings.md#an-apps-own-keys)).
-@@ -91,2 +92,5 @@ there ([install.md](install.md#storage-access)).
+@@ -93,2 +94,5 @@ there ([install.md](install.md#storage-access)).
  - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
 +- **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
 +  `["Settings", "Renderer", "Display & Resolution"]`. Only a scanner that reads the app's settings screens gives it, as
 +  ARMSX2's and hakuX's do.
  - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
-@@ -564,4 +568,4 @@ For each app:
+@@ -615,4 +619,4 @@ For each app:
       - a key or a place is New or Gone;
 -     - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
 -       or `list` Changed;
 +     - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
 +       `per_game` or `list` Changed;
       - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
-@@ -611,2 +615,9 @@ Each app's exact rule is written with its scanner.
+@@ -663,2 +667,9 @@ Each app's exact rule is written with its scanner.
    accepted, because the reviewed release is one side of every comparison.
 +- **Read a Compose screen call by call.** An app whose settings screens are Compose has no preference XML: a key's label,
 +  its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The app's
@@ -290,11 +291,11 @@ index 4290c0a..dd881aa 100644
 +  (`LEFT`). A row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the report
 +  says Changed.
  - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
-@@ -880,2 +891,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+@@ -976,2 +987,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
  | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 +| Scanner problem naming a row, a part or a title of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, lists it in `LEFT` with the reason, or, where it shows no setting and no title, lists it among the parts that don't |
  | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
-@@ -885,3 +897,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+@@ -982,3 +994,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
  | Broken | gives that setting another route in the mapping, or asks the user |
 -| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
 +| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |
@@ -305,10 +306,10 @@ index 4290c0a..dd881aa 100644
 
 ```diff
 diff --git a/docs/topics/settings.md b/docs/topics/settings.md
-index 91ec73b..3450ef0 100644
+index 8f246c6..ff9b2fb 100644
 --- a/docs/topics/settings.md
 +++ b/docs/topics/settings.md
-@@ -230,7 +230,8 @@ Anything the settings don't cover, you write in the app's or core's own terms.
+@@ -241,7 +241,8 @@ Anything the settings don't cover, you write in the app's or core's own terms.
  these keys or say that they're skipped, and `apply` leaves them as they are in the app.
  
  - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
@@ -359,28 +360,10 @@ PY
 
 ```diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
-index 2c04ab1..9df8308 100644
+index b8e297f..8ef9caf 100644
 --- a/tests/test_appdata.py
 +++ b/tests/test_appdata.py
-@@ -162,7 +162,7 @@ KEYS = (
-     Key("ppsspp.ini", ("General", "EnableCheats"), "bool", "False", per_game=True),
-     Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})"),
-     Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
--    Key(CFG, ("bios_dir",), "picker_uri", label="DS BIOS directory"),
-+    Key(CFG, ("bios_dir",), "picker_uri", label="DS BIOS directory", menu_path=("Settings", "System")),
- )
- SYSTEMS = {
-     "n64": System(
-@@ -223,7 +223,7 @@ def test_the_stored_scan_is_laid_out_for_diffs():
-         '    "sram": {"kind": "folder", "purpose": "saves", "at": [{"base": "beside_rom", "when": "in_roms"}, {"base": "app_external", "path": "saves", "when": "always"}], '
-         '"moved_by": [{"by": "picker", "kept": "grant", "needs": [{"file": "retroarch.cfg", "key": ["use_rom_dir"], "is": "false"}]}]}'
-     ) in lines
--    assert '    {"file": "retroarch.cfg", "key": ["bios_dir"], "type": "picker_uri", "label": "DS BIOS directory"},' in lines
-+    assert '    {"file": "retroarch.cfg", "key": ["bios_dir"], "type": "picker_uri", "label": "DS BIOS directory", "menu_path": ["Settings", "System"]},' in lines
-     assert (
-         '    "core_options": {"kind": "file", "format": "retroarch_cfg", "keys_from": "cores", "takes": "all", "scope": "core", "layering": "first", '
-         '"at": [{"base": "config", "path": "{library_name}/{library_name}.opt", "when": "key", '
-@@ -386,6 +386,14 @@ def test_written_as_needs_values_and_names_the_value():
+@@ -290,6 +290,14 @@ def test_written_as_needs_values_and_names_the_value():
      assert list(key_json(key)) == ["file", "key", "type", "values", "written_as"]
  
  
@@ -401,10 +384,10 @@ index 2c04ab1..9df8308 100644
 
 ```diff
 diff --git a/tests/test_scan_compare.py b/tests/test_scan_compare.py
-index 5740e65..aef7df2 100644
+index bdda5d6..fe2cb94 100644
 --- a/tests/test_scan_compare.py
 +++ b/tests/test_scan_compare.py
-@@ -90,6 +90,14 @@ def test_changed_values_are_json_so_none_and_empty_differ():
+@@ -80,6 +80,14 @@ def test_changed_values_are_json_so_none_and_empty_differ():
      ]
  
  
@@ -424,8 +407,7 @@ index 5740e65..aef7df2 100644
 - [ ] **Step 3: Run them to see them fail**
 
 Run: `uv run pytest -q tests/test_appdata.py tests/test_scan_compare.py`
-Expected: `TypeError: Key.__init__() got an unexpected keyword argument 'menu_path'` while `tests/test_appdata.py` is
-collected.
+Expected: 2 failed, each with `TypeError: Key.__init__() got an unexpected keyword argument 'menu_path'`.
 
 - [ ] **Step 4: Add the field, and compare it**
 
@@ -433,10 +415,10 @@ collected.
 
 ```diff
 diff --git a/src/reap/appdata/scan.py b/src/reap/appdata/scan.py
-index dcb25c5..8f2f9b4 100644
+index b870b56..7902283 100644
 --- a/src/reap/appdata/scan.py
 +++ b/src/reap/appdata/scan.py
-@@ -211,6 +211,7 @@ class Key:
+@@ -212,6 +212,7 @@ class Key:
      values_from: str | None = None
      written_as: str | None = None
      label: str | None = None
@@ -444,7 +426,7 @@ index dcb25c5..8f2f9b4 100644
      secret: bool = False
      saved: bool = True
      per_game: bool = False
-@@ -230,6 +231,13 @@ class Key:
+@@ -231,6 +232,13 @@ class Key:
              object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
          if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
              raise ValueError("written_as is a template over {value} and {label} for an enum with values")
@@ -458,7 +440,7 @@ index dcb25c5..8f2f9b4 100644
          if (self.list_ is not None) != any("{n}" in part for part in self.key):
              raise ValueError("a list key holds {n}, and only a list key does")
  
-@@ -445,6 +453,7 @@ def key_json(k: Key) -> dict[str, Any]:
+@@ -447,6 +455,7 @@ def key_json(k: Key) -> dict[str, Any]:
              ("values_from", k.values_from),
              ("written_as", k.written_as),
              ("label", k.label),
@@ -472,7 +454,7 @@ index dcb25c5..8f2f9b4 100644
 
 ```diff
 diff --git a/src/reap/scan/compare.py b/src/reap/scan/compare.py
-index 284adff..221e932 100644
+index aeb8dc1..be30cd0 100644
 --- a/src/reap/scan/compare.py
 +++ b/src/reap/scan/compare.py
 @@ -76,7 +76,7 @@ def _at(scan: Scan, item: str) -> str:
@@ -486,7 +468,7 @@ index 284adff..221e932 100644
  
 ```
 
-- [ ] **Step 5: Run the suite on both Pythons.** Expected: 2147 passed, 1 skipped.
+- [ ] **Step 5: Run the suite on both Pythons.** Expected: 1940 passed, 1 skipped.
 
 - [ ] **Step 6: Commit:** `git commit -m "a key in a stored scan can say where in the app it is: menu_path"`
 
@@ -514,14 +496,10 @@ index 284adff..221e932 100644
 ```python
 """The Kotlin readers a Compose settings screen is read with (reap.scan.apps.kotlin)."""
 
-from dataclasses import replace
-
 import pytest
 
-from reap.appdata import Key
 from reap.errors import ScanError
 from reap.scan.apps import kotlin
-from reap.scan.apps.kotlin import Row
 
 FILE = "Screen.kt"
 
@@ -576,15 +554,6 @@ def test_a_list_and_a_text_are_read_only_where_they_are_spelled_out():
 def test_what_never_closes_is_a_scanner_problem(text, what):
     with pytest.raises(ScanError, match=rf"^Screen\.kt:2: {what}$"):
         kotlin.close(kotlin.code(text, FILE), 2, FILE)
-
-
-def test_a_row_gives_its_key_what_the_screen_shows():
-    row = Row("Scale", ("Settings", "Graphics"), (("1", "1x"), ("2", "2x")), "Screen.kt:9")
-    key = Key("a.xml", ("scale",), "int", "1")
-    assert row.describe(key) == Key("a.xml", ("scale",), "enum", "1", values=(("1", "1x"), ("2", "2x")), label="Scale", menu_path=("Settings", "Graphics"))
-    assert replace(row, values=None).describe(key) == Key("a.xml", ("scale",), "int", "1", label="Scale", menu_path=("Settings", "Graphics"))
-    with pytest.raises(ScanError, match=r"^Screen\.kt:9: scale's default '3' isn't one of the values its row offers$"):
-        row.describe(replace(key, default="3"))
 ```
 
 - [ ] **Step 2: Run them to see them fail**
@@ -799,7 +768,8 @@ class Row:
         return replace(key, type="enum", values=self.values, label=self.label, menu_path=self.menu_path)
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 10 passed. Then the suite on both Pythons: 2157 passed, 1 skipped.
+- [ ] **Step 4: Run them again.** Expected: 9 passed. Then the suite on both Pythons: 1949 passed, 1 skipped. `Row` has no
+  test of its own: both scanners' tests run it whole.
 
 - [ ] **Step 5: Commit:** `git commit -m "kotlin: the calls, lists and texts of a Compose settings screen"`
 
@@ -828,7 +798,7 @@ labels each item; and the row that opens the dialog gives the heading it is unde
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index ef4a2d7..14fd338 100644
+index 574c3b0..f5e49e6 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -2,6 +2,7 @@
@@ -1135,10 +1105,10 @@ index ef4a2d7..14fd338 100644
 +    assert tidied.count("// ") == SCREEN_KT.count("// ") + 2 and "DebugPanel" in tidied and scan({hakux.SCREEN: tidied}).facts == scan().facts
 +
 +
- def test_the_unread_files_are_these_four_each_with_a_reason():
-     scan()  # quiet with all four there, each marked
-     assert [entry.path for entry in hakux.SPEC.unread] == UNREAD and all(entry.why for entry in hakux.SPEC.unread)
-@@ -336,7 +572,7 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
+ @pytest.mark.parametrize("text, marker", [
+     (MARKED, "sharedpreferences"), ('package x\n\nclass Net\nval Context.net by preferencesDataStore(name = "network")\n', "datastore"),
+ ])
+@@ -324,7 +560,7 @@ def test_a_delegate_to_a_store_is_a_second_file_too():
      (hakux.PREFS, "class AppPrefs(", "/**\n * The SharedPreferences (not a DataStore) both processes read.\n */\nclass AppPrefs("),
  ])
  def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
@@ -1146,7 +1116,7 @@ index ef4a2d7..14fd338 100644
 +    assert len(scan(replaced(path, old, new)).facts.keys) == len(scan().facts.keys)
  
  
- def test_a_preferences_file_whose_name_isnt_spelled_out_is_a_scanner_problem():
+ def test_a_renamed_preferences_file_takes_its_keys_with_it():
 ```
 
 - [ ] **Step 2: Run them to see them fail**
@@ -1465,7 +1435,7 @@ index 2fd4c61..bdfd476 100644
      java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
 ```
 
-- [ ] **Step 4: Run them again.** Expected: 82 passed.
+- [ ] **Step 4: Run them again.** Expected: 79 passed.
 
 - [ ] **Step 5: Store the reviewed release's scan again.** `accept` would take a newer release if there is one, so this runs
   the scanner on the release the mapping was reviewed at. Don't commit the script:
@@ -1499,7 +1469,7 @@ change, each a key that gains a `label` and a `menu_path`; five of them become `
 removed. Check three labels and their headings against
 `android/app/src/main/res/values/strings.xml` and `…/ui/settings/SettingsScreen.kt` at the release.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2192 passed, 1 skipped.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 1984 passed, 1 skipped.
 
 - [ ] **Step 8: Commit** the scanner and the scan together: `git commit -m "hakuX's scanner reads its settings screen: labels, values, and where each setting is"`
 
@@ -1935,22 +1905,18 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
 ])
 def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
     assert scanned(path, old, new) == scanned()
-
-
-def test_what_is_left_has_a_reason():
-    assert all(armsx2settings.LEFT.values())
 ```
 
 `tests/test_scan_armsx2.py`:
 
 ```diff
 diff --git a/tests/test_scan_armsx2.py b/tests/test_scan_armsx2.py
-index a4eab50..a332562 100644
+index 3950107..83e75a3 100644
 --- a/tests/test_scan_armsx2.py
 +++ b/tests/test_scan_armsx2.py
 @@ -11,6 +11,7 @@ from reap.pack.fetch import PACK_API
  from reap.scan.apps import armsx2
- from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES
+ from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, STATES
  from reap.scan.tree import DictTree
 +from tests.armsx2_tree import SETTINGS_FILES
  from tests.fakenet import FakeWeb
@@ -1981,7 +1947,7 @@ index a4eab50..a332562 100644
      assert set(keys) == {
          "pad.menu.keycode", "pad.menu.keycode.mod", "pad.fastforwardtoggle.keycode", "pad.fastforwardtoggle.keycode.mod",
          "pad.saveslot0.keycode", "pad.saveslot0.keycode.mod", "pad.map.dpad_up", "pad.map.cross", "pad.map.analog", "systemDir", "bios", "romsDirs",
-@@ -369,7 +365,7 @@ def test_the_unread_list_names_each_file_once():
+@@ -364,7 +360,7 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
  
  def test_the_stored_scan_holds_what_the_mapping_names():
      stored, mapping = load_stored(data_dir() / "apps", "armsx2"), load_mapping(data_dir() / "apps", "armsx2")
@@ -2394,7 +2360,7 @@ index fbddf79..8501ca4 100644
      android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
 ```
 
-- [ ] **Step 5: Run the two files again.** Expected: 142 passed.
+- [ ] **Step 5: Run the two files again.** Expected: 140 passed.
 
 - [ ] **Step 6: Store the reviewed release's scan again,** as in Task 3. Don't commit the script:
 
@@ -2427,16 +2393,13 @@ added, each `["config.global", "<name>"]`, and none changed or removed. Check th
 (`upscaleFloat`, `aspectRatio`, `displayBilinear`, `renderer`) against `RendererTab.kt`, `RendererBackendSection.kt` and
 `I18n.kt` at the release: values, labels, section. One line has `"secret": true`, `localLinkRoomCode`'s.
 
-- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2246 passed, 1 skipped.
+- [ ] **Step 8: Run the suite on both Pythons.** Expected: 2037 passed, 1 skipped.
 
 - [ ] **Step 9: Commit** the scanner and the scan together: `git commit -m "ARMSX2's scanner reads the settings in config.global, and what its Renderer tab shows of them"`
 
 ---
 
 ### Task 5: The two 1x sizes
-
-**Only if all of plan 2 is on the branch** (`tests/test_builtin_data.py` has
-`test_the_apps_whose_scanner_reads_a_1x_size`). If it isn't, leave this task, and say so in the backlog (Task 6).
 
 `Frame`, `Read` and `Stated` are plan 2's: a number a pattern finds, or a value stated. Each names the lines it rests on,
 and each of those has to match one place in its file. Here is what each app's number comes from:
@@ -2459,7 +2422,7 @@ scan has just read.
 - Modify: `docs/spec.md`, `docs/topics/scanning.md`, `docs/architecture.md`
 - Modify: `src/reap/scan/apps/native.py`, `src/reap/scan/apps/hakux.py`, `src/reap/scan/apps/armsx2.py`
 - Modify: `src/reap/data/apps/hakux.scan.json`, `src/reap/data/apps/armsx2.scan.json`, by the script in Step 5
-- Test: `tests/test_scan_native.py`, `tests/test_scan_hakux.py`, `tests/test_scan_armsx2.py`, `tests/test_builtin_data.py`
+- Test: `tests/test_scan_hakux.py`, `tests/test_scan_armsx2.py`, `tests/test_builtin_data.py`
 
 **Interfaces:**
 - Consumes, from plan 2: `reap.scan.apps.native.Frame(width, height, aspect)`, `Read(file, pattern, rests_on=())`,
@@ -2475,10 +2438,10 @@ scan has just read.
 
 ```diff
 diff --git a/docs/spec.md b/docs/spec.md
-index 657f281..69e077a 100644
+index c5b5db4..bb91985 100644
 --- a/docs/spec.md
 +++ b/docs/spec.md
-@@ -271,3 +271,4 @@ checked, and on which device.
+@@ -273,3 +273,4 @@ checked, and on which device.
      buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, and the
 -    size and shape it draws each system at. PPSSPP's, Dolphin's and Flycast's scanners read their app's own size.
 +    size and shape it draws each system at. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
@@ -2490,7 +2453,7 @@ index 657f281..69e077a 100644
 
 ```diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index b819345..3efe904 100644
+index 00f8b4d..a7e0416 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -539,3 +539,5 @@ RetroArch while a game runs, with every option at its default, and the aspect it
@@ -2506,7 +2469,7 @@ index b819345..3efe904 100644
 +with the default it was read at (`FRAME_AT`), and a default that has changed is a scanner problem.
 +
  A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
-@@ -949,3 +954,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
+@@ -992,3 +997,3 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
  | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 -| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 +| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
@@ -2535,44 +2498,11 @@ PY
 
 - [ ] **Step 2: Write the failing tests**
 
-`tests/test_scan_native.py`:
-
-```diff
-diff --git a/tests/test_scan_native.py b/tests/test_scan_native.py
-index e8e3e88..268679f 100644
---- a/tests/test_scan_native.py
-+++ b/tests/test_scan_native.py
-@@ -2,9 +2,9 @@ import re
- 
- import pytest
- 
--from reap.appdata import Native
-+from reap.appdata import Key, Native
- from reap.errors import ScanError
--from reap.scan.apps.native import Frame, PerGame, Read, Reading, Stated, read_natives
-+from reap.scan.apps.native import Frame, PerGame, Read, Reading, Stated, at_defaults, read_natives
- from reap.scan.tree import DictTree
- 
- SOURCE = """// #define WIDTH 999
-@@ -128,3 +128,11 @@ def test_two_numbers_on_one_line_name_it_once():
- def test_a_number_below_its_patterns_first_line_is_named_at_its_own():  # an option's default is far under the option's key
-     below = Read("l.c", r"^#define HEIGHT 102\s*#define ASPECT \(([\d.]+) / ([\d.]+)\)$")
-     assert read(Frame(WIDTH, HEIGHT, below)).where == "l.c:2, l.c:3, l.c:4"
-+
-+
-+def test_an_apps_1x_size_is_the_one_at_its_own_defaults():
-+    keys = [Key("a.xml", ("video", "wide"), "bool", "false")]
-+    at_defaults(keys, {("video", "wide"): "false"})
-+    for depends, now in (({("video", "wide"): "true"}, "video/wide at true, and its default is false"), ({("tall",): "false"}, "tall at false, and its default is None")):
-+        with pytest.raises(ScanError, match=f"^the 1x size is the one with {now} now: "):
-+            at_defaults(keys, depends)
-```
-
 `tests/test_scan_hakux.py`:
 
 ```diff
 diff --git a/tests/test_scan_hakux.py b/tests/test_scan_hakux.py
-index 14fd338..aa019b7 100644
+index f5e49e6..5d82436 100644
 --- a/tests/test_scan_hakux.py
 +++ b/tests/test_scan_hakux.py
 @@ -6,7 +6,7 @@ import re
@@ -2664,7 +2594,7 @@ index 14fd338..aa019b7 100644
      hakux.SETUP: SETUP_KT,
      hakux.STORAGE: STORAGE_KT,
      hakux.HDD_STORE: HDD_STORE_KT,
-@@ -391,9 +443,35 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
+@@ -391,9 +443,25 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
          Key(PREFS, ("show_hitches",), "bool", "true"),  # shown only by a debug build
          Key(PREFS, ("uncap_fps",), "bool", "false", label="Uncapped frame rate", menu_path=display),
          Key(PREFS, ("upscale_filter",), "enum", "bilinear", values=(("bilinear", "Bilinear"), ("sgsr", "Snapdragon GSR")), label="Upscaling filter", menu_path=graphics),
@@ -2678,18 +2608,8 @@ index 14fd338..aa019b7 100644
 +    got = scan()
 +    assert got.facts.native == Native((640, 480), 1.333)
 +    assert got.where["native"] == f"{hakux.DISPLAY}:10, {hakux.DISPLAY}:6, {hakux.PRESENT}:3"
-+
-+
-+@pytest.mark.parametrize("path, old, new", [
-+    (hakux.PRESENT, "if (g_widescreen && fa < 1.6f) {", "if (fa < 1.6f) {"),
-+    (hakux.DEVICE, "c->disp_h * scale", "c->disp_h * scale / 2"),
-+    (hakux.DISPLAY, "? 576 : 480", "? 576 : lines"),
-+    (hakux.DISPLAY, "*w = k_w[i];", "*w = k_w[i] / 2;"),
-+    (hakux.DISPLAY, ": sd_height(cur, hz);", ": cur;"),
-+])
-+def test_what_would_change_the_1x_size_is_a_scanner_problem(path, old, new):
-+    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native height|native (width|height|aspect) rests on), matches nothing"):
-+        scan(replaced(path, old, new))
++    with pytest.raises(ScanError, match=rf"^{hakux.DEVICE}: .*, which native width rests on, matches nothing"):
++        scan(replaced(hakux.DEVICE, "c->disp_w * scale", "c->disp_w"))
 +
 +
 +def test_a_1x_size_read_at_another_default_is_a_scanner_problem():
@@ -2700,7 +2620,7 @@ index 14fd338..aa019b7 100644
  def test_the_build_the_version_and_the_input():
      facts = scan().facts
      assert facts.build == Build("com.rfandango.haku_x", None, 36)
-@@ -402,7 +480,7 @@ def test_the_build_the_version_and_the_input():
+@@ -402,7 +470,7 @@ def test_the_build_the_version_and_the_input():
  
  def test_where_covers_every_fact():
      got = scan()
@@ -2715,7 +2635,7 @@ index 14fd338..aa019b7 100644
 
 ```diff
 diff --git a/tests/test_scan_armsx2.py b/tests/test_scan_armsx2.py
-index a332562..36f3ab2 100644
+index 83e75a3..ec4b8dd 100644
 --- a/tests/test_scan_armsx2.py
 +++ b/tests/test_scan_armsx2.py
 @@ -4,12 +4,12 @@ import json
@@ -2728,8 +2648,8 @@ index a332562..36f3ab2 100644
  from reap.net import Http
  from reap.pack.fetch import PACK_API
  from reap.scan.apps import armsx2
--from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES
-+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, MODES, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RENDERER, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES, VIDEO
+-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, STATES
++from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, MODES, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RENDERER, RUNTIME, SETUP, SETUP_MODEL, STATES, VIDEO
  from reap.scan.tree import DictTree
  from tests.armsx2_tree import SETTINGS_FILES
  from tests.fakenet import FakeWeb
@@ -2764,7 +2684,7 @@ index a332562..36f3ab2 100644
  ''',
      GRADLE: '''val armsx2ApplicationId = providers.gradleProperty("armsx2.applicationId").orElse("com.armsx2")
          applicationId = armsx2ApplicationId.get()
-@@ -168,10 +192,34 @@ def test_the_places_build_version_and_input():
+@@ -168,10 +192,20 @@ def test_the_places_build_version_and_input():
  
  def test_every_item_says_where_it_was_found():
      scan = scanned()
@@ -2779,28 +2699,14 @@ index a332562..36f3ab2 100644
 +    assert scan.where["native"] == f"{VIDEO}:2, {VIDEO}:1, {RENDERER}:9"
 +    with pytest.raises(ScanError, match="^the 1x size is the one with config.global/showOverscan at false, and its default is true now: "):
 +        scanned(**edited(CONFIG, "val showOverscan: Boolean = false", "val showOverscan: Boolean = true"))
-+
-+
-+@pytest.mark.parametrize("path, old, new", [
-+    (VIDEO, "(640, 224, ", "(640, 240, "),
-+    (VIDEO, "offsets.y << 1 : offsets.y", "offsets.y : offsets.y"),
-+    (VIDEO, "is_full_height = interlaced || ", "is_full_height = "),
-+    (VIDEO, "(videoModeIn) - 1", "(videoModeIn)"),
-+    (MODES, "\tUnknown,\n\tNTSC,", "\tNTSC,\n\tUnknown,"),
-+    (RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"),
-+    (VIDEO, "!GSConfig.PCRTCOverscan ? ", "GSConfig.PCRTCOverscan ? "),
-+    (VIDEO, "std::min(resolution.x, offsets.x)", "std::max(resolution.x, offsets.x)"),
-+    (RENDERER, "targetAr = 3.0f / 2.0f", "targetAr = 16.0f / 9.0f"),
-+])
-+def test_what_would_change_the_1x_size_is_a_scanner_problem(path, old, new):
-+    with pytest.raises(ScanError, match=rf"^{path}: .*, which (gives native (width|aspect)|native (width|height) rests on), matches nothing"):
-+        scanned(**edited(path, old, new))
++    with pytest.raises(ScanError, match=rf"^{RENDERER}: .*, which native width rests on, matches nothing"):
++        scanned(**edited(RENDERER, "(resolution.y) * GetUpscaleMultiplier()", "(resolution.y) * GetOutputScale()"))
 +
 +
  def test_a_scan_that_isnt_told_its_release_is_a_scanner_problem():
      with pytest.raises(ScanError, match="names no version, and the scan wasn't told its release"):
          scanned(release=None)
-@@ -243,7 +291,7 @@ def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
+@@ -243,7 +277,7 @@ def test_the_named_files_are_fetched_in_one_go_before_any_is_read():
              calls.append((sorted(paths), len(self.reads)))
  
      armsx2.scan(Recording(FILES, "3.0.5"))
@@ -2815,10 +2721,10 @@ index a332562..36f3ab2 100644
 
 ```diff
 diff --git a/tests/test_builtin_data.py b/tests/test_builtin_data.py
-index f9ffbc1..3a3ade2 100644
+index 8bafd3c..264f2f1 100644
 --- a/tests/test_builtin_data.py
 +++ b/tests/test_builtin_data.py
-@@ -170,7 +170,7 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
+@@ -87,7 +87,7 @@ def test_every_core_s_facts_hold_the_frames_its_spec_reads():
  def test_the_apps_whose_scanner_reads_a_1x_size():
      apps = load_builtin().apps
      native = {app: apps.stored(app).facts.native for app in SCANNERS}
@@ -2831,10 +2737,9 @@ index f9ffbc1..3a3ade2 100644
 
 - [ ] **Step 3: Run them to see them fail**
 
-Run: `uv run pytest -q tests/test_scan_native.py tests/test_scan_hakux.py tests/test_scan_armsx2.py
-tests/test_builtin_data.py`
-Expected: `AttributeError: module 'reap.scan.apps.hakux' has no attribute 'DISPLAY'`, and `ImportError`s for `at_defaults`
-and for `MODES`.
+Run: `uv run pytest -q tests/test_scan_hakux.py tests/test_scan_armsx2.py tests/test_builtin_data.py`
+Expected: `AttributeError: module 'reap.scan.apps.hakux' has no attribute 'DISPLAY'`, and `ImportError: cannot import name
+'MODES' from 'reap.scan.apps.armsx2'`.
 
 - [ ] **Step 4: The check of the defaults, and each scanner's `FRAME`**
 
@@ -3055,7 +2960,7 @@ uv run reap-scan apps scan armsx2 hakux --reviewed
 Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps` shows one line changed in each file:
 `"native": {"size": [640, 448], "aspect": 1.333},` and `"native": {"size": [640, 480], "aspect": 1.333},`.
 
-- [ ] **Step 7: Run the suite on both Pythons.** Expected: 18 more than before this task.
+- [ ] **Step 7: Run the suite on both Pythons.** Expected: 2040 passed, 1 skipped.
 
 - [ ] **Step 8: Commit:** `git commit -m "ARMSX2's and hakuX's 1x sizes, each at the app's own defaults"`
 
@@ -3066,14 +2971,11 @@ Expected: both reproduce their stored scan. `git diff --stat src/reap/data/apps`
 - [ ] **Step 1: Read the affected files end to end,** and check the docs from Task 1 against what was built. Correct any
   sentence that says more than the code does.
 - [ ] **Step 2: The backlog.**
-  - If Task 5 wasn't done, add: "display plan 3 → once plan 2 is on `main`: ARMSX2's and hakuX's 1x sizes, Task 5 of
-    `plans/2026-12-23-display-3-armsx2-hakux.md`, with its code; until then neither app has one, and `auto` gives them
-    nothing."
-  - If it was, remove the line plan 2's run added: that ARMSX2's and hakuX's `native` is `null` until this plan.
+  - Remove the three this plan closes, named in "Before Task 1".
   - The six of 2026-12-23, display plan 3 → display plan 4, stay.
   - Add whatever the run left.
 - [ ] **Step 3: The records.** The run's task file: its status, its `Updated:` stamp and its progress match what happened.
-  This plan's Status says it is built, and what differs on the branch; the design view no longer says nothing is.
+  This plan's Status says it is built; the design view no longer says nothing is.
 - [ ] **Step 4: Commit:** `git commit -m "display plan 3 run: the record and the backlog"`
 - [ ] **Step 5: Report** to the user: what each stored scan gained, anything that differs from this plan and why, and what is
   in the backlog. The branch waits for their word to merge.

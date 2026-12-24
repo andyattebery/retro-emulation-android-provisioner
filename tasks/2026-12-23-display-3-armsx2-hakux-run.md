@@ -1,8 +1,8 @@
 # Display plan 3, ARMSX2 and hakuX: the run
 
-## Status: Blocked
-Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 20:52 CST
-Approved and not started: plan 2 is in `main`, and it waits for the orchestration session's "build now".
+## Status: In progress
+Started: 2026-12-23 12:21 CST · Updated: 2026-12-23 21:07 CST
+`main` is merged in and the plan fitted to it. Its tasks are being built, one subagent and one review each.
 
 ## Goal
 
@@ -27,13 +27,16 @@ for the user to merge.
 - 2026-12-23 12:27 CST: the start moved from my own watch of `main` to the orchestration session's message; the watch is stopped.
 - 2026-12-23 20:52 CST: plan 2 is in `main` (`8ec8798`). The whole plan replayed on it in a scratch clone, all five tasks as
   written: 2400 passed, 1 skipped, on 3.11 and 3.14, and `--reviewed` reproduces both scans. This branch is untouched.
+- 2026-12-23 21:07 CST: "build now" from the orchestration session. `main` (`5345e6a`) merged in as `aa92ad5`, on the user's "Approve"; one
+  conflict, in the backlog, both sides kept, and nothing either side removed came back. 1938 passed, 1 skipped, on 3.14 and
+  3.11.
+- 2026-12-23 21:07 CST: the plan's blocks fitted to that. Five test edits sat against tests the removal took out. My own new tests measured as
+  the removal measured the suite's: 201 faults planted in the new code, 172 noticed, and the same 172 without five of
+  them, which are out. The plan replayed from its text on a fresh clone: 1940, 1949, 1984, 2037 and 2040 passed after each
+  task, the last on both Pythons, and `--reviewed` reproduces both scans.
 
 ## Open / blocked
 
-- **Waits for "build now",** which follows the test removal (`claude/brave-herschel-d900a4`; not committed yet).
-- **First thing after merging `main`:** fit the plan's blocks to it. The removal takes out a test that Task 1 edits
-  (`test_the_stored_scan_is_laid_out_for_diffs`, in `tests/test_appdata.py`) and tests that two hunks of
-  `tests/test_scan_hakux.py` sit against. The first edit goes with its test; the other two keep their content.
 - **When the build is done,** with both suites green: report to the user here, then send the orchestration session
   ("Orchestrator 2: reap goal and display merges") one message: the commit, the two counts, and what differs from the
   approved plan. If `main` has moved since, it says whether to take it again. The merge into `main` is that session's
