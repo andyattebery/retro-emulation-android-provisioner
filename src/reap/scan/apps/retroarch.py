@@ -152,12 +152,11 @@ def scan(tree: Tree) -> Scan:
     _key_lines(config, _defaults(read(DEFAULTS).splitlines(), _condition_in(DEFAULTS, defines)), cfg)
     binds, meta = _binds(config, cfg)
     _other_keys(config, cfg)
-    if cfg:  # scan() reports a file with no keys, below
-        _video_driver(config, _condition_in(CONFIG, defines), cfg)
     if not cfg:
         raise ScanError(f"{CONFIG}: no keys found")
     if not binds:
         raise ScanError(f"{CONFIG}: no DECLARE_BIND lines, which the player binds are read from")
+    _video_driver(config, _condition_in(CONFIG, defines), cfg)
     remap: Found = {}
     _remap_keys(config, remap)
     where: dict[str, str] = {}
@@ -701,14 +700,12 @@ def _core_options(runloop: list[str], cfg: Found, places: dict[str, Place], wher
     where[place_item("global_options")] = f"{RUNLOOP}:{line}"
 
 
-def _has(lines: list[str], function: str, file: str, tokens: tuple[str, ...]) -> int:
-    """The 1-based line of a function whose body holds every token; one gone is a scanner problem."""
-    line, body = _body(lines, function, file)
-    text = "\n".join(body)
+def _has(lines: list[str], function: str, file: str, tokens: tuple[str, ...]) -> None:
+    """A function's body holds every token; one gone is a scanner problem."""
+    text = "\n".join(_body(lines, function, file)[1])
     for token in tokens:
         if token not in text:
             raise ScanError(f"{file}: {function} no longer has {token!r}")
-    return line
 
 
 def _takes_slang(tree: Tree, file: str, function: str, defines: Defines) -> bool:
@@ -763,9 +760,11 @@ def _presets(tree: Tree, config: list[str], cfg: Found, defines: Defines, places
 
 
 def _bundled_shaders(platform: list[str], preferences: list[str], places: dict[str, Place], where: dict[str, str]) -> None:
-    """Where the shaders the APK brings are: the launcher has RetroArch unpack its assets into the app's own folder
-    (bundle_assets_dst_path, the package's dataDir), whatever folders you set, and RetroArch's own default for its
-    shader folder is a folder under that one, the launcher's DATADIR extra. What is below it is the APK's to say."""
+    """Where the shaders the APK brings are. The launcher has RetroArch unpack its assets into the app's own folder
+    (bundle_assets_dst_path, the package's dataDir), whatever folders you set. RetroArch's default for its shader
+    folder is a folder under app_dir, the launcher's DATADIR extra, which this scanner takes for that same private
+    folder, as it does for the data folder's fallback: that folder is the place. Which folders the APK has below it
+    is the APK's to say, not this source's."""
     text = "\n".join(platform)
     folder = _SHADER_FOLDER.search(text)
     if folder is None or _first(platform, '"DATADIR"') is None:
