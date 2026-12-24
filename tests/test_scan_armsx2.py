@@ -11,6 +11,7 @@ from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
 from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, STATES
 from reap.scan.tree import DictTree
+from tests.armsx2_tree import SETTINGS_FILES
 from tests.fakenet import FakeWeb
 
 MAPPINGS_KT = '''package com.armsx2.input
@@ -98,13 +99,7 @@ FILES = {
     LAYOUT.settings: 'rootProject.name = "ARMSX2"\ninclude(":app")\n',
     MAPPINGS: MAPPINGS_KT,
     RUNTIME: RUNTIME_KT,
-    CONFIG: '''    fun applyTo() {
-        put("EmuCore/Speedhacks", "EECycleRate", "int", cpu.eeCycleRate.toString())
-    }
-    private fun put(section: String, key: String, type: String, value: String) {
-        else NativeApp.setSetting(section, key, type, value)
-    }
-''',
+    **SETTINGS_FILES,
     SETUP: SETUP_KT,
     SETUP_MODEL: MODEL_KT,
     CARDS: '    private fun cardDirectory(): File = File(MainActivityRuntime.assetCopyRoot(getApplication()), "memcards")\n',
@@ -144,7 +139,8 @@ def edited(path, old, new):
 
 def test_the_hotkeys_and_binds_are_keys_of_the_private_file():
     scan = scanned()
-    keys = {key.key[0]: key for key in scan.facts.keys}
+    assert {key.key for key in scan.facts.keys if key.key[0] == "config.global"} >= {("config.global", "renderer"), ("config.global", "fxaa")}  # test_scan_armsx2settings.py has them all
+    keys = {key.key[0]: key for key in scan.facts.keys if len(key.key) == 1}
     assert set(keys) == {
         "pad.menu.keycode", "pad.menu.keycode.mod", "pad.fastforwardtoggle.keycode", "pad.fastforwardtoggle.keycode.mod",
         "pad.saveslot0.keycode", "pad.saveslot0.keycode.mod", "pad.map.dpad_up", "pad.map.cross", "pad.map.analog", "systemDir", "bios", "romsDirs",
@@ -364,7 +360,7 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
 
 def test_the_stored_scan_holds_what_the_mapping_names():
     stored, mapping = load_stored(data_dir() / "apps", "armsx2"), load_mapping(data_dir() / "apps", "armsx2")
-    names = [key.key[0] for key in stored.facts.keys]
+    names = [key.key[0] for key in stored.facts.keys if len(key.key) == 1]  # the rest are config.global's
     hotkeys = [name for name in names if name.endswith(".keycode")]
     assert hotkeys and {f"{name}.mod" for name in hotkeys} == {name for name in names if name.endswith(".mod")}
     assert {name for name in names if not name.startswith("pad.")} == {"systemDir", "bios", "romsDirs"}
