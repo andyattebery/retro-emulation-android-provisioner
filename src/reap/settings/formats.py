@@ -402,7 +402,8 @@ class _ShaderPreset:
     its own parser (reap.appdata.parse_lines). A preset isn't a file of independent keys: a line left from another
     look changes this one. So reap never edits one in place: `set` refuses, and a preset is written whole
     (docs/topics/writing.md#retroarchs-shader-presets). `text` is the file as text, a byte that isn't UTF-8 kept as it
-    is, for reap.appdata.loaded_text to say what RetroArch would load from it."""
+    is, for reap.appdata.loaded_text to say what RetroArch would load from it. Parsing never fails: a file reap can't
+    follow is one it leaves, not a file it can't read."""
 
     format = "shader_preset"
 
@@ -411,8 +412,8 @@ class _ShaderPreset:
         self.text = data.decode("utf-8", "surrogateescape")
         try:
             self.references, self._entries = parse_lines(self.text)
-        except ValueError as exc:
-            raise FormatError(f"{self.format}: {exc}") from None
+        except ValueError:  # an #include line, which nothing here follows: loaded_text says so of the text
+            self.references, self._entries = [], {}
 
     def get(self, key: tuple[str, ...]) -> str | None:
         return self._entries.get(key[0]) if len(key) == 1 else None

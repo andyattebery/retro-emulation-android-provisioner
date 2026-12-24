@@ -257,5 +257,5 @@ def test_a_shader_preset_is_read_by_retroarchs_rules_and_never_edited_in_place()
     assert doc.render() == data and doc.text.encode("utf-8", "surrogateescape") == data
     with pytest.raises(FormatError, match="written whole"):
         doc.set(("sat",), "0.9")
-    with pytest.raises(FormatError, match="#include"):
-        parse("shader_preset", b'#include "other.slangp"\n')
+    odd = parse("shader_preset", b'#include "other.slangp"\nsat = 1\n')  # never a failed parse: loaded_text says why it's left
+    assert odd.keys() == [] and odd.text == '#include "other.slangp"\nsat = 1\n'

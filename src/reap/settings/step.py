@@ -8,6 +8,7 @@ from __future__ import annotations
 import posixpath
 import shlex
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, replace
 
@@ -25,19 +26,21 @@ from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
-from reap.settings.formats import FormatError
+from reap.settings.formats import FormatError, parse
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
 from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
     _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
+from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 
 sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
 LAUNCH_WAIT = 30  # the most seconds an app's first run gets to make its files, looked for once a second
+UNPACK_WAIT = 180  # the most seconds an app gets to unpack its bundle, its record read once a second; not timed on a device
 
 
 @dataclass
@@ -113,7 +116,7 @@ class _Closing:
 def _to_make(work: AppWork) -> list[str]:
     """What apply waits for in an app's first run, which alone makes it: its own files that aren't there, and the folders
     its copies wait for, each once."""
-    files = [file.path for file in work.files if not file.present and file.scoped is None]
+    files = [file.path for file in work.files if not file.present and not file.created]
     return files + list(dict.fromkeys(copies.target for copies in work.copies if copies.to_make))
 
 
@@ -139,6 +142,30 @@ def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing)
         close()
 
 
+def _unpacked(dev: DeviceLike, path: str, format: str, key: tuple[str, ...], wanted: str) -> bool:
+    """Whether the app's record, a key of the file at `path`, says it has unpacked this build's bundle."""
+    try:
+        return parse(format, dev.read(path)).get(key) == wanted
+    except (MissingFile, FormatError):
+        return False
+
+
+def _open_to_unpack(dev: DeviceLike, package: str, done: Callable[[], bool], close: _Closing) -> None:
+    """The app opened so that it unpacks its bundle, then closed once `done` says its record shows it has, or it has
+    had UNPACK_WAIT seconds. Whether it did is for the caller to read again, with the app closed."""
+    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
+    try:
+        for _second in range(UNPACK_WAIT):
+            if done():
+                break
+            sleep(1)
+    finally:
+        try:
+            close()
+        except DeviceError:  # refused, or the device is lost, and then this is too
+            close()
+
+
 def _folders(instructions: list[Instruction]) -> list[str]:
     """The folders to make before the instructions are listed, each once."""
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
@@ -153,7 +180,7 @@ def _closes(work: AppWork, moving: bool) -> bool:
     """Whether apply closes the app: to write a file that's there or a scoped file (created when it isn't), after the
     first run it launches, or, `moving` (--move-files), to move its files. A file or a copy waiting for a first run that
     needs you closes nothing."""
-    writes = any(file.present or file.scoped is not None for file in work.files)
+    writes = any(file.present or file.created for file in work.files)
     writes = writes or (work.first_run == "launch" and bool(_to_make(work)))
     return writes or _to_move(work, moving)
 
@@ -296,10 +323,17 @@ class SettingsStep:
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
             wanted += _system_files(run, reads, work, yours, rom_folders)
-            scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending)
+            looks = begin(self.apps, run, reads, work, info)  # an app that takes a look from its own shader pack
+            if looks is not None:
+                wanted += looks.for_app(effects, wanted)
+            scoped = _scoped(
+                self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, looks,
+            )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
+            if looks is not None:
+                looks.close(work)
             keyed = _key_folders(work.files)  # a key's files move only when the key is written
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
@@ -311,7 +345,7 @@ class SettingsStep:
             work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
         if work.first_run == "launch" and _to_make(work):  # nothing, where each key of the missing file is held
-            what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
+            what = "files" if any(not file.present and not file.created for file in work.files) else "folders"
             work.notes.append(f"{key}: its {what} appear on its first run; apply opens it once and closes it")
         if work.waits:
             work.notes.append(work.waits)
@@ -428,7 +462,7 @@ class SettingsStep:
         moving = self._move_files
         todo = [
             app for app in work.apps
-            if app.files or app.instructions or app.found or app.waits or app.copies or _to_move(app, moving)
+            if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or _to_move(app, moving)
         ]
         try:
             mode = apply_mode(run.device, work.mode)
@@ -513,6 +547,14 @@ class SettingsStep:
             except DeviceError as exc:
                 outcomes.append(Outcome(False, f"{key}: opening it once for its first run: {exc}"))
                 lost = _lost(run.device)
+        whole = [file for file in work.files if file.whole is not None]
+        if not lost and work.unpack is not None and whole:  # a preset names files the app's own unpacking makes
+            try:
+                work = self._await_unpack(run, work, whole, close, outcomes)
+            except DeviceError as exc:
+                outcomes.append(Outcome(False, f"{key}: opening it once to unpack its files: {exc}"))
+                lost = _lost(run.device)
+                work = replace(work, files=[file for file in work.files if file.whole is None])
         if lost:
             outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
         else:
@@ -545,7 +587,31 @@ class SettingsStep:
         if not lost:
             for place, path in work.found.items():
                 run.state.record_place(key, place, path)
+            for path, text in now.adopt.items():  # the config's look already: reap's from here on
+                run.state.record_preset(key, path, text, work.first_install_time)
         return outcomes, lost
+
+    def _await_unpack(
+        self, run: DeviceRun, work: AppWork, whole: list[FileWork], close: _Closing, outcomes: list[Outcome]
+    ) -> AppWork:
+        """The app opened once so that it unpacks its bundle, where its record says it hasn't unpacked this build's:
+        the presets reap writes name files in it (docs/topics/writing.md#retroarchs-shader-presets). Where the record
+        still doesn't come, the presets are held, with one pending outcome, and the app's other files go on."""
+        file, record, wanted = work.unpack
+        path, format = work.located.get(file), self.apps.stored(work.key).facts.places[file].format
+        done = (lambda: _unpacked(run.device, path, format, record, wanted)) if path is not None else (lambda: False)
+        _open_to_unpack(run.device, work.package, done, close)
+        if done():
+            return work
+        count = len(whole)
+        outcomes.append(Outcome(
+            True,
+            f"{work.key}: its shaders aren't unpacked yet, so {count} shader file{'' if count == 1 else 's'}"
+            f" {'was' if count == 1 else 'were'}n't written; open {work.key} once and leave it until it has finished"
+            " unpacking, then run again",
+            pending=True,
+        ))
+        return replace(work, files=[each for each in work.files if each.whole is None])
 
     def _write_files(self, run: DeviceRun, work: AppWork, close: _Closing) -> tuple[list[Outcome], bool]:
         """Each file with changes: each folder a key in it moves a place to made first (the app may ignore a key's
@@ -556,7 +622,7 @@ class SettingsStep:
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
-                if file.scoped is not None and not file.present:  # created: rewrite starts it empty
+                if file.created:  # rewrite starts it empty, or writes it whole
                     dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                 elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
                     place = self.apps.stored(key).facts.places[file.place]
@@ -587,5 +653,8 @@ class SettingsStep:
             return Outcome(False, f"{work.key}: {file.shown}: {exc}")
         if differs is not None:
             return Outcome(False, f"{work.key}: {file.shown} read back differs after writing: {differs}")
+        if file.whole is not None:  # a shader preset: on record as reap's, so a later change to its look reaches it
+            run.state.record_preset(work.key, file.path, file.whole.decode("utf-8"), work.first_install_time)
+            return Outcome(True, f"{work.key}: wrote {file.shown}")
         count = len(file.changes)
         return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
