@@ -1,7 +1,7 @@
 # Display plan 4: building it
 
 ## Status: In progress
-Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:05 CST
+Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:08 CST
 Tasks 1 to 8, 11 and 12 are in `main`. Task 10 is built for the Snapdragon 865, for the merge session. Task 9, and 10 for the
 8 Gen 2, wait.
 
@@ -53,4 +53,9 @@ when their device checks pass; 12 when display plan 3 is in `main`.
 - Task 10 on the 8 Gen 2: check 52 there.
 - Task 9: checks 17 and 16 as written haven't run. What the RP5 showed on 2026-12-24 is close: RetroArch read `Snes9x/snes.cfg`, a file
   adb made where reap puts a system's override, for that folder's games alone; and it saved over a shader preset adb made in the same
-  folder. Not shown: saving over an override itself. Whether that is enough is the user's to say.
+  folder. Not shown: saving over an override itself. The RP5 run's twelve
+  results (`f982cbb` on `claude/rp5-run-396de1`) have neither 16, 17 nor 53.
+- Task 9 also leans on check 53, which the display design thread pointed out: were RetroArch given the RP5's 972 lines inside its
+  system bars, not 1080, a Game Boy picture would be 6x, 80% of the screen, where the rule says 7x and 93.3%. Put to the user: test
+  first (my recommendation), or on now.
+- Whether Dolphin's first launch makes `GFX.ini` (check 25): the RP5's result names only the two other files.
