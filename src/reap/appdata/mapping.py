@@ -52,8 +52,9 @@ def _checked_on(value: Any) -> None:
 class Route:
     """How one setting reaches the app (docs/topics/scanning.md#the-two-files-for-each-app): a file reap writes
     (`file`, `key`, `encoder`), the app's own import (`file`, and `start: tap` or one `intent`), automation over
-    adb (`actions`, and optionally the `check` to look for), or by hand (`where`). `values` maps the setting's
-    values to the app's, as text. The import and automation shapes are provisional until the gate."""
+    adb (`actions`, and optionally the `check` to look for), or by hand (`where`). A by-hand route may name its `file` and
+    `key`: `where` is then the screen it's on, and its label and values come from the stored scan. `values` maps the
+    setting's values to the app's, as text. The import and automation shapes are provisional until the gate."""
 
     route: str
     file: str | None = None
@@ -85,8 +86,8 @@ class Route:
         elif self.route == "by_hand":
             if "where" not in given:
                 raise ValueError("a by_hand route needs where")
-            if given - {"where"}:
-                raise ValueError("a by_hand route takes only where and values")
+            if given - {"where", "file", "key"} or ("file" in given) != ("key" in given):
+                raise ValueError("a by_hand route takes only where, values, and file and key together")
         elif self.route == "import":
             if self.file is None:
                 raise ValueError("an import route needs file")
@@ -382,10 +383,14 @@ class Mapping:
     emulator: Emulator | None = None
     system_files: dict[str, SystemFiles] = field(default_factory=dict)
 
+    def shows(self) -> set[tuple[str, tuple[str, ...]]]:
+        """(file, key) for every key a by-hand route sends you to."""
+        return {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes: each file route's, each of a bind slot's, the device key, and
-        the emulator's."""
-        used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
+        """(file, key) for every key the mapping writes or sends you to: each file route's, each by-hand route's that names
+        one, each of a bind slot's, the device key, and the emulator's."""
+        used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
             if self.binds.device is not None:
@@ -598,11 +603,13 @@ def _held(key: Key) -> set[str] | None:
 def _value_problems(setting: Setting, route: Route, key: Key | None) -> list[str]:
     """What is wrong with a route's `values` for its setting. A file route's are checked against its `key` too: each is one
     the key can hold, and a value of the setting's may be missing only where the key has none left for it, so the scan
-    shows that the app can't take it (docs/topics/scanning.md#appyaml-the-mapping)."""
+    shows that the app can't take it (docs/topics/scanning.md#appyaml-the-mapping). A by-hand route's that names a key are
+    too, but that one may be missing only where nothing the app calls the key's values is that word."""
     filed = route.route == "file"
+    named = filed or route.key is not None
     if route.values is None:
-        if filed and setting.type == "enum":
-            return ["an enum setting's file route needs values"]
+        if named and setting.type == "enum":
+            return [f"an enum setting's {'file route' if filed else 'by_hand route to a key'} needs values"]
         if filed and setting.type == "bool" and key is not None and bool_words(key) is None:
             return [f"{'/'.join(key.key)} isn't a bool key with a stored default, which says how the app spells true and false"]
         return []
@@ -622,13 +629,18 @@ def _value_problems(setting: Setting, route: Route, key: Key | None) -> list[str
     given = {ours for ours, _theirs in route.values}
     if unknown := sorted(given - set(allowed)):
         problems.append(f"values: unknown {', '.join(unknown)}")
-    if not filed or setting.type not in ("enum", "number"):
+    if not named or setting.type not in ("enum", "number"):
         return problems
     taken, held = {theirs for _ours, theirs in route.values}, _held(key) if key is not None else None
     if held is not None and (wrong := sorted(taken - held)):
         problems.append(f"values: {'/'.join(key.key)} is one of {', '.join(sorted(held))}, not {', '.join(wrong)}")
     absent = [value for value in allowed if value not in given]
-    if absent and (held is None or held - taken):
+    if not filed:
+        words = {word.casefold() for pair in (key.values or () if key is not None else ()) for word in pair if word}
+        absent = [value for value in absent if value in words]
+    elif held is not None and not held - taken:
+        absent = []
+    if absent:
         problems.append(f"values: missing {', '.join(absent)}")
     return problems
 
@@ -734,7 +746,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.append(f"{here}: a number the {setting.input} rule reads takes no route")
                 continue
             key = None
-            if route.route == "file":
+            if route.key is not None:
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
                 elif problem := scoped_problem(route.file):
@@ -743,6 +755,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     problems.append(f"{here}: {problem}")
                 else:
                     key = find_key(facts, route.file, route.key)
+                    if route.route == "by_hand" and key.label is None:
+                        problems.append(f"{here}: {'/'.join(key.key)} has no label in the stored scan to send you to")
             problems.extend(f"{here}: {problem}" for problem in _value_problems(setting, route, key))
     if problems:
         raise ConfigError(f"{mapping.app}.yaml:\n  " + "\n  ".join(problems))

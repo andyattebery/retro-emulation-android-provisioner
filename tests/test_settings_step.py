@@ -859,6 +859,28 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     ]
 
 
+def test_a_by_hand_value_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):
+    def scale(value, dev=None):
+        b = melonds_bench(tmp_path, "apps: {melonds: {install: true, settings: {display: {resolution_scale: %s, filter: nearest}}}}\n" % value, dev)
+        plan = b.step.plan(b.run, b.earlier)
+        b.step.apply(b.run, plan, b.earlier)
+        b.run.state.save()
+        return b.dev, [line.split("melonds", 1)[1].strip() for line in plan.lines if "display." in line], plan.notes
+
+    where = "display.resolution_scale: Settings > Video: Internal resolution"
+    dev, lines, notes = scale(1)  # melonDS starts at 1x, with no filter
+    assert lines == [] and not any("display." in note for note in notes)
+    assert scale(3, dev)[1] == [f"{where} = 3x native (768x576)"]
+    assert scale(1, dev)[1] == [f"{where} = 1x native (256x192)"] and scale(1, dev)[1] == []
+
+
+def test_a_ds_app_has_no_one_size_so_auto_asks_nothing(tmp_path):
+    b = melonds_bench(tmp_path, "settings: {display: {resolution_scale: auto, backend: vulkan}}\n" + MELON)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("display." in line for line in plan.lines)
+    assert [note for note in plan.notes if "display." in note] == ["melonds display.backend: it has no vulkan"]
+
+
 def test_a_reinstalled_app_is_listed_again(tmp_path):
     b = melonds_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)

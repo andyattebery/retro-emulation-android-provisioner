@@ -199,7 +199,9 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
   (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
-  modifier's own button, [with a note](#hotkeys)), and records that it did.
+  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its value
+  in the app comes from the stored scan, and one the app starts with isn't listed, unless an instruction for that setting is
+  on record: then it's what puts it back.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. A folder set to `none` is left out. Its

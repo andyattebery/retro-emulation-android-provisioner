@@ -399,7 +399,7 @@ Each route:
 | route | holds | checked |
 |---|---|---|
 | `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; `values` as below |
-| `by_hand` | `where`: where the setting is in the app; optionally `values` | text |
+| `by_hand` | `where`: where the setting is in the app; optionally `values`, and `file` and `key` for a setting whose key the scan labels: `where` is then the screen it's on, and `plan` adds the key's label and the value's | text; `file` and `key` as for `binds`, with a `label`; `values` as below |
 | `import` | `file`: what reap writes for the app to import; `start: tap`, or `intent: <action>` for an intent the app exports | the shape only; **provisional** until the gate |
 | `automation` | `actions`: a non-empty list of adb steps; optionally `check`: what to look for on the screen afterwards | the shape only; **provisional** until the gate |
 
@@ -437,7 +437,8 @@ file whose keys they take, and the settings step chooses the scoped file for a c
 and `{controller}` in its path, `mappings/Android_{controller}.cfg`: the settings step fills in the pad's name in the
 arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model with two arrangements has a file for each.
 
-The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
+The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every key a by-hand route
+names, every
 file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
@@ -469,6 +470,12 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 
   Each name has one handler in `reap.settings.encoders`, which a test checks. The list grows by one name per form, as
   an app's mapping needs a form of its own.
+
+- **A by-hand line that names a key** takes the setting's name and value in the app from the stored scan, so they aren't
+  typed: melonDS's resolution scale of 3 is `Settings > Video: Internal resolution = 3x native (768x576)`. Its `values`, required for an enum setting,
+  each name one the key can hold. One of the setting's may be missing where nothing the app calls a value of that key is
+  that word: melonDS's renderer is `Software` or `OpenGL`, so `plan` notes `melonds display.backend: it has no vulkan`, and a
+  release that adds one makes the missing entry an error. A scan in which such a key has lost its label is Broken.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
@@ -941,7 +948,8 @@ The report has these sections:
 
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
   can't be read, the name is still compared.
-- **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan. Give that
+- **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
+  has lost its label. Give that
   setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.

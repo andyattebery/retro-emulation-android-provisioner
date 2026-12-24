@@ -924,10 +924,10 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
         check_mapping(write(tmp_path, "unbound: nul\nsettings:\n  hotkeys.menu: {route: by_hand, where: w}\n"), stored, SETTINGS)
 
 
-def one_line(tmp_path, setting, key, values=""):
-    """What check_mapping says of one file route, from `setting` to the made-up app's one key."""
+def one_line(tmp_path, setting, key, values="", route="route: file, encoder: text"):
+    """What check_mapping says of one route, from `setting` to the made-up app's one key."""
     facts = Facts(Build("org.example.app", None, 34), "1.0", {CFG: PLACES[CFG]}, None, (key,))
-    body = f"settings:\n  {setting.name}: {{route: file, file: {CFG}, key: {key.key[0]}, encoder: text{values}}}\n"
+    body = f"settings:\n  {setting.name}: {{{route}, file: {CFG}, key: {key.key[0]}{values}}}\n"
     try:
         check_mapping(write(tmp_path, body), StoredScan("retroarch", SOURCE, facts), {setting.name: setting})
     except ConfigError as exc:
@@ -966,6 +966,21 @@ def test_a_number_is_written_as_itself_or_by_a_value_for_each(tmp_path):
     assert one_line(tmp_path, scale, key, ", values: {1: '480', 4: '1920'}") == (
         "values: unknown 4\n  settings.display.scale: values: missing 2, 3")
     assert one_line(tmp_path, Setting("display.gain", "number", min=0, max=1), key, ", values: {0: '0'}") == "only a whole number takes values"
+
+
+def test_a_by_hand_route_to_a_key_goes_by_the_keys_label_and_values(tmp_path):
+    def by_hand(key, values):
+        return one_line(tmp_path, Setting("display.backend", "enum", ("opengl", "vulkan")), key, values, "route: by_hand, where: Video")
+
+    key = Key(CFG, ("renderer",), "enum", values=(("software", "Software"), ("gl", "OpenGL")), label="Renderer")
+    assert by_hand(key, ", values: {opengl: gl}") is None  # nothing it calls a value is `vulkan`
+    newer = replace(key, values=(*key.values, ("vk", "Vulkan")))
+    assert by_hand(newer, ", values: {opengl: gl}") == "values: missing vulkan"  # a release that has it now
+    assert by_hand(key, ", values: {opengl: opengl}").startswith("values: renderer is one of gl, software, not opengl")
+    assert by_hand(key, "") == "an enum setting's by_hand route to a key needs values"
+    assert by_hand(replace(key, label=None), ", values: {opengl: gl}") == "renderer has no label in the stored scan to send you to"
+    with pytest.raises(ConfigError, match="a by_hand route takes only where, values, and file and key together"):
+        write(tmp_path, "settings:\n  display.backend: {route: by_hand, where: Video, file: retroarch.cfg}\n")
 
 
 @pytest.mark.parametrize("default, words", [

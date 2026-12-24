@@ -191,7 +191,8 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 
 - **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
   filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
-  filter, the backend and the scale; Flycast the filter, the backend and the scale. A RetroArch core's own resolution is
+  filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
+  filter, the backend and a scale of your own, by hand. A RetroArch core's own resolution is
   one of its options, which reap doesn't write yet.
 - **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)).

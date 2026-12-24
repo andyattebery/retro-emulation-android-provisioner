@@ -74,13 +74,15 @@ class KeyChange:
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
     it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
-    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared."""
+    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared.
+    `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed before."""
 
     label: str
     text: str
     folder: str | None = None
     repeats: bool = False
     has: str | None = None
+    is_default: bool = False
 
 
 @dataclass(frozen=True)
@@ -204,6 +206,13 @@ def _route(
         except Unencodable as exc:
             return Note(f"{app} {name}: {exc}")
         return KeyChange(route.file, route.key, encoded, name)
+    if route.route == "by_hand" and route.key is not None:
+        key = find_key(stored.facts, route.file, route.key)
+        theirs = dict(route.values or ()).get(text(value), text(value))
+        if key.values is not None and theirs not in dict(key.values):
+            return Note(f"{app} {name}: it has no {text(value)}")
+        shown = dict(key.values or ()).get(theirs) or theirs
+        return Instruction(name, f"{name}: {route.where}: {key.label} = {shown}", is_default=theirs == key.default)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord

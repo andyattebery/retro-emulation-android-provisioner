@@ -320,6 +320,7 @@ class SettingsStep:
             item for item in wanted
             if isinstance(item, Instruction) and item.folder not in held
             and (item.repeats or recorded.get(item.label) != item.text)
+            and (item.label in recorded or not item.is_default)  # what the app starts with is asked for only to go back to it
         ]
         work.folders = _folders(work.instructions)
         return work
