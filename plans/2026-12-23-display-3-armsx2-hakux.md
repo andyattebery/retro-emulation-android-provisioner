@@ -42,8 +42,9 @@ findings are in.
 - **Changes hakuX could make to its screen stop the scan now** (Task 3's implementer tried them on the real source): any
   setting the screen so much as mentions that no row read here sets, however it is changed; a heading inside an `if`, and a
   text in no row, which could be a heading; a text with a line break or two spaces; and a property, a label function or a
-  value given twice. **Three for ARMSX2,** found by trying the same there: a part with a lower-case name
-  given the settings; another map of English texts; and a level above the tab.
+  value given twice. **The same for ARMSX2,** found by trying them there: any setting the tab's two files
+  mention with no row for it; a part with a lower-case name given the settings; another map of English texts; and a level
+  above the tab.
 
 ## Decided by the user, 2026-12-23
 
@@ -137,8 +138,10 @@ of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
 - **Where a row went.** When one leaves the screen for another tab or a screen of its own, its setting loses its label, its
   values and its `menu_path`. The scan doesn't stop, the report says Changed, and `accept` would store it. Plan 4 can count
   a by-hand line whose `menu_path` has gone as Broken.
-- **A heading that isn't one of the app's own.** hakuX draws them with `Section`; one drawn with the list's `Hint` would go
-  by, and the rows after it would keep the heading before.
+- **A heading that isn't one of the app's own.** hakuX draws them with `Section`. One drawn with the list's `Hint`, or by a
+  function with a lower-case name inside an `if` or a `Column`, would go by, and the rows after it would keep the heading
+  before.
+- **A new hakuX setting kept in a class of its own,** as its theme is today: its key shows as New, with no label.
 - **Where a function declared inside another is called.** A row in one, in the tab's own function, gets the titles above the
   place it is written. The tab's file has three such functions today, and none holds a row.
 - **A row that shows only while another setting is on** counts as shown: 13 of ARMSX2's 50, such as the strength of a
@@ -150,7 +153,7 @@ of ARMSX2's three updates from 2.9.7 to 3.0.5 would have.
 - **An entry of `LEFT` whose row has gone.** It is ignored, as the sweep's unread entries are, so that one scanner reads both
   the reviewed release and the newest.
 
-**How far back they read:** hakuX to v1.1.0, ARMSX2 to 3.0.4. On ARMSX2 3.0 and before, which had no `toGlobalJson`, and on
+**How far back they read:** hakuX to v1.2.0 (its screen to v1.1.0), ARMSX2 to 3.0.4. On ARMSX2 3.0 and before, which had no `toGlobalJson`, and on
 hakuX v1.0.0, whose settings screen was built another way, the scan stops. Only the reviewed release and newer ones are ever
 scanned.
 
@@ -161,7 +164,7 @@ scanned.
 | both files' shape, and no edit by hand | code: `Key`, `dump_stored`; the loader refuses anything `accept` wouldn't write |
 | each name, type, default, label, value and `menu_path` comes from the source | code: `reap-scan apps scan --reviewed` has to reproduce the stored scan |
 | a row, a value, a title or a saved property the reader can't follow | code: a `ScanError` with the file and line |
-| a part of the screen the reader doesn't know, or a setting changed outside a row that was read | code: the same |
+| a part of the screen the reader doesn't know, or a setting the screen mentions with no row for it | code: the same |
 | a switch shows and saves the setting itself, not its opposite | code: the same |
 | a default the reader can't read, but for `customAspectRatio`'s | code: the same, for ARMSX2's |
 | a text is stored as the app shows it: no escape, no place for a value, not given twice | code: the same |
@@ -1930,7 +1933,7 @@ FXAA = "s.graphics.copy(fxaa = it)"
     (TAB, "            ToggleRow(\n", "            HdrCard(state)\n            ToggleRow(\n", "the Renderer tab shows HdrCard, which this scanner doesn't read"),
     (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
     (TAB, "            SettingsDivider()\n", '            GroupTitle(str("renderer.section.overlayArt"))\n', "the Renderer tab shows GroupTitle, which this scanner doesn't read"),
-    (TAB, "            ToggleRow(\n", "            Box(Modifier.clickable { save(s.graphics.copy(\n                sharpen = true,\n            )) })\n            ToggleRow(\n", "sharpen is changed in a way this scanner doesn't read"),
+    (TAB, "            ToggleRow(\n", "            Box(Modifier.toggleable(s.display.showOverscan) { save(s.withOverscan(it)) })\n            ToggleRow(\n", "showOverscan is a setting this scanner finds no row for"),
     # a row
     (TAB, 'field = "fxaa"', 'field = "smaa"', "a row whose setting isn't the one it names, smaa"),
     (TAB, '                field = "fxaa",\n', "", "a row whose setting isn't the one it names, none"),
@@ -2041,9 +2044,9 @@ preferences, under `config.global`, and what its Renderer tab shows of them.
   and changes it. The rest is what the app shows: the label, the values, and the sections it is in;
 - ui/settingshub/SettingsScreen.kt: the settings' title and the tab's; i18n/I18n.kt: every label in English.
 
-A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved, a row
-shown or a setting changed in a way these can't follow is a ScanError naming the file and the line, unless LEFT names it
-with the reason."""
+A setting on another tab has its type and default and nothing more, since only this tab is read. A property saved or a row
+shown in a way these can't follow is a ScanError naming the file and the line. So is a setting the tab so much as mentions
+with no row for it. LEFT names what is passed over, with the reason."""
 
 from __future__ import annotations
 
@@ -2113,7 +2116,7 @@ _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
 _ENTRY = re.compile(r'^    "([\w.]+)" to "([^"\\$]*)",?[ ]*$', re.MULTILINE)
 _GIVEN = re.compile(r'"([\w.]+)" to\b')
 _NAMED = re.compile(r'str\("([\w.]+)"\)')
-_CHANGE = re.compile(r"\.copy\(\s*(\w+) = ")
+_MENTIONED = re.compile(r"(?<=\.)(?=(\w+)\.(\w+)\b)")  # `graphics.fxaa` in `s.graphics.fxaa`
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
 _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), "([^"\\$]*)"\)')
 
@@ -2236,7 +2239,7 @@ class _Tab:
             raise ScanError(f"{ENGLISH}: the English texts aren't BASE_EN and LSFG_EN, so a label may be another")
         self.functions = {path: kotlin.functions(texts[path], path) for path in (TAB, BACKEND)}
         self.found: dict[str, Row] = {}
-        self.known: list[tuple[str, int, int]] = []  # the calls read here, or left with a reason
+        self.left: list[tuple[str, int, int]] = []  # the parts left with a reason
 
     def rows(self) -> dict[str, Row]:
         """The row of each setting the tab shows, by the name the setting is saved under."""
@@ -2245,10 +2248,12 @@ class _Tab:
         listed = rf'{_TABS}?\s*SettingsSection\(SettingsCategory\.{tab}, ("[\w.]+"), "[^"]*"\),?{_TABS}\s*'
         chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)", "the Renderer tab's title, in one list of tabs,")
         self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
-        for path in (TAB, BACKEND):
-            for change in _CHANGE.finditer(self.texts[path]):
-                if not any(path == of and start <= change.start() < end for of, start, end in self.known):
-                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], change.start())}: {change[1]} is changed in a way this scanner doesn't read")
+        held = {(setting.holder, setting.name): name for name, setting in self.settings.items()}
+        for path in (TAB, BACKEND):  # a setting these files so much as mention has a row, since each shows its value
+            for found in _MENTIONED.finditer(self.texts[path]):
+                name = held.get((found[1], found[2]))
+                if name and name not in self.found and not any(path == of and start <= found.start() < end for of, start, end in self.left):
+                    raise ScanError(f"{path}:{kotlin.line(self.texts[path], found.start())}: {name} is a setting this scanner finds no row for")
         return self.found
 
     def _one(self, pattern: str, what: str) -> str:
@@ -2274,10 +2279,9 @@ class _Tab:
             elif any(call.name in of for of in self.functions.values()):
                 self._walk(call.name, path, titles)
             elif call.name in ROWS:
-                self.known.append((path, call.start, call.end))
                 self._row(call, path, titles, at)
             elif call.name in LEFT:
-                self.known.append((path, call.start, call.end))
+                self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
 
