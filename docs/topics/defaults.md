@@ -6,8 +6,8 @@ are in no tier: a config picks one, and can't redefine it ([configuration.md](co
 
 The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
 families), `src/reap/data/system_sets.yaml` (system sets), `src/reap/data/profiles.yaml` (chipset and model profiles) and
-`src/reap/data/models/<profile>.json` (each model profile's controller and screen facts). The tables below describe that data; if they disagree, the data
-files win. Fix the table.
+`src/reap/data/models/<profile>.json` (each model profile's controller and screen facts). The tables below describe that data;
+if they disagree, the data files win. Fix the table.
 
 Where the facts come from:
 - Every core below was present in the arm64-v8a buildbot index
