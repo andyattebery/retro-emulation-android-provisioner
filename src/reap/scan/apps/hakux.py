@@ -198,11 +198,11 @@ class _Screen:
 
     It is one list, in order, so what is above a row is the screen's title and the last heading before it. A switch and a
     choice each set a property of AppPrefs, whose getter and setter name the key. A choice is a dialog, and its place in
-    the list is that of the row that opens it. What only a debug build shows is passed over. A row outside the list is a
-    scanner problem, and so is a part of the list that isn't in PARTS, and any property of AppPrefs this file so much as
-    mentions that no row read here sets, unless LEFT names it. Three things go by without one: a row that has left the
-    screen, a setting in a class of its own, as the theme is, and one that only a dialog in another file sets. Their keys
-    have no label."""
+    the list is that of the row that opens it. What only a debug build shows is passed over. A row that isn't straight in
+    the list, or that comes after a `return`, is a scanner problem, and so is a part of the list that isn't in PARTS, and any
+    property of AppPrefs this file so much as mentions that no row read here sets, unless LEFT names it. Three things go by
+    without one: a row that has left the screen, a setting in a class of its own, as the theme is, and one that only a dialog
+    in another file sets. Their keys have no label."""
 
     def __init__(self, read: android.Reader) -> None:
         self.text = kotlin.code(read(SCREEN), SCREEN)
@@ -220,7 +220,9 @@ class _Screen:
         self.debug = self._debug_only()
         self.headings: list[tuple[int, str | None]] = []  # None: a part in another file, which may have headings of its own
         parts = [call for call in kotlin.calls(self.text, r"\w+", SCREEN, *self.list) if not _inside(call.start, self.debug)]
-        self.margin = min((kotlin.column(self.text, call.start) for call in parts if call.name in PARTS - {"Column"}), default=0)
+        # Where the headings and the rows stand; another part may be beside their list, or round it.
+        listed = [call for call in parts if call.name in {"Section", "SwitchItem", "ListItem"}]
+        self.margin = min((kotlin.column(self.text, call.start) for call in listed), default=0)
         in_rows = [(call.start + 1, call.end) for call in parts if call.name in PARTS - {"Column", "Text"}]
         for call in parts:
             straight = kotlin.column(self.text, call.start) == self.margin

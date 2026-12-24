@@ -146,7 +146,9 @@ def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
 
 
 def test_what_a_list_names_is_passed_over_and_its_key_stays(monkeypatch):
-    monkeypatch.setattr(armsx2settings, "LEFT", {**armsx2settings.LEFT, "renderer.fxaa.label": "", "showOverscan": ""})
+    monkeypatch.setattr(armsx2settings, "LEFT", {**armsx2settings.LEFT, "renderer.fxaa.label": "", "renderer.hud.label": "", "showOverscan": ""})
+    other = '            ToggleRow(str("renderer.hud.label"), hud.value) { hud.value = it }\n'  # a row for none of these settings
+    assert scanned(TAB, "            ToggleRow(\n", other + "            ToggleRow(\n") == scanned()
     row = '                description = str("renderer.fxaa.description"),\n                field = "fxaa",\n            ) {\n                apply(s.copy(graphics = s.graphics.copy(fxaa = it)))\n'
     now = '                badge = s.display.showOverscan,\n                field = "fxaa",\n            ) {\n                applyFxaa(it)\n'
     assert scanned(TAB, row, now) == scanned()

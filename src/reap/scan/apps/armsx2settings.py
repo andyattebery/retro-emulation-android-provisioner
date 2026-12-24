@@ -303,6 +303,8 @@ class _Tab:
         named = _NAMED.fullmatch(label)
         left = named is not None and named[1] in LEFT
         changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named] if setting else []
+        if setting is None and left:  # a row for something other than these settings
+            return
         if setting is None or not (changes or left):
             raise ScanError(f"{at}: a row that names {name or 'no setting'}, and doesn't change it in a way this scanner reads")
         if not left and (others := call.others(ARGUMENTS, 2)):  # a switch has two by their place
