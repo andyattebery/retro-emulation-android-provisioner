@@ -434,6 +434,20 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
+- 2026-12-24 shader plan S2 → shader plan S3: three things S2 leaves for it. `scan/cli.py`'s `_uses` returns nothing, so no
+  scan reports Broken: fill it from the built-in table of names, each a `Use` of its preset and parameter ids. Nothing in
+  `reap` calls `load_shaders` or `resolve_preset` yet, and loading the 4.1 MB file takes about 0.08 s of a 0.25 s command.
+  And 468 of Mega Bezel's 660 presets are unusable, 333 of them only because `auto-settings.params` names its values
+  files by the running core and driver; a name can't use one. (plans/2026-12-24-shader-s2-pack-facts.md, "Decided here")
+- 2026-12-24 shader plan S2 → shader plan S4: one pack preset isn't checked against RetroArch's limits on a chain (an id
+  two passes declare differently, a name two passes share, more than 1,024 parameters). No preset of 1.22.2's pack
+  breaks one, so `unusable` has no reason for it; the check S4 builds for a name of several presets covers a name of
+  one. (src/reap/appdata/shaders.py, `resolve_preset`; docs/topics/scanning.md, "The shader pack")
+- 2026-12-24 shader plan S2 → whoever builds the nightly run: `reap-scan shaders scan` isn't in its specification
+  (scanning.md, "Keeping up with releases", names `reap-scan apps scan` alone), so a RetroArch release that changes the
+  pack is seen only when a maintainer runs it. It downloads a 184 MB APK once for each release. (docs/topics/scanning.md)
+- 2026-12-24 shader plan S2 → whoever merges the shader design's branch (`claude/display-shaders-design-8180d0`): its
+  backlog line for shader plan S2 is done by this plan and leaves the backlog. (plans/2026-12-24-shader-s2-pack-facts.md)
 
 ## Anyone, when passing
 

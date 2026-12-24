@@ -4,7 +4,7 @@ This doc is for the maintainer who keeps reap's facts about apps, cores, models 
 current with `reap-scan`, usually an agent. Users never run `reap-scan`. What the facts are used for is in
 [settings.md](settings.md) and [writing.md](writing.md).
 
-`reap-scan` has four parts:
+`reap-scan` has five parts:
 
 - **`reap-scan apps`:** reads each app's source at a release, with one scanner per app, and records
   every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
@@ -14,9 +14,11 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
 - **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
 - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
   table](#the-folder-table)).
+- **`reap-scan shaders`:** reads the shader pack inside the RetroArch APK reap installs: every preset, and every
+  parameter each shader declares ([The shader pack](#the-shader-pack)).
 
-The first three follow the same cycle. A new scan is compared with what's stored, and only `accept` changes the
-stored facts. The folder table is imported in one step, checked before anything is written.
+All but the folder table follow the same cycle. A new scan is compared with what's stored, and only `accept` changes
+the stored facts. The folder table is imported in one step, checked before anything is written.
 
 ## The two files for each app
 
@@ -877,6 +879,138 @@ through copy-library, which isn't published and needs Python 3.12. It refuses, a
 The table is generated only, as a stored scan is: a file that isn't in the form the import writes is refused. A
 shipped-data test checks that every folder is an ES-DE system named for its own folder.
 
+## The shader pack
+
+`src/reap/data/shaders/retroarch.json` holds RetroArch's shader facts: every preset of the Slang shader pack inside
+its APK, the values files presets reference, and the parameters each pass file declares. Nothing in `reap` uses them
+yet. Abridged:
+
+```json
+{
+  "format": 1,
+  "app": "retroarch",
+  "build": {"package": "com.retroarch.aarch64", "version_code": 1763607214, "version_name": "1.22.2_GIT", "sha256": "7bd5d208dfe93cc8e2ea6c04608948ce1a045980f160a58ca2d0993aa20ad213"},
+  "root": "assets/shaders/shaders_slang",
+  "presets": {
+    "crt/crt-effects/glow_trails": {"passes": [{"shader": "crt/stock.slang", "alias": "glow_trails_refpass"}, {"shader": "crt/crt/shaders/glow-trails/glow-trails0.slang", "filter_linear": "false", "alias": "Trails0", "scale_type": "source", "scale": "1.0"}], "unusable": "a pass names a file the pack doesn't hold: crt/stock.slang"},
+    "handheld/lcd3x": {"passes": [{"shader": "handheld/shaders/lcd3x.slang", "filter_linear": "false", "scale_type": "viewport"}]},
+    "handheld/simpletex_lcd": {"passes": [{"shader": "handheld/shaders/simpletex_lcd/simpletex_lcd.slang", "filter_linear": "true", "wrap_mode": "clamp_to_border", "srgb_framebuffer": "false", "float_framebuffer": "false", "mipmap_input": "false", "alias": "", "scale_type": "viewport"}], "textures": {"BACKGROUND": {"path": "handheld/shaders/simpletex_lcd/png/2k/textured_paper.png", "linear": "false"}}, "values": {"BACKGROUND_INTENSITY": "1.0", "DARKEN_COLOUR": "0.05", "DARKEN_GRID": "0.0", "GRID_BIAS": "0.6", "GRID_INTENSITY": "0.65", "GRID_WIDTH": "0.65"}},
+    "hdr/crt-sony-megatron-sony-pvm-2730-sdr": {"reference": ["hdr/shaders/crt-sony-megatron-sdr.slangp"], "values": {"hcrt_blue_beam_attack": "0.450000", "hcrt_blue_beam_sharpness": "1.900000"}}
+  },
+  "values": {
+    "bezel/Mega_Bezel/resource/param_values/base/auto-settings.params": {"reference": ["bezel/Mega_Bezel/resource/param_values/tube-rotation/$CORE-REQ-ROT$.params", "bezel/Mega_Bezel/resource/param_values/core-defaults/video-driver_core/$VID-DRV$_$CORE$.params", "bezel/Mega_Bezel/resource/param_values/core-defaults/core/$CORE$.params"]},
+    "bezel/Mega_Bezel/resource/param_values/crt/vector-bw-high-res-mode-gdv.params": {"reference": ["bezel/Mega_Bezel/resource/param_values/crt/vector-color-high-res-mode-gdv.params"], "values": {"glow": "0.150000", "shadowMask": "-1.000"}}
+  },
+  "shaders": {
+    "anti-aliasing/shaders/smaa/smaa-pass0.slang": {"name": "SMAA_Pass0", "reads": ["anti-aliasing/shaders/smaa/smaa-pass0.slang"]},
+    "handheld/shaders/lcd3x.slang": {"reads": ["handheld/shaders/lcd3x.slang"]}
+  },
+  "parameters": {
+    "handheld/shaders/lcd3x.slang": {"brighten_scanlines": {"text": "Brighten Scanlines", "default": 16.0, "min": 1.0, "max": 32.0, "step": 0.5}, "brighten_lcd": {"text": "Brighten LCD", "default": 4.0, "min": 1.0, "max": 12.0, "step": 0.1}}
+  }
+}
+```
+
+| field | holds |
+|---|---|
+| `format` | the schema version, `1`. Another is refused, with a message to run `reap-scan shaders accept` |
+| `app` | the app the pack is in; it must be the file's own name |
+| `build` | the APK the facts were read from: its package, versionCode, versionName and SHA-256 |
+| `root` | the pack's folder in the APK. Every path below is under it |
+| `presets.<path>` | a preset, by its path without `.slangp` |
+| `passes` | for a preset that lists them: each pass's `shader`, and each line the preset gives that pass, as written, by its name without the pass's number |
+| `textures` | the textures it names, in the order its `textures` line gives: each one's `path`, and its `linear`, `mipmap` and `wrap_mode` lines as written |
+| `feedback_pass` | that line, as written, where the file has it |
+| `reference` | for a preset of `#reference` lines: the files it names, in the order written, each with its extension. A wildcard stays in the path as written |
+| `values` | every other line of the file, by its key, sorted: the parameter values it sets, a texture's path it replaces, and any line RetroArch never reads, such as a misspelt one |
+| `unusable` | why reap can't use the preset, worked out on the preset as resolved (below) |
+| `values.<path>` | a file a `#reference` names that isn't a preset: its own `reference` and `values` |
+| `shaders.<file>` | a file a pass names and the pack holds: its `name`, where it or an include has `#pragma name`, and `reads`, the files that hold its `#pragma parameter` lines, itself and its includes, in the order first read |
+| `parameters.<file>` | each `#pragma parameter` line that file itself holds, in order, by its id: `text`, `default`, `min`, `max`, `step` |
+
+- **Each declaration is stored once,** under the file that holds its line, since a pass file repeats what its includes
+  declare: the pack has 6,428 such lines, and its 1,089 pass files read 49,247. A pass file's parameters are those of
+  the files it `reads`, in that order.
+- **A number is as RetroArch holds it,** a 32-bit float, written as the shortest decimal that reads back to it. A
+  declaration with no step has a tenth of its range, which is what RetroArch gives it.
+- **All five of a declaration are kept,** because RetroArch's Vulkan driver fails a chain in which two passes declare
+  one id with a different text, default, lowest, highest or step.
+- **It's generated only,** as a stored scan is: a file that isn't in the form `accept` writes is refused.
+- **Loading it takes about 0.08 s,** measured on the 4.1 MB file of RetroArch 1.22.2: 18 ms to parse, 35 ms to write
+  it again for that check, the rest to build and check the facts.
+
+**Where the APK comes from.** The pack isn't in RetroArch's git tree: the buildbot bundles `libretro/slang-shaders`
+as it stood on the build's day. So this part reads the APK. It resolves RetroArch's entry (`apps.retroarch.pack_id`
+in `defaults.yaml`) by the pack's rules, for `arm64-v8a`, as the apps step does ([pack.md](pack.md#resolving-an-entry-to-one-apk)),
+and downloads it into `var/sources/apks/<sha256>.apk`, with `index.json` mapping the URL to the SHA-256. A URL it
+already holds isn't asked for again, since RetroArch's holds its version; delete the file to fetch it anew. With
+`--apk FILE` it reads that file and downloads nothing. An APK whose package isn't `apps.retroarch.package` is a
+scanner problem. The APK is opened as a zip and nothing in it is run.
+
+**How a preset is read.** By the rules of RetroArch's own parser, read at `v1.22.2`
+(`libretro-common/file/config_file.c`, `gfx/video_shader_parse.c`):
+
+- a line whose first character is `#` is a comment, unless it starts `#reference `, which names a file. A `#` later
+  in a line ends it, unless it sits inside the line's first quotes;
+- a key is a run of printable characters followed by `=`; its value is what is between quotes, or the next run of
+  printable characters. Of two lines with one key, the first stands;
+- a path is taken from the folder of the file it is written in, a backslash read as a slash;
+- a pass's lines are `filter_linear`, `wrap_mode`, `frame_count_mod`, `srgb_framebuffer`, `float_framebuffer`,
+  `mipmap_input`, `alias`, `scale_type`, `scale_type_x`, `scale_type_y`, `scale`, `scale_x` and `scale_y`, each with
+  the pass's number. The old `parameters = "…"` list, which RetroArch no longer reads, is dropped.
+
+**How a shader's parameters are read** (`gfx/drivers_shader/glslang_util.c`, `glslang_util_cxx.cpp`): the file's lines
+with each `#include` and `#pragma include_optional` replaced by that file's lines, and every line that starts
+`#pragma parameter ` read as an id, a text between quotes and three or four numbers. Nothing follows `#if`: a
+declaration under one counts, as it does in RetroArch.
+
+**A preset as RetroArch loads it** is what `reap.appdata.resolve_preset` gives: its passes, its textures, each
+parameter its passes declare, and each one's value.
+
+1. A preset's first `#reference` is followed, and that file's, until one lists passes: the root.
+2. Each parameter the root's passes declare starts at its default, and takes the root's value where the root has a
+   line for its id. A value is read as a number, and text that isn't one is 0.
+3. Every file of the chain is then laid over: for a file, each file it references, in the order written, each with
+   its own references first, and then the file itself. So a preset's own lines come last.
+4. A line whose id no pass declares is never read. A line for one of the root's texture ids replaces that texture's
+   path, taken from the folder of the file the line is in.
+
+**`unusable`** has four reasons, each naming the path, and each found anywhere in a preset's chain:
+
+| reason | presets, in RetroArch 1.22.2's pack |
+|---|---|
+| `a pass names a file the pack doesn't hold` | 9 |
+| `it references a file the pack doesn't hold` | 16 |
+| `a texture names a file the pack doesn't hold` | 2 |
+| `a path holds a wildcard RetroArch fills in as it runs` | 452 |
+
+479 of the 1,822 presets are unusable, 468 of them Mega Bezel's. Most reach
+`bezel/Mega_Bezel/resource/param_values/base/auto-settings.params`, whose references name a values file by the
+running core, driver and rotation (`$CORE$.params`), so what loading one gives isn't one thing.
+
+**The report:** `reap-scan shaders scan` reports the pack against the stored facts. A preset, a values file, a pass
+file or a declaration is New or Gone; a Changed preset names the fields that differ, with the keys of its `values`,
+and a Changed declaration each of its five that does. A preset that became unusable is Changed, with the reason. The
+build is Changed when the APK is another. Broken is for what reap's built-in shader names use and the pack no longer
+gives: a preset that is gone or unusable, a parameter its passes don't declare. reap has no built-in shader names
+yet, so nothing is Broken. With nothing stored, the report gives the counts `accept` would store.
+
+**A scanner problem** is a shape the reader doesn't know, or a file RetroArch's own loader would refuse and that no
+file of the pack has. It names the file, and nothing is compared or accepted until the reader handles it:
+
+- a preset with both `#reference` lines and passes, or with neither; an `#include` line in one; a `shaders` count that
+  isn't a whole number from 1 to 64; a pass with no shader; a texture listed twice or with no path, or more than 64;
+- a path that is absolute or climbs out of the pack; a preset or a values file that isn't UTF-8;
+- a chain more than 16 references deep, one whose first references end at a file with no passes, or a reference
+  after the first that leads to a preset that lists passes;
+- a pass file whose first line isn't `#version`, that includes a file the pack doesn't hold, that is named twice,
+  that holds a `#pragma parameter` line RetroArch can't read (a text of more than 63 characters, fewer than three
+  numbers), or whose files declare one id two ways;
+- an APK with no file under the root, or of another package.
+
+A preset isn't checked against RetroArch's limits on a whole chain: an id two of its passes declare differently, a
+name two passes share, more than 1,024 parameters. No preset of the pack breaks one.
+
 ## Starting facts
 
 These are from the earlier project (`retro-emulation-scripts`, scanned 2026-09-22 to 09-25), unless
@@ -920,11 +1054,14 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | `reap-scan folders import PATH [--frontend APP]` | stores each system's folder from the layout file at `PATH` in `data/folders.json`, checked against `APP`'s stored scan (`esde` by default) ([The folder table](#the-folder-table)) |
 | `reap-scan models probe [-d DEVICE] [--slots SLOT,…] [--screen]` | reads a device's screens and probes its controller, one press at a time, writes the session under `var/probes/`, and compares it with the stored facts ([The model probe](#the-model-probe)); `--slots` presses only those, `--screen` reads only the screens, and the rest comes from that day's session or the stored facts |
 | `reap-scan models accept PROFILE` | stores the latest probe session's facts in `data/models/<PROFILE>.json`; `PROFILE` is a built-in model profile's name (`rp-nova`) |
+| `reap-scan shaders scan [--apk FILE]` | reads the shader pack inside the RetroArch APK the pack's rules give, or inside `FILE`, and reports against the stored facts ([The shader pack](#the-shader-pack)) |
+| `reap-scan shaders accept [--apk FILE]` | stores what that pack holds in `data/shaders/retroarch.json` |
 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
 names, and refuses to run outside one. It writes reap's data there, never into an installed copy of
-reap. Its git caches go under `var/sources/` in the workspace, and probe sessions under `var/probes/`;
-`--workspace` sets the workspace as it does for `reap` ([cli.md](cli.md#workspace)).
+reap. Its git caches go under `var/sources/` in the workspace, the APKs `shaders` downloads under
+`var/sources/apks/`, and probe sessions under `var/probes/`; `--workspace` sets the workspace as it does for `reap`
+([cli.md](cli.md#workspace)).
 
 The report has these sections:
 
@@ -942,14 +1079,17 @@ number of keys, places and systems that `accept` would store.
 doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,
 a refusal, adb failing, or you stopping it) or the facts it copies or compares with can't be read; differences from them don't. `reap-scan models accept` exits
 1 when it refuses, and so does `reap-scan folders import`. A core's changed facts aren't Broken, so they
-don't make `reap-scan cores scan` exit 1. Otherwise `reap-scan` exits 0.
+don't make `reap-scan cores scan` exit 1. `reap-scan shaders scan` exits 1 for a scanner problem, an APK it couldn't
+fetch, or anything Broken, and `accept` then stores nothing; a stored file `accept` can't read is replaced, and it
+says so. Otherwise `reap-scan` exits 0.
 
 An accepted scan's stored scan and mapping, and any change to its scanner, belong in one commit; so do an
-accepted core's stored facts and any change to its `Spec`.
+accepted core's stored facts and any change to its `Spec`, and accepted shader facts and any change to their reader.
 
 `reap-scan` needs `git` (`reap` itself doesn't), 2.45 or later, and, for `models`, `adb`. It reads tags,
 branches and files with `git`; only an app whose release rule is the pack's pick ([Release rules](#release-rules)) reaches the
-GitHub API, through the same client and token as `reap pack`. Below 2.45, `git --no-lazy-fetch`, which finds a commit
+GitHub API, through the same client and token as `reap pack`. `shaders` needs no `git`: without `--apk` it reaches the
+GitHub API for the pack, and the site the pack's entry names for the APK. Below 2.45, `git --no-lazy-fetch`, which finds a commit
 already in the cache, fails, so the commit is fetched again on every run.
 
 ## Keeping up with releases

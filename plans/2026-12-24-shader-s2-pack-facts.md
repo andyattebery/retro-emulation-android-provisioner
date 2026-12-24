@@ -24,25 +24,38 @@ preset, approved 2026-12-24. It is on branch `claude/display-shaders-design-8180
 **Not in this plan:** `display.shader`, the table of names and its validation (S3); a name of several presets and
 RetroArch's limits on one (S4); anything in `reap.settings` or `reap.config`; RetroArch's scanner (S1); a device.
 
-**Status: written 2026-12-24, waiting for the user's approval.** Nothing is built. The counts below were measured with
-throwaway scripts over reap's cached copy of the APK; the record is `tasks/2026-12-24-shader-plan-s2.md`.
+**Status: approved 2026-12-24 01:10 CST** ("Each line once (Recommended)", on the card whose question said either answer
+approves the plan), **and built the same night.** The counts below were measured with throwaway scripts over reap's
+cached copy of the APK before anything was written, and the real file's counts are the same. The record is
+`tasks/2026-12-24-shader-plan-s2.md`.
 
-## To decide
+**As built, where it differs from the tasks below:**
 
-**The file's shape.** In the shape the design shows, the file is 9.3 MB, not the 5.3 MB the design gave: the estimate
-predates the review's finding that each declaration's text and step must be stored. A pass file repeats what its
-includes declare, so 49,247 declarations are stored for 6,428 `#pragma parameter` lines.
+- Tasks 2, 3 and 4 are one commit: the reader, the report and the command are one module and were written together.
+- `read_pack` opens the APK and hands its files to `read_files(app, build, files, names)`, which builds the facts.
+- The three chains RetroArch refuses and no preset of the pack shows raise `OddPreset`, a kind of `UnusablePreset`, so
+  the reader can tell them from the four stored reasons.
+- A file a reference names literally with a wildcard in its path (`$CORE$.params`, which the pack does hold) isn't
+  stored as a values file: with them the count was 25, not the case set's 22.
+- The loader takes 76 ms, not the estimated 50 ("What the file costs").
+- `//key = "1"` is a line with the key `//key` to RetroArch, which knows no `//` comment. It is stored in `values` and
+  nothing ever asks for it.
 
-| | as the design shows it | each line once (recommended) |
+## Decided by the user, 2026-12-24
+
+**The file's shape: each line once.** In the shape the design shows, the file is 9.3 MB, not the 5.3 MB the design
+gave: the estimate predates the review's finding that each declaration's text and step must be stored. A pass file
+repeats what its includes declare, so 49,247 declarations would be stored for 6,428 `#pragma parameter` lines.
+
+| | as the design shows it | each line once (chosen) |
 |---|---|---|
 | the file | 9.3 MB | 4.1 MB |
 | what a pass file's entry holds | every parameter it and its includes declare, whole | the files it reads its parameters from; each file's declarations are stored once, under that file |
 | a RetroArch release that changes one number in a shared include | rewrites every pass file's line that includes it: up to 50 lines of 90 KB each | changes one line |
-| what loading costs each `reap` command, once S3 checks names as the config loads (a command takes 0.25 s today) | about 0.15 s | about 0.05 s |
+| what loading costs each `reap` command, once S3 checks names as the config loads (a command takes 0.25 s today) | about 0.15 s, estimated | 0.08 s, measured; the card said about 0.05 s |
 | cost | twice the size and three times the load | the stored shape isn't the one approved; the order of parameters across a file and its includes isn't kept where a file declares some before an `#include` and some after, which nothing in reap uses |
 
 Both hold the same facts: read back, every one of the 1,089 pass files gets the same parameters either way (checked).
-The plan below is written for "each line once".
 
 ## Decided here
 
@@ -211,17 +224,20 @@ Read at `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` (`v1.22.2`). The reader follo
 
 ## What the file costs
 
-Measured on a prototype of the file, on this computer; measured again on the real loader in Task 5.
+The first column is a prototype of the file; the second is the stored file and `load_shaders`, the best of nine on
+this computer.
 
-| | as the design shows it | each line once |
+| | as the design shows it (prototype) | each line once (built) |
 |---|---|---|
-| bytes | 9,305,929 | about 4,090,000 |
-| `json.loads` | 57 ms | 15 ms |
-| the generated-only check (written again and compared) | 45 ms | about 15 ms |
-| typed declarations | 36 ms | 4 ms |
+| bytes | 9,305,929 | 4,146,452 |
+| `json.loads` | 57 ms | 18 ms |
+| the generated-only check (written again and compared) | 45 ms | 35 ms |
+| building and checking the facts | 36 ms for the declarations alone | 23 ms |
+| `load_shaders` in all | not built | 76 ms |
 
 A `reap` command takes 0.25 s today, and loading the nine stored scans with their mappings takes 0.12 s of a `plan`.
-No `reap` command pays this until S3 checks names as the config loads; from then every command does.
+No `reap` command pays the 76 ms until S3 checks names as the config loads; from then every command does. Resolving
+all 1,343 usable presets takes another 0.10 s, which only a test does.
 
 ## Global Constraints
 
