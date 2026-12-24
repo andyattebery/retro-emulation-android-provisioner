@@ -296,7 +296,7 @@ class SettingsStep:
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
             wanted += _system_files(run, reads, work, yours, rom_folders)
-            scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
+            scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)

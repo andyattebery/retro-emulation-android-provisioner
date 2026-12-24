@@ -570,33 +570,39 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   That RetroArch reads the override there is open check 17 in [devices.md](devices.md#open-checks).
 - **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
   each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
-  value. reap manages the file when the config sets any of the core's settings, or when the file is there
-  already. A key the file doesn't hold compares as `retroarch.cfg`'s wanted value, so only a key whose value for
+  value. reap manages the file when any value it wants there differs from the one in `retroarch.cfg`, or when the file is
+  there already. A key the file doesn't hold compares as `retroarch.cfg`'s wanted value, so only a key whose value for
   the core differs is added; a key it holds is rewritten to the core's value, so one left from an override you've
   since removed goes back to RetroArch's. So `cores.snes9x.settings.controls.layout: nintendo` writes the four face
   binds swapped into `Snes9x/Snes9x.cfg`, and removing the line swaps them back on the next run. reap never removes
   the file or a key.
-- **A system's file** holds `systems.<system>.settings`, for each enabled system on that core, named by the
-  system's folder in the folder table (`{content_folder}`). It's managed the same way, when the config sets the
-  system's settings or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
-  systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless its
-  settings are set or its file is there. A system the table has no folder for gets the note `retroarch: no
+- **A system's file** holds `systems.<system>.settings`, and any value a rule works out for the system
+  ([settings.md](settings.md#values-reap-works-out)), for each enabled system on that core, named by the
+  system's folder in the folder table (`{content_folder}`). It's managed the same way, when a value wanted there differs
+  from the core's or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
+  systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless one of its
+  values differs or its file is there. A system the table has no folder for gets the note `retroarch: no
   folder known for <system>; reap-scan folders import`. RetroArch picks this file by the folder the game itself
   is in, so a game in a subfolder of the system's folder, such as a multi-disc game kept in a folder of its own,
   doesn't take the system's settings.
+- **A system whose folder has its core's name but for case** has no file of its own: Pokémon Mini's folder is `pokemini`
+  and its core's `library_name` is `PokeMini`, so on storage that ignores case the two files are one. reap writes the core's,
+  `PokeMini/PokeMini.cfg`, with the system's values, whether or not the storage ignores case.
+- **A system reap knows no frame size for** on the core you chose: `retroarch (systems.<system>) <setting>: the size <core>
+  draws <system> at isn't known`, and a value worked out from it is false.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
 - **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
-  <cores and systems> won't take effect`, naming each core and system whose own settings the config sets; with
-  none set, there's no note.
+  <cores and systems> won't take effect`, naming each core and system that wants a value the file below doesn't give it;
+  with none, there's no note.
 - **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
   in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
   the games it covers. One that sets a key reap manages for the core gets a note, `retroarch: <path> sets <key>
   for the games it covers; reap leaves it`, and one reap can't read or parse, `retroarch: can't read <path> to see
   what it sets: <why>`. A folder reap can't list gets `retroarch: can't list <folder>, so reap can't see the files
-  in it: <why>`, and its files are then managed only where the config sets their settings.
+  in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
 - **A core's options** (`cores.<core>.options`) aren't built yet, so refused

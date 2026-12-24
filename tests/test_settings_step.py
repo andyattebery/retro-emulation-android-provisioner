@@ -1530,6 +1530,63 @@ def test_overrides_switched_off_name_every_core_and_system_with_settings_in_one_
     assert not any("Gambatte" in l or "Snes9x" in l for l in plan.lines) and plan.problems == []
 
 
+MINI_CFG = f"{STORAGE}/RetroArch/config/PokeMini/PokeMini.cfg"
+MINI = (  # its content folder is `pokemini`, its core's library_name `PokeMini`
+    "systems: {nintendo_pokemon_mini: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    "cores: {pokemini: {settings: {controls: {layout: xbox}, hotkeys: {menu: north}}}}\n"
+)
+
+
+class IgnoresCase(dict):
+    """Files on storage that ignores case: a name found by any spelling, kept as it was first made."""
+
+    def _held(self, path):
+        return next((held for held in self if held.casefold() == path.casefold()), path)
+
+    def __contains__(self, path):
+        return dict.__contains__(self, self._held(path))
+
+    def __getitem__(self, path):
+        return dict.__getitem__(self, self._held(path))
+
+    def __setitem__(self, path, data):
+        dict.__setitem__(self, self._held(path), data)
+
+    def get(self, path, default=None):
+        return dict.get(self, self._held(path), default)
+
+
+@pytest.mark.parametrize("files, there", [(dict, None), (IgnoresCase, None), (IgnoresCase, "pokemini.cfg")])
+def test_a_system_and_core_whose_names_differ_only_by_case_share_the_cores_file(tmp_path, files, there):
+    b = nova_bench(tmp_path, config=MINI)
+    b.dev.remote_files = files(b.dev.remote_files)
+    if there:  # RetroArch saved a content-folder override there: the one file, by its other spelling
+        b.dev.remote_files[MINI_CFG.replace("PokeMini.cfg", there)] = b'input_player1_a_btn = "96"\n'
+    plan = b.step.plan(b.run, b.earlier)
+    mini = [line for line in set_lines(plan) if "PokeMini" in line or "pokemini" in line]
+    assert len(mini) == 5 and all("PokeMini/PokeMini.cfg" in line for line in mini)  # the system's faces, the core's menu
+    assert not any("for the games it covers" in note for note in plan.notes) and plan.problems == []
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'input_player1_a_btn = "97"\n' in b.dev.remote_files[MINI_CFG]
+    assert b'input_menu_toggle_btn = "100"\n' in b.dev.remote_files[MINI_CFG]
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_file_that_differs_only_by_case_is_another_one_where_case_counts(tmp_path):
+    b = nova_bench(tmp_path, config=MINI)
+    other = MINI_CFG.replace("PokeMini.cfg", "pokemini.cfg")
+    b.dev.remote_files[other] = b'input_player1_a_btn = "96"\n'  # RetroArch reads it over the core's
+    assert f"retroarch: {other} sets input_player1_a_btn for the games it covers; reap leaves it" in b.step.plan(b.run, b.earlier).notes
+
+
+def test_a_core_or_system_set_to_what_applies_anyway_gets_no_file_and_loses_nothing_with_overrides_off(tmp_path):
+    config = SNES + "cores: {snes9x: {settings: {controls: {layout: xbox}}}}\n"  # the default
+    for cfg in (OVERRIDES_ON, OVERRIDES_OFF):
+        b = nova_bench(tmp_path / str(len(cfg)), config=config, cfg=cfg)
+        plan = b.step.plan(b.run, b.earlier)
+        assert not any("Snes9x" in line for line in plan.lines) and not any("won't take effect" in note for note in plan.notes)
+
+
 def test_an_existing_system_file_is_managed_without_its_settings_and_a_stale_key_takes_the_cores_value(tmp_path):
     b = nova_bench(tmp_path, config=SNES_NINTENDO)  # the core swaps the face binds; the system sets nothing
     folder_file = f"{RA_CONFIG}/Snes9x/snes.cfg"
