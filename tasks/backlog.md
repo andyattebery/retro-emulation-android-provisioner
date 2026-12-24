@@ -192,6 +192,12 @@ the item, and where the detail is.
   `fill_pathname_abbreviated_or_relative`, which may start with `:` or `~`; reap then leaves the file as one it can't
   follow, though it may be unchanged. `game-boy-advance` has two textures. Nobody has saved over one on a device.
   (src/reap/appdata/presets.py, `_in_pack`; docs/topics/devices.md, check 58)
+- 2026-12-24 shader plan S4, its review → the next change to the shader scanner: a preset whose shader samples a pass
+  by number (`PassOutputN`, `PassFeedbackN`, `gfx/drivers_shader/slang_reflection.cpp:30-93`) reads the wrong pass
+  behind another preset, and a look of several is written without a word: 38 of the 1,343 usable presets, none in a
+  built-in look. A check needs the facts to hold what each pass file samples, which the reader would add and
+  `reap-scan shaders accept` store; then `chain_problems` refuses such a preset anywhere but first. settings.md says
+  the limit meanwhile. (src/reap/appdata/presets.py, `chain_problems`; docs/topics/settings.md, "Shaders")
 - 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
   for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
   shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
@@ -879,3 +885,9 @@ From shader plan S3, 2026-12-24 (`tasks/2026-12-24-shader-plan-s3.md`):
 - 2026-12-24 shader plan S3 → whoever sees a preset RetroArch saved with a `:` or `~` path: RetroArch may abbreviate a
   `#reference` it writes (`libretro-common/file/file_path.c:1271-1311`). On the RP5 it kept the absolute path reap
   wrote. reap leaves a preset with such a path, as one it can't follow. (src/reap/appdata/presets.py, `_in_pack`)
+
+From shader plan S4, 2026-12-24 (`tasks/2026-12-24-shader-plan-s4.md`):
+
+- 2026-12-24 shader plan S4 → whoever meets a look with very many textures: RetroArch reads a preset's `textures` line
+  into 1,024 characters (`gfx/video_shader_parse.c:784`), and `chain_problems` counts textures, not that line's
+  length. The longest in one pack preset is 378. (src/reap/appdata/presets.py, `chain_problems`)

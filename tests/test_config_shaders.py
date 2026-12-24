@@ -129,6 +129,7 @@ GLOW = ShaderParameter("Glow", 0.5, 0.0, 1.0, 0.05)
 # fx/glow is one pass that declares glow; fx/one-too is a pass whose alias is the name crt/base's first pass has.
 STACK_PACK = facts(
     {"fx/glow": ShaderPreset(passes=(ShaderPass("fx/glow.slang"),)), "fx/one-too": ShaderPreset(passes=(ShaderPass("stock.slang", {"alias": "One"}),)),
+     "fx/twice": ShaderPreset(passes=(ShaderPass("stock.slang", {"alias": "A"}), ShaderPass("stock.slang", {"alias": "A"}))),
      "crt/gone": PACK.presets["crt/gone"]},
     shaders={"fx/glow.slang": ShaderFile(("fx/glow.slang",))},
     parameters={"fx/glow.slang": {"glow": GLOW}},
@@ -143,6 +144,9 @@ def test_a_look_of_several_presets_is_checked_as_one_chain():
     assert shader_problems("s", {"presets": ["crt/base", "fx/one-too"]}, STACK_PACK) == [
         "shaders.s.presets: pass 0 (crt/shaders/one.slang) and pass 2 (stock.slang) both go by `One`, and RetroArch loads no chain in"
         " which two things share a name"]
+    assert shader_problems("s", {"presets": ["fx/twice"]}, STACK_PACK) == [  # one preset is a chain too
+        "shaders.s.presets: pass 0 (stock.slang) and pass 1 (stock.slang) both go by `A`, and RetroArch loads no chain in which two"
+        " things share a name"]
     # a preset reap can't use is said, and the chain isn't walked past it
     assert shader_problems("s", {"presets": ["fx/glow", "crt/gone", "fx/nope"], "parameters": {"nope": 1}}, STACK_PACK) == [
         "shaders.s.presets: `crt/gone` can't be used: a pass names a file the pack doesn't hold: crt/shaders/none.slang",

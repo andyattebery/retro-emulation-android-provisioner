@@ -1,8 +1,9 @@
 # Shader plan S4: a look of several presets, and the two Game Boy stacks
 
-## Status: In progress
-Started: 2026-12-24 13:06 CST · Updated: 2026-12-24 13:20 CST
-Built, tested on both Pythons and committed, the docs with it. A fresh reviewer is reading the branch. The user has been asked for "ready" for the RP5.
+## Status: Done
+Started: 2026-12-24 13:06 CST · Updated: 2026-12-24 13:36 CST
+Built, reviewed and committed on `claude/shader-s4-stacks-7aaf41`; both suites pass. No device saw the two looks, so
+the two systems' defaults aren't in: that waits for the user, in `tasks/backlog.md`.
 
 ## Goal
 
@@ -33,6 +34,17 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
 - **`textures`' 1,024-character line isn't checked.** RetroArch reads the `textures` line into a buffer of that size
   (`video_shader_parse.c:784`); 64 long ids could pass it. No preset of the pack comes near, and two looks' worth
   can't without first passing 64 textures.
+
+- **No device, by the user's situation.** The RP5 was connected and the dry run was ready; the user had been asked
+  for "ready" once. At about 13:21 the orchestration session passed on that the user was out of time and the RP5 was
+  leaving as a gift: nothing more is written to it and nothing is asked. So the task's own fallback applies: the looks
+  ship usable by name, the two systems' defaults stay out, and the look is a backlog line for the user.
+- **A preset that samples a pass by number isn't refused; settings.md says the limit.** The review found it: such a
+  shader means a pass of its own preset, and behind another preset the number is another pass (38 of the 1,343 usable
+  presets, recounted from the APK; none in a built-in look). RetroArch's Append does the same, so the design's list
+  doesn't cover it. A check needs the shader facts to hold what each pass file samples, and a fact about the pack is
+  the scanner's to write, never typed by hand; that is a scanner change and a re-accept of the pack, not S4's. It is a
+  backlog line, with the evidence.
 
 ## What the reading found
 
@@ -92,6 +104,45 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
 - 2026-12-24 13:20 CST: a fresh Opus reviewer started on `6b4a226..b265ffa`, with the requirements, the files, where
   RetroArch's source is, and none of my conclusions.
 
+- 2026-12-24 13:21 CST: the orchestration session's message: no device, no question to the user. Told it where S4
+  stood. `2f3565b`: the look at the two stacks and the two defaults are in the backlog under "Waits on the user";
+  defaults.md and devices.md say nobody has seen the two looks; S3's and S2's lines for S4 left the backlog.
+- 2026-12-24 13:36 CST: **the review,** by a fresh Opus reviewer that read `6b4a226..b265ffa` against the
+  requirements and RetroArch's source and ran its own cases on the shipped facts: 116,063 lists of two or three
+  usable presets, 105,011 of them clean; for every clean one, what reap writes loads as the look, the values match its
+  own model of Append, and a full preset written by `video_shader_write_root_preset`'s rules compares equal;
+  `chain_problems` was never laxer than its model of the driver's walk. It found no wrong value and no rewrite loop.
+  Each finding was checked against the source or the code, and taken:
+  1. A preset whose shader samples a pass by number reads the wrong pass behind another. Confirmed:
+     `crt/shaders/geom-deluxe/phosphor_apply.slang` line 20 samples `PassFeedback1`, and 38 usable presets have such a
+     file. Not built (see Decisions): a bullet in settings.md and a backlog line.
+  2. writing.md said a file saved unchanged over a look of several is still the config's look. With a texture whose
+     path RetroArch abbreviates it is one reap can't follow. The sentence says so now; the test's saved file has the
+     texture's path absolute, which is what `fill_pathname_abbreviated_or_relative` gives from the config folder, and
+     also covers the relative and the abbreviated form.
+  3. Ten one-line faults no test caught, each now caught: a `#reference` preset in a stack bringing no passes; a
+     texture path a chain replaces; a texture's `mipmap` and `wrap_mode` lines and a pass's other lines dropped; a
+     declaration's lowest and highest not compared; `#pragma name`, `shader_problems` and the settings step each
+     skipping a look of one preset; the scanner's `_uses` keeping a look's first preset only; a default finer than
+     six places rounded. One more test composes six real stacks from the shipped facts, `game-boy-advance` among them.
+  Both suites: 2487 passed, 1 skipped, on 3.14 and on 3.11.
+
+## Summary of the final read
+
+- **Naming:** a look "of several presets" in the docs, the messages and the code; `loaded_look` and `look_text` beside
+  S3's `loaded_pack` and `preset_text`, which they call for a look of one; "chain" is the passes RetroArch loads as
+  one, in `chain_problems`, `_Chain` and configuration.md. The scanner's `Use.presets` is the look's list.
+- **Structure:** what a look loads, the text for it and the chain's checks are in `reap.appdata.presets`, pure, from
+  the facts; the config, the settings step and the scanner each call `chain_problems` and word their own line.
+  Nothing new names RetroArch outside its docstrings' source references.
+- **Leftovers:** in `tasks/backlog.md`: the look and the two defaults (the user); a save over a composed file on a
+  device; the numbered-pass check (the scanner); the `textures` line's length.
+- **Goal:** `presets: [a, b, c]` gives a look whose file lists every pass, refused as the config loads where RetroArch
+  wouldn't load it whole, and compared by what loads. `game-boy-advance` and `game-boy-color` exist, with the Nova's
+  numbers. Not met: the two systems don't have them by default, since no device showed them.
+
 ## Open / blocked
 
-- The device look (check S-f for the two looks) waits for the code, then for the user's "ready".
+- Nothing is open here. The device look waits for the user with a handheld on Vulkan (`tasks/backlog.md`, "Waits on
+  the user"). The scratchpad's `tools/sf.py` and `sf4/` (S3's harness, narrowed to the two systems) go with the next
+  reboot; nothing was written with them.

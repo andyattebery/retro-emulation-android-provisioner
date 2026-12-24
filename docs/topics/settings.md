@@ -301,6 +301,12 @@ systems:
   sets none; a number of yours goes over it. reap refuses a list RetroArch wouldn't load whole
   ([configuration.md](configuration.md#validation)), and writes the look as one file
   ([writing.md](writing.md#retroarchs-shader-presets)).
+- **Not every preset works after another.** A shader that reads a pass by its number (`PassOutput1`, `PassFeedback1`)
+  means a pass of its own preset, and behind another preset that number is another pass: the look loads and shows the
+  wrong picture, as it does appended in RetroArch's menu. 38 of the pack's 1,343 usable presets hold such a shader,
+  `crt/crt-geom-deluxe` and `crt/newpixie-crt` among them, and reap doesn't refuse them: its shader facts don't record
+  what a shader samples. A shader that reads `Original`, the game's own picture, passes over the presets in front of
+  it for that input. The built-in looks' presets do neither.
 - **A number goes back to the pack's own** by writing that number: the waterfall has no "unset".
 - **A number outside the parameter's own range is written as you gave it.** RetroArch doesn't check it, and the pack's
   own presets set such numbers.

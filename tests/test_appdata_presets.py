@@ -4,6 +4,8 @@ import pytest
 
 from reap.appdata import (
     Loaded,
+    LoadedPass,
+    LoadedTexture,
     ShaderFile,
     ShaderParameter,
     ShaderPass,
@@ -283,7 +285,9 @@ def test_what_reap_writes_for_several_loads_as_the_look(parameters):
 
 def saved_by_retroarch(*more):
     """THREE as RetroArch saves it over reap's file (video_shader_write_root_preset): each path from the file's own
-    folder, every pass's alias, wrap, mipmap and framebuffer lines, the scale an axis at a time, and each texture's."""
+    folder, every pass's alias, wrap, mipmap and framebuffer lines, the scale an axis at a time, and each texture's.
+    A texture's path is the one with fewer folders of the relative and the abbreviated (file_path.c,
+    fill_pathname_abbreviated_or_relative): from the config folder to the pack, that is the absolute one."""
     up = "../../../../../.." + ROOT
     return text(
         'shaders = "4"',
@@ -296,18 +300,64 @@ def saved_by_retroarch(*more):
         f'shader3 = "{up}/lcd/shaders/3x.slang"', 'alias3 = ""', 'wrap_mode3 = "clamp_to_border"', 'mipmap_input3 = "false"', 'filter_linear3 = "false"',
         'float_framebuffer3 = "false"', 'srgb_framebuffer3 = "false"', 'scale_type_x3 = "viewport"', 'scale_x3 = "1.000000"', 'scale_type_y3 = "viewport"', 'scale_y3 = "1.000000"',
         *more,
-        'textures = "LUT"', f'LUT = "{up}/col/lut.png"', 'LUT_mipmap = "false"', 'LUT_linear = "true"', 'LUT_wrap_mode = "clamp_to_border"',
+        'textures = "LUT"', f'LUT = "{ROOT}/col/lut.png"', 'LUT_mipmap = "false"', 'LUT_linear = "true"', 'LUT_wrap_mode = "clamp_to_border"',
     )
 
 
 def test_what_retroarch_saves_over_a_composed_file_loads_the_same():
     assert loaded_text(STACKS, saved_by_retroarch(), GBC_AT, ROOT) == loaded_look(STACKS, THREE)
+    assert loaded_text(STACKS, saved_by_retroarch().replace(f'LUT = "{ROOT}/', f'LUT = "../../../../../..{ROOT}/'), GBC_AT, ROOT) == loaded_look(STACKS, THREE)
+    with pytest.raises(Unfollowed, match="starts with a folder RetroArch fills in"):  # a path RetroArch abbreviated: left, not guessed
+        loaded_text(STACKS, saved_by_retroarch().replace(f'LUT = "{ROOT}/', 'LUT = "~/'), GBC_AT, ROOT)
     assert loaded_text(STACKS, saved_by_retroarch('mode = "2.000000"'), GBC_AT, ROOT) == loaded_look(STACKS, THREE, {"mode": 2.0})
     changed = loaded_text(STACKS, saved_by_retroarch('bright = "5.500000"'), GBC_AT, ROOT)
     assert differences(changed, loaded_look(STACKS, THREE)) == [("bright", 5.5, 4.0)]
     assert (changed.passes, changed.textures) == (loaded_look(STACKS, THREE).passes, loaded_look(STACKS, THREE).textures)
     assert loaded_text(STACKS, saved_by_retroarch().replace('filter_linear2 = "true"', 'filter_linear2 = "false"'), GBC_AT, ROOT) != loaded_look(STACKS, THREE)
     assert loaded_look(STACKS, ["px/aa", "lcd/3x"]) != loaded_look(STACKS, ["lcd/3x", "px/aa"])  # the order is part of the look
+
+
+def test_a_preset_of_references_brings_its_roots_passes_and_its_chains_values():
+    # crt/p references crt/a, which references crt/base: two passes and a texture, and sat as the chain leaves it, 1.4
+    written = look_text(STACKS, ROOT, ["crt/p", "lcd/3x"])
+    assert written.startswith(text('shaders = "3"', f'shader0 = "{ROOT}/crt/shaders/one.slang"', 'filter_linear0 = "true"', 'scale_type0 = "viewport"', f'shader1 = "{ROOT}/stock.slang"'))
+    assert f'LUT = "{ROOT}/crt/shaders/lut.png"' in written and 'LUT_linear = "false"' in written
+    assert 'sat = "1.400000"' in written and 'warpY = "0.200000"' in written
+    assert loaded_text(STACKS, written, GBC_AT, ROOT) == loaded_look(STACKS, ["crt/p", "lcd/3x"])
+    # a texture's path that a referencing preset replaces is the one written
+    pack = facts(presets={"crt/retex": ShaderPreset(reference=("crt/base.slangp",), values={"LUT": "shaders/other.png"})})
+    assert f'LUT = "{ROOT}/crt/shaders/other.png"' in look_text(pack, ROOT, ["crt/retex", "crt/retex"])
+
+
+def test_every_line_a_preset_gives_a_pass_or_a_texture_is_kept():
+    every = {"filter_linear": "true", "wrap_mode": "repeat", "frame_count_mod": "2", "srgb_framebuffer": "true", "float_framebuffer": "false",
+             "mipmap_input": "true", "alias": "Lin", "scale_type_x": "absolute", "scale_type_y": "source", "scale_x": "320", "scale_y": "2.0"}
+    pack = facts(presets={
+        "all": ShaderPreset(passes=(ShaderPass("stock.slang", every),), textures={"BG": ShaderTexture("bg.png", {"linear": "false", "mipmap": "true", "wrap_mode": "mirrored_repeat"})}),
+        "plain": ShaderPreset(passes=(ShaderPass("stock.slang"),)),
+    })
+    written = look_text(pack, ROOT, ["plain", "all"])
+    assert written == text(
+        'shaders = "2"', f'shader0 = "{ROOT}/stock.slang"', f'shader1 = "{ROOT}/stock.slang"',
+        'filter_linear1 = "true"', 'wrap_mode1 = "repeat"', 'frame_count_mod1 = "2"', 'srgb_framebuffer1 = "true"', 'float_framebuffer1 = "false"',
+        'mipmap_input1 = "true"', 'alias1 = "Lin"', 'scale_type_x1 = "absolute"', 'scale_type_y1 = "source"', 'scale_x1 = "320"', 'scale_y1 = "2.0"',
+        'textures = "BG"', f'BG = "{ROOT}/bg.png"', 'BG_linear = "false"', 'BG_mipmap = "true"', 'BG_wrap_mode = "mirrored_repeat"',
+    )
+    wanted = loaded_look(pack, ["plain", "all"])
+    assert loaded_text(pack, written, GBC_AT, ROOT) == wanted
+    assert wanted.passes[1] == LoadedPass("stock.slang", True, "repeat", 2, True, False, True, "Lin", (("absolute", 320), ("source", 2.0)))
+    assert wanted.textures["BG"] == LoadedTexture("bg.png", False, True, "mirrored_repeat")
+
+
+def test_a_default_finer_than_six_places_is_left_to_the_shader():
+    fine = ShaderParameter("Fine", 0.0000125, 0.0, 1.0, 0.0000001)
+    pack = facts(
+        presets={"fine": ShaderPreset(passes=(ShaderPass("fine.slang"),)), "plain": ShaderPreset(passes=(ShaderPass("stock.slang"),))},
+        shaders={"fine.slang": ShaderFile(("fine.slang",))}, parameters={"fine.slang": {"fine": fine}},
+    )
+    assert "fine =" not in look_text(pack, ROOT, ["plain", "fine"])  # a line would round it to 0.000013
+    assert loaded_look(pack, ["plain", "fine"]).values == {"fine": 0.0000125}
+    assert loaded_text(pack, look_text(pack, ROOT, ["plain", "fine"]), GBC_AT, ROOT) == loaded_look(pack, ["plain", "fine"])
 
 
 def test_a_look_of_several_with_an_unknown_or_unusable_preset_is_no_look():
@@ -343,6 +393,19 @@ def test_an_id_two_passes_declare_differently_fails_the_chain():
     assert chain_problems(pack, ["a", "c"]) == []  # the same declaration twice is what RetroArch allows
 
 
+@pytest.mark.parametrize("other, said", [
+    (ShaderParameter("Brighten", 5.0, 1.0, 12.0, 0.1), "default 4.0 and 5.0"),
+    (ShaderParameter("Brighten", 4.0, 0.0, 12.0, 0.1), "min 1.0 and 0.0"),
+    (ShaderParameter("Brighten", 4.0, 1.0, 16.0, 0.1), "max 12.0 and 16.0"),
+])
+def test_each_of_a_declarations_five_counts(other, said):
+    pack = facts(
+        presets={"a": one("a.slang"), "b": one("b.slang")}, shaders={name: ShaderFile((name,)) for name in ("a.slang", "b.slang")},
+        parameters={"a.slang": {"bright": BRIGHT}, "b.slang": {"bright": other}},
+    )
+    assert chain_problems(pack, ["a", "b"]) == [f"a.slang and b.slang declare `bright` differently ({said}), {NO_CHAIN} passes do"]
+
+
 def test_two_things_with_one_name_fail_the_chain():
     pack = facts(presets={
         "a": one("stock.slang", alias="PASS0"), "b": one("stock.slang", alias="PASS0"), "fb": one("stock.slang", alias="PASS0Feedback"),
@@ -359,6 +422,9 @@ def test_two_things_with_one_name_fail_the_chain():
     assert chain_problems(pack, ["named", "as-one"]) == [f"pass 0 (crt/shaders/one.slang) and pass 1 (stock.slang) both go by `One`, {things}"]
     assert len(chain_problems(pack, ["named", "named"])) == 1 and chain_problems(pack, ["named", "renamed"]) == []
     assert len(chain_problems(pack, ["self"])) == 1  # one pack preset is a chain too
+    twice = facts(presets={"twice": ShaderPreset(passes=(ShaderPass("crt/shaders/one.slang"), ShaderPass("crt/shaders/one.slang")))})
+    assert chain_problems(twice, ["twice"]) == [  # by the shader's own name, in one preset
+        f"pass 0 (crt/shaders/one.slang) and pass 1 (crt/shaders/one.slang) both go by `One`, {things}"]
 
 
 def test_two_textures_with_one_id_must_be_the_same():

@@ -670,6 +670,10 @@ def test_a_built_in_look_whose_chain_no_longer_loads_is_the_apps_problem(tmp_pat
     plan = b.step.plan(b.run, b.earlier)
     assert not any(".slangp" in line for line in plan.lines)
     assert "retroarch: shaders.game-boy-color doesn't load as it stands: 66 passes in all, and RetroArch reads the first 64" in plan.problems
+    one = handheld(tmp_path / "one")  # a look of one preset is walked too
+    plan = one.step.plan(one.run, one.earlier)
+    assert not any(".slangp" in line for line in plan.lines)
+    assert "retroarch: shaders.crt doesn't load as it stands: 66 passes in all, and RetroArch reads the first 64" in plan.problems
 
 
 # --- the built-in looks -------------------------------------------------------------------------------------------

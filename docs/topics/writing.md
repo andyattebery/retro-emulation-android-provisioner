@@ -728,7 +728,8 @@ whole file, never a line of it, and when it writes is the rule:
   `sat = "1.000000"` are the same, and so is a full preset RetroArch saved with relative paths and every line spelt out.
   A look's own number counts as the six places the file keeps of it. Saved from RetroArch's menu over a look of
   several presets, the file is such a full preset: with nothing changed it is still the config's look, and with a
-  number changed it is left, with that number in the note.
+  number changed it is left, with that number in the note. That holds where RetroArch wrote each texture's path
+  absolute or relative; one it abbreviated with `:` or `~` makes the file one reap can't follow (below).
 - **A file reap can't follow is left,** unless it is byte for byte what reap last wrote there, which is reap's to
   rewrite whatever the pack has become: more than one `#reference`; a path outside the pack's folder, or one RetroArch
   abbreviates with `:` or `~`; a preset the pack doesn't have, or that reap can't use; a line RetroArch's own parser

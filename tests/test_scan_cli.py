@@ -742,7 +742,7 @@ def test_shaders_scan_reports_a_changed_pack(tmp_path):
 def test_the_shader_scan_calls_a_built_in_name_broken(tmp_path):
     data = shader_data(tmp_path)
     with (data / "defaults.yaml").open("a", encoding="utf-8") as defaults:
-        defaults.write("shaders:\n  crt: {presets: [top], parameters: {sat: 1.0}}\n  old: {presets: [crt/gone]}\n")
+        defaults.write("shaders:\n  crt: {presets: [top], parameters: {sat: 1.0}}\n  old: {presets: [crt/gone]}\n  two: {presets: [top, crt/later]}\n")
     (data / "profiles.yaml").write_text(
         "profiles:\n  - name: nova\n    match: {model: N}\n    shaders: {crt: {parameters: {profile: 2.0}}}\n", encoding="utf-8")
     out, err = io.StringIO(), io.StringIO()
@@ -750,7 +750,8 @@ def test_the_shader_scan_calls_a_built_in_name_broken(tmp_path):
     code = main(argv, out=out, err=err, data=data)
     assert code == 1 and not (data / "shaders").exists()  # never accepted while a built-in look is Broken
     report = out.getvalue()
-    assert "  Broken (2):" in report
+    assert "  Broken (3):" in report
+    assert "    shaders.two: preset crt/later is gone" in report  # every preset of a look counts, not its first
     assert "    shaders.crt: top doesn't declare profile" in report  # the model profile's id counts for the name
     assert "    shaders.old: preset crt/gone is gone" in report
 
