@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:52 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:47 CST
 Tasks 1 to 7 are built and committed, 2438 tests pass on 3.14 and 3.11. S-f is set up and waits for the user's ready. A fresh Opus reviewer is reading the branch. Task 9, the thirteen defaults, waits on S-f. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
@@ -130,14 +130,14 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   harness in the scratchpad (`tools/sf.py`) plans as `reap plan` does and hands `SettingsStep.apply` only RetroArch's
   seven lines. Its dry run prints exactly those.
 
-- 2026-12-24 11:45 CST: the RP5 run's thread said its own `reap apply` had finished at 11:20 and that RetroArch is free
+- ~2026-12-24 11:42 CST: the RP5 run's thread said its own `reap apply` had finished at 11:20 and that RetroArch is free
   for S-f once the user says ready here. It asks that an undo go by key, never by an older copy of `retroarch.cfg`
   (its apply turned the on-screen controls off), and that the driver go back to `gl` and the looks come out again
   unless the user says, in their own words, to keep them.
-- 2026-12-24 11:50 CST: **Task 1, the docs,** `49661db`: spec.md, architecture.md, and settings, configuration,
+- 2026-12-24 11:46 CST: **Task 1, the docs,** `49661db`: spec.md, architecture.md, and settings, configuration,
   defaults, scanning, writing, devices and retroarch under topics. devices.md has the seven checks as 55 to 61, with
   what the by-hand sitting showed for 55, 56, 57, 58, 59 and 61.
-- 2026-12-24 11:52 CST: a fresh Opus reviewer was started on `0d8a0e7..49661db`, with the design, the plan and the
+- 2026-12-24 11:46 CST: a fresh Opus reviewer was started on `0d8a0e7..49661db`, with the design, the plan and the
   cases to work through, and none of my conclusions.
 
 ## Decided while building
