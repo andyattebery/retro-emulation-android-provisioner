@@ -22,8 +22,24 @@ on 2026-12-24 00:52 CST; its review, `tasks/2026-12-24-display-shaders-design-re
 **Not in this plan:** a name of several presets, and the Game Boy Advance and Game Boy Color defaults (S4); 120 Hz;
 adopting into the config what was set on the device; pushing the pack, which is planned only if check S-a fails; GLSL.
 
-**Status: approved by the user on 2026-12-24 ("Approve, checks first"),** the by-hand device checks before Task 1. The record is
+**Status: approved by the user on 2026-12-24 ("Approve, checks first").** The record is
 `tasks/2026-12-24-shader-plan-s3.md`.
+
+**Run 2026-12-24.** The by-hand checks came first and passed (S-a, S-d, S-e, S-g, and S-b's first half), so the design
+stands as written. Tasks 2 to 7 were then built, code before the docs, so that S-f could run while the RP5 was
+connected; the docs (Task 1) followed. What the build did differently from the tasks below:
+
+- **No `quiet` on a level.** The switch is added only past the point where overrides are known to be on, so the notes
+  that name systems never see a built-in look's switch; the overrides-off note asks the looks which levels have a look
+  of yours (`scoped._own_look`).
+- **`_sets` counts only a value of yours,** for every setting: nothing built in was set for a system or a core before.
+- **The format handler never fails a parse.** A preset reap can't follow is one it leaves, with why, not a file it
+  can't read.
+- **A look's number counts as the six places the file keeps of it,** or a finer one would be rewritten on every run.
+- **`Looks.level` is one call for a level,** giving the switch and the name the level carries, in place of the plan's
+  separate `switch` and `preset`; `Looks.for_app` is the app's own level.
+- **S-f doesn't go through a full `reap apply`:** the RP5 was set up from another thread's branch, and a full apply from
+  this one would undo that thread's settings. A harness hands `SettingsStep.apply` only RetroArch's shader lines.
 
 ## Decided by the user, in the design
 
