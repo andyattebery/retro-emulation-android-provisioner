@@ -114,6 +114,8 @@ from reap.appdata.shaders import (
     PRESET_EXT,
     SHADERS_FORMAT,
     TEXTURE_LINES,
+    WILDCARD,
+    OddPreset,
     ResolvedPreset,
     ShaderBuild,
     ShaderFacts,

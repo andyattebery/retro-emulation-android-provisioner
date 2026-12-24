@@ -157,10 +157,11 @@ def add_signing_block(zip_bytes: bytes, pairs: dict[int, bytes]) -> bytes:
 
 def make_apk(
     package, version_code, version_name="1.0", min_sdk=21, abis=("arm64-v8a",), certs=(b"cert-A",),
-    target_sdk=None, permissions=(), legacy=False,
+    target_sdk=None, permissions=(), legacy=False, files=None,
 ) -> bytes:
+    """`files` holds more members of the APK, such as its assets, by their path in it."""
     manifest = manifest_xml(package, version_code, version_name, min_sdk, target_sdk=target_sdk, permissions=permissions, legacy=legacy)
-    files = {"AndroidManifest.xml": manifest}
+    files = {"AndroidManifest.xml": manifest, **(files or {})}
     for abi in abis:
         files[f"lib/{abi}/libmain.so"] = b"\x7fELF"
     apk = make_zip(files)

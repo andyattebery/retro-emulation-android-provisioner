@@ -180,6 +180,7 @@ class ShaderFacts:
     values: dict[str, ShaderValues] = field(default_factory=dict)
     shaders: dict[str, ShaderFile] = field(default_factory=dict)
     parameters: dict[str, dict[str, ShaderParameter]] = field(default_factory=dict)
+    _declared: dict[str, dict[str, ShaderParameter]] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _text_field("app", self.app)
@@ -202,12 +203,15 @@ class ShaderFacts:
 
     def declared(self, shader: str) -> dict[str, ShaderParameter]:
         """Each parameter the pass file `shader` declares, itself and through its includes, in the order its files are
-        read. The first declaration of an id stands; the reader refuses a pass file whose files declare one two ways."""
-        merged: dict[str, ShaderParameter] = {}
-        for file in self.shaders[shader].reads:
-            for name, parameter in self.parameters[file].items():
-                merged.setdefault(name, parameter)
-        return merged
+        read. The first declaration of an id stands; the reader refuses a pass file whose files declare one two ways.
+        Worked out once for each pass file: don't change what it returns."""
+        if shader not in self._declared:
+            merged: dict[str, ShaderParameter] = {}
+            for file in self.shaders[shader].reads:
+                for name, parameter in self.parameters[file].items():
+                    merged.setdefault(name, parameter)
+            self._declared[shader] = merged
+        return self._declared[shader]
 
 
 def float32(value: float) -> float:
@@ -422,6 +426,12 @@ class UnusablePreset(ValueError):
     """A preset reap can't use. Its text is the reason, as `unusable` stores it."""
 
 
+class OddPreset(UnusablePreset):
+    """A chain RetroArch refuses in a way no preset of the pack shows: references more than 16 deep, first references
+    that end at a file with no passes, a later reference that lists passes. The reader reports one as a scanner
+    problem, so no stored file holds its reason."""
+
+
 @dataclass(frozen=True)
 class ResolvedPreset:
     """A preset as RetroArch loads it by itself: the root's passes and textures, each parameter the passes declare, in
@@ -464,7 +474,7 @@ def _root(facts: ShaderFacts, path: str, file: ShaderPreset | ShaderValues) -> t
     depth = 1
     while file.reference:
         if depth > MAX_REFERENCE_DEPTH:
-            raise UnusablePreset(f"its references run more than {MAX_REFERENCE_DEPTH} deep: {path}")
+            raise OddPreset(f"its references run more than {MAX_REFERENCE_DEPTH} deep: {path}")
         path = file.reference[0]
         file = _referenced(facts, path)
         depth += 1
@@ -491,7 +501,7 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
     path = preset + PRESET_EXT
     root_path, root = _root(facts, path, start)
     if not _lists_passes(root):
-        raise UnusablePreset(f"its first references lead to a file that lists no passes: {root_path}")
+        raise OddPreset(f"its first references lead to a file that lists no passes: {root_path}")
     for each in root.passes:
         if WILDCARD in each.shader:
             raise _wildcard(each.shader)
@@ -510,8 +520,10 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
         held(each.path)
     parameters: dict[str, ShaderParameter] = {}
     for each in root.passes:
-        for name, parameter in facts.declared(each.shader).items():
-            parameters.setdefault(name, parameter)
+        declared = facts.declared(each.shader)
+        new = declared.keys() - parameters.keys()  # most passes of a large preset declare what an earlier one did
+        if new:
+            parameters.update((name, parameter) for name, parameter in declared.items() if name in new)
     values = {name: parameter.default for name, parameter in parameters.items()}
 
     def lay(file_path: str, file: ShaderPreset | ShaderValues) -> None:
@@ -536,6 +548,6 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
         for reference in start.reference[1:]:
             later_path, later = _root(facts, reference, _referenced(facts, reference))
             if _lists_passes(later):
-                raise UnusablePreset(f"a reference after the first leads to a preset that lists passes: {later_path}")
+                raise OddPreset(f"a reference after the first leads to a preset that lists passes: {later_path}")
         gather(path, start, 0)
     return ResolvedPreset(root.passes, textures, parameters, values)

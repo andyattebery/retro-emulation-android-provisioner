@@ -13,7 +13,8 @@ from reap.appdata import Input, Native, Place, Scan, Key, StoredScan, dump_store
 @dataclass
 class Report:
     """A scan's report, in scanning.md's sections. `against` names what was stored, None when nothing was. The cores'
-    report (reap.scan.cores) words its header and its nothing-stored line in its own _against and _nothing_stored."""
+    report (reap.scan.cores) words its header and its nothing-stored line in its own _against and _nothing_stored, and
+    the shader facts' (reap.scan.shaderpack) its whole first line, in _header."""
 
     app: str
     release: str
@@ -40,8 +41,11 @@ class Report:
         systems = f", with {_count(self.systems, 'system')}" if self.systems else ""
         return f"No stored scan yet: {_count(self.keys, 'key')} in {_count(self.places, 'place')}{systems}. Accept to store them."
 
+    def _header(self) -> str:
+        return f"{self.app} {self.release} ({self.commit[:7]}) against {self._against()}"
+
     def render(self) -> str:
-        lines = [f"{self.app} {self.release} ({self.commit[:7]}) against {self._against()}"]
+        lines = [self._header()]
         for title, items in (
             ("Scanner problem", self.problems),
             ("Broken", self.broken),

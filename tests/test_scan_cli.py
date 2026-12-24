@@ -12,13 +12,18 @@ from reap.appdata import (
     Alternative, Build, Facts, Place, Native, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
     load_mapping, load_model, load_stored, place_item, key_item, save_model, save_stored,
 )
+from reap.appdata import load_shaders, resolve_preset
 from reap.errors import ScanError
+from reap.net import Http
+from reap.pack.fetch import PACK_API
 from reap.scan import models
 from reap.scan.apps.native import Frame, PerGame, Read, Stated
 from reap.scan.cli import main
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
+from tests.fakenet import FakeWeb, Page
 from tests.fakes import FakeAdb, FakeDevice
+from tests.test_scan_shaderpack import CHAIN as SHADER_PACK, apk as shader_apk, web as shader_web
 from tests.test_scan_display import NOVA_DISPLAY
 from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers, press
 
@@ -696,3 +701,82 @@ def test_an_unknown_core_is_an_error(tmp_path):
     code, _out, err = run_cores(tmp_path, BranchCache({}), "scan", "nope")
     assert code == 1
     assert "reap-scan: error: unknown core nope; Specs exist for: app" in err
+
+
+# reap-scan shaders
+
+def shader_data(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    (data / "defaults.yaml").write_text('apps:\n  retroarch: {pack_id: "487343354", package: com.retroarch.aarch64}\n', encoding="utf-8")
+    return data
+
+
+def run_shaders(tmp_path, *argv, http=None):
+    out, err = io.StringIO(), io.StringIO()
+    code = main(["--workspace", str(tmp_path), "shaders", *argv], out=out, err=err, data=shader_data(tmp_path), http=http)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_shaders_scan_then_accept_then_no_change(tmp_path):
+    pack = shader_apk(tmp_path, SHADER_PACK)
+    code, out, _err = run_shaders(tmp_path, "scan", "--apk", str(pack))
+    assert code == 0 and "No stored facts yet: 3 presets (0 unusable), 2 values files, 1 shader file, 2 parameters." in out
+    assert not (tmp_path / "data" / "shaders").exists()
+    code, out, _err = run_shaders(tmp_path, "accept", "--apk", str(pack))
+    assert code == 0
+    assert out == "retroarch shaders: accepted 1.22.2_GIT (build 1763607214): 3 presets (0 unusable), 2 values files, 1 shader file, 2 parameters\n"
+    assert resolve_preset(load_shaders(tmp_path / "data" / "shaders", "retroarch"), "top").values == {"sat": 1.5, "warpY": 0.1}
+    code, out, _err = run_shaders(tmp_path, "scan", "--apk", str(pack))
+    assert code == 0 and out.splitlines()[1:] == ["  No change."]
+
+
+def test_shaders_scan_reports_a_changed_pack(tmp_path):
+    run_shaders(tmp_path, "accept", "--apk", str(shader_apk(tmp_path, SHADER_PACK)))
+    newer = shader_apk(tmp_path, {**SHADER_PACK, "crt/mid.slangp": '#reference "one.slangp"\nsat = "1.35"\n'}, version_code=1771000000, name="new.apk")
+    code, out, _err = run_shaders(tmp_path, "scan", "--apk", str(newer))
+    assert code == 0  # a change isn't Broken
+    assert "  Changed (2):" in out and "    preset crt/mid: values (sat)" in out
+
+
+def test_shaders_accept_refuses_an_apk_of_another_package(tmp_path):
+    other = shader_apk(tmp_path, SHADER_PACK, package="com.retroarch", name="other.apk")
+    code, out, _err = run_shaders(tmp_path, "accept", "--apk", str(other))
+    assert code == 1
+    assert "other.apk is com.retroarch, not reap's RetroArch, com.retroarch.aarch64" in out
+    assert "not accepted while a scanner problem is open or anything is Broken" in out
+    assert not (tmp_path / "data" / "shaders").exists()
+
+
+def test_a_shader_scanner_problem_stops_accept_and_fails_scan(tmp_path):
+    odd = shader_apk(tmp_path, {**SHADER_PACK, "crt/odd.slangp": "sat = 1\n"})
+    for action in ("scan", "accept"):
+        code, out, _err = run_shaders(tmp_path, action, "--apk", str(odd))
+        assert code == 1 and "  Scanner problem (1):" in out and "crt/odd.slangp: it has no #reference line and no shaders line" in out
+    assert not (tmp_path / "data" / "shaders").exists()
+
+
+def test_shaders_accept_replaces_a_stored_file_it_cant_read(tmp_path):
+    pack = shader_apk(tmp_path, SHADER_PACK)
+    run_shaders(tmp_path, "accept", "--apk", str(pack))
+    stored = tmp_path / "data" / "shaders" / "retroarch.json"
+    stored.write_text(stored.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    code, _out, err = run_shaders(tmp_path, "scan", "--apk", str(pack))
+    assert code == 1 and "edited by hand" in err
+    code, _out, err = run_shaders(tmp_path, "accept", "--apk", str(pack))
+    assert code == 0 and "the stored facts can't be read, so they're replaced" in err
+    assert load_shaders(tmp_path / "data" / "shaders", "retroarch") is not None
+
+
+def test_shaders_scan_without_an_apk_downloads_the_packs(tmp_path):
+    body = shader_apk(tmp_path, SHADER_PACK).read_bytes()
+    net = shader_web(body)
+    code, out, _err = run_shaders(tmp_path, "scan", http=Http(transport=net))
+    assert code == 0 and "No stored facts yet: 3 presets" in out
+    assert len(list((tmp_path / "var" / "sources" / "apks").glob("*.apk"))) == 1
+    assert (tmp_path / "var" / "cache" / "packs" / "v9.0.0" / "pack.json").exists()
+
+
+def test_shaders_scan_says_when_the_apk_cant_be_fetched(tmp_path):
+    code, out, _err = run_shaders(tmp_path, "scan", http=Http(transport=FakeWeb({f"{PACK_API}/releases/latest": Page(status=500)})))
+    assert code == 1 and "retroarch shaders: couldn't fetch its APK:" in out and "HTTP 500" in out
