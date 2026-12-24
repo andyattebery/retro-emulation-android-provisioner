@@ -369,6 +369,10 @@ the item, and where the detail is.
   settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
   raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`. The branches go into
   `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
+- 2026-12-24 display plan 4 → whoever reads ARMSX2's next release: its development version has the settings redesigned, Graphics API
+  included, and the scanner stops there. Its four by-hand display lines are for 3.0.5. (plans/2026-12-24-display-4-settings.md, Task 12)
+- 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
+  `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
   RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
   multiple RetroArch shows against the rule's; E, whether shared storage ignores case.
