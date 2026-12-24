@@ -4,7 +4,9 @@ import pytest
 
 from reap.access import LEGACY, SCOPED, Access
 from reap.appdata import Alternative, Apps, Build, Condition, Facts, Key, ListRule, Mover, Place, data_dir
-from reap.settings.places import AppContext, Located, absolute, locate, move, named_after_pad, switched_off, system_files, volume_of
+from reap.settings.places import (
+    AppContext, Located, absolute, conditions, locate, move, named_after_pad, switched_off, system_files, volume_of,
+)
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped
 
 apps = Apps()
@@ -277,6 +279,33 @@ def test_a_place_a_key_switches_off_names_the_key_and_the_value_read():
                     at=(Alternative("app_external", "extra.ini", when="key", if_=(Condition("prefs", ("on",), "true"),)),)),
     )
     assert switched_off(context("example", facts=private, read_key=lambda f, k: "false"), "extra") is None  # private
+
+
+def test_a_condition_is_judged_by_the_value_given_for_its_level():
+    # retroarch.cfg as a device has it: shaders off for the app, and the gl driver
+    held = {("video_shader_enable",): "false", ("video_driver",): "gl"}
+    ctx = retroarch_ctx(read_key=lambda file, key: held.get(key))
+    snes = Scoped(library_name="Snes9x", content_folder="snes")
+    switch, auto, driver = (("retroarch.cfg", (key,)) for key in ("video_shader_enable", "auto_shaders_enable", "video_driver"))
+    assert [(c.file, c.key, c.is_) for c in conditions(ctx, "content_folder_preset")] == [
+        (*switch, "true"), (*auto, "true"), (*driver, "vulkan")]
+    assert locate(ctx, "content_folder_preset", scoped=snes).path is None
+    assert switched_off(ctx, "content_folder_preset")[0].key == ("video_shader_enable",)
+    level = {switch: "true", driver: "vulkan"}  # what the folder's override will hold; auto_shaders_enable reads as its default
+    assert locate(ctx, "content_folder_preset", scoped=snes, given=level).path == f"{STORAGE}/RetroArch/config/Snes9x/snes.slangp"
+    assert switched_off(ctx, "content_folder_preset", level) is None
+    condition, value = switched_off(ctx, "content_folder_preset", {switch: "true"})
+    assert (condition.key, value) == (("video_driver",), "gl")
+    condition, value = switched_off(ctx, "content_folder_preset", {**level, auto: "false"})
+    assert (condition.key, value) == (("auto_shaders_enable",), "false")
+    assert locate(ctx, "global_preset", given=level).path == f"{STORAGE}/RetroArch/config/global.slangp"
+
+
+def test_given_values_change_nothing_for_a_place_without_them():
+    ctx = retroarch_ctx()
+    core = Scoped(library_name="Snes9x")
+    assert locate(ctx, "core_override", scoped=core, given={("retroarch.cfg", ("video_driver",)): "vulkan"}) == locate(ctx, "core_override", scoped=core)
+    assert conditions(ctx, "retroarch.cfg") == ()
 
 
 def test_every_shipped_scoped_path_is_filled_or_refused():  # no path is used with a placeholder left in it

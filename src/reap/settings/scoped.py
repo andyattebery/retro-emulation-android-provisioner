@@ -5,9 +5,10 @@ a frontend's emulator for each enabled system (`_frontend`), and the cores' and 
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from reap.appdata import Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
+from reap.appdata import NO_SHADER, Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
@@ -16,6 +17,7 @@ from reap.settings.files import AppWork, Reads, _listing
 from reap.settings.formats import FormatError, parse
 from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.rules import Fit
+from reap.settings.shaders import Looks
 from reap.settings.wanted import (
     Instruction, KeyChange, Note, Scoped, app_wanted, frontend_changes, rescope, your_folder,
 )
@@ -109,17 +111,23 @@ def _below(changes: list, source: str) -> dict[tuple[str, tuple[str, ...]], str]
 
 
 def _sets(effects: dict[str, InEffect], where: str) -> bool:
-    """Whether any setting in `effects` (effective's) takes its value from `where`, such as `cores.snes9x.settings`."""
-    return any(each.where == where for each in effects.values())
+    """Whether any setting in `effects` (effective's) takes a value of yours from `where`, such as
+    `cores.snes9x.settings`. A built-in value there, as a system's built-in look is, isn't something you set."""
+    return any(each.where == where and each.yours for each in effects.values())
 
 
 def _no_folder_notes(resolved: Resolved, settings: dict[str, Setting], app: str) -> list[Note]:
     """For an app with no file per content folder, a note for each enabled system it runs whose own settings the
     config sets: those settings don't reach it (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
+    def asked(system: str) -> dict[str, InEffect]:
+        """The system's values, less a shader of `none`: an app with no file per folder has none already."""
+        effects = effective(resolved, settings, app=app, system=system)
+        return {name: each for name, each in effects.items() if not (settings[name].type == "shader" and each.value == NO_SHADER)}
+
     return [
         Note(f"{app}: has no file per folder, so systems.{system}.settings don't apply to it")
         for system, _spec in _runs(resolved.values, app)
-        if _sets(effective(resolved, settings, app=app, system=system), f"systems.{system}.settings")
+        if _sets(asked(system), f"systems.{system}.settings")
     ]
 
 
@@ -149,13 +157,15 @@ def _frame(stored: StoredCore, core: str, system: str, screen: Screen | None) ->
 class _Level:
     """What reap wants in one core's or one system's file: `name`, the core or the system, `label` it goes by in a note,
     `scoped` its file's names, `changes` what `app_wanted` gives for its values, and `below`, what each key compares as
-    where the file doesn't hold it: the wanted value of the file below."""
+    where the file doesn't hold it: the wanted value of the file below. `look` is the level's look in effect, for an
+    app whose mapping has a shader block."""
 
     name: str
     label: str
     scoped: Scoped
     changes: list[KeyChange | Instruction | Note]
     below: dict[tuple[str, tuple[str, ...]], str]
+    look: InEffect | None = None
 
     def differs(self, source: str) -> bool:
         """Whether any value wanted here, among the keys of `source`, isn't what applies without the file."""
@@ -172,13 +182,15 @@ def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Not
     ]
 
 
+LATER = "its own files aren't there yet; its per-core and per-system files follow on a later run"
+
 # The work, with the device.
 
 
 def _scoped(
     apps: Apps, settings: dict[str, Setting], run: DeviceRun, reads: Reads, work: AppWork,
     wanted: list[KeyChange | Instruction | Note], arrangement: Arrangement | None, storage: str, screen: Screen | None,
-    pending: dict[str, str],
+    pending: dict[str, str], looks: Looks | None = None,
 ) -> list[KeyChange | Note]:
     """The app's changes in the files of its scoped places, one file per scope value
     (docs/topics/writing.md#es-de-and-retroarchs-cores): a frontend's emulator for each enabled system, and the
@@ -186,7 +198,9 @@ def _scoped(
     isn't there yet, none: a scoped file is created only once the app's first run has made its own files. Then a
     change that would be written (one whose value differs from what applies without the file) gives one note in
     place of the work, its notes included; with none such, the work's notes stand alone. An own file inside a
-    `pending` place isn't asked for: it's neither read nor written until you pick it."""
+    `pending` place isn't asked for: it's neither read nor written until you pick it. `looks` is the app's looks, for
+    one whose mapping has a shader block: each level's switch goes into that level's changes, and its presets are
+    gathered there (reap.settings.shaders)."""
     key, mapping, facts = work.key, work.mapping, reads.facts
     own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
     own = {file for file in own if not any(within(facts, file, place) for place in pending)}
@@ -194,19 +208,21 @@ def _scoped(
     got: list[KeyChange | Note] = []
     if mapping.emulator is not None:
         got += _frontend(apps, run, key, mapping)
-    got += _layered(apps, settings, run, reads, work, wanted, arrangement, storage, screen, look=not missing)
+    got += _layered(apps, settings, run, reads, work, wanted, arrangement, storage, screen, look=not missing, looks=looks)
     if not missing:
         return got
-    if any(isinstance(item, KeyChange) and (item.below is None or item.value != item.below) for item in got):
-        return [Note(f"{key}: its own files aren't there yet; its per-core and per-system files follow on a later"
-                     " run")]
+    shaders = looks is not None and looks.wants()
+    if looks is not None:
+        looks.drop()
+    if shaders or any(isinstance(item, KeyChange) and (item.below is None or item.value != item.below) for item in got):
+        return [Note(f"{key}: {LATER}")]
     return [item for item in got if not isinstance(item, KeyChange)]
 
 
 def _layered(
     apps: Apps, settings: dict[str, Setting], run: DeviceRun, reads: Reads, work: AppWork,
     wanted: list[KeyChange | Instruction | Note], arrangement: Arrangement | None, storage: str, screen: Screen | None,
-    look: bool,
+    look: bool, looks: Looks | None = None,
 ) -> list[KeyChange | Note]:
     """The cores' and systems' settings in a layered stack: for each core of the enabled systems the app runs, the
     file of its `core` place, then each of its systems' files of the `content_folder` place, both the `stack` places
@@ -239,10 +255,17 @@ def _layered(
                                     _below(wanted, source), arrangement, storage, screen)
         located = reads.located(core_place, Scoped(library_name=stored.library_name))
         if located.path is None and located.how == "unknown" and off is not None:
-            unused += [level.name for level in levels if level.differs(source)]
+            unused += [
+                level.name for index, level in enumerate(levels)
+                if level.differs(source) or (looks is not None and _own_look(looks, levels, index))
+            ]
             continue
         folder = posixpath.dirname(located.path) if look and located.path is not None else None
         listed, notes = _listed(reads, key, folder)
+        if looks is not None and look:
+            _looks(reads, looks, levels, core_place, folder_place, source, listed)
+        elif looks is not None and any(level.look is not None for level in levels):
+            looks.pending = True
         got += notes + no_folder
         got += _core_files(reads, key, located, listed, levels, core_place, folder_place, wanted)
     if unused:
@@ -250,6 +273,75 @@ def _layered(
         got.append(Note(f"{key}: {'/'.join(condition.key)} is {value}, so the settings for {join_and(unused)} won't"
                         " take effect"))
     return got
+
+
+def _own_look(looks: Looks, levels: list[_Level], index: int) -> bool:
+    """Whether a level has a look of yours that isn't the look of the level below it: what its switch would carry."""
+    look, below = levels[index].look, looks.app_look if index == 0 else levels[0].look
+    return look is not None and look.yours and look.value != (below.value if below is not None else None)
+
+
+def _looks(
+    reads: Reads, looks: Looks, levels: list[_Level], core_place: str, folder_place: str | None, source: str,
+    listed: list[str],
+) -> None:
+    """One core's looks (docs/topics/writing.md#retroarchs-shader-presets): for the core's level, then each of its
+    systems', the switch added to the level's changes, so it goes into that level's file as any key does, and the
+    level's preset decided. A condition on the preset's place is judged by what reap wants in the level's file, else
+    what the device holds there: the level's own file, the core's, then the app's."""
+    there = {path.casefold() for path in listed}
+
+    def held(index: int) -> Callable[[tuple[str, tuple[str, ...]]], str | None]:
+        own = [(folder_place, levels[index].scoped)] if index > 0 and folder_place is not None else []
+
+        def read(ref: tuple[str, tuple[str, ...]]) -> str | None:
+            file, key = ref
+            for place, scoped in (own + [(core_place, levels[0].scoped)]) if file == source else []:
+                path = reads.located(place, scoped).path
+                if path is not None and path.casefold() in there:
+                    doc = reads.document(place, scoped)
+                    if doc is not None and doc.get(key) is not None:
+                        return doc.get(key)
+            return reads.read_key(file, key)
+
+        return read
+
+    before = looks.loaded()
+    below: str | None = None  # the name the core's level carries for its systems
+    for index, level in enumerate(levels):
+        scope = "core" if index == 0 else "content_folder"
+        if index > 0 and folder_place is None:
+            break
+        looks.own(looks.path_of(scope, level.scoped))
+        mine = {(each.file, each.key): each.value for each in level.changes if isinstance(each, KeyChange)}
+        under = looks.carried if index == 0 else below
+        change, name = looks.level(level.name, level.look, under, scope, level.scoped, mine, held(index))
+        if index == 0:
+            below = name
+        if change is not None:
+            level.changes.append(change)
+            if index == 0:  # what a system's switch compares as where its own file doesn't hold it
+                for other in levels[1:]:
+                    other.below[(change.file, change.key)] = change.value
+        elif index == 0 and level.look is not None:
+            # the core's look sets no switch here, so its file isn't rewritten: what it holds is what its systems are under
+            switch = looks.switch_ref
+            in_core = held(0)(switch) if _holds_in(reads, core_place, levels[0].scoped, switch[1], there) else None
+            for other in levels[1:]:
+                if in_core is not None:
+                    other.below[switch] = in_core
+    if looks.loaded() > before:
+        extension = posixpath.splitext(looks.path_of("core", levels[0].scoped) or "")[1]
+        looks.others(listed, extension)
+
+
+def _holds_in(reads: Reads, place: str, scoped: Scoped, key: tuple[str, ...], there: set[str]) -> bool:
+    """Whether a core's or a system's own file is on the device and holds a key."""
+    path = reads.located(place, scoped).path
+    if path is None or path.casefold() not in there:
+        return False
+    doc = reads.document(place, scoped)
+    return doc is not None and doc.get(key) is not None
 
 
 def _levels(
@@ -270,7 +362,8 @@ def _levels(
         fit = Fit(screen) if system is None else _frame(stored, core, system, screen)
         changes = app_wanted(key, work.mapping, apps.stored(key), settings, effects, arrangement, storage=storage, fit=fit)
         name, label = (core, f"cores.{core}") if system is None else (system, f"systems.{system}")
-        return _Level(name, label, scoped, changes, below)
+        shader = work.mapping.shader
+        return _Level(name, label, scoped, changes, below, effects.get(shader.setting) if shader is not None else None)
 
     known = [system for system, _spec in systems if system in folders] if per_folder else []
     notes = [_no_folder_known(key, system) for system, _spec in systems if per_folder and system not in folders]

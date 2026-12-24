@@ -13,6 +13,7 @@ _PROP_LINE = re.compile(r"^\[(?P<key>[^\]]+)\]: \[(?P<value>.*)\]$")
 _PACKAGE_LINE = re.compile(r"^package:(?P<package>\S+) versionCode:(?P<code>\d+)$")
 _DUMPSYS_KEYS = ("versionName", "firstInstallTime", "primaryCpuAbi")
 _TARGET_SDK = re.compile(r"^versionCode=.*\btargetSdk=(?P<n>\d+)")
+_DATA_DIR = re.compile(r"^dataDir=(?P<path>/\S*)")
 _USER_ID = re.compile(r"^(?:userId|appId)=(?P<n>\d+)")  # which spelling a given Android version prints isn't settled
 _GRANTED = re.compile(r"^(?P<name>[^:\s]+): granted=true\b")
 _REQUESTED = "requested permissions:"
@@ -45,6 +46,7 @@ class PackageInfo:
     uid: int | None = None  # `userId=` or `appId=`
     requested: frozenset[str] = frozenset()  # the `requested permissions:` block
     granted: frozenset[str] = frozenset()  # every permission shown `granted=true`, install or runtime
+    data_dir: str | None = None  # `dataDir=`, the app's own private folder, which adb can name and not read
 
 
 def parse_getprop(output: str) -> dict[str, str]:
@@ -135,6 +137,7 @@ def parse_dumpsys_package(output: str) -> PackageInfo | None:
         uid=_first_int(stripped, _USER_ID),
         requested=_requested(lines),
         granted=frozenset(match["name"] for match in map(_GRANTED.match, stripped) if match),
+        data_dir=next((match["path"] for match in map(_DATA_DIR.match, stripped) if match), None),
     )
 
 

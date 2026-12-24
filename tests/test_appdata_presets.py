@@ -1,0 +1,207 @@
+"""A shader preset file by what RetroArch would load from it (docs/topics/writing.md#retroarchs-shader-presets)."""
+
+import pytest
+
+from reap.appdata import (
+    Loaded,
+    ShaderFile,
+    ShaderParameter,
+    ShaderPass,
+    ShaderPreset,
+    ShaderTexture,
+    Unfollowed,
+    UnusablePreset,
+    differences,
+    loaded_pack,
+    loaded_text,
+    number_text,
+    preset_text,
+)
+from tests.test_appdata_shaders import SAT, WARP, facts
+
+ROOT = "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang"
+AT = "/storage/emulated/0/RetroArch/config/Snes9x/snes.slangp"
+GRID = ShaderParameter("Grid", 1.0, 0.0, 1.0, 0.05)
+# crt/one is one pass, as the CRT preset reap ships is: sat 1.2 and warpY 0.05 from the shader, and none of its own.
+# lcd/tex is one pass with a texture, and sets a value of its own, as handheld/simpletex_lcd does.
+PACK = facts(
+    presets={
+        "crt/one": ShaderPreset(passes=(ShaderPass("crt/shaders/one.slang", {"wrap_mode": "clamp_to_border", "srgb_framebuffer": "false", "float_framebuffer": "false", "mipmap_input": "false", "alias": "", "scale_type_x": "viewport", "scale_type_y": "viewport", "scale_x": "1.000000", "scale_y": "1.000000"}),)),
+        "lcd/tex": ShaderPreset(
+            passes=(ShaderPass("lcd/shaders/tex.slang", {"filter_linear": "true", "scale_type": "viewport"}),),
+            values={"GRID": "0.65"},
+        ),
+        "crt/gone": ShaderPreset(passes=(ShaderPass("crt/shaders/none.slang"),), unusable="a pass names a file the pack doesn't hold: crt/shaders/none.slang"),
+    },
+    shaders={"lcd/shaders/tex.slang": ShaderFile(("lcd/shaders/tex.slang",))},
+    parameters={"lcd/shaders/tex.slang": {"GRID": GRID}},
+)
+LOOK = {"sat": 1.0, "warpY": 0.0}
+
+
+def text(*lines):
+    return "".join(line + "\n" for line in lines)
+
+
+def loaded(*lines, at=AT):
+    return loaded_text(PACK, text(*lines), at, ROOT)
+
+
+def reference(preset="crt/one"):
+    return f'#reference "{ROOT}/{preset}.slangp"'
+
+
+def test_the_text_reap_writes_is_the_reference_and_the_numbers_that_differ():
+    assert preset_text(PACK, ROOT, "crt/one", LOOK) == text(reference(), 'sat = "1.000000"', 'warpY = "0.000000"')
+    assert preset_text(PACK, ROOT, "crt/one", {"sat": 1.2, "warpY": 0.0}) == text(reference(), 'warpY = "0.000000"')  # 1.2 is the pack's own
+    assert preset_text(PACK, ROOT, "crt/one") == text(reference())
+    # the shader's default for GRID is 1.0 and the preset's own value 0.65: the look's 1.0 isn't what the preset gives alone
+    assert preset_text(PACK, ROOT, "lcd/tex", {"GRID": 1.0}) == text(reference("lcd/tex"), 'GRID = "1.000000"')
+    assert preset_text(PACK, ROOT, "lcd/tex", {"GRID": 0.65}) == text(reference("lcd/tex"))
+
+
+def test_what_reap_writes_loads_as_the_look():
+    assert loaded_text(PACK, preset_text(PACK, ROOT, "crt/one", LOOK), AT, ROOT) == loaded_pack(PACK, "crt/one", LOOK)
+    assert loaded_pack(PACK, "crt/one", LOOK).values == {"sat": 1.0, "warpY": 0.0}
+    assert loaded_pack(PACK, "crt/one").values == {"sat": 1.2, "warpY": 0.05}
+    assert loaded_pack(PACK, "crt/one", LOOK).preset == "crt/one"
+
+
+def test_a_number_finer_than_six_places_is_what_the_file_gives_back():  # else every plan would rewrite it
+    fine = {"warpY": 0.0000004}
+    assert loaded_text(PACK, preset_text(PACK, ROOT, "crt/one", fine), AT, ROOT) == loaded_pack(PACK, "crt/one", fine)
+    assert loaded_pack(PACK, "crt/one", fine).values["warpY"] == 0.0
+
+
+def test_a_number_is_the_same_however_it_is_written():
+    wanted = loaded_pack(PACK, "crt/one", LOOK)
+    assert loaded(reference(), 'sat = "1.0"', "warpY = 0") == wanted
+    assert loaded(reference(), 'warpY = "0.000000"', 'sat = "1.000000"', 'profile = "2.0"') == wanted  # no pass declares profile
+    assert loaded(reference(), 'sat = "1.200000"', 'warpY = "0.000000"') != wanted
+    assert loaded(reference()) == loaded_pack(PACK, "crt/one")
+
+
+def test_a_relative_reference_is_followed_from_the_files_folder():
+    relative = "../../../../../.." + ROOT + "/crt/one.slangp"
+    assert loaded(f'#reference "{relative}"', 'sat = "1.0"', 'warpY = "0.0"') == loaded_pack(PACK, "crt/one", LOOK)
+    assert loaded(f'#reference "{relative}"').preset == "crt/one"
+
+
+def test_carriage_returns_are_read_as_retroarch_reads_them():  # Review Focus 1
+    crlf = text(reference(), 'sat = "1.000000"', 'warpY = "0.000000"').replace("\n", "\r\n")
+    assert loaded_text(PACK, crlf, AT, ROOT) == loaded_pack(PACK, "crt/one", LOOK)
+
+
+def full(*more, shader="shaders/one.slang"):
+    """The one pass of crt/one, as RetroArch saves a full preset (video_shader_write_preset) beside the pack's own."""
+    return text(
+        'shaders = "1"', 'feedback_pass = "0"', f'shader0 = "{shader}"', 'alias0 = ""', 'wrap_mode0 = "clamp_to_border"',
+        'mipmap_input0 = "false"', 'float_framebuffer0 = "false"', 'srgb_framebuffer0 = "false"',
+        'scale_type_x0 = "viewport"', 'scale_x0 = "1.000000"', 'scale_type_y0 = "viewport"', 'scale_y0 = "1.000000"', *more,
+    )
+
+
+def test_a_full_preset_retroarch_saved_loads_as_the_reference_does():
+    at = f"{ROOT}/crt/saved.slangp"  # paths in a full preset are relative to the file
+    assert loaded_text(PACK, full('sat = "1.000000"', 'warpY = "0.000000"'), at, ROOT) == loaded_pack(PACK, "crt/one", LOOK)
+    assert loaded_text(PACK, full(), at, ROOT) == loaded_pack(PACK, "crt/one")  # a number at the shader's default has no line
+    absolute = full('sat = "1.000000"', 'warpY = "0.000000"', shader=f"{ROOT}/crt/shaders/one.slang")
+    assert loaded_text(PACK, absolute, AT, ROOT) == loaded_pack(PACK, "crt/one", LOOK)
+    assert loaded_text(PACK, absolute, AT, ROOT).preset is None
+
+
+def test_a_missing_line_reads_as_retroarchs_default_for_it():
+    at = f"{ROOT}/crt/saved.slangp"
+    short = text('shaders = 1', 'shader0 = shaders/one.slang', 'scale_type0 = viewport')
+    assert loaded_text(PACK, short, at, ROOT) == loaded_pack(PACK, "crt/one")
+    assert loaded_text(PACK, short + 'scale0 = "1.0"\n', at, ROOT) == loaded_pack(PACK, "crt/one")
+
+
+@pytest.mark.parametrize("line", ['filter_linear0 = "true"', 'wrap_mode0 = "repeat"', 'mipmap_input0 = "true"', 'alias0 = "A"',
+                                  'float_framebuffer0 = "true"', 'srgb_framebuffer0 = "1"', 'frame_count_mod0 = "2"'])
+def test_a_pass_line_that_differs_is_a_difference(line):
+    at = f"{ROOT}/crt/saved.slangp"
+    changed = text('shaders = 1', 'shader0 = shaders/one.slang', 'scale_type0 = viewport', line)
+    assert loaded_text(PACK, changed, at, ROOT) != loaded_pack(PACK, "crt/one")
+
+
+def test_a_scale_is_read_by_its_type():
+    at = f"{ROOT}/crt/saved.slangp"
+
+    def scale(*lines):
+        return loaded_text(PACK, text('shaders = 1', 'shader0 = shaders/one.slang', *lines), at, ROOT).passes[0].scale
+
+    assert scale() is None  # no scale type: the pass runs at the size it is given
+    assert scale("scale_type0 = source", "scale0 = 2.0") == (("source", 2.0), ("source", 2.0))
+    assert scale("scale_type_x0 = absolute", "scale_x0 = 320") == (("absolute", 320), ("source", 1.0))
+    assert scale("scale_type0 = viewport", "scale_x0 = 0.5", "scale_y0 = 2") == (("viewport", 0.5), ("viewport", 2.0))
+    with pytest.raises(Unfollowed, match="scale type half"):
+        scale("scale_type0 = half")
+
+
+@pytest.mark.parametrize("lines, why", [
+    ((reference(), reference("lcd/tex")), "more than one #reference line"),
+    (('#reference "/storage/emulated/0/RetroArch/shaders/crt/one.slangp"',), "isn't in the app's shader pack"),
+    (('#reference ":/shaders/shaders_slang/crt/one.slangp"',), "starts with a folder RetroArch fills in"),
+    (('#reference "~/shaders/shaders_slang/crt/one.slangp"',), "starts with a folder RetroArch fills in"),
+    ((reference("crt/nope"),), "it references crt/nope.slangp, which the pack doesn't hold"),
+    ((f'#reference "{ROOT}/values/x.params"',), "it references values/x.params, which the pack doesn't hold"),
+    ((reference("crt/gone"),), "it references crt/gone, which reap can't use: a pass names a file the pack doesn't hold"),
+    ((reference(), 'shaders = "1"'), "it has a #reference line and lists passes too"),
+    (('shaders = "1"', f'shader0 = "{ROOT}/crt/shaders/nope.slang"'), "a pass names crt/shaders/nope.slang, which the pack doesn't hold"),
+    (('shaders = "2"', f'shader0 = "{ROOT}/crt/shaders/one.slang"'), "it lists 2 passes and has no shader1 line"),
+    (('shaders = "0"',), "neither a #reference line nor passes"),
+    (('sat = "1.0"',), "neither a #reference line nor passes"),
+    ((), "neither a #reference line nor passes"),
+    (('#include "other.slangp"',), "#include line"),
+    (("\ufeff" + reference(),), "neither a #reference line nor passes"),  # RetroArch doesn't skip a byte order mark
+])
+def test_a_file_reap_cannot_follow_says_why(lines, why):
+    with pytest.raises(Unfollowed) as info:
+        loaded(*lines)
+    assert why in str(info.value)
+
+
+def test_bytes_that_are_not_text_never_crash():  # Review Focus 1
+    odd = b'#reference "\xff\xfe"\nsat = "\xff"\n'.decode("utf-8", "surrogateescape")
+    with pytest.raises(Unfollowed):
+        loaded_text(PACK, odd, AT, ROOT)
+    assert loaded_text(PACK, reference() + '\nsat = "\udcff"\n', AT, ROOT).values["sat"] == 0.0  # strtod reads no number
+
+
+def test_a_texture_is_part_of_what_loads():
+    pack = facts(presets={"lcd/tex": ShaderPreset(
+        passes=(ShaderPass("crt/shaders/one.slang"),),
+        textures={"BG": ShaderTexture("lcd/png/paper.png", {"linear": "false"})},
+    )})
+    own = loaded_pack(pack, "lcd/tex")
+    assert own.textures["BG"].path == "lcd/png/paper.png" and own.textures["BG"].filter is False
+    listed = text('shaders = 1', f'shader0 = "{ROOT}/crt/shaders/one.slang"', 'textures = "BG"', f'BG = "{ROOT}/lcd/png/paper.png"', 'BG_linear = false')
+    assert loaded_text(pack, listed, AT, ROOT) == own
+    assert loaded_text(pack, listed.replace("BG_linear = false", "BG_linear = true"), AT, ROOT) != own
+    replaced = loaded_text(pack, text(f'#reference "{ROOT}/lcd/tex.slangp"', f'BG = "{ROOT}/lcd/png/other.png"'), AT, ROOT)
+    assert replaced.textures["BG"].path == "lcd/png/other.png" and replaced != own
+    with pytest.raises(Unfollowed, match="no path for it"):
+        loaded_text(pack, text('shaders = 1', f'shader0 = "{ROOT}/crt/shaders/one.slang"', 'textures = "BG"'), AT, ROOT)
+
+
+def test_differences_lists_each_number_that_differs():
+    device = loaded(reference(), 'sat = "0.95"', 'warpY = "0.02"')
+    assert differences(device, loaded_pack(PACK, "crt/one", LOOK)) == [("sat", 0.95, 1.0), ("warpY", 0.02, 0.0)]
+    assert differences(loaded_pack(PACK, "crt/one", LOOK), loaded_pack(PACK, "crt/one", LOOK)) == []
+
+
+def test_an_unusable_or_unknown_preset_is_no_look():
+    with pytest.raises(UnusablePreset):
+        loaded_pack(PACK, "crt/gone")
+    with pytest.raises(KeyError):
+        loaded_pack(PACK, "crt/nope")
+
+
+def test_number_text_is_the_shortest():
+    assert [number_text(value) for value in (1.0, 0.0, 0.95, 1.1, 1.2000000476837158, -2.0)] == ["1", "0", "0.95", "1.1", "1.2", "-2"]
+    assert [number_text(value) for value in (float("nan"), float("inf"), 1e39)] == ["nan", "inf", "inf"]
+
+
+def test_loaded_is_what_it_says():
+    assert isinstance(loaded_pack(PACK, "crt/one"), Loaded) and SAT.default == 1.2 and WARP.default == 0.05

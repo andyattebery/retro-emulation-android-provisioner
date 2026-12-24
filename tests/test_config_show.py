@@ -117,3 +117,16 @@ def test_a_built_in_value_yours_beats_is_marked_unused(tmp_path):
     assert rows["apps.dolphin.settings.display.resolution_scale_max"] == ["1", "(unused)"]
     assert rows["settings.display.resolution_scale_max"] == ["3", "config.yaml"]
     assert rows["cores.snes9x.builds"][0] != "(unused)"
+
+
+def test_a_shader_names_number_shows_the_tier_that_set_it():
+    resolved = Resolved(
+        values={"shaders": {"crt": {"presets": ["crt/crt-gdv-mini-ultra-trinitron"], "parameters": {"sat": 1.1, "warpY": 0.0}}}},
+        sources={("shaders", "crt", "presets"): "built-in defaults", ("shaders", "crt", "parameters", "warpY"): "built-in defaults",
+                 ("shaders", "crt", "parameters", "sat"): 'built-in model profile "rp-nova"'},
+        family=None,
+        layers=(),
+    )
+    rows = {line.split()[0]: line.split()[1:] for line in render(resolved).splitlines()}
+    assert rows["shaders.crt.parameters.sat"] == ["1.1", "built-in", "model", "profile", '"rp-nova"']
+    assert rows["shaders.crt.presets"] == ["[crt/crt-gdv-mini-ultra-trinitron]", "built-in", "defaults"]

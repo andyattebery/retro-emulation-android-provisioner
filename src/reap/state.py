@@ -7,7 +7,10 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-EMPTY = {"pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {}}
+EMPTY = {
+    "pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {},
+    "presets": {},
+}
 
 
 def now() -> str:
@@ -99,6 +102,23 @@ class DeviceState:
     def places_found(self, app: str) -> dict[str, str]:
         """Where reap last found each of the app's places, by place."""
         return {place: record["found"] for place, record in (self.data["places"].get(app) or {}).items()}
+
+    def presets_written(self, app: str, first_install_time: str | None) -> dict[str, str]:
+        """The shader presets reap wrote for the app, by path on the device: each one's text
+        (docs/topics/writing.md#what-reap-records). None of them where they were made under another firstInstallTime:
+        the app was reinstalled since."""
+        entry = self.data["presets"].get(app) or {}
+        if entry.get("first_install_time") != first_install_time:
+            return {}
+        return {path: record["text"] for path, record in (entry.get("written") or {}).items()}
+
+    def record_preset(self, app: str, path: str, text: str, first_install_time: str | None) -> None:
+        """A preset reap wrote, or found to be what the config says. Records from another install go first."""
+        entry = self.data["presets"].get(app) or {}
+        if entry.get("first_install_time") != first_install_time:
+            entry = {"first_install_time": first_install_time, "written": {}}
+        entry.setdefault("written", {})[path] = {"text": text, "at": now()}
+        self.data["presets"][app] = entry
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

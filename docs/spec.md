@@ -13,14 +13,15 @@ partly built. Updated 2026-12-24.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
-  (`reap-scan folders import`), the model probe (`reap-scan models`) and the shader pack's facts (`reap-scan shaders`),
-  which nothing uses yet. The four target models' controller facts are imported from the earlier probe; reap has probed
-  the Nova's triggers and read the RP5's screen.
+  (`reap-scan folders import`), the model probe (`reap-scan models`) and the shader pack's facts (`reap-scan shaders`).
+  The four target models' controller facts are imported from the earlier probe; reap has probed the Nova's triggers and
+  read the RP5's screen.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
+  - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack, where a look is one pack preset;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
@@ -35,7 +36,7 @@ partly built. Updated 2026-12-24.
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
   - the nightly run in [Maintenance](#maintenance);
-  - the shaders and core options in [Planned](#planned-later-revisions).
+  - a look made of several shader presets, and core options, in [Planned](#planned-later-revisions).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
@@ -251,6 +252,9 @@ checked, and on which device.
     one that may hold your games.
   - Whole-number scaling and an app's resolution can be worked out: reap goes by the model's screen, and by the size each
     core and app draws at.
+  - A shader is a **look**: a name in `shaders:`, a table that merges through the waterfall like everything else, so a
+    model's profile or yours changes one number of a look. `display.shader` takes a name, or `none`. reap manages a
+    system's shader only where a look is set for it.
   - Any value you set beats a built-in one, whether it's for every app or for one app, core or system. A setting nobody sets
     is left as the app has it.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
@@ -291,7 +295,8 @@ checked, and on which device.
     (copy-library's ES-DE layout), checked against ES-DE's systems.
   - `reap-scan shaders` reads the shader pack inside the RetroArch APK reap installs: every preset, the values files
     presets reference, and every parameter declared by a shader file a preset uses. The pack isn't in RetroArch's source, so this part
-    reads an APK where the others read git.
+    reads an APK where the others read git. A look in your config is checked against these facts when the config loads,
+    and a scan says Broken when a release takes away what a built-in look uses.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
     mapping uses has gone.
 - **Why:**
@@ -325,6 +330,9 @@ checked, and on which device.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
+  - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
+    shaders are switched on in that level's file alone. reap records each preset it wrote. One you changed on the device
+    since is left, and `plan` says what differs.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
@@ -371,8 +379,10 @@ where the check points.
 This lists what the feature does and why. How it works is decided when it is specified. It builds on
 features 12–14.
 
-- **Display:** shaders, and each core's own options, such as its resolution, added as settings
+- **Display:** a look made of several shader presets, a built-in look for each system it suits, a 120 Hz recipe, and
+  each core's own options, such as its resolution, added as settings
   ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
+- **Adopting what you set on the device:** reading a look, or any setting, back from an app into the config.
 
 ## Not doing
 

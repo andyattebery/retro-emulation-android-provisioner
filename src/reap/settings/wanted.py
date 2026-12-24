@@ -10,8 +10,8 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, find_key,
-    no_folder, text,
+    NO_SHADER, ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan,
+    find_key, no_folder, text,
 )
 from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
@@ -144,6 +144,10 @@ def _by_hand(
         if setting.device_wide or setting.input is not None or name not in effective:
             continue
         value = effective[name].value
+        if setting.type == "shader":  # a look is from another app's shader pack: nothing to do here by hand
+            if value != NO_SHADER and effective[name].yours:
+                got.append(_no_key(app, name))
+            continue
         if (rule := setting.rule_for(value)) is not None:
             if fit.missing is not None:
                 unsized.append(name)
@@ -238,12 +242,19 @@ def _unwritable_modifier(
     return None
 
 
+def _no_key(app: str, name: str) -> Note:
+    """Something you asked for that doesn't reach the app (docs/topics/writing.md#a-setting-an-app-cant-express)."""
+    return Note(f"{app} {name}: no key for it")
+
+
 def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
     """The settings the app has no route for, other than folders and a rule's inputs. The binds' swap carries
     `controls.layout`; an app without a modifier key has nothing a modifier route could write (a chord holds it, or the
-    app-level note says it can't be held)."""
+    app-level note says it can't be held); the mapping's shader block carries its setting."""
     for name, setting in settings.items():
         if setting.device_wide or setting.group == "folders" or setting.input is not None or name in mapping.settings:
+            continue
+        if mapping.shader is not None and name == mapping.shader.setting:
             continue
         if name == "controls.layout" and mapping.binds is not None:
             continue
@@ -264,12 +275,14 @@ def _no_key_notes(
     for name in _unrouted(mapping, settings, shape):
         if name not in effective or not effective[name].yours:
             continue
+        if settings[name].type == "shader" and effective[name].value == NO_SHADER:  # no shader is what it has already
+            continue
         if no_hotkeys and name.startswith("hotkeys."):
             if not hotkeys_noted:
                 got.append(Note(f"{app}: no hotkey keys"))
                 hotkeys_noted = True
             continue
-        got.append(Note(f"{app} {name}: no key for it"))
+        got.append(_no_key(app, name))
     return got
 
 

@@ -6,6 +6,10 @@ import yaml
 
 from reap.appdata import data_dir, dump_model, load_shaders, model_from, resolve_preset, save_model
 from reap.config.builtin import load_builtin, system_ids
+from reap.config.merge import Layer, merge_layers
+from reap.config.resolve import resolve
+from reap.config.validate import shader_problems
+from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
 from reap.scan.apps import SCANNERS
 from reap.scan.apps.native import Frame, PerGame, Read
@@ -77,6 +81,36 @@ def test_the_shipped_shader_facts_load_and_every_usable_preset_resolves():
     for name, preset in facts.presets.items():
         if preset.unusable is None:
             resolve_preset(facts, name)
+
+
+def test_every_built_in_shader_name_is_right_for_the_stored_facts():
+    """What breaks it: a look in defaults.yaml or a number in a profile that RetroArch's stored shader pack doesn't have.
+    The config checks only the looks your own tiers touch, so this is what stands in for the built-in ones."""
+    builtin = load_builtin()
+    facts = builtin.apps.shader_pack()
+    tables = [("defaults", builtin.defaults["shaders"])]
+    for profile in builtin.profiles:
+        layers = [Layer(1, "defaults", {"shaders": builtin.defaults["shaders"]}), Layer(3, profile["name"], {"shaders": profile.get("shaders", {})})]
+        tables.append((profile["name"], merge_layers(layers).values["shaders"]))
+    assert sorted(builtin.defaults["shaders"]) == ["crt", "game-boy", "lcd-grid"]
+    for where, table in tables:
+        assert [problem for name, entry in table.items() for problem in shader_problems(name, entry, facts)] == [], where
+
+
+def test_a_nova_gets_its_own_shader_numbers():
+    builtin = load_builtin()
+
+    def table(model, soc):
+        facts = DeviceFacts("X1", "X1", "Retroid", model, "x", soc, ("arm64-v8a",), 33, 3)
+        return resolve(builtin, {}, facts)
+
+    nova, rp5 = table("Retroid Pocket Nova", "QCS8550"), table("Retroid Pocket 5", "SM8250")
+    assert nova.values["shaders"]["crt"]["parameters"] == {"warpY": 0.0, "sat": 1.1}
+    assert nova.sources[("shaders", "crt", "parameters", "sat")] == 'built-in model profile "rp-nova"'
+    assert nova.values["shaders"]["game-boy"]["parameters"] == {
+        "GRID_INTENSITY": 0.9, "DARKEN_GRID": 0.15, "BACKGROUND_INTENSITY": 0.8, "DARKEN_COLOUR": 0.25}
+    assert rp5.values["shaders"]["crt"]["parameters"] == {"warpY": 0.0, "sat": 1.0}
+    assert "parameters" not in rp5.values["shaders"]["game-boy"]  # the pack's own numbers
 
 
 def test_every_core_s_facts_hold_the_frames_its_spec_reads():

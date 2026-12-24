@@ -60,3 +60,24 @@ def test_a_state_file_from_before_one_pack_file_loads_and_drops_the_variant(tmp_
     assert (state.data["pack"], state.data["obtainium_import"]) == ({"tag": "v7.19.0"}, sent)
     state.save()
     assert "variant" not in path.read_text(encoding="utf-8")
+
+
+def test_a_preset_reap_wrote_is_on_record_until_the_app_is_reinstalled(tmp_path, monkeypatch):
+    monkeypatch.setattr(state_module, "now", lambda: "2026-12-24T17:00:00+00:00")
+    path = tmp_path / "S1" / "state.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"pack": None, "apps": {}, "cores": {}, "settings": {}, "places": {}}))
+    state = DeviceState.load(path)  # a file from before the section gets it
+    installed = "2026-12-24 00:00:17"
+    assert state.presets_written("retroarch", installed) == {}
+    state.record_preset("retroarch", "/sd/config/Snes9x/snes.slangp", "#reference \"a\"\n", installed)
+    state.record_preset("retroarch", "/sd/config/Mesen/nes.slangp", "#reference \"b\"\n", installed)
+    state.save()
+    state = DeviceState.load(path)
+    assert state.presets_written("retroarch", installed) == {
+        "/sd/config/Snes9x/snes.slangp": "#reference \"a\"\n", "/sd/config/Mesen/nes.slangp": "#reference \"b\"\n"}
+    assert json.loads(path.read_text())["presets"]["retroarch"]["written"]["/sd/config/Mesen/nes.slangp"]["at"] == "2026-12-24T17:00:00+00:00"
+    assert state.presets_written("retroarch", "2026-12-25 09:00:00") == {}  # reinstalled: its records are another install's
+    assert state.presets_written("ppsspp", installed) == {}
+    state.record_preset("retroarch", "/sd/config/Mesen/nes.slangp", "#reference \"c\"\n", "2026-12-25 09:00:00")
+    assert state.presets_written("retroarch", "2026-12-25 09:00:00") == {"/sd/config/Mesen/nes.slangp": "#reference \"c\"\n"}

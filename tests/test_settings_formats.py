@@ -246,3 +246,16 @@ def test_every_other_format_has_no_handler(format):
     assert set(FORMATS_HANDLED) <= set(FORMATS)
     with pytest.raises(FormatError, match=f"^{format}: no handler"):
         parse(format, b"")
+
+
+def test_a_shader_preset_is_read_by_retroarchs_rules_and_never_edited_in_place():
+    data = b'#reference "/data/user/0/p/shaders/shaders_slang/crt/x.slangp"\r\nsat = "1.000000"\r\nwarpY = 0 # flat\r\n\xff\n'
+    doc = parse("shader_preset", data)
+    assert doc.references == ["/data/user/0/p/shaders/shaders_slang/crt/x.slangp"]
+    assert doc.get(("sat",)) == "1.000000" and doc.get(("warpY",)) == "0" and doc.get(("mode",)) is None
+    assert doc.keys() == [("sat",), ("warpY",)]
+    assert doc.render() == data and doc.text.encode("utf-8", "surrogateescape") == data
+    with pytest.raises(FormatError, match="written whole"):
+        doc.set(("sat",), "0.9")
+    odd = parse("shader_preset", b'#include "other.slangp"\nsat = 1\n')  # never a failed parse: loaded_text says why it's left
+    assert odd.keys() == [] and odd.text == '#include "other.slangp"\nsat = 1\n'

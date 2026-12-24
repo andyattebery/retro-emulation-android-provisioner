@@ -294,8 +294,21 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
 
 def _uses(data_dir: Path) -> tuple[shaderpack.Use, ...]:
     """What reap's built-in shader names use of the pack, which a scan reports as Broken when the pack no longer gives
-    it. None yet: reap has no built-in shader names."""
-    return ()
+    it: for each look of `shaders:` in defaults.yaml, its preset and every parameter id it or a built-in profile sets
+    for it; a profile that gives a look presets of its own is a use of its own."""
+    defaults = yaml.safe_load((data_dir / "defaults.yaml").read_text(encoding="utf-8")) or {}
+    profiles_file = data_dir / "profiles.yaml"
+    profiles = (yaml.safe_load(profiles_file.read_text(encoding="utf-8")) or {}).get("profiles", []) if profiles_file.exists() else []
+    uses: dict[tuple[str, str], set[str]] = {}
+    base: dict[str, str] = {}
+    for label, table in [("shaders", defaults.get("shaders") or {}), *((f"profile {p.get('name')}", p.get("shaders") or {}) for p in profiles)]:
+        for name, entry in table.items():
+            presets = entry.get("presets") or ([base[name]] if name in base else [])
+            if label == "shaders" and presets:
+                base[name] = presets[0]
+            for preset in presets:
+                uses.setdefault((name, preset), set()).update(entry.get("parameters") or {})
+    return tuple(shaderpack.Use(f"shaders.{name}", preset, tuple(sorted(ids))) for (name, preset), ids in sorted(uses.items()))
 
 
 def _shaders(args: argparse.Namespace, workspace: Workspace, data_dir: Path, http: Http | None, out: TextIO, err: TextIO) -> int:

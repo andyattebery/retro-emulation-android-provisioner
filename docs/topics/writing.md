@@ -36,8 +36,8 @@ Within the step:
       ([Closing an app](#closing-an-app)).
    5. **Changes:** each setting by its mapping's route, in the mapping's order, each folder by
       [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
-      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), and your [system
-      files](#system-files).
+      per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), its shader presets, and
+      your [system files](#system-files).
    6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
       listed once for each text, but one reap can see isn't done, such as a folder to pick, on every run until it is
       ([What reap records](#what-reap-records)).
@@ -79,7 +79,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
   path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
-  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`.
+  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`. A shader preset's lines are in
+  [RetroArch's shader presets](#retroarchs-shader-presets).
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
@@ -253,7 +254,10 @@ per-system changes, from the config without listing any core's folder or reading
 gamelist already there, and then lists none of them. Where that work wants any change, `plan` gives one note in
 their place, `<app>: its own files aren't there yet; its per-core and per-system files follow on a later run`, and
 the other notes the work gave (a core with no facts, say) are dropped with the changes. Where it wants none, its
-notes are listed as usual.
+notes are listed as usual. An app's shader presets wait the same way. When the app's own files have appeared by the time
+`apply` gets to it, as RetroArch's do once the cores step has opened it, those files still aren't written, since the
+plan showed none of their changes: one pending outcome says `its per-core and per-system files follow on the next run;
+run reap again`.
 
 ### Closing an app
 
@@ -519,7 +523,7 @@ enabled system (ES-DE's gamelists), and a core's and a system's settings in the 
 (RetroArch's overrides). Each file is found like any other place, with its path's placeholders filled for one core,
 folder or system (`{library_name}`, `{content_folder}`, `{system}`), and goes by the file route ([The file
 route](#the-file-route)); one that isn't there is created ([Files that don't exist
-yet](#files-that-dont-exist-yet)). The step takes only the places the two sections below describe, so no other
+yet](#files-that-dont-exist-yet)). The step takes only the places the three sections below describe, so no other
 scoped place is written: not a remap, a core's options or a game's file. A path holding a placeholder reap has no
 value for, `{game}`, `{game_id}` or `{controller}`, is refused before it's used. The step names no app: what
 follows comes from each app's places and mapping.
@@ -612,6 +616,138 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
 - **A core's options** (`cores.<core>.options`) aren't built yet, so refused
   ([configuration.md](configuration.md#validation)).
+
+### RetroArch's shader presets
+
+A look ([settings.md](settings.md#shaders)) reaches an app whose mapping has a `shader` block
+([scanning.md](scanning.md#appyaml-the-mapping)), which is RetroArch. The block names the switch that turns the app's
+shaders on, `video_shader_enable`, and where its shader pack is; the preset files are the stored scan's `shader_preset`
+places ([scanning.md](scanning.md#places)).
+
+**The levels.** RetroArch loads one preset, the first it finds: the game's, the content folder's, the core's, then
+`global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below.
+reap writes three of them:
+
+| level | its look | its preset | the switch goes in |
+|---|---|---|---|
+| the app | `display.shader` under `apps.<app>.settings`, else `settings:` | `global.slangp` | `retroarch.cfg` |
+| a core of an enabled system | the same with `cores.<core>.settings` first | `<library_name>/<library_name>.slangp` | the core's override |
+| an enabled system | the same with `systems.<system>.settings` first | `<library_name>/<folder>.slangp` | the system's override |
+
+A level's look is the value in effect there, yours before a built-in one
+([settings.md](settings.md#overrides-for-one-app-core-or-system)), so a level inherits the look of the level below.
+A system whose folder has its core's name but for case has no level of its own, as for its override: the core's
+preset is that system's.
+
+**Whether a level's preset can load.** The stored scan gives a preset place its conditions: `video_shader_enable` is
+true, `auto_shaders_enable` is true, and `video_driver` is `vulkan`, since the pack's presets are Slang ones. An
+override can set any of the three for one core or one folder, so each is judged by the value in effect at the level: what
+reap wants in that level's file, else what that level's override holds on the device, then the core's, then
+`retroarch.cfg`, then the key's stored default.
+
+| the level's look | the conditions | reap |
+|---|---|---|
+| a name | all hold, the switch counted as true | sets the switch to true in the level's file, and decides the preset (below) |
+| a name | one doesn't | writes neither, with one note for the app |
+| `none` | either | sets the switch to false in the level's file. It never writes or removes a preset |
+| no look at any level | either | touches nothing there: the switch and any preset stay as they are |
+
+- **The switch is a key like any other** in the level's file ([RetroArch's per-core and per-system
+  files](#retroarchs-per-core-and-per-system-files)): added where it differs from what applies without it, rewritten
+  wherever the file already holds it. Where the level below has no look, what applies without it is what the device
+  holds there. So `none` for one system switches it off on a device where you turned shaders on for everything.
+- **While `auto_overrides_enable` is off,** a core's and a system's switch can't be written, so nor is their preset;
+  that section's note names the cores and systems whose look your config set.
+- **Where a name can't load,** the note depends on the key:
+  - one a setting writes: `retroarch: a shader needs video_driver vulkan and it is gl here, so none is written;
+    apps.retroarch.settings.display.backend: vulkan turns them on`. It prints once, for a built-in look too, since
+    otherwise a device would get no shader and no word why. Where the app's own setting isn't what keeps a look out,
+    as with a driver set for one core, or where only some levels are kept out, it names them and gives no advice: `… and
+    it is gl for nintendo_64, so none is written for it`;
+  - one no setting writes: `retroarch: auto_shaders_enable is false, so the shaders for nintendo_snes won't take effect`,
+    naming only the levels whose look your config set.
+
+**The preset at a level whose look can load.** The file reap writes is the form RetroArch itself saves: a
+`#reference` to the pack's preset by its absolute path, then a line for each of the look's numbers that isn't what the
+preset gives alone, sorted by id.
+
+```
+#reference "/data/user/0/com.retroarch.aarch64/shaders/shaders_slang/crt/crt-gdv-mini-ultra-trinitron.slangp"
+sat = "1.000000"
+warpY = "0.000000"
+```
+
+A preset isn't a file of independent keys: a line left over from another look changes this one. So reap writes the
+whole file, never a line of it, and when it writes is the rule:
+
+| the file | reap |
+|---|---|
+| isn't there, and the look isn't the level below's | creates it |
+| isn't there, and the look is the level below's | nothing: the file below serves |
+| loads what the config's look loads | nothing to write. Where it isn't on record as written, `plan` lists it, `record … is your config's look already; reap takes it as its own`, and `apply` records it, so it is reap's from then on |
+| is the text reap last wrote there, or loads what that text loads, and not what the config's look loads | rewrites it, so a number you change in `shaders:` reaches the device, and a system's file from before follows a look you moved to its core |
+| anything else: changed in RetroArch's menu, or there before reap wrote one | leaves it, with a note on every run |
+
+- **"The level below has the look"** only where that level's own preset can load: with the app's look on a device
+  whose driver is `gl` and one core on Vulkan, the core's file is written.
+- **Compared by what RetroArch would load,** never by the text: the pack preset a `#reference` leads to, or the passes
+  a full preset lists, each line a pass doesn't have as RetroArch's default for it; the textures; and every parameter
+  the passes declare, as a number, one the file doesn't set at the value loading gives it. So `sat = "1.0"` and
+  `sat = "1.000000"` are the same, and so is a full preset RetroArch saved with relative paths and every line spelt out.
+  A look's own number counts as the six places the file keeps of it.
+- **A file reap can't follow is left,** unless it is byte for byte what reap last wrote there, which is reap's to
+  rewrite whatever the pack has become: more than one `#reference`; a path outside the pack's folder, or one RetroArch
+  abbreviates with `:` or `~`; a preset the pack doesn't have, or that reap can't use; a line RetroArch's own parser
+  would refuse. The note says which.
+- **The note for a preset reap leaves** says what differs: `retroarch: Snes9x/snes.slangp was changed on the device (sat
+  0.95; your config gives 1); reap leaves it`. Several numbers are listed, three at most: `(sat 0.95, warpY 0.02; your
+  config gives sat 1, warpY 0)`. Another preset: `(it loads crt/crt-royale; your config gives crt)`. A path reap never
+  wrote starts `isn't one reap wrote`. To hand it back to reap, write those numbers under `shaders:`, or remove the
+  preset in RetroArch (Shaders > Remove).
+- **Other presets in the core's folder** are read by name only, never changed: one for a game, or for a folder that
+  isn't an enabled system's, beats the level's for the games it covers. Where a level of that core has a look that
+  loads: `retroarch: <path> is the shader for the games it covers; reap leaves it`.
+- **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.
+- **The N64 and Saturn cores draw with OpenGL ES themselves.** RetroArch runs them under Vulkan
+  ([devices.md](devices.md#open-checks), check 52); whether a Slang look shows for them hasn't been looked at.
+
+**What `plan` lists.** A preset's lines are `set` lines, named by the last two parts of the path, or `global.slangp`:
+
+```
+  set              retroarch      Snes9x/snes.cfg          video_shader_enable            (absent) -> 'true'
+  set              retroarch      Snes9x/snes.slangp       shader                         (absent) -> 'crt'   (sat 1, warpY 0)
+  set              retroarch      Snes9x/snes.slangp       sat                            '1' -> '0.95'
+  set              retroarch      Snes9x/snes.slangp       shader                         'handheld/lcd-grid-v2' -> 'crt'   (sat 1, warpY 0)
+  record           retroarch      Snes9x/snes.slangp is your config's look already; reap takes it as its own
+```
+
+A new file is one `shader` line, the look's own numbers after its name. A file reap rewrites lists each number that
+differs, or, where it loads another preset now, one `shader` line from that preset to the look. A `record` line
+changes nothing on the device: `apply` notes in `state.json` that the preset is reap's.
+
+**The pack on the device.** RetroArch unpacks the shaders in its APK into its own private folder on its first start:
+`shaders/shaders_slang` under the package's `dataDir`, which `dumpsys package` prints. adb can name that folder and
+can't list it, so reap goes by RetroArch's own record: `bundle_assets_extract_last_version` in `retroarch.cfg` is the
+versionCode of the build whose bundle it last finished unpacking. On a `plan` that creates or rewrites a preset:
+
+| the record | `plan` notes |
+|---|---|
+| the installed versionCode, which is the shader facts' | `retroarch: its shaders are in its own storage, where reap can't look; its record says it unpacked build <n>'s` |
+| the installed versionCode, which isn't the shader facts' | `retroarch: build <n> is installed and reap's shader facts describe <m>; written anyway` |
+| anything else: RetroArch was stopped while it unpacked, or hasn't started since an update, this run's among them | `retroarch: it hasn't unpacked its shaders yet; apply opens it once and waits` |
+
+- **In the last case `apply` opens RetroArch,** reads `retroarch.cfg` once a second until the record is the build's, for
+  up to 180 seconds, and closes it. RetroArch saves its config as the unpacking ends. If the record still isn't the
+  build's, the presets are held, since they would name files that aren't there: one pending outcome says to open
+  RetroArch and leave it until it has finished, and the app's other files are written as usual.
+- **The record means the unpacking ran to its end,** not that every file landed: RetroArch sets it after an error too.
+- **RetroArch's own shader updater replaces the pack in place,** and nothing tells reap.
+- **Where reap can't say where the pack is,** it's RetroArch's problem line, and no preset is written and no switch set
+  for a look: no `dataDir` in `dumpsys package`; a `bundle_assets_dst_path` in `retroarch.cfg` that isn't the `dataDir`;
+  no shader facts.
+
+That a preset written this way loads, and that the switch works from a folder's override, are checks 55 and 56 in
+[devices.md](devices.md#open-checks).
 
 ## Moving files when a folder changes
 
@@ -855,9 +991,14 @@ A setting with no line in an app's mapping is skipped for that app. Where the va
 any level, `plan` notes it, `<app> <setting>: no key for it`: something you asked for didn't reach the app. A built-in
 default the app can't take is passed over in silence. Neither is a failure, so the run's exit code doesn't change.
 
+`display.shader: none` is never noted: an app with no shader has none already. An app whose settings are all by hand
+is never asked for a shader; a look of yours that reaches one gets the same note. A look you set for one system of an
+app with no file per folder gets that app's note that a system's settings don't reach it ([RetroArch's per-core and
+per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there says nothing.
+
 ## Encoders and formats
 
-- **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
+- **Format handlers** read a file, change named keys, and write it back. Six are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
   - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini`, and Flycast's
@@ -877,9 +1018,12 @@ default the app can't take is passed over in silence. Neither is a failure, so t
     axis, `[combo]` for a chord; it goes last there, since Flycast gives an input two binds want to the later one, and
     the section is numbered again from 0, since Flycast reads no further than a missing number. An action with no bind
     is unbound. A chord's inputs are pressed in order, unless you unticked that in Flycast. A file that isn't version 4 of the form is refused, and so is one edited by hand into something Flycast
-    reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name.
+    reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name;
+  - `shader_preset`, RetroArch's preset: `#reference` lines and `key = "value"` lines, read by the rules of RetroArch's
+    own parser ([scanning.md](scanning.md#the-shader-pack)). It only reads: a preset is written whole
+    ([RetroArch's shader presets](#retroarchs-shader-presets)), so changing one key is refused.
 
-  Each keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
+  Each of the first five keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),
   `yaml` (Vita3K, aPS3e and ARMSX3), `toml` (Xendroid) and `json`. `preferences` is never written: adb can't
   reach private storage.
@@ -916,6 +1060,11 @@ default the app can't take is passed over in silence. Neither is a failure, so t
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a
   key: `found`, the folder, and `at`, when. It's something reap saw, not something it asked for, and the marker
   search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
+- **`presets` in `state.json`,** by app key: `first_install_time`, the app's when the records were made, and
+  `written.<path on the device>`: `text`, the preset as reap wrote it, or as it stood when reap found it to be the
+  config's look, and `at`. It's what tells a preset reap may rewrite from one you changed. Records made under another
+  `firstInstallTime` count for nothing: the app was reinstalled, and a preset still in its config folder is then one
+  reap never wrote.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
 
@@ -943,6 +1092,10 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes;
+- a shader preset is the one file it writes whole, and only where the file isn't there or is the one reap last wrote
+  there. One you changed between `plan` and `apply` is left, and its outcome fails: `wasn't written: it changed on the
+  device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
+  was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
   copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it

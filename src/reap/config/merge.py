@@ -14,6 +14,12 @@ SourcePath = tuple[str, ...]
 ATOMIC: frozenset[SourcePath] = frozenset({("controller",), ("screen",)})
 
 
+def _afresh(path: SourcePath, value: dict) -> bool:
+    """A look that a tier gives its presets starts afresh there: what the tiers below gave the name is dropped, since
+    their parameters are another preset's (docs/topics/configuration.md#merging)."""
+    return len(path) == 2 and path[0] == "shaders" and "presets" in value
+
+
 @dataclass(frozen=True)
 class Layer:
     tier: int
@@ -38,7 +44,7 @@ def _merge(target: dict, sources: dict, data: dict, prefix: SourcePath, label: s
     for key, value in data.items():
         path = prefix + (key,)
         if isinstance(value, dict) and path not in ATOMIC:
-            if not isinstance(target.get(key), dict):
+            if not isinstance(target.get(key), dict) or _afresh(path, value):
                 _forget(sources, path)
                 target[key] = {}
             if not value and not target[key]:

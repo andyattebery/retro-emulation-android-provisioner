@@ -6,6 +6,7 @@ This doc covers the settings you declare:
 - the device's controller mode and storage;
 - an app's own data folder;
 - overrides for one app, one core or one system;
+- shaders: the table of looks;
 - an app's own keys;
 - how a setting is defined, and how a new one is added.
 
@@ -41,6 +42,8 @@ cores:
 systems:
   <system>:
     settings: {controls: {layout: nintendo}}      # settings, for this system only
+shaders:                      # the looks display.shader names
+  <name>: {presets: [<pack preset>], parameters: {<id>: <number>}}
 ```
 
 ## The settings
@@ -64,6 +67,7 @@ systems:
 | `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app draws at; `auto` fits it to the screen |
 | `display.resolution_target` | a number from 0.5 to 2 | the height `auto` reaches, as a share of the height the picture is shown at. Above 1, the picture is drawn larger and scaled down |
 | `display.resolution_scale_max` | a whole number from 1 to 8 | the most `auto` gives |
+| `display.shader` | a look's name, or `none` | the shader: a look from the table of names ([Shaders](#shaders)); `none` is no shader |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -190,13 +194,13 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 ### Display
 
 - **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
-  filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
+  filter, the backend and the shader; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
   filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
   filter, the backend and a scale of your own, by hand; ARMSX2 the shape, the filter, the backend and the scale, and hakuX
   the shape, the filter (`bilinear` alone) and the scale, by hand too. DuckStation and NetherSX2, whose every setting is by
   hand, are listed every value but one worked out. A RetroArch core's own resolution is one of its options, which reap
   doesn't write yet.
-- **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
+- **`filter`, `backend`, `resolution_scale` and `shader` have no built-in default:** each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
   `auto` ([defaults.md](defaults.md#chipset-profiles)).
 - **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
@@ -263,6 +267,52 @@ validation says so.
     sega_game_gear: {settings: {controls: {layout: nintendo}}}
   ```
 
+## Shaders
+
+A shader is chosen as a **look**: a name in `shaders:`, the table of shader names. `display.shader` names one, for every
+app under `settings:`, or for one app, core or system. Only RetroArch takes a look: each is a preset of the Slang shader
+pack inside RetroArch's own APK ([scanning.md](scanning.md#the-shader-pack)), which needs RetroArch's Vulkan driver,
+`display.backend: vulkan`.
+
+```yaml
+shaders:
+  crt:    {parameters: {sat: 0.95}}                    # one number of a built-in look, on every device
+  royale: {presets: [crt/crt-royale]}                  # a look of your own
+systems:
+  sega_master_system: {settings: {display: {shader: crt}}}
+  nintendo_snes:      {settings: {display: {shader: none}}}
+```
+
+| field | holds |
+|---|---|
+| `shaders.<name>` | a look. The name is reap's or yours: lower-case letters and digits in words joined by `-`, and never `none` |
+| `presets` | one preset of the pack, by its path in the pack without `.slangp`: `crt/crt-royale`. A look of several isn't built yet, and is refused |
+| `parameters` | a number for one of the preset's parameters, by its id, as RetroArch's Shader Parameters menu lists them |
+
+- **The built-in looks** are `crt`, `lcd-grid` and `game-boy` ([defaults.md](defaults.md#shaders)).
+- **One number without restating the look:** the table merges like every map, so a tier gives `parameters` alone and
+  the look keeps its preset and its other numbers. `reap config show` names the tier behind each number.
+- **A tier that gives a look `presets` starts it afresh:** every number the tiers below gave it is dropped, since they
+  are another preset's ([configuration.md](configuration.md#merging)).
+- **A number goes back to the pack's own** by writing that number: the waterfall has no "unset".
+- **A number outside the parameter's own range is written as you gave it.** RetroArch doesn't check it, and the pack's
+  own presets set such numbers.
+- **`display.shader` takes a name only,** never a pack path: a pack preset is used by giving it a name, which is one line.
+- **`none` is a value:** no shader at that level, whatever a lower level says. reap then switches shaders off there, and
+  never removes a preset.
+- **reap manages a shader only where a look is set.** A system, a core or an app with no `display.shader` at any level
+  is left as it is, its switch and its presets both, so a shader you set up in RetroArch's menu keeps working. A
+  `none` under `settings:` reaches every system, and beats a built-in look ([Overrides](#overrides-for-one-app-core-or-system)).
+- **Checked when the config loads:** a `display.shader` that is neither `none` nor a name in the table; a preset the pack
+  doesn't have, or has in a form reap can't use; a parameter the preset doesn't declare. Each error names the closest
+  spelling ([configuration.md](configuration.md#validation)).
+- **A preset you change on the device is left** ([writing.md](writing.md#retroarchs-shader-presets)): `plan` says what
+  differs, and the numbers it lists are what to write under `parameters` to make the look yours everywhere.
+- **Another app** has no shader reap can set. `none` says nothing there; a name you set that reaches such an app gets
+  one of `plan`'s notes, `<app> display.shader: no key for it`, or, set for one system, that a system's settings don't
+  reach that app ([writing.md](writing.md#a-setting-an-app-cant-express)).
+- **A number is a plain one:** `.nan` and `.inf` are refused.
+
 ## An app's own keys
 
 Anything the settings don't cover, you write in the app's or core's own terms.
@@ -302,7 +352,7 @@ Validation, `reap config show` and the settings step all read that list. In code
 decides more than one key: the rules name the settings they read, and the settings step the hotkey modifier, the layout and
 the folders.
 
-The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 22 settings,
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 23 settings,
 one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
 since JSON has no trailing comma:
 
@@ -320,6 +370,7 @@ since JSON has no trailing comma:
 | `absolute_path` | text starting with `/` | `device.storage` |
 | `bool` | `true` or `false` | `display.integer_scale` |
 | `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | `display.integer_scale_share`, `display.resolution_scale`, `display.resolution_target`, `display.resolution_scale_max` |
+| `shader` | `none`, or text in the form of a look's name. That the device's table of names has it is checked once the tiers merge | `display.shader` |
 
 An entry may hold two more fields:
 
@@ -375,7 +426,7 @@ features:
 | feature | change | code? |
 |---|---|---|
 | declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml` where it has one; a chipset profile may set or override it | no |
-| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it | no |
+| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it. A `shader` setting reaches an app through its mapping's `shader` block instead | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A setting of a new type, or one worked out by a new rule, needs that type or rule in code first.
