@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: In progress
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 10:24 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 11:02 CST
 The plan is approved. The by-hand device checks are running with the user, S-g first. Nothing built. Baseline: 2333 passed, 1 skipped.
 
 ## Goal
@@ -77,7 +77,11 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
   `RetroArch/config/Snes9x/snes.slangp` (the three lines) and `snes.cfg` (`video_shader_enable = "true"`) pushed.
   `retroarch.cfg` still has `video_driver = "gl"` and the switch false. Asked the user for S-g.
 
+- 2026-12-24 11:02 CST: **S-g, as far as it can be seen:** under `gl`, with the preset and the switch in place, the
+  user started an SNES game: "it looks fine". Both files are byte for byte what was pushed. Nothing in logcat about
+  shaders (RetroArch's logging is off). Not shown: that RetroArch read `snes.cfg` at all, which S-b shows.
+
 ## Open / blocked
 
-- S-g: the user's report of an SNES game under `gl`.
+- The user's go-ahead to set `video_driver = "vulkan"` in `retroarch.cfg`, for S-a and S-b.
 - The device checks S-a to S-g wait for the user's "ready".
