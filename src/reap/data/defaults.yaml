@@ -42,9 +42,11 @@ chipsets:
     description: Snapdragon 8 Gen 2 class, Adreno 740
     soc_models: [SM8550, QCS8550, SG8275]
 
+# A system's `settings` is its built-in look (docs/topics/defaults.md#shaders): the CRT look for ten systems made for a
+# television, the grid for two colour handhelds, the Game Boy's own.
 systems:
-  arcade_finalburnneo: {enabled: false, emulator: retroarch, core: fbneo}
-  arcade_mame2003plus: {enabled: false, emulator: retroarch, core: mame2003_plus}
+  arcade_finalburnneo: {enabled: false, emulator: retroarch, core: fbneo, settings: {display: {shader: crt}}}
+  arcade_mame2003plus: {enabled: false, emulator: retroarch, core: mame2003_plus, settings: {display: {shader: crt}}}
   atari_2600: {enabled: false, emulator: retroarch, core: stella}
   atari_5200: {enabled: false, emulator: retroarch, core: a5200}
   atari_7800: {enabled: false, emulator: retroarch, core: prosystem}
@@ -55,38 +57,38 @@ systems:
   microsoft_xbox: {enabled: false, emulator: hakux}
   microsoft_xbox_360: {enabled: false, emulator: xendroid}
   nec_supergrafx: {enabled: false, emulator: retroarch, core: mednafen_supergrafx}
-  nec_turbografx_16: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
-  nec_turbografx_cd: {enabled: false, emulator: retroarch, core: mednafen_pce_fast}
+  nec_turbografx_16: {enabled: false, emulator: retroarch, core: mednafen_pce_fast, settings: {display: {shader: crt}}}
+  nec_turbografx_cd: {enabled: false, emulator: retroarch, core: mednafen_pce_fast, settings: {display: {shader: crt}}}
   nintendo_3ds: {enabled: false, emulator: azahar}
   nintendo_64: {enabled: false, emulator: retroarch, core: mupen64plus_next}
   nintendo_ds: {enabled: false, emulator: watermelonds}
   nintendo_famicom_disk_system: {enabled: false, emulator: retroarch, core: mesen}
   nintendo_game_boy_advance: {enabled: false, emulator: retroarch, core: mgba}
   nintendo_game_boy_color: {enabled: false, emulator: retroarch, core: gambatte}
-  nintendo_game_boy: {enabled: false, emulator: retroarch, core: gambatte}
+  nintendo_game_boy: {enabled: false, emulator: retroarch, core: gambatte, settings: {display: {shader: game-boy}}}
   nintendo_gamecube: {enabled: false, emulator: dolphin}
-  nintendo_nes: {enabled: false, emulator: retroarch, core: mesen}
+  nintendo_nes: {enabled: false, emulator: retroarch, core: mesen, settings: {display: {shader: crt}}}
   nintendo_pokemon_mini: {enabled: false, emulator: retroarch, core: pokemini}
-  nintendo_snes: {enabled: false, emulator: retroarch, core: snes9x}
+  nintendo_snes: {enabled: false, emulator: retroarch, core: snes9x, settings: {display: {shader: crt}}}
   nintendo_super_game_boy: {enabled: false, emulator: retroarch, core: mesen-s}
   nintendo_switch: {enabled: false, emulator: eden}
   nintendo_virtual_boy: {enabled: false, emulator: retroarch, core: mednafen_vb}
   nintendo_wiiu: {enabled: false, emulator: cemu}
   nintendo_wii: {enabled: false, emulator: dolphin}
   pico_8: {enabled: false, emulator: pico8}
-  sega_32x: {enabled: false, emulator: retroarch, core: picodrive}
-  sega_cd: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_32x: {enabled: false, emulator: retroarch, core: picodrive, settings: {display: {shader: crt}}}
+  sega_cd: {enabled: false, emulator: retroarch, core: genesis_plus_gx, settings: {display: {shader: crt}}}
   sega_dreamcast: {enabled: false, emulator: flycast}
-  sega_game_gear: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
-  sega_genesis: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
+  sega_game_gear: {enabled: false, emulator: retroarch, core: genesis_plus_gx, settings: {display: {shader: lcd-grid}}}
+  sega_genesis: {enabled: false, emulator: retroarch, core: genesis_plus_gx, settings: {display: {shader: crt}}}
   sega_master_system: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
   sega_naomi: {enabled: false, emulator: flycast}
   sega_saturn: {enabled: false, emulator: retroarch, core: yabasanshiro}
   sega_sg_1000: {enabled: false, emulator: retroarch, core: genesis_plus_gx}
   snk_neo_geo: {enabled: false, emulator: retroarch, core: fbneo}
-  snk_neo_geo_cd: {enabled: false, emulator: retroarch, core: neocd}
+  snk_neo_geo_cd: {enabled: false, emulator: retroarch, core: neocd, settings: {display: {shader: crt}}}
   snk_neo_geo_pocket: {enabled: false, emulator: retroarch, core: mednafen_ngp}
-  snk_neo_geo_pocket_color: {enabled: false, emulator: retroarch, core: mednafen_ngp}
+  snk_neo_geo_pocket_color: {enabled: false, emulator: retroarch, core: mednafen_ngp, settings: {display: {shader: lcd-grid}}}
   sony_playstation_2: {enabled: false, emulator: armsx2}
   sony_playstation_3: {enabled: false, emulator: aps3e}
   sony_playstation_portable: {enabled: false, emulator: ppsspp}

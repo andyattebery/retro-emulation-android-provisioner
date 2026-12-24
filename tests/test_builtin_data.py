@@ -97,6 +97,18 @@ def test_every_built_in_shader_name_is_right_for_the_stored_facts():
         assert [problem for name, entry in table.items() for problem in shader_problems(name, entry, facts)] == [], where
 
 
+def test_the_systems_with_a_built_in_look():
+    systems = load_builtin().defaults["systems"]
+    looks = {system: spec["settings"]["display"]["shader"] for system, spec in systems.items() if "settings" in spec}
+    assert all(spec["settings"] == {"display": {"shader": looks[system]}} for system, spec in systems.items() if "settings" in spec)
+    assert sorted(system for system, look in looks.items() if look == "crt") == [
+        "arcade_finalburnneo", "arcade_mame2003plus", "nec_turbografx_16", "nec_turbografx_cd", "nintendo_nes", "nintendo_snes",
+        "sega_32x", "sega_cd", "sega_genesis", "snk_neo_geo_cd"]
+    assert sorted(system for system, look in looks.items() if look == "lcd-grid") == ["sega_game_gear", "snk_neo_geo_pocket_color"]
+    assert [system for system, look in looks.items() if look == "game-boy"] == ["nintendo_game_boy"]
+    assert len(looks) == 13 and all(systems[system]["emulator"] == "retroarch" for system in looks)
+
+
 def test_a_nova_gets_its_own_shader_numbers():
     builtin = load_builtin()
 

@@ -200,7 +200,7 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   the shape, the filter (`bilinear` alone) and the scale, by hand too. DuckStation and NetherSX2, whose every setting is by
   hand, are listed every value but one worked out. A RetroArch core's own resolution is one of its options, which reap
   doesn't write yet.
-- **`filter`, `backend`, `resolution_scale` and `shader` have no built-in default:** each app keeps its own until you set one
+- **`filter`, `backend` and `resolution_scale` have no built-in default,** and `shader` has one only for thirteen systems: each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
   `auto`, and on the Snapdragon 865 RetroArch's backend to `vulkan` ([defaults.md](defaults.md#chipset-profiles)).
 - **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
@@ -289,7 +289,8 @@ systems:
 | `presets` | one preset of the pack, by its path in the pack without `.slangp`: `crt/crt-royale`. A look of several isn't built yet, and is refused |
 | `parameters` | a number for one of the preset's parameters, by its id, as RetroArch's Shader Parameters menu lists them |
 
-- **The built-in looks** are `crt`, `lcd-grid` and `game-boy` ([defaults.md](defaults.md#shaders)).
+- **The built-in looks** are `crt`, `lcd-grid` and `game-boy`, and thirteen systems have one by default
+  ([defaults.md](defaults.md#shaders)).
 - **One number without restating the look:** the table merges like every map, so a tier gives `parameters` alone and
   the look keeps its preset and its other numbers. `reap config show` names the tier behind each number.
 - **A tier that gives a look `presets` starts it afresh:** every number the tiers below gave it is dropped, since they

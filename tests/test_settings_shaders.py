@@ -23,7 +23,8 @@ SNES_PRESET, SNES_CFG = f"{CONFIG}/Snes9x/snes.slangp", f"{CONFIG}/Snes9x/snes.c
 CORE_PRESET, CORE_CFG = f"{CONFIG}/Snes9x/Snes9x.slangp", f"{CONFIG}/Snes9x/Snes9x.cfg"
 GLOBAL_PRESET = f"{CONFIG}/global.slangp"
 BASE = "system_set: none\napps: {retroarch: {settings: {display: {backend: vulkan}}}}\n"
-SNES_CRT = BASE + "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}, nintendo_nes: {enabled: true}}\n"
+# the Master System has no built-in look: a second system, on another core, that reap leaves alone
+SNES_CRT = BASE + "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}, sega_master_system: {enabled: true}}\n"
 # a model with no profile of its own: the built-in table's numbers, not the Nova's
 SCREEN = (1920, 1080)  # neither the SNES nor the NES nearly fills it in whole steps, so what's written is the look's
 PROPS = device_props(**{"ro.serialno": "HAND0001", "ro.product.model": "TestHandheld", "ro.build.version.sdk": "33"})
@@ -89,7 +90,7 @@ def test_a_look_for_a_system_writes_its_preset_and_its_switch(tmp_path):
     assert all(outcome.ok for outcome in outcomes) and "retroarch: wrote Snes9x/snes.slangp" in [o.message for o in outcomes]
     assert text_of(b, SNES_PRESET) == CRT_LOOK and 'video_shader_enable = "true"' in text_of(b, SNES_CFG)
     assert b"video_shader_enable" not in b.dev.remote_files[CFG_PATH]  # the app's own switch is left alone
-    assert not any(path.startswith(f"{CONFIG}/Mesen") for path in b.dev.remote_files)  # the NES has no look
+    assert not any(path.startswith(f"{CONFIG}/Genesis Plus GX") for path in b.dev.remote_files)  # the Master System has no look
     assert b.run.state.presets_written("retroarch", INSTALLED) == {SNES_PRESET: CRT_LOOK}
     second = again(b, SNES_CRT)
     plan = second.step.plan(second.run, second.earlier)
@@ -98,7 +99,8 @@ def test_a_look_for_a_system_writes_its_preset_and_its_switch(tmp_path):
 
 def test_a_config_with_no_look_touches_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(Apps, "shader_pack", lambda self: pytest.fail("the shader facts were loaded for a config with no look"))
-    b = handheld(tmp_path, BASE + "systems: {nintendo_snes: {enabled: true}}\n", files={SNES_PRESET: GRID})
+    yours = f"{CONFIG}/Genesis Plus GX/mastersystem.slangp"
+    b = handheld(tmp_path, BASE + "systems: {sega_master_system: {enabled: true}}\n", files={yours: GRID})
     plan = b.step.plan(b.run, b.earlier)
     assert shader_lines(plan) == [] and shader_notes(plan) == []
 
@@ -287,8 +289,9 @@ def test_another_preset_in_the_cores_folder_is_noted(tmp_path):
     b = handheld(tmp_path, files={game: GRID, f"{CONFIG}/Snes9x/Snes9x.opt": "snes9x_region = auto\n"})
     plan = b.step.plan(b.run, b.earlier)
     assert f"retroarch: {game} is the shader for the games it covers; reap leaves it" in plan.notes
-    quiet = handheld(tmp_path / "q", BASE + "systems: {nintendo_snes: {enabled: true}}\n", files={game: GRID})
-    assert shader_notes(quiet.step.plan(quiet.run, quiet.earlier)) == []  # no look on that core: nothing to say
+    none = BASE + "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: none}}}}\n"
+    quiet = handheld(tmp_path / "q", none, files={game: GRID})
+    assert shader_notes(quiet.step.plan(quiet.run, quiet.earlier)) == []  # no look that loads on that core: nothing to say
 
 
 def test_a_preset_that_cannot_be_read_is_that_files_problem(tmp_path):  # Review Focus 4
@@ -579,3 +582,32 @@ def test_none_for_a_system_of_an_app_with_no_shader_says_nothing(tmp_path):
 
     assert notes("none") == []
     assert notes("crt") == ["duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it"]
+
+
+# --- the built-in looks -------------------------------------------------------------------------------------------
+
+EVERY = "system_set: up-to-sixth-gen\n"
+
+
+def test_an_empty_config_on_vulkan_gives_thirteen_systems_their_look(tmp_path):
+    b = handheld(tmp_path, EVERY + "apps: {retroarch: {settings: {display: {backend: vulkan}}}}\n")
+    lines = shader_lines(b.step.plan(b.run, b.earlier))
+    presets = sorted(line for line in lines if ".slangp" in line)
+    switches = [line for line in lines if "video_shader_enable" in line]
+    assert len(presets) == 13 and len(switches) == 13 and all(line.endswith("(absent) -> 'true'") for line in switches)
+    assert "Snes9x/snes.slangp shader (absent) -> 'crt' (sat 1, warpY 0)" in presets
+    assert "Genesis Plus GX/gamegear.slangp shader (absent) -> 'lcd-grid'" in presets
+    assert "Gambatte/gb.slangp shader (absent) -> 'game-boy'" in presets
+    assert not any("retroarch.cfg video_shader_enable" in line or "global.slangp" in line for line in lines)  # the app's own is left
+    assert not any("gbc." in line or "gba." in line or "mastersystem." in line for line in lines)  # no look built in for those
+
+
+def test_an_empty_config_on_gl_writes_no_shader_and_says_how(tmp_path):
+    b = handheld(tmp_path, EVERY, driver="gl")
+    plan = b.step.plan(b.run, b.earlier)
+    assert shader_lines(plan) == [] and shader_notes(plan) == [GL_NOTE]
+
+
+def test_none_for_every_app_turns_the_built_in_looks_off(tmp_path):
+    b = handheld(tmp_path, EVERY + "settings: {display: {shader: none, backend: vulkan}}\n")
+    assert shader_lines(b.step.plan(b.run, b.earlier)) == []  # shaders are off already; a `none` of yours beats each built-in look

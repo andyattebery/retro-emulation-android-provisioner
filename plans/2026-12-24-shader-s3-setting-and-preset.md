@@ -40,7 +40,8 @@ connected; the docs (Task 1) followed. What the build did differently from the t
   separate `switch` and `preset`; `Looks.for_app` is the app's own level.
 - **A preset that is the config's look already is listed,** `record … reap takes it as its own`, and counts as a
   change: `reap apply` does nothing for a plan with no change, so the record was never made (the review, finding 1).
-- **Tasks 1 to 7 and 10 are done; 8's S-f and 9 wait** on the user's ready, with their backlog line.
+- **Every task is done.** S-f passed on the RP5 for one system of each look (the SNES, the Game Gear, the Game Boy),
+  so Task 9's thirteen defaults are in; the other ten systems' looks are unseen on a device.
 - **S-f doesn't go through a full `reap apply`:** the RP5 was set up from another thread's branch, and a full apply from
   this one would undo that thread's settings. A harness hands `SettingsStep.apply` only RetroArch's shader lines.
 
