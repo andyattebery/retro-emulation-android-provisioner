@@ -27,6 +27,8 @@ settings:                     # every app
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
   folders:  {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
+  display:  {aspect: original, integer_scale: false, integer_scale_share: 0.93,
+             resolution_target: 1.0, resolution_scale_max: 8}
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # settings, for this app only
@@ -54,6 +56,14 @@ systems:
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
 | `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
 | `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
+| `display.aspect` | `original`, `4:3`, `16:9`, `stretch` | the picture's shape. `original` is the one the system gave it |
+| `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. RetroArch only |
+| `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them always |
+| `display.filter` | `nearest`, `bilinear` | how pixels are smoothed when the picture is scaled |
+| `display.backend` | `opengl`, `vulkan` | what the app draws with |
+| `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app draws at; `auto` fits it to the screen |
+| `display.resolution_target` | a number from 0.5 to 2 | the height `auto` reaches, as a share of the height the picture is shown at. Above 1, the picture is drawn larger and scaled down |
+| `display.resolution_scale_max` | a whole number from 1 to 8 | the most `auto` gives |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -177,6 +187,19 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
+### Display
+
+- **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
+  filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
+  filter, the backend and the scale; Flycast the filter, the backend and the scale. A RetroArch core's own resolution is
+  one of its options, which reap doesn't write yet.
+- **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
+  ([A setting with no default](#a-setting-with-no-default)).
+- **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
+  ([Values reap works out](#values-reap-works-out)). The share, the target and the most are what those go by, so you can
+  set them for one app or one system too.
+- **PPSSPP in portrait** has a layout of its own, which reap doesn't write.
+
 ### An app's data folder
 
 Some apps let you choose where they keep their own data:
@@ -273,7 +296,7 @@ A setting's default sits in `src/reap/data/defaults.yaml`, like every other buil
 Validation, `reap config show` and the settings step all read that list, and none of them names a
 setting in code.
 
-The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 22 settings,
 one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
 since JSON has no trailing comma:
 
@@ -285,12 +308,12 @@ since JSON has no trailing comma:
 | type | a value is | used by |
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
-| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
+| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout`, `display.aspect`, `display.filter`, `display.backend` |
 | `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
-| `bool` | `true` or `false` | no setting yet |
-| `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | no setting yet |
+| `bool` | `true` or `false` | `display.integer_scale` |
+| `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | `display.integer_scale_share`, `display.resolution_scale`, `display.resolution_target`, `display.resolution_scale_max` |
 
 An entry may hold two more fields:
 
@@ -338,7 +361,7 @@ waterfall has no "unset" ([configuration.md](configuration.md#merging)): choose 
 
 ## Adding a setting
 
-A new setting, such as the planned display settings, needs one change in each of the three
+A new setting needs one change in each of the three
 features:
 
 | feature | change | code? |

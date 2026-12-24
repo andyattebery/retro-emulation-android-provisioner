@@ -34,6 +34,7 @@ BUILTIN = Builtin(
                         "fast_forward": "r2", "exit": "start", "show_fps": "north"},
             "controls": {"layout": "xbox"},
             "folders": {"roms": "ROMs", "system_files": "BIOS", "saves": "Save Files", "states": "Save States"},
+            "display": {"integer_scale_share": 0.93, "resolution_target": 1.0, "resolution_scale_max": 8},  # rules' inputs
         },
     },
     profiles=[

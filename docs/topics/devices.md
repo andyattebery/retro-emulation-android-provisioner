@@ -216,6 +216,8 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 49 | ARMSX2's setup takes the folder reap names | Pick `BIOS/sony_playstation_2` on the BIOS page of its setup. A BIOS appears in `Android/data/com.armsx2/files/bios`, the next `plan` no longer asks, and a game starts. | The instruction is listed once: reap can't see whether it's done. |
 | 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. With `bios7.bin` renamed `BIOS7.BIN`, the app doesn't take the folder. | The path in its mapping changes, or case stops counting for a folder you pick. |
 | 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
+| 52 | RetroArch's two OpenGL ES cores start under Vulkan | With `video_driver = "vulkan"`, start an N64 game (mupen64plus_next) and a Saturn game (yabasanshiro) on a device of each chipset family: each shows its picture. | `display.backend: vulkan` isn't a chipset's default for RetroArch, or those two cores get a driver of their own. |
+| 53 | RetroArch shows the whole multiple the rule names | On the RP5 with `display.integer_scale: true`, start a Game Boy game and measure its picture in a screenshot: 1120x1008, 7x, as `plan` said. RetroArch may be given less than the 1920x1080 the rule goes by, inside the system bars. | The rule goes by the size RetroArch is given, and the model probe stores that. |
 
 ### Results
 

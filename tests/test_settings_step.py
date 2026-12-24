@@ -54,6 +54,7 @@ RETROARCH = "com.retroarch.aarch64"
 CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
 CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
 assert CFG != TASK_1_CFG
+CFG += b'aspect_ratio_index = "22"\n'  # RetroArch writes every key it has: display.aspect's default is its own
 SNES = "systems: {nintendo_snes: {enabled: true}}\n"
 NO_FOLDERS = "settings: {folders: {roms: none, saves: none, states: none}}\n"
 
@@ -182,7 +183,7 @@ def test_apply_closes_writes_into_the_file_by_tmp_and_cp_keeps_the_original_and_
     assert original_of(nova, RETROARCH, CFG_PATH).read_bytes() == CFG
     written = nova.dev.remote_files[CFG_PATH]
     kept = CFG.replace(b'"default"', b'"/storage/emulated/0/Save Files"')  # the one key it held changed in place
-    assert written.startswith(kept) and b'input_player1_a_btn = "96"\n' in written and len(written.splitlines()) == 3 + 12
+    assert written.startswith(kept) and b'input_player1_a_btn = "96"\n' in written and len(written.splitlines()) == 4 + 12
     assert f"{CFG_PATH}.reap-tmp" not in nova.dev.remote_files and list((nova.ws.var / "tmp").iterdir()) == []
     assert nova.dev.deleted == [f"{CFG_PATH}.reap-tmp"]  # the cfg written into, never replaced: it keeps the app's owner
     again = nova.step.plan(nova.run, nova.earlier)  # the device now answers "1" to settings get, and the file is the written one
@@ -500,11 +501,11 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
-    assert len(set_lines(plan)) == 13 and all(" (absent) -> " in l for l in set_lines(plan))
+    assert len(set_lines(plan)) == 15 and all(" (absent) -> " in l for l in set_lines(plan))  # and two at their defaults
     assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
     assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
     assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
     waits.clear()
@@ -520,7 +521,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
     b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
@@ -640,8 +641,9 @@ def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
     b.run.values["apps"]["ppsspp"].pop("data_folder")
     plan = b.step.plan(b.run, b.earlier)
     files = f"{STORAGE}/Android/data/{PPSSPP}/files"  # its first-run default, the one folder the marker search has
-    assert plan.problems == [
-        f"ppsspp: controls.ini is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is",
+    assert sorted(plan.problems) == [
+        f"ppsspp: {file} is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is"
+        for file in ("controls.ini", "ppsspp.ini")
     ] and plan.failed
 
 
@@ -692,8 +694,9 @@ def test_a_data_folder_in_two_places_says_so(tmp_path):
     b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # and where reap last found it
     b.run.state.record_place("ppsspp", "data", EMULATORS_PPSSPP)
     plan = b.step.plan(b.run, b.earlier)
-    assert plan.problems == [
-        f"ppsspp: controls.ini: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither",
+    assert sorted(plan.problems) == [
+        f"ppsspp: {file}: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither"
+        for file in ("controls.ini", "ppsspp.ini")
     ] and plan.failed
 
 
@@ -703,8 +706,9 @@ def test_a_data_folder_in_two_places_says_so_on_the_next_run_too(tmp_path):
     b.dev.remote_files.update({f"{folder}/PSP/SYSTEM/ppsspp.ini": b"[General]\n" for folder in (EMULATORS_PPSSPP, files)})
     for _run in range(2):  # on the second its pick is on record, and its files are in your folder
         plan = b.step.plan(b.run, b.earlier)
-        assert plan.problems == [
-            f"ppsspp: controls.ini: its data folder is in two places ({EMULATORS_PPSSPP} and {files}); reap changes neither",
+        assert sorted(plan.problems) == [
+            f"ppsspp: {file}: its data folder is in two places ({EMULATORS_PPSSPP} and {files}); reap changes neither"
+            for file in ("controls.ini", "ppsspp.ini")
         ]
         b.step.apply(b.run, plan, b.earlier)
 

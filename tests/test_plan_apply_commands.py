@@ -30,6 +30,12 @@ def pack_json():
     return json.dumps({"apps": apps, "settings": {}})
 
 
+@pytest.fixture(autouse=True)
+def no_app_settings(monkeypatch):
+    """What the settings step does with an app is tests/test_settings_step.py's: here no app has a mapping."""
+    monkeypatch.setattr("reap.appdata.Apps.mapping", lambda self, app: None)
+
+
 def web(ppsspp_code=7, obtainium_code=3, ppsspp_min_sdk=21):
     releases = [{"tag_name": "v1.6.17", "name": "v1.6.17", "published_at": "2026-09-13T00:00:00Z", "prerelease": False, "draft": False,
                  "assets": [{"name": "app-arm64-v8a-release.apk", "browser_download_url": "https://github.com/ImranR98/Obtainium/releases/download/v1.6.17/app-arm64-v8a-release.apk"}]}]

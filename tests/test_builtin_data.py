@@ -45,7 +45,7 @@ def test_every_target_model_profile_has_controller_facts():
 def test_the_default_scheme_is_the_one_defaults_md_tables():
     defaults = load_builtin().defaults
     assert defaults["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
-    assert defaults["settings"] == {
+    assert {group: values for group, values in defaults["settings"].items() if group != "display"} == {
         "hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
                     "fast_forward": "r2", "exit": "start", "show_fps": "north"},
         "controls": {"layout": "xbox"},

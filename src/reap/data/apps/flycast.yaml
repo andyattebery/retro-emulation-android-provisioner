@@ -22,3 +22,6 @@ settings:
   hotkeys.load_state:   {route: file, file: pad_map, key: [btn_jump_state], encoder: flycast_binding}
   hotkeys.fast_forward: {route: file, file: pad_map, key: [btn_fforward], encoder: flycast_binding}
   hotkeys.exit:         {route: file, file: pad_map, key: [btn_escape], encoder: flycast_binding}
+  display.filter:           {route: file, file: emu.cfg, key: [config, rend.LinearInterpolation], encoder: text, values: {nearest: "no", bilinear: "yes"}}
+  display.backend:          {route: file, file: emu.cfg, key: [config, pvr.rend], encoder: text, values: {opengl: "0", vulkan: "4"}}
+  display.resolution_scale: {route: file, file: emu.cfg, key: [config, rend.Resolution], encoder: text, values: {1: "480", 2: "960", 3: "1440", 4: "1920", 5: "2400", 6: "2880", 7: "3360", 8: "3840"}}

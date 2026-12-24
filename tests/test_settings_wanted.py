@@ -41,6 +41,11 @@ def notes(got):
     return [n.text for n in got if isinstance(n, Note)]
 
 
+def controls(got):
+    """What the changes are for, but for the display settings."""
+    return [c.label for c in got if isinstance(c, KeyChange) and not c.label.startswith("display.")]
+
+
 def test_retroarch_gets_the_modifier_each_hotkey_and_four_face_binds():
     got = app_wanted("retroarch", apps.mapping("retroarch"), apps.stored("retroarch"), settings, eff(), NOVA.arrangements["xbox"])
     changes = {c.key: c.value for c in got if isinstance(c, KeyChange)}
@@ -69,14 +74,14 @@ def test_a_modifier_that_cannot_be_written_skips_the_hotkeys_with_one_note():
         "retroarch: l2 sends only an axis on this model; probe it with reap-scan models probe --slots l2; its hotkeys"
         " aren't written without the modifier"
     ]
-    assert [c.label for c in got if isinstance(c, KeyChange)] == ["bind south", "bind east", "bind west", "bind north"]
+    assert controls(got) == ["bind south", "bind east", "bind west", "bind north"]
 
 
 def test_under_modifier_none_an_unwritable_modifier_keeps_the_hotkeys():  # each on its button alone is what's asked
     mapping = dataclasses.replace(apps.mapping("retroarch"), unbound=None)  # no word for none
     got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
     assert notes(got) == ["retroarch hotkeys.modifier: no word for an unbound button in this mapping"]
-    assert [c.label for c in got if isinstance(c, KeyChange)] == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
+    assert controls(got) == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
 
 
 def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
@@ -123,7 +128,8 @@ def test_a_by_hand_hotkey_set_to_none_names_no_chord():
 
 def test_a_by_hand_block_lists_every_setting_once():
     got = app_wanted("duckstation", apps.mapping("duckstation"), None, settings, eff(), None)
-    assert len(got) == 12 and all(isinstance(i, Instruction) for i in got) and got[0].text == "hotkeys.modifier = select, in DuckStation's settings"
+    listed = [name for name, each in eff().items() if settings[name].input is None and settings[name].rule_for(each.value) is None]
+    assert [i.label for i in got] == listed and got[0].text == "hotkeys.modifier = select, in DuckStation's settings"
     assert got[8].text == "folders.roms = /storage/emulated/0/ROMs, in DuckStation's settings"
 
 
@@ -138,8 +144,8 @@ def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_gi
 def test_a_by_hand_block_names_each_rom_folder_the_app_is_asked_for():
     def roms(*folders):
         got = app_wanted("nethersx2", apps.mapping("nethersx2"), None, settings, eff(), None, roms=list(folders))
-        assert len(got) == 12
-        return next(i.text for i in got if i.label == "folders.roms")
+        (text,) = [i.text for i in got if i.label == "folders.roms"]
+        return text
 
     assert roms("/r/ps2") == "folders.roms = /r/ps2, in NetherSX2's settings"
     assert roms("/r/a", "/r/b", "/r/c") == "folders.roms = /r/a, /r/b and /r/c, in NetherSX2's settings"
@@ -152,7 +158,7 @@ def test_binds_without_controller_facts_are_one_note():
         "retroarch: no controller facts for this model; its hotkeys aren't written without the modifier",
         "retroarch: no controller facts for this model, so no binds",
     ]
-    assert not [c for c in got if isinstance(c, KeyChange)]
+    assert controls(got) == []
 
 
 PAD = Binds(

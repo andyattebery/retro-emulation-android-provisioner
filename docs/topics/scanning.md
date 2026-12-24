@@ -352,6 +352,7 @@ binds:
 settings:
   hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}
   hotkeys.menu: {route: file, file: retroarch.cfg, key: [input_menu_toggle_btn], encoder: keycode}
+  display.integer_scale: {route: file, file: retroarch.cfg, key: video_scale_integer, encoder: text}
 ```
 
 | field | holds | checked |
@@ -542,7 +543,8 @@ stored file it can't read, saying so.
 A native size is the size a picture is drawn at before anything scales it. For a core it's the frame the core hands
 RetroArch while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not
 the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
-its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. No setting uses one yet.
+its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. The rules that work a setting's
+value out go by it ([settings.md](settings.md#values-reap-works-out)).
 
 | field | holds |
 |---|---|

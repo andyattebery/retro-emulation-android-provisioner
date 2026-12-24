@@ -14,3 +14,7 @@ settings:
   hotkeys.load_state:   {route: file, file: controls.ini, key: [ControlMapping, Load State], encoder: ppsspp_binding}
   hotkeys.fast_forward: {route: file, file: controls.ini, key: [ControlMapping, Fast-forward], encoder: ppsspp_binding}
   hotkeys.exit:         {route: file, file: controls.ini, key: [ControlMapping, Exit App], encoder: ppsspp_binding}
+  display.aspect:           {route: file, file: ppsspp.ini, key: [DisplayLayout.Landscape, DisplayStretch], encoder: text, values: {original: "False", stretch: "True"}}
+  display.filter:           {route: file, file: ppsspp.ini, key: [DisplayLayout.Landscape, BufferFiltering], encoder: text, values: {nearest: "2", bilinear: "1"}}
+  display.backend:          {route: file, file: ppsspp.ini, key: [Graphics, GraphicsBackend], encoder: text, values: {opengl: "0", vulkan: "3"}}
+  display.resolution_scale: {route: file, file: ppsspp.ini, key: [Graphics, InternalResolution], encoder: text}

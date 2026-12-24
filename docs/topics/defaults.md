@@ -223,6 +223,11 @@ these on every app that can take them.
 | `settings.folders.system_files` | `BIOS` |
 | `settings.folders.saves` | `Save Files` |
 | `settings.folders.states` | `Save States` |
+| `settings.display.aspect` | `original` |
+| `settings.display.integer_scale` | `false` |
+| `settings.display.integer_scale_share` | `0.93` |
+| `settings.display.resolution_target` | `1.0` |
+| `settings.display.resolution_scale_max` | `8` |
 
 - **The hotkeys** are the Retro Game Corps guide's "Recommended RetroArch hotkeys", as the earlier
   project used them, with X and Y named by position (`west`, `north`).
@@ -230,8 +235,12 @@ these on every app that can take them.
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
-- **No display defaults:** display settings are planned for a later revision
-  ([spec.md](../spec.md#planned-later-revisions)).
+- **No default** for `display.filter`, `display.backend` and `display.resolution_scale`: each app keeps its own
+  ([settings.md](settings.md#a-setting-with-no-default)).
+- **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
+  (open checks 16 and 17 in [devices.md](devices.md#open-checks)).
+- **The share, 0.93,** is the user's choice. On a 16:9 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
+  for the SNES (4x, 83.0%). A model's profile may set another.
 
 ## Chipset families
 

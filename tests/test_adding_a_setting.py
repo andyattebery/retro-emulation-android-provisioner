@@ -46,7 +46,7 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
     settings["display.scale"] = {"type": "enum", "values": ["1", "2"]}
     (data / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
     defaults = yaml.safe_load((shipped / "defaults.yaml").read_text())
-    defaults["settings"]["display"] = {"scale": "1"}
+    defaults["settings"].setdefault("display", {})["scale"] = "1"
     defaults["apps"]["fakeapp"] = {"pack_id": "org.example.fakeapp", "install": False, "hold": False}
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     facts = Facts(Build("org.example.fakeapp", None, 34), "1.0",
@@ -111,8 +111,7 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
 def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path):
     data = data_with_a_made_up_setting(tmp_path)
     defaults = yaml.safe_load((data / "defaults.yaml").read_text())
-    for group in ("display", "hotkeys", "controls"):
-        del defaults["settings"][group]
+    del defaults["settings"]["display"]["scale"], defaults["settings"]["hotkeys"], defaults["settings"]["controls"]
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     builtin = load_builtin(data=data)
 
@@ -122,7 +121,8 @@ def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path)
 
     assert wanted("fakeapp", {}) == []
     assert [(c.label, c.value) for c in wanted("fakeapp", {"settings": {"display": {"scale": "2"}}})] == [("display.scale", "2")]
-    assert [i.label for i in wanted("nethersx2", {})] == ["folders.roms", "folders.system_files", "folders.saves", "folders.states"]
+    by_hand = [i.label for i in wanted("nethersx2", {})]
+    assert by_hand[:4] == ["folders.roms", "folders.system_files", "folders.saves", "folders.states"] and "display.scale" not in by_hand
     del defaults["settings"]["folders"]["saves"]  # where a folder is, reap has to know
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     with pytest.raises(ConfigError, match="gives no value for settings.folders.saves"):
