@@ -7,7 +7,8 @@ from __future__ import annotations
 import posixpath
 
 from reap.appdata import Apps, Arrangement, Facts, Mapping, Setting
-from reap.config.settings import effective
+from reap.config.resolve import Resolved
+from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, Reads, _listing
@@ -55,20 +56,22 @@ def _system_folders(values: dict, table: dict[str, str], app: str, root: str) ->
     return {system: f"{root}/{table[system]}" for system, _spec in _runs(values, app) if system in table}
 
 
-def _rom_folders(values: dict, effects: dict, table: dict[str, str], app: str, storage: str) -> dict[str, str]:
+def _rom_folders(
+    values: dict, effects: dict[str, InEffect], table: dict[str, str], app: str, storage: str
+) -> dict[str, str]:
     """The folder `app` is asked for as its ROM folder, for each enabled system it runs, where it takes the folder by a
     pick or by hand (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for). Empty where `folders.roms` itself is
     the one: for an app that runs no system, and where the config sets `folders.roms` for the app. Empty too where that is
     `none`."""
-    value, where = effects["folders.roms"]
-    root = your_folder(storage, value)
-    if root is None or where == f"apps.{app}.settings":
+    roms = effects["folders.roms"]
+    root = your_folder(storage, roms.value)
+    if root is None or roms.where == f"apps.{app}.settings":
         return {}
     return _system_folders(values, table, app, root)
 
 
 def _known_rom_folders(
-    values: dict, settings: dict[str, Setting], table: dict[str, str], app: str, storage: str
+    resolved: Resolved, settings: dict[str, Setting], table: dict[str, str], app: str, storage: str
 ) -> dict[str, str]:
     """The ROM folders reap knows by name, for a pick to say which of them `app` has instead
     (docs/topics/writing.md#the-rom-folder-an-app-is-asked-for): the one every app goes by and each system's in it, then the
@@ -76,7 +79,7 @@ def _known_rom_folders(
     on `device.storage`, or its whole path where it isn't on it. One set to `none` is left out."""
     got: dict[str, str] = {}
     for each in (None, app):
-        root = your_folder(storage, effective(values, settings, app=each)["folders.roms"][0])
+        root = your_folder(storage, effective(resolved, settings, app=each)["folders.roms"].value)
         if root is not None:
             for folder in (root, *(f"{root}/{name}" for name in table.values())):
                 got.setdefault(_alike(folder), _plain(folder).removeprefix(f"{_plain(storage)}/"))
@@ -103,18 +106,18 @@ def _below(changes: list, source: str) -> dict[tuple[str, tuple[str, ...]], str]
     }
 
 
-def _sets(effects: dict, where: str) -> bool:
+def _sets(effects: dict[str, InEffect], where: str) -> bool:
     """Whether any setting in `effects` (effective's) takes its value from `where`, such as `cores.snes9x.settings`."""
-    return any(source == where for _value, source in effects.values())
+    return any(each.where == where for each in effects.values())
 
 
-def _no_folder_notes(values: dict, settings: dict[str, Setting], app: str) -> list[Note]:
+def _no_folder_notes(resolved: Resolved, settings: dict[str, Setting], app: str) -> list[Note]:
     """For an app with no file per content folder, a note for each enabled system it runs whose own settings the
     config sets: those settings don't reach it (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
     return [
         Note(f"{app}: has no file per folder, so systems.{system}.settings don't apply to it")
-        for system, _spec in _runs(values, app)
-        if _sets(effective(values, settings, app=app, system=system), f"systems.{system}.settings")
+        for system, _spec in _runs(resolved.values, app)
+        if _sets(effective(resolved, settings, app=app, system=system), f"systems.{system}.settings")
     ]
 
 
@@ -124,13 +127,13 @@ def _no_folder_known(app: str, system: str) -> Note:
 
 
 def _with_settings(
-    values: dict, settings: dict[str, Setting], app: str, core: str, systems: list[tuple[str, dict]]
+    resolved: Resolved, settings: dict[str, Setting], app: str, core: str, systems: list[tuple[str, dict]]
 ) -> list[str]:
     """The core, then each of its systems, whose own settings the config sets: what a switched-off note names."""
-    got = [core] if _sets(effective(values, settings, app=app, core=core), f"cores.{core}.settings") else []
+    got = [core] if _sets(effective(resolved, settings, app=app, core=core), f"cores.{core}.settings") else []
     return got + [
         system for system, _spec in systems
-        if _sets(effective(values, settings, app=app, core=core, system=system), f"systems.{system}.settings")
+        if _sets(effective(resolved, settings, app=app, core=core, system=system), f"systems.{system}.settings")
     ]
 
 
@@ -193,7 +196,7 @@ def _layered(
     core_place, folder_place = _stacked(facts, "core", written), _stacked(facts, "content_folder", written)
     got: list[KeyChange | Note] = []
     if folder_place is None:
-        got += _no_folder_notes(run.values, settings, key)
+        got += _no_folder_notes(run.resolved, settings, key)
     if core_place is None:
         return got
     off = switched_off(reads.ctx, core_place)  # the key the place waits on, with its value here, when it's off
@@ -202,12 +205,12 @@ def _layered(
         stored = apps.core(core)
         on_core = [(system, spec) for system, spec in systems if spec.get("core") == core]
         if stored is None:
-            if _with_settings(run.values, settings, key, core, on_core):  # only what the config sets is lost
+            if _with_settings(run.resolved, settings, key, core, on_core):  # only what the config sets is lost
                 got.append(Note(f"{key}: no facts for core {core}; its settings aren't written"))
             continue
         located = reads.located(core_place, Scoped(library_name=stored.library_name))
         if located.path is None and located.how == "unknown" and off is not None:
-            unused += _with_settings(run.values, settings, key, core, on_core)
+            unused += _with_settings(run.resolved, settings, key, core, on_core)
             continue
         folder = posixpath.dirname(located.path) if look and located.path is not None else None
         listed, notes = _listed(reads, key, folder)
@@ -234,7 +237,7 @@ def _core_files(
     can't be encoded) is named by its level."""
     key, facts, mapping, stored = work.key, reads.facts, work.mapping, apps.stored(work.key)
     below = _below(app_level, facts.places[located.place].keys_from)
-    effects = effective(run.values, settings, app=key, core=core)
+    effects = effective(run.resolved, settings, app=key, core=core)
     changes = app_wanted(key, mapping, stored, settings, effects, arrangement, storage=storage)
     got: list[KeyChange | Note] = list(
         _level_notes(key, f"cores.{core}", changes, {item.text for item in app_level if isinstance(item, Note)})
@@ -253,7 +256,7 @@ def _core_files(
             scoped = Scoped(library_name=located.scoped.library_name, content_folder=folders[system])
             path = reads.located(folder_place, scoped).path
             ours.add(path)
-            theirs = effective(run.values, settings, app=key, core=core, system=system)
+            theirs = effective(run.resolved, settings, app=key, core=core, system=system)
             if _sets(theirs, f"systems.{system}.settings") or path in listed:
                 wanted = app_wanted(key, mapping, stored, settings, theirs, arrangement, storage=storage)
                 got += _level_notes(key, f"systems.{system}", wanted, seen)

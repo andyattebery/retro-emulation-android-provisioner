@@ -12,11 +12,12 @@ from typing import Any, Iterator
 from reap.appdata import (
     ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, no_folder, text,
 )
+from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
 
-_Effective = dict[str, tuple[Any, str]]  # config.settings.effective's shape: {name: (value, where)}
+_Effective = dict[str, InEffect]  # config.settings.effective's
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
@@ -134,7 +135,7 @@ def _by_hand(
     for name, setting in settings.items():
         if setting.device_wide:
             continue
-        value = effective[name][0]
+        value = effective[name].value
         shown = your_folder(storage, value) if setting.group == "folders" else text(value)
         if shown is None:
             continue
@@ -187,7 +188,7 @@ def _unwritable_modifier(
     route = mapping.settings.get("hotkeys.modifier")
     if route is None or route.route != "file":
         return None
-    value = effective["hotkeys.modifier"][0]
+    value = effective["hotkeys.modifier"].value
     try:
         encode(route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement)
     except Unencodable as exc:
@@ -209,13 +210,18 @@ def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Ite
         yield name
 
 
-def _no_key_notes(app: str, mapping: Mapping, settings: dict[str, Setting], shape: str) -> list[Note]:
-    """A note for each setting the app has no route for; an app that routes no hotkey at all gets one note for its
-    hotkeys instead (docs/topics/writing.md#hotkeys)."""
+def _no_key_notes(
+    app: str, mapping: Mapping, settings: dict[str, Setting], effective: _Effective, shape: str
+) -> list[Note]:
+    """A note for each setting the app has no route for, where the value in effect is one you set: a built-in one the app
+    can't take is passed over. An app that routes no hotkey at all gets one note for its hotkeys instead
+    (docs/topics/writing.md#a-setting-an-app-cant-express)."""
     no_hotkeys = not any(name.startswith("hotkeys.") for name in mapping.settings)
     got: list[Note] = []
     hotkeys_noted = False
     for name in _unrouted(mapping, settings, shape):
+        if name not in effective or not effective[name].yours:
+            continue
         if no_hotkeys and name.startswith("hotkeys."):
             if not hotkeys_noted:
                 got.append(Note(f"{app}: no hotkey keys"))
@@ -234,7 +240,7 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
         return []
     if arrangement is None:
         return [Note(f"{app}: no controller facts for this model, so no binds")]
-    swap = text(effective["controls.layout"][0]) == "nintendo" and "controls.layout" not in mapping.settings
+    swap = text(effective["controls.layout"].value) == "nintendo" and "controls.layout" not in mapping.settings
     got: list[KeyChange | Note] = []
     if binds.device is not None:
         try:
@@ -295,7 +301,7 @@ def app_wanted(
     if mapping.by_hand is not None:
         return _by_hand(mapping.by_hand, settings, effective, storage, roms or [], system_files or [])
     shape = _shape(mapping, stored)
-    mod = text(effective["hotkeys.modifier"][0])
+    mod = text(effective["hotkeys.modifier"].value)
     got: list[KeyChange | Instruction | Note] = []
     modifier = shape == "modifier" and mod != "none"  # under none, an action on its button alone is what you asked for
     unwritable = _unwritable_modifier(app, mapping, effective, arrangement) if modifier else None
@@ -314,12 +320,12 @@ def app_wanted(
                 cant_hold = True
             continue
         chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
-        if chord is not None and text(effective[name][0]) == chord:  # no chord: an app may read it as the button alone
+        if chord is not None and text(effective[name].value) == chord:  # no chord: an app may read it as the button alone
             got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
             got.append(_route(app, name, route, "none", mapping, arrangement, None))  # or an earlier bind would stay
             continue
-        got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
-    got += _no_key_notes(app, mapping, settings, shape)
+        got.append(_route(app, name, route, effective[name].value, mapping, arrangement, chord))
+    got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, effective, arrangement)
     return _one_action_each(app, mapping, stored, got, mod)
 

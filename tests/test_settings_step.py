@@ -897,7 +897,7 @@ def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
         f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
     ]
     assert plan.notes == [
-        "hakux: no hotkey keys", "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
+        "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
     ]
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
@@ -980,7 +980,7 @@ def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an ex
         f"  {'set':<16} {'esde':<14} {'es_settings.xml':<24} {'InputSwapButtons':<30} 'false' -> 'true'",
         f"  {'warning':<16} writing settings closes esde: save any game in progress first",
     ]  # its roms folder is the ROMs grant already, so no pick
-    assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
+    assert plan.notes == [] and plan.problems == []
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
     assert b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[ES_SETTINGS]
     assert b.run.state.places_found("esde") == {"roms": f"{STORAGE}/ROMs"}

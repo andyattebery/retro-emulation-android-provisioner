@@ -215,6 +215,9 @@ validation says so.
 
 - **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
   RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.
+- **Yours beat the built-in ones, at any level:** where your own tiers set a value, the most specific of yours is used.
+  Only where you set none is the most specific built-in one. So your `settings: {controls: {layout: xbox}}` beats a
+  `nintendo` that a built-in profile sets for one app.
 - **Where a core's and a system's settings go:** into RetroArch's override files, layered over
   `retroarch.cfg`, for the systems you enable and their cores: a core's into the file for that core, and a
   system's into the file for its content folder, its folder under `folders.roms`. RetroArch picks that file by the
@@ -307,7 +310,7 @@ features:
 | feature | change | code? |
 |---|---|---|
 | declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
-| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
+| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake

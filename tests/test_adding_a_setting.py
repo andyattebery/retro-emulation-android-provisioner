@@ -69,7 +69,7 @@ def test_a_made_up_setting_is_validated_shown_and_resolved_without_code(tmp_path
     config.write_text("settings: {display: {scale: '2'}}\n")
     user = load_user(config, system_ids(builtin), settings=builtin.settings, apps=builtin.apps)
     resolved = resolve(builtin, user, FACTS_THOR)     # a DeviceFacts as tests/test_resolve.py's thor()
-    assert effective(resolved.values, builtin.settings, app="fakeapp")["display.scale"] == ("2", "settings")
+    assert effective(resolved, builtin.settings, app="fakeapp")["display.scale"] == ("2", "settings", True)
     line = [l for l in render(resolved).splitlines() if l.startswith("settings.display.scale")][0]
     assert line.split() == ["settings.display.scale", "2", "config.yaml", "top", "level"]
 

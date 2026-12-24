@@ -8,7 +8,8 @@ from reap.appdata import (
     Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Mapping, Place, Route, Source, StoredScan, data_dir, load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
-from reap.config.settings import effective
+from reap.config.resolve import Resolved
+from reap.config.settings import InEffect, effective
 from reap.settings.encoders import HANDLERS, Unencodable
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
@@ -25,8 +26,9 @@ DEFAULTS = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf
 
 
 def eff(**over):
-    """effective()'s shape for the built-in defaults, with `over` set at the top level."""
-    return {**effective({"settings": DEFAULTS["settings"]}, settings), **{name: (value, "settings") for name, value in over.items()}}
+    """effective()'s for the built-in defaults, with `over` set at the top level of config.yaml."""
+    built_in = effective(Resolved({"settings": DEFAULTS["settings"]}, {}, None, ()), settings)
+    return {**built_in, **{name: InEffect(value, "settings", True) for name, value in over.items()}}
 
 
 def wanted(app, values=None, arrangement=None, **kwargs):
@@ -83,9 +85,12 @@ def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
     assert [c.label for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")] == ["bind south", "bind east", "bind west", "bind north"]
 
 
-def test_ppsspp_notes_no_modifier_and_no_layout_since_chords_and_binds_carry_them():
-    assert notes(wanted("ppsspp", arrangement=NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
-    assert notes(wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
+def test_only_a_value_you_set_is_noted_where_the_app_has_no_key_for_it():
+    xbox = NOVA.arrangements["xbox"]
+    assert notes(wanted("ppsspp", arrangement=xbox)) == []  # its show_fps is a built-in default
+    yours = eff(**{"hotkeys.show_fps": "north", "hotkeys.modifier": "none", "controls.layout": "nintendo"})  # chords and binds carry two
+    assert notes(wanted("ppsspp", yours, xbox)) == ["ppsspp hotkeys.show_fps: no key for it"]
+    assert notes(wanted("dolphin", yours, xbox)) == ["dolphin: no hotkey keys"] and notes(wanted("dolphin", arrangement=xbox)) == []
 
 
 def test_a_hotkey_set_to_none_is_the_unbound_word():
@@ -95,11 +100,12 @@ def test_a_hotkey_set_to_none_is_the_unbound_word():
     assert retroarch[("input_menu_toggle_btn",)] == "nul" and ppsspp[("ControlMapping", "Pause")] == ""
 
 
-def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_it_lacks():
+def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_of_yours_it_lacks():
     assert notes(wanted("melonds")) == [
         "melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none to bind each hotkey to its button alone",
-        "melonds hotkeys.exit: no key for it",
-        "melonds hotkeys.show_fps: no key for it",
+    ]
+    assert notes(wanted("melonds", eff(**{"hotkeys.exit": "start", "hotkeys.show_fps": "north"})))[1:] == [
+        "melonds hotkeys.exit: no key for it", "melonds hotkeys.show_fps: no key for it",
     ]
 
 
@@ -156,8 +162,7 @@ PAD = Binds(
 
 def pad_binds(arrangement, values=None, binds=PAD):
     """The binds' changes and notes for a made-up app that binds a pad and nothing else."""
-    got = app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
-    return [item for item in got if item != Note("fakeapp: no hotkey keys")]
+    return app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
 
 
 def test_the_device_key_comes_first_and_a_slot_writes_each_of_its_keys():
@@ -186,7 +191,7 @@ def test_no_bind_is_written_without_the_device_key(monkeypatch):
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
-    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built", "fakeapp: no hotkey keys"]
+    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"]
 
 
 def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():

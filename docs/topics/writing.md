@@ -71,7 +71,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
-  note             esde: no hotkey keys
+  note             ppsspp hotkeys.show_fps: no key for it
 ```
 
 - **`controller mode`:** the mode, then the switch's table and key, as read and as wanted.
@@ -450,10 +450,11 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
-- An action the app doesn't have gets a note, `<app> <setting>: no key for it`. Cemu, for example, has only
+- An action the app doesn't have gets a note where you set it ([A setting an app can't
+  express](#a-setting-an-app-cant-express)). Cemu, for example, has only
   menu and exit. An app without a modifier key gets no such note for `hotkeys.modifier`: a chord holds the
   modifier, or the note above says it can't be held.
-- An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for them all,
+- An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for all those you set,
   `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Dolphin, Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
@@ -836,8 +837,9 @@ key, the setting doesn't stick and the next `plan` isn't empty. The maintainers'
 
 ## A setting an app can't express
 
-A setting with no line in an app's mapping is skipped for that app, with a note in `plan`. It
-isn't a failure, so the run's exit code doesn't change.
+A setting with no line in an app's mapping is skipped for that app. Where the value in effect is one your config sets, at
+any level, `plan` notes it, `<app> <setting>: no key for it`: something you asked for didn't reach the app. A built-in
+default the app can't take is passed over in silence. Neither is a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
 

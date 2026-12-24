@@ -256,7 +256,7 @@ class SettingsStep:
         key, package = app_plan.want.key, app_plan.package
         mapping, stored = self.apps.mapping(key), self.apps.stored(key)
         storage = text(run.values["device"]["storage"])  # where your folders are: `absolute` resolves them
-        effects = effective(run.values, self.settings, app=key)
+        effects = effective(run.resolved, self.settings, app=key)
         info = package_info(run.device, package)
         work = AppWork(
             key, package, mapping, files=[], instructions=[], folders=[], found={},
@@ -266,9 +266,9 @@ class SettingsStep:
         arrangement = arrangement_for(*_controller(run))[0]
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
-        known = _known_rom_folders(run.values, self.settings, table, key, storage)
-        yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
-        whole = your_folder(storage, effects["folders.roms"][0])
+        known = _known_rom_folders(run.resolved, self.settings, table, key, storage)
+        yours = absolute(storage, text(effects["folders.system_files"].value))  # the folder your system files are in
+        whole = your_folder(storage, effects["folders.roms"].value)
 
         def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
             if whole is None:  # `none`: reap doesn't know where they are
@@ -302,7 +302,7 @@ class SettingsStep:
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
-            work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
+            work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
         if work.first_run == "launch" and _to_make(work):  # nothing, where each key of the missing file is held
             what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
@@ -325,8 +325,8 @@ class SettingsStep:
         """The app's Reads, holding its AppContext on this device."""
         key = app_plan.want.key
         folders = {
-            self.settings[name].leaf: folder for name, (value, _where) in effects.items()
-            if self.settings[name].group == "folders" and (folder := your_folder(storage, value)) is not None
+            self.settings[name].leaf: folder for name, each in effects.items()
+            if self.settings[name].group == "folders" and (folder := your_folder(storage, each.value)) is not None
         }
         data_folder = (run.values["apps"].get(key) or {}).get("data_folder")
         picks = any(mover.kept == "grant" for place in facts.places.values() for mover in place.moved_by)

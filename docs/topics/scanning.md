@@ -414,7 +414,7 @@ Each route:
   both on every shipped mapping. Loading a config also checks the mapping of an app whose `data_folder` it
   sets, where that folder can move, because it reads the mapping's refusals.
 
-A setting the app can't express has no line, and is skipped with a note
+A setting the app can't express has no line, and is skipped, with a note where you set it
 ([writing.md](writing.md#a-setting-an-app-cant-express)). Folders need no line: how
 `settings.folders` and `data_folder` reach the app follows from its [places](#places). A line names a file
 with its own keys and no `scope`, and so does `binds`: a scoped place has a file for each core, folder, game or

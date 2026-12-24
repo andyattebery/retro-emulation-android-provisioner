@@ -74,7 +74,7 @@ def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     assert len(set_lines(plan)) == 23
     pick = f"  pick             dolphin        pick {STORAGE}/ROMs/gc as dolphin's roms folder"
     assert pick in plan.lines
-    assert "dolphin: no hotkey keys" in plan.notes and not any("bind" in note for note in plan.notes)
+    assert not any("bind" in note or "no hotkey" in note for note in plan.notes)
     install(dev, DOLPHIN, 37, "2609b")  # what the apps step did
     b.run.installed = installed_packages(dev)  # and what the pipeline reads again after it
     outcomes = b.step.apply(b.run, plan, b.earlier)
