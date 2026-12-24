@@ -39,17 +39,6 @@ def test_defaults_are_what_emu_cfg_would_hold(name, default):
     assert options()[name].default == default
 
 
-def test_only_what_an_android_build_compiles_is_read():
-    assert not {"VideoRouting", "UseRawInput"} & set(options())
-    assert "UseSafFilePicker" in options()
-
-
-def test_an_array_is_one_option_for_each_element():
-    got = options()
-    assert [got[f"CrosshairColor[{i}]"].name for i in range(2)] == ["rend.CrossHairColor1", "rend.CrossHairColor2"]
-    assert [got[f"MapleExpansionDevices[{i}]"].name for i in range(4)] == ["device1.1", "device1.2", "device2.1", "device2.2"]
-
-
 def test_an_option_is_reported_at_its_own_line():  # past #ifs, comments and blank lines, and inside an array
     for option in options().values():
         path, _colon, number = option.at.rpartition(":")

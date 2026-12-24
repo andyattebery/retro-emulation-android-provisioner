@@ -26,16 +26,6 @@ OLD = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")})
 STORED = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), OLD.facts)
 
 
-def test_no_stored_scan_reports_counts_not_every_key():
-    report = compare("app", "v1", "c1c1c1c1", None, OLD, set())
-    assert not report.failed
-    assert report.new == []
-    assert report.render() == (
-        "app v1 (c1c1c1c) against no stored scan\n"
-        "  No stored scan yet: 2 keys in 1 place. Accept to store them."
-    )
-
-
 def test_with_no_stored_scan_a_used_key_the_scan_lacks_is_broken():
     report = compare("app", "v1", "c1c1c1c1", None, OLD, {("a.cfg", ("turbo",)), ("a.cfg", ("vsync",))})
     assert report.broken == ["key a.cfg vsync (not in v1): a mapping uses it"]
@@ -108,20 +98,6 @@ def test_a_new_place_and_a_gone_place():
     assert compare("app", "v2", "c2c2c2c2", STORED, newer, set()).new == ["place saves (Paths.java:3)"]
     older = StoredScan(STORED.app, STORED.source, newer.facts)
     assert compare("app", "v2", "c2c2c2c2", older, OLD, set()).gone == ["place saves (was in v1)"]
-
-
-def test_reproduce_is_the_diff_of_what_accept_would_write():
-    assert reproduce(STORED, OLD) == []
-    changed = make_scan({"speed": ("int", "1"), "turbo": ("int", "false")})
-    diff = reproduce(STORED, changed)
-    assert any(line.startswith('-    {"file": "a.cfg", "key": ["turbo"], "type": "bool"') for line in diff)
-    assert any(line.startswith('+    {"file": "a.cfg", "key": ["turbo"], "type": "int"') for line in diff)
-
-
-def test_reproduce_sees_a_line_separator_inside_a_value():
-    stored = StoredScan(STORED.app, STORED.source, make_scan({"speed": ("int", "1\u20282"), "turbo": ("bool", "false")}).facts)
-    other = make_scan({"speed": ("int", "1\u20292"), "turbo": ("bool", "false")})
-    assert reproduce(stored, other) != []
 
 
 def test_systems_new_gone_and_changed():

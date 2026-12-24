@@ -2,10 +2,9 @@ import json
 
 import pytest
 
-from reap.errors import ResolveError
 from reap.net import Http
 from reap.pack.html import extract_version, resolve_html
-from reap.pack.links import grab_links, links_in_lines
+from reap.pack.links import grab_links
 from reap.pack.model import PackEntry
 from tests.fakenet import FakeWeb
 
@@ -49,10 +48,6 @@ def test_match_outside_a_tags_merges_text_and_attribute_urls():
     assert sorted(l.url for l in links) == ["https://h.example/a.apk", "https://h.example/b.apk", "https://h.example/c.apk"]
 
 
-def test_trailing_punctuation_is_trimmed_from_text_urls():
-    assert [l.url for l in links_in_lines("get https://h.example/a.apk, now")] == ["https://h.example/a.apk"]
-
-
 def test_sort_by_last_segment_and_reverse():
     body = '<a href="/z/app-2.apk">.</a><a href="/a/app-10.apk">.</a>'
     links = grab_links(body, "https://h.example/", {"sortByLastLinkSegment": True, "reverseSort": True})
@@ -82,12 +77,6 @@ def test_steps_without_a_regex_are_skipped():
     web = FakeWeb({"https://h.example/": '<a href="/a-1.apk">a</a>'})
     found = resolve_html(entry("https://h.example/", intermediateLink=[{"customLinkFilterRegex": ""}]), Http(transport=web), ())
     assert found.candidates[0].name == "a-1.apk"
-
-
-def test_no_matching_link_is_an_error():
-    web = FakeWeb({"https://h.example/": "<p>nothing</p>"})
-    with pytest.raises(ResolveError, match="no APK link"):
-        resolve_html(entry("https://h.example/"), Http(transport=web), ())
 
 
 def test_entry_headers_are_sent_user_agent_included():

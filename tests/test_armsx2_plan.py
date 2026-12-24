@@ -42,12 +42,6 @@ def test_a_first_plan_lists_each_hand_step_and_a_second_the_pick_alone(tmp_path)
     assert b.step.plan(b.run, b.earlier).lines == plan.lines[-1:]  # reap can see it isn't made
 
 
-def test_with_ps2_enabled_the_pick_is_its_own_folder(tmp_path):
-    b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n")
-    picks = [line for line in b.step.plan(b.run, b.earlier).lines if line.startswith("  pick ")]
-    assert len(picks) == 1 and f"pick {STORAGE}/ROMs/ps2 as armsx2's" in picks[0]
-
-
 def test_none_asks_for_no_pick(tmp_path):
     b = armsx2_bench(tmp_path, config="systems: {sony_playstation_2: {enabled: true}}\n" + NO_FOLDERS)
     plan = b.step.plan(b.run, b.earlier)
@@ -100,13 +94,6 @@ def test_the_brackets_are_not_in_what_is_recorded(tmp_path):
     pick = f"pick {STORAGE}/ROMs/ps2 as armsx2's roms folder"
     assert Outcome(True, f"armsx2: {pick}", pending=True) in b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     assert b.run.state.listed("armsx2")["folders.roms.sony_playstation_2"] == pick
-
-
-def test_a_data_folder_is_a_pick_until_it_is_granted(tmp_path):
-    b = armsx2_bench(tmp_path, "install: true, data_folder: Emulators/ARMSX2")
-    plan = b.step.plan(b.run, b.earlier)
-    assert f"  {'pick':<16} {'armsx2':<14} pick {STORAGE}/Emulators/ARMSX2 as armsx2's data folder" in plan.lines
-    assert f"armsx2 keeps its saves in {OWN}/memcards" in plan.notes
 
 
 def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_path):

@@ -3,7 +3,7 @@ import re
 import pytest
 
 from reap.appdata import (
-    Alternative, Apps, Build, CoreSource, Facts, Key, ListRule, Mover, Place, Source, StoredCore, StoredScan, load_settings, save_core, save_stored,
+    Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored,
 )
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, is_package_name, validate_layer, validate_resolved
@@ -239,28 +239,9 @@ def test_device_inside_settings_says_where_it_goes():
     )
 
 
-def test_settings_are_checked_inside_profiles_too():
-    message = problems({"profiles": [{"name": "a", "match": {"model": "M"}, "settings": {"hotkeys": {"exit": "esc"}}}]})
-    assert "profiles[0].settings.hotkeys.exit: expected a button" in message
-
-
 def test_the_old_name_of_the_system_files_folder_is_refused_with_the_new_one():
     for data in ({"settings": {"folders": {"bios": "BIOS"}}}, {"apps": {"retroarch": {"settings": {"folders": {"bios": "BIOS"}}}}}):
         assert "settings.folders: unknown key `bios` (did you mean `system_files`?)" in problems(data)
-
-
-def test_the_resolved_config_needs_a_value_for_every_setting():
-    values = {"systems": {}, "apps": {}, "cores": {},
-              "device": {"controller_mode": "xbox", "storage": "/storage/emulated/0"},
-              "settings": {"hotkeys": {"modifier": "select", "menu": "west", "save_state": "r1", "load_state": "l1",
-                                       "fast_forward": "r2", "exit": "start"},
-                           "controls": {"layout": "xbox"},
-                           "folders": {"roms": "ROMs", "system_files": "BIOS", "saves": "Save Files", "states": "Save States"}}}
-    with pytest.raises(ConfigError) as info:
-        validate_resolved(values, "config for S1")
-    assert "the built-in data gives no value for settings.hotkeys.show_fps; every setting needs a default" in str(info.value)
-    values["settings"]["hotkeys"]["show_fps"] = "north"
-    validate_resolved(values, "config for S1")
 
 
 @pytest.fixture
@@ -307,11 +288,6 @@ def test_a_list_key_is_named_by_its_number_not_by_its_stored_path(apps):
     assert "apps.ppsspp.raw.ppsspp.ini.Recent: `FileName{n}` is a list key; name an entry by its number in place of {n}" in message
 
 
-def test_raw_values_are_checked_by_the_keys_type(apps):
-    message = problems({"apps": {"retroarch": {"raw": {"retroarch.cfg": {"video_smooth": "yes"}}}}}, apps=apps)
-    assert "apps.retroarch.raw.retroarch.cfg.video_smooth: expected true or false" in message
-
-
 def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     # the shipped Apps(): ai_service_url is a string in retroarch.cfg (retroarch_cfg), AchievementsHost one in ppsspp.ini (ini)
     with pytest.raises(ConfigError, match=r"apps.retroarch.raw.retroarch.cfg.ai_service_url: a value on a line format can't hold a line break"):
@@ -320,35 +296,16 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     assert "apps.ppsspp.raw.ppsspp.ini.Achievements.AchievementsHost: a value on a line format can't hold a line break" in message
 
 
-def test_a_raw_string_with_a_line_break_is_refused_in_es_settings_xml():
-    # the shipped Apps(): ApplicationLanguage is a string in es_settings.xml, whose handler keeps one element per line
-    message = problems({"apps": {"esde": {"pack_id": "org.es_de.frontend", "raw": {"es_settings.xml": {"ApplicationLanguage": "a\nb"}}}}})
-    assert "apps.esde.raw.es_settings.xml.ApplicationLanguage: a value on a line format can't hold a line break" in message
-
-
 def test_a_scoped_file_takes_no_raw_keys(apps):
     # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
     message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)
     assert "apps.retroarch.raw: unknown key `gamelist.xml`" in message
 
 
-def test_the_shipped_ppsspp_mapping_refuses_a_psp_folder():
-    message = problems({"apps": {"ppsspp": {"data_folder": "Emulators/PSP"}}})   # the shipped Apps()
-    assert "apps.ppsspp.data_folder: PPSSPP treats a folder named PSP as the PSP folder itself" in message
-
-
 def test_core_options_arent_read_yet(apps):
     message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
     assert "cores.snes9x.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet" in message
     assert "cores.snes9x.options: expected a map" in problems({"cores": {"snes9x": {"options": "x"}}}, apps=apps)
-
-
-def test_core_options_are_refused_even_with_stored_core_facts(tmp_path):
-    save_core(tmp_path / "cores", StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "abc"), "Snes9x"))
-    apps = Apps(tmp_path / "apps", load_settings())
-    assert apps.core("snes9x") is not None
-    message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
-    assert "cores.snes9x.options: core options aren't read yet" in message
 
 
 def test_data_folder_only_where_the_app_lets_it_move(apps):

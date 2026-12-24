@@ -9,7 +9,7 @@ from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, SPEC, STATES
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RUNTIME, SETUP, SETUP_MODEL, STATES
 from reap.scan.tree import DictTree
 from tests.fakenet import FakeWeb
 
@@ -360,11 +360,6 @@ def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():
         scanned(files={PKG.replace("/main/", "/github/") + "Own.kt": "MainActivityRuntime.prefs\n"})
     for name in ("play", "test", "testGithub", "androidTest"):  # not in the release
         scanned(files={PKG.replace("/main/", f"/{name}/") + "Own.kt": "MainActivityRuntime.prefs\n"})
-
-
-def test_the_unread_list_names_each_file_once():
-    paths = [entry.path for entry in SPEC.unread]
-    assert len(paths) == len(set(paths)) and MAPPINGS in paths and RUNTIME in paths
 
 
 def test_the_stored_scan_holds_what_the_mapping_names():

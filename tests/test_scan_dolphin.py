@@ -625,14 +625,6 @@ def test_an_enums_values_are_its_headers():
     assert keys_of(scan, "WiimoteNew.ini")["Wiimote1", "Source"].default == "1"
 
 
-def test_each_system_goes_to_its_file_and_the_ones_with_none_are_left_out():
-    scan = dolphin.scan(tree())
-    assert {key.file for key in scan.facts.keys} == {
-        "Dolphin.ini", "GFX.ini", "Logger.ini", "DSUClient.ini", "FreeLook.ini", "RetroAchievements.ini", "WiimoteNew.ini", "GCPadNew.ini",
-    }
-    assert not any("LNG" in key.key or "UseFMA" in key.key for key in scan.facts.keys)
-
-
 def test_a_setting_dolphin_never_loads_from_its_file_isnt_a_key_of_it():
     assert ("Core", "MemoryCardSize") not in keys_of(dolphin.scan(tree()))
     loaded = keys_of(dolphin.scan(edit(dolphin.BASE_LOADER, "        &Config::MAIN_MEMORY_CARD_SIZE.GetLocation(),\n", "")))

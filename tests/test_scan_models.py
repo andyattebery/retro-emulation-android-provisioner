@@ -8,13 +8,10 @@ from reap.appdata import ARRANGEMENTS, SLOTS, Arrangement, Controller, Pad, Prob
 from reap.errors import DeviceError
 from reap.scan import models
 from reap.scan.models import (
-    AXES,
-    KEYCODES,
     Aborted,
     AbsRange,
     DumpsysPad,
     Event,
-    InputNode,
     KeyLayout,
     Known,
     Refused,
@@ -26,7 +23,6 @@ from reap.scan.models import (
     parse_abs_ranges,
     parse_dumpsys_input,
     parse_getevent,
-    parse_input_devices,
     parse_key_layout,
     parse_settings_list,
     probe,
@@ -171,13 +167,6 @@ PRESS_304 = """\
 0000 0000 00000000
 """
 
-PRESS_999 = """\
-0001 03e7 00000001
-0000 0000 00000000
-0001 03e7 00000000
-0000 0000 00000000
-"""
-
 PRESS_113 = """\
 0001 0071 00000001
 0000 0000 00000000
@@ -194,15 +183,6 @@ PULL_9 = """\
 0000 0000 00000000
 """
 
-PRESS_313_WITH_GAS = """\
-0001 0139 00000001
-0003 0009 000000ff
-0000 0000 00000000
-0001 0139 00000000
-0003 0009 00000000
-0000 0000 00000000
-"""
-
 HAT_UP = """\
 0003 0011 00000000
 0003 0011 ffffffff
@@ -210,17 +190,6 @@ HAT_UP = """\
 0003 0011 00000000
 0000 0000 00000000
 """
-
-
-def test_the_tables_hold_androids_numbers():
-    assert (KEYCODES["BUTTON_A"], KEYCODES["BUTTON_MODE"], KEYCODES["DPAD_CENTER"], KEYCODES["MENU"]) == (96, 110, 23, 82)
-    assert (KEYCODES["BUTTON_1"], KEYCODES["BUTTON_16"], len(KEYCODES)) == (188, 203, 39)
-    assert (AXES["X"], AXES["Z"], AXES["HAT_Y"], AXES["GAS"], AXES["BRAKE"], len(AXES)) == (0, 11, 16, 22, 23, 15)
-
-
-def test_input_devices_lists_each_node_with_its_event_handler():
-    assert parse_input_devices(NOVA_DEVICES)[0] == InputNode("Xbox Wireless Controller", "2022", "3002", "event5", js=True)
-    assert parse_input_devices(NOVA_DEVICES)[1:] == [InputNode("gpio-keys", "0001", "0001", "event0", js=False)]
 
 
 def test_dumpsys_input_gives_the_pads_descriptor_layout_file_and_classes():
@@ -235,24 +204,6 @@ def test_dumpsys_input_gives_the_pads_descriptor_layout_file_and_classes():
 def test_a_key_layout_maps_scancodes_and_axes():
     assert parse_key_layout(KL) == KeyLayout({304: "BUTTON_A", 305: "BUTTON_B"}, {2: "Z", 9: "GAS", 16: "HAT_Y"}, splits={16: (128, "GAS")})
     assert parse_key_layout("key 158 BACK WAKE\naxis 0x05 invert RZ\n") == KeyLayout({158: "BACK"}, {5: "RZ"}, inverted=frozenset({5}))
-
-
-def test_getevent_ranges_take_every_abs_line_with_its_resting_value():
-    assert parse_abs_ranges(RANGES) == {0: AbsRange(0, 128, 0, 255), 9: AbsRange(9, 0, 0, 255), 17: AbsRange(17, 0, -1, 1)}
-
-
-def test_getevent_events_are_keys_and_axes_with_signed_values():
-    assert parse_getevent(PRESS_304) == [Event("key", 304, 1), Event("key", 304, 0)]
-    prefixed = "add device 1: /dev/input/event5\n  name:     \"Xbox Wireless Controller\"\n/dev/input/event5: 0003 0011 ffffffff\n/dev/input/event5: 0000 0000 00000000\n"
-    assert parse_getevent(prefixed) == [Event("abs", 17, -1)]
-
-
-def test_a_key_press_becomes_its_keycode():
-    assert signal_from(parse_getevent(PRESS_304), parse_key_layout(KL), {}) == (Signal(key=96), [])
-
-
-def test_a_trigger_pull_becomes_an_axis_with_its_sign():
-    assert signal_from(parse_getevent(PULL_9), parse_key_layout(KL), parse_abs_ranges(RANGES)) == (Signal(axis=22, sign="+"), [])
 
 
 def test_a_stick_counts_once_it_is_a_third_of_its_range_from_rest():
@@ -276,18 +227,6 @@ def test_a_split_axis_is_its_low_name_below_the_split_and_its_high_name_above_bo
     assert signal_from([Event("abs", 16, 128)], parse_key_layout(KL), {16: AbsRange(16, 0, 0, 255)}) == (None, [])
 
 
-def test_a_hat_pushed_up_is_its_axis_below_rest():
-    assert signal_from(parse_getevent(HAT_UP), parse_key_layout(GENERIC_KL), parse_abs_ranges(RANGES)) == (Signal(axis=16, sign="-"), [])
-
-
-def test_a_press_that_sends_both_keeps_both():
-    assert signal_from(parse_getevent(PRESS_313_WITH_GAS), parse_key_layout(GENERIC_KL), parse_abs_ranges(RANGES)) == (Signal(key=105, axis=22, sign="+"), [])
-
-
-def test_an_unmapped_scancode_is_a_null_key_with_a_warning():
-    assert signal_from(parse_getevent(PRESS_999), parse_key_layout(KL), {}) == (None, ["scancode 999 has no line in the key layout"])
-
-
 def test_a_layout_name_outside_the_tables_is_null_with_a_warning():
     layout = parse_key_layout(GENERIC_KL + "axis 0x28 GENERIC_1\n")
     assert signal_from(parse_getevent(PRESS_113), layout, {}) == (None, ["scancode 113 is VOLUME_MUTE in the key layout, which isn't in KEYCODES"])
@@ -304,16 +243,8 @@ def test_an_abs_code_with_no_range_takes_its_sign_from_zero_with_a_warning():
     assert signal_from(parse_getevent(PULL_9), parse_key_layout(KL), {}) == (Signal(axis=22, sign="+"), ["abs code 9 has no range from getevent -p"])
 
 
-def test_no_events_is_no_signal():
-    assert signal_from(parse_getevent("0000 0000 00000000\n"), parse_key_layout(KL), {}) == (None, [])
-
-
 def test_settings_list_reads_each_name_and_value():
     assert parse_settings_list("flip_button_layout=1\nscreen_off_timeout=\nlocale=a=b\n") == {"flip_button_layout": "1", "screen_off_timeout": "", "locale": "a=b"}
-
-
-def test_the_switch_is_the_one_key_that_changed():
-    assert settings_change({"system": {"flip_button_layout": "1", "x": "1"}, "secure": {}, "global": {}}, {"system": {"flip_button_layout": "0", "x": "1"}, "secure": {}, "global": {}}) == [("system", "flip_button_layout", "1", "0")]
 
 
 def test_changes_come_in_table_order_and_a_key_on_one_side_is_none_on_the_other():
@@ -717,14 +648,6 @@ def test_a_restore_that_fails_says_so_and_keeps_the_first_error():
     assert f"{restore}\n" in out.getvalue() and raised.value.__notes__ == [restore]
 
 
-def test_a_pad_dumpsys_input_has_no_block_for_is_refused_with_what_was_read():
-    nova = Nova([], dumpsys=NOVA_DUMPSYS)  # the device is in retro, on event6; this text lists event5 only
-    with pytest.raises(Refused, match=r"^dumpsys input has no block for /dev/input/event6$") as refused:
-        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
-    assert refused.value.folder == "rp-nova-2026-10-19"
-    assert set(refused.value.raw) == {"01-getprop.txt", "02-dumpsys-display.txt", "03-input-devices.txt", "04-dumpsys-input.txt"}
-
-
 def test_a_refusal_with_no_session_name_writes_nothing(tmp_path):
     (tmp_path / "rp-nova-2026-10-19").mkdir()
     with pytest.raises(ValueError, match="no session name"):
@@ -732,32 +655,6 @@ def test_a_refusal_with_no_session_name_writes_nothing(tmp_path):
     with pytest.raises(ValueError, match="no session name"):
         write_aborted(tmp_path, Aborted("", {"02-input-devices.txt": ""}))
     assert [p.name for p in tmp_path.iterdir()] == ["rp-nova-2026-10-19"]
-
-
-def test_a_stopped_probe_keeps_what_it_read_and_the_next_stop_replaces_it(tmp_path):
-    # Ctrl-C while the 26th capture (retro north, the second arrangement's first) is being read
-    nova = Nova(XBOX_CAPTURES + [KeyboardInterrupt()] + RETRO_CAPTURES[1:])
-    with pytest.raises(Aborted) as stopped:
-        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
-    assert stopped.value.folder == "rp-nova-2026-10-19" and isinstance(stopped.value.__cause__, KeyboardInterrupt)
-    assert {"14-xbox-north.txt", "39-retro-dumpsys-input.txt"} <= set(stopped.value.raw) and not any(name.endswith("retro-north.txt") for name in stopped.value.raw)
-    assert nova.dev.commands[-2:] == ["settings put system flip_button_layout 1", "cmd notification cancel reap-probe"]  # restored before it passed through
-    folder = write_aborted(tmp_path, stopped.value)
-    assert folder == tmp_path / "rp-nova-2026-10-19-aborted" and sorted(p.name for p in folder.iterdir()) == ["raw"]
-    assert len(list((folder / "raw").iterdir())) == len(stopped.value.raw)
-    nova = Nova([XBOX_CAPTURES[0], KeyboardInterrupt()])  # a second stop, at the second capture
-    with pytest.raises(Aborted) as stopped:
-        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-19")
-    write_aborted(tmp_path, stopped.value)
-    assert sorted(p.name for p in (folder / "raw").iterdir()) == sorted(stopped.value.raw)  # replaced whole
-    assert latest_session(tmp_path, "rp-nova") is None
-
-
-def test_an_unknown_model_is_named_by_its_slug_with_a_warning():
-    nova = Nova(XBOX_CAPTURES, start="1", model="Retroid Pocket 9")
-    session = probe(nova.dev, answers(nova, {"set the controller style": "n"}), io.StringIO(), PROFILES, "2026-10-19")
-    assert session.facts.controller.profile == "retroid-pocket-9"
-    assert session.warnings == ["no built-in profile matches Retroid Pocket 9; nothing to accept into"]
 
 
 def test_an_unmapped_scancode_is_warned_with_the_layout_file():
@@ -966,12 +863,6 @@ def test_screens_that_cant_be_read_stop_a_screen_probe_but_not_a_full_one():
         session = probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-12-24", known_for=known_for)
         assert session.warnings == ["the screens weren't read, so what's known of them stays: dumpsys display: it lists no built-in screen"]
         assert session.facts.screen == screen and session.facts.controller.probed.date == "2026-12-24"
-
-
-def test_slots_without_stored_facts_is_refused():
-    nova = Nova([])
-    with pytest.raises(Refused, match=NOTHING_TO_COPY):
-        probe(nova.dev, answers(nova), io.StringIO(), PROFILES, "2026-10-20", ("r2",), lambda profile, model: None)
 
 
 

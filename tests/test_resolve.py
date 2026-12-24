@@ -121,11 +121,6 @@ def test_an_unlisted_soc_gets_no_chipset_tier():
     assert resolved.values["pack"]["version"] == "latest"
 
 
-def test_core_is_ignored_when_emulator_is_not_retroarch():
-    resolved = resolve(BUILTIN, {"systems": {"nintendo_snes": {"emulator": "eden"}}}, thor())
-    assert resolved.values["systems"]["nintendo_snes"] == {"enabled": False, "emulator": "eden", "core": "snes9x"}
-
-
 def test_a_bad_reference_is_reported_for_the_device():
     with pytest.raises(ConfigError, match="config for SERIAL1"):
         resolve(BUILTIN, {"systems": {"nintendo_ds": {"emulator": "melonsd"}}}, thor())
@@ -135,14 +130,6 @@ def test_a_core_without_builds_gets_the_default_build():
     resolved = resolve(BUILTIN, {"cores": {"swanstation": {}}}, thor())
     assert resolved.values["cores"]["swanstation"] == {"builds": [{"id": "swanstation"}]}
     assert resolved.sources[("cores", "swanstation", "builds")] == "built-in defaults"
-
-
-def test_the_scheme_resolves_with_its_sources():
-    resolved = resolve(BUILTIN, {"settings": {"controls": {"layout": "nintendo"}}}, thor())
-    assert resolved.values["settings"]["hotkeys"]["menu"] == "west"
-    assert resolved.sources[("settings", "hotkeys", "menu")] == "built-in defaults"
-    assert resolved.sources[("settings", "controls", "layout")] == "config.yaml top level"
-    assert resolved.values["device"] == {"controller_mode": "xbox", "storage": "/storage/emulated/0"}
 
 
 def test_effective_settings_go_system_core_app_then_shared():

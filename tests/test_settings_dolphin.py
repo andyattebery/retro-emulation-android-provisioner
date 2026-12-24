@@ -84,20 +84,6 @@ def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     assert b.step.plan(b.run, b.earlier).lines == [pick]  # it isn't in Dolphin's list yet
 
 
-def test_dolphins_own_save_leaves_nothing_to_write(tmp_path):
-    saved = PAD.replace("[GCPad1]\n", "[GCPad1]\nRumble/Motor = `Android/0/Device Sensors:Motor 0`\n") + "[GCPad2]\nDevice = Android/2/Pad\n"
-    b = on(tmp_path, pads=saved.encode())
-    assert set_lines(b.step.plan(b.run, b.earlier)) == []
-
-
-def test_the_nintendo_layout_swaps_the_face_buttons(tmp_path):
-    b = on(tmp_path, config=GAMECUBE + "apps: {dolphin: {settings: {controls: {layout: nintendo}}}}\n")
-    got = wanted(b.step.plan(b.run, b.earlier))
-    assert {key: got[key] for key in ("Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y")} == {
-        "Buttons/A": "`Button B`", "Buttons/B": "`Button A`", "Buttons/X": "`Button Y`", "Buttons/Y": "`Button X`",
-    }
-
-
 @pytest.mark.parametrize("props, mode, name, left, right", [
     (RP5, "retro", "Retroid Pocket Controller", "`Axis 23+`", "`Axis 22+`"),
     (NOVA, "xbox", "Xbox Wireless Controller", "`Axis 23+`", "`Axis 22+`"),  # its triggers send a key too: the axis is written

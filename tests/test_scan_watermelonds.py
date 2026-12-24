@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from reap.appdata import Alternative, BiosFile, Condition, Input, Key, Mover, Place, key_item, place_item
+from reap.appdata import Alternative, BiosFile, Key, Mover, Place, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
@@ -1339,12 +1339,6 @@ def test_the_scanner_is_registered():
     assert watermelonds.PACK_ID == "me.magnum.melondualds"
 
 
-def test_newest_takes_a_final_release_over_the_candidates_before_it(tmp_path):
-    releases = [github_release("0.8.1", "2026-12-16T05:58:49Z"), github_release("0.8.0", "2026-11-27T07:57:22Z"), github_release("0.8.0.rc4", "2026-11-19T16:33:12Z"), github_release("0.8.0.rc3", "2026-10-17T02:18:41Z")]
-    release = watermelonds.newest(Tags(["0.8.0.rc3", "0.8.0.rc4", "0.8.0", "0.8.1"]), web(releases), tmp_path)
-    assert (release.name, release.commit) == ("0.8.1", "0.8.1-commit")
-
-
 def test_newest_is_the_packs_github_pick(tmp_path):
     releases = [github_release("0.7.0", "2026-06-01T00:00:00Z"), github_release("0.8.0.rc2", "2026-09-25T09:25:00Z"), github_release("0.7.0.rc5", "2026-05-01T00:00:00Z", prerelease=True)]
     release = watermelonds.newest(Tags(["0.7.0", "0.7.0.rc5", "0.8.0.rc2"]), web(releases), tmp_path)
@@ -1352,12 +1346,6 @@ def test_newest_is_the_packs_github_pick(tmp_path):
 
 
 # --- the scan on the made-up tree ----------------------------------------------------------------------
-
-
-def test_the_places_are_exactly_ten_and_there_is_no_data_place():
-    scan = watermelonds.scan(tree())
-    assert set(scan.facts.places) == {"bios_ds", "bios_dsi", PREFS, GITHUB, DEBUG, TRACKER, MULTIPLAYER, "roms", "saves", "states"}
-    assert scan.facts.systems is None
 
 
 def test_the_five_preference_files_are_private_places():
@@ -1379,17 +1367,6 @@ def test_screen_and_code_keys_land_in_their_files():
     assert len(scan.facts.keys) == 77 and len(scan.facts.places) == 10
 
 
-def test_0_8_1s_keys_land_with_their_types():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "ra_loss_alerts") == Key(PREFS, ("ra_loss_alerts",), "bool", "false")  # its switch isn't persistent: the code keeps it
-    assert key(scan, "single_panel_screen_preset_options") == Key(PREFS, ("single_panel_screen_preset_options",), "string", "{}")
-    assert key(scan, "mac", MULTIPLAYER) == Key(MULTIPLAYER, ("mac",), "string")
-    assert key(scan, "symbol", MULTIPLAYER) == Key(MULTIPLAYER, ("symbol",), "string", "star")
-    assert key(scan, "permission_prompted", MULTIPLAYER) == Key(MULTIPLAYER, ("permission_prompted",), "bool", "false")
-    assert key(scan, "direct_network_name", MULTIPLAYER) == Key(MULTIPLAYER, ("direct_network_name",), "string")
-    assert "symbol" not in names(scan) and "firmware_settings_nickname" not in names(scan, MULTIPLAYER)
-
-
 def test_two_classes_that_open_different_multiplayer_files_are_a_scanner_problem():
     files = edit(watermelonds.MP_NETWORK, '"watermelon_multiplayer"', '"watermelon_network"')
     with pytest.raises(ScanError, match=r"MultiplayerDirectNetwork\.kt: opens watermelon_network\.xml, not watermelon_multiplayer\.xml"):
@@ -1408,89 +1385,10 @@ def test_rc3_keys_land_with_their_types():
     assert key(scan, "ra_profile_score") == Key(PREFS, ("ra_profile_score",), "int", "0")
 
 
-def test_the_github_state_file_holds_two_keys():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "github_updates_last_check", GITHUB) == Key(GITHUB, ("github_updates_last_check",), "int", "-1")
-    assert key(scan, "github_updates_skip_version", GITHUB) == Key(GITHUB, ("github_updates_skip_version",), "string")
-    assert key(scan, "github_check_for_updates") == Key(PREFS, ("github_check_for_updates",), "bool", "true", label="Check for updates")
-    assert key(scan, "github_update_channel").values == (("stable", "Stable"), ("stable_and_prerelease", "Stable and pre-release"))
-    assert "github_check_for_updates" not in names(scan, GITHUB) and "github_update_channel" not in names(scan, GITHUB)
-
-
-def test_the_forks_screen_shapes_are_typed():
-    scan = watermelonds.scan(tree())
-    renderer = key(scan, "video_renderer")
-    assert (renderer.type, renderer.default, renderer.label) == ("enum", "software", "Renderer")
-    assert renderer.values == (("software", "Software"), ("opengl", "OpenGL"), ("vulkan", "Vulkan"), ("compute", "Compute"))
-    assert key(scan, "video_retroarch_shader_preset") == Key(PREFS, ("video_retroarch_shader_preset",), "string", label="Shader preset")
-    assert key(scan, "video_retroarch_shader_root") == Key(PREFS, ("video_retroarch_shader_root",), "picker_uri", label="Shader folder")
-    for row in ("video_retroarch_shader_source", "input_key_mapping", "ra_profile", "settings_home_video"):
-        assert row not in names(scan)
-
-
-def test_a_row_class_that_starts_persisting_is_a_scanner_problem():
-    files = edit(PREFERENCES + "InGameLockedPreference.kt", "    var isInGameLocked: Boolean = false\n", "    override fun onClick() {\n        persistBoolean(true)\n    }\n")
-    with pytest.raises(ScanError, match="InGameLockedPreference is listed as a row that stores nothing, but it persists a value"):
-        watermelonds.scan(tree(files))
-
-
-def test_the_enum_helper_gives_code_defaults():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "theme").default == "light"  # the screen's; the helper's Theme.LIGHT agrees
-    assert key(scan, "save_state_location").default == "save_dir"
-    assert key(scan, "dual_screen_preset") == Key(PREFS, ("dual_screen_preset",), "string", "off")
-    files = edit(melonds.REPOSITORY, 'getEnumPreference("theme", Theme.LIGHT)', "getEnumPreference(themeKey(), Theme.LIGHT)")
-    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:\d+: the key is themeKey\(\)"):
-        watermelonds.scan(tree(files))
-
-
-def test_a_constant_named_through_the_shader_library_resolves():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "video_retroarch_shader_library_version") == Key(PREFS, ("video_retroarch_shader_library_version",), "int", "0")
-    assert scan.where[key_item(PREFS, ("video_retroarch_shader_library_version",))].startswith(f"{melonds.REPOSITORY}:")
-
-
-def test_the_retroachievements_stores_keys():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "ra_profile_username") == Key(PREFS, ("ra_profile_username",), "string", secret=True)
-    assert key(scan, "ra_profile_score") == Key(PREFS, ("ra_profile_score",), "int", "0")
-    assert key(scan, "ra_offline_backend") == Key(PREFS, ("ra_offline_backend",), "string")  # a computed default is none
-    assert key(scan, "ra_offline_proxy_external_active") == Key(PREFS, ("ra_offline_proxy_external_active",), "bool", "false")
-    assert key(scan, "ra_offline_softcore_enabled") == Key(PREFS, ("ra_offline_softcore_enabled",), "bool", "true")
-    assert key(scan, "ra_endpoint_generation") == Key(PREFS, ("ra_endpoint_generation",), "int", "0")
-    assert key(scan, "ra_hardcore_enabled") == Key(PREFS, ("ra_hardcore_enabled",), "bool", "false", label="Hardcore mode")
-    assert key(scan, "user_id", TRACKER) == Key(TRACKER, ("user_id",), "string", secret=True)
-    assert key(scan, "achievement_count", TRACKER) == Key(TRACKER, ("achievement_count",), "int", "0")
-    assert key(scan, "last_rom_uri", DEBUG) == Key(DEBUG, ("last_rom_uri",), "string")
-
-
-def test_the_mirrors_restore_is_skipped_by_name():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "settings_mirror_fallback_uri") == Key(PREFS, ("settings_mirror_fallback_uri",), "string")
-    files = edit(watermelonds.BACKUP_MANAGER, "    private fun restoreSettingsJson(json: JSONObject) {", "    private fun restoreSettings(json: JSONObject) {")
-    with pytest.raises(ScanError, match="the key is key, which isn't a string literal or constant"):
-        watermelonds.scan(tree(files))
-    files = edit(watermelonds.BACKUP_MANAGER, "    private fun createCheatsJson(): JSONObject {\n        cursor.use {\n            row.put(column, it.getLong(columnIndex))\n        }\n    }\n", "")
-    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt: no function createCheatsJson to skip"):
-        watermelonds.scan(tree(files))
-
-
 def test_secrets():
     scan = watermelonds.scan(tree())
     assert {(k.file, k.key[0]) for k in scan.facts.keys if k.secret} == {(PREFS, "ra_token"), (PREFS, "ra_username"), (PREFS, "ra_profile_username"), (PREFS, "firmware_settings_nickname"), (TRACKER, "user_id")}
     assert watermelonds.is_secret("user_id") and not watermelonds.is_secret("content_id")
-
-
-def test_the_rom_saves_and_states_places_are_melonds_shapes():
-    scan = watermelonds.scan(tree())
-    assert scan.facts.places["roms"] == Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
-    assert scan.facts.places["saves"] == Place(
-        "folder",
-        purpose="saves",
-        at=(Alternative("beside_rom", when="in_roms"), Alternative("app_external", "saves")),
-        moved_by=(Mover("picker", kept="grant", needs=(Condition(PREFS, ("use_rom_dir",), "false"),)),),
-    )
-    assert scan.facts.places["states"] == Place("folder", purpose="states", at=(Alternative("saves"),), moved_by=(Mover("preference", name="save_state_location"),))
 
 
 def test_the_forks_save_tokens_are_pinned():
@@ -1520,16 +1418,6 @@ def test_a_frontends_launch_is_pinned_to_the_picked_folders_and_the_saves_rule()
             watermelonds.scan(tree(edit(path, old, new)))
 
 
-def test_the_two_bios_folders_are_melonds():
-    scan = watermelonds.scan(tree())
-    picker = (Mover("picker", kept="grant"),)
-    assert scan.facts.places["bios_ds"] == Place(
-        "folder", purpose="bios", at=(Alternative("none"),), moved_by=picker,
-        holds=(BiosFile("bios7.bin", (0x4000,)), BiosFile("bios9.bin", (0x1000,)), BiosFile("firmware.bin", (0x20000, 0x40000, 0x80000))),
-    )
-    assert scan.facts.places["bios_dsi"].marker == "nand.bin"
-
-
 def test_the_dsi_folder_is_picked_from_the_profiles_dialog_and_kept_in_the_grant_table():
     scan = watermelonds.scan(tree())
     assert scan.facts.places["bios_dsi"] == Place(
@@ -1537,15 +1425,6 @@ def test_the_dsi_folder_is_picked_from_the_profiles_dialog_and_kept_in_the_grant
         holds=(BiosFile("bios7.bin", (0x10000,)), BiosFile("bios9.bin", (0x10000,)), BiosFile("firmware.bin", (0x20000,)), BiosFile("nand.bin")),
     )
     assert scan.where[place_item("bios_dsi")].startswith(f"{melonds.VERIFIER}:")
-
-
-def test_the_dsi_pick_still_reads_in_its_screen_shape():
-    files = dict(FILES)
-    files[XML + "pref_custom_firmware.xml"] = base.PREF_CUSTOM_FIRMWARE
-    files[FRAGMENTS + "CustomFirmwarePreferencesFragment.kt"] = base.fragment("CustomFirmwarePreferencesFragment", "pref_custom_firmware")
-    scan = watermelonds.scan(tree(files))
-    assert scan.facts.places["bios_dsi"].marker == "nand.bin"
-    assert key(scan, "dsi_bios_dir").type == "picker_uri"
 
 
 def test_a_profile_pick_without_its_launch_or_grant_is_a_scanner_problem():
@@ -1565,32 +1444,6 @@ def test_the_dsi_profiles_getter_is_needed():
         melondsfamily.BiosPick("DSi", "bios_dsi", "dsi_bios_dir", profile="Fragment.kt")
 
 
-def test_build_version_and_input():
-    scan = watermelonds.scan(tree())
-    assert (scan.facts.build.package, scan.facts.build.flavor, scan.facts.build.target_sdk) == ("me.magnum.melondualds", "gitHubProd", 36)
-    assert scan.facts.version == "0.8.1"
-    assert scan.facts.input == Input("by_keycode", None)
-
-
-def test_where_covers_every_fact():
-    scan = watermelonds.scan(tree())
-    expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(k.file, k.key) for k in scan.facts.keys}
-    assert set(scan.where) == expected
-
-
-def test_the_release_receiver_is_read():
-    scan = watermelonds.scan(tree())
-    assert key(scan, "video_vulkan_fastpath_enabled") == Key(PREFS, ("video_vulkan_fastpath_enabled",), "bool", "false")
-    assert scan.where[key_item(PREFS, ("video_vulkan_fastpath_enabled",))].startswith(f"{watermelonds.RECEIVER}:")
-    assert key(scan, "video_renderer_debug_latch_trace_enabled").type == "bool"  # the two-line constant resolves
-
-
-def test_the_sweep_is_quiet_on_the_made_up_tree_and_every_unread_file_is_marked():
-    watermelonds.scan(tree())
-    for entry in watermelonds.SPEC.unread:
-        assert "sharedpreferences" in FILES[entry.path].lower(), entry.path
-
-
 def test_a_class_that_keeps_settings_in_a_data_store_is_a_scanner_problem():
     files = dict(FILES)
     files[melondsfamily.PKG + "impl/NewStore.kt"] = "package me.magnum.melonds.impl\n\nclass NewStore : PreferenceDataStore() {\n}\n"
@@ -1606,10 +1459,3 @@ def test_a_new_class_touching_preferences_is_a_scanner_problem():
     files = dict(FILES)
     files["app/src/debug/java/me/magnum/melonds/debug/Tool.kt"] = MARKED
     watermelonds.scan(tree(files))
-
-
-def test_a_new_source_set_is_a_scanner_problem():
-    files = dict(FILES)
-    files["app/src/playStoreNightly/java/me/magnum/melonds/N.kt"] = "class N\n"
-    with pytest.raises(ScanError, match="app/src/playStoreNightly is a source set this scanner names neither"):
-        watermelonds.scan(tree(files))

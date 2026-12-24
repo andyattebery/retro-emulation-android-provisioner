@@ -7,7 +7,7 @@ import pytest
 
 from reap.errors import CacheError, ResolveError
 from reap.net import Http
-from reap.pack.fetch import PACK_API, asset_name, fetch_pack
+from reap.pack.fetch import PACK_API, fetch_pack
 from tests.fakenet import FakeWeb
 
 PACK = {"apps": [{"id": "a.b", "url": "https://github.com/o/r", "name": "A", "overrideSource": "GitHub",
@@ -21,35 +21,11 @@ def release(tag):
     ]})
 
 
-def release_before_v8(tag):
-    """A release before v8.0.0: a standard and a dual-screen file."""
-    return json.dumps({"tag_name": tag, "assets": [
-        {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": f"https://dl.example/std-{tag}.json"},
-        {"name": f"obtainium-emulation-pack-dual-screen-{tag}.json", "browser_download_url": f"https://dl.example/dual-{tag}.json"},
-    ]})
-
-
-def test_asset_name():
-    assert asset_name("v8.0.1") == "obtainium-emulation-pack-v8.0.1.json"
-
-
 def test_latest_resolves_the_tag_takes_the_one_file_and_caches_it_by_tag(tmp_path):
     web = FakeWeb({f"{PACK_API}/releases/latest": release("v8.0.1"), "https://dl.example/std-v8.0.1.json": json.dumps(PACK)})
     pack = fetch_pack(Http(transport=web), tmp_path, "latest")
     assert (pack.tag, pack.entries[0].id) == ("v8.0.1", "a.b")
     assert [p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()] == ["v8.0.1/pack.json"]
-
-
-def test_a_pinned_tag_before_v8_takes_its_standard_file(tmp_path):
-    dual = {"apps": [{"id": "dual.only", "url": "https://github.com/o/d", "overrideSource": "GitHub"}]}
-    web = FakeWeb({
-        f"{PACK_API}/releases/tags/v7.19.0": release_before_v8("v7.19.0"),
-        "https://dl.example/std-v7.19.0.json": json.dumps(PACK),
-        "https://dl.example/dual-v7.19.0.json": json.dumps(dual),
-    })
-    pack = fetch_pack(Http(transport=web), tmp_path, "v7.19.0")
-    assert [e.id for e in pack.entries] == ["a.b"]
-    assert "https://dl.example/dual-v7.19.0.json" not in [url for url, _ in web.requests]
 
 
 def test_a_cached_pinned_tag_needs_no_network(tmp_path):

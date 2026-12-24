@@ -12,56 +12,12 @@ from reap.scan.apps.native import Frame, PerGame, Read
 from reap.scan.cores import SPECS
 from tests.test_appdata import NOVA, NOVA_CONTROLLER, NOVA_SCREEN
 
-SYSTEM_IDS = {
-    "arcade_finalburnneo", "arcade_mame2003plus", "atari_2600", "atari_5200", "atari_7800",
-    "atari_jaguar", "atari_lynx", "cbs_colecovision", "commodore_64", "microsoft_xbox",
-    "microsoft_xbox_360", "nec_supergrafx", "nec_turbografx_16", "nec_turbografx_cd",
-    "nintendo_3ds", "nintendo_64", "nintendo_ds", "nintendo_famicom_disk_system",
-    "nintendo_game_boy_advance", "nintendo_game_boy_color", "nintendo_game_boy",
-    "nintendo_gamecube", "nintendo_nes", "nintendo_pokemon_mini", "nintendo_snes",
-    "nintendo_super_game_boy", "nintendo_switch", "nintendo_virtual_boy", "nintendo_wiiu",
-    "nintendo_wii", "pico_8", "sega_32x", "sega_cd", "sega_dreamcast", "sega_game_gear",
-    "sega_genesis", "sega_master_system", "sega_naomi", "sega_saturn", "sega_sg_1000",
-    "snk_neo_geo", "snk_neo_geo_cd", "snk_neo_geo_pocket", "snk_neo_geo_pocket_color",
-    "sony_playstation_2", "sony_playstation_3", "sony_playstation_portable",
-    "sony_playstation_vita", "sony_playstation",
-}
-
-
-def test_systems_are_exactly_the_49_ids():
-    builtin = load_builtin()
-    assert len(SYSTEM_IDS) == 49
-    assert system_ids(builtin) == SYSTEM_IDS
-
-
-def test_every_system_starts_disabled():
-    systems = load_builtin().defaults["systems"]
-    assert [s for s, spec in systems.items() if spec["enabled"] is not False] == []
-
-
-def test_33_systems_use_retroarch_and_16_standalone():
-    systems = load_builtin().defaults["systems"]
-    retroarch = [s for s, spec in systems.items() if spec["emulator"] == "retroarch"]
-    assert (len(retroarch), len(systems) - len(retroarch)) == (33, 16)
-
 
 def test_every_emulator_is_in_the_app_catalog_of_22():
     defaults = load_builtin().defaults
     assert len(defaults["apps"]) == 22
     missing = {spec["emulator"] for spec in defaults["systems"].values()} - set(defaults["apps"])
     assert missing == set()
-
-
-def test_esde_is_in_the_catalog_by_its_package_alone_so_it_comes_from_extra_apks():
-    esde = load_builtin().defaults["apps"]["esde"]
-    assert esde == {"package": "org.es_de.frontend", "install": False, "hold": False}
-
-
-def test_cores_are_exactly_the_24_the_systems_use():
-    defaults = load_builtin().defaults
-    used = {spec["core"] for spec in defaults["systems"].values() if spec["emulator"] == "retroarch"}
-    assert len(used) == 24
-    assert set(defaults["cores"]) == used
 
 
 def test_standalone_systems_carry_no_core():
@@ -77,17 +33,6 @@ def test_only_mupen64plus_next_has_two_builds():
     }
 
 
-def test_chipset_part_numbers_are_unique():
-    chipsets = load_builtin().defaults["chipsets"]
-    parts = [p.upper() for spec in chipsets.values() for p in spec["soc_models"]]
-    assert len(parts) == len(set(parts))
-
-
-def test_one_profile_per_target_model():
-    profiles = load_builtin().profiles
-    assert sorted(p["name"] for p in profiles) == ["pocket-dmg", "rp-nova", "rp5", "thor"]
-
-
 def test_every_target_model_profile_has_controller_facts():
     profiles = {p["name"]: p for p in load_builtin().profiles}
     assert {n for n, p in profiles.items() if "controller" in p} == {"thor", "rp5", "rp-nova", "pocket-dmg"}
@@ -95,34 +40,6 @@ def test_every_target_model_profile_has_controller_facts():
     assert profiles["rp-nova"]["controller"]["arrangements"]["retro"]["slots"]["south"] == {"key": 97}
     assert profiles["pocket-dmg"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"key": 105, "axis": 22, "sign": "+"}
     assert profiles["thor"]["controller"]["arrangements"]["xbox"]["slots"]["r2"] == {"axis": 18, "sign": "+"}
-
-
-def test_the_thor_profile_picks_no_pack_file_and_no_ds_emulator():
-    thor = next(p for p in load_builtin().profiles if p["name"] == "thor")
-    assert thor["match"] == {"model": "AYN Thor"}
-    assert "pack" not in thor and "systems" not in thor  # its controller facts join it from models/thor.json
-
-
-def test_the_pack_takes_only_a_version():
-    assert load_builtin().defaults["pack"] == {"version": "latest"}
-
-
-def test_ds_runs_on_watermelonds_and_melonds_stays_in_the_catalog():
-    defaults = load_builtin().defaults
-    assert defaults["systems"]["nintendo_ds"]["emulator"] == "watermelonds"
-    assert {"melonds", "watermelonds"} <= set(defaults["apps"])
-
-
-def test_ps2_runs_on_armsx2_and_nethersx2_stays_in_the_catalog():
-    defaults = load_builtin().defaults
-    assert defaults["systems"]["sony_playstation_2"]["emulator"] == "armsx2"
-    assert {"nethersx2", "armsx1", "armsx2", "armsx3"} <= set(defaults["apps"])
-
-
-def test_xbox_runs_on_hakux_and_xemu_stays_in_the_catalog():
-    defaults = load_builtin().defaults
-    assert defaults["systems"]["microsoft_xbox"]["emulator"] == "hakux"
-    assert {"xemu", "hakux"} <= set(defaults["apps"])
 
 
 def test_the_default_scheme_is_the_one_defaults_md_tables():
@@ -179,13 +96,6 @@ def shipped_data(tmp_path):
     shutil.copytree(data_dir(), data)
     (data / "models").mkdir(exist_ok=True)
     return data
-
-
-def test_a_models_file_attaches_to_its_profile(tmp_path):
-    data = shipped_data(tmp_path)
-    save_model(data / "models", model_from(NOVA))
-    nova = next(p for p in load_builtin(data).profiles if p["name"] == "rp-nova")
-    assert nova["controller"] == NOVA_CONTROLLER and nova["screen"] == NOVA_SCREEN
 
 
 def test_a_models_block_that_is_null_isnt_attached(tmp_path):

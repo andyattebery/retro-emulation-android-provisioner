@@ -11,7 +11,7 @@ from reap.config.builtin import load_builtin
 from reap.config.settings import effective
 from reap.settings.encoders import HANDLERS, Unencodable
 from reap.settings.wanted import (
-    SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes, rescope,
+    SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
 )
 
 NOVA = load_model(data_dir() / "models", "rp-nova").controller
@@ -44,17 +44,6 @@ def test_retroarch_gets_the_modifier_each_hotkey_and_four_face_binds():
     assert changes[("input_toggle_fast_forward_btn",)] == "105"
     assert changes[("input_player1_a_btn",)] == "96" and changes[("input_player1_b_btn",)] == "97"
     assert [n.text for n in got if isinstance(n, Note)] == []
-
-
-def test_retroarch_lists_its_routes_in_mapping_order_then_its_binds():
-    got = wanted("retroarch", arrangement=NOVA.arrangements["xbox"])
-    assert [c.label for c in got] == HOTKEYS + ["bind south", "bind east", "bind west", "bind north"]
-    assert {c.file for c in got} == {"retroarch.cfg"}
-
-
-def test_nintendo_layout_swaps_the_four_face_binds_when_the_app_has_no_swap_key():
-    got = app_wanted("retroarch", apps.mapping("retroarch"), apps.stored("retroarch"), settings, eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
-    assert {c.key: c.value for c in got if c.label.startswith("bind")}[("input_player1_a_btn",)] == "97"
 
 
 def test_the_swap_trades_each_face_slot_with_its_partner():
@@ -94,26 +83,9 @@ def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
     assert [c.label for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")] == ["bind south", "bind east", "bind west", "bind north"]
 
 
-def test_ppsspp_binds_swap_under_nintendo():
-    got = wanted("ppsspp", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
-    binds = {c.label: c.value for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")}
-    assert binds == {"bind south": "10-97", "bind east": "10-96", "bind west": "10-100", "bind north": "10-99"}
-
-
-def test_ppsspp_hotkeys_are_chords_and_show_fps_gets_a_note():
-    got = app_wanted("ppsspp", apps.mapping("ppsspp"), apps.stored("ppsspp"), settings, eff(), NOVA.arrangements["xbox"])
-    assert {c.key: c.value for c in got if isinstance(c, KeyChange)}[("ControlMapping", "Pause")] == "10-109:10-99"
-    assert "ppsspp hotkeys.show_fps: no key for it" in [n.text for n in got if isinstance(n, Note)]
-
-
 def test_ppsspp_notes_no_modifier_and_no_layout_since_chords_and_binds_carry_them():
     assert notes(wanted("ppsspp", arrangement=NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
     assert notes(wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
-
-
-def test_ppsspp_with_no_modifier_binds_each_hotkey_alone():
-    got = wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
-    assert {c.key: c.value for c in got if isinstance(c, KeyChange)}[("ControlMapping", "Pause")] == "10-99"
 
 
 def test_a_hotkey_set_to_none_is_the_unbound_word():
@@ -123,41 +95,11 @@ def test_a_hotkey_set_to_none_is_the_unbound_word():
     assert retroarch[("input_menu_toggle_btn",)] == "nul" and ppsspp[("ControlMapping", "Pause")] == ""
 
 
-def test_esde_layout_goes_through_its_swap_key():
-    got = wanted("esde", arrangement=NOVA.arrangements["xbox"])
-    assert [(c.file, c.key, c.value, c.label) for c in got if isinstance(c, KeyChange)] == [("es_settings.xml", ("InputSwapButtons",), "false", "controls.layout")]
-    nintendo = wanted("esde", eff(**{"controls.layout": "nintendo"}), NOVA.arrangements["xbox"])
-    assert {c.key: c.value for c in nintendo if isinstance(c, KeyChange)} == {("InputSwapButtons",): "true"}
-    assert notes(got) == ["esde: no hotkey keys"]  # writing.md#hotkeys: an app with no hotkey keys at all gets one note
-
-
-def test_melonds_hotkeys_are_skipped_with_a_modifier_set_and_listed_without():
-    got = app_wanted("melonds", apps.mapping("melonds"), apps.stored("melonds"), settings, eff(), None)
-    assert [n.text for n in got if isinstance(n, Note)][0].startswith("melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none")
-    assert [i.label for i in got if isinstance(i, Instruction)] == ["controls.layout"]
-    got = app_wanted("melonds", apps.mapping("melonds"), apps.stored("melonds"), settings, eff(**{"hotkeys.modifier": "none"}), None)
-    assert [i.text for i in got if isinstance(i, Instruction)][0] == "hotkeys.menu: Settings > Input > Key mapping: Pause = west"
-
-
 def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_it_lacks():
     assert notes(wanted("melonds")) == [
         "melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none to bind each hotkey to its button alone",
         "melonds hotkeys.exit: no key for it",
         "melonds hotkeys.show_fps: no key for it",
-    ]
-
-
-def test_an_app_with_no_modifier_key_gets_no_modifier_note_with_modifier_none():
-    assert notes(wanted("melonds", eff(**{"hotkeys.modifier": "none"}))) == [
-        "melonds hotkeys.exit: no key for it",
-        "melonds hotkeys.show_fps: no key for it",
-    ]
-
-
-def test_a_by_hand_route_shows_its_values_entry():
-    got = wanted("melonds")
-    assert [i.text for i in got if isinstance(i, Instruction)] == [
-        "controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north"
     ]
 
 
@@ -280,10 +222,6 @@ def test_an_input_that_can_have_one_action_goes_to_the_first_that_wants_it():
     assert one_button("none", menu="none", exit="none") == ([("menu", ""), ("exit", ""), ("a", "96"), ("x", "99")], [])
 
 
-def test_a_chord_of_the_modifier_with_itself_is_a_note():  # the app would take it for the modifier alone
-    assert one_button("start") == ([("menu", "108,99"), ("exit", ""), ("a", "96"), ("x", "99")], ["fakeapp hotkeys.exit: start is the hotkey modifier itself"])
-
-
 @pytest.mark.parametrize(
     ("app", "written"),
     [
@@ -323,21 +261,6 @@ def test_scoped_fills_every_placeholder_or_refuses():
             s.fill(f"{{library_name}}/{left}.cfg")
     assert Scoped(system="snes").fill("gamelists/{system}/gamelist.xml") == "gamelists/snes/gamelist.xml"
     assert Scoped(system="snes").label() == "snes"
-
-
-def test_rescope_moves_route_and_bind_changes_to_the_core_override_and_drops_the_rest():
-    facts = Apps().stored("retroarch").facts
-    changes = [KeyChange("retroarch.cfg", ("input_player1_a_btn",), "97", "bind south"),
-               KeyChange("retroarch.cfg", ("savefile_directory",), "/x", "folders.saves", folder="/x"), Note("n")]
-    got = rescope(changes, facts, "core", Scoped(library_name="Snes9x"), {("retroarch.cfg", ("input_player1_a_btn",)): "96"})
-    assert got == [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"), below="96")]
-    gb = Scoped(library_name="Gambatte", content_folder="gb")
-    assert rescope(changes, facts, "content_folder", gb, {}) == [  # nothing below: compared as an own file's key is
-        KeyChange("content_folder_override", ("input_player1_a_btn",), "97", "bind south", scoped=gb)
-    ]
-    assert rescope([Instruction("x", "y")], facts, "core", Scoped(library_name="Snes9x"), {}) == []
-    pause = [KeyChange("controls.ini", ("ControlMapping", "Pause"), "10-109", "hotkeys.menu")]
-    assert rescope(pause, Apps().stored("ppsspp").facts, "core", Scoped(library_name="x"), {}) == []  # no such place
 
 
 ESDE = apps.mapping("esde")

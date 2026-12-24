@@ -6,7 +6,7 @@ from reap import pipeline
 from reap.config.builtin import load_builtin
 from reap.context import Context
 from reap.device.facts import read_facts
-from reap.errors import DeviceError, NetError
+from reap.errors import DeviceError
 from reap.pack.model import Pack
 from reap.run import Outcome, StepPlan
 from reap.workspace import Workspace
@@ -38,14 +38,6 @@ class Recorder:
         return [Outcome(True, f"{self.name} done", pending=self._pending)]
 
 
-class Installer(Recorder):
-    """Installs a package while applying, as the apps step does."""
-
-    def apply(self, run, plan, earlier):
-        run.device.packages["org.example"] = 1
-        return super().apply(run, plan, earlier)
-
-
 def planned(tmp_path, monkeypatch, steps):
     monkeypatch.setattr(pipeline, "fetch_pack", lambda http, cache, version: Pack("v7.19.0", ()))
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
@@ -57,14 +49,6 @@ def test_the_step_sits_between_cores_and_the_import(tmp_path):
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     steps = pipeline.default_steps(ctx, SimpleNamespace())
     assert [s.name for s in steps] == ["apps", "grants", "cores", "settings", "obtainium import"]
-
-
-def test_steps_plan_in_order_and_see_only_earlier_steps(tmp_path, monkeypatch):
-    first, second = Recorder("first"), Recorder("second", changes=True)
-    plan = planned(tmp_path, monkeypatch, [first, second])
-    assert (first.saw, second.saw) == ([], ["first"])
-    assert list(plan.steps) == ["first", "second"]
-    assert plan.changes and not plan.failed
 
 
 def test_render_prints_the_pack_then_each_steps_lines_then_problems(tmp_path, monkeypatch):
@@ -81,14 +65,6 @@ def test_apply_records_the_pack_and_passes_outcomes_through(tmp_path, monkeypatc
     assert pipeline.apply_device(plan, steps) == [Outcome(True, "first done"), Outcome(True, "second done", pending=True)]
     saved = json.loads((tmp_path / "var" / "devices" / "THOR0001" / "state.json").read_text(encoding="utf-8"))
     assert saved["pack"] == {"tag": "v7.19.0"}
-
-
-def test_each_apply_sees_what_earlier_steps_installed(tmp_path, monkeypatch):
-    steps = [Installer("first"), Recorder("second")]
-    pipeline.apply_device(planned(tmp_path, monkeypatch, steps), steps)
-    assert steps[0].installed_at_apply == {}
-    assert steps[1].installed_at_apply == {"org.example": 1}
-    assert (steps[0].saw_at_apply, steps[1].saw_at_apply) == ([], ["first"])
 
 
 def test_an_apply_error_stops_the_device_and_keeps_what_was_done(tmp_path, monkeypatch):
@@ -109,21 +85,3 @@ def test_a_plan_error_leaves_the_device_alone(tmp_path, monkeypatch):
     assert pipeline.render_plan(plan).splitlines()[-1] == (
         f"  {'problem':<16} second: device went away; planning stopped, so nothing is applied to this device"
     )
-
-
-def test_an_error_before_the_steps_leaves_the_device_alone(tmp_path, monkeypatch):
-    def offline(http, cache, version):
-        raise NetError("https://api.github.com/repos/RJNY/Obtainium-Emulation-Pack/releases/latest: timed out")
-
-    monkeypatch.setattr(pipeline, "fetch_pack", offline)
-    step = Recorder("first", changes=True)
-    ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
-    device = FakeDevice()
-    plan = pipeline.plan_device(ctx, device, read_facts(device), load_builtin(), {}, [step])
-    assert step.saw is None and plan.run is None and plan.steps == {}
-    assert plan.failed and not plan.changes
-    assert pipeline.render_plan(plan).splitlines() == [
-        "THOR0001 (AYN TestThor)",
-        f"  {'problem':<16} https://api.github.com/repos/RJNY/Obtainium-Emulation-Pack/releases/latest: timed out; "
-        "planning stopped, so nothing is applied to this device",
-    ]

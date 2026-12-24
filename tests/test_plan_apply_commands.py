@@ -6,12 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from reap import cli
-from reap.commands import plan_apply
 from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
 from reap.pipeline import default_steps
-from reap.run import Outcome, StepPlan
 from tests.apkbuild import make_apk
 from tests.fakenet import FakeWeb, Page
 from tests.fakes import FakeAdb, InstallingDevice, device_props
@@ -86,14 +84,6 @@ def test_apply_installs_and_a_second_plan_is_empty(tmp_path):
     assert ppsspp.split()[0] == "unchanged" and ppsspp.endswith(f"from {PPSSPP_APK}")
 
 
-def test_apply_asks_and_a_no_changes_nothing(tmp_path):
-    dev = device()
-    code, text = run(workspace(tmp_path), ["apply"], dev, web(), answers=[False])
-    assert dev.installed == []
-    assert "nothing changed" in text
-    assert code == 2
-
-
 def test_apply_with_stdin_closed_takes_it_as_a_no(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     dev, out = device(), io.StringIO()
@@ -108,25 +98,6 @@ def test_a_no_to_a_plan_with_a_blocked_app_exits_1(tmp_path):
     assert "blocked" in text and "needs Android SDK 40; the device has 34" in text
     assert "nothing changed" in text and dev.installed == []
     assert code == 1
-
-
-class Waits:
-    """A step whose outcome waits on you, as the Obtainium import's tap does."""
-
-    name = "waits"
-
-    def plan(self, run, earlier):
-        return StepPlan(self.name, lines=["  send something"], changes=True)
-
-    def apply(self, run, plan, earlier):
-        return [Outcome(True, "sent; tap Import on the device", pending=True)]
-
-
-def test_an_outcome_that_waits_on_you_exits_2(tmp_path, monkeypatch):
-    monkeypatch.setattr(plan_apply, "default_steps", lambda ctx, args: [Waits()])
-    code, text = run(workspace(tmp_path), ["apply", "--yes"], device(), web())
-    assert "ok    sent; tap Import on the device" in text
-    assert code == 2
 
 
 def test_a_failed_install_is_reported_and_not_granted(tmp_path):
@@ -171,18 +142,6 @@ def test_a_failed_grant_fails_only_that_grant(tmp_path):
     ]
     assert f"pm grant com.retroarch.aarch64 {WRITE}" in dev.commands
     assert code == 1
-
-
-def test_extra_apk_supersedes_pack_app(tmp_path):
-    ws = workspace(tmp_path)
-    (ws / "extra-apks").mkdir()
-    (ws / "extra-apks" / "ppsspp-gold.apk").write_bytes(make_apk("org.ppsspp.ppsspp", 9))
-    code, text = run(ws, ["plan"], device(), web())
-    assert code == 2
-    assert "ppsspp-gold.apk" in text
-    assert "replaced by extra-apks/ppsspp-gold.apk" in text
-    (ppsspp,) = [line for line in text.splitlines() if "org.ppsspp.ppsspp" in line and "replaced" not in line]
-    assert ppsspp.split()[:2] == ["install", "ppsspp"] and ppsspp.endswith("-> 9 (1.0)  from extra-apks/ppsspp-gold.apk")
 
 
 def test_an_extra_takes_over_a_pack_app_whose_source_is_unreachable(tmp_path):
@@ -259,16 +218,6 @@ def test_an_extra_that_replaces_a_held_app_is_held(tmp_path, replaced):
     assert dev.packages[package] == 5
 
 
-def test_two_extras_with_one_package_is_a_problem(tmp_path):
-    ws = workspace(tmp_path, config="apps: {obtainium: {install: false}}\n")
-    (ws / "extra-apks").mkdir()
-    (ws / "extra-apks" / "a.apk").write_bytes(make_apk("org.same", 1))
-    (ws / "extra-apks" / "b.apk").write_bytes(make_apk("org.same", 2))
-    code, text = run(ws, ["plan"], device(), web())
-    assert code == 1
-    assert "a.apk and b.apk are both org.same" in text
-
-
 def lose(command):
     raise DeviceError(f"FAKE1: `{command}` failed: adb: device 'FAKE1' not found")
 
@@ -327,18 +276,6 @@ def test_an_error_planning_one_app_fails_only_that_app(tmp_path, breaks, problem
     assert problem in line
     assert not any(line.split()[:2] == ["install", "ppsspp"] for line in text.splitlines())
     assert any(line.split()[:2] == ["install", "obtainium"] for line in text.splitlines())
-
-
-def test_a_broken_apk_cache_fails_each_app_not_the_run(tmp_path):
-    ws = workspace(tmp_path)
-    (ws / "var" / "cache").mkdir(parents=True)
-    (ws / "var" / "cache" / "apks").write_text("not a folder")
-    code, text = run(ws, ["plan"], device(), web())
-    problems = [line for line in text.splitlines() if line.startswith(f"  {'problem':<16} ")]
-    for key in ("ppsspp", "obtainium"):  # the apps step goes on to the next app
-        (line,) = [line for line in problems if line.startswith(f"  {'problem':<16} {key}: https://")]
-        assert ": the APK cache can't be read or written (" in line
-    assert code == 1
 
 
 def test_a_broken_pack_cache_stops_the_device_not_the_run(tmp_path):

@@ -1,8 +1,9 @@
 # What reap's tests catch, and which could go
 
-## Status: Done; what to remove is yours to decide
-Started: 2026-12-22 18:30 CST · Updated: 2026-12-22 21:08 CST
+## Status: Done
+Started: 2026-12-22 18:30 CST · Updated: 2026-12-23 20:57 CST
 The suite notices most faults: 40 of 45 planted by hand. 303 of its 1,327 tests could go with nothing lost that I could find.
+300 of them went the next day (`tasks/2026-12-23-removing-tests.md`); the other 3 were already gone.
 
 ## What it comes to
 
@@ -424,13 +425,12 @@ The suite runs 95.9% of the lines inside reap's functions.
   written, and the whole suite run with it in place, on Python 3.13 and 3.11: 1,780 passed, 1 skipped on each.
 
 ## Open / blocked
-- **Which groups go, A to E.** Waiting on you.
 - **Whether to close the gaps,** as [above](#what-would-close-them). Waiting on you.
 - **The fourteen tests of lines nothing reaches:** code and test, or neither. Waiting on you.
 - **Seen on the way, not looked into:** `is_secret` in `scan/apps/melonds.py:130` and `watermelonds.py:201` is called by
   nothing but its tests. `scan/compare.py`'s two lists of fields are kept by hand, and 13 of their 22 entries could be
   lost with no test noticing; taken from the facts themselves, they'd need none. No test has a damaged APK in `extra-apks/`
   (`install/step.py:174-176`), so nothing would notice if `plan` left it out without a word.
-- **No lines were added to `tasks/backlog.md`:** the task said to commit this file alone.
+- **The items above are in `tasks/backlog.md`** since 2026-12-23.
 - **What this can't tell you:** whether the tests' made-up app source still looks like the real thing. Every fault here was
   in reap, never in what reap reads.

@@ -11,8 +11,6 @@ from tests.melonds_tree import (
     GITHUB,
     GITHUB_KEYS,
     GITHUB_XML,
-    PREF_SYSTEM,
-    PREFERENCES,
     PREFS,
     SCREEN_KEYS,
     XML,
@@ -78,10 +76,6 @@ def test_screen_keys_come_with_types_defaults_labels_and_values():
     assert scan.where[key_item(PREFS, ("github_check_for_updates",))] == f"{GITHUB_XML}pref_general_updates.xml:6"
 
 
-def test_a_screen_key_without_an_xml_default_takes_the_codes_literal():
-    assert key(melonds.scan(tree()), "firmware_settings_colour") == Key(PREFS, ("firmware_settings_colour",), "int", "0", label="Favourite colour")
-
-
 def test_screens_are_found_from_the_main_screen_through_fragments_and_includes():
     scan = melonds.scan(tree())
     assert key(scan, "rewind_period").default == "10"  # pref_rewind, through ms_includedPrefScreen
@@ -89,12 +83,6 @@ def test_screens_are_found_from_the_main_screen_through_fragments_and_includes()
     assert key(scan, "github_check_for_updates").default == "true"  # pref_general_updates, through addPreferencesFromResource
     files = edit(XML + "pref_system.xml", 'android:fragment="me.magnum.melonds.ui.settings.fragments.FirmwarePreferencesFragment"', 'android:fragment="me.magnum.melonds.ui.settings.fragments.SystemPreferencesFragment"')
     assert key(melonds.scan(tree(files)), "firmware_settings_nickname").label is None  # unreached screen: only the repository's getter names it
-
-
-def test_a_github_screen_replaces_mains_of_the_same_name():
-    scan = melonds.scan(tree(without(GITHUB_XML + "pref_general_updates.xml")))
-    assert "github_check_for_updates" not in names(scan)
-    assert "github_check_for_updates" in names(scan, GITHUB)  # the code still reads it from the second file
 
 
 def test_a_master_switch_fragment_may_name_no_screen_when_the_switch_includes_one():
@@ -113,13 +101,6 @@ def test_a_fragment_naming_no_screen_is_a_scanner_problem():
     files = edit(XML + "pref_general.xml", 'app:ms_includedPrefScreen="xml/pref_rewind"', 'app:ms_includedPrefScreen="pref_rewind"')
     with pytest.raises(ScanError, match="ms_includedPrefScreen"):
         melonds.scan(tree(files))
-
-
-def test_an_app_fragment_is_followed():
-    assert 'app:fragment="me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment"' in PREF_SYSTEM
-    scan = melonds.scan(tree())
-    assert key(scan, "use_custom_bios") == Key(PREFS, ("use_custom_bios",), "bool", "false", label="Use custom BIOS/firmware")
-    assert scan.where[key_item(PREFS, ("bios_dir",))] == f"{XML}pref_custom_firmware.xml:12"
 
 
 NO_SCREEN_FRAGMENT_KT = """\
@@ -169,15 +150,6 @@ def test_an_unknown_preference_element_is_a_scanner_problem():
         melonds.scan(tree(files))
 
 
-def test_a_custom_preference_class_is_read_for_what_it_persists():
-    scan = melonds.scan(tree())
-    assert key(scan, "dsi_bios_dir").type == "picker_uri"  # BiosDirectoryPickerPreference extends StoragePickerPreference
-    assert key(scan, "firmware_settings_colour").type == "int"
-    files = edit(PREFERENCES + "MacAddressPreference.kt", "persistString(address)", "store(address)")
-    with pytest.raises(ScanError, match=r"pref_internal_firmware_settings\.xml: .*MacAddressPreference \(.*MacAddressPreference\.kt\) persists nothing this scanner knows"):
-        melonds.scan(tree(files))
-
-
 def test_a_plain_preference_row_stores_nothing():
     scan = melonds.scan(tree())
     assert "backup_settings" not in names(scan) and "rom_cache_clear" not in names(scan)
@@ -217,14 +189,6 @@ def test_code_only_keys_with_types_and_code_defaults():
     assert scan.where[key_item(PREFS, ("last_version",))] == f"{melonds.MIGRATOR}:6"
 
 
-def test_the_backup_manager_is_read_with_its_restore_loop_skipped():
-    files = edit(melonds.BACKUP_MANAGER, "    fun restore(", '    fun lastBackup(): String? = preferences.getString("last_backup_uri", null)\n\n    fun restore(')
-    assert key(melonds.scan(tree(files)), "last_backup_uri") == Key(PREFS, ("last_backup_uri",), "string")
-    files = edit(melonds.BACKUP_MANAGER, "editor.putString(key, value)", 'editor.putString("theme", value)')
-    with pytest.raises(ScanError, match=r"SettingsBackupManager\.kt:12: restore is skipped, but it names the key 'theme'"):
-        melonds.scan(tree(files))
-
-
 def test_the_github_preferences_file_and_its_keys():
     scan = melonds.scan(tree())
     assert names(scan, GITHUB) == GITHUB_KEYS
@@ -232,15 +196,6 @@ def test_the_github_preferences_file_and_its_keys():
     assert key(scan, "github_updates_last_check", GITHUB) == Key(GITHUB, ("github_updates_last_check",), "int", "-1")
     assert key(scan, "github_updates_skip_version", GITHUB) == Key(GITHUB, ("github_updates_skip_version",), "string")
     assert scan.facts.places[GITHUB] == Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{GITHUB}"),))
-
-
-def test_a_key_named_by_a_constant_resolves_and_an_unknown_one_is_a_scanner_problem():
-    files = edit(melonds.RA_AUTH, "putString(USERNAME_KEY, userAuth.username)", "putString(userKey(), userAuth.username)")
-    with pytest.raises(ScanError, match=r"AndroidRAUserAuthStore\.kt:12: the key is userKey"):
-        melonds.scan(tree(files))
-    files = edit(melonds.RA_AUTH, "putString(USERNAME_KEY, userAuth.username)", "putString(usernameKey, userAuth.username)")
-    with pytest.raises(ScanError, match=r"AndroidRAUserAuthStore\.kt:12: the key is usernameKey, which isn't a string literal or constant"):
-        melonds.scan(tree(files))
 
 
 def test_every_call_on_a_line_is_read():
@@ -253,12 +208,6 @@ def test_every_call_on_a_line_is_read():
     assert key(scan, "rom_sorting_mode") == Key(PREFS, ("rom_sorting_mode",), "string", "alphabetically")  # its own default, not the line's tail
     assert key(scan, "old_sorting_mode") == Key(PREFS, ("old_sorting_mode",), "string", "by_name")
     assert scan.where[key_item(PREFS, ("old_sorting_mode",))] == f"{melonds.REPOSITORY}:66"
-
-
-def test_a_second_call_on_a_line_with_an_unknown_key_is_a_scanner_problem():
-    files = edit(melonds.REPOSITORY, 'preferences.getString("input_layout_id", null)', 'preferences.getString("input_layout_id", null) ?: preferences.getString(otherKey(), null)')
-    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:115: the key is otherKey\(\), which isn't a string literal or constant"):
-        melonds.scan(tree(files))
 
 
 def test_a_float_call_is_a_scanner_problem():
@@ -276,22 +225,10 @@ def test_a_code_type_that_disagrees_with_the_screen_is_a_scanner_problem():
         melonds.scan(tree(files))
 
 
-def test_a_computed_code_default_is_none():
-    files = edit(melonds.REPOSITORY, 'preferences.getString("rom_sorting_mode", "alphabetically")!!', 'preferences.getString("rom_sorting_mode", defaultSortingMode)!!')
-    assert key(melonds.scan(tree(files)), "rom_sorting_mode").default is None
-
-
 def test_secrets():
     scan = melonds.scan(tree())
     assert {k.key[0] for k in scan.facts.keys if k.secret} == {"ra_token", "ra_username", "firmware_settings_nickname"}
     assert melonds.is_secret("ra_token") and not melonds.is_secret("internal_mac_address")
-
-
-def test_the_preference_files_are_private_places():
-    scan = melonds.scan(tree())
-    assert scan.facts.places[PREFS] == Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{PREFS}"),))
-    assert scan.where[place_item(PREFS)] == f"{melonds.APP_MODULE}:7"
-    assert scan.where[place_item(GITHUB)] == f"{melonds.GITHUB_MODULE}:6"
 
 
 def test_a_moved_default_preferences_file_is_a_scanner_problem():
@@ -456,12 +393,6 @@ def test_a_missing_file_is_a_scanner_problem():
         melonds.scan(tree(without(melonds.SRAM)))
     with pytest.raises(ScanError, match=r"pref_save_files\.xml: no such screen"):
         melonds.scan(tree(without(XML + "pref_save_files.xml")))
-
-
-def test_the_places_are_exactly_seven_and_there_is_no_data_place():
-    scan = melonds.scan(tree())
-    assert set(scan.facts.places) == {"bios_ds", "bios_dsi", PREFS, GITHUB, "roms", "saves", "states"}
-    assert scan.facts.systems is None
 
 
 def test_where_covers_every_fact():

@@ -1,21 +1,18 @@
 import io
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
-from reap.apk.axml import Permission
 from reap.apk.inspect import ApkInfo
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
 from reap.context import Context
 from reap.device.facts import installed_packages, read_facts
-from reap.install.grants import Grant
 from reap.install.plan import AppPlan
-from reap.install.step import AppsPlan, AppsStep, GrantsStep, settle_packages, take_over
+from reap.install.step import AppsPlan, AppsStep, settle_packages, take_over
 from reap.install.wanted import Want
 from reap.net import Http
 from reap.pack.model import Pack, parse_pack
-from reap.run import DeviceRun, StepPlan
+from reap.run import DeviceRun
 from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
@@ -42,39 +39,11 @@ PLAN = AppsPlan((
 ))
 
 
-def test_get_finds_an_app_by_key_and_the_plan_iterates_in_order():
-    assert PLAN.get("ppsspp").package == "org.ppsspp.ppsspp"
-    assert PLAN.get("eden") is None
-    assert [a.want.key for a in PLAN] == ["retroarch", "ppsspp", "dolphin", "melonds"]
-
-
 def test_installed_after_adds_installs_and_upgrades_only():
     now = {"org.ppsspp.ppsspp": 7, "me.magnum.melonds": 2, "org.dolphinemu.dolphinemu": 1}
     assert PLAN.installed_after(now) == {
         "org.ppsspp.ppsspp": 9, "me.magnum.melonds": 2, "org.dolphinemu.dolphinemu": 1, "com.retroarch.aarch64": 2,
     }
-
-
-READ = "android.permission.READ_EXTERNAL_STORAGE"
-WRITE = "android.permission.WRITE_EXTERNAL_STORAGE"
-
-
-def test_an_extra_that_replaces_a_pack_app_takes_its_key_and_its_grants():
-    storage = {"target_sdk": 28, "permissions": (Permission(READ, None), Permission(WRITE, None))}
-    mine = extra("my-retroarch.apk", "com.retroarch.aarch64", **storage)
-    kept, failures, notes = settle_packages([app("retroarch", "com.retroarch.aarch64", "install"), mine])
-    apps = AppsPlan(tuple(kept))
-    retroarch = apps.get("retroarch")
-    assert (retroarch.want.kind, retroarch.want.path, retroarch.apk_path) == ("extra", mine.want.path, mine.apk_path)
-    assert [a.want.key for a in apps] == ["retroarch"]
-    assert failures == {}
-    assert notes == ["retroarch (com.retroarch.aarch64) is replaced by extra-apks/my-retroarch.apk"]
-    run = SimpleNamespace(device=FakeDevice(), facts=SimpleNamespace(sdk=33))
-    grants = GrantsStep().plan(run, {"apps": StepPlan("apps", data=apps)})
-    assert grants.data == [
-        Grant("com.retroarch.aarch64", "permission", READ),
-        Grant("com.retroarch.aarch64", "permission", WRITE),
-    ]
 
 
 def test_an_extra_takes_over_obtainium_which_is_planned_after_the_extras():
@@ -147,14 +116,6 @@ def test_a_wanted_app_missing_from_the_pack_is_a_failure_not_unwanted(tmp_path):
     assert plan.data.failure("retroarch") == missing
     assert plan.data.failure("ppsspp") is None
     assert plan.failed and plan.problems == [missing]
-
-
-def test_an_app_that_fails_to_resolve_is_a_failure_of_that_app(tmp_path):
-    run = device_run(tmp_path, ppsspp_pack(), PSP_ONLY, {PPSSPP_PAGE: "<p>no links today</p>"})
-    plan = AppsStep(run.ctx.http).plan(run, {})
-    assert plan.data.get("ppsspp") is None
-    assert plan.data.failure("ppsspp") == f"ppsspp: PPSSPP: no APK link on {PPSSPP_PAGE}"
-    assert plan.problems == [plan.data.failure("ppsspp")]
 
 
 def test_the_plan_names_the_cached_download_as_the_apk_to_install(tmp_path):
