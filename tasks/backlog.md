@@ -791,3 +791,8 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   runs reap, such as an agent, the person who has to do it never sees it, and `plan` won't show it again. The RP5's first `apply` listed 24 this
   way. A way to ask for all of them again (a flag, or a command that prints what is by hand) is for the user to decide.
   (docs/topics/writing.md, "What reap records")
+- 2026-12-24 rp5-run → the next change to `uri_grants`: `dumpsys activity permissions` can stop part way with a Java exception (`Exception occurred while
+  dumping`, a `NullPointerException` in `UriPermission.dump`), seen on the RP5 while a folder picker opened by Dolphin was on screen. The grants after
+  that point are missing, so `plan` would list picks already made. reap should say it can't read the list. (src/reap/device/facts.py)
+- 2026-12-24 rp5-run → copy-library: `clean` takes only a local folder, so macOS's `._` files on a card inside a device stay there; PPSSPP listed them as
+  broken games. An `--adb` form, or a check in `copy --adb` that names them. (tasks/2026-12-23-rp5-run.md)
