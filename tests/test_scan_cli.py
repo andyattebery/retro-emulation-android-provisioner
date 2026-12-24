@@ -739,6 +739,22 @@ def test_shaders_scan_reports_a_changed_pack(tmp_path):
     assert "  Changed (2):" in out and "    preset crt/mid: values (sat)" in out
 
 
+def test_the_shader_scan_calls_a_built_in_name_broken(tmp_path):
+    data = shader_data(tmp_path)
+    with (data / "defaults.yaml").open("a", encoding="utf-8") as defaults:
+        defaults.write("shaders:\n  crt: {presets: [top], parameters: {sat: 1.0}}\n  old: {presets: [crt/gone]}\n")
+    (data / "profiles.yaml").write_text(
+        "profiles:\n  - name: nova\n    match: {model: N}\n    shaders: {crt: {parameters: {profile: 2.0}}}\n", encoding="utf-8")
+    out, err = io.StringIO(), io.StringIO()
+    argv = ["--workspace", str(tmp_path), "shaders", "accept", "--apk", str(shader_apk(tmp_path, SHADER_PACK))]
+    code = main(argv, out=out, err=err, data=data)
+    assert code == 1 and not (data / "shaders").exists()  # never accepted while a built-in look is Broken
+    report = out.getvalue()
+    assert "  Broken (2):" in report
+    assert "    shaders.crt: top doesn't declare profile" in report  # the model profile's id counts for the name
+    assert "    shaders.old: preset crt/gone is gone" in report
+
+
 def test_shaders_accept_refuses_an_apk_of_another_package(tmp_path):
     other = shader_apk(tmp_path, SHADER_PACK, package="com.retroarch", name="other.apk")
     code, out, _err = run_shaders(tmp_path, "accept", "--apk", str(other))
