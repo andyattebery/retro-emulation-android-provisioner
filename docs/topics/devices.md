@@ -246,6 +246,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 36 | passed for the table: `ROMs/dreamcast` and `ROMs/naomi` under Flycast's uid. The game list wasn't looked at | the RP5, Android 13, 2026-12-24 |
 | 41 | passed: `ROMs/xbox` under hakuX's uid, and `plan` listed no pick for it | the RP5, Android 13, 2026-12-24 |
 | 49 | passed for the copy: two BIOSes, each with its `.mec`, in `Android/data/com.armsx2/files/bios`, and `plan` no longer asks. No game has been started yet | the RP5, Android 13, 2026-12-24 |
+| 51 | DuckStation 0.1-8969 imports a file: `scph5501.bin`, picked by the user, is in `Android/data/com.github.stenzek.duckstation/files/bios` under the name of its MD5, and its grants hold `ROMs/psx` alone | the RP5, Android 13, 2026-12-24 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.
 - Check 4 on the Nova:
