@@ -99,8 +99,8 @@ attaches to the model's built-in profile as `controller:` when it loads
   ([Recorded properties](#recorded-properties)), not that file. Where that probe recorded an axis but
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
-- **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, which gave its file reap's own
-  fingerprint and date; the rest of its controller facts are the imported ones, which the probe's pre-checks confirmed
+- **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, and the RP5's on 2026-12-24, which gave their files
+  reap's own fingerprint and date; the rest of their controller facts are the imported ones, which the Nova's pre-checks confirmed
   where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
@@ -118,12 +118,12 @@ attaches to the model's built-in profile as `controller:` when it loads
     on axes 15 and 16, with no d-pad keycodes;
   - the triggers are 17 and 18 on the RP5 and the Thor in the Xbox arrangement, and 23 and 22 in retro;
   - the Nova, in both arrangements, and the DMG report 23 and 22.
-- **Trigger keycodes:** the DMG's and the Nova's triggers send a keycode as well as the axis, 104 and 105:
-  each press sent both (the DMG in the earlier probe, the Nova by reap on 2026-10-20, in both arrangements).
-  On the Nova the key came first, then the axis, in each of five recorded pulls; the DMG's order wasn't recorded.
-  For the RP5 and the Thor the earlier probe recorded only the axis; their key layouts also map the triggers
-  to 104 and 105, but no recorded press sent them, so their facts hold the axis alone until
-  `reap-scan models probe --slots l2,r2` is run on each.
+- **Trigger keycodes:** the DMG's, the Nova's and the RP5's triggers send a keycode as well as the axis, 104 and 105:
+  each press sent both (the DMG in the earlier probe, the Nova by reap on 2026-10-20 and the RP5 on 2026-12-24, in
+  both arrangements). On the Nova the key came first, then the axis, in each of five recorded pulls, and on the RP5
+  in each of four; the DMG's order wasn't recorded. For the Thor the earlier probe recorded only the axis; its key
+  layout also maps the triggers to 104 and 105, but no recorded press sent them, so its facts hold the axis alone until
+  `reap-scan models probe --slots l2,r2` is run on it.
 - **Back buttons:** M1 and M2 are assigned in the vendor's own app and differ between units, so they
   aren't slots, and no controller facts name them.
 - **The DMG's other buttons:** its "…" button sends `BUTTON_MODE` but also opens AYANEO's overlay, so

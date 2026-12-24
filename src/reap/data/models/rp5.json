@@ -2,7 +2,7 @@
   "format": 1,
   "profile": "rp5",
   "controller": {
-    "probed": {"model": "Retroid Pocket 5", "fingerprint": "imported", "android": 13, "date": "2026-09-19"},
+    "probed": {"model": "Retroid Pocket 5", "fingerprint": "qti/kona/kona:13/TKQ1.240621.001/eng.RP5.20251128.173135:user/release-keys", "android": 13, "date": "2026-12-24"},
     "labels": "xbox",
     "switch": {"table": "system", "key": "flip_button_layout", "values": {"xbox": "1", "retro": "0"}},
     "arrangements": {
@@ -15,8 +15,8 @@
           "west": {"key": 99},
           "l1": {"key": 102},
           "r1": {"key": 103},
-          "l2": {"axis": 17, "sign": "+"},
-          "r2": {"axis": 18, "sign": "+"},
+          "l2": {"key": 104, "axis": 17, "sign": "+"},
+          "r2": {"key": 105, "axis": 18, "sign": "+"},
           "l3": {"key": 106},
           "r3": {"key": 107},
           "up": {"axis": 16, "sign": "-"},
@@ -36,7 +36,7 @@
         }
       },
       "retro": {
-        "pad": {"name": "Retroid Pocket Controller", "vendor": "2022", "product": "3001", "descriptor": "c575e892a6bb353df4b1327e81beedf84b540eb4"},
+        "pad": {"name": "Retroid Pocket Controller", "vendor": "2022", "product": "3001", "descriptor": "dc75afea56e3c3a269b97967aa26b8c93c0bd3fb"},
         "slots": {
           "north": {"key": 99},
           "south": {"key": 97},
@@ -44,8 +44,8 @@
           "west": {"key": 100},
           "l1": {"key": 102},
           "r1": {"key": 103},
-          "l2": {"axis": 23, "sign": "+"},
-          "r2": {"axis": 22, "sign": "+"},
+          "l2": {"key": 104, "axis": 23, "sign": "+"},
+          "r2": {"key": 105, "axis": 22, "sign": "+"},
           "l3": {"key": 106},
           "r3": {"key": 107},
           "up": {"axis": 16, "sign": "-"},
