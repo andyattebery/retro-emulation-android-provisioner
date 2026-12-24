@@ -198,3 +198,12 @@ def test_a_changed_1x_size_is_changed():
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == ["native: aspect 1.765 -> 1.778 (Screen.cpp:416)"]
     assert compare("app", "v2", "c2c2c2c2", STORED, after, set()).changed == ["native: null -> size [480, 272], aspect 1.778 (Screen.cpp:416)"]
     assert reproduce(stored, after) != [] and reproduce(stored, replace(OLD, facts=before)) == []
+
+
+def test_a_choice_a_mapping_sends_you_to_is_broken_when_its_values_are_gone():
+    choice = Key("a.cfg", ("speed",), "enum", "1", values=(("1", "Slow"), ("2", "Fast")), label="Speed")
+    stored = StoredScan("app", STORED.source, replace(OLD.facts, keys=(choice,)))
+    bare = replace(OLD, facts=replace(OLD.facts, keys=(replace(choice, type="int", values=None),)))
+    speed = {("a.cfg", ("speed",))}
+    assert compare("app", "v2", "c2c2c2c2", stored, bare, speed, speed).broken == [
+        "key a.cfg speed lost its values (was in v1): a mapping sends you to it"]

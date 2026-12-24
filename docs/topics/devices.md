@@ -218,7 +218,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
 | 52 | RetroArch's two OpenGL ES cores start under Vulkan | With `video_driver = "vulkan"`, start an N64 game (mupen64plus_next) and a Saturn game (yabasanshiro) on a device of each chipset family: each shows its picture. | `display.backend: vulkan` isn't a chipset's default for RetroArch, or those two cores get a driver of their own. |
 | 53 | RetroArch shows the whole multiple the rule names | On the RP5 with `display.integer_scale: true`, start a Game Boy game and measure its picture in a screenshot: 1120x1008, 7x, as `plan` said. RetroArch may be given less than the 1920x1080 the rule goes by, inside the system bars. | The rule goes by the size RetroArch is given, and the model probe stores that. |
-| 54 | ARMSX2's and hakuX's display lines lead to the setting | Set `display.aspect: "4:3"` and `display.resolution_scale: 2` for both and follow `plan`'s lines: each screen, label and value is there as written. Nobody has seen them on a device. | The scanner's reading of that screen is wrong, and is fixed from the source. |
+| 54 | ARMSX2's and hakuX's display lines lead to the setting | Set `display.aspect: "4:3"` and `display.resolution_scale: 2` for both, and `display.filter: nearest` and `display.backend: opengl` for ARMSX2, and follow `plan`'s lines: each screen, label and value is there as written. Nobody has seen them on a device. | The scanner's reading of that screen is wrong, and is fixed from the source. |
 
 ### Results
 

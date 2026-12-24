@@ -348,7 +348,8 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   `video_scale_integer_scaling`, are at their defaults; reap doesn't manage those.
 - **`resolution_fit`** gives an app's resolution scale. The height its picture is shown at is the screen's, or the screen's
   width over the app's own shape where that is less. The scale is the smallest whole number whose multiple of the app's 1x
-  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max`. The ceiling
+  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max` and the largest
+  the app has, where its stored scan lists them (hakuX stops at 4). The ceiling
   bounds this answer only: a number you write is written as you wrote it.
 
 A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note. Otherwise, where a rule has

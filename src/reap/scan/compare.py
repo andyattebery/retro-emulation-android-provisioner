@@ -109,8 +109,8 @@ def compare(
     shows: set[tuple[str, tuple[str, ...]]] | frozenset[tuple[str, tuple[str, ...]]] = frozenset(),
 ) -> Report:
     """What changed between the stored scan and a new scan. A gone key that a mapping uses is Broken, and with
-    no stored scan, so is a used key the new scan lacks. So is one of `shows`, which a mapping sends you to by its label and
-    its menu_path, that has lost either."""
+    no stored scan, so is a used key the new scan lacks. So is one of `shows`, which a mapping sends you to by its label,
+    its menu_path and its values' labels, that has lost any of them."""
     if stored is None:
         report = Report(app, release, commit, None, keys=len(scan.facts.keys), places=len(scan.facts.places), systems=len(scan.facts.systems or {}))
         for file, key in sorted(uses - {(s.file, s.key) for s in scan.facts.keys}):
@@ -131,7 +131,7 @@ def compare(
     for file, key in sorted(old.keys() & new.keys()):
         diff = _key_diff(old[file, key], new[file, key])
         before, after = old[file, key], new[file, key]
-        lost = [name for name in ("label", "menu_path") if getattr(before, name) is not None and getattr(after, name) is None]
+        lost = [name for name in ("label", "menu_path", "values") if getattr(before, name) is not None and getattr(after, name) is None]
         if (file, key) in shows and lost:
             report.broken.append(f"{key_item(file, key)} lost its {' and '.join(lost)} {was}: a mapping sends you to it")
         elif diff:

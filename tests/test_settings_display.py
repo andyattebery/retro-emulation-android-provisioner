@@ -86,6 +86,9 @@ def test_armsx2_and_hakux_are_asked_for_what_they_dont_start_with(tmp_path):
     yours = asked("hakux", "", resolution_scale=5, filter="nearest", backend="vulkan", aspect="4:3")
     assert yours == (["display.aspect: Settings > Display: Aspect ratio = 4:3"], [
         "hakux display.filter: it has no nearest", "hakux display.resolution_scale: it has no 5", "hakux display.backend: no key for it"])
+    past = {"resolution_scale": "auto", "resolution_target": 2}  # 5x would reach it, and hakuX stops at 4x
+    assert asked("hakux", "", **past) == ([scale.replace("2x", "4x") % "Graphics: Resolution scale"], [])
+    assert asked("armsx2", "", **past) == ([scale.replace("2x", "5x") % "Renderer > Display & Resolution: Upscale"], [])
     assert asked("armsx2", "", filter="nearest", aspect="stretch")[0] == [
         "display.aspect: Settings > Renderer > Display & Resolution: Display Mode = Stretch",
         "display.filter: Settings > Renderer > Display Effects: Display Filter = Nearest"]

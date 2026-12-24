@@ -341,7 +341,7 @@ the item, and where the detail is.
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
 - 2026-12-23 display plan 3 → the next change to the melonDS family's scanner: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
-  lines keep a typed path, or their readers gain it first. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+  lines keep a typed path. The change that gives a key one takes its line's `where` out too, or the mapping won't load. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 - 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
   settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
   display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
@@ -370,6 +370,9 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
+- 2026-12-24 display plan 4, Task 12's review → the next change to what `plan` lists by hand: ARMSX2 keeps a copy of its settings in
+  its data folder and takes them back on a new install, so after a reinstall over a kept folder a value it starts with goes
+  unlisted though the app may hold another. By reading. (docs/topics/writing.md, "What reap records")
 - 2026-12-24 display plan 4 → the first device without Vulkan 1.1: ARMSX2 starts at `auto` there, not the `vulkan` its stored scan
   has, so `display.backend: vulkan` isn't listed though the app has it otherwise. Both known chipsets have 1.1.
   (src/reap/settings/wanted.py, `_route`)

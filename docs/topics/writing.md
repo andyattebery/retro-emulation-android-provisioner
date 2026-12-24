@@ -199,8 +199,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
   (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
-  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its value
-  in the app comes from the stored scan, and one the app starts with isn't listed, unless an instruction for that setting is
+  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its label, its value
+  in the app and, for a key with a `menu_path`, the screen it's on come from the stored scan, and a value the app starts with isn't listed, unless an instruction for that setting is
   on record: then it's what puts it back.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
@@ -905,7 +905,7 @@ default the app can't take is passed over in silence. Neither is a failure, so t
   back to the first way lists its pick again, even one reap can't read back.
 
   The text is what's compared: an instruction is listed again when its text differs from the one recorded,
-  so a new value, a new modifier for a chord, or a new `where` in the mapping lists it once more. Going back from `none` to the
+  so a new value, a new modifier for a chord, or a new place or name for it, in the mapping or the stored scan, lists it once more. Going back from `none` to the
   folder there was before doesn't: its text is still on record. One that reap can see isn't done is listed on every run,
   recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in the grant table or in a key reap can
   read, and an app's own folder still without the BIOS a system needs ([System files](#system-files)). An app reinstalled

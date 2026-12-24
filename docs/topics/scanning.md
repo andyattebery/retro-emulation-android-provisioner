@@ -495,7 +495,7 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   typed: melonDS's resolution scale of 3 is `Settings > Video: Internal resolution = 3x native (768x576)`. Its `values`, required for an enum setting,
   each name one the key can hold. One of the setting's may be missing where nothing the app calls a value of that key is
   that word: melonDS's renderer is `Software` or `OpenGL`, so `plan` notes `melonds display.backend: it has no vulkan`, and a
-  release that adds one makes the missing entry an error. A scan in which such a key has lost its label or its `menu_path` is Broken.
+  release that adds one makes the missing entry an error. A scan in which such a key has lost its label, its `menu_path` or its values is Broken.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
@@ -1128,7 +1128,7 @@ The report has these sections:
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
   can't be read, the name is still compared.
 - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
-  has lost its label or its `menu_path`. Give that
+  has lost its label, its `menu_path` or its values. Give that
   setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.
