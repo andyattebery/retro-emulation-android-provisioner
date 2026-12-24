@@ -28,6 +28,7 @@ from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, 
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
+from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
     _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
@@ -50,6 +51,7 @@ def _controller(run: DeviceRun) -> tuple[Controller | None, str]:
     data = run.values.get("controller")
     controller = controller_from(data, profile=run.facts.codename or "device") if data else None
     return controller, text(run.values["device"]["controller_mode"])
+
 
 
 def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: PackageInfo | None) -> list[str]:
@@ -164,7 +166,8 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             was = "(absent)" if old is None else repr(old)
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
-            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}")
+            why = f"   ({change.why})" if change.why is not None else ""
+            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}{why}")
     for folder in work.moves:
         if folder.stays:
             lines.append(
@@ -204,6 +207,8 @@ class SettingsStep:
         controller, mode = _controller(run)
         mode_plan = plan_mode(run.device, controller, mode)
         notes = [note for note in (mode_plan.note, arrangement_for(controller, mode)[1]) if note]
+        if screen_of(run.values) is None:
+            notes.append("no screen facts for this model: nothing that depends on the screen is worked out")
         problems: list[str] = []
         works: list[AppWork] = []
         apps: AppsPlan = earlier["apps"].data
@@ -256,7 +261,7 @@ class SettingsStep:
         key, package = app_plan.want.key, app_plan.package
         mapping, stored = self.apps.mapping(key), self.apps.stored(key)
         storage = text(run.values["device"]["storage"])  # where your folders are: `absolute` resolves them
-        effects = effective(run.values, self.settings, app=key)
+        effects = effective(run.resolved, self.settings, app=key)
         info = package_info(run.device, package)
         work = AppWork(
             key, package, mapping, files=[], instructions=[], folders=[], found={},
@@ -264,11 +269,12 @@ class SettingsStep:
             first_install_time=info.first_install_time if info is not None else None,
         )
         arrangement = arrangement_for(*_controller(run))[0]
+        fit = app_fit(screen_of(run.values), stored)
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
-        known = _known_rom_folders(run.values, self.settings, table, key, storage)
-        yours = absolute(storage, text(effects["folders.system_files"][0]))  # the folder your system files are in
-        whole = your_folder(storage, effects["folders.roms"][0])
+        known = _known_rom_folders(run.resolved, self.settings, table, key, storage)
+        yours = absolute(storage, text(effects["folders.system_files"].value))  # the folder your system files are in
+        whole = your_folder(storage, effects["folders.roms"].value)
 
         def rom_folders(system: str) -> list[str]:  # one you set for the app may be the system's or hold it
             if whole is None:  # `none`: reap doesn't know where they are
@@ -277,7 +283,7 @@ class SettingsStep:
 
         wanted = app_wanted(
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
-            system_files=list(_system_file_folders(run.values, key, yours).values()),
+            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit,
         )
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
@@ -290,7 +296,7 @@ class SettingsStep:
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
             wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
             wanted += _system_files(run, reads, work, yours, rom_folders)
-            scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, pending)
+            scoped = _scoped(self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending)
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
@@ -302,7 +308,7 @@ class SettingsStep:
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
-            work.notes += [note.text for note in _no_folder_notes(run.values, self.settings, key)]
+            work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
         if work.first_run == "launch" and _to_make(work):  # nothing, where each key of the missing file is held
             what = "files" if any(not file.present and file.scoped is None for file in work.files) else "folders"
@@ -314,6 +320,7 @@ class SettingsStep:
             item for item in wanted
             if isinstance(item, Instruction) and item.folder not in held
             and (item.repeats or recorded.get(item.label) != item.text)
+            and (item.label in recorded or not item.is_default)  # what the app starts with is asked for only to go back to it
         ]
         work.folders = _folders(work.instructions)
         return work
@@ -325,8 +332,8 @@ class SettingsStep:
         """The app's Reads, holding its AppContext on this device."""
         key = app_plan.want.key
         folders = {
-            self.settings[name].leaf: folder for name, (value, _where) in effects.items()
-            if self.settings[name].group == "folders" and (folder := your_folder(storage, value)) is not None
+            self.settings[name].leaf: folder for name, each in effects.items()
+            if self.settings[name].group == "folders" and (folder := your_folder(storage, each.value)) is not None
         }
         data_folder = (run.values["apps"].get(key) or {}).get("data_folder")
         picks = any(mover.kept == "grant" for place in facts.places.values() for mover in place.moved_by)

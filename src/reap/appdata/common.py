@@ -95,7 +95,7 @@ def no_folder(value: Any) -> bool:
 
 # Added to a refusal of a value YAML retyped (config/user.py keeps YAML 1.1's bools and ints), which would
 # otherwise contradict what the user typed: `frameskip_mode: off` arrives as False.
-_QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
+_QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F, 808080 or 4:3 as a number), so quote it"
 
 
 def _drop_none(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

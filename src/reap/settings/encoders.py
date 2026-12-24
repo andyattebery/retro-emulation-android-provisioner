@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from reap.appdata import SLOTS, Arrangement, Signal, text
+from reap.appdata import SLOTS, Arrangement, Key, Signal, spelled, text
 
 _NO_FACTS = "no controller facts for this model"
 # Dolphin's names for the keycodes the models' pads send: KEYCODE_NAMES in ControllerInterface/Android/Android.cpp, at
@@ -69,15 +69,17 @@ def _one_button(encoder: str, chord: str | None) -> None:
         raise Unencodable(f"{encoder} can't write a two-button chord")
 
 
-def _text(value: Any, *, values: _Values, chord: str | None, **_: Any) -> str:
+def _text(value: Any, *, values: _Values, chord: str | None, key: Key | None, **_: Any) -> str:
+    """The value, or its `values` entry, as the app writes it in `key` (`reap.appdata.spelled`), or as text without one."""
     if text(value) != "none":  # a hotkey set to none names no chord
         _one_button("text", chord)
     entry = _entry(values, value)
-    return entry if entry is not None else text(value)
+    given = entry if entry is not None else value
+    return spelled(key, given) if key is not None else text(given)
 
 
 def _keycode(
-    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None, **_: Any
 ) -> str:
     if value == "none":  # a hotkey set to none names no chord
         return _unbound(values, unbound)
@@ -99,7 +101,7 @@ def _binding_input(arrangement: Arrangement | None, slot: str) -> str:
 
 
 def _ppsspp_binding(
-    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None, **_: Any
 ) -> str:
     if value == "none":
         return _unbound(values, unbound)
@@ -109,7 +111,7 @@ def _ppsspp_binding(
 
 
 def _dolphin_expression(
-    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None, **_: Any
 ) -> str:
     """One slot as Dolphin's bind expression: the control's name between backticks, `` `Button A` `` for a key,
     `` `Axis 17+` `` for an axis and the way it moves."""
@@ -133,7 +135,7 @@ def _flycast_input(signal: Signal) -> str:
 
 
 def _flycast_binding(
-    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None
+    value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None, **_: Any
 ) -> str:
     """One slot, or the modifier and the slot in the order they're pressed, `109,99`. Flycast wants a chord's inputs one
     right after the other. The Nova's triggers send a key first, then an axis (devices.md, Trigger keycodes), and
@@ -173,7 +175,9 @@ def encode(
     unbound: str | None,
     arrangement: Arrangement | None,
     chord: str | None = None,
+    key: Key | None = None,
 ) -> str:
     """`value` as the encoder writes it. `chord` is the modifier's slot, held with `value`, for an encoder that writes
-    a chord. Raises Unencodable for a value it can't write here."""
-    return HANDLERS[encoder](value, values=values, unbound=unbound, arrangement=arrangement, chord=chord)
+    a chord. `key` is the stored key it's written in, for `text`, which spells a value as that key does. Raises
+    Unencodable for a value it can't write here."""
+    return HANDLERS[encoder](value, values=values, unbound=unbound, arrangement=arrangement, chord=chord, key=key)

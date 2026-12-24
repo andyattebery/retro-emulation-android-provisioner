@@ -2,6 +2,8 @@ import io
 import json
 from urllib.parse import unquote
 
+import pytest
+
 # Loaded before any test patches reap.state.now, so the sent_at check fails if the step binds `now` on import,
 # even when this file runs alone (in a whole-suite run, other test files load it first).
 import reap.obtainium.step
@@ -26,6 +28,12 @@ APPS = [  # one app reap installs, one it doesn't, one track-only
 # With no ROM folder to pick, what an apply leaves to do is the import alone.
 CONFIG = "systems:\n  sony_playstation_portable: {enabled: true}\nsettings: {folders: {roms: none}}\n"
 NO_OBTAINIUM = CONFIG + "apps:\n  obtainium: {install: false}\n"
+
+
+@pytest.fixture(autouse=True)
+def no_app_settings(monkeypatch):
+    """What the settings step does with an app is tests/test_settings_step.py's: here no app has a mapping."""
+    monkeypatch.setattr("reap.appdata.Apps.mapping", lambda self, app: None)
 
 
 def web(tag="v7.19.0"):

@@ -22,12 +22,19 @@ _TIERS = {
 }
 
 
+_YOURS = 4  # the lowest tier of yours: config.yaml's top level
+
+
 @dataclass(frozen=True)
 class Resolved:
+    """One device's config: its merged `values`, the layer that set each (`sources`, by path), and the paths of those that
+    one of your own tiers set (`yours`)."""
+
     values: dict[str, Any]
     sources: dict[tuple[str, ...], str]
     family: str | None
     layers: tuple[str, ...]
+    yours: frozenset[tuple[str, ...]] = frozenset()
 
 
 def merged_chipsets(builtin: Builtin, user: dict) -> dict:
@@ -90,4 +97,6 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             merged.sources.pop(("cores", key), None)
             merged.sources[("cores", key, "builds")] = "built-in defaults"
     validate_resolved(merged.values, f"config for {facts.serial}", settings=builtin.settings)
-    return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers))
+    labels = {layer.label for layer in layers if layer.tier >= _YOURS}
+    yours = frozenset(path for path, label in merged.sources.items() if label in labels)
+    return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers), yours)

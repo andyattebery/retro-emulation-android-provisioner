@@ -166,8 +166,9 @@ reap validates each tier and each device's merged result before doing anything:
   applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
   allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
   settings or apps.<app>.settings".
-- **Every setting has a value** once the tiers merge; a setting with no built-in default is an error
-  naming it.
+- **A `device.*` setting, a `folders.*` setting and a number a rule reads** each have a value once the tiers merge; one with
+  no built-in default is an error naming it. Any other setting may have none, and reap then leaves it alone
+  ([settings.md](settings.md#a-setting-with-no-default)).
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
   stored scan takes no raw keys. `cores.<core>.options` is refused: a core's stored facts hold no options
@@ -215,6 +216,14 @@ A system that a set turned on names the set, and the `system_set` row names the 
 A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
 model and each screen's size as held.
 
+Beside a `display.resolution_scale` of `auto` is what it comes to on this device
+([settings.md](settings.md#values-reap-works-out)): `auto (dolphin 1, flycast 2)` where several wanted apps share the value,
+`auto (3)` for one app's own. What `display.integer_scale` gives each system isn't shown: `reap plan` says it beside each file
+it changes.
+
+A built-in setting for one app, core or system shows `(unused)` where you set that setting for every app, since any value of
+yours beats a built-in one ([settings.md](settings.md#overrides-for-one-app-core-or-system)).
+
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
 
@@ -250,6 +259,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
+| `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target` or `resolution_scale_max` ([settings.md](settings.md#display)). |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
@@ -274,6 +284,7 @@ systems:
   nintendo_3ds:    {enabled: false, emulator: azahar}
 # tier 2, built-in chipset profile "snapdragon-8-gen-2"
 system_set: up-to-sixth-gen                  # the DS is in it; the Switch and the 3DS aren't
+settings: {display: {resolution_scale: auto, resolution_target: 1.5, resolution_scale_max: 4}}  # and two apps' own (defaults.md)
 # tier 3, built-in model profile "thor": no settings, only its model's facts (data/models/thor.json); it marks the Thor as a target model
 ```
 

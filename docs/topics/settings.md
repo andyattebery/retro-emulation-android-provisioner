@@ -27,6 +27,8 @@ settings:                     # every app
              fast_forward: r2, exit: start, show_fps: north}
   controls: {layout: xbox}
   folders:  {roms: ROMs, system_files: BIOS, saves: Save Files, states: Save States}
+  display:  {aspect: original, integer_scale: false, integer_scale_share: 0.93,
+             resolution_target: 1.0, resolution_scale_max: 8}
 apps:
   <app>:
     settings: {controls: {layout: nintendo}}      # settings, for this app only
@@ -54,6 +56,14 @@ systems:
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
 | `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
 | `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
+| `display.aspect` | `original`, `4:3`, `16:9`, `stretch` | the picture's shape. `original` is the one the system gave it. Quote the ratios, `"4:3"`: YAML reads them as numbers |
+| `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. reap writes it for RetroArch only |
+| `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them always |
+| `display.filter` | `nearest`, `bilinear` | how pixels are smoothed when the picture is scaled |
+| `display.backend` | `opengl`, `vulkan` | what the app draws with |
+| `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app draws at; `auto` fits it to the screen |
+| `display.resolution_target` | a number from 0.5 to 2 | the height `auto` reaches, as a share of the height the picture is shown at. Above 1, the picture is drawn larger and scaled down |
+| `display.resolution_scale_max` | a whole number from 1 to 8 | the most `auto` gives |
 
 `none` is a value, not a removal, so the waterfall's rule that there is no "unset"
 ([configuration.md](configuration.md#merging)) still holds.
@@ -177,6 +187,22 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
 
+### Display
+
+- **What each app takes** is in its mapping ([scanning.md](scanning.md#appyaml-the-mapping)). RetroArch takes the shape, whole steps, the
+  filter and the backend; Dolphin the shape, the backend and the scale; PPSSPP the shape (`original` or `stretch`), the
+  filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
+  filter, the backend and a scale of your own, by hand, and DuckStation and NetherSX2, whose every setting is by hand, are listed
+  every value but one worked out. A RetroArch core's own resolution is
+  one of its options, which reap doesn't write yet.
+- **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
+  ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
+  `auto` ([defaults.md](defaults.md#chipset-profiles)).
+- **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
+  ([Values reap works out](#values-reap-works-out)). The share, the target and the most are what those go by, so you can
+  set each for one app too, and the share for one system.
+- **PPSSPP in portrait** has a layout of its own, which reap doesn't write.
+
 ### An app's data folder
 
 Some apps let you choose where they keep their own data:
@@ -215,6 +241,9 @@ validation says so.
 
 - **Precedence, key by key:** a system's setting beats its core's and its app's, a core's setting beats
   RetroArch's, and an app's setting beats `settings:`. The waterfall tiers apply within each, as usual.
+- **Yours beat the built-in ones, at any level:** where your own tiers set a value, the most specific of yours is used.
+  Only where you set none is the most specific built-in one. So your `settings: {controls: {layout: xbox}}` beats a
+  `nintendo` that a built-in profile sets for one app.
 - **Where a core's and a system's settings go:** into RetroArch's override files, layered over
   `retroarch.cfg`, for the systems you enable and their cores: a core's into the file for that core, and a
   system's into the file for its content folder, its folder under `folders.roms`. RetroArch picks that file by the
@@ -258,19 +287,21 @@ Rules:
   `reap config show` show `(secret)` in its place.
 - **Once raw keys are written:**
   - a raw key beats a setting that writes the same key, and `plan` names both;
+  - a true or false is spelled as the key's stored default is (`yes` for a default of `no`), as a setting's is;
   - one that the app keeps in private storage can't be written over adb, so its route is by hand
     ([writing.md](writing.md#routes)).
 
 ## How a setting is defined
 
 The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
-`group.name`, with its value type and, for an enum, its values. A setting in the `device` group applies
+`group.name`, with its value type and what that type takes. A setting in the `device` group applies
 to the whole handheld, so it goes under `device:` and has no per-app, per-core or per-system override.
-Each setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
-Validation, `reap config show` and the settings step all read that list, and none of them names a
-setting in code.
+A setting's default sits in `src/reap/data/defaults.yaml`, like every other built-in value.
+Validation, `reap config show` and the settings step all read that list. In code a setting is named only where its value
+decides more than one key: the rules name the settings they read, and the settings step the hotkey modifier, the layout and
+the folders.
 
-The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 14 settings,
+The list is JSON: shipped data like the stored scans, not a file you edit. It holds the 22 settings,
 one per line, so adding one is one added line and, when it goes last, a comma on the line before it,
 since JSON has no trailing comma:
 
@@ -282,26 +313,72 @@ since JSON has no trailing comma:
 | type | a value is | used by |
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
-| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout` |
+| `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout`, `display.aspect`, `display.filter`, `display.backend` |
 | `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
+| `bool` | `true` or `false` | `display.integer_scale` |
+| `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | `display.integer_scale_share`, `display.resolution_scale`, `display.resolution_target`, `display.resolution_scale_max` |
 
+An entry may hold two more fields:
+
+- **`derived`** maps a value to the rule that works it out, for one app or one system on one device, giving one of the
+  setting's plain values: `{"true": "integer_fit"}` on a `bool`, or a word a `number` takes beside its numbers,
+  `{"auto": "resolution_fit"}`.
+- **`input`** names the rule that reads the setting. Such a setting is a number, and reaches no app: no mapping routes it,
+  `plan` never notes it, and no app set by hand is asked for it. It needs a built-in default.
+
+The rules are a closed vocabulary in `reap.appdata`, `integer_fit` and `resolution_fit`, each with one handler in
+`reap.settings.rules`, which a test checks.
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
 closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
 
+### Values reap works out
+
+A rule gives a derived value's plain one from the screen apps open on ([devices.md](devices.md#screens)), the size the
+picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings it reads, in effect for that app or system.
+
+- **`integer_fit`** says whether to scale in whole steps, for one system on RetroArch. The picture's shape is the one
+  `display.aspect` asks for, the core's own under `original`, and its width is its height times that, rounded. With `n` the
+  largest whole multiple of the frame that fits the screen, and `f` the multiple that would fill it, the answer is true when
+  `n / f` is at least `display.integer_scale_share`. It's false where not even one step fits, under `stretch`, and where
+  there is no one size: for RetroArch itself, for a core, and for a system whose games each have their own. This is
+  RetroArch's own arithmetic while its two other whole-number keys, `video_scale_integer_axis` and
+  `video_scale_integer_scaling`, are at their defaults; reap doesn't manage those.
+- **`resolution_fit`** gives an app's resolution scale. The height its picture is shown at is the screen's, or the screen's
+  width over the app's own shape where that is less. The scale is the smallest whole number whose multiple of the app's 1x
+  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max`. The ceiling
+  bounds this answer only: a number you write is written as you wrote it.
+
+A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note. Otherwise, where a rule has
+nothing to go by, the setting is left alone:
+
+- **no screen facts for the model:** one note for the device;
+- **an app with no one size,** such as a DS app, which draws two screens as you lay them out: nothing is said;
+- **an app whose size reap doesn't know,** since it has no stored scan (DuckStation, NetherSX2): one note, naming the
+  settings left out.
+
+### A setting with no default
+
+A setting may have no built-in default. Until some tier gives it a value, reap doesn't manage it: no key is written, no
+instruction is listed and no note is printed. Once a tier sets it, no higher one can hand it back to the app, since the
+waterfall has no "unset" ([configuration.md](configuration.md#merging)): choose another value instead. A `device.*` or a
+`folders.*` setting needs a default, since reap reads those itself.
+
 ## Adding a setting
 
-A new setting, such as the planned display settings, needs one change in each of the three
+A new setting needs one change in each of the three
 features:
 
 | feature | change | code? |
 |---|---|---|
-| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml`; a chipset profile may override it | no |
-| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so | no |
+| declaring (this doc) | one entry in `settings.json`, and its default in `defaults.yaml` where it has one; a chipset profile may set or override it | no |
+| knowing ([scanning.md](scanning.md)) | a line in each app's mapping, pointing at a key in that app's stored scan. The scans already hold every key, so nothing is rescanned. An app without such a key gets no line, and `plan` says so where you set it | no |
 | writing ([writing.md](writing.md)) | nothing, unless the value needs an encoding no app uses yet. Then that one encoder is added ([writing.md](writing.md#encoders-and-formats)) | only a new encoder |
+
+A setting of a new type, or one worked out by a new rule, needs that type or rule in code first.
 
 A test enforces this. It defines a made-up setting in test data only, and maps it for a fake
 app. It then checks that the setting is validated, resolved for an app and shown by `reap config show`,
-and that the settings step plans it and writes it. If adding a setting ever needs code outside an
+and that the settings step plans it and writes it. If adding a setting of a known type ever needs code outside an
 encoder, that test fails.

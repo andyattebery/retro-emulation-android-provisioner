@@ -88,6 +88,7 @@ from reap.appdata.scan import (
     Source,
     StoredScan,
     System,
+    bool_words,
     check_raw_value,
     command_json,
     data_folder_moves,
@@ -102,9 +103,10 @@ from reap.appdata.scan import (
     place_json,
     raw_files,
     save_stored,
+    spelled,
     system_item,
     system_json,
     you_pick,
 )
 from reap.appdata.screen import Screen, ScreenFacts, screen_from, screen_json, stored_rate
-from reap.appdata.settings import SETTING_TYPES, Setting, load_settings
+from reap.appdata.settings import RULES, SETTING_TYPES, Setting, load_settings

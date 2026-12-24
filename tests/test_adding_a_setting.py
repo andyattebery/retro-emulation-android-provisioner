@@ -26,6 +26,7 @@ from reap.install.wanted import Want
 from reap.pack.model import Pack
 from reap.run import DeviceRun, StepPlan
 from reap.settings.step import SettingsStep
+from reap.settings.wanted import app_wanted
 from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
@@ -40,11 +41,12 @@ def data_with_a_made_up_setting(tmp_path) -> Path:
     shipped = data_dir()
     for name in ("profiles.yaml", "system_sets.yaml"):
         shutil.copy(shipped / name, data / name)
+    shutil.copy(shipped / "apps" / "nethersx2.yaml", data / "apps" / "nethersx2.yaml")  # every setting by hand
     settings = json.loads((shipped / "settings.json").read_text())
     settings["display.scale"] = {"type": "enum", "values": ["1", "2"]}
     (data / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
     defaults = yaml.safe_load((shipped / "defaults.yaml").read_text())
-    defaults["settings"]["display"] = {"scale": "1"}
+    defaults["settings"].setdefault("display", {})["scale"] = "1"
     defaults["apps"]["fakeapp"] = {"pack_id": "org.example.fakeapp", "install": False, "hold": False}
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     facts = Facts(Build("org.example.fakeapp", None, 34), "1.0",
@@ -69,7 +71,7 @@ def test_a_made_up_setting_is_validated_shown_and_resolved_without_code(tmp_path
     config.write_text("settings: {display: {scale: '2'}}\n")
     user = load_user(config, system_ids(builtin), settings=builtin.settings, apps=builtin.apps)
     resolved = resolve(builtin, user, FACTS_THOR)     # a DeviceFacts as tests/test_resolve.py's thor()
-    assert effective(resolved.values, builtin.settings, app="fakeapp")["display.scale"] == ("2", "settings")
+    assert effective(resolved, builtin.settings, app="fakeapp")["display.scale"] == ("2", "settings", True)
     line = [l for l in render(resolved).splitlines() if l.startswith("settings.display.scale")][0]
     assert line.split() == ["settings.display.scale", "2", "config.yaml", "top", "level"]
 
@@ -106,10 +108,42 @@ def test_a_made_up_setting_is_planned_and_written_without_code(tmp_path):
     assert not any(l.startswith("  set") for l in step.plan(run, earlier).lines)
 
 
-def test_a_setting_without_a_default_fails_for_every_device(tmp_path):
+def test_a_setting_with_no_default_reaches_no_app_until_a_tier_sets_it(tmp_path):
     data = data_with_a_made_up_setting(tmp_path)
-    defaults = yaml.safe_load((data / "defaults.yaml").read_text()); del defaults["settings"]["display"]
+    defaults = yaml.safe_load((data / "defaults.yaml").read_text())
+    del defaults["settings"]["display"]["scale"], defaults["settings"]["hotkeys"], defaults["settings"]["controls"]
     (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
     builtin = load_builtin(data=data)
-    with pytest.raises(ConfigError, match="gives no value for settings.display.scale"):
+
+    def wanted(app, user):
+        effects = effective(resolve(builtin, user, FACTS_THOR), builtin.settings, app=app)
+        return app_wanted(app, builtin.apps.mapping(app), builtin.apps.stored(app), builtin.settings, effects, None)
+
+    assert wanted("fakeapp", {}) == []
+    assert [(c.label, c.value) for c in wanted("fakeapp", {"settings": {"display": {"scale": "2"}}})] == [("display.scale", "2")]
+    by_hand = [i.label for i in wanted("nethersx2", {})]
+    assert by_hand[:4] == ["folders.roms", "folders.system_files", "folders.saves", "folders.states"] and "display.scale" not in by_hand
+    del defaults["settings"]["folders"]["saves"]  # where a folder is, reap has to know
+    (data / "defaults.yaml").write_text(yaml.safe_dump(defaults))
+    with pytest.raises(ConfigError, match="gives no value for settings.folders.saves"):
+        resolve(load_builtin(data=data), {}, FACTS_THOR)
+
+
+def test_a_rules_input_reaches_no_app(tmp_path):
+    data = data_with_a_made_up_setting(tmp_path)
+    settings = json.loads((data / "settings.json").read_text())
+    settings["display.share"] = {"type": "number", "min": 0, "max": 1, "input": "integer_fit"}
+    (data / "settings.json").write_text(json.dumps(settings))
+    builtin = load_builtin(data=data)
+    with pytest.raises(ConfigError, match="gives no value for settings.display.share"):  # the rule has to have one
         resolve(builtin, {}, FACTS_THOR)
+    resolved = resolve(builtin, {"settings": {"display": {"share": 0.5}}}, FACTS_THOR)
+    for app in ("fakeapp", "nethersx2"):
+        effects = effective(resolved, builtin.settings, app=app)
+        got = app_wanted(app, builtin.apps.mapping(app), builtin.apps.stored(app), builtin.settings, effects, None)
+        assert effects["display.share"].yours and got and "display.share" not in repr(got)
+    line = "\n  display.share: {route: file, file: fake.ini, key: [Video, Scale], encoder: text}\n"
+    with (data / "apps" / "fakeapp.yaml").open("a") as mapping:
+        mapping.write(line)
+    with pytest.raises(ConfigError, match="display.share: a number the integer_fit rule reads takes no route"):
+        load_builtin(data=data).apps.mapping("fakeapp")

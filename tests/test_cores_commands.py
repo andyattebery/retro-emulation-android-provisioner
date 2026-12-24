@@ -29,6 +29,12 @@ def no_sleep(monkeypatch):
     monkeypatch.setattr(sideload_module, "sleep", lambda seconds: None)
 
 
+@pytest.fixture(autouse=True)
+def no_app_settings(monkeypatch):
+    """What the settings step does with an app is tests/test_settings_step.py's: here no app has a mapping."""
+    monkeypatch.setattr("reap.appdata.Apps.mapping", lambda self, app: None)
+
+
 def web(retroarch_certs=(b"cert-A",)):
     entry = {"id": "487343354", "url": "https://buildbot.example/stable/", "name": "RetroArch (AArch64)",
              "overrideSource": "HTML", "preferredApkIndex": 0,

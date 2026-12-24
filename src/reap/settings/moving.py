@@ -184,8 +184,8 @@ def _yours(run: DeviceRun, settings: dict[str, Setting]) -> dict[str, str]:
     apps = run.values.get("apps") or {}
     got: dict[str, str] = {}
     for app in [None, *apps]:
-        for name, (value, _where) in effective(run.values, settings, app=app).items():
-            if settings[name].group == "folders" and (folder := your_folder(storage, value)) is not None:
+        for name, here in effective(run.resolved, settings, app=app).items():
+            if settings[name].group == "folders" and (folder := your_folder(storage, here.value)) is not None:
                 got.setdefault(folder, name)
     for app, entry in apps.items():
         folder = entry.get("data_folder") if isinstance(entry, dict) else None
@@ -198,8 +198,8 @@ def _rom_roots(run: DeviceRun, settings: dict[str, Setting], apps: Apps, works: 
     """The ROM folders reap knows: every app's `folders.roms`, unless it's `none`, and the folder each `roms` place in this
     run is in now."""
     storage = text(run.values["device"]["storage"])
-    values = [effective(run.values, settings, app=app).get("folders.roms") for app in [None, *(run.values.get("apps") or {})]]
-    roots = [root for value in values if value is not None and (root := your_folder(storage, value[0])) is not None]
+    asked = [effective(run.resolved, settings, app=app).get("folders.roms") for app in [None, *(run.values.get("apps") or {})]]
+    roots = [root for each in asked if each is not None and (root := your_folder(storage, each.value)) is not None]
     for work in works:
         for place, path in work.located.items():
             if apps.stored(work.key).facts.places[place].purpose == "roms":
@@ -217,7 +217,7 @@ def _refusals(
     got = {}
     yours, roots = _yours(run, settings), _rom_roots(run, settings, apps, works)
     names = set(apps.folders().values())
-    roms = your_folder(text(run.values["device"]["storage"]), effective(run.values, settings, app=work.key)["folders.roms"][0])
+    roms = your_folder(text(run.values["device"]["storage"]), effective(run.resolved, settings, app=work.key)["folders.roms"].value)
     for folder in work.moves:
         if folder.stays:
             continue

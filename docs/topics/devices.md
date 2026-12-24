@@ -147,8 +147,8 @@ For each:
 They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
 ([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
 model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
-hold one ([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings
-([spec.md](../spec.md#planned-later-revisions)).
+hold one ([configuration.md](configuration.md#validation)). The rules that work a setting's value out go by the first
+screen's `held` ([settings.md](settings.md#values-reap-works-out)).
 
 | model | screen facts |
 |---|---|
@@ -162,7 +162,7 @@ Density isn't kept: the RP5 reports dots per inch that would make its 5.5" panel
 These are facts reap depends on that need confirming on the target models. Each is listed with how
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
-ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG. No check has the number 31.
+ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app is set up from the start, except 39, which needs a Nova or a Pocket DMG, and 52, which needs a device of each chipset family. No check has the number 31.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -190,7 +190,7 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 22 | ARMSX2 takes `data_folder` | With `apps.armsx2.data_folder` set, setup's Custom folder accepts that folder, `PCSX2-Android.ini` appears in it, and the next `plan` notes `armsx2 keeps its saves in <that folder>/memcards`. | The note still names `Android/data/com.armsx2/files`: the grant, the marker or the mover is wrong. |
 | 23 | ARMSX2 reads a BIOS adb put in its folder | Copy a BIOS to `Android/data/com.armsx2/files/bios` with adb. (a) On an ARMSX2 already set up, its BIOS Location screen lists it, and a game starts with it chosen. (b) On one that was never set up, starting a PS2 game from ES-DE skips setup and boots the game. | None needed: reap asks for the BIOS pick in ARMSX2's own setup ([writing.md](writing.md#system-files)). If (a) and (b) both pass, a copy could take the pick's place. |
 | 24 | ARMSX2's version name is its tag | `dumpsys package com.armsx2` gives `versionName=3.0.5` for release `3.0.5`. | The scanner's version rule changes: with another version, `plan` notes on every run that the app is newer than its mapping. A suffix after `3.0.5` gives no note, so read the version itself. |
-| 25 | Dolphin's first launch makes its settings files | On a fresh install, open Dolphin once with no tap and look in `Android/data/org.dolphinemu.dolphinemu/files/Config/`: `Dolphin.ini` and `GCPadNew.ini` are there. Note how long they took, and their owner and mode ([writing.md](writing.md#files-that-dont-exist-yet)). | reap has to create `GCPadNew.ini`, once a check shows Dolphin can still save over a file adb made. |
+| 25 | Dolphin's first launch makes its settings files | On a fresh install, open Dolphin once with no tap and look in `Android/data/org.dolphinemu.dolphinemu/files/Config/`: `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini` are there. Note how long they took, and their owner and mode ([writing.md](writing.md#files-that-dont-exist-yet)). | reap has to create `GCPadNew.ini`, once a check shows Dolphin can still save over a file adb made. |
 | 26 | A handheld's own pad is controller number 1 | `ControllerNumber` in the pad's block of `dumpsys input`, in each arrangement. The Nova's is 1 in both. Dolphin's mapping writes it in the pad's `Device`, `Android/1/<name>`. | The number is read from the device on each run. |
 | 27 | Dolphin takes the binds reap writes | In a GameCube game, every button, both sticks, the d-pad, and a light and a full press of each trigger. | The control names the encoder writes, or the mapping's slots, are wrong, and are fixed from Dolphin's source. |
 | 28 | An app needs its system's own ROM folder picked | With ES-DE installed: a GameCube game starts from it with `ROMs/gc` picked in Dolphin, and doesn't with only `ROMs` picked. | If it starts with `ROMs` alone, a pick of `ROMs` counts as enough. If it doesn't start with `ROMs/gc`, the rule's reason is wrong. |
@@ -216,6 +216,8 @@ ES-DE's gamelists, on the Nova; those from 19 on wait on the RP5, where each app
 | 49 | ARMSX2's setup takes the folder reap names | Pick `BIOS/sony_playstation_2` on the BIOS page of its setup. A BIOS appears in `Android/data/com.armsx2/files/bios`, the next `plan` no longer asks, and a game starts. | The instruction is listed once: reap can't see whether it's done. |
 | 50 | WatermelonDS starts with a BIOS of yours | Pick `BIOS/nintendo_ds` where the instruction says, with Use custom BIOS and firmware on, and start a game. The instruction's menu path is right, and `BIOS/nintendo_ds/dsi` can be picked as a DSi profile. With `bios7.bin` renamed `BIOS7.BIN`, the app doesn't take the folder. | The path in its mapping changes, or case stops counting for a folder you pick. |
 | 51 | Where DuckStation takes its BIOS | Find the BIOS setting, and whether it takes a folder or a file. | Its line names the folder and no more. |
+| 52 | RetroArch's two OpenGL ES cores start under Vulkan | With `video_driver = "vulkan"`, start an N64 game (mupen64plus_next) and a Saturn game (yabasanshiro) on a device of each chipset family: each shows its picture. | `display.backend: vulkan` isn't a chipset's default for RetroArch, or those two cores get a driver of their own. |
+| 53 | RetroArch shows the whole multiple the rule names | On the RP5 with `display.integer_scale: true`, start a Game Boy game and measure its picture in a screenshot: 1120x1008, 7x, as `plan` said. RetroArch may be given less than the 1920x1080 the rule goes by, inside the system bars. | The rule goes by the size RetroArch is given, and the model probe stores that. |
 
 ### Results
 

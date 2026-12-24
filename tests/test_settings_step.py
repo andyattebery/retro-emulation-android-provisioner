@@ -35,6 +35,7 @@ from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
 from tests.fakes import FakeDevice, device_props
+from tests.test_appdata import NOVA_SCREEN
 from tests.test_settings_formats import CFG as TASK_1_CFG, ES
 
 STORAGE = "/storage/emulated/0"
@@ -53,6 +54,7 @@ RETROARCH = "com.retroarch.aarch64"
 CFG_PATH = f"{STORAGE}/Android/data/{RETROARCH}/files/retroarch.cfg"
 CFG = TASK_1_CFG.replace(b'input_enable_hotkey_btn = "109"\n', b"")  # the modifier absent: 13 keys to write
 assert CFG != TASK_1_CFG
+CFG += b'aspect_ratio_index = "22"\n'  # RetroArch writes every key it has: display.aspect's default is its own
 SNES = "systems: {nintendo_snes: {enabled: true}}\n"
 NO_FOLDERS = "settings: {folders: {roms: none, saves: none, states: none}}\n"
 
@@ -100,15 +102,20 @@ def planned(tmp_path, key, package, outcome="unchanged", target_sdk=28, permissi
     return AppPlan(Want(key, "pack", None, package, False, None), outcome, package, installed, inspect_apk(path), path, None)
 
 
-def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None):
-    """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`."""
+def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None, held=(1600, 1000)):
+    """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`. The model's
+    screen is `held` as it's held, whatever its shipped facts say: by default a made-up size at which none of these tests'
+    systems nearly fills it in whole steps. None is a model whose screen hasn't been read."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     builtin, user = load_configs(ctx)
     facts = read_facts(dev)
     state = DeviceState.load(ctx.workspace.device_dir(facts.serial) / "state.json")
-    run = DeviceRun(ctx, dev, facts, resolve(builtin, user, facts), Pack("v7.19.0", ()), installed_packages(dev), state)
+    resolved = resolve(builtin, user, facts)
+    screen = {"name": "Built-in Screen", "held": list(held), "panel": list(held), "rates": [60]} if held else None
+    resolved.values["screen"] = {**NOVA_SCREEN, "screens": [screen]} if screen else None
+    run = DeviceRun(ctx, dev, facts, resolved, Pack("v7.19.0", ()), installed_packages(dev), state)
     earlier = {"apps": StepPlan("apps", data=AppsPlan(tuple(apps))), "grants": StepPlan("grants", data=list(grants))}
     return SimpleNamespace(dev=dev, run=run, earlier=earlier, step=step or SettingsStep(), ws=ctx.workspace)
 
@@ -176,7 +183,7 @@ def test_apply_closes_writes_into_the_file_by_tmp_and_cp_keeps_the_original_and_
     assert original_of(nova, RETROARCH, CFG_PATH).read_bytes() == CFG
     written = nova.dev.remote_files[CFG_PATH]
     kept = CFG.replace(b'"default"', b'"/storage/emulated/0/Save Files"')  # the one key it held changed in place
-    assert written.startswith(kept) and b'input_player1_a_btn = "96"\n' in written and len(written.splitlines()) == 3 + 12
+    assert written.startswith(kept) and b'input_player1_a_btn = "96"\n' in written and len(written.splitlines()) == 4 + 12
     assert f"{CFG_PATH}.reap-tmp" not in nova.dev.remote_files and list((nova.ws.var / "tmp").iterdir()) == []
     assert nova.dev.deleted == [f"{CFG_PATH}.reap-tmp"]  # the cfg written into, never replaced: it keeps the app's owner
     again = nova.step.plan(nova.run, nova.earlier)  # the device now answers "1" to settings get, and the file is the written one
@@ -494,11 +501,11 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
-    assert len(set_lines(plan)) == 13 and all(" (absent) -> " in l for l in set_lines(plan))
+    assert len(set_lines(plan)) == 15 and all(" (absent) -> " in l for l in set_lines(plan))  # and two at their defaults
     assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
     assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
     assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
     waits.clear()
@@ -514,7 +521,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
     b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 13 keys in retroarch.cfg")
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
@@ -634,8 +641,9 @@ def test_a_file_reap_can_place_nowhere_names_where_it_looked(tmp_path):
     b.run.values["apps"]["ppsspp"].pop("data_folder")
     plan = b.step.plan(b.run, b.earlier)
     files = f"{STORAGE}/Android/data/{PPSSPP}/files"  # its first-run default, the one folder the marker search has
-    assert plan.problems == [
-        f"ppsspp: controls.ini is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is",
+    assert sorted(plan.problems) == [
+        f"ppsspp: {file} is nowhere reap can see (looked in {files}); set apps.ppsspp.data_folder to where its data is"
+        for file in ("controls.ini", "ppsspp.ini")
     ] and plan.failed
 
 
@@ -686,8 +694,9 @@ def test_a_data_folder_in_two_places_says_so(tmp_path):
     b.dev.remote_files[f"{EMULATORS_PPSSPP}/PSP/SYSTEM/ppsspp.ini"] = b"[General]\n"  # and where reap last found it
     b.run.state.record_place("ppsspp", "data", EMULATORS_PPSSPP)
     plan = b.step.plan(b.run, b.earlier)
-    assert plan.problems == [
-        f"ppsspp: controls.ini: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither",
+    assert sorted(plan.problems) == [
+        f"ppsspp: {file}: its data folder is in two places ({files} and {EMULATORS_PPSSPP}); reap changes neither"
+        for file in ("controls.ini", "ppsspp.ini")
     ] and plan.failed
 
 
@@ -697,8 +706,9 @@ def test_a_data_folder_in_two_places_says_so_on_the_next_run_too(tmp_path):
     b.dev.remote_files.update({f"{folder}/PSP/SYSTEM/ppsspp.ini": b"[General]\n" for folder in (EMULATORS_PPSSPP, files)})
     for _run in range(2):  # on the second its pick is on record, and its files are in your folder
         plan = b.step.plan(b.run, b.earlier)
-        assert plan.problems == [
-            f"ppsspp: controls.ini: its data folder is in two places ({EMULATORS_PPSSPP} and {files}); reap changes neither",
+        assert sorted(plan.problems) == [
+            f"ppsspp: {file}: its data folder is in two places ({EMULATORS_PPSSPP} and {files}); reap changes neither"
+            for file in ("controls.ini", "ppsspp.ini")
         ]
         b.step.apply(b.run, plan, b.earlier)
 
@@ -849,6 +859,28 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     ]
 
 
+def test_a_by_hand_value_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):
+    def scale(value, dev=None):
+        b = melonds_bench(tmp_path, "apps: {melonds: {install: true, settings: {display: {resolution_scale: %s, filter: nearest}}}}\n" % value, dev)
+        plan = b.step.plan(b.run, b.earlier)
+        b.step.apply(b.run, plan, b.earlier)
+        b.run.state.save()
+        return b.dev, [line.split("melonds", 1)[1].strip() for line in plan.lines if "display." in line], plan.notes
+
+    where = "display.resolution_scale: Settings > Video: Internal resolution"
+    dev, lines, notes = scale(1)  # melonDS starts at 1x, with no filter
+    assert lines == [] and not any("display." in note for note in notes)
+    assert scale(3, dev)[1] == [f"{where} = 3x native (768x576)"]
+    assert scale(1, dev)[1] == [f"{where} = 1x native (256x192)"] and scale(1, dev)[1] == []
+
+
+def test_a_ds_app_has_no_one_size_so_auto_asks_nothing(tmp_path):
+    b = melonds_bench(tmp_path, "settings: {display: {resolution_scale: auto, backend: vulkan}}\n" + MELON)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("display." in line for line in plan.lines)
+    assert [note for note in plan.notes if "display." in note] == ["melonds display.backend: it has no vulkan"]
+
+
 def test_a_reinstalled_app_is_listed_again(tmp_path):
     b = melonds_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
@@ -897,7 +929,7 @@ def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
         f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
     ]
     assert plan.notes == [
-        "hakux: no hotkey keys", "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
+        "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
     ]
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
@@ -980,7 +1012,7 @@ def test_esde_from_extra_apks_reaches_the_step_under_its_key(tmp_path):  # an ex
         f"  {'set':<16} {'esde':<14} {'es_settings.xml':<24} {'InputSwapButtons':<30} 'false' -> 'true'",
         f"  {'warning':<16} writing settings closes esde: save any game in progress first",
     ]  # its roms folder is the ROMs grant already, so no pick
-    assert plan.notes == ["esde: no hotkey keys"] and plan.problems == []
+    assert plan.notes == [] and plan.problems == []
     assert b.step.apply(b.run, plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
     assert b'<bool name="InputSwapButtons" value="true" />' in dev.remote_files[ES_SETTINGS]
     assert b.run.state.places_found("esde") == {"roms": f"{STORAGE}/ROMs"}
@@ -1212,6 +1244,13 @@ def test_a_mapping_that_does_not_load_is_that_apps_problem(tmp_path, nova):
     plan = SettingsStep(apps=Apps(apps_dir)).plan(nova.run, nova.earlier)
     assert plan.failed and len(plan.problems) == 1 and plan.problems[0].startswith("retroarch: retroarch.yaml:")
     assert plan.lines == [MODE_LINE]
+
+
+def test_a_model_whose_screen_hasnt_been_read_is_noted_once(tmp_path):
+    note = "no screen facts for this model: nothing that depends on the screen is worked out"
+    for held, notes in ((None, [note]), ((1600, 1000), [])):
+        b = bench(tmp_path, nova_device(), [], held=held)
+        assert b.step.plan(b.run, b.earlier).notes == notes
 
 
 def test_the_mode_alone_is_a_change_on_a_device_with_nothing_else(tmp_path):
@@ -1515,6 +1554,77 @@ def test_overrides_switched_off_name_every_core_and_system_with_settings_in_one_
         " won't take effect"
     ]
     assert not any("Gambatte" in l or "Snes9x" in l for l in plan.lines) and plan.problems == []
+
+
+MINI_CFG = f"{STORAGE}/RetroArch/config/PokeMini/PokeMini.cfg"
+MINI = (  # its content folder is `pokemini`, its core's library_name `PokeMini`
+    "systems: {nintendo_pokemon_mini: {enabled: true, settings: {controls: {layout: nintendo}}}}\n"
+    "cores: {pokemini: {settings: {controls: {layout: xbox}, hotkeys: {menu: north}}}}\n"
+)
+
+
+class IgnoresCase(dict):
+    """Files on storage that ignores case: a name found by any spelling, kept as it was first made."""
+
+    def _held(self, path):
+        return next((held for held in self if held.casefold() == path.casefold()), path)
+
+    def __contains__(self, path):
+        return dict.__contains__(self, self._held(path))
+
+    def __getitem__(self, path):
+        return dict.__getitem__(self, self._held(path))
+
+    def __setitem__(self, path, data):
+        dict.__setitem__(self, self._held(path), data)
+
+    def get(self, path, default=None):
+        return dict.get(self, self._held(path), default)
+
+
+@pytest.mark.parametrize("files, there", [(dict, None), (IgnoresCase, None), (IgnoresCase, "pokemini.cfg")])
+def test_a_system_and_core_whose_names_differ_only_by_case_share_the_cores_file(tmp_path, files, there):
+    b = nova_bench(tmp_path, config=MINI)
+    b.dev.remote_files = files(b.dev.remote_files)
+    if there:  # RetroArch saved a content-folder override there: the one file, by its other spelling
+        b.dev.remote_files[MINI_CFG.replace("PokeMini.cfg", there)] = b'input_player1_a_btn = "96"\n'
+    plan = b.step.plan(b.run, b.earlier)
+    mini = [line for line in set_lines(plan) if "PokeMini" in line or "pokemini" in line]
+    assert len(mini) == 5 and all("PokeMini/PokeMini.cfg" in line for line in mini)  # the system's faces, the core's menu
+    assert not any("for the games it covers" in note for note in plan.notes) and plan.problems == []
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'input_player1_a_btn = "97"\n' in b.dev.remote_files[MINI_CFG]
+    assert b'input_menu_toggle_btn = "100"\n' in b.dev.remote_files[MINI_CFG]
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_a_stale_key_in_the_shared_file_is_put_right_by_its_other_spelling(tmp_path):
+    b = nova_bench(tmp_path, config="systems: {nintendo_pokemon_mini: {enabled: true}}\n")  # wants only what applies anyway
+    b.dev.remote_files = IgnoresCase(b.dev.remote_files)
+    b.dev.remote_files[MINI_CFG.replace("PokeMini.cfg", "pokemini.cfg")] = b'input_player1_a_btn = "97"\n'
+    lines = [line for line in set_lines(b.step.plan(b.run, b.earlier)) if "PokeMini" in line]
+    assert len(lines) == 1 and lines[0].endswith("'97' -> '96'")
+
+
+def test_a_systems_value_the_app_has_already_needs_no_file_where_its_cores_cannot_be_encoded(tmp_path):
+    config = "systems: {nintendo_snes: {enabled: true, settings: {hotkeys: {menu: west}}}}\ncores: {snes9x: {settings: {hotkeys: {menu: up}}}}\n"
+    b = nova_bench(tmp_path, config=config)
+    assert not any("Snes9x" in line for line in b.step.plan(b.run, b.earlier).lines)
+
+
+def test_a_file_that_differs_only_by_case_is_another_one_where_case_counts(tmp_path):
+    b = nova_bench(tmp_path, config=MINI)
+    other = MINI_CFG.replace("PokeMini.cfg", "pokemini.cfg")
+    b.dev.remote_files[other] = b'input_player1_a_btn = "96"\n'  # RetroArch reads it over the core's
+    assert f"retroarch: {other} sets input_player1_a_btn for the games it covers; reap leaves it" in b.step.plan(b.run, b.earlier).notes
+
+
+def test_a_core_or_system_set_to_what_applies_anyway_gets_no_file_and_loses_nothing_with_overrides_off(tmp_path):
+    config = SNES + "cores: {snes9x: {settings: {controls: {layout: xbox}}}}\n"  # the default
+    for cfg in (OVERRIDES_ON, OVERRIDES_OFF):
+        b = nova_bench(tmp_path / str(len(cfg)), config=config, cfg=cfg)
+        plan = b.step.plan(b.run, b.earlier)
+        assert not any("Snes9x" in line for line in plan.lines) and not any("won't take effect" in note for note in plan.notes)
 
 
 def test_an_existing_system_file_is_managed_without_its_settings_and_a_stale_key_takes_the_cores_value(tmp_path):

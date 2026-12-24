@@ -5,11 +5,14 @@ import pytest
 import yaml
 
 from reap.appdata import (
-    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Mapping, Place, Route, Source, StoredScan, data_dir, load_model, load_settings,
+    Alternative, Apps, Binds, Build, ByHand, Chords, DeviceKey, Facts, Key, Mapping, Native, Place, Route, Screen, Setting, Source,
+    StoredScan, data_dir, load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
-from reap.config.settings import effective
+from reap.config.resolve import Resolved
+from reap.config.settings import InEffect, effective
 from reap.settings.encoders import HANDLERS, Unencodable
+from reap.settings.rules import Fit
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
 )
@@ -25,8 +28,9 @@ DEFAULTS = yaml.safe_load((data_dir() / "defaults.yaml").read_text(encoding="utf
 
 
 def eff(**over):
-    """effective()'s shape for the built-in defaults, with `over` set at the top level."""
-    return {**effective({"settings": DEFAULTS["settings"]}, settings), **{name: (value, "settings") for name, value in over.items()}}
+    """effective()'s for the built-in defaults, with `over` set at the top level of config.yaml."""
+    built_in = effective(Resolved({"settings": DEFAULTS["settings"]}, {}, None, ()), settings)
+    return {**built_in, **{name: InEffect(value, "settings", True) for name, value in over.items()}}
 
 
 def wanted(app, values=None, arrangement=None, **kwargs):
@@ -35,6 +39,11 @@ def wanted(app, values=None, arrangement=None, **kwargs):
 
 def notes(got):
     return [n.text for n in got if isinstance(n, Note)]
+
+
+def controls(got):
+    """What the changes are for, but for the display settings."""
+    return [c.label for c in got if isinstance(c, KeyChange) and not c.label.startswith("display.")]
 
 
 def test_retroarch_gets_the_modifier_each_hotkey_and_four_face_binds():
@@ -65,14 +74,14 @@ def test_a_modifier_that_cannot_be_written_skips_the_hotkeys_with_one_note():
         "retroarch: l2 sends only an axis on this model; probe it with reap-scan models probe --slots l2; its hotkeys"
         " aren't written without the modifier"
     ]
-    assert [c.label for c in got if isinstance(c, KeyChange)] == ["bind south", "bind east", "bind west", "bind north"]
+    assert controls(got) == ["bind south", "bind east", "bind west", "bind north"]
 
 
 def test_under_modifier_none_an_unwritable_modifier_keeps_the_hotkeys():  # each on its button alone is what's asked
     mapping = dataclasses.replace(apps.mapping("retroarch"), unbound=None)  # no word for none
     got = app_wanted("retroarch", mapping, apps.stored("retroarch"), settings, eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])
     assert notes(got) == ["retroarch hotkeys.modifier: no word for an unbound button in this mapping"]
-    assert [c.label for c in got if isinstance(c, KeyChange)] == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
+    assert controls(got) == HOTKEYS[1:] + ["bind south", "bind east", "bind west", "bind north"]
 
 
 def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
@@ -83,9 +92,12 @@ def test_an_axis_only_bind_is_a_note_and_the_other_binds_are_written():
     assert [c.label for c in got if isinstance(c, KeyChange) and c.label.startswith("bind")] == ["bind south", "bind east", "bind west", "bind north"]
 
 
-def test_ppsspp_notes_no_modifier_and_no_layout_since_chords_and_binds_carry_them():
-    assert notes(wanted("ppsspp", arrangement=NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
-    assert notes(wanted("ppsspp", eff(**{"hotkeys.modifier": "none"}), NOVA.arrangements["xbox"])) == ["ppsspp hotkeys.show_fps: no key for it"]
+def test_only_a_value_you_set_is_noted_where_the_app_has_no_key_for_it():
+    xbox = NOVA.arrangements["xbox"]
+    assert notes(wanted("ppsspp", arrangement=xbox)) == []  # its show_fps is a built-in default
+    yours = eff(**{"hotkeys.show_fps": "north", "hotkeys.modifier": "none", "controls.layout": "nintendo"})  # chords and binds carry two
+    assert notes(wanted("ppsspp", yours, xbox)) == ["ppsspp hotkeys.show_fps: no key for it"]
+    assert notes(wanted("dolphin", yours, xbox)) == ["dolphin: no hotkey keys"] and notes(wanted("dolphin", arrangement=xbox)) == []
 
 
 def test_a_hotkey_set_to_none_is_the_unbound_word():
@@ -95,11 +107,12 @@ def test_a_hotkey_set_to_none_is_the_unbound_word():
     assert retroarch[("input_menu_toggle_btn",)] == "nul" and ppsspp[("ControlMapping", "Pause")] == ""
 
 
-def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_it_lacks():
+def test_melonds_gets_one_modifier_note_and_a_note_per_hotkey_of_yours_it_lacks():
     assert notes(wanted("melonds")) == [
         "melonds can't hold select as a hotkey modifier; set apps.melonds.settings.hotkeys.modifier: none to bind each hotkey to its button alone",
-        "melonds hotkeys.exit: no key for it",
-        "melonds hotkeys.show_fps: no key for it",
+    ]
+    assert notes(wanted("melonds", eff(**{"hotkeys.exit": "start", "hotkeys.show_fps": "north"})))[1:] == [
+        "melonds hotkeys.exit: no key for it", "melonds hotkeys.show_fps: no key for it",
     ]
 
 
@@ -115,7 +128,8 @@ def test_a_by_hand_hotkey_set_to_none_names_no_chord():
 
 def test_a_by_hand_block_lists_every_setting_once():
     got = app_wanted("duckstation", apps.mapping("duckstation"), None, settings, eff(), None)
-    assert len(got) == 12 and all(isinstance(i, Instruction) for i in got) and got[0].text == "hotkeys.modifier = select, in DuckStation's settings"
+    listed = [name for name, each in eff().items() if settings[name].input is None and settings[name].rule_for(each.value) is None]
+    assert [i.label for i in got] == listed and got[0].text == "hotkeys.modifier = select, in DuckStation's settings"
     assert got[8].text == "folders.roms = /storage/emulated/0/ROMs, in DuckStation's settings"
 
 
@@ -130,8 +144,8 @@ def test_a_by_hand_block_shows_folders_on_this_storage_and_an_absolute_one_as_gi
 def test_a_by_hand_block_names_each_rom_folder_the_app_is_asked_for():
     def roms(*folders):
         got = app_wanted("nethersx2", apps.mapping("nethersx2"), None, settings, eff(), None, roms=list(folders))
-        assert len(got) == 12
-        return next(i.text for i in got if i.label == "folders.roms")
+        (text,) = [i.text for i in got if i.label == "folders.roms"]
+        return text
 
     assert roms("/r/ps2") == "folders.roms = /r/ps2, in NetherSX2's settings"
     assert roms("/r/a", "/r/b", "/r/c") == "folders.roms = /r/a, /r/b and /r/c, in NetherSX2's settings"
@@ -144,7 +158,7 @@ def test_binds_without_controller_facts_are_one_note():
         "retroarch: no controller facts for this model; its hotkeys aren't written without the modifier",
         "retroarch: no controller facts for this model, so no binds",
     ]
-    assert not [c for c in got if isinstance(c, KeyChange)]
+    assert controls(got) == []
 
 
 PAD = Binds(
@@ -156,8 +170,7 @@ PAD = Binds(
 
 def pad_binds(arrangement, values=None, binds=PAD):
     """The binds' changes and notes for a made-up app that binds a pad and nothing else."""
-    got = app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
-    return [item for item in got if item != Note("fakeapp: no hotkey keys")]
+    return app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
 
 
 def test_the_device_key_comes_first_and_a_slot_writes_each_of_its_keys():
@@ -186,7 +199,65 @@ def test_no_bind_is_written_without_the_device_key(monkeypatch):
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
-    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built", "fakeapp: no hotkey keys"]
+    assert notes(got) == ["fakeapp controls.layout: the automation route isn't built"]
+
+
+def one_setting(setting, key, value, values=None):
+    """What a made-up app gets for one setting of yours, on a file route to its one key."""
+    place = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.ini"),))
+    stored = StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build("org.example", None, 34), "v1", {"a.ini": place}, None, (key,)))
+    mapping = Mapping("fakeapp", None, {setting.name: Route("file", file="a.ini", key=key.key, encoder="text", values=values)})
+    (got,) = app_wanted("fakeapp", mapping, stored, {setting.name: setting}, {setting.name: InEffect(value, "settings", True)}, None)
+    return got.value if isinstance(got, KeyChange) else got.text
+
+
+def test_a_value_is_written_as_the_apps_key_takes_it():
+    assert one_setting(Setting("x.on", "bool"), Key("a.ini", ("On",), "bool", default="no"), True) == "yes"
+    assert one_setting(Setting("x.n", "number", min=1, max=8, whole=True), Key("a.ini", ("N",), "int"), 3) == "3"
+    backend = Key("a.ini", ("B",), "enum", values=(("0", "OPENGL"), ("3", "VULKAN")), written_as="{value} ({label})")
+    assert one_setting(Setting("x.b", "enum", ("opengl", "vulkan")), backend, "vulkan", {"opengl": "0", "vulkan": "3"}) == "3 (VULKAN)"
+
+
+SCALE = {
+    "x.scale": Setting("x.scale", "number", min=1, max=8, whole=True, derived={"auto": "resolution_fit"}),
+    "display.resolution_target": Setting("display.resolution_target", "number", min=0.5, max=2, input="resolution_fit"),
+    "display.resolution_scale_max": Setting("display.resolution_scale_max", "number", min=1, max=8, input="resolution_fit"),
+}
+SCREEN = Screen("Built-in Screen", (1920, 1080), (1080, 1920), (60,))
+
+
+def scaled(value, fit, mapping=None):
+    """What a made-up app gets for a scale of yours that a rule may work out."""
+    effects = {name: InEffect(given, "settings", True) for name, given in zip(SCALE, (value, 1.0, 8))}
+    mapping = mapping or Mapping("fakeapp", None, {"x.scale": Route("file", file="a.ini", key=("Scale",), encoder="text")})
+    return app_wanted("fakeapp", mapping, None, SCALE, effects, None, fit=fit)
+
+
+def test_a_derived_value_is_written_as_the_plain_one_its_rule_gives():
+    sized = Fit(SCREEN, Native((640, 480), 4 / 3))
+    assert [(c.value, c.why) for c in scaled("auto", sized)] == [("3", "3 reaches 1.0 of 1080 lines")]
+    assert [(c.value, c.why) for c in scaled(5, sized)] == [("5", None)]  # yours, past what the rule would give
+
+
+def test_a_rule_with_nothing_to_go_by_leaves_the_setting_alone():
+    assert scaled("auto", Fit(SCREEN)) == []  # an app with no one size
+    assert scaled("auto", Fit(None, Native((640, 480), 4 / 3))) == []  # the step says once that the screen isn't known
+    assert scaled("auto", Fit(SCREEN, missing="its size isn't known")) == [Note("fakeapp x.scale: its size isn't known")]
+    assert scaled("auto", Fit(None, missing="its size isn't known")) == []
+
+
+def test_an_app_set_by_hand_whose_size_is_unknown_gets_one_note_for_what_rules_would_give():
+    by_hand = Mapping("fakeapp", None, {}, by_hand=ByHand("in its settings"))
+    unknown = Fit(SCREEN, missing="its size isn't known")
+    assert scaled("auto", unknown, by_hand) == [Note("fakeapp: its size isn't known, so reap can't work out x.scale for it")]
+    assert [i.text for i in scaled(2, unknown, by_hand)] == ["x.scale = 2, in its settings"]
+    assert scaled("auto", Fit(None, missing="its size isn't known"), by_hand) == []
+
+
+def test_a_value_the_app_has_none_for_is_a_note_and_nothing_written():
+    stretch = Key("a.ini", ("Stretch",), "bool", default="False")
+    shape = Setting("x.shape", "enum", ("original", "4:3", "stretch"))
+    assert one_setting(shape, stretch, "4:3", {"original": "False", "stretch": "True"}) == "fakeapp x.shape: it has no 4:3"
 
 
 def test_arrangement_for_the_dmg_in_retro_is_its_one_arrangement_with_a_note():

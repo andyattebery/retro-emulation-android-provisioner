@@ -10,13 +10,16 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, no_folder, text,
+    ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan, find_key,
+    no_folder, text,
 )
+from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
+from reap.settings.rules import Fit, work_out
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
 
-_Effective = dict[str, tuple[Any, str]]  # config.settings.effective's shape: {name: (value, where)}
+_Effective = dict[str, InEffect]  # config.settings.effective's
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
@@ -54,7 +57,8 @@ class KeyChange:
     (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`). `folder` is a folder reap creates before writing the
     key (a key move: the app may ignore a folder that isn't there). `scoped` names which of a scoped place's files
     it's in; `below` is what the key compares as where that file doesn't hold it: the wanted value of the file below
-    in a layered stack, or the instance's default."""
+    in a layered stack, or the instance's default. `why` is a rule's sentence for a value it worked out, which `plan`
+    prints beside the change."""
 
     file: str
     key: tuple[str, ...]
@@ -63,19 +67,22 @@ class KeyChange:
     folder: str | None = None
     scoped: Scoped | None = None
     below: str | None = None
+    why: str | None = None
 
 
 @dataclass(frozen=True)
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
     it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
-    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared."""
+    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared.
+    `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed before."""
 
     label: str
     text: str
     folder: str | None = None
     repeats: bool = False
     has: str | None = None
+    is_default: bool = False
 
 
 @dataclass(frozen=True)
@@ -123,25 +130,41 @@ def _join(items: list[str], word: str) -> str:
 
 
 def _by_hand(
-    by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
-    system_files: list[str],
-) -> list[Instruction]:
-    """Every setting's value once, with where the app sets them all, but for a folder set to `none`. `roms` and
-    `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty, the
-    setting's value is the folder."""
+    app: str, by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
+    system_files: list[str], fit: Fit,
+) -> list[Instruction | Note]:
+    """Each value in effect once, with where the app sets them all, but for a folder set to `none` and a rule's input. `roms`
+    and `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty,
+    the setting's value is the folder. A value a rule can't work out for the app isn't listed: one note names those left out
+    since reap doesn't know the app's size."""
     own = {"folders.roms": roms, "folders.system_files": system_files}
-    got = []
+    got: list[Instruction | Note] = []
+    unsized: list[str] = []
     for name, setting in settings.items():
-        if setting.device_wide:
+        if setting.device_wide or setting.input is not None or name not in effective:
             continue
-        value = effective[name][0]
+        value = effective[name].value
+        if (rule := setting.rule_for(value)) is not None:
+            if fit.missing is not None:
+                unsized.append(name)
+                continue
+            value = work_out(rule, fit, _values(effective)).value
+            if value is None:
+                continue
         shown = your_folder(storage, value) if setting.group == "folders" else text(value)
         if shown is None:
             continue
         if own.get(name):
             shown = join_and(own[name])
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
+    if unsized and fit.screen is not None:  # without a screen no rule works anything out, which the step says once
+        got.append(Note(f"{app}: {fit.missing}, so reap can't work out {join_and(unsized)} for it"))
     return got
+
+
+def _values(effective: _Effective) -> dict[str, Any]:
+    """The values in effect alone, by name, as a rule reads them."""
+    return {name: each.value for name, each in effective.items()}
 
 
 def _shape(mapping: Mapping, stored: StoredScan | None) -> str:
@@ -154,23 +177,42 @@ def _shape(mapping: Mapping, stored: StoredScan | None) -> str:
     return "none"
 
 
+def _value(effective: _Effective, name: str, unset: str) -> str:
+    """A setting's value as text; `unset` where no tier gives it one."""
+    return text(effective[name].value) if name in effective else unset
+
+
 def _is_action(name: str) -> bool:
     """A hotkey action: a `hotkeys.*` setting other than the modifier."""
     return name.startswith("hotkeys.") and name != "hotkeys.modifier"
 
 
 def _route(
-    app: str, name: str, route: Route, value: Any, mapping: Mapping, arrangement: Arrangement | None, chord: str | None
+    app: str, setting: Setting, route: Route, value: Any, mapping: Mapping, stored: StoredScan | None,
+    arrangement: Arrangement | None, chord: str | None,
 ) -> KeyChange | Instruction | Note:
-    """One setting by its route. `chord` is the modifier a hotkey action is held with."""
+    """One setting by its route. `chord` is the modifier a hotkey action is held with. A value the line leaves out is one
+    the app has none for, which check_mapping sees to."""
+    name = setting.name
     if route.route == "file":
+        if setting.type in ("enum", "number") and route.values is not None and text(value) not in dict(route.values):
+            return Note(f"{app} {name}: it has no {text(value)}")
+        key = find_key(stored.facts, route.file, route.key) if stored is not None else None
         try:
             encoded = encode(
-                route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement, chord=chord
+                route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement, chord=chord,
+                key=key,
             )
         except Unencodable as exc:
             return Note(f"{app} {name}: {exc}")
         return KeyChange(route.file, route.key, encoded, name)
+    if route.route == "by_hand" and route.key is not None:
+        key = find_key(stored.facts, route.file, route.key)
+        theirs = dict(route.values or ()).get(text(value), text(value))
+        if key.values is not None and theirs not in dict(key.values):
+            return Note(f"{app} {name}: it has no {text(value)}")
+        shown = dict(key.values or ()).get(theirs) or theirs
+        return Instruction(name, f"{name}: {route.where}: {key.label} = {shown}", is_default=theirs == key.default)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
@@ -187,7 +229,7 @@ def _unwritable_modifier(
     route = mapping.settings.get("hotkeys.modifier")
     if route is None or route.route != "file":
         return None
-    value = effective["hotkeys.modifier"][0]
+    value = effective["hotkeys.modifier"].value
     try:
         encode(route.encoder, value, values=route.values, unbound=mapping.unbound, arrangement=arrangement)
     except Unencodable as exc:
@@ -196,11 +238,11 @@ def _unwritable_modifier(
 
 
 def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Iterator[str]:
-    """The settings the app has no route for, other than folders. The binds' swap carries `controls.layout`; an app
-    without a modifier key has nothing a modifier route could write (a chord holds it, or the app-level note says it
-    can't be held)."""
+    """The settings the app has no route for, other than folders and a rule's inputs. The binds' swap carries
+    `controls.layout`; an app without a modifier key has nothing a modifier route could write (a chord holds it, or the
+    app-level note says it can't be held)."""
     for name, setting in settings.items():
-        if setting.device_wide or setting.group == "folders" or name in mapping.settings:
+        if setting.device_wide or setting.group == "folders" or setting.input is not None or name in mapping.settings:
             continue
         if name == "controls.layout" and mapping.binds is not None:
             continue
@@ -209,13 +251,18 @@ def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Ite
         yield name
 
 
-def _no_key_notes(app: str, mapping: Mapping, settings: dict[str, Setting], shape: str) -> list[Note]:
-    """A note for each setting the app has no route for; an app that routes no hotkey at all gets one note for its
-    hotkeys instead (docs/topics/writing.md#hotkeys)."""
+def _no_key_notes(
+    app: str, mapping: Mapping, settings: dict[str, Setting], effective: _Effective, shape: str
+) -> list[Note]:
+    """A note for each setting the app has no route for, where the value in effect is one you set: a built-in one the app
+    can't take is passed over. An app that routes no hotkey at all gets one note for its hotkeys instead
+    (docs/topics/writing.md#a-setting-an-app-cant-express)."""
     no_hotkeys = not any(name.startswith("hotkeys.") for name in mapping.settings)
     got: list[Note] = []
     hotkeys_noted = False
     for name in _unrouted(mapping, settings, shape):
+        if name not in effective or not effective[name].yours:
+            continue
         if no_hotkeys and name.startswith("hotkeys."):
             if not hotkeys_noted:
                 got.append(Note(f"{app}: no hotkey keys"))
@@ -234,7 +281,7 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
         return []
     if arrangement is None:
         return [Note(f"{app}: no controller facts for this model, so no binds")]
-    swap = text(effective["controls.layout"][0]) == "nintendo" and "controls.layout" not in mapping.settings
+    swap = _value(effective, "controls.layout", "xbox") == "nintendo" and "controls.layout" not in mapping.settings
     got: list[KeyChange | Note] = []
     if binds.device is not None:
         try:
@@ -287,15 +334,17 @@ def app_wanted(
     storage: str = "/storage/emulated/0",
     roms: list[str] | None = None,
     system_files: list[str] | None = None,
+    fit: Fit = Fit(),
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
-    for each setting it has no route for (one for all its hotkeys when it routes none), then its binds. A mapping's
-    `by_hand` block gives one instruction per setting instead, its folders on `storage`, and its ROM and system-files
-    folders the ones in `roms` and `system_files`, where there are any."""
+    for each setting of yours it has no route for (one for all its hotkeys when it routes none), then its binds. A setting
+    with no value is left alone. A mapping's `by_hand` block gives one instruction per setting instead, its folders on
+    `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any. A derived
+    value goes through its rule first, by `fit`: one the rule can't work out leaves its setting alone."""
     if mapping.by_hand is not None:
-        return _by_hand(mapping.by_hand, settings, effective, storage, roms or [], system_files or [])
+        return _by_hand(app, mapping.by_hand, settings, effective, storage, roms or [], system_files or [], fit)
     shape = _shape(mapping, stored)
-    mod = text(effective["hotkeys.modifier"][0])
+    mod = _value(effective, "hotkeys.modifier", "none")
     got: list[KeyChange | Instruction | Note] = []
     modifier = shape == "modifier" and mod != "none"  # under none, an action on its button alone is what you asked for
     unwritable = _unwritable_modifier(app, mapping, effective, arrangement) if modifier else None
@@ -303,6 +352,8 @@ def app_wanted(
         got.append(unwritable)
     cant_hold = False  # noted once for the app
     for name, route in mapping.settings.items():
+        if name not in effective:  # no tier gives it a value: reap doesn't manage it
+            continue
         if unwritable is not None and name.startswith("hotkeys."):
             continue
         if _is_action(name) and shape == "none" and mod != "none":
@@ -314,12 +365,21 @@ def app_wanted(
                 cant_hold = True
             continue
         chord = mod if _is_action(name) and shape == "chords" and mod != "none" else None
-        if chord is not None and text(effective[name][0]) == chord:  # no chord: an app may read it as the button alone
+        if chord is not None and text(effective[name].value) == chord:  # no chord: an app may read it as the button alone
             got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
-            got.append(_route(app, name, route, "none", mapping, arrangement, None))  # or an earlier bind would stay
+            got.append(_route(app, settings[name], route, "none", mapping, stored, arrangement, None))  # or an earlier bind would stay
             continue
-        got.append(_route(app, name, route, effective[name][0], mapping, arrangement, chord))
-    got += _no_key_notes(app, mapping, settings, shape)
+        value, why = effective[name].value, None
+        if (rule := settings[name].rule_for(value)) is not None:
+            derived = work_out(rule, fit, _values(effective))
+            if fit.missing is not None and fit.screen is not None:
+                got.append(Note(f"{app} {name}: {fit.missing}"))
+            if derived.value is None:
+                continue
+            value, why = derived.value, derived.why
+        change = _route(app, settings[name], route, value, mapping, stored, arrangement, chord)
+        got.append(replace(change, why=why) if isinstance(change, KeyChange) else change)
+    got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, effective, arrangement)
     return _one_action_each(app, mapping, stored, got, mod)
 
@@ -340,7 +400,8 @@ def rescope(
         )
         if place is not None:
             got.append(KeyChange(
-                place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key))
+                place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key)),
+                why=change.why,
             ))
     return got
 

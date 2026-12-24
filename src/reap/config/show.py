@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any, Iterator
 
 from reap.config.resolve import Resolved
@@ -46,16 +48,24 @@ def _screen(value: dict) -> str:
 MODEL_ROWS = {("controller",): _controller, ("screen",): _screen}
 
 
-def _unused(path: tuple[str, ...], values: dict) -> bool:
+def _unused(path: tuple[str, ...], resolved: Resolved) -> bool:
+    """Whether a value has no effect: a core under another emulator than RetroArch, or a built-in setting for one app, core
+    or system where you set that setting for every app, since any of yours beats a built-in one."""
     if len(path) == 3 and path[0] == "systems" and path[2] == "core":
-        return values["systems"][path[1]].get("emulator") != "retroarch"
+        return resolved.values["systems"][path[1]].get("emulator") != "retroarch"
+    if len(path) == 5 and path[2] == "settings":
+        return path not in resolved.yours and path[2:] in resolved.yours
     return False
 
 
-def render(resolved: Resolved, secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset()) -> str:
+def render(
+    resolved: Resolved,
+    secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset(),
+    answers: Mapping[tuple[str, ...], str] = MappingProxyType({}),
+) -> str:
     """One row per leaf, and one for each block of a model's facts: its path, its value, and the tier that set it. A path in
     `secret` (a raw key the stored scan marks secret: reap.config.settings.secret_paths) shows (secret) in place of
-    its value."""
+    its value. `answers` is what a value reap works out comes to (reap.settings.rules.answers), shown after it."""
     rows = []
     for path, value in _leaves(resolved.values):
         if path in secret:
@@ -63,7 +73,8 @@ def render(resolved: Resolved, secret: set[tuple[str, ...]] | frozenset[tuple[st
         elif path in MODEL_ROWS:
             text = MODEL_ROWS[path](value)
         else:
-            text = _text(value) + (" (unused)" if _unused(path, resolved.values) else "")
+            text = _text(value) + (" (unused)" if _unused(path, resolved) else "")
+            text += f" ({answers[path]})" if path in answers else ""
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
     key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)
     value_width = max((len(r[1]) for r in rows if len(r[1]) <= VALUE_WIDTH_MAX), default=0)

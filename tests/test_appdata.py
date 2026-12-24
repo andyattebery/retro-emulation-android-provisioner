@@ -65,6 +65,7 @@ from reap.appdata import (
     save_reviewed,
     save_stored,
     screen_from,
+    spelled,
     stored_rate,
     system_item,
     text,
@@ -182,7 +183,7 @@ COMMIT = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 SOURCE = Source("https://github.com/libretro/RetroArch.git", "v1.22.2", COMMIT)
 STORED = StoredScan("retroarch", SOURCE, FACTS)
 SETTINGS = load_settings()
-QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F or 808080 as a number), so quote it"
+QUOTE_IT = "; YAML reads an unquoted off/on/yes/no as true/false (and 0x1F, 808080 or 4:3 as a number), so quote it"
 
 
 def test_a_stored_scan_that_isnt_what_accept_writes_is_refused(tmp_path):
@@ -611,6 +612,50 @@ def test_only_a_folder_that_can_stay_put_takes_none():
     assert settings["folders.saves"].check(None) == "expected a path on the device, as text, or none"  # an empty `saves:`
 
 
+SCALE = Setting("x.scale", "number", min=1, max=8, whole=True, derived={"auto": "resolution_fit"})
+
+
+def test_a_bool_and_a_number_check_their_values():
+    assert Setting("x.y", "bool").check(True) is None
+    assert Setting("x.y", "bool").check("true") == "expected true or false, not 'true'"
+    assert Setting("x.y", "bool").check(1) == "expected true or false, not 1"
+    share = Setting("x.share", "number", min=0, max=1)
+    assert [share.check(value) for value in (0, 0.93, 1)] == [None, None, None]
+    for wrong in (1.01, -1, True, "0.5", float("nan"), None):
+        assert share.check(wrong) == f"expected a number from 0 to 1, not {wrong!r}"
+    assert SCALE.check(8) is None and SCALE.check("auto") is None
+    for wrong in (9, 2.0, "2", "off"):
+        assert SCALE.check(wrong) == f"expected a whole number from 1 to 8, or auto, not {wrong!r}"
+
+
+def test_a_derived_value_names_its_rule_and_a_plain_one_none():
+    switch = Setting("x.y", "bool", derived={"true": "integer_fit"})
+    assert switch.rule_for(True) == "integer_fit" and switch.rule_for(False) is None
+    assert SCALE.rule_for("auto") == "resolution_fit" and SCALE.rule_for(2) is None
+
+
+@pytest.mark.parametrize("fields, message", [
+    ({"type": "number", "min": 1}, "a number needs min and max"),
+    ({"type": "number", "min": 2, "max": 1}, "the smaller first"),
+    ({"type": "number", "min": 0.5, "max": 2, "whole": True}, "a whole number's min and max are whole numbers"),
+    ({"type": "bool", "min": 0, "max": 1}, "only a number has min, max or whole"),
+    ({"type": "number", "min": 0, "max": 1, "whole": "yes"}, "whole is true or false"),
+    ({"type": "bool", "derived": {"true": "best_fit"}}, "derived.true: a rule must be one of integer_fit, resolution_fit"),
+    ({"type": "bool", "derived": {"auto": "integer_fit"}}, "a bool's derived value must be one of true, false"),
+    ({"type": "number", "min": 0, "max": 1, "derived": {"1": "integer_fit"}}, "a number's derived value is a word"),
+    ({"type": "button", "derived": {"none": "integer_fit"}}, "only a bool or a number has a derived value"),
+    ({"type": "bool", "derived": ["true"]}, "derived maps a value to the rule"),
+    ({"type": "number", "min": 0, "max": 1, "input": "share"}, "input must be one of integer_fit, resolution_fit"),
+    ({"type": "bool", "input": "integer_fit"}, "a rule's input is a number with no derived value"),
+    ({"type": "button", "default": "north"}, "a setting holds only type, values, min, max, whole, derived, input, not default"),
+])
+def test_a_setting_that_mixes_what_its_type_takes_is_refused(tmp_path, fields, message):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"x.y": fields}), encoding="utf-8")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_settings(path)
+
+
 def test_a_setting_outside_the_vocabulary_is_refused():
     with pytest.raises(ValueError, match="type must be one of button, enum, path, folder, absolute_path"):
         Setting("x.y", "text")
@@ -867,7 +912,7 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
     assert "settings.hotkeys.menu: nope.cfg isn't a file place with its own keys" in message
     assert "settings.hotkeys.exit: retroarch.cfg has no key video_smoothe (did you mean `video_smooth`?)" in message
     assert "settings.controls.layout: values: missing nintendo" in message and "values: unknown snes" in message
-    assert "settings.folders.roms: only an enum or button setting takes values" in message
+    assert "settings.folders.roms: only an enum, a button, a whole number or a bool setting takes values" in message
     assert "binds.south: retroarch.cfg has no key input_player1_z_btn" in message
     assert "data_folder: this app's data folder can't move" in message
     assert "unbound: a file route for a button setting needs what the app writes for a button bound to nothing" in message
@@ -886,6 +931,81 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
     # unbound is the app's word for a file route to write; with no such route it's a claim nothing uses
     with pytest.raises(ConfigError, match="unbound: no file route writes a button setting"):
         check_mapping(write(tmp_path, "unbound: nul\nsettings:\n  hotkeys.menu: {route: by_hand, where: w}\n"), stored, SETTINGS)
+
+
+def one_line(tmp_path, setting, key, values="", route="route: file, encoder: text"):
+    """What check_mapping says of one route, from `setting` to the made-up app's one key."""
+    facts = Facts(Build("org.example.app", None, 34), "1.0", {CFG: PLACES[CFG]}, None, (key,))
+    body = f"settings:\n  {setting.name}: {{{route}, file: {CFG}, key: {key.key[0]}{values}}}\n"
+    try:
+        check_mapping(write(tmp_path, body), StoredScan("retroarch", SOURCE, facts), {setting.name: setting})
+    except ConfigError as exc:
+        return str(exc).split(f"settings.{setting.name}: ", 1)[1]
+    return None
+
+
+def test_a_value_may_be_missing_only_where_the_apps_key_has_none_left(tmp_path):
+    shape = Setting("display.aspect", "enum", ("original", "4:3", "stretch"))
+    stretch = Key(CFG, ("DisplayStretch",), "bool", default="False")
+    assert one_line(tmp_path, shape, stretch, ", values: {original: 'False', stretch: 'True'}") is None
+    assert one_line(tmp_path, shape, stretch, ", values: {original: 'False'}") == "values: missing 4:3, stretch"
+    assert one_line(tmp_path, shape, stretch, ", values: {original: 'false', stretch: 'true'}").startswith(
+        "values: DisplayStretch is one of False, True, not false, true")
+    choice = Key(CFG, ("aspect",), "enum", values=(("0", "Auto"), ("1", "Wide"), ("2", "Fill")))
+    assert one_line(tmp_path, shape, choice, ", values: {original: '0', stretch: '2'}") == "values: missing 4:3"  # 1 is free
+    anything = Key(CFG, ("aspect",), "int")  # the scan doesn't say what it holds
+    assert one_line(tmp_path, shape, anything, ", values: {original: '0', stretch: '2'}") == "values: missing 4:3"
+
+
+def test_a_bool_setting_needs_a_key_whose_default_says_how_the_app_spells_it(tmp_path):
+    switch = Setting("display.integer_scale", "bool")
+    assert one_line(tmp_path, switch, Key(CFG, ("integer",), "bool", default="no")) is None
+    unread = "integer isn't a bool key with a stored default, which says how the app spells true and false"
+    assert one_line(tmp_path, switch, Key(CFG, ("integer",), "bool")) == unread
+    assert one_line(tmp_path, switch, Key(CFG, ("integer",), "int", default="0")) == unread
+    typed = one_line(tmp_path, switch, Key(CFG, ("integer",), "bool", default="no"), ", values: {true: 'yes', false: 'no'}")
+    assert typed.startswith("true and false are spelled as the key's stored default is")
+
+
+def test_a_number_is_written_as_itself_or_by_a_value_for_each(tmp_path):
+    key = Key(CFG, ("height",), "int", default="480")
+    scale = Setting("display.scale", "number", min=1, max=3, whole=True)
+    assert one_line(tmp_path, scale, key) is None
+    assert one_line(tmp_path, scale, key, ", values: {1: '480', 2: '960', 3: '1440'}") is None
+    assert one_line(tmp_path, scale, key, ", values: {1: '480', 4: '1920'}") == (
+        "values: unknown 4\n  settings.display.scale: values: missing 2, 3")
+    assert one_line(tmp_path, Setting("display.gain", "number", min=0, max=1), key, ", values: {0: '0'}") == "only a whole number takes values"
+
+
+def test_a_by_hand_route_to_a_key_goes_by_the_keys_label_and_values(tmp_path):
+    def by_hand(key, values):
+        return one_line(tmp_path, Setting("display.backend", "enum", ("opengl", "vulkan")), key, values, "route: by_hand, where: Video")
+
+    key = Key(CFG, ("renderer",), "enum", values=(("software", "Software"), ("gl", "OpenGL")), label="Renderer")
+    assert by_hand(key, ", values: {opengl: gl}") is None  # nothing it calls a value is `vulkan`
+    newer = replace(key, values=(*key.values, ("vk", "Vulkan")))
+    assert by_hand(newer, ", values: {opengl: gl}") == "values: missing vulkan"  # a release that has it now
+    assert by_hand(key, ", values: {opengl: opengl}").startswith("values: renderer is one of gl, software, not opengl")
+    assert by_hand(key, "") == "an enum setting's by_hand route to a key needs values"
+    assert by_hand(replace(key, label=None), ", values: {opengl: gl}") == "renderer has no label in the stored scan to send you to"
+    with pytest.raises(ConfigError, match="a by_hand route takes only where, values, and file and key together"):
+        write(tmp_path, "settings:\n  display.backend: {route: by_hand, where: Video, file: retroarch.cfg}\n")
+
+
+@pytest.mark.parametrize("default, words", [
+    ("false", ("true", "false")), ("True", ("True", "False")), ("no", ("yes", "no")), ("on", ("on", "off")), ("0", ("1", "0")),
+])
+def test_true_and_false_are_spelled_as_the_keys_default_is(default, words):
+    key = Key(CFG, ("k",), "bool", default=default)
+    assert (spelled(key, True), spelled(key, False)) == words
+    with pytest.raises(ValueError, match="no stored default to spell true and false by"):
+        spelled(Key(CFG, ("k",), "bool"), True)
+
+
+def test_an_enums_value_is_written_in_the_apps_form():
+    key = Key("ppsspp.ini", ("Graphics", "GraphicsBackend"), "enum", values=(("0", "OPENGL"), ("3", "VULKAN")), written_as="{value} ({label})")
+    assert spelled(key, "3") == "3 (VULKAN)" and spelled(key, 0) == "0 (OPENGL)"
+    assert spelled(replace(key, written_as=None), "3") == "3"
 
 
 def test_a_mapping_names_a_list_key_as_stored(tmp_path):

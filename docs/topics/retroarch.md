@@ -4,7 +4,7 @@ This doc covers installing **cores**. RetroArch's settings are declared and writ
 ([settings.md](settings.md), [writing.md](writing.md)), a core's and a system's into its per-core and
 per-folder override files ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), named by each
 core's `library_name` ([scanning.md](scanning.md#cores)). Each core's options aren't written yet
-([configuration.md](configuration.md#validation)). Shaders come with the planned display settings.
+([configuration.md](configuration.md#validation)). Shaders are planned ([spec.md](../spec.md#planned-later-revisions)).
 
 ## Which RetroArch
 

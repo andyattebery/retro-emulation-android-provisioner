@@ -37,6 +37,14 @@ def test_with_no_stored_scan_a_used_key_the_scan_lacks_is_broken():
     )
 
 
+def test_a_key_a_mapping_sends_you_to_is_broken_when_it_loses_its_label():
+    labelled = replace(OLD.facts, keys=tuple(replace(key, label="Speed") if key.key == ("speed",) else key for key in OLD.facts.keys))
+    stored, speed = StoredScan("app", STORED.source, labelled), {("a.cfg", ("speed",))}
+    report = compare("app", "v2", "c2c2c2c2", stored, OLD, speed, speed)
+    assert report.broken == ["key a.cfg speed lost its label (was in v1): a mapping sends you to it"] and report.failed
+    assert compare("app", "v2", "c2c2c2c2", stored, OLD, speed).broken == []  # one it writes needs none
+
+
 def test_the_same_facts_from_other_lines_are_no_change():
     moved = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, where={key_item("a.cfg", ("speed",)): "Config.cpp:99"})
     report = compare("app", "v2", "c2c2c2c2", STORED, moved, set())

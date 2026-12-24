@@ -31,4 +31,7 @@ system_files:  # none needed: an IPL.bin is for the boot animation, which SkipIP
   bios_usa: {systems: {nintendo_gamecube: {from: USA}}}
   bios_eur: {systems: {nintendo_gamecube: {from: EUR}}}
   bios_jap: {systems: {nintendo_gamecube: {from: JAP}}}
-settings: {}
+settings:
+  display.aspect:           {route: file, file: GFX.ini, key: [Settings, AspectRatio], encoder: text, values: {original: "0", "4:3": "2", "16:9": "1", stretch: "3"}}
+  display.backend:          {route: file, file: Dolphin.ini, key: [Core, GFXBackend], encoder: text, values: {opengl: OGL, vulkan: Vulkan}}
+  display.resolution_scale: {route: file, file: GFX.ini, key: [Settings, InternalResolution], encoder: text}

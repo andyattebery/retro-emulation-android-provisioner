@@ -2,7 +2,7 @@ import pytest
 
 from reap.appdata import controller_from, load_settings
 from reap.config.builtin import Builtin
-from reap.config.resolve import resolve
+from reap.config.resolve import Resolved, resolve
 from reap.config.settings import effective
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
@@ -34,6 +34,7 @@ BUILTIN = Builtin(
                         "fast_forward": "r2", "exit": "start", "show_fps": "north"},
             "controls": {"layout": "xbox"},
             "folders": {"roms": "ROMs", "system_files": "BIOS", "saves": "Save Files", "states": "Save States"},
+            "display": {"integer_scale_share": 0.93, "resolution_target": 1.0, "resolution_scale_max": 8},  # rules' inputs
         },
     },
     profiles=[
@@ -137,22 +138,43 @@ def test_effective_settings_go_system_core_app_then_shared():
               "apps": {"retroarch": {"settings": {"controls": {"layout": "nintendo"}, "hotkeys": {"exit": "none"}}}},
               "cores": {"snes9x": {"settings": {"hotkeys": {"menu": "north"}}}},
               "systems": {"nintendo_snes": {"settings": {"controls": {"layout": "xbox"}}}}}
-    got = effective(values, load_settings(), app="retroarch", core="snes9x", system="nintendo_snes")
-    assert got["controls.layout"] == ("xbox", "systems.nintendo_snes.settings")
-    assert got["hotkeys.menu"] == ("north", "cores.snes9x.settings")
-    assert got["hotkeys.exit"] == ("none", "apps.retroarch.settings")
+    built_in = Resolved(values, {}, None, ())
+    got = effective(built_in, load_settings(), app="retroarch", core="snes9x", system="nintendo_snes")
+    assert got["controls.layout"] == ("xbox", "systems.nintendo_snes.settings", False)
+    assert got["hotkeys.menu"] == ("north", "cores.snes9x.settings", False)
+    assert got["hotkeys.exit"] == ("none", "apps.retroarch.settings", False)
     assert "folders.roms" not in got  # no value anywhere: left out
     assert "device.storage" not in got
-    assert effective(values, load_settings(), app="ppsspp")["controls.layout"] == ("xbox", "settings")
+    assert effective(built_in, load_settings(), app="ppsspp")["controls.layout"] == ("xbox", "settings", False)
     # one setting at all four levels, each with its own value: only system > core > app > settings passes
     values["settings"]["hotkeys"]["save_state"] = "r1"
     values["apps"]["retroarch"]["settings"]["hotkeys"]["save_state"] = "l1"
     values["cores"]["snes9x"]["settings"]["hotkeys"]["save_state"] = "r2"
     values["systems"]["nintendo_snes"]["settings"]["hotkeys"] = {"save_state": "l2"}
-    lookup = lambda **names: effective(values, load_settings(), **names)["hotkeys.save_state"]
+    lookup = lambda **names: effective(built_in, load_settings(), **names)["hotkeys.save_state"][:2]
     assert lookup(app="retroarch", core="snes9x", system="nintendo_snes") == ("l2", "systems.nintendo_snes.settings")
     assert lookup(app="retroarch", core="snes9x", system=None) == ("r2", "cores.snes9x.settings")
     assert lookup(app="retroarch", core=None, system=None) == ("l1", "apps.retroarch.settings")
+
+
+def test_your_value_at_any_level_beats_a_built_in_one_at_any_other():
+    def layout(value):
+        return {"settings": {"controls": {"layout": value}}}
+
+    levels = {"settings": layout, "apps": lambda value: {"apps": {"retroarch": layout(value)}},
+              "cores": lambda value: {"cores": {"snes9x": layout(value)}}, "systems": lambda value: {"systems": {"nintendo_snes": layout(value)}}}
+    names = {"app": "retroarch", "core": "snes9x", "system": "nintendo_snes"}
+    for theirs in levels.values():
+        built_in = Builtin(BUILTIN.defaults, [{"name": "chip", "match": {"chipset": "snapdragon_8_gen_2"}, **theirs("xbox")}])
+        for level, ours in levels.items():
+            for user in (ours("nintendo"), {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, **ours("nintendo")}]}):
+                got = effective(resolve(built_in, user, thor()), load_settings(), **names)["controls.layout"]
+                assert (got.value, got.yours) == ("nintendo", True) and got.where.startswith(level)
+    built_in = Builtin(BUILTIN.defaults, [{"name": "chip", "match": {"chipset": "snapdragon_8_gen_2"}, **levels["apps"]("nintendo")}])
+    got = effective(resolve(built_in, {}, thor()), load_settings(), **names)["controls.layout"]
+    assert got == ("nintendo", "apps.retroarch.settings", False)  # with none of yours, the most specific built-in one
+    built_in = Builtin(BUILTIN.defaults, [{"name": "thor", "match": {"model": "TestThor"}, **layout("nintendo")}])
+    assert effective(resolve(built_in, {}, thor()), load_settings())["controls.layout"] == ("nintendo", "settings", False)
 
 
 def test_a_user_profiles_controller_replaces_the_models_whole():

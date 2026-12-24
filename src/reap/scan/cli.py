@@ -165,7 +165,7 @@ def _scan(names: list[str], reviewed: bool, scanners: dict[str, Any], cache: Any
             report = Report(name, release.name, commit, stored.source.release if stored else None)
             report.problems.append(str(exc))
         else:
-            report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set())
+            report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set(), mapping.shows() if mapping else set())
         print(report.render(), file=out)
         failed |= report.failed
     return 1 if failed else 0
@@ -208,7 +208,7 @@ def _accept(name: str, scanners: dict[str, Any], cache: Any, apps_dir: Path, out
     release = scanner.newest(cache)
     commit = cache.fetch(scanner.SOURCE, release.ref, release.commit)
     scan = _run_scanner(name, scanner, cache, release, commit)
-    report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set())
+    report = compare(name, release.name, commit, stored, scan, mapping.uses() if mapping else set(), mapping.shows() if mapping else set())
     if report.failed:
         print(report.render(), file=out)
         print(f"{name}: not accepted while anything is Broken", file=out)

@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built. Updated 2026-12-23.
+partly built. Updated 2026-12-24.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys and `data_folder`, and `reap config show`.
@@ -34,7 +34,7 @@ partly built. Updated 2026-12-23.
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
   - the nightly run in [Maintenance](#maintenance);
-  - the display settings in [Planned](#planned-later-revisions).
+  - ARMSX2's and hakuX's display lines, and the shaders and core options in [Planned](#planned-later-revisions).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
@@ -230,7 +230,7 @@ checked, and on which device.
 ### 12. App settings in config
 
 - **How:**
-  - `settings:` holds the settings: hotkeys, controls and folders, in reap's own terms. Buttons
+  - `settings:` holds the settings: hotkeys, controls, folders and display, in reap's own terms. Buttons
     are named by their position on the handheld. reap ships a default scheme, so a near-empty config
     configures every app reap has a mapping for.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
@@ -248,6 +248,10 @@ checked, and on which device.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
     one that may hold your games.
+  - Whole-number scaling and an app's resolution can be worked out: reap goes by the model's screen, and by the size each
+    core and app draws at.
+  - Any value you set beats a built-in one, whether it's for every app or for one app, core or system. A setting nobody sets
+    is left as the app has it.
   - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
     own keys against its stored scan (feature 13).
 - **Why:**
@@ -307,14 +311,14 @@ checked, and on which device.
   - A core's and a system's settings go into RetroArch's file for that core, or for the system's folder,
     each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
-    what applies without the file.
+    what applies without the file. `plan` says why beside a value reap worked out.
   - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
     where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
     moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
     `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
-  - A setting reap can't write itself is listed with what to do, once for each value it takes.
+  - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
@@ -361,9 +365,8 @@ where the check points.
 This lists what the feature does and why. How it works is decided when it is specified. It builds on
 features 12–14.
 
-- **Display:** aspect ratio, scaling, filters, shaders and resolution scale, for each app and each
-  core, added as settings ([settings.md](topics/settings.md#adding-a-setting)), so each system
-  looks and runs right on each chipset.
+- **Display:** shaders, and each core's own options, such as its resolution, added as settings
+  ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
 
 ## Not doing
 

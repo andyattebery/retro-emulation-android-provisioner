@@ -356,6 +356,7 @@ binds:
 settings:
   hotkeys.modifier: {route: file, file: retroarch.cfg, key: [input_enable_hotkey_btn], encoder: keycode}
   hotkeys.menu: {route: file, file: retroarch.cfg, key: [input_menu_toggle_btn], encoder: keycode}
+  display.integer_scale: {route: file, file: retroarch.cfg, key: video_scale_integer, encoder: text}
 ```
 
 | field | holds | checked |
@@ -369,7 +370,7 @@ settings:
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
 | `system_files.<place>` | whose system files a `bios` place takes ([writing.md](writing.md#system-files)): `systems`, a map from each system to its entry, or `cores`, a map from each core to its systems' entries, for an app whose cores all look in one folder; `ask`, where in the app you bring them in, when only the app can; `also`, text added to a pick. Absent: `plan` notes where the app expects them | `<place>` is a `bios` place of the stored scan; `systems` or `cores`, one of the two; `ask` goes without `also`, `cores`, `into`, `beside_rom` and `only_beside_rom`, and with no `/` in a name in `needs`, since the app takes the top of the folder you pick; without `ask`, a place with no folder until you pick one goes without `needs`, `into`, `beside_rom` and `only_beside_rom`, since reap copies nothing there and asks for a set by the place's `holds`, and any other goes without `also`, since nothing is picked. In a `by_hand` mapping the place's name is free, and it takes only `systems`, each with `needs` and without `into`, `beside_rom` and `only_beside_rom` |
-| `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and isn't a `device.*` setting |
+| `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and is neither a `device.*` setting nor a number a rule reads |
 
 A system's entry in `system_files`, all of it optional; `{}` is a system that starts without any:
 
@@ -401,15 +402,23 @@ Each route:
 
 | route | holds | checked |
 |---|---|---|
-| `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; for an enum setting, `values` names every one of its values |
-| `by_hand` | `where`: where the setting is in the app; optionally `values` | text |
+| `file` | `file`, `key` (a key path; a one-name path may be written as a string), `encoder` ([writing.md](writing.md#encoders-and-formats)); `values`, required for an enum setting | `file` and `key` as for `binds`; `values` as below |
+| `by_hand` | `where`: where the setting is in the app; optionally `values`, and `file` and `key` for a setting whose key the scan labels: `where` is then the screen it's on, and `plan` adds the key's label and the value's | text; `file` and `key` as for `binds`, with a `label`; `values` as below |
 | `import` | `file`: what reap writes for the app to import; `start: tap`, or `intent: <action>` for an intent the app exports | the shape only; **provisional** until the gate |
 | `automation` | `actions`: a non-empty list of adb steps; optionally `check`: what to look for on the screen afterwards | the shape only; **provisional** until the gate |
 
 - **`values`** maps each of the setting's values to the app's, as text, such as
-  `{xbox: "false", nintendo: "true"}`. Only an enum or a button setting takes it, and on any route every
-  setting value it names is one of the setting's: an enum's values, or for a button the 16 positions and
-  `none`.
+  `{xbox: "false", nintendo: "true"}`. An enum, a button, a whole number or a bool setting takes it, and on any route every
+  setting value it names is one of the setting's: an enum's values, for a button the 16 positions and
+  `none`, or a number from the setting's `min` to its `max`.
+- **On a file route, the stored scan decides what `values` may say:**
+  - a whole number without `values` is written as the number; with them, each number from `min` to `max` has one;
+  - a bool setting takes none. True and false are spelled as the key's stored `default` is, `yes` and `no` for a default of
+    `yes`, so a bool setting's key is a `bool` with a default;
+  - each app value is one the key can hold, where the scan says: a `bool`'s two words, or an enum's `values`;
+  - every one of an enum setting's values is there, unless the key has no value left for it. PPSSPP's `DisplayStretch` is a
+    `bool` whose words mean `original` and `stretch`, so the scan itself shows that `4:3` has nowhere to go. Then `plan`
+    notes `ppsspp display.aspect: it has no 4:3` for that value, and reap writes nothing.
 - **The gate** is the decision, once every app's routes are counted, whether reap builds imports and
   automation. Until then a mapping may record those two routes as candidates, checked for shape only.
 - **Checked when:** `load_mapping` refuses a mapping whose shape is wrong: a block, or a field of one, it
@@ -418,7 +427,7 @@ Each route:
   both on every shipped mapping. Loading a config also checks the mapping of an app whose `data_folder` it
   sets, where that folder can move, because it reads the mapping's refusals.
 
-A setting the app can't express has no line, and is skipped with a note
+A setting the app can't express has no line, and is skipped, with a note where you set it
 ([writing.md](writing.md#a-setting-an-app-cant-express)). Folders need no line: how
 `settings.folders` and `data_folder` reach the app follows from its [places](#places). A line names a file
 with its own keys and no `scope`, and so does `binds`: a scoped place has a file for each core, folder, game or
@@ -432,7 +441,8 @@ file whose keys they take, and the settings step chooses the scoped file for a c
 and `{controller}` in its path, `mappings/Android_{controller}.cfg`: the settings step fills in the pad's name in the
 arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model with two arrangements has a file for each.
 
-The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every
+The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every key a by-hand route
+names, every
 file route's key, every key of every bind slot, the device key, and the `emulator` block's key.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
@@ -442,7 +452,8 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
   `right_stick_down`, `right_stick_left` and `right_stick_right`. The triggers are the positions `l2` and
   `r2`: whether a model sends a keycode or an axis for them is for its controller facts and the encoder.
 - **Routes:** `file`, `import`, `automation`, `by_hand`.
-- **Encoders:** `text` (the value, or its `values` entry, as text), `keycode` (the position's keycode on this
+- **Encoders:** `text` (the value, or its `values` entry, as the app writes it in that key: true and false in the key's own
+  words, an enum's value in its `written_as` form), `keycode` (the position's keycode on this
   model, as a number; a position that sends only an axis there gets a note naming
   `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
@@ -463,6 +474,12 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 
   Each name has one handler in `reap.settings.encoders`, which a test checks. The list grows by one name per form, as
   an app's mapping needs a form of its own.
+
+- **A by-hand line that names a key** takes the setting's name and value in the app from the stored scan, so they aren't
+  typed: melonDS's resolution scale of 3 is `Settings > Video: Internal resolution = 3x native (768x576)`. Its `values`, required for an enum setting,
+  each name one the key can hold. One of the setting's may be missing where nothing the app calls a value of that key is
+  that word: melonDS's renderer is `Software` or `OpenGL`, so `plan` notes `melonds display.backend: it has no vulkan`, and a
+  release that adds one makes the missing entry an error. A scan in which such a key has lost its label is Broken.
 
 A mapping line is written only when the match is certain, meaning the key's name or label names the
 setting. Otherwise, ask the user, giving the key, its label, and its file and line.
@@ -538,8 +555,8 @@ A native size is the size a picture is drawn at before anything scales it. For a
 RetroArch while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not
 the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
 its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480, hakuX's 640x480 and ARMSX2's
-640x448. An Xbox's and a PS2's games differ, so those two are the usual size, each app at its defaults. No setting uses
-one yet.
+640x448. An Xbox's and a PS2's games differ, so those two are the usual size, each app at its defaults. The rules that
+work a setting's value out go by it ([settings.md](settings.md#values-reap-works-out)).
 
 | field | holds |
 |---|---|
@@ -949,7 +966,8 @@ The report has these sections:
 
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
   can't be read, the name is still compared.
-- **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan. Give that
+- **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
+  has lost its label. Give that
   setting another route, or ask the user.
 - **New, Gone, Changed:** candidates for a route. A New or Changed item gives its file and line.
 - **No change:** accept the release.

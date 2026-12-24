@@ -71,14 +71,15 @@ What `plan` prints for the step, in the column style of every step (an action, t
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
-  note             esde: no hotkey keys
+  note             ppsspp hotkeys.show_fps: no key for it
 ```
 
 - **`controller mode`:** the mode, then the switch's table and key, as read and as wanted.
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
-  path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`.
+  path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
+  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`.
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
@@ -89,7 +90,9 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
   closes.
-- **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
+- **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app. A device whose
+  model has no screen facts gets one note, `no screen facts for this model: nothing that depends on the screen is worked
+  out` ([settings.md](settings.md#values-reap-works-out)).
 
 ## The controller mode
 
@@ -196,7 +199,9 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
   (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
-  modifier's own button, [with a note](#hotkeys)), and records that it did.
+  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its value
+  in the app comes from the stored scan, and one the app starts with isn't listed, unless an instruction for that setting is
+  on record: then it's what puts it back.
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. A folder set to `none` is left out. Its
@@ -450,10 +455,11 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
 - A hotkey set to `none` is written as the app's own word for a button bound to nothing, the mapping's
   `unbound` ([scanning.md](scanning.md#appyaml-the-mapping)): `nul` for RetroArch. It's written like any other
   value, so a button bound on an earlier run is unbound, and the next `plan` reads it back and lists nothing.
-- An action the app doesn't have gets a note, `<app> <setting>: no key for it`. Cemu, for example, has only
+- An action the app doesn't have gets a note where you set it ([A setting an app can't
+  express](#a-setting-an-app-cant-express)). Cemu, for example, has only
   menu and exit. An app without a modifier key gets no such note for `hotkeys.modifier`: a chord holds the
   modifier, or the note above says it can't be held.
-- An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for them all,
+- An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for all those you set,
   `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Dolphin, Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
@@ -566,33 +572,42 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   That RetroArch reads the override there is open check 17 in [devices.md](devices.md#open-checks).
 - **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
   each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
-  value. reap manages the file when the config sets any of the core's settings, or when the file is there
-  already. A key the file doesn't hold compares as `retroarch.cfg`'s wanted value, so only a key whose value for
+  value. reap manages the file when any value it wants there differs from the one in `retroarch.cfg`, or when the file is
+  there already. A key the file doesn't hold compares as `retroarch.cfg`'s wanted value, so only a key whose value for
   the core differs is added; a key it holds is rewritten to the core's value, so one left from an override you've
   since removed goes back to RetroArch's. So `cores.snes9x.settings.controls.layout: nintendo` writes the four face
   binds swapped into `Snes9x/Snes9x.cfg`, and removing the line swaps them back on the next run. reap never removes
   the file or a key.
-- **A system's file** holds `systems.<system>.settings`, for each enabled system on that core, named by the
-  system's folder in the folder table (`{content_folder}`). It's managed the same way, when the config sets the
-  system's settings or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
-  systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless its
-  settings are set or its file is there. A system the table has no folder for gets the note `retroarch: no
+- **A system's file** holds `systems.<system>.settings`, and any value a rule works out for the system
+  ([settings.md](settings.md#values-reap-works-out)), for each enabled system on that core, named by the
+  system's folder in the folder table (`{content_folder}`). It's managed the same way, when a value wanted there differs
+  from the core's or the file is there, and a key it doesn't hold compares as the core's wanted value. Two
+  systems on one core get a file each (`Gambatte/gb.cfg`, `Gambatte/gbc.cfg`), and the core gets none unless one of its
+  values differs or its file is there. A system the table has no folder for gets the note `retroarch: no
   folder known for <system>; reap-scan folders import`. RetroArch picks this file by the folder the game itself
   is in, so a game in a subfolder of the system's folder, such as a multi-disc game kept in a folder of its own,
   doesn't take the system's settings.
+- **A system whose folder has its core's name but for case** has no file of its own: Pokémon Mini's folder is `pokemini`
+  and its core's `library_name` is `PokeMini`, so on storage that ignores case the two files are one. reap writes the core's,
+  `PokeMini/PokeMini.cfg`, with the system's values, whether or not the storage ignores case.
+- **A system reap knows no frame size for** on the core you chose: `retroarch (systems.<system>) <setting>: the size <core>
+  draws <system> at isn't known`, and a value worked out from it is false.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
 - **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
-  <cores and systems> won't take effect`, naming each core and system whose own settings the config sets; with
-  none set, there's no note.
+  <cores and systems> won't take effect`, naming each core and system that wants a value the file below doesn't give it;
+  with none, there's no note.
+- **Where reap wants no value for a key in the file below,** as with a setting nobody set there or one a rule can't work out, a
+  key the file doesn't hold compares as what the file below holds now. So `false` for one system arrives over whole-number
+  scaling you turned on in RetroArch's menu.
 - **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
   in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
-  the games it covers. One that sets a key reap manages for the core gets a note, `retroarch: <path> sets <key>
+  the games it covers. One that sets a key reap manages for the core or one of its systems gets a note, `retroarch: <path> sets <key>
   for the games it covers; reap leaves it`, and one reap can't read or parse, `retroarch: can't read <path> to see
   what it sets: <why>`. A folder reap can't list gets `retroarch: can't list <folder>, so reap can't see the files
-  in it: <why>`, and its files are then managed only where the config sets their settings.
+  in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
 - **A core's options** (`cores.<core>.options`) aren't built yet, so refused
@@ -836,16 +851,17 @@ key, the setting doesn't stick and the next `plan` isn't empty. The maintainers'
 
 ## A setting an app can't express
 
-A setting with no line in an app's mapping is skipped for that app, with a note in `plan`. It
-isn't a failure, so the run's exit code doesn't change.
+A setting with no line in an app's mapping is skipped for that app. Where the value in effect is one your config sets, at
+any level, `plan` notes it, `<app> <setting>: no key for it`: something you asked for didn't reach the app. A built-in
+default the app can't take is passed over in silence. Neither is a failure, so the run's exit code doesn't change.
 
 ## Encoders and formats
 
 - **Format handlers** read a file, change named keys, and write it back. Five are built, for the files
   the shipped mappings write:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini` and Dolphin's `GCPadNew.ini`, and the format of Eden's and
-    Azahar's files and of Flycast's `emu.cfg`;
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini`, and Flycast's
+    `emu.cfg`, and the format of Eden's and Azahar's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
   - `es_gamelist_xml`, ES-DE's gamelist for one system, which holds one key reap reads,
@@ -869,8 +885,8 @@ isn't a failure, so the run's exit code doesn't change.
   reach private storage.
 - **Encoders** turn a value into the form one app writes. For example, a button can be written as the
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
-  The step itself knows nothing about any particular setting, which is what keeps a new setting free of
-  code ([settings.md](settings.md#adding-a-setting)).
+  The step treats every setting alike but for the few it has to name ([settings.md](settings.md#how-a-setting-is-defined)),
+  which is what keeps a new setting free of code ([settings.md](settings.md#adding-a-setting)).
 - **A `binding`** is written in the app's own list encoding (the `binding` row of
   [scanning.md](scanning.md#the-two-files-for-each-app)'s types), by the encoder the mapping names.
 
@@ -893,7 +909,8 @@ isn't a failure, so the run's exit code doesn't change.
   folder there was before doesn't: its text is still on record. One that reap can see isn't done is listed on every run,
   recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in the grant table or in a key reap can
   read, and an app's own folder still without the BIOS a system needs ([System files](#system-files)). An app reinstalled
-  since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again. An
+  since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again, but a by-hand value it starts with
+  ([The other routes](#the-other-routes)). An
   instruction that failed, because its folder couldn't be made or the device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a

@@ -156,11 +156,6 @@ the item, and where the detail is.
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
-- 2026-12-23 display design revision → display plan 4 builds the user's ruling on Pokémon Mini (R12, which also answers
-  impl-09 Task 7's 2026-11-09 line): where a system's content folder equals its core's `library_name` apart from case
-  (`pokemini`, `PokeMini`), reap writes one file, the core's, holding the system's values. Until then, setting both
-  `cores.pokemini.settings` and `systems.nintendo_pokemon_mini.settings` to different values on storage that ignores
-  case leaves `plan` unsettled. (plans/2026-12-22-display-first-pieces-design.md, section 7)
 - 2026-12-22 old-project-survey → the order of the next app scans. The report proposes Vita3K, Eden, Azahar, ARMSX1 with
   ARMSX3, Xendroid, Cemu, aPS3e, then Pico8 and DuckStation. (tasks/2026-12-22-old-project-survey.md, 2.2)
 - 2026-12-22 old-project-survey → whether RetroArch's saves and states go in a folder per ROM folder (`Save Files/snes/`)
@@ -173,12 +168,6 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
-- 2026-12-23 system set → display plan 4: the chipset profiles `snapdragon-865` and `snapdragon-8-gen-2` exist now, each with
-  `system_set: up-to-sixth-gen`; add the display values to them. The tests' default fake device is on a chip in no family (`SM0000`), so a
-  test of a chipset's values passes its own `ro.soc.model`. (tasks/2026-12-23-system-set.md)
-- 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
-  worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
-  user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
 - 2026-12-22 copy-library-facts → the RP5 run (D1): its 512 GB card holds the ROMs and BIOS, so its config names the card in
   `folders.roms` and `folders.system_files`, not in `device.storage`. (tasks/2026-12-22-copy-library-facts.md, R2)
 - 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
@@ -325,8 +314,8 @@ the item, and where the detail is.
   now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
 - 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
   `src/reap/settings/` writes it. When it's built, a raw `true`
-  needs each app's own word: `appdata.text` gives `true`, Flycast writes `yes` and PPSSPP `True`, so a second `plan`
-  would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
+  needs each app's own word, which `appdata.spelled` gives: Flycast writes `yes` and PPSSPP `True`. Written as `true`, a second
+  `plan` would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
 - 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
   and descriptor pad files, which win over the one it writes.
   (plans/2026-12-22-flycast-pad-file.md, "Known limits")
@@ -386,16 +375,19 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
-- 2026-12-23 display design revision → display plans 2 to 4, from the design the user approved on 2026-12-23 (plan 1,
-  screen facts, is in `main`): native sizes in the core and app scanners; ARMSX2's and hakuX's scanners; then the
-  settings, rules, mapping lines and chipset profiles, written from `main` after the first three. Plan 4 also spells a
-  raw bool key as its stored default is spelled and has the `text` encoder apply `written_as`. The branches go into
-  `main` in the order in tasks/2026-12-23-display-merge-order.md. (plans/2026-12-22-display-first-pieces-design.md)
-- 2026-12-23 display design revision → display plan 4, before its defaults ship: five device checks, none run, on the
-  RP5: A, the two OpenGL ES cores under Vulkan; B and C, devices.md's checks 17 and 16 on override files; D, the
-  multiple RetroArch shows against the rule's; E, whether shared storage ignores case (no longer gates a default,
-  since R12 holds either way). How to run each went to the RP5 set-up thread on 2026-12-23, before the RP5 is given away.
-  (plans/2026-12-22-display-first-pieces-design.md, "Device checks before a default ships")
+- 2026-12-24 display plan 4 → whoever reads ARMSX2's next release: its development version has the settings redesigned, Graphics API
+  included, and the scanner stops there. Its four by-hand display lines are for 3.0.5. (plans/2026-12-24-display-4-settings.md, Task 12)
+- 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
+  `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → its Task 9, once `devices.md` checks 16 and 17 pass: `display.integer_scale: true` as the built-in
+  default. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → its Task 10, once `devices.md` check 52 passes on a device of each chipset family: Vulkan as
+  RetroArch's backend on both. (plans/2026-12-24-display-4-settings.md)
+- 2026-12-24 display plan 4 → its Task 12, once display plan 3 is in `main`: ARMSX2's and hakuX's by-hand display lines.
+  (plans/2026-12-24-display-4-settings.md)
+- 2026-12-23 display design revision → any device with RetroArch started once: check 53, the multiple RetroArch shows against the
+  rule's; and whether shared storage ignores case, which no default waits on. (plans/2026-12-22-display-first-pieces-design.md,
+  "Device checks before a default ships")
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
   (plans/2026-12-22-display-first-pieces-design.md, section 6)
@@ -422,21 +414,19 @@ the item, and where the detail is.
 - 2026-12-22 old-project-survey, decided by the user → the RP5 run: compare the key names in the files RetroArch, ES-DE,
   Dolphin, PPSSPP and Flycast wrote there with their stored scans, once, with a throwaway script. Build something only if a
   name is missing. (tasks/2026-12-22-old-project-survey.md, "What you decided")
-- 2026-12-22 old-project-survey, decided by the user → the display settings' design, before their mapping lines are written:
+- 2026-12-22 old-project-survey, decided by the user → the mappings' other lines (display's are done, worked out from the scan):
   reap tracks what an app can't do, and nobody types it. A scanner writes it for an app reap can scan; for the others it comes
   from someone using the app. Seven mappings have 23 unexplained gaps today. It meets the display research's own gap, an app
   that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 - 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
   line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
-- 2026-12-23 native-sizes run → display plan 4: a size belongs to a core and a system together, and a pair with no entry wasn't
-  read, which isn't `null`; a config may put a system on any core. (docs/topics/scanning.md, "Native sizes")
-- 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
+- 2026-12-23 native-sizes run → the next change to the cores' sizes: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
   and 256x239 with it, so of the two stored entries only one holds on a device. (src/reap/scan/corespecs.py,
   `_MESEN_S_GAME_BOY`)
-- 2026-12-23 native-sizes run → display plan 4: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
+- 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
   so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
   numbers are found")
-- 2026-12-23 native-sizes run → display plan 4's device check D, with a SuperGrafx game running: its width stays stored as 352,
+- 2026-12-23 native-sizes run → `devices.md` check 53, with a SuperGrafx game running: its width stays stored as 352,
   1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
   log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
   judgement")
@@ -449,7 +439,7 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
   default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
-- 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
+- 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-24 shader design → shader plan S2 (the shader pack's facts), the design approved on 2026-12-24: `reap-scan
@@ -491,6 +481,10 @@ the item, and where the detail is.
   any today. hakuX's scanner refuses such a text itself. (src/reap/scan/apps/android.py)
 - 2026-12-24 display plan 3: three helpers in `scan/apps/android.py` (`argument`, `_whole_call`, `_body_end`) do by lines what
   `scan/apps/kotlin.py` does by brackets. Putting melonDS's and WatermelonDS's readers on the second would leave one way.
+- 2026-12-24 display plan 4, its code review: a system on a core of yours that has no stored facts gets no whole-number scaling and no
+  note, though a general `display.integer_scale: true` asks for it. No shipped core lacks facts. (src/reap/settings/scoped.py, `_layered`)
+- 2026-12-24 display plan 4, its code review: the note `the size <core> draws <system> at isn't known` also prints under
+  `display.aspect: stretch`, where the size doesn't matter. (src/reap/settings/wanted.py, `app_wanted`)
 - 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
   `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
   leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two

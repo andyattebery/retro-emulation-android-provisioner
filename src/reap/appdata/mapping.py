@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
-from reap.appdata.scan import StoredScan, data_folder_moves, find_key, own_files, you_pick
+from reap.appdata.scan import Key, StoredScan, bool_words, data_folder_moves, find_key, own_files, you_pick
 from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
@@ -52,8 +52,9 @@ def _checked_on(value: Any) -> None:
 class Route:
     """How one setting reaches the app (docs/topics/scanning.md#the-two-files-for-each-app): a file reap writes
     (`file`, `key`, `encoder`), the app's own import (`file`, and `start: tap` or one `intent`), automation over
-    adb (`actions`, and optionally the `check` to look for), or by hand (`where`). `values` maps the setting's
-    values to the app's, as text. The import and automation shapes are provisional until the gate."""
+    adb (`actions`, and optionally the `check` to look for), or by hand (`where`). A by-hand route may name its `file` and
+    `key`: `where` is then the screen it's on, and its label and values come from the stored scan. `values` maps the
+    setting's values to the app's, as text. The import and automation shapes are provisional until the gate."""
 
     route: str
     file: str | None = None
@@ -85,8 +86,8 @@ class Route:
         elif self.route == "by_hand":
             if "where" not in given:
                 raise ValueError("a by_hand route needs where")
-            if given - {"where"}:
-                raise ValueError("a by_hand route takes only where and values")
+            if given - {"where", "file", "key"} or ("file" in given) != ("key" in given):
+                raise ValueError("a by_hand route takes only where, values, and file and key together")
         elif self.route == "import":
             if self.file is None:
                 raise ValueError("an import route needs file")
@@ -382,10 +383,14 @@ class Mapping:
     emulator: Emulator | None = None
     system_files: dict[str, SystemFiles] = field(default_factory=dict)
 
+    def shows(self) -> set[tuple[str, tuple[str, ...]]]:
+        """(file, key) for every key a by-hand route sends you to."""
+        return {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key the mapping writes: each file route's, each of a bind slot's, the device key, and
-        the emulator's."""
-        used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"}
+        """(file, key) for every key the mapping writes or sends you to: each file route's, each by-hand route's that names
+        one, each of a bind slot's, the device key, and the emulator's."""
+        used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
             if self.binds.device is not None:
@@ -586,6 +591,60 @@ def _hint(word: str, choices: Iterable[str]) -> str:
     return f" (did you mean `{close[0]}`?)" if close else ""
 
 
+def _held(key: Key) -> set[str] | None:
+    """Every value the app's key can hold, by the stored scan: a bool's two words, an enum's values. None where the scan
+    doesn't say."""
+    if key.values is not None:
+        return {value for value, _label in key.values}
+    words = bool_words(key)
+    return set(words) if words is not None else None
+
+
+def _value_problems(setting: Setting, route: Route, key: Key | None) -> list[str]:
+    """What is wrong with a route's `values` for its setting. A file route's are checked against its `key` too: each is one
+    the key can hold, and a value of the setting's may be missing only where the key has none left for it, so the scan
+    shows that the app can't take it (docs/topics/scanning.md#appyaml-the-mapping). A by-hand route's that names a key are
+    too, but that one may be missing only where nothing the app calls the key's values is that word."""
+    filed = route.route == "file"
+    named = filed or route.key is not None
+    if route.values is None:
+        if named and setting.type == "enum":
+            return [f"an enum setting's {'file route' if filed else 'by_hand route to a key'} needs values"]
+        if filed and setting.type == "bool" and key is not None and bool_words(key) is None:
+            return [f"{'/'.join(key.key)} isn't a bool key with a stored default, which says how the app spells true and false"]
+        return []
+    if setting.type == "number" and not setting.whole:
+        return ["only a whole number takes values"]
+    if setting.type == "bool" and filed:
+        return ["true and false are spelled as the key's stored default is, so a file route takes no values"]
+    if setting.type == "number":
+        allowed = tuple(text(number) for number in range(setting.min, setting.max + 1))
+    else:
+        allowed = {"enum": setting.values, "button": BUTTONS + ("none",), "bool": ("true", "false")}.get(setting.type)
+    if allowed is None:
+        return ["only an enum, a button, a whole number or a bool setting takes values"]
+    problems = []
+    if filed and setting.type == "button" and any(ours == "none" for ours, _theirs in route.values):
+        problems.append("values: unbound says how none is written")
+    given = {ours for ours, _theirs in route.values}
+    if unknown := sorted(given - set(allowed)):
+        problems.append(f"values: unknown {', '.join(unknown)}")
+    if not named or setting.type not in ("enum", "number"):
+        return problems
+    taken, held = {theirs for _ours, theirs in route.values}, _held(key) if key is not None else None
+    if held is not None and (wrong := sorted(taken - held)):
+        problems.append(f"values: {'/'.join(key.key)} is one of {', '.join(sorted(held))}, not {', '.join(wrong)}")
+    absent = [value for value in allowed if value not in given]
+    if not filed:
+        words = {word.casefold() for pair in (key.values or () if key is not None else ()) for word in pair if word}
+        absent = [value for value in absent if value in words]
+    elif held is not None and not held - taken:
+        absent = []
+    if absent:
+        problems.append(f"values: missing {', '.join(absent)}")
+    return problems
+
+
 def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[str, Setting]) -> None:
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
@@ -683,25 +742,21 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             if setting.device_wide:
                 problems.append(f"{here}: a device setting takes no route")
                 continue
-            if route.route == "file":
+            if setting.input is not None:
+                problems.append(f"{here}: a number the {setting.input} rule reads takes no route")
+                continue
+            key = None
+            if route.key is not None:
                 if route.file not in own:
                     problems.append(f"{here}: {route.file} isn't a file place with its own keys")
                 elif problem := scoped_problem(route.file):
                     problems.append(f"{here}: {problem}")
                 elif problem := key_problem(route.file, route.key):
                     problems.append(f"{here}: {problem}")
-                if setting.type == "enum" and route.values is None:
-                    problems.append(f"{here}: an enum setting's file route needs values")
-                if setting.type == "button" and route.values is not None and any(ours == "none" for ours, _theirs in route.values):
-                    problems.append(f"{here}: values: unbound says how none is written")
-            if route.values is not None and setting.type in ("path", "folder", "absolute_path"):
-                problems.append(f"{here}: only an enum or button setting takes values")
-            elif route.values is not None:
-                allowed = setting.values if setting.type == "enum" else BUTTONS + ("none",)
-                given = {ours for ours, _theirs in route.values}
-                if unknown := sorted(given - set(allowed)):
-                    problems.append(f"{here}: values: unknown {', '.join(unknown)}")
-                if route.route == "file" and setting.type == "enum" and (absent := sorted(set(allowed) - given)):
-                    problems.append(f"{here}: values: missing {', '.join(absent)}")
+                else:
+                    key = find_key(facts, route.file, route.key)
+                    if route.route == "by_hand" and key.label is None:
+                        problems.append(f"{here}: {'/'.join(key.key)} has no label in the stored scan to send you to")
+            problems.extend(f"{here}: {problem}" for problem in _value_problems(setting, route, key))
     if problems:
         raise ConfigError(f"{mapping.app}.yaml:\n  " + "\n  ".join(problems))

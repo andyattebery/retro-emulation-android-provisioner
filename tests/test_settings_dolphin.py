@@ -12,7 +12,7 @@ from tests.test_settings_step import NOVA, STORAGE, TREE, bench, install, nova_d
 
 DOLPHIN = "org.dolphinemu.dolphinemu"
 CONFIG = f"{STORAGE}/Android/data/{DOLPHIN}/files/Config"
-PADS, INI = f"{CONFIG}/GCPadNew.ini", f"{CONFIG}/Dolphin.ini"
+PADS, INI, GFX = f"{CONFIG}/GCPadNew.ini", f"{CONFIG}/Dolphin.ini", f"{CONFIG}/GFX.ini"
 GAMECUBE = "systems: {nintendo_gamecube: {enabled: true}}\n"
 RP5 = device_props(**{
     "ro.serialno": "NOVA0001", "ro.product.manufacturer": "Retroid", "ro.product.model": "Retroid Pocket 5",
@@ -51,30 +51,30 @@ def on(tmp_path, props=RP5, config=GAMECUBE, **files):
     dev = nova_device()
     dev.props.update(props)
     install(dev, DOLPHIN, 37, "2609b")
-    dev.remote_files.update({INI: files.get("ini", b"[Analytics]\nID = 1\n"), PADS: files.get("pads", b"")})
+    dev.remote_files.update({INI: files.get("ini", b"[Analytics]\nID = 1\n"), PADS: files.get("pads", b""), GFX: files.get("gfx", b"")})
     return bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, target_sdk=37)], config=config)
 
 
 def wanted(plan):
     """What the plan would write, by key, as `key -> value` from its set lines."""
-    return {line.split("GCPad1/")[1].split("  ")[0]: line.rpartition(" -> ")[2].strip("'") for line in set_lines(plan)}
+    return {line.split("GCPad1/")[1].split("  ")[0]: line.rpartition(" -> ")[2].strip("'") for line in set_lines(plan) if "GCPad1/" in line}
 
 
 def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     dev = nova_device()
     dev.props.update(RP5)
 
-    def launch(command):  # the first launch makes the files, GCPadNew.ini empty
-        dev.remote_files.update({INI: b"[Analytics]\nID = 1\n", PADS: b""})
+    def launch(command):  # the first launch makes the files, GCPadNew.ini and GFX.ini empty
+        dev.remote_files.update({INI: b"[Analytics]\nID = 1\n", PADS: b"", GFX: b""})
         return ""
 
     dev.on(f"monkey -p {DOLPHIN} ", launch)
     b = bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, outcome="install", target_sdk=37)], config=GAMECUBE)
     plan = b.step.plan(b.run, b.earlier)
-    assert len(set_lines(plan)) == 23
+    assert len(wanted(plan)) == 23
     pick = f"  pick             dolphin        pick {STORAGE}/ROMs/gc as dolphin's roms folder"
     assert pick in plan.lines
-    assert "dolphin: no hotkey keys" in plan.notes and not any("bind" in note for note in plan.notes)
+    assert not any("bind" in note or "no hotkey" in note for note in plan.notes)
     install(dev, DOLPHIN, 37, "2609b")  # what the apps step did
     b.run.installed = installed_packages(dev)  # and what the pipeline reads again after it
     outcomes = b.step.apply(b.run, plan, b.earlier)

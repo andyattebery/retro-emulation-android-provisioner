@@ -645,6 +645,31 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
     return listed
 
 
+# How apps spell true and false in a file. No word is in two pairs, so a key's stored default says which is its own.
+_BOOL_WORDS = (("true", "false"), ("True", "False"), ("yes", "no"), ("on", "off"), ("1", "0"))
+
+
+def bool_words(key: Key) -> tuple[str, str] | None:
+    """How the app writes true and false in a `bool` key, by the key's stored default. None for a key of another type, or
+    one whose source gives no default."""
+    return next((words for words in _BOOL_WORDS if key.type == "bool" and key.default in words), None)
+
+
+def spelled(key: Key, value: Any) -> str:
+    """A value as the app writes it in `key`: true or false in the key's own words, and an enum's value in its
+    `written_as` form, with its label. Any other as text."""
+    if isinstance(value, bool):
+        words = bool_words(key)
+        if words is None:
+            raise ValueError(f"{'/'.join(key.key)}: no stored default to spell true and false by")
+        return words[0] if value else words[1]
+    written = text(value)
+    labels = dict(key.values or ())
+    if key.written_as is None or written not in labels:
+        return written
+    return key.written_as.replace("{value}", written).replace("{label}", labels[written] or "")
+
+
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
 # reap's handler keeps one key per line in each
 _LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")

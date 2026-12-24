@@ -6,7 +6,7 @@ from collections import Counter
 
 from reap.appdata import Apps
 from reap.run import Outcome
-from tests.test_settings_dolphin import PADS, RP5
+from tests.test_settings_dolphin import GFX, PADS, RP5
 from tests.test_settings_flycast import DEFAULT, HOME, pad_file
 from tests.test_settings_step import CFG, CFG_PATH, READ, STORAGE, WRITE, bench, install, nova_device, planned
 
@@ -37,7 +37,7 @@ def five_apps(tmp_path):
         granted = permissions if app == "retroarch" else ()
         install(dev, facts.build.package, facts.build.target_sdk, facts.version, uid=10100 + n, granted=granted)
         apps.append(planned(tmp_path, app, facts.build.package, target_sdk=facts.build.target_sdk, permissions=permissions))
-    dev.remote_files.update({CFG_PATH: CFG, PADS: b"", f"{HOME}/emu.cfg": b"", pad_file(): DEFAULT, f"{FLYCAST}/dc_nvmem.bin": b"n"})
+    dev.remote_files.update({CFG_PATH: CFG, PADS: b"", GFX: b"", f"{HOME}/emu.cfg": b"", pad_file(): DEFAULT, f"{FLYCAST}/dc_nvmem.bin": b"n"})
     dev.remote_dirs.update(f"{GC}/{region}" for region in ("USA", "EUR", "JAP"))
     dev.remote_files.update({f"{BIOS}/{name}": bytes(size) for name, size in YOURS.items()})
     config = "systems: {" + ", ".join(f"{system}: {{enabled: true}}" for system in SYSTEMS) + "}\n"
