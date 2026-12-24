@@ -222,9 +222,13 @@ def test_a_preset_changed_on_the_device_is_left_and_the_note_says_what_differs(t
     assert shader_notes(plan) == [
         "retroarch: Snes9x/snes.slangp was changed on the device (sat 1.2; your config gives 1); reap leaves it"]
     adopted = again(later, SNES_CRT + "shaders: {crt: {parameters: {sat: 1.2}}}\n")  # the config takes the device's number
-    plan, _outcomes = apply(adopted)
-    assert shader_lines(plan) == [] and shader_notes(plan) == []
+    plan, outcomes = apply(adopted)
+    assert shader_lines(plan) == ["Snes9x/snes.slangp is your config's look already; reap takes it as its own"] and shader_notes(plan) == []
+    assert plan.changes  # nothing else is in this plan: without it `reap apply` would stop before recording
+    assert "retroarch: Snes9x/snes.slangp is on record as reap's" in [outcome.message for outcome in outcomes]
     assert adopted.run.state.presets_written("retroarch", INSTALLED) == {SNES_PRESET: SAVED}
+    quiet = again(adopted, SNES_CRT + "shaders: {crt: {parameters: {sat: 1.2}}}\n")
+    assert shader_lines(quiet.step.plan(quiet.run, quiet.earlier)) == []
     reaps = again(adopted, SNES_CRT)  # and from then on the file is reap's again
     assert shader_lines(reaps.step.plan(reaps.run, reaps.earlier)) == ["Snes9x/snes.slangp sat '1.2' -> '1'"]
 
@@ -262,8 +266,8 @@ def test_a_full_preset_of_the_same_look_counts_as_the_configs(tmp_path):
     )
     b = handheld(tmp_path, files={SNES_PRESET: full})
     plan, _outcomes = apply(b)
-    assert shader_lines(plan) == ["Snes9x/snes.cfg video_shader_enable (absent) -> 'true'"] and shader_notes(plan) == []
-    assert text_of(b, SNES_PRESET) == full and b.run.state.presets_written("retroarch", INSTALLED) == {SNES_PRESET: full}
+    assert shader_lines(plan) == ["Snes9x/snes.cfg video_shader_enable (absent) -> 'true'", "Snes9x/snes.slangp is your config's look already; reap takes it as its own"]
+    assert shader_notes(plan) == [] and text_of(b, SNES_PRESET) == full and b.run.state.presets_written("retroarch", INSTALLED) == {SNES_PRESET: full}
 
 
 def test_a_name_redefined_to_another_preset_rewrites_reaps_file(tmp_path):  # Review Focus 5
@@ -416,3 +420,159 @@ def test_a_reinstalled_app_has_no_presets_of_reaps(tmp_path):
     assert shader_lines(plan) == []
     assert shader_notes(plan) == [
         "retroarch: Snes9x/snes.slangp isn't one reap wrote (sat 1; your config gives 0.95); reap leaves it"]
+
+
+# --- what the branch's review found -------------------------------------------------------------------------------
+
+
+def test_a_number_that_is_no_number_on_the_device_is_a_note_not_a_crash(tmp_path):
+    b = handheld(tmp_path, files={SNES_PRESET: CRT + 'sat = "nan"\nwarpY = "1e999"\n'})
+    (note,) = shader_notes(b.step.plan(b.run, b.earlier))
+    assert note == ("retroarch: Snes9x/snes.slangp isn't one reap wrote (sat nan, warpY inf; your config gives sat 1,"
+                    " warpY 0); reap leaves it")
+
+
+def test_an_upgrade_in_this_run_has_not_unpacked_its_shaders_yet(tmp_path):
+    b = handheld(tmp_path, code=1700000000, record=1700000000)  # the older build, unpacked; the apps step upgrades it
+    upgrade = planned(tmp_path, "retroarch", RETROARCH, outcome="upgrade")
+    b.earlier["apps"].data = type(b.earlier["apps"].data)((upgrade,))
+    assert upgrade.apk.version_code != 1700000000
+    plan = b.step.plan(b.run, b.earlier)
+    assert shader_notes(plan) == ["retroarch: it hasn't unpacked its shaders yet; apply opens it once and waits"]
+
+
+def test_the_app_is_closed_again_after_it_was_opened_to_unpack(tmp_path):
+    b = handheld(tmp_path, record=1)
+    close = step_module._Closing(b.dev, RETROARCH)
+    close()  # as after a first run in the same apply
+    before = len(b.dev.commands)
+    step_module._open_to_unpack(b.dev, RETROARCH, lambda: True, close)
+    after = b.dev.commands[before:]
+    assert [command.split()[0] for command in after] == ["monkey", "input", "am"] and after[-1] == f"am force-stop {RETROARCH}"
+
+
+def test_an_unpack_the_device_refuses_to_start_holds_the_presets(tmp_path):
+    b = handheld(tmp_path, record=1)
+    b.dev._handlers = [(prefix, handler) for prefix, handler in b.dev._handlers if prefix != "monkey -p "]
+
+    def refuse(command):
+        raise DeviceError("HAND0001: the command failed: no activity")
+
+    b.dev.on("monkey -p ", refuse)
+    _plan, outcomes = apply(b)
+    assert SNES_PRESET not in b.dev.remote_files
+    assert [o.message for o in outcomes if not o.ok] == [
+        "retroarch: opening it once to unpack its files: HAND0001: the command failed: no activity"]
+
+
+def test_files_that_follow_on_a_later_run_are_not_failures(tmp_path):
+    b = handheld(tmp_path)
+    saved = b.dev.remote_files.pop(CFG_PATH)  # RetroArch not opened yet
+    plan = b.step.plan(b.run, b.earlier)
+    b.dev.remote_files[CFG_PATH] = saved  # the cores step opens it before the settings step's apply
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert all(outcome.ok for outcome in outcomes) and SNES_PRESET not in b.dev.remote_files and SNES_CFG not in b.dev.remote_files
+    assert [o.message for o in outcomes if o.pending] == [
+        "retroarch: its per-core and per-system files follow on the next run; run reap again"]
+
+
+def test_a_driver_set_for_one_core_is_not_answered_with_the_apps_setting(tmp_path):
+    config = BASE + "cores: {snes9x: {settings: {display: {backend: opengl}}}}\n" \
+        "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}}\n"
+    b = handheld(tmp_path, config)
+    assert shader_notes(b.step.plan(b.run, b.earlier)) == [
+        "retroarch: a shader needs video_driver vulkan and it is gl for nintendo_snes, so none is written for it"]
+
+
+def test_a_preset_changed_after_the_plan_is_left_and_apply_says_so(tmp_path):
+    b = handheld(tmp_path)
+    apply(b)
+    changed = again(b, SNES_CRT + "shaders: {crt: {parameters: {sat: 0.95}}}\n")
+    plan = changed.step.plan(changed.run, changed.earlier)
+    changed.dev.remote_files[SNES_PRESET] = SAVED.encode()  # saved in RetroArch's menu before you answered yes
+    outcomes = changed.step.apply(changed.run, plan, changed.earlier)
+    assert text_of(changed, SNES_PRESET) == SAVED
+    assert [o.message for o in outcomes if not o.ok] == [
+        "retroarch: Snes9x/snes.slangp wasn't written: it changed on the device since the plan; run plan again"]
+
+
+def test_a_cores_own_false_reaches_a_system_whose_core_look_cannot_load(tmp_path):
+    config = "system_set: none\nsettings: {display: {shader: crt, backend: vulkan}}\n" \
+        "cores: {snes9x: {settings: {display: {backend: opengl}}}}\n" \
+        "systems: {nintendo_snes: {enabled: true, settings: {display: {backend: vulkan}}}}\n"
+    b = handheld(tmp_path, config, files={CORE_CFG: 'video_shader_enable = "false"\n'})
+    plan = b.step.plan(b.run, b.earlier)
+    assert "Snes9x/snes.cfg video_shader_enable (absent) -> 'true'" in shader_lines(plan)  # the core's false would win otherwise
+    assert "Snes9x/snes.slangp shader (absent) -> 'crt' (sat 1, warpY 0)" in shader_lines(plan)
+
+
+def test_reaps_own_file_is_rewritten_when_the_facts_no_longer_follow_it(tmp_path):
+    b = handheld(tmp_path)
+    old = f'#reference "{ROOT}/crt/a-preset-an-older-pack-had.slangp"\n'
+    b.dev.remote_files[SNES_PRESET] = old.encode()
+    b.run.state.record_preset("retroarch", SNES_PRESET, old, INSTALLED)  # reap wrote it for an earlier pack
+    plan, _outcomes = apply(b)
+    assert "Snes9x/snes.slangp shader 'a preset reap wrote earlier' -> 'crt' (sat 1, warpY 0)" in shader_lines(plan)
+    assert text_of(b, SNES_PRESET) == CRT_LOOK
+
+
+def test_a_leftover_file_of_an_app_not_installed_yet_is_no_problem(tmp_path):
+    b = handheld(tmp_path)
+    del b.dev.dumpsys[RETROARCH]
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any("dataDir" in problem for problem in plan.problems) and shader_lines(plan) == []
+
+
+def test_the_app_look_on_gl_does_not_serve_a_core_on_vulkan(tmp_path):  # "the level below has the look" only where it loads
+    config = "system_set: none\nsettings: {display: {shader: crt}}\n" \
+        "cores: {snes9x: {settings: {display: {backend: vulkan}}}}\nsystems: {nintendo_snes: {enabled: true}}\n"
+    b = handheld(tmp_path, config, driver="gl")
+    plan = b.step.plan(b.run, b.earlier)
+    assert "Snes9x/Snes9x.slangp shader (absent) -> 'crt' (sat 1, warpY 0)" in shader_lines(plan)
+    assert "retroarch: a shader needs video_driver vulkan and it is gl for retroarch, so none is written for it" in plan.notes
+
+
+def test_a_driver_an_override_on_the_device_holds_keeps_a_look_out(tmp_path):
+    config = "system_set: none\nsystems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}}\n"
+    b = handheld(tmp_path, config, files={CORE_CFG: 'video_driver = "gl"\n'})  # yours: reap sets no backend here
+    plan = b.step.plan(b.run, b.earlier)
+    assert shader_lines(plan) == []
+    assert "retroarch: a shader needs video_driver vulkan and it is gl for nintendo_snes, so none is written for it" in plan.notes
+
+
+def test_overrides_off_names_only_a_look_that_is_not_the_one_below(tmp_path):
+    config = BASE + "settings: {display: {shader: crt}}\nsystems: {nintendo_snes: {enabled: true}," \
+        " nintendo_nes: {enabled: true, settings: {display: {shader: lcd-grid}}}}\n"
+    b = handheld(tmp_path, config, auto_overrides_enable="false")
+    plan = b.step.plan(b.run, b.earlier)
+    assert "retroarch: auto_overrides_enable is false, so the settings for nintendo_nes won't take effect" in plan.notes
+    assert "global.slangp shader (absent) -> 'crt' (sat 1, warpY 0)" in shader_lines(plan)  # the app's own level doesn't need overrides
+
+
+def test_a_preset_of_a_system_with_no_look_is_not_another_games(tmp_path):
+    config = BASE + "systems: {sega_genesis: {enabled: true, settings: {display: {shader: crt}}}, sega_game_gear: {enabled: true}}\n"
+    yours = f"{CONFIG}/Genesis Plus GX/gamegear.slangp"
+    b = handheld(tmp_path, config, files={yours: GRID})
+    plan = b.step.plan(b.run, b.earlier)
+    assert "Genesis Plus GX/genesis.slangp shader (absent) -> 'crt' (sat 1, warpY 0)" in shader_lines(plan)
+    assert not any("the games it covers" in note for note in plan.notes)
+
+
+def test_the_original_of_a_preset_reap_rewrites_is_kept(tmp_path):
+    b = handheld(tmp_path)
+    apply(b)
+    changed = again(b, SNES_CRT + "shaders: {crt: {parameters: {sat: 0.95}}}\n")
+    apply(changed)
+    kept = changed.ws.device_dir("HAND0001") / "originals" / RETROARCH / SNES_PRESET.lstrip("/")
+    assert kept.read_text() == CRT_LOOK
+
+
+def test_none_for_a_system_of_an_app_with_no_shader_says_nothing(tmp_path):
+    from reap.settings.scoped import _no_folder_notes
+
+    def notes(value):
+        b = handheld(tmp_path / value, f"system_set: none\nsystems: {{sony_playstation: {{enabled: true, settings: {{display: {{shader: {value}}}}}}}}}\n")
+        return [note.text for note in _no_folder_notes(b.run.resolved, APPS.settings, "duckstation")]
+
+    assert notes("none") == []
+    assert notes("crt") == ["duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it"]

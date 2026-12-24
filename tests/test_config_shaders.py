@@ -55,6 +55,8 @@ def test_a_parameter_is_a_number_never_text_or_true():  # Review Focus 2
     assert "shaders.crt.parameters.sat: expected a number, not '1.0'" in problems({"shaders": {"crt": {"parameters": {"sat": "1.0"}}}})
     assert "shaders.crt.parameters.sat: expected a number, not True" in problems({"shaders": {"crt": {"parameters": {"sat": True}}}})
     assert "shaders.crt.parameters: expected a map" in problems({"shaders": {"crt": {"parameters": [1]}}})
+    for odd in (float("nan"), float("inf")):  # YAML's .nan and .inf: RetroArch would take either, and nothing would settle
+        assert "shaders.crt.parameters.sat: expected a number" in problems({"shaders": {"crt": {"parameters": {"sat": odd}}}})
     validate_layer({"shaders": {"crt": {"parameters": {"sat": 1}}}}, "config.yaml", user=True, system_ids=IDS)
 
 

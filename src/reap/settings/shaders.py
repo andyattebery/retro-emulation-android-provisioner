@@ -56,20 +56,25 @@ class Looks:
         self.block = work.mapping.shader
         self.table: dict[str, dict] = run.values.get("shaders") or {}
         self.install = work.first_install_time
+        self.build = work.build
         self.written = run.state.presets_written(self.app, self.install)
-        self.live = reads.document(self.block.switch.file) is not None
+        # nothing is decided for an app that isn't installed yet, or whose file with the switch isn't there
+        self.live = info is not None and reads.document(self.block.switch.file) is not None
         self.pending = False
         self.files: list[FileWork] = []
-        self.adopt: dict[str, str] = {}
+        self.adopt: dict[str, tuple[str, str]] = {}
         self.notes: list[str] = []
         self.problems: list[str] = []
         self._ready: bool | None = None
         self._facts: ShaderFacts | None = None
         self._root = ""
         self._switch = (self.block.switch.file, self.block.switch.key)
+        self.switch_ref = self._switch
+        self._app_wanted: dict[_Ref, str] = {}
         self._ours: set[str] = set()  # every level's own preset path, written or not
         self._cant: dict[tuple[_Ref, str, str], list[tuple[str, bool]]] = {}  # (key, needed, held): each level and whether its look is yours
         self._loaded = 0  # the levels whose name can load
+        self._app_held: dict[_Ref, str | None] = {}  # what the app's own level has for each key a name was kept out by
         self.app_look: InEffect | None = None  # the app's own look, and the name its level carries for the cores
         self.carried: str | None = None
 
@@ -130,8 +135,11 @@ class Looks:
         given, failing = self._judge(look, scope, wanted, held)
         if failing is not None:
             condition, value = failing
-            key = ((condition.file, condition.key), condition.is_, value if value is not None else "not set")
+            ref = (condition.file, condition.key)
+            key = (ref, condition.is_, value if value is not None else "not set")
             self._cant.setdefault(key, []).append((name, look.yours))
+            if scope is None:
+                self._app_held[ref] = value
             return None, None
         if not self._prepare():
             return None, None
@@ -144,8 +152,13 @@ class Looks:
         place with no scope. Returns the switch to add to the app's `wanted` changes, if any."""
         self.app_look = effects.get(self.block.setting)
         mine = {(each.file, each.key): each.value for each in wanted if isinstance(each, KeyChange) and each.scoped is None}
+        self._app_wanted = mine
         change, self.carried = self.level(self.app, self.app_look, None, None, None, mine, lambda ref: self.reads.read_key(*ref))
         return [change] if change is not None else []
+
+    def _for_app(self, ref: _Ref) -> str | None:
+        """What the app's own level has for a key: what reap wants there, else what its file holds, else the default."""
+        return self._app_wanted.get(ref) or self.reads.read_key(*ref) or self._default(ref)
 
     def wants(self) -> bool:
         """Whether any level's look gives reap something to write."""
@@ -248,9 +261,14 @@ class Looks:
         record = self.written.get(path)
         if device == wanted:
             if record is None or self._loads(record, path) != wanted:
-                self.adopt[path] = doc.text  # the config's already: it is reap's from here on
+                self.adopt[path] = (shown, doc.text)  # the config's already: on record, it is reap's from here on
             return
-        if device is not None and record is not None and self._loads(record, path) == device:
+        # reap's: the very text it wrote, even where the facts no longer follow it, or one that loads the same
+        reaps = record is not None and (doc.text == record or (device is not None and self._loads(record, path) == device))
+        if reaps and device is None:
+            write([named], {("shader",): "a preset reap wrote earlier"}, doc.render())
+            return
+        if reaps:
             if (device.passes, device.textures) == (wanted.passes, wanted.textures):
                 found = differences(device, wanted)
                 changes = [KeyChange(place, (each,), number_text(new), setting, scoped=scoped) for each, _old, new in found]
@@ -301,7 +319,7 @@ class Looks:
             names = [name for name, _yours in levels]
             if route is not None:  # a setting turns it on: said for built-in looks too
                 setting, ours = route
-                if self._loaded == 0:
+                if self._loaded == 0 and self._for_app(ref) != needed:  # the app itself is kept out: its setting helps
                     self.notes.append(f"{self.app}: a shader needs {key} {needed} and it is {value} here, so none is written;"
                                       f" apps.{self.app}.settings.{setting}: {ours} turns them on")
                 else:
@@ -314,7 +332,7 @@ class Looks:
         work.adopt = dict(self.adopt)
         work.problems += [problem for problem in self.problems if problem not in work.problems]
         if self.files:
-            installed = self.run.installed.get(self.package)
+            installed = self.build
             ref = self.block.unpacked
             record = self.reads.read_key(ref.file, ref.key)
             built = self._facts.build.version_code

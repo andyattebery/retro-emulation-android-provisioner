@@ -200,6 +200,7 @@ def test_an_unusable_or_unknown_preset_is_no_look():
 
 def test_number_text_is_the_shortest():
     assert [number_text(value) for value in (1.0, 0.0, 0.95, 1.1, 1.2000000476837158, -2.0)] == ["1", "0", "0.95", "1.1", "1.2", "-2"]
+    assert [number_text(value) for value in (float("nan"), float("inf"), 1e39)] == ["nan", "inf", "inf"]
 
 
 def test_loaded_is_what_it_says():

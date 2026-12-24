@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import math
 import re
 from typing import Any, Callable, Collection, Iterable
 
@@ -276,7 +277,7 @@ def _check_shaders(value, path, problems) -> None:
                     problems.add(f"{here}.parameters: expected a map of a parameter's id to a number")
                 else:
                     for parameter, number in val.items():
-                        if isinstance(number, bool) or not isinstance(number, (int, float)):
+                        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
                             problems.add(f"{here}.parameters.{parameter}: expected a number, not {number!r}")
 
 

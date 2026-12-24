@@ -254,7 +254,10 @@ per-system changes, from the config without listing any core's folder or reading
 gamelist already there, and then lists none of them. Where that work wants any change, `plan` gives one note in
 their place, `<app>: its own files aren't there yet; its per-core and per-system files follow on a later run`, and
 the other notes the work gave (a core with no facts, say) are dropped with the changes. Where it wants none, its
-notes are listed as usual.
+notes are listed as usual. An app's shader presets wait the same way. When the app's own files have appeared by the time
+`apply` gets to it, as RetroArch's do once the cores step has opened it, those files still aren't written, since the
+plan showed none of their changes: one pending outcome says `its per-core and per-system files follow on the next run;
+run reap again`.
 
 ### Closing an app
 
@@ -658,8 +661,9 @@ reap wants in that level's file, else what that level's override holds on the de
 - **Where a name can't load,** the note depends on the key:
   - one a setting writes: `retroarch: a shader needs video_driver vulkan and it is gl here, so none is written;
     apps.retroarch.settings.display.backend: vulkan turns them on`. It prints once, for a built-in look too, since
-    otherwise a device would get no shader and no word why. Where only some levels are kept out, as by a driver set for one
-    core, it names them: `… and it is gl for nintendo_64, so none is written for it`;
+    otherwise a device would get no shader and no word why. Where the app's own setting isn't what keeps a look out,
+    as with a driver set for one core, or where only some levels are kept out, it names them and gives no advice: `… and
+    it is gl for nintendo_64, so none is written for it`;
   - one no setting writes: `retroarch: auto_shaders_enable is false, so the shaders for nintendo_snes won't take effect`,
     naming only the levels whose look your config set.
 
@@ -680,8 +684,8 @@ whole file, never a line of it, and when it writes is the rule:
 |---|---|
 | isn't there, and the look isn't the level below's | creates it |
 | isn't there, and the look is the level below's | nothing: the file below serves |
-| loads what the config's look loads | nothing; it records the file as written, so it is reap's from then on |
-| loads what reap last wrote there, and not what the config's look loads | rewrites it, so a number you change in `shaders:` reaches the device, and a system's file from before follows a look you moved to its core |
+| loads what the config's look loads | nothing to write. Where it isn't on record as written, `plan` lists it, `record … is your config's look already; reap takes it as its own`, and `apply` records it, so it is reap's from then on |
+| is the text reap last wrote there, or loads what that text loads, and not what the config's look loads | rewrites it, so a number you change in `shaders:` reaches the device, and a system's file from before follows a look you moved to its core |
 | anything else: changed in RetroArch's menu, or there before reap wrote one | leaves it, with a note on every run |
 
 - **"The level below has the look"** only where that level's own preset can load: with the app's look on a device
@@ -691,7 +695,8 @@ whole file, never a line of it, and when it writes is the rule:
   the passes declare, as a number, one the file doesn't set at the value loading gives it. So `sat = "1.0"` and
   `sat = "1.000000"` are the same, and so is a full preset RetroArch saved with relative paths and every line spelt out.
   A look's own number counts as the six places the file keeps of it.
-- **A file reap can't follow is left:** more than one `#reference`; a path outside the pack's folder, or one RetroArch
+- **A file reap can't follow is left,** unless it is byte for byte what reap last wrote there, which is reap's to
+  rewrite whatever the pack has become: more than one `#reference`; a path outside the pack's folder, or one RetroArch
   abbreviates with `:` or `~`; a preset the pack doesn't have, or that reap can't use; a line RetroArch's own parser
   would refuse. The note says which.
 - **The note for a preset reap leaves** says what differs: `retroarch: Snes9x/snes.slangp was changed on the device (sat
@@ -713,10 +718,12 @@ whole file, never a line of it, and when it writes is the rule:
   set              retroarch      Snes9x/snes.slangp       shader                         (absent) -> 'crt'   (sat 1, warpY 0)
   set              retroarch      Snes9x/snes.slangp       sat                            '1' -> '0.95'
   set              retroarch      Snes9x/snes.slangp       shader                         'handheld/lcd-grid-v2' -> 'crt'   (sat 1, warpY 0)
+  record           retroarch      Snes9x/snes.slangp is your config's look already; reap takes it as its own
 ```
 
 A new file is one `shader` line, the look's own numbers after its name. A file reap rewrites lists each number that
-differs, or, where it loads another preset now, one `shader` line from that preset to the look.
+differs, or, where it loads another preset now, one `shader` line from that preset to the look. A `record` line
+changes nothing on the device: `apply` notes in `state.json` that the preset is reap's.
 
 **The pack on the device.** RetroArch unpacks the shaders in its APK into its own private folder on its first start:
 `shaders/shaders_slang` under the package's `dataDir`, which `dumpsys package` prints. adb can name that folder and
@@ -727,7 +734,7 @@ versionCode of the build whose bundle it last finished unpacking. On a `plan` th
 |---|---|
 | the installed versionCode, which is the shader facts' | `retroarch: its shaders are in its own storage, where reap can't look; its record says it unpacked build <n>'s` |
 | the installed versionCode, which isn't the shader facts' | `retroarch: build <n> is installed and reap's shader facts describe <m>; written anyway` |
-| anything else: RetroArch was stopped while it unpacked, or hasn't started since an update | `retroarch: it hasn't unpacked its shaders yet; apply opens it once and waits` |
+| anything else: RetroArch was stopped while it unpacked, or hasn't started since an update, this run's among them | `retroarch: it hasn't unpacked its shaders yet; apply opens it once and waits` |
 
 - **In the last case `apply` opens RetroArch,** reads `retroarch.cfg` once a second until the record is the build's, for
   up to 180 seconds, and closes it. RetroArch saves its config as the unpacking ends. If the record still isn't the
@@ -985,7 +992,9 @@ any level, `plan` notes it, `<app> <setting>: no key for it`: something you aske
 default the app can't take is passed over in silence. Neither is a failure, so the run's exit code doesn't change.
 
 `display.shader: none` is never noted: an app with no shader has none already. An app whose settings are all by hand
-is never asked for a shader; a look of yours that reaches one gets the same note.
+is never asked for a shader; a look of yours that reaches one gets the same note. A look you set for one system of an
+app with no file per folder gets that app's note that a system's settings don't reach it ([RetroArch's per-core and
+per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there says nothing.
 
 ## Encoders and formats
 
@@ -1083,9 +1092,10 @@ recorded.
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes;
-- a shader preset is the one file it writes whole, and only where the file isn't there or loads what reap last wrote
-  there, read again once the app is closed: one changed since `plan` read it fails with `changed since it was read; run
-  plan again` ([RetroArch's shader presets](#retroarchs-shader-presets));
+- a shader preset is the one file it writes whole, and only where the file isn't there or is the one reap last wrote
+  there. One you changed between `plan` and `apply` is left, and its outcome fails: `wasn't written: it changed on the
+  device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
+  was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
   copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it

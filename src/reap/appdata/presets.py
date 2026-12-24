@@ -11,6 +11,7 @@ Read from RetroArch's source at v1.22.2: `gfx/video_shader_parse.c` (`video_shad
 
 from __future__ import annotations
 
+import math
 import posixpath
 import re
 from collections.abc import Mapping
@@ -193,6 +194,8 @@ def _held(value: float) -> float:
 def number_text(value: float) -> str:
     """A number as a message shows it: the shortest decimal, and a whole one without its point."""
     value = float32(value)
+    if not math.isfinite(value):  # a file on a device can hold `nan` or a number too large for a float
+        return repr(value)
     return str(int(value)) if value == int(value) and abs(value) < 1e15 else repr(value)
 
 

@@ -170,7 +170,7 @@ reap validates each tier and each device's merged result before doing anything:
   allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
   settings or apps.<app>.settings".
 - **Shaders:** in each tier, a look's name has a name's form and isn't `none`, it holds only `presets` and `parameters`,
-  `presets` is a list of one pack preset, and each parameter is a number. Once the tiers merge, every look has `presets`,
+  `presets` is a list of one pack preset, and each parameter is a finite number. Once the tiers merge, every look has `presets`,
   and every `display.shader` value is `none` or a name in the table. A look one of your tiers touches is then checked
   against RetroArch's shader facts ([scanning.md](scanning.md#the-shader-pack)): its preset is in the pack and usable, and
   its passes declare each parameter id. The built-in looks aren't checked on each run: a test holds them to the facts.

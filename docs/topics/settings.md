@@ -309,7 +309,9 @@ systems:
 - **A preset you change on the device is left** ([writing.md](writing.md#retroarchs-shader-presets)): `plan` says what
   differs, and the numbers it lists are what to write under `parameters` to make the look yours everywhere.
 - **Another app** has no shader reap can set. `none` says nothing there; a name you set that reaches such an app gets
-  `plan`'s note, `<app> display.shader: no key for it`.
+  one of `plan`'s notes, `<app> display.shader: no key for it`, or, set for one system, that a system's settings don't
+  reach that app ([writing.md](writing.md#a-setting-an-app-cant-express)).
+- **A number is a plain one:** `.nan` and `.inf` are refused.
 
 ## An app's own keys
 

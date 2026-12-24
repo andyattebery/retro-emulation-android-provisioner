@@ -21,7 +21,7 @@ from reap.errors import ConfigError, DeviceError
 from reap.install.apply import NOT_ATTEMPTED
 from reap.install.grants import Grant
 from reap.install.plan import AppPlan
-from reap.install.step import AppsPlan
+from reap.install.step import CHANGES, AppsPlan
 from reap.run import DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
@@ -31,7 +31,7 @@ from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, 
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
 from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
-    _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
+    LATER, _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
 from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files
@@ -112,6 +112,10 @@ class _Closing:
             _close(self.dev, self.package)
             self.done = True
 
+    def opened(self) -> None:
+        """The app was opened again, so it is to be closed again before anything of its is written."""
+        self.done = False
+
 
 def _to_make(work: AppWork) -> list[str]:
     """What apply waits for in an app's first run, which alone makes it: its own files that aren't there, and the folders
@@ -153,6 +157,7 @@ def _unpacked(dev: DeviceLike, path: str, format: str, key: tuple[str, ...], wan
 def _open_to_unpack(dev: DeviceLike, package: str, done: Callable[[], bool], close: _Closing) -> None:
     """The app opened so that it unpacks its bundle, then closed once `done` says its record shows it has, or it has
     had UNPACK_WAIT seconds. Whether it did is for the caller to read again, with the app closed."""
+    close.opened()
     dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
     try:
         for _second in range(UNPACK_WAIT):
@@ -208,6 +213,8 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
                 f"  {'warning':<16} {work.key:<14} {_count(folder.count)} in {folder.old} won't be seen after the"
                 " change; `reap apply --move-files` moves them"
             )
+    for shown, _text in work.adopt.values():  # a preset that is the config's look already, and not yet on record
+        lines.append(f"  {'record':<16} {work.key:<14} {shown} is your config's look already; reap takes it as its own")
     for copies in work.copies:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
         lines.append(f"  {'copy':<16} {work.key:<14} {what}")
@@ -276,7 +283,7 @@ class SettingsStep:
             data=SettingsWork(mode_plan, works),
             lines=lines,
             changes=mode_plan.changes
-            or any(work.files or work.instructions or work.copies or _to_move(work, moving) for work in works),
+            or any(work.files or work.instructions or work.copies or work.adopt or _to_move(work, moving) for work in works),
             failed=bool(problems),
             problems=problems,
             notes=list(dict.fromkeys(notes)),
@@ -294,6 +301,8 @@ class SettingsStep:
             key, package, mapping, files=[], instructions=[], folders=[], found={},
             notes=_build_notes(key, mapping, stored, info), problems=[], first_run=None,
             first_install_time=info.first_install_time if info is not None else None,
+            # the build the app has once the apps step has run: an upgrade in this run hasn't unpacked its bundle yet
+            build=app_plan.apk.version_code if predicted and app_plan.outcome in CHANGES else run.installed.get(package),
         )
         arrangement = arrangement_for(*_controller(run))[0]
         fit = app_fit(screen_of(run.values), stored)
@@ -330,6 +339,7 @@ class SettingsStep:
                 self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, looks,
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
+            work.later = f"{key}: {LATER}" in work.notes
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
             if looks is not None:
@@ -503,8 +513,19 @@ class SettingsStep:
             outcomes.append(Outcome(True, now.waits, pending=True))
         files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
-        unplanned = [file.shown for file in now.files if (file.place, file.scoped) not in files]
+        extra = [file for file in now.files if (file.place, file.scoped) not in files]
+        if planned.later and any(file.created or file.scoped is not None for file in extra):
+            # the plan said these follow on a later run: the app's own files came since, and their changes weren't shown
+            extra = [file for file in extra if not (file.created or file.scoped is not None)]
+            outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
+                                    pending=True))
+        unplanned = [file.shown for file in extra]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
+        current = {(file.place, file.scoped) for file in now.files}
+        for file in planned.files:  # a preset the plan listed that is no longer reap's to write: you changed it since
+            if file.whole is not None and (file.place, file.scoped) not in current and file.path not in now.adopt:
+                outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: it changed on the device since the"
+                                               " plan; run plan again"))
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
         moves: list[FolderMove] = []
         if self._move_files:  # without it nothing moves, so there's nothing to keep to the plan
@@ -587,8 +608,10 @@ class SettingsStep:
         if not lost:
             for place, path in work.found.items():
                 run.state.record_place(key, place, path)
-            for path, text in now.adopt.items():  # the config's look already: reap's from here on
-                run.state.record_preset(key, path, text, work.first_install_time)
+            for path, (shown, text) in now.adopt.items():  # the config's look already: reap's from here on
+                if path in planned.adopt:
+                    run.state.record_preset(key, path, text, work.first_install_time)
+                    outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
         return outcomes, lost
 
     def _await_unpack(

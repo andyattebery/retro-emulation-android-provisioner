@@ -8,7 +8,7 @@ import posixpath
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from reap.appdata import Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
+from reap.appdata import NO_SHADER, Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
@@ -119,10 +119,15 @@ def _sets(effects: dict[str, InEffect], where: str) -> bool:
 def _no_folder_notes(resolved: Resolved, settings: dict[str, Setting], app: str) -> list[Note]:
     """For an app with no file per content folder, a note for each enabled system it runs whose own settings the
     config sets: those settings don't reach it (docs/topics/settings.md#overrides-for-one-app-core-or-system)."""
+    def asked(system: str) -> dict[str, InEffect]:
+        """The system's values, less a shader of `none`: an app with no file per folder has none already."""
+        effects = effective(resolved, settings, app=app, system=system)
+        return {name: each for name, each in effects.items() if not (settings[name].type == "shader" and each.value == NO_SHADER)}
+
     return [
         Note(f"{app}: has no file per folder, so systems.{system}.settings don't apply to it")
         for system, _spec in _runs(resolved.values, app)
-        if _sets(effective(resolved, settings, app=app, system=system), f"systems.{system}.settings")
+        if _sets(asked(system), f"systems.{system}.settings")
     ]
 
 
@@ -177,6 +182,8 @@ def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Not
     ]
 
 
+LATER = "its own files aren't there yet; its per-core and per-system files follow on a later run"
+
 # The work, with the device.
 
 
@@ -208,8 +215,7 @@ def _scoped(
     if looks is not None:
         looks.drop()
     if shaders or any(isinstance(item, KeyChange) and (item.below is None or item.value != item.below) for item in got):
-        return [Note(f"{key}: its own files aren't there yet; its per-core and per-system files follow on a later"
-                     " run")]
+        return [Note(f"{key}: {LATER}")]
     return [item for item in got if not isinstance(item, KeyChange)]
 
 
@@ -316,9 +322,25 @@ def _looks(
             if index == 0:  # what a system's switch compares as where its own file doesn't hold it
                 for other in levels[1:]:
                     other.below[(change.file, change.key)] = change.value
+        elif index == 0 and level.look is not None:
+            # the core's look sets no switch here, so its file isn't rewritten: what it holds is what its systems are under
+            switch = looks.switch_ref
+            in_core = held(0)(switch) if _holds_in(reads, core_place, levels[0].scoped, switch[1], there) else None
+            for other in levels[1:]:
+                if in_core is not None:
+                    other.below[switch] = in_core
     if looks.loaded() > before:
         extension = posixpath.splitext(looks.path_of("core", levels[0].scoped) or "")[1]
         looks.others(listed, extension)
+
+
+def _holds_in(reads: Reads, place: str, scoped: Scoped, key: tuple[str, ...], there: set[str]) -> bool:
+    """Whether a core's or a system's own file is on the device and holds a key."""
+    path = reads.located(place, scoped).path
+    if path is None or path.casefold() not in there:
+        return False
+    doc = reads.document(place, scoped)
+    return doc is not None and doc.get(key) is not None
 
 
 def _levels(

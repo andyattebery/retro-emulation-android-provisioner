@@ -85,9 +85,11 @@ class AppWork:
     the folders you picked in the app that reap can't tell the place of. `copies` are
     the system files to copy to the app, `warnings` what `plan` warns about them, and `loose` your folder they come from with
     the files there, and their sizes, that are in no system's folder, as far as this app can tell; None where it takes none.
-    `adopt` maps a shader preset's path to its text, for one that is the config's already and isn't on record as
-    written; `unpack` is the key that holds the build whose bundle the app last unpacked, with the value it has once it
-    has unpacked this build's, set where a preset waits for that."""
+    `adopt` maps a shader preset's path to its shown name and its text, for one that is the config's look already and
+    isn't on record as written: `plan` lists it and `apply` records it. `unpack` is the key that holds the build whose
+    bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
+    that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
+    its per-core and per-system files follow on a later run."""
 
     key: str
     package: str
@@ -108,8 +110,10 @@ class AppWork:
     copies: list[Copies] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     loose: tuple[str, dict[str, int]] | None = None
-    adopt: dict[str, str] = field(default_factory=dict)
+    adopt: dict[str, tuple[str, str]] = field(default_factory=dict)
     unpack: tuple[str, tuple[str, ...], str] | None = None
+    build: int | None = None
+    later: bool = False
 
 
 def _lost(dev: DeviceLike) -> bool:
