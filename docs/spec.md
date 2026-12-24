@@ -13,8 +13,9 @@ partly built. Updated 2026-12-24.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
-  (`reap-scan folders import`) and the model probe (`reap-scan models`). The four target models' controller facts are
-  imported from the earlier probe; reap has probed the Nova's triggers and read the RP5's screen.
+  (`reap-scan folders import`), the model probe (`reap-scan models`) and the shader pack's facts (`reap-scan shaders`),
+  which nothing uses yet. The four target models' controller facts are imported from the earlier probe; reap has probed
+  the Nova's triggers and read the RP5's screen.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
@@ -288,6 +289,9 @@ checked, and on which device.
     app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
+  - `reap-scan shaders` reads the shader pack inside the RetroArch APK reap installs: every preset, the values files
+    presets reference, and every parameter declared by a shader file a preset uses. The pack isn't in RetroArch's source, so this part
+    reads an APK where the others read git.
   - A new release is scanned and compared with the stored scan. It's accepted only when nothing a
     mapping uses has gone.
 - **Why:**
@@ -297,7 +301,9 @@ checked, and on which device.
     it can set and what it can't;
   - a core's `library_name` is a folder RetroArch looks in, so it's read from source like a key: a wrong
     one would put the core's file where RetroArch never looks, and no `plan` would show it;
-  - the size a core draws at is often not the console's, so what scales it needs the core's own.
+  - the size a core draws at is often not the console's, so what scales it needs the core's own;
+  - a preset or a parameter a RetroArch release renames is caught by a maintainer's scan, before a config that names
+    it reaches a device.
 - **Details:** [scanning.md](topics/scanning.md)
 
 ### 14. Writing app settings

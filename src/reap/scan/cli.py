@@ -13,8 +13,9 @@ import yaml
 
 from reap import appdata
 from reap.device.adb import Adb
-from reap.errors import ConfigError, ReapError, ScanError
-from reap.scan import cores, folders, models
+from reap.errors import ApkError, ConfigError, ReapError, ScanError
+from reap.net import Http
+from reap.scan import cores, folders, models, shaderpack
 from reap.scan.apps import SCANNERS
 from reap.scan.apps.native import read_natives
 from reap.scan.compare import Report, _count, compare, reproduce
@@ -65,6 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
     import_folders = folder_actions.add_parser("import", help="store the layout's folder for each of reap's systems in data/folders.json")
     import_folders.add_argument("path", type=Path, metavar="PATH", help="the layout file, such as copy-library's layouts/esde.json")
     import_folders.add_argument("--frontend", default="esde", metavar="APP", help="the frontend whose stored scan must list each folder as a system (default: esde)")
+    shader_part = parts.add_parser("shaders", help="read the shader pack inside the RetroArch APK reap installs")
+    shader_actions = shader_part.add_subparsers(dest="action", metavar="ACTION")
+    for action, text in (
+        ("scan", "read every preset and parameter of the pack and report against the stored facts"),
+        ("accept", "store what the pack holds in data/shaders/retroarch.json"),
+    ):
+        shader_action = shader_actions.add_parser(action, help=text)
+        shader_action.add_argument("--apk", type=Path, default=None, metavar="FILE", help="read this APK, and download none (default: the one the pack's rules give, kept under var/sources/apks/)")
     return parser
 
 
@@ -80,6 +89,7 @@ def main(
     ask: Callable[[str], str] | None = None,
     clock: Callable[[], str] | None = None,
     specs: dict[str, cores.Spec] | None = None,
+    http: Http | None = None,
 ) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -94,6 +104,12 @@ def main(
     if args.part == "folders":
         try:
             return _folders(args, Path(data) if data else _checkout_data(args.repo or Path.cwd()), out, err)
+        except ReapError as exc:
+            print(f"reap-scan: error: {exc}", file=err)
+            return 1
+    if args.part == "shaders":
+        try:
+            return _shaders(args, workspace, Path(data) if data else _checkout_data(args.repo or Path.cwd()), http, out, err)
         except ReapError as exc:
             print(f"reap-scan: error: {exc}", file=err)
             return 1
@@ -273,6 +289,56 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
     appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native))
     systems = f", with {_count(len(native), 'system')}" if native else ""
     print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{systems}", file=out)
+    return 0
+
+
+def _uses(data_dir: Path) -> tuple[shaderpack.Use, ...]:
+    """What reap's built-in shader names use of the pack, which a scan reports as Broken when the pack no longer gives
+    it. None yet: reap has no built-in shader names."""
+    return ()
+
+
+def _shaders(args: argparse.Namespace, workspace: Workspace, data_dir: Path, http: Http | None, out: TextIO, err: TextIO) -> int:
+    """`reap-scan shaders scan` and `accept`: the shader pack inside RetroArch's APK, read and reported against
+    data/shaders/retroarch.json, and with `accept` stored there. The APK is `--apk`'s, or the one the pack's rules give
+    for RetroArch's entry in defaults.yaml. As for an app, a scanner problem or anything Broken exits 1 and is never
+    accepted, and a stored file `accept` can't read is replaced."""
+    app = shaderpack.APP
+    catalog = yaml.safe_load((data_dir / "defaults.yaml").read_text(encoding="utf-8"))["apps"][app]
+    accept = args.action == "accept"
+    try:
+        stored = appdata.load_shaders(data_dir / "shaders", app)
+    except ConfigError as exc:
+        if not accept:
+            raise
+        # load_shaders' message says to accept again, so accepting can't stop on it.
+        print(f"{app} shaders: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
+        stored = None
+    apk = args.apk
+    if apk is None:
+        try:
+            apk = shaderpack.pack_apk(http or Http(), workspace.var / "sources" / "apks", workspace.cache / "packs", str(catalog["pack_id"]))
+        except ScanError as exc:
+            print(f"{app} shaders: couldn't fetch its APK: {exc}", file=out)
+            return 1
+    try:
+        facts = shaderpack.read_pack(apk)
+        if facts.build.package != catalog["package"]:
+            raise ScanError(f"{apk.name} is {facts.build.package}, not reap's RetroArch, {catalog['package']}")
+    except (ScanError, ApkError) as exc:
+        report = shaderpack.ShaderReport(app, apk.name, "", str(stored.build.version_code) if stored else None)
+        report.problems.append(str(exc))
+    else:
+        report = shaderpack.compare_shaders(stored, facts, _uses(data_dir))
+    if not accept:
+        print(report.render(), file=out)
+        return 1 if report.failed else 0
+    if report.failed:
+        print(report.render(), file=out)
+        print(f"{app} shaders: not accepted while a scanner problem is open or anything is Broken", file=out)
+        return 1
+    appdata.save_shaders(data_dir / "shaders", facts)
+    print(f"{app} shaders: accepted {facts.build.version_name} (build {facts.build.version_code}): {shaderpack.summary(facts)}", file=out)
     return 0
 
 

@@ -291,6 +291,7 @@ var/
   devices/<serial>/state.json      what reap did to this device
   devices/<serial>/originals/<package>/<path>   files as they were before reap first changed them (writing.md)
   sources/<host>/<owner>/<repo>    bare git caches for reap-scan, on a maintainer's computer only (scanning.md)
+  sources/apks/<sha256>.apk        APKs reap-scan shaders downloaded, with index.json, URL → sha256 (scanning.md)
 ```
 
 `state.json` holds:
