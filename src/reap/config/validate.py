@@ -22,7 +22,8 @@ from reap.config.match import match_tier
 from reap.errors import ConfigError
 
 TOP_KEYS = (
-    "pack", "chipsets", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings", "profiles",
+    "pack", "chipsets", "system_set", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings",
+    "profiles",
 )
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
@@ -40,6 +41,7 @@ ENTRY_KEYS = {
     "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
     "cores": ("builds", "settings", "options"),
 }
+NO_SET = "none"  # the `system_set` that turns nothing on
 BUILD_KEYS = ("id", "min_gles")
 _RENAMED = {"folders.bios": "system_files"}  # a setting's old name, and the leaf it has now
 # A model's facts in a profile (docs/topics/configuration.md#validation), each with what reads its block.
@@ -82,19 +84,21 @@ def validate_layer(
     *,
     user: bool,
     system_ids: set[str] | None,
+    system_sets: Iterable[str] | None = None,
     settings: dict[str, Setting] | None = None,
     apps: Apps | None = None,
 ) -> None:
-    """Check one tier's data. `settings` is the settings list to check against, and `apps` the stored scans and
-    mappings that raw keys, core options and data_folder are checked against; None means the shipped ones."""
+    """Check one tier's data. `system_sets` is the names `system_set` may take, beside `none`; None means any. `settings` is
+    the settings list to check against, and `apps` the stored scans and mappings that raw keys, core options and
+    data_folder are checked against; None means the shipped ones."""
     settings = load_settings() if settings is None else settings
     apps = Apps(settings=settings) if apps is None else apps
     problems = _Problems(where)
-    _check_layer(data, "", problems, user=user, system_ids=system_ids, top=True, settings=settings, apps=apps)
+    _check_layer(data, "", problems, user=user, system_ids=system_ids, system_sets=system_sets, top=True, settings=settings, apps=apps)
     problems.raise_if_any()
 
 
-def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, apps) -> None:
+def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top, settings, apps) -> None:
     if not isinstance(data, dict):
         problems.add(f"{prefix or 'top level'}: expected a map")
         return
@@ -103,6 +107,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, app
         path = f"{prefix}{key}"
         if key not in allowed:
             problems.unknown(prefix.rstrip(".") or "top level", key, allowed if top else ("name", "match", *MODEL_FACTS, *allowed))
+        elif key == "system_set":
+            _check_system_set(value, path, problems, system_sets)
         elif key in SECTION_KEYS:
             _check_section(key, value, path, problems)
         elif key in ENTRY_KEYS:
@@ -110,7 +116,16 @@ def _check_layer(data, prefix, problems, *, user, system_ids, top, settings, app
         elif key in ("device", "settings"):
             _check_settings(value, path, problems, settings, device=key == "device", level=None)
         else:
-            _check_profiles(value, path, problems, user=user, system_ids=system_ids, settings=settings, apps=apps)
+            _check_profiles(value, path, problems, user=user, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
+
+
+def _check_system_set(value, path, problems, system_sets) -> None:
+    if not isinstance(value, str):
+        problems.add(f"{path}: expected the name of a system set, or {NO_SET}")
+    elif system_sets is not None and value != NO_SET and value not in system_sets:
+        names = [NO_SET, *system_sets]
+        hint = _hint(value, names) or f" (they are: {', '.join(names)})"
+        problems.add(f"{path}: `{value}` is not a system set{hint}")
 
 
 def _check_section(section, value, path, problems) -> None:
@@ -303,7 +318,7 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
                 problems.add(f"{path}: {refusal.why}")
 
 
-def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) -> None:
+def _check_profiles(value, path, problems, *, user, system_ids, system_sets, settings, apps) -> None:
     if not isinstance(value, list):
         problems.add(f"{path}: expected a list of profiles")
         return
@@ -335,7 +350,10 @@ def _check_profiles(value, path, problems, *, user, system_ids, settings, apps) 
             except ValueError as exc:
                 problems.add(f"{here}.{facts}: {exc}")
         overrides = {k: v for k, v in profile.items() if k not in ("name", "match", *MODEL_FACTS)}
-        _check_layer(overrides, f"{here}.", problems, user=user, system_ids=system_ids, top=False, settings=settings, apps=apps)
+        _check_layer(
+            overrides, f"{here}.", problems,
+            user=user, system_ids=system_ids, system_sets=system_sets, top=False, settings=settings, apps=apps,
+        )
 
 
 def _check_match(match, path, problems) -> None:
@@ -349,6 +367,24 @@ def _check_match(match, path, problems) -> None:
             problems.add(f"{path}.{key}: expected text")
     if ({"manufacturer", "codename"} & match.keys()) and "model" not in match:
         problems.add(f"{path}: `manufacturer` and `codename` only narrow a `model` match")
+
+
+def check_system_sets(sets: Any, where: str, system_ids: set[str]) -> None:
+    """The built-in system sets: each a `description` and a list of reap's systems, none twice."""
+    problems = _Problems(where)
+    for name, spec in sets.items():
+        if name == NO_SET:
+            problems.add(f"{name}: `system_set: {NO_SET}` picks no set, so none can have that name")
+        systems = spec.get("systems") if isinstance(spec, dict) and isinstance(spec.get("description"), str) else None
+        if not isinstance(systems, list) or not systems or len(spec) != 2:
+            problems.add(f"{name}: expected a `description` and a list of `systems`")
+            continue
+        for system in systems:
+            if system not in system_ids:
+                problems.unknown(f"{name}.systems", system, system_ids)
+        for system in sorted({s for s in systems if systems.count(s) > 1}):
+            problems.add(f"{name}.systems: `{system}` is listed twice")
+    problems.raise_if_any()
 
 
 def check_chipsets(chipsets: dict) -> None:

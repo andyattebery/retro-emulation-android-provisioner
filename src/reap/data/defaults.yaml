@@ -4,6 +4,8 @@
 pack:
   version: latest
 
+system_set: none  # a chipset profile picks one (profiles.yaml)
+
 extra_apks:
   dir: extra-apks
 

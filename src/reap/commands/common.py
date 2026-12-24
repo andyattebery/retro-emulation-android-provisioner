@@ -42,7 +42,8 @@ class Connected:
 
 def load_configs(ctx: Context) -> tuple[Builtin, dict]:
     builtin = load_builtin()
-    user = load_user(ctx.workspace.config_path, system_ids(builtin), settings=builtin.settings, apps=builtin.apps)
+    user = load_user(ctx.workspace.config_path, system_ids(builtin), system_sets=builtin.system_sets,
+                     settings=builtin.settings, apps=builtin.apps)
     return builtin, user
 
 
