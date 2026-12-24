@@ -1,8 +1,9 @@
 # Display plan 4: building it
 
 ## Status: In progress
-Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 01:01 CST
-Tasks 1 to 8 and 11 are built on `claude/display-plan-4-bf84e3`; reviewed, the findings fixed, ready for the merge session.
+Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 02:37 CST
+Every task that can be built is: 1 to 8 and 11 are in `main`, 12 is on this branch for the merge session. 9 and 10 wait on
+their device checks.
 
 ## Goal
 `plans/2026-12-24-display-4-settings.md`, approved by the user on 2026-12-24 ("Approve the plan"): Tasks 1 to 8 and 11 now; 9 and 10
@@ -28,17 +29,22 @@ when their device checks pass; 12 when display plan 3 is in `main`.
   - Docs: four Important and eleven Minor, all fixed; `5676573`.
   - Left, in the backlog: a core with no stored facts, and the size note under `stretch`.
 - 2026-12-24 01:01 CST: 2026 passed, 1 skipped, on 3.14 (this folder's default) and 3.11.
+- 2026-12-24 02:37 CST: Task 12, on `main` with plan 3 in it (2330 passed): built, 2331 passed. A fresh reviewer read it against both apps' sources
+  at their reviewed commits: every value maps to the right one. Fixed from it: `auto` could give hakuX 5x, which it doesn't have,
+  so nothing was asked; it now stops at the largest the app's stored scan lists. A key a by-hand line names that loses its values is
+  Broken. Check 54 covers the filter and the backend too. 2333 passed, 1 skipped, on 3.14 and 3.11.
 
 ## What differs from the approved plan
+- `Fit.largest` and `for_route` (Task 12's review).
 - The fixes above, and the doc sentences the review corrected.
 - `main` and the system set were merged in here first, on the merge session's word.
 
 ## Summary of the final read
 - **Naming:** `Fit`, `Derived`, `InEffect`, `_Level` and `answers` are used the same way in code and docs.
 - **Structure:** rules are one module with one handler each, as encoders are; nothing else names a display setting.
-- **Leftovers:** Tasks 9, 10 and 12, each with a backlog line; two small ones from the review.
-- **Goal:** a config's `display.*` reaches RetroArch, Dolphin, PPSSPP and Flycast, and melonDS and WatermelonDS by hand. Not seen on a
+- **Leftovers:** Tasks 9 and 10, each with a backlog line; two small ones from the review.
+- **Goal:** a config's `display.*` reaches RetroArch, Dolphin, PPSSPP and Flycast, and melonDS, WatermelonDS, ARMSX2 and hakuX by hand. Not seen on a
   device yet.
 
 ## Open / blocked
-- Tasks 9 and 10: device checks 17 and 16, and 52. Task 12: display plan 3 in `main`.
+- Tasks 9 and 10: device checks 17 and 16, and 52.
