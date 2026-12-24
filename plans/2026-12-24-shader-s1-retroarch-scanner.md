@@ -22,7 +22,19 @@ merges: `git show claude/display-shaders-design-8180d0:plans/2026-12-24-display-
 `display.shader` (S3). No device is used.
 
 **Status: approved 2026-12-24** ("Build it"), with A for the bundled shaders' path ("`shaders` (Recommended)"). The
-run's record is `tasks/2026-12-24-shader-s1-retroarch-scanner.md`. The two readers that aren't obvious (the `Android.mk` reader and the `#if`
+run's record is `tasks/2026-12-24-shader-s1-retroarch-scanner.md`.
+
+**Run 2026-12-24,** all six tasks. What the run and its review changed from the text below, which is otherwise left
+as approved:
+- `_build_defines` also takes `Application.mk`, and `build.gradle`'s `ndkBuild` blocks may hold only `Android.mk`'s
+  path and `arguments` that set nothing; the makefile reader cuts comments, reads `export`, and refuses a second
+  `else` and a `DEFINES` set again.
+- The preset reader holds each function to what it does (`_pinned`), not to tokens: each try's `return`, the
+  arguments' order, the early `return NULL`, Slang among the kinds tried.
+- Of a key's two `SETTING_` lines the compiled one gives the default, so `video_fullscreen_x` and `_y` gained `0`:
+  108 keys' defaults changed in all, not 106.
+- `TOOLCHAIN` also holds `linux` and `unix`.
+- A shipped-data test in `tests/test_settings_places.py` gained the three scoped presets. The two readers that aren't obvious (the `Android.mk` reader and the `#if`
 reader) were tried in the session's scratchpad on the files at `v1.22.2`; the numbers below are from that.
 
 ## Decided by the user, 2026-12-24: A

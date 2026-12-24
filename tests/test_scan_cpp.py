@@ -71,6 +71,10 @@ def holds(expression):
         ("1UL", True),
         ("!!defined(ANDROID)", True),
         ("!0 == 1", True),  # ! binds before ==, as in C
+        ("__ARM_ARCH < 8", False),
+        ("__ARM_ARCH <= 8", True),
+        ("__ARM_ARCH > 8", False),
+        ("__ARM_ARCH >= 8", True),
     ],
 )
 def test_a_condition_holds_by_cs_rules(expression, expected):

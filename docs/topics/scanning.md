@@ -84,8 +84,8 @@ there ([install.md](install.md#storage-access)).
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding |
 - **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`. Where
   RetroArch's source sets one under `#if`, it's the one its Android arm64 build compiles: the scanner follows each `#if`
-  with the names that build's `Android.mk` passes and the few its compiler defines. A macro RetroArch's own headers
-  define isn't followed, and reads as not defined.
+  with the names that build's `Android.mk` passes and the few its compiler defines, and of a key's two lines takes the
+  one that build compiles. A macro RetroArch's own headers define isn't followed, and reads as not defined.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
 - **`values_from`,** for an enum whose allowed values are another field's: `systems`, meaning the labels
@@ -317,7 +317,8 @@ the app's own launcher passes.
   they are by default (`configuration.c:1796-1797`, `:4577`, `:4868`, v1.22.2);
 - RetroArch loads one shader preset when a game starts, the first it finds: the game's, the content folder's and
   the core's, in the core's folder under its config folder, then `global.slangp` in the config folder itself
-  (`first`). It looks only while `video_shader_enable` and `auto_shaders_enable` are on, and only for the kind its
+  (`first`). After the config folder it looks the same way in the folder `retroarch.cfg` is in, then in `presets` under
+  the folder `video_shader_dir` holds; neither is a place. It looks only while `video_shader_enable` and `auto_shaders_enable` are on, and only for the kind its
   video driver takes: `.slangp` under `vulkan`, the one Android context that loads Slang shaders
   (`gfx/video_shader_parse.c:2843-2927`, `:3089-3090`, `:3119`, `gfx/drivers_context/android_vk_ctx.c:239-248`,
   v1.22.2). `video_shader_enable` is off by default and `video_driver` is `gl`. The shaders its APK brings are unpacked
@@ -992,6 +993,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Scanner problem saying a `#if` names a macro the scanner doesn't know, or one `Android.mk` passes only under a condition it can't follow (RetroArch) | reads what defines the macro: it joins the scanner's toolchain names or its other targets', or the `Android.mk` reader learns the condition |
+| Scanner problem saying `Android.mk` has a line it can't follow, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
 | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |

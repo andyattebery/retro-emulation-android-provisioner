@@ -1,8 +1,8 @@
 # Shader plan S1, RetroArch's scanner: the plan and the run
 
-## Status: In progress
-Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:24 CST
-Built and accepted; Tasks 1 to 5 of 6 are done. The independent review and the backlog are left.
+## Status: Done
+Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:35 CST
+Built, accepted, reviewed and fixed on `claude/epic-bassi-2923b5`; the suite passes on both Pythons. Not merged.
 
 ## Goal
 
@@ -129,15 +129,51 @@ push or rebase: the orchestration session merges. No device is used.
     three scoped presets (`game_preset` refused for `{game}`, the other two filled) — the plan missed that a test
     outside the scanner's names RetroArch's places — none; nothing under `src/reap/settings/` changed.
   - The plan's "65 names" was the gained keys' alone; with the lost ones' it is 77.
+- 2026-12-24 01:35 CST: **Task 6, the read-through.** `retroarch.py`, `cpp.py`, the tests and the doc hunks read end to end. Three
+  spots tidied: `_video_driver` runs after the "no keys" check, not behind an `if`; a token helper returned a line
+  nothing used; a docstring said `app_dir` and `dataDir` are the same folder, which the scanner takes and doesn't read.
+  - Naming: the new readers follow the file's (`_presets` beside `_overrides`, `_remaps`, `_core_options`); the
+    constants are upper-case like `CONFIG` and `FMT`.
+  - Structure: each place reader finds its function, checks what it rests on, and writes `places` and `where`, as the
+    older ones do. The `#if` rule is stated once, in the module docstring.
+  - Leftovers: none in the code; the backlog has the rest.
+  - Goal: the five places, the three defaults, the two words, the stored scan and the docs are as the plan says, with
+    `shaders` for the bundled path.
+- 2026-12-24 01:35 CST: **The independent review** (a fresh Opus subagent, given the diff, the plan, the design and the real files,
+  not this session's conclusions). It found no wrong fact in the stored scan, and five weaknesses. Each was checked
+  against the code and the source before it was taken; all five were real and are fixed, test first:
+
+  | finding | checked | what became of it |
+  |---|---|---|
+  | 1. six edits to `video_shader_parse.c` left every preset check passing: a try that no longer returns, Slang dropped from the kinds tried, the caller's two folders swapped, the path's parts swapped, the early return gone, the game's name read another way | so: the reader only looked for tokens | `_pinned` holds each function to patterns that say what it does; `_TRY` includes each try's `return`. Twelve new cases, one per edit and more. The real file passes all of them |
+  | 2. a variable or flag reaches `ndk-build` through a wrapped `arguments` list, `cFlags` in the `ndkBuild` block, or `Application.mk`, which the scanner didn't read | so, for all three | `_ndk_build` allows an `ndkBuild` block only `Android.mk`'s path and `arguments` with no `=` on one line; `Application.mk` is read, and may neither set a variable `Android.mk`'s conditionals read nor pass a `-D` |
+  | 3. `X := 1 # comment` kept the comment in the value; a `-D` in a comment counted; `export X := …` wasn't read; a later `DEFINES :=` kept earlier names; a second `else` flipped back | so; none is in the real file | comments are cut before a line is read; `export` and `override` are read; the last two are scanner problems |
+  | 4. ten mutants of the `Android.mk` reader, the toolchain names, `_outermost_if` and `<`/`>` passed every test | so: run again on a scratch copy | a direct test of `_build_defines` on a made-up makefile (taken, skipped, unknowable, nested, `+=`, a value, the arch); the chain in the fixture is nested as the real one is; a default decided by `__ANDROID__`; four comparison cases. Fourteen mutants now fail the tests; the fifteenth, the `export` one, didn't apply as written and is covered by the direct test |
+  | 5. a key with two `SETTING_` lines took its default from the first, compiled or not: `video_fullscreen_x` and `_y` had none, and the new doc sentence claimed more than the code did | so (`configuration.c:2509-2515`) | of the two lines the compiled one counts (`_compiled`). The scan was accepted again: both keys gain `0` (`config.def.h:319-320`), and nothing else changes |
+
+  Its smaller points: `linux` and `unix`, which the compiler defines in the GNU modes `Android.mk` uses and which
+  have no underscore to make the rule ask, joined `TOOLCHAIN`; the docs' preset sentence gained the two other
+  folders; `private` standing for two folders went to S3's backlog line and the shared note; two things the `#if`
+  readers refuse loudly went to the backlog, as did the older place readers' loose tokens. Not taken: a guard against
+  2,000 nested `!`, which no source has.
+  - Ruling: `_build_defines` takes `Application.mk`'s lines too, so its signature is `(mk, application, gradle)`, and
+    the scanner reads one more file — the plan had two — none: the file is 42 lines.
+  - Ruling: the token helper `_has` became `_pinned`, and three error messages changed with it — the old ones named a
+    token, the new ones say what the function no longer does — none.
+- 2026-12-24 01:35 CST: after the fixes: `scan` reports 2 Changed and nothing else, `accept`, `scan --reviewed` reproduces the
+  stored scan; the suite passes on 3.14 and 3.11 (2,032 passed, 1 skipped). 108 keys' defaults changed in all.
+- 2026-12-24 01:35 CST: leftovers are in `tasks/backlog.md` (two lines under "Waits on a named plan", a section at the end), and a
+  note for S3 and the merge is in the shared notes folder (`s1-retroarch-scanner-for-s3.md`).
 
 ## Open / blocked
 
-- Task 6: the end-to-end read, the independent review, the backlog.
+Nothing here. The orchestration session merges; `tasks/backlog.md` carries what is left.
 
 ## The review of the changed defaults (Task 5, step 3)
 
 Made by a throwaway script over the scanner's own `_build_defines` and `_condition_in`, then read line by line. 106
-keys change: the three wanted, 59 more that gain a default and 44 that lose one. No `plan` changes: none is a key the
+keys change: the three wanted, 59 more that gain a default and 44 that lose one (and two more after the branch's
+review, `video_fullscreen_x` and `_y`, in Progress above). No `plan` changes: none is a key the
 mapping writes or a place's condition names.
 
 **The 77 names in the conditions that decide them, and how each reads:**

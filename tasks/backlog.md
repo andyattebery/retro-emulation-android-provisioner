@@ -174,7 +174,9 @@ the item, and where the detail is.
 - 2026-12-24 shader S1 → shader plan S3: RetroArch's `bundled_shaders` place is `shaders` at the `private` base, which is
   all `platform_unix.c:1636-1637` says (the user, 2026-12-24). The folder below it is S2's `root` less `assets/`: S3 joins
   the two, and checks that the `root` starts with `assets/shaders/`. The design's `shaders/shaders_slang` isn't stored
-  anywhere. (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Decided by the user")
+  anywhere. And `private` stands for two folders in RetroArch's scan: `retroarch.cfg`'s fallback is `getFilesDir()`, the
+  package's `dataDir` with `/files`, while `bundled_shaders` is under `dataDir` itself. The stored fact doesn't say which;
+  S3 needs `dataDir`. (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Decided by the user"; the branch's review)
 - 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
   for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
   shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
@@ -800,9 +802,17 @@ From shader plan S1, 2026-12-24 (`tasks/2026-12-24-shader-s1-retroarch-scanner.m
   has to be read first. (src/reap/scan/apps/retroarch.py, `_key_lines`)
 - 2026-12-24 shader S1 → RetroArch's next accept: a macro one of RetroArch's own headers defines reads as not defined
   when a `#if` in `config.def.h` asks for it, and a variable the libretro buildbot passes to `ndk-build` on its command
-  line isn't seen. `GLES` is the one that would matter: unset, `HAVE_OPENGLES2` is passed and `menu_shader_pipeline`
-  defaults to `1`. Nothing checks either. (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Enforced by code, or
-  convention")
+  line isn't seen (one from `build.gradle` or `Application.mk` stops the scan). `GLES` is the one that would matter:
+  unset, `HAVE_OPENGLES2` is passed and `menu_shader_pipeline` defaults to `1`. Nothing checks either.
+  (plans/2026-12-24-shader-s1-retroarch-scanner.md, "Enforced by code, or convention")
+- 2026-12-24 shader S1 → whoever next changes RetroArch's place readers: the preset reader pins what each stored fact
+  rests on (the order and the return of each try, the arguments' order, the early return). The older ones, for the
+  overrides, the remaps and the core options, only look for tokens in the function, so a release could change their
+  order or layering with every check still passing. (src/reap/scan/apps/retroarch.py, `_overrides`, `_remaps`,
+  `_core_options`; the branch's review, finding 1)
+- 2026-12-24 shader S1: two things `cpp`'s `#if` readers refuse though C takes them, both loudly and in no file read
+  today: `#ifdef X // comment` (`compiled_lines` wraps the comment into `defined(…)`), and a macro whose value has a
+  suffix, `-DX=1UL`, used bare. (src/reap/scan/apps/cpp.py)
 - 2026-12-24 shader S1 → when a setting needs one: fourteen driver keys take their default as `video_driver` does, from
   a `#if` chain and a `config_get_default_…` function (`audio_driver`, `input_driver`, `input_joypad_driver`,
   `menu_driver` and ten more, `configuration.c:2816` on at `v1.22.2`). Only `video_driver`'s is read.
