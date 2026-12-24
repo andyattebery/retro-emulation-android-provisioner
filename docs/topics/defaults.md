@@ -4,7 +4,7 @@ This is the data reap ships with. It forms tiers 1–3 of the waterfall
 ([configuration.md](configuration.md#the-waterfall)), and any value in them can be overridden in `config.yaml`. The system sets
 are in no tier: a config picks one, and can't redefine it ([configuration.md](configuration.md#system-sets)).
 
-The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, chipset
+The source of truth is `src/reap/data/defaults.yaml` (systems, apps, cores, settings, shader looks, chipset
 families), `src/reap/data/system_sets.yaml` (system sets), `src/reap/data/profiles.yaml` (chipset and model profiles) and
 `src/reap/data/models/<profile>.json` (each model profile's controller and screen facts). The tables below describe that data;
 if they disagree, the data files win. Fix the table.
@@ -235,13 +235,31 @@ these on every app that can take them.
   `/storage/emulated/0/Save Files` ([settings.md](settings.md#folders)).
 - **No data folders:** an app's `data_folder` has no built-in value, so reap never moves an app's data
   unless you set one ([settings.md](settings.md#an-apps-data-folder)).
-- **No default** for `display.filter`, `display.backend` and `display.resolution_scale`: each app keeps its own
+- **No default** for `display.filter`, `display.backend`, `display.resolution_scale` and `display.shader`: each app keeps its own
   ([settings.md](settings.md#a-setting-with-no-default)), but for the scale on the two known chipsets, whose profiles set it
   ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `false`** until RetroArch is seen to read an override reap makes, and to save over it
   (open checks 16 and 17 in [devices.md](devices.md#open-checks)).
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
+
+## Shaders
+
+The built-in looks ([settings.md](settings.md#shaders)), each one preset of RetroArch's own shader pack:
+
+| look | preset | numbers |
+|---|---|---|
+| `crt` | `crt/crt-gdv-mini-ultra-trinitron` | `warpY` 0 and `sat` 1.0 |
+| `lcd-grid` | `handheld/lcd-grid-v2` | the preset's own |
+| `game-boy` | `handheld/simpletex_lcd` | the preset's own |
+
+- **`crt`'s two numbers are the user's choice:** a flat picture, where the shader curves it by 0.05, and the game's own
+  saturation, where the shader raises it to 1.2.
+- **A number tuned on one model is in that model's profile,** not here: the same number looks different on another
+  panel ([Model profiles](#model-profiles)).
+- **`game-boy` is one preset.** The guide it comes from puts a second, `pixel-art-scaling/sharp-shimmerless`, in front
+  of it; where that pass stands it returns each pixel unchanged, so the look is the same without it.
+- **No system has a look built in.** A look is on where your config names one: `systems.<system>.settings.display.shader`.
 
 ## Chipset families
 
@@ -287,7 +305,7 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 |---|---|---|---|
 | thor | model | the Thor's `ro.product.model` (the value is in `profiles.yaml`) | none; marks it as a target model |
 | rp5 | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
-| rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
+| rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | five shader numbers (below); marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 
 Each target model's controller facts and screen facts live in `src/reap/data/models/<profile>.json`, a generated
@@ -296,5 +314,8 @@ probe ([devices.md](devices.md#controllers), which tables them). reap attaches e
 as `controller:` and `screen:` when it loads, so the resolved profile carries them there; a block that is `null`
 isn't attached. Their fields are in [scanning.md](scanning.md#the-facts).
 
+- **The Nova's shader numbers,** tuned on a Nova's screen: `crt`'s `sat` is 1.10, the user's; `game-boy`'s
+  `GRID_INTENSITY` 0.9, `DARKEN_GRID` 0.15, `BACKGROUND_INTENSITY` 0.8 and `DARKEN_COLOUR` 0.25 are a guide's, as the
+  earlier project recorded them. reap hasn't seen any of the five on a Nova.
 - **A models file edited by hand** is refused until `accept` writes it again, as a stored scan is.
 - **A `controller:` or `screen:` written into `profiles.yaml`** beside a models file is refused.

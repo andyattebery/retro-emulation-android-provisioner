@@ -84,6 +84,9 @@ match the device, which is circular.
 - **Maps** merge key by key.
 - **Scalars and lists** are replaced whole by the higher tier.
 - **`controller` and `screen`,** a model's facts, are replaced whole too: each is one device's record.
+- **A look in `shaders:`** merges as a map, so a tier can give one number of it. A tier that gives the look `presets`
+  starts it afresh: what the tiers below gave that name is dropped. Otherwise `shaders: {crt: {presets: [crt/crt-royale]}}`
+  would keep the built-in numbers, which that preset doesn't have ([settings.md](settings.md#shaders)).
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
@@ -166,6 +169,12 @@ reap validates each tier and each device's merged result before doing anything:
   applies to the whole handheld, so it has no per-app, per-core or per-system value". `folders` isn't
   allowed under a core's or a system's: "a folder setting applies to an app or to every app; set it under
   settings or apps.<app>.settings".
+- **Shaders:** in each tier, a look's name has a name's form and isn't `none`, it holds only `presets` and `parameters`,
+  `presets` is a list of one pack preset, and each parameter is a number. Once the tiers merge, every look has `presets`,
+  and every `display.shader` value is `none` or a name in the table. A look one of your tiers touches is then checked
+  against RetroArch's shader facts ([scanning.md](scanning.md#the-shader-pack)): its preset is in the pack and usable, and
+  its passes declare each parameter id. The built-in looks aren't checked on each run: a test holds them to the facts.
+  A number isn't checked against the parameter's range ([settings.md](settings.md#shaders)).
 - **A `device.*` setting, a `folders.*` setting and a number a rule reads** each have a value once the tiers merge; one with
   no built-in default is an error naming it. Any other setting may have none, and reap then leaves it alone
   ([settings.md](settings.md#a-setting-with-no-default)).
@@ -221,6 +230,9 @@ Beside a `display.resolution_scale` of `auto` is what it comes to on this device
 `auto (3)` for one app's own. What `display.integer_scale` gives each system isn't shown: `reap plan` says it beside each file
 it changes.
 
+A look is a row for its `presets` and one for each number, each with the tier that set it: `shaders.crt.parameters.sat
+1.1  built-in model profile "rp-nova"`.
+
 A built-in setting for one app, core or system shows `(unused)` where you set that setting for every app, since any value of
 yours beats a built-in one ([settings.md](settings.md#overrides-for-one-app-core-or-system)).
 
@@ -259,7 +271,9 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
-| `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target` or `resolution_scale_max` ([settings.md](settings.md#display)). |
+| `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target`, `resolution_scale_max` or `shader` ([settings.md](settings.md#display)). |
+| `shaders.<name>.presets` | a list of one pack preset | built in for `crt`, `lcd-grid` and `game-boy` ([defaults.md](defaults.md#shaders)) | The preset a look loads, by its path in RetroArch's shader pack ([settings.md](settings.md#shaders)). |
+| `shaders.<name>.parameters.<id>` | number | the preset's own, but for `crt`'s two | A number for one of the preset's parameters. |
 | `profiles[].name` | string | — | A name for this profile. `config show` names it, and for a profile that matches by serial, `reap -d <name>` selects that device. |
 | `profiles[].match` | map | — | The keys described under [Matching a device](#matching-a-device). |
 | `profiles[].controller` | controller facts | built in for the target models, from `data/models/` ([defaults.md](defaults.md#model-profiles)) | A model's pad: its arrangement switch, and in each arrangement its identity and what each slot sends ([devices.md](devices.md#controllers); the fields are in [scanning.md](scanning.md#the-facts)). Only in a profile that matches by model or serial. |
