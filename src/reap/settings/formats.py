@@ -10,9 +10,10 @@ from collections.abc import Iterator
 from typing import Protocol
 from xml.sax.saxutils import escape, unescape
 
+from reap.appdata import parse_lines
 from reap.errors import ReapError
 
-FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
+FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
 
 _BOM = "\ufeff"
 _LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
@@ -396,6 +397,37 @@ class _FlycastMapping:
         return self._ini.render()
 
 
-_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml] | type[_FlycastMapping]] = {
-    handler.format: handler for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml, _FlycastMapping)
+class _ShaderPreset:
+    """shader_preset: RetroArch's preset syntax, `#reference` lines and `key = "value"` lines, read by the rules of
+    its own parser (reap.appdata.parse_lines). A preset isn't a file of independent keys: a line left from another
+    look changes this one. So reap never edits one in place: `set` refuses, and a preset is written whole
+    (docs/topics/writing.md#retroarchs-shader-presets). `text` is the file as text, a byte that isn't UTF-8 kept as it
+    is, for reap.appdata.loaded_text to say what RetroArch would load from it."""
+
+    format = "shader_preset"
+
+    def __init__(self, data: bytes):
+        self._data = data
+        self.text = data.decode("utf-8", "surrogateescape")
+        try:
+            self.references, self._entries = parse_lines(self.text)
+        except ValueError as exc:
+            raise FormatError(f"{self.format}: {exc}") from None
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        return self._entries.get(key[0]) if len(key) == 1 else None
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        raise FormatError(f"{self.format}: a preset is written whole, never one line of it")
+
+    def keys(self) -> list[tuple[str, ...]]:
+        return [(name,) for name in self._entries]
+
+    def render(self) -> bytes:
+        return self._data
+
+
+_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml] | type[_FlycastMapping] | type[_ShaderPreset]] = {
+    handler.format: handler
+    for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml, _FlycastMapping, _ShaderPreset)
 }

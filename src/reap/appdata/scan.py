@@ -672,7 +672,7 @@ def spelled(key: Key, value: Any) -> str:
 
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
 # reap's handler keeps one key per line in each
-_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping")
+_LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
 ONE_ACTION_FORMATS = ("flycast_mapping",)  # a file whose app gives an input one action: of two binds on it, one goes
 
 

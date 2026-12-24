@@ -259,7 +259,7 @@ _NUMBER = re.compile(
 )
 
 
-def _number(text: str) -> float:
+def number(text: str) -> float:
     """A value's text as RetroArch reads it into a parameter, `(float)strtod(text, NULL)`: the number the text starts
     with, in decimal or in hex, or an infinity or a NaN, and 0 when it starts with none (libretro-common/file/
     config_file.c, config_get_float)."""
@@ -545,7 +545,7 @@ def resolve_preset(facts: ShaderFacts, preset: str, holds: Callable[[str], bool]
     def lay(file_path: str, file: ShaderPreset | ShaderValues) -> None:
         for name, text in file.values.items():
             if name in values:
-                values[name] = _number(text)
+                values[name] = number(text)
             if name in textures:
                 target = shader_path(file_path, text)
                 if target is None:

@@ -8,6 +8,7 @@
 - `native`: a native size, a core's for one system or an app's;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
 - `shaders`: an app's shader facts, data/shaders/<app>.json, and a preset as RetroArch loads it;
+- `presets`: a shader preset file on a device, by what RetroArch would load from it;
 - `apps`: Apps, which loads each of an app's files once;
 - `common`: what those share.
 
@@ -111,6 +112,19 @@ from reap.appdata.scan import (
     system_json,
     you_pick,
 )
+from reap.appdata.presets import (
+    Loaded,
+    LoadedPass,
+    LoadedTexture,
+    Unfollowed,
+    differences,
+    loaded_pack,
+    loaded_text,
+    number_line,
+    number_text,
+    parse_lines,
+    preset_text,
+)
 from reap.appdata.screen import Screen, ScreenFacts, screen_from, screen_json, stored_rate
 from reap.appdata.settings import NO_SHADER, RULES, SETTING_TYPES, Setting, load_settings, shader_name
 from reap.appdata.shaders import (
@@ -133,6 +147,7 @@ from reap.appdata.shaders import (
     dump_shaders,
     float32,
     load_shaders,
+    number,
     resolve_preset,
     save_shaders,
     shader_path,
