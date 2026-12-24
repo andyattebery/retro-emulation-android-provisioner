@@ -198,7 +198,7 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   doesn't write yet.
 - **`filter`, `backend` and `resolution_scale` have no built-in default:** each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
-  `auto` ([defaults.md](defaults.md#chipset-profiles)).
+  `auto`, and on the Snapdragon 865 RetroArch's backend to `vulkan` ([defaults.md](defaults.md#chipset-profiles)).
 - **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
   ([Values reap works out](#values-reap-works-out)). The share, the target and the most are what those go by, so you can
   set each for one app too, and the share for one system.

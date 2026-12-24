@@ -25,7 +25,7 @@ screen; PPSSPP's portrait layout; 120 Hz; a way to hand a managed setting back t
 **Starts from:** `main` with the system-set work merged (`claude/rp5-system-set-24329e`, built and queued for its merge). That work
 makes the two chipset profiles, and puts the tests' made-up device on a chip in no family.
 
-**Status: approved by the user, 2026-12-24 00:42 CST ("Approve the plan"). Tasks 1 to 8, 11 and 12 are built; 9 and 10 wait on their device checks.** The code below was run in a scratch copy of
+**Status: approved by the user, 2026-12-24 00:42 CST ("Approve the plan"). Tasks 1 to 8, 11 and 12 are built, and 10 for the 865; 9, and 10 for the 8 Gen 2, wait on their device checks.** The code below was run in a scratch copy of
 `main` at `3be80b7` with the system-set branch at `c3b6e54` merged in, one commit for each task. Each commit passes the whole suite
 on both Pythons, and each task's new tests fail without its code. Task 12 was run on a merge with plan 3's branch at `61641d9`.
 49 faults were planted in the new code: the tests caught 44; four more are caught by tests added since, and the last was dead

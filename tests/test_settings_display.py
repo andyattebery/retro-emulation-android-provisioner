@@ -65,6 +65,14 @@ def test_a_known_chipset_fits_each_apps_scale_to_the_screen_under_its_ceiling(so
     assert {app: changes.get("InternalResolution", changes.get("rend.Resolution")) for app, changes in got.items()} == scales
 
 
+def test_retroarch_draws_with_vulkan_on_an_865_unless_you_say_otherwise():
+    assert display("retroarch", soc="SM8250")[0]["video_driver"] == "vulkan"
+    assert display("retroarch", soc="SM8250", backend="opengl")[0]["video_driver"] == "gl"  # yours for every app, over its for one
+    assert "GFXBackend" not in display("dolphin", soc="SM8250")[0]
+    for unchecked in ("QCS8550", ""):  # no device of the family has been tried
+        assert "video_driver" not in display("retroarch", soc=unchecked)[0]
+
+
 def test_your_ceiling_for_every_app_beats_a_chipsets_for_one():
     assert display("dolphin", soc="SM8250", resolution_scale_max=3)[0]["InternalResolution"] == "2"  # two reach 0.95 of 1080
 
