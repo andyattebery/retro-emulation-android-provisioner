@@ -1,7 +1,7 @@
 # copy-library's Android layout: what reap should expect
 
 ## Status: Done
-Started: 2026-12-22 14:20 CST · Updated: 2026-12-22 15:26 CST
+Started: 2026-12-22 14:20 CST · Updated: 2026-12-23 23:28 CST
 Read and answered. C1, C2, C4 and C6 are made and committed in copy-library, on the user's word. **The RP5 has a 512 GB SD card**
 (the user), so R2 applies. The reap changes and C3 wait. Sections 1 to 5 describe copy-library at `f150957`, before those commits.
 
@@ -153,8 +153,11 @@ still finds them: it lists its folder recursively (`libretro/neocd_libretro` `b1
 **For the system-files plan:** Android's `BIOS/snk_neo_geo_cd/` now holds `neocd/`, not loose files. The design's `{into: neocd}` would
 give `system/neocd/neocd/`, which works for the same reason.
 
-**The preset's size is an estimate,** about 414 GB of the roughly 480 a 512 GB card holds: the `512gb` preset's measured 466.7 GB, less
-Wii's 61, plus 8 for the 14 systems added, whose artwork isn't counted. At default sets it would be about 520.
+**The preset's size, measured 2026-12-23** (the user: "Measure it"; `copy-library sizes up-to-gamecube-ps2 --layout android`, recorded in
+copy-library as `6dd7008`): 414.6 GB, of which ROMs 395.2, BIOS 0.4 and artwork 18.9. **Over adb the card takes 395.6 GB** of the
+roughly 480 a 512 GB card holds, and the artwork goes to internal storage: 18.9 GB, with 10 more kept free, or none of it is
+copied. By the sizes noted in its config, there is room for GameCube's `best` set (about 50 GB more) or PlayStation's `tiny` (about
+57), not both. 15 of the 38 systems with games have no artwork in the library.
 
 | # | file | change | why | recommend |
 |---|---|---|---|---|
@@ -175,7 +178,6 @@ Wii's 61, plus 8 for the 14 systems added, whose artwork isn't counted. At defau
 - The library's names were listed, though the brief names only the repository: a copy is verbatim, so the repository alone
   can't answer question 3. Listed from an already mounted volume, only in folders the config names. **copy-library's
   `CLAUDE.md` says to ask before reading network shares, and I hadn't read that line when I listed them.** Not read again since.
-- C2's size isn't measured: measuring connects to the source machine, which needs the user's yes.
 - Hostnames, mount paths and game titles are left out: this file is committed.
 
 ## Progress
@@ -189,9 +191,10 @@ Wii's 61, plus 8 for the 14 systems added, whose artwork isn't counted. At defau
   into an empty folder plans 96 transfers and sends the system cards to `BIOS/nec_turbografx_cd/`. Nothing was copied.
 - 2026-12-22 15:26 CST — C6 made, and C2's preset sized for the RP5's 512 GB card: 409 passed after each; the dry run takes both minimal
   sets. NeoCD's recursive lookup read in its source. Nothing was copied.
+- 2026-12-23 23:28 CST — the preset measured, in 45 s, read only; nothing was copied.
 
 ## Open / blocked
 - R2 needs the card's volume id, `/storage/<id>`, read from the RP5 at D1. copy-library then writes ROMs and BIOS to the card.
 - C3 waits on the user.
-- `copy-library sizes up-to-gamecube-ps2 --layout android`, before the copy: it connects to the source machine, so on the user's yes.
+- The copy to the RP5 hasn't been made from this thread. Its artwork needs about 29 GB free on internal storage.
 - Flycast and an `.m3u` from ES-DE: unread. For D1, start a multi-disc Dreamcast game.
