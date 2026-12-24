@@ -70,7 +70,7 @@ PLAIN = frozenset({
     "importTexturePack", "importTexturePackZip",
 })
 # A row that shows only while another setting is on, by its setting: it counts as shown. Another row that isn't straight in its
-# section stops the scan: it may be there for a game's own settings alone, or on some devices.
+# section, or comes after a `return`, stops the scan: it may be there for a game's own settings alone, or on some devices.
 SOMETIMES = {
     "customAspectRatio": "Display Mode or FMV Aspect Ratio is Custom",
     "vrSize": "VR mode", "vrDistance": "VR mode", "vrHeight": "VR mode",
@@ -282,10 +282,11 @@ class _Tab:
                 self.left.append((path, call.start, call.end))
             elif call.name not in PLAIN:
                 raise ScanError(f"{at}: the Renderer tab shows {call.name}, which this scanner doesn't read")
-            if {*self.found} - before - {*SOMETIMES} and not self._straight(call, calls, text, (start, end)):
-                raise ScanError(f"{at}: {call.name} may not be there: it isn't straight in its section")
-            if {*self.found} - before and (left := _RETURN.search(text, start, call.start)):
-                raise ScanError(f"{at}: {call.name} may not be there: the return of line {kotlin.line(text, left.start())} may come before it")
+            if {*self.found} - before - {*SOMETIMES}:  # a row, or a part with one
+                if not self._straight(call, calls, text, (start, end)):
+                    raise ScanError(f"{at}: {call.name} may not be there: it isn't straight in its section")
+                if left := _RETURN.search(text, start, call.start):
+                    raise ScanError(f"{at}: {call.name} may not be there: the return of line {kotlin.line(text, left.start())} may come before it")
 
     def _straight(self, call: kotlin.Call, calls: list[kotlin.Call], text: str, body: tuple[int, int]) -> bool:
         """Whether a row, or a part with one, stands straight in its function, and in the sections and the parts the tab is

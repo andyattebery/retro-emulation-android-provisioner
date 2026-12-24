@@ -152,5 +152,7 @@ def test_what_a_list_names_is_passed_over_and_its_key_stays(monkeypatch):
     row = '                description = str("renderer.fxaa.description"),\n                field = "fxaa",\n            ) {\n                apply(s.copy(graphics = s.graphics.copy(fxaa = it)))\n'
     now = '                badge = s.display.showOverscan,\n                field = "fxaa",\n            ) {\n                applyFxaa(it)\n'
     assert scanned(TAB, row, now) == scanned()
+    waits = "    if (s.graphics.overlayArt.isNotBlank()) {\n"  # for another setting, in the other way to write it
+    assert scanned(TAB, waits, "    if (s.graphics.overlayArt.isBlank()) return\n    run {\n") == scanned()
     monkeypatch.setattr(armsx2settings, "NOT_SECRET", {*armsx2settings.NOT_SECRET, "shareToken"})
     assert key("shareToken", "int", "7") in scanned(SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n')

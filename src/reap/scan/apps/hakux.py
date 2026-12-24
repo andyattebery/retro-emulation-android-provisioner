@@ -228,7 +228,7 @@ class _Screen:
             straight = kotlin.column(self.text, call.start) == self.margin
             loose = call.name == "Text" and not _inside(call.start, in_rows)
             idle = call.name == "ListItem" and "clickable" not in call.named.get("modifier", "")
-            if call.name in {"Section", *LEFT} and not straight or loose or idle:
+            if call.name == "Section" and not straight or loose or idle:
                 # A heading in an `if` is there for some rows and not others. A Text in no row, or a ListItem that isn't
                 # `clickable`, could be a heading.
                 raise ScanError(f"{self._at(call.start)}: {call.name} where this can't tell which rows it is a heading for")
