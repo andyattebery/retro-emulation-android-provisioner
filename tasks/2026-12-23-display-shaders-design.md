@@ -1,8 +1,8 @@
 # Display, the shader piece: writing its design view
 
 ## Status: Done
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:45 CST
-The design is written, reviewed, revised, and its ten decisions settled. It waits for the user's approval as a whole.
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:52 CST
+The design is approved. Its plans, S1 to S4, are other sessions' work; none is written yet.
 
 ## Goal
 
@@ -129,10 +129,14 @@ How this run is done; what the design proposes is in the design.
     a record of what reap wrote. The switch, a key, keeps reap's rule for keys.
   - The backlog has the adopt follow-up, with the user's words, and its "waits on the user" line is now the approval.
 
+- 2026-12-24 00:52 CST: the user approved the design ("Approve"), the four decisions settled here included. Recorded in the
+  design's first paragraph. Sessions for plans S1 and S2 were proposed to the user; neither is started by this one.
+
 ## Open / blocked
 
-- **The user's approval of the design as a whole.** Nothing is planned or built before that. The four decisions
-  settled here (5, 7, 8, 9) are theirs to overturn.
-- **After approval:** S1 and S2 can be planned at once; S3 waits for both and for plan 4 in `main`.
+- **Nothing waits on this task.** S1 and S2 can be planned now, each from the design; S3 waits for both and for plan
+  4 in `main`; S4 for S3.
+- **This branch isn't in `main`.** The design, the review, this file and the backlog's lines are on
+  `claude/display-shaders-design-8180d0`; the orchestration session does the merge.
 - **Not in any check on the RP5:** the Nova's nine numbers, and Vulkan on the 8 Gen 2 models (the first design's
   check A there).

@@ -168,10 +168,6 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
   says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
   (docs/topics/scanning.md, "Keeping up with releases")
-- 2026-12-24 shader design → the user: the design's approval as a whole. Its ten decisions are settled, five by the
-  user's answers; four small ones were settled in the design at their request and are theirs to overturn: one note
-  where the driver is OpenGL, `simpletex_lcd` alone for the Game Boy, the stack for the Game Boy Color, and "reap
-  can't see the shaders" said only with a change. (plans/2026-12-24-display-shaders-design.md, "The decisions")
 
 ## Waits on a named plan
 
@@ -432,7 +428,11 @@ the item, and where the detail is.
 - 2026-12-23 native-sizes run → display plan 4: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
-- 2026-12-24 shader design → shader plan S1 (RetroArch's scanner), once the design is approved: the four preset
+- 2026-12-24 shader design → shader plan S2 (the shader pack's facts), the design approved on 2026-12-24: `reap-scan
+  shaders` reads the APK into `data/shaders/retroarch.json`, with its own download under `var/sources/`. Four decisions
+  in the design were settled without a card at the user's request (5, 7, 8, 9) and stand with its approval.
+  (plans/2026-12-24-display-shaders-design.md, section 3)
+- 2026-12-24 shader design → shader plan S1 (RetroArch's scanner), the design approved: the four preset
   places and the bundled shaders' place; the defaults of `video_shader_enable`, `video_smooth` and `video_driver`, read
   through `#if` with the Android build's defines. The scan still holds no values for `aspect_ratio_index`.
   (plans/2026-12-24-display-shaders-design.md, section 2)

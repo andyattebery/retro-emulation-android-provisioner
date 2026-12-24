@@ -6,7 +6,7 @@ What this is: the design of reap's shader piece, for the user to approve. Writte
 and the shader pack inside the APK reap installs. Reviewed by a thread that saw none of the conversation behind it
 (`tasks/2026-12-24-display-shaders-design-review.md`, "the review", 26 findings) and revised here to what it found.
 Its ten decisions were settled on 2026-12-24: five answered by the user on cards, one by a rule of theirs, and four
-small ones here, as they asked ("The decisions"). **Its approval as a whole is still to come. Nothing is built.** No device was used.
+small ones here, as they asked ("The decisions"). **The user approved it on 2026-12-24 00:52 CST.** Nothing is built. No device was used.
 
 What is settled and not reopened: the user's answers to the research (its section 7, answers 2, 3, 5, 6, 8 and 12, and
 section 8's designs A, B, C and F), and the first design's rulings R5, R6, R11 and R12. What this view takes from plan
