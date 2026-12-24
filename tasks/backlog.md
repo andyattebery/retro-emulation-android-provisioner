@@ -150,9 +150,6 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
-- 2026-12-23 display plan 3 → display plan 4: hakuX's ceiling for `display.resolution_scale: auto`. The approved chipset
-  profiles give it none, since it had no 1x size then, so it would get 2x on the RP5, 3x or 4x on the rest, where ARMSX2
-  is held to 1 and 2. Unmeasured. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
@@ -343,20 +340,8 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
-- 2026-12-23 display plan 3 → display plan 4: an app's own largest scale. hakuX stops at 4x and the setting takes 8; the
-  stored scan's `values` say so. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-23 display plan 3 → display plan 4: a by-hand display line whose value is the app's own default (the original
-  shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default. One isn't what
-  every new install has: ARMSX2's renderer, stored as `vulkan`, starts at `auto` without Vulkan 1.1.
-  (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-23 display plan 3 → display plan 4: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
+- 2026-12-23 display plan 3 → the next change to the melonDS family's scanner: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
   lines keep a typed path, or their readers gain it first. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-23 display plan 3 → display plan 4: a by-hand line that names a key should be Broken when a release takes the key's
-  `menu_path` away. A row that leaves the app's screen is only Changed today, and `accept` stores the loss.
-  (plans/2026-12-23-display-3-armsx2-hakux.md, "What the two readers leave")
-- 2026-12-23 display plan 3 → display plan 4's device step: follow ARMSX2's and hakuX's display lines in the apps. Their
-  labels and menu paths come from the source alone; nobody has seen them on a device.
-  (plans/2026-12-23-display-3-armsx2-hakux.md)
 - 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
   settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
   display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
@@ -385,16 +370,15 @@ the item, and where the detail is.
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
   `video_refresh_rate` at 120 and the panel pinned. Until then the recipe is offered and off.
   (tasks/2026-12-22-display-shaders-core-options-research.md, "The user's answers", 8)
-- 2026-12-24 display plan 4 → whoever reads ARMSX2's next release: its development version has the settings redesigned, Graphics API
-  included, and the scanner stops there. Its four by-hand display lines are for 3.0.5. (plans/2026-12-24-display-4-settings.md, Task 12)
+- 2026-12-24 display plan 4 → the first device without Vulkan 1.1: ARMSX2 starts at `auto` there, not the `vulkan` its stored scan
+  has, so `display.backend: vulkan` isn't listed though the app has it otherwise. Both known chipsets have 1.1.
+  (src/reap/settings/wanted.py, `_route`)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
   `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-24 display plan 4 → its Task 9, once `devices.md` checks 16 and 17 pass: `display.integer_scale: true` as the built-in
   default. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-24 display plan 4 → its Task 10, once `devices.md` check 52 passes on a device of each chipset family: Vulkan as
   RetroArch's backend on both. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-24 display plan 4 → its Task 12, once display plan 3 is in `main`: ARMSX2's and hakuX's by-hand display lines.
-  (plans/2026-12-24-display-4-settings.md)
 - 2026-12-23 display design revision → any device with RetroArch started once: check 53, the multiple RetroArch shows against the
   rule's; and whether shared storage ignores case, which no default waits on. (plans/2026-12-22-display-first-pieces-design.md,
   "Device checks before a default ships")
