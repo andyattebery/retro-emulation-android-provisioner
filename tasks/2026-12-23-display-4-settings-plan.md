@@ -1,8 +1,9 @@
 # Display plan 4: writing the plan for the settings, the rules, the mapping lines and the chipset profiles
 
 ## Status: Done
-Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:40 CST
-The plan is written and committed: `plans/2026-12-24-display-4-settings.md`. Nothing is built; it waits for the user's approval.
+Started: 2026-12-23 23:54 CST · Updated: 2026-12-24 00:42 CST
+The plan is written and committed: `plans/2026-12-24-display-4-settings.md`. The user approved it. Nothing is built:
+Task 1 starts once the system set is in `main`.
 
 ## Goal
 The implementation plan for plan 4 of the display design (`plans/2026-12-22-display-first-pieces-design.md`, read at `762baee` on
@@ -37,7 +38,7 @@ The implementation plan for plan 4 of the display design (`plans/2026-12-22-disp
   both 1x sizes; every commit run again on both Pythons, and the plan replayed in both orders.
 - 2026-12-24 00:40 CST: the user answered the plan's one question: a by-hand line for a value the app starts with is left out. The plan
   was written that way, so no code changed.
+- 2026-12-24 00:42 CST: the user approved the plan ("Approve the plan").
 
 ## Open / blocked
-- The user: approve the plan.
 - Every task waits on the system set's merge into `main`; Task 9 also on device checks 16 and 17, Task 10 on check 52 (the design's A), Task 12 on display plan 3's merge.
