@@ -1,9 +1,11 @@
 # Display: the order its branches merge in
 
-## Status: In progress
-Started: 2026-12-23 12:12 CST · Updated: 2026-12-23 12:20 CST
-Step 1 is done: plan 1 is in `main` (`0818337`). Step 2 is ready: this branch has `main` merged in and is clean against
-it. This thread has merged nothing into `main`; each such merge still needs the user's yes.
+## Status: Done
+Started: 2026-12-23 12:12 CST · Updated: 2026-12-23 23:48 CST
+The order was set and followed for the display branches: plan 1, this thread's documents, the review and plan 2 are in
+`main`; plan 3 is building. The orchestration session ("Orchestrator 2") took the order over for every branch on
+2026-12-23, on the user's word to it, and its "Merge order" section in `tasks/2026-12-22-gc-ps2-rp5.md` is the one that
+stands. This thread merged nothing into `main`.
 
 ## Goal
 
@@ -66,13 +68,10 @@ order they go into `main` in, from how they actually conflict, and tell each ses
   clean on top) and will ask the user for steps 2 and 3. It asks for one message when a later display branch is ready
   for `main`, since the plan threads' notes reach this thread and not it. My own report of step 2 to the old
   orchestration thread was refused by auto mode and never sent; the new one didn't need it.
+- 2026-12-23 ~13:00 CST: the orchestration session took over the order for all unmerged branches and asked this thread
+  to stop asking the user about merges and not to commit until its branch was in. It merged this branch as `c985fe5`.
+- 2026-12-23 23:48 CST: plan 2 is in `main` too (`8ec8798`, checked here: Genesis Plus GX's stored facts carry `native`). Closed.
 
 ## Open / blocked
 
-- Waits on the user: a yes for each merge into `main`, given in the orchestration thread; and the approval of plan 3.
-- Waits on the user: a yes to merge this branch into `main` (step 2), then the review branch (step 3), which the new
-  orchestration session asks for and carries out.
-- This thread's part from here: tell that session when plan 2, then plan 3, is ready for `main`, with the branch and
-  commit.
-- Not checked by this thread: that plan 1's and plan 2's six conflicts are all "keep both sides", which both sessions
-  report; and any test run on a merged result. The session that merges second runs the suites.
+- Nothing here. Plan 3's merge and plan 4 are the orchestration session's to place.
