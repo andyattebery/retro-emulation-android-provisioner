@@ -35,6 +35,7 @@ from reap.state import DeviceState
 from reap.workspace import Workspace
 from tests.apkbuild import make_apk
 from tests.fakes import FakeDevice, device_props
+from tests.test_appdata import NOVA_SCREEN
 from tests.test_settings_formats import CFG as TASK_1_CFG, ES
 
 STORAGE = "/storage/emulated/0"
@@ -100,15 +101,20 @@ def planned(tmp_path, key, package, outcome="unchanged", target_sdk=28, permissi
     return AppPlan(Want(key, "pack", None, package, False, None), outcome, package, installed, inspect_apk(path), path, None)
 
 
-def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None):
-    """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`."""
+def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None, held=(1600, 1000)):
+    """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`. The model's
+    screen is `held` as it's held, whatever its shipped facts say: by default a made-up size at which none of these tests'
+    systems nearly fills it in whole steps. None is a model whose screen hasn't been read."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     builtin, user = load_configs(ctx)
     facts = read_facts(dev)
     state = DeviceState.load(ctx.workspace.device_dir(facts.serial) / "state.json")
-    run = DeviceRun(ctx, dev, facts, resolve(builtin, user, facts), Pack("v7.19.0", ()), installed_packages(dev), state)
+    resolved = resolve(builtin, user, facts)
+    screen = {"name": "Built-in Screen", "held": list(held), "panel": list(held), "rates": [60]} if held else None
+    resolved.values["screen"] = {**NOVA_SCREEN, "screens": [screen]} if screen else None
+    run = DeviceRun(ctx, dev, facts, resolved, Pack("v7.19.0", ()), installed_packages(dev), state)
     earlier = {"apps": StepPlan("apps", data=AppsPlan(tuple(apps))), "grants": StepPlan("grants", data=list(grants))}
     return SimpleNamespace(dev=dev, run=run, earlier=earlier, step=step or SettingsStep(), ws=ctx.workspace)
 
@@ -1212,6 +1218,13 @@ def test_a_mapping_that_does_not_load_is_that_apps_problem(tmp_path, nova):
     plan = SettingsStep(apps=Apps(apps_dir)).plan(nova.run, nova.earlier)
     assert plan.failed and len(plan.problems) == 1 and plan.problems[0].startswith("retroarch: retroarch.yaml:")
     assert plan.lines == [MODE_LINE]
+
+
+def test_a_model_whose_screen_hasnt_been_read_is_noted_once(tmp_path):
+    note = "no screen facts for this model: nothing that depends on the screen is worked out"
+    for held, notes in ((None, [note]), ((1600, 1000), [])):
+        b = bench(tmp_path, nova_device(), [], held=held)
+        assert b.step.plan(b.run, b.earlier).notes == notes
 
 
 def test_the_mode_alone_is_a_change_on_a_device_with_nothing_else(tmp_path):

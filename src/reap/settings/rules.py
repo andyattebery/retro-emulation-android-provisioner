@@ -1,0 +1,83 @@
+"""The rules that work a derived value out (docs/topics/settings.md#values-reap-works-out): each gives one of the
+setting's plain values, for one app or one system, from the screen apps open on, the size the picture is drawn at, and the
+other settings in effect there."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from reap.appdata import Native, Screen, StoredScan, screen_from
+
+_SHAPES = {"4:3": 4 / 3, "16:9": 16 / 9}  # display.aspect's fixed ones; `original` is the picture's own
+
+
+@dataclass(frozen=True)
+class Fit:
+    """What a rule goes by besides the settings: the `screen` apps open on, None where the model's hasn't been read, and
+    the `native` size the picture is drawn at. That is None where there is no one size: an app that runs many systems, a
+    system whose games each have their own. `missing` says why, where reap should know the size and doesn't."""
+
+    screen: Screen | None = None
+    native: Native | None = None
+    missing: str | None = None
+
+
+def screen_of(values: dict[str, Any]) -> Screen | None:
+    """The screen apps open on, where the config's model has screen facts."""
+    data = values.get("screen")
+    return screen_from(data).screens[0] if data else None
+
+
+def app_fit(screen: Screen | None, stored: StoredScan | None) -> Fit:
+    """What a rule goes by for an app: its 1x size, from its stored scan. An app without one has a size reap doesn't know."""
+    return Fit(screen, missing="its 1x size isn't known") if stored is None else Fit(screen, stored.facts.native)
+
+
+@dataclass(frozen=True)
+class Derived:
+    """A rule's answer: one of the setting's plain values, or None where the rule has nothing to go by, and why."""
+
+    value: Any
+    why: str | None = None
+
+
+def _integer_fit(fit: Fit, values: dict[str, Any]) -> Derived:
+    """Whether the largest whole multiple of the frame that fits the screen reaches display.integer_scale_share of the
+    picture that fills it. RetroArch's own arithmetic at its defaults: the width is the height times the shape, rounded, and
+    nothing is scaled in whole steps where one step doesn't fit (gfx/video_driver.c:2432-2459, :2557-2559 at v1.22.2)."""
+    aspect = values.get("display.aspect", "original")
+    if fit.native is None or aspect == "stretch":
+        return Derived(False)
+    width, height = fit.screen.held
+    rows = fit.native.size[1]
+    columns = math.floor(rows * _SHAPES.get(aspect, fit.native.aspect) + 0.5)
+    fills = min(width / columns, height / rows)
+    times = math.floor(fills)
+    if times == 0:
+        return Derived(False, "1x is larger than the screen")
+    return Derived(times / fills >= values["display.integer_scale_share"], f"{times}x is {times / fills:.1%} of the screen")
+
+
+def _resolution_fit(fit: Fit, values: dict[str, Any]) -> Derived:
+    """The smallest whole multiple of the app's 1x height that reaches display.resolution_target of the height its picture
+    is shown at, up to display.resolution_scale_max. Its picture is as high as the screen, or less where the screen is too
+    narrow for the app's shape."""
+    if fit.native is None:
+        return Derived(None)
+    width, height = fit.screen.held
+    shown = min(height, width / fit.native.aspect)
+    target, most = values["display.resolution_target"], values["display.resolution_scale_max"]
+    reaches = max(1, math.ceil(target * shown / fit.native.size[1]))
+    why = f"{reaches} reaches {target} of {round(shown)} lines"
+    return Derived(min(reaches, most), why if reaches <= most else f"{why}; ceiling {most}")
+
+
+HANDLERS: dict[str, Callable[[Fit, dict[str, Any]], Derived]] = {"integer_fit": _integer_fit, "resolution_fit": _resolution_fit}
+
+
+def work_out(rule: str, fit: Fit, values: dict[str, Any]) -> Derived:
+    """The rule's answer for the settings' `values` in effect, by name. Nothing where the screen hasn't been read."""
+    return HANDLERS[rule](fit, values) if fit.screen is not None else Derived(None)

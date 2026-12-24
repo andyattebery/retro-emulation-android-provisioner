@@ -5,13 +5,14 @@ import pytest
 import yaml
 
 from reap.appdata import (
-    Alternative, Apps, Binds, Build, Chords, DeviceKey, Facts, Key, Mapping, Place, Route, Setting, Source, StoredScan, data_dir,
-    load_model, load_settings,
+    Alternative, Apps, Binds, Build, ByHand, Chords, DeviceKey, Facts, Key, Mapping, Native, Place, Route, Screen, Setting, Source,
+    StoredScan, data_dir, load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.settings.encoders import HANDLERS, Unencodable
+from reap.settings.rules import Fit
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
 )
@@ -209,6 +210,42 @@ def test_a_value_is_written_as_the_apps_key_takes_it():
     assert one_setting(Setting("x.n", "number", min=1, max=8, whole=True), Key("a.ini", ("N",), "int"), 3) == "3"
     backend = Key("a.ini", ("B",), "enum", values=(("0", "OPENGL"), ("3", "VULKAN")), written_as="{value} ({label})")
     assert one_setting(Setting("x.b", "enum", ("opengl", "vulkan")), backend, "vulkan", {"opengl": "0", "vulkan": "3"}) == "3 (VULKAN)"
+
+
+SCALE = {
+    "x.scale": Setting("x.scale", "number", min=1, max=8, whole=True, derived={"auto": "resolution_fit"}),
+    "display.resolution_target": Setting("display.resolution_target", "number", min=0.5, max=2, input="resolution_fit"),
+    "display.resolution_scale_max": Setting("display.resolution_scale_max", "number", min=1, max=8, input="resolution_fit"),
+}
+SCREEN = Screen("Built-in Screen", (1920, 1080), (1080, 1920), (60,))
+
+
+def scaled(value, fit, mapping=None):
+    """What a made-up app gets for a scale of yours that a rule may work out."""
+    effects = {name: InEffect(given, "settings", True) for name, given in zip(SCALE, (value, 1.0, 8))}
+    mapping = mapping or Mapping("fakeapp", None, {"x.scale": Route("file", file="a.ini", key=("Scale",), encoder="text")})
+    return app_wanted("fakeapp", mapping, None, SCALE, effects, None, fit=fit)
+
+
+def test_a_derived_value_is_written_as_the_plain_one_its_rule_gives():
+    sized = Fit(SCREEN, Native((640, 480), 4 / 3))
+    assert [(c.value, c.why) for c in scaled("auto", sized)] == [("3", "3 reaches 1.0 of 1080 lines")]
+    assert [(c.value, c.why) for c in scaled(5, sized)] == [("5", None)]  # yours, past what the rule would give
+
+
+def test_a_rule_with_nothing_to_go_by_leaves_the_setting_alone():
+    assert scaled("auto", Fit(SCREEN)) == []  # an app with no one size
+    assert scaled("auto", Fit(None, Native((640, 480), 4 / 3))) == []  # the step says once that the screen isn't known
+    assert scaled("auto", Fit(SCREEN, missing="its size isn't known")) == [Note("fakeapp x.scale: its size isn't known")]
+    assert scaled("auto", Fit(None, missing="its size isn't known")) == []
+
+
+def test_an_app_set_by_hand_whose_size_is_unknown_gets_one_note_for_what_rules_would_give():
+    by_hand = Mapping("fakeapp", None, {}, by_hand=ByHand("in its settings"))
+    unknown = Fit(SCREEN, missing="its size isn't known")
+    assert scaled("auto", unknown, by_hand) == [Note("fakeapp: its size isn't known, so reap can't work out x.scale for it")]
+    assert [i.text for i in scaled(2, unknown, by_hand)] == ["x.scale = 2, in its settings"]
+    assert scaled("auto", Fit(None, missing="its size isn't known"), by_hand) == []
 
 
 def test_a_value_the_app_has_none_for_is_a_note_and_nothing_written():

@@ -28,6 +28,7 @@ from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, 
 from reap.settings.formats import FormatError
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
+from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
     _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
 )
@@ -50,6 +51,7 @@ def _controller(run: DeviceRun) -> tuple[Controller | None, str]:
     data = run.values.get("controller")
     controller = controller_from(data, profile=run.facts.codename or "device") if data else None
     return controller, text(run.values["device"]["controller_mode"])
+
 
 
 def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: PackageInfo | None) -> list[str]:
@@ -164,7 +166,8 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             was = "(absent)" if old is None else repr(old)
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
-            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}")
+            why = f"   ({change.why})" if change.why is not None else ""
+            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}{why}")
     for folder in work.moves:
         if folder.stays:
             lines.append(
@@ -204,6 +207,8 @@ class SettingsStep:
         controller, mode = _controller(run)
         mode_plan = plan_mode(run.device, controller, mode)
         notes = [note for note in (mode_plan.note, arrangement_for(controller, mode)[1]) if note]
+        if screen_of(run.values) is None:
+            notes.append("no screen facts for this model: nothing that depends on the screen is worked out")
         problems: list[str] = []
         works: list[AppWork] = []
         apps: AppsPlan = earlier["apps"].data
@@ -264,6 +269,7 @@ class SettingsStep:
             first_install_time=info.first_install_time if info is not None else None,
         )
         arrangement = arrangement_for(*_controller(run))[0]
+        fit = app_fit(screen_of(run.values), stored)
         table = self.apps.folders()
         roms = _rom_folders(run.values, effects, table, key, storage)
         known = _known_rom_folders(run.resolved, self.settings, table, key, storage)
@@ -277,7 +283,7 @@ class SettingsStep:
 
         wanted = app_wanted(
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
-            system_files=list(_system_file_folders(run.values, key, yours).values()),
+            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit,
         )
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]

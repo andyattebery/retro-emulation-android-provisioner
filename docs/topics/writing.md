@@ -78,7 +78,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
-  path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`.
+  path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
+  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`.
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
@@ -89,7 +90,9 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
   closes.
-- **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app.
+- **`note`** and **`problem`:** as for every step. A problem stops only what it names: a file, or an app. A device whose
+  model has no screen facts gets one note, `no screen facts for this model: nothing that depends on the screen is worked
+  out` ([settings.md](settings.md#values-reap-works-out)).
 
 ## The controller mode
 

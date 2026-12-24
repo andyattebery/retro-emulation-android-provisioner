@@ -147,8 +147,8 @@ For each:
 They're the `screen` block of the model's file, `src/reap/data/models/<profile>.json`
 ([scanning.md](scanning.md#the-facts)), `null` until `reap-scan models probe --screen` has read a device of the
 model. reap attaches it to the model's built-in profile as `screen:` when it loads, and a profile of your own may
-hold one ([configuration.md](configuration.md#validation)). Nothing reads it yet: it's for the display settings
-([spec.md](../spec.md#planned-later-revisions)).
+hold one ([configuration.md](configuration.md#validation)). The rules that work a setting's value out go by the first
+screen's `held` ([settings.md](settings.md#values-reap-works-out)).
 
 | model | screen facts |
 |---|---|

@@ -300,9 +300,34 @@ An entry may hold two more fields:
 - **`input`** names the rule that reads the setting. Such a setting is a number, and reaches no app: no mapping routes it,
   `plan` never notes it, and no app set by hand is asked for it. It needs a built-in default.
 
-The rules are a closed vocabulary in `reap.appdata`, `integer_fit` and `resolution_fit`.
+The rules are a closed vocabulary in `reap.appdata`, `integer_fit` and `resolution_fit`, each with one handler in
+`reap.settings.rules`, which a test checks.
 The button positions, and the slots a mapping binds (the buttons and the eight stick directions), are
 closed vocabularies in `reap.appdata`, like the stored scan's: a value outside them is refused.
+
+### Values reap works out
+
+A rule gives a derived value's plain one from the screen apps open on ([devices.md](devices.md#screens)), the size the
+picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings it reads, in effect for that app or system.
+
+- **`integer_fit`** says whether to scale in whole steps, for one system on RetroArch. The picture's shape is the one
+  `display.aspect` asks for, the core's own under `original`, and its width is its height times that, rounded. With `n` the
+  largest whole multiple of the frame that fits the screen, and `f` the multiple that would fill it, the answer is true when
+  `n / f` is at least `display.integer_scale_share`. It's false where not even one step fits, under `stretch`, and where
+  there is no one size: for RetroArch itself, for a core, and for a system whose games each have their own. This is
+  RetroArch's own arithmetic while its two other whole-number keys, `video_scale_integer_axis` and
+  `video_scale_integer_scaling`, are at their defaults; reap doesn't manage those.
+- **`resolution_fit`** gives an app's resolution scale. The height its picture is shown at is the screen's, or the screen's
+  width over the app's own shape where that is less. The scale is the smallest whole number whose multiple of the app's 1x
+  height is at least `display.resolution_target` times that, and at most `display.resolution_scale_max`. The ceiling
+  bounds this answer only: a number you write is written as you wrote it.
+
+Where a rule has nothing to go by, the setting is left alone:
+
+- **no screen facts for the model:** one note for the device;
+- **an app with no one size,** such as a DS app, which draws two screens as you lay them out: nothing is said;
+- **an app whose size reap doesn't know,** since it has no stored scan (DuckStation, NetherSX2): one note, naming the
+  settings left out.
 
 ### A setting with no default
 

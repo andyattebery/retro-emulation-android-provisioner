@@ -15,6 +15,7 @@ from reap.appdata import (
 )
 from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
+from reap.settings.rules import Fit, work_out
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
 
@@ -56,7 +57,8 @@ class KeyChange:
     (`hotkeys.menu`, `folders.saves`) or a bind (`bind south`). `folder` is a folder reap creates before writing the
     key (a key move: the app may ignore a folder that isn't there). `scoped` names which of a scoped place's files
     it's in; `below` is what the key compares as where that file doesn't hold it: the wanted value of the file below
-    in a layered stack, or the instance's default."""
+    in a layered stack, or the instance's default. `why` is a rule's sentence for a value it worked out, which `plan`
+    prints beside the change."""
 
     file: str
     key: tuple[str, ...]
@@ -65,6 +67,7 @@ class KeyChange:
     folder: str | None = None
     scoped: Scoped | None = None
     below: str | None = None
+    why: str | None = None
 
 
 @dataclass(frozen=True)
@@ -125,25 +128,41 @@ def _join(items: list[str], word: str) -> str:
 
 
 def _by_hand(
-    by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
-    system_files: list[str],
-) -> list[Instruction]:
+    app: str, by_hand: ByHand, settings: dict[str, Setting], effective: _Effective, storage: str, roms: list[str],
+    system_files: list[str], fit: Fit,
+) -> list[Instruction | Note]:
     """Each value in effect once, with where the app sets them all, but for a folder set to `none` and a rule's input. `roms`
     and `system_files` are the folders `folders.roms` and `folders.system_files` name for the app, its systems' own; empty,
-    the setting's value is the folder."""
+    the setting's value is the folder. A value a rule can't work out for the app isn't listed: one note names those left out
+    since reap doesn't know the app's size."""
     own = {"folders.roms": roms, "folders.system_files": system_files}
-    got = []
+    got: list[Instruction | Note] = []
+    unsized: list[str] = []
     for name, setting in settings.items():
         if setting.device_wide or setting.input is not None or name not in effective:
             continue
         value = effective[name].value
+        if (rule := setting.rule_for(value)) is not None:
+            if fit.missing is not None:
+                unsized.append(name)
+                continue
+            value = work_out(rule, fit, _values(effective)).value
+            if value is None:
+                continue
         shown = your_folder(storage, value) if setting.group == "folders" else text(value)
         if shown is None:
             continue
         if own.get(name):
             shown = join_and(own[name])
         got.append(Instruction(name, f"{name} = {shown}, {by_hand.where}"))
+    if unsized and fit.screen is not None:  # without a screen no rule works anything out, which the step says once
+        got.append(Note(f"{app}: {fit.missing}, so reap can't work out {join_and(unsized)} for it"))
     return got
+
+
+def _values(effective: _Effective) -> dict[str, Any]:
+    """The values in effect alone, by name, as a rule reads them."""
+    return {name: each.value for name, each in effective.items()}
 
 
 def _shape(mapping: Mapping, stored: StoredScan | None) -> str:
@@ -306,13 +325,15 @@ def app_wanted(
     storage: str = "/storage/emulated/0",
     roms: list[str] | None = None,
     system_files: list[str] | None = None,
+    fit: Fit = Fit(),
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
     for each setting of yours it has no route for (one for all its hotkeys when it routes none), then its binds. A setting
     with no value is left alone. A mapping's `by_hand` block gives one instruction per setting instead, its folders on
-    `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any."""
+    `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any. A derived
+    value goes through its rule first, by `fit`: one the rule can't work out leaves its setting alone."""
     if mapping.by_hand is not None:
-        return _by_hand(mapping.by_hand, settings, effective, storage, roms or [], system_files or [])
+        return _by_hand(app, mapping.by_hand, settings, effective, storage, roms or [], system_files or [], fit)
     shape = _shape(mapping, stored)
     mod = _value(effective, "hotkeys.modifier", "none")
     got: list[KeyChange | Instruction | Note] = []
@@ -339,7 +360,16 @@ def app_wanted(
             got.append(Note(f"{app} {name}: {chord} is the hotkey modifier itself"))
             got.append(_route(app, settings[name], route, "none", mapping, stored, arrangement, None))  # or an earlier bind would stay
             continue
-        got.append(_route(app, settings[name], route, effective[name].value, mapping, stored, arrangement, chord))
+        value, why = effective[name].value, None
+        if (rule := settings[name].rule_for(value)) is not None:
+            derived = work_out(rule, fit, _values(effective))
+            if fit.missing is not None and fit.screen is not None:
+                got.append(Note(f"{app} {name}: {fit.missing}"))
+            if derived.value is None:
+                continue
+            value, why = derived.value, derived.why
+        change = _route(app, settings[name], route, value, mapping, stored, arrangement, chord)
+        got.append(replace(change, why=why) if isinstance(change, KeyChange) else change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, effective, arrangement)
     return _one_action_each(app, mapping, stored, got, mod)
@@ -361,7 +391,8 @@ def rescope(
         )
         if place is not None:
             got.append(KeyChange(
-                place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key))
+                place, change.key, change.value, change.label, scoped=scoped, below=below.get((change.file, change.key)),
+                why=change.why,
             ))
     return got
 
