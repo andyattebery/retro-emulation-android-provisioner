@@ -1,4 +1,5 @@
-"""ARMSX2's scanner: its hotkeys, controller binds and places, read from ARMSX2/ARMSX2's Kotlin, C++ and build files.
+"""ARMSX2's scanner: its hotkeys, controller binds, settings and places, read from ARMSX2/ARMSX2's Kotlin, C++ and build
+files.
 
 ARMSX2 (a PCSX2 fork) keeps its settings as one JSON string, `config.global`, in the private preferences file ARMSX2.xml,
 and pushes them into PCSX2-Android.ini at every game start (Settings.applyTo). So the INI is not a place: a value written
@@ -13,18 +14,21 @@ Files read:
 - runtime/MainActivityRuntime.kt: the preferences file's name, the three folder keys, the default data folder, the fixed
   BIOS folder, and the push at a game start; config/Settings.kt and native-lib.cpp: where the push goes; NativeApp.java:
   that the core is given the fixed BIOS folder;
+- the files of reap.scan.apps.armsx2settings, which reads the settings in config.global and what the Renderer tab shows
+  of them;
 - ui/onboarding/: the data and ROM folder picks, each with its persistable grant;
 - ui/memorycards/, ui/saves/ and pcsx2/Pcsx2Config.cpp: the memory card and save state folders. The core would take
   others from [Folders] in the INI, but the app's own screens read the folders under the data folder, so nothing moves
   these places but the data folder;
+- pcsx2/GS/: the size of a game's picture at a resolution of 1x, and its shape;
 - app/build.gradle.kts and tools/build-release-apk.sh: the build. The source names no current version: the script passes
   one in, which ARMSX2's release workflow takes from the tag, so the version is the release's name.
 
 The release is the one the pack installs: ARMSX2's workflow tags a commit before it builds, and leaves a draft.
 
 The sweep marks a file by the type's name, by MainActivityRuntime.prefs, the one accessor the app shares, or by
-RecentGamesAccess.prefs. Every marked file is listed as unread with its reason, ControllerMappings.kt too, since only
-its two lists are read.
+RecentGamesAccess.prefs. Every marked file is listed as unread with its reason, those read for one thing too, such as
+ControllerMappings.kt for its two lists.
 
 A pin holds what a fact needs (a key's name, a function's, a folder's) and not the variables around it, so that a release
 that only tidies its code still scans. A `//` comment, or a `#` line in the script, never counts: what is commented out has
@@ -39,9 +43,10 @@ from pathlib import Path
 from reap.appdata import Alternative, Build, Facts, Input, Key, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
-from reap.scan.apps import android
+from reap.scan.apps import android, armsx2settings
 from reap.scan.apps.android import Layout, Spec, Unread
 from reap.scan.apps.cpp import find, strip_comment
+from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
 from reap.scan.gitcache import GitCache
 from reap.scan.models import KEYCODES
 from reap.scan.release import Release, pack_release
@@ -55,7 +60,7 @@ MAIN = ROOT + "app/src/main/java/"
 PKG = MAIN + "com/armsx2/"
 MAPPINGS = PKG + "input/ControllerMappings.kt"
 RUNTIME = PKG + "runtime/MainActivityRuntime.kt"
-CONFIG = PKG + "config/Settings.kt"
+CONFIG = armsx2settings.SETTINGS
 SETUP = PKG + "ui/onboarding/OnboardingScreen.kt"
 SETUP_MODEL = PKG + "ui/onboarding/OnboardingViewModel.kt"
 CARDS = PKG + "ui/memorycards/MemoryCardViewModel.kt"
@@ -63,11 +68,43 @@ STATES = PKG + "ui/saves/SaveCatalog.kt"
 NATIVE = ROOT + "app/src/main/cpp/native-lib.cpp"
 NATIVE_APP = MAIN + "kr/co/iefriends/pcsx2/NativeApp.java"
 CORE = "pcsx2/Pcsx2Config.cpp"
+VIDEO = "pcsx2/GS/GSState.cpp"
+MODES = "pcsx2/GS/GS.h"
+RENDERER = "pcsx2/GS/Renderers/Common/GSRenderer.cpp"
 GRADLE = ROOT + "app/build.gradle.kts"
 RELEASE_APK = ROOT + "tools/build-release-apk.sh"
-FILES = (MAPPINGS, RUNTIME, CONFIG, SETUP, SETUP_MODEL, CARDS, STATES, NATIVE, NATIVE_APP, CORE, GRADLE, RELEASE_APK)
+FILES = (MAPPINGS, RUNTIME, SETUP, SETUP_MODEL, CARDS, STATES, NATIVE, NATIVE_APP, CORE, GRADLE, RELEASE_APK, *armsx2settings.FILES)
 PREFS = "ARMSX2.xml"
 INI = "PCSX2-Android.ini"
+
+# A game's picture in the console's NTSC mode, which the resolution multiplies. The table has a field's lines, and two fields
+# make a frame. A PAL game draws up to 512 lines, one in a progressive mode 480 or more, and one that isn't interlaced 224.
+_NTSC = r"^static inline constexpr GSVector4i VideoModeOffsets\[6\] = \{\n\tGSVector4i::cxpr\("
+_CARRIED = (  # from the table's first row to the picture: the mode it is for, the table overscan off takes, the resolution
+    (MODES, r"^enum class GSVideoMode : u8\n\{\n\tUnknown,\n\tNTSC,$"),
+    (VIDEO, r"^\tvideomode = static_cast<int>\(videoModeIn\) - 1;$"),
+    (VIDEO, r"^\tconst GSVector4i offsets = !GSConfig\.PCRTCOverscan \? VideoModeOffsets\[videomode\] : "),
+    (RENDERER, r"^\tconst GSVector2i resolution = PCRTCDisplays\.GetResolution\(\);\n\tfs = GSVector2i\("
+     r"static_cast<int>\(static_cast<float>\(resolution\.x\) \* GetUpscaleMultiplier\(\)\),\n"
+     r"\t\tstatic_cast<int>\(static_cast<float>\(resolution\.y\) \* GetUpscaleMultiplier\(\)\)\);$"),
+)
+FRAME = Frame(
+    Read(VIDEO, _NTSC + r"(\d+), 224, ", (*_CARRIED, (VIDEO, r"^\tresolution\.x = std::min\(resolution\.x, offsets\.x\);$"))),
+    Stated(224 * 2, (
+        (VIDEO, _NTSC + r"\d+, 224, "),
+        (VIDEO, r"^\tconst bool is_full_height = interlaced \|\| "),
+        (VIDEO, r"^\tresolution\.y = std::min\(resolution\.y, is_full_height \? offsets\.y << 1 : offsets\.y\);$"),
+        *_CARRIED,
+    )),
+    Read(RENDERER, r"AspectRatioType::RAuto4_3_3_2\)\n\t\{\n\t\tif \(is_progressive\)\n\t\t\ttargetAr = 3\.0f / 2\.0f;\n"
+         r"\t\telse\n\t\t\ttargetAr = ([\d.]+)f / ([\d.]+)f;$"),
+)
+FRAME_AT = {(armsx2settings.SAVED_AS, name): default for name, default in (
+    ("showOverscan", "false"), ("aspectRatio", "1"),  # 1 is Auto
+    # A zoom above 100 takes the place of the crops.
+    ("stretchY", "100"), ("cropLeft", "0"), ("cropTop", "0"), ("cropRight", "0"), ("cropBottom", "0"), ("displayZoom", "100"),
+    ("enableWideScreenPatches", "false"), ("autoProgressiveScan", "false"),  # each for the games that have it
+)}
 
 # A label with an escape or a template isn't read: it isn't the text the app shows.
 _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
@@ -126,12 +163,12 @@ SPEC = Spec(
         ("bugreport/ReportCollector.kt", "reads two performance switches into a bug report"),
         ("bugreport/ReportHistory.kt", "the bug reports sent, in armsx2_bugreport"),
         ("config/AutoTuneStore.kt", "what auto-tune changed for each game"),
-        ("config/ConfigStore.kt", "config.global, the settings in one JSON string; config.game.<serial>, a game's own; and what is left of older versions' keys"),
+        ("config/ConfigStore.kt", "read for how config.global is saved; also holds config.game.<serial>, a game's own settings, and what is left of older versions' keys"),
         ("data/library/GameLibraryRepository.kt", "the game library's cache and recent games"),
         ("data/library/RecentGamesAccess.kt", "which apps may read the recent games"),
         ("data/library/RecentGamesAccessActivity.kt", "asks whether an app may read the recent games"),
         ("data/library/RecentGamesContentProvider.kt", "shares the recent games with other apps"),
-        ("i18n/I18n.kt", "the app's language"),
+        ("i18n/I18n.kt", "read for the labels in English; also holds the app's language"),
         ("input/AxisMapping.kt", "an axis map per controller, keyed by its descriptor"),
         ("input/ControllerMappings.kt", "read for its two lists; also holds stick, trigger, gyro, rumble and turbo keys, mapping profiles, and player 2's and per-game binds"),
         ("input/Lightgun.kt", "the light gun"),
@@ -183,7 +220,8 @@ SPEC = Spec(
         ("org/libsdl/app/HIDDeviceManager.java", "SDL's sample Android project, kept with its source and not built into the app"),
     ),
     beyond=(
-        "ARMSX2.xml's other keys, among them config.global, the app's settings in one JSON string, and Discord and RetroAchievements sign-in data",
+        "ARMSX2.xml's other keys, among them config.game.<serial>, a game's own settings, and Discord and RetroAchievements sign-in data",
+        "two settings in config.global that hold more than one value, dev9EthHosts and shaderChainParams, and a custom resolution, any whole percentage from 25 to 800",
         "a new key in a file the sweep lists, and a file that reaches the preferences with none of the sweep's marks on one line: by another helper, or by the accessor written some other way",
         "setup's SD card choice, which moves the data folder to the card's own Android/data/com.armsx2/files with no picker and no grant, in systemDir alone",
         "a data folder moved back to Internal, or a ROM folder taken out of the library: the app keeps its grant on it",
@@ -212,10 +250,13 @@ def scan(tree: Tree) -> Scan:
     version, where["version"] = _version(tree.release, lines)
     places = _places(lines, where)
     keys = _hotkeys(lines[MAPPINGS], where) + _binds(lines[MAPPINGS], where) + _folder_keys(lines[RUNTIME], where)
+    keys += armsx2settings.keys(tree.read, PREFS, where)
     where["input"] = f"{MAPPINGS}:{find(lines[MAPPINGS], 'put(physical, action.targetKeyCode)', MAPPINGS, 'the bind lookup')}"
     _pins(lines)
+    at_defaults(keys, FRAME_AT, where)
+    native, where["native"] = read_native(tree, FRAME)
     android.sweep(tree, SPEC, set(), set(), layout=LAYOUT)
-    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys)), where)
+    return Scan(Facts(build, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
 
 
 def _lines(text: str, path: str) -> list[str]:

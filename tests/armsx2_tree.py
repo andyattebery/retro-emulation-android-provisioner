@@ -1,0 +1,312 @@
+"""ARMSX2's settings files, made up in the shape of its source at 3.0.5: what reap.scan.apps.armsx2settings reads."""
+
+from reap.scan.apps import armsx2settings
+
+SETTINGS_KT = """package com.armsx2.config
+
+data class Dev9HostMapping(
+    val name: String,
+)
+
+/** RetroAchievements (one of the emulator core's settings). */
+data class AchievementsSettings(
+    val enabled: Boolean = true,
+)
+
+data class EmuCoreSettings(
+    val achievements: AchievementsSettings = AchievementsSettings(),
+    val dynamicPacing: Boolean = false,  // only a game has it
+)
+
+data class DisplaySettings(
+    val gsSplitChoice: Int = Settings.THREAD_AUTO,
+    val showOverscan: Boolean = false,
+)
+
+data class OutputSettings(
+    /** 0 Stretch, 1 Auto, 2 4:3: saved by number, so never renumber. */
+    val aspectRatio: Int = 1,
+    val autoProgressiveScan: Boolean = false,
+    val cropLeft: Int = 0, val cropTop: Int = 0, val cropRight: Int = 0, val cropBottom: Int = 0,
+    val displayZoom: Int = 100,
+    val customAspectRatio: Float = 16f / 9f,
+    val deinterlaceMode: Int = 7,
+    val enableWideScreenPatches: Boolean = false,
+    val framerateNtsc: Float = 59.94f,
+    val renderer: String = "vulkan",
+    val stretchY: Int = 100,
+    val upscaleFloat: Float = 1.0f,
+)
+
+data class GraphicsSettings(
+    val displayBilinear: Int = 1,
+    val fxaa: Boolean = false,
+    val overlayArt: String = "",
+    val overlayOpacity: Int = 100,
+    val shaderChainEnabled: Boolean = false,
+    val shaderChainParams: Map<String, Map<String, Float>> = emptyMap(),
+)
+
+data class NetworkSettings(
+    val hosts: List<Dev9HostMapping> = emptyList(),
+    val localLinkRoomCode: String = "",
+)
+
+data class Settings(
+    val emuCore: EmuCoreSettings = EmuCoreSettings(),
+    val display: DisplaySettings = DisplaySettings(),
+    val output: OutputSettings = OutputSettings(),
+    val graphics: GraphicsSettings = GraphicsSettings(),
+    val network: NetworkSettings = NetworkSettings(),
+) {
+    private fun put(section: String, key: String, type: String, value: String) {
+        else NativeApp.setSetting(section, key, type, value)
+    }
+
+    fun applyTo() {
+        put("EmuCore/Speedhacks", "EECycleRate", "int", cpu.eeCycleRate.toString())
+    }
+
+    internal fun toGlobalJson(): JSONObject = toJson().apply { remove("dynamicPacing") }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("achievementsEnabled", emuCore.achievements.enabled)
+        put("dynamicPacing", emuCore.dynamicPacing)
+        put("gsSplitChoice", display.gsSplitChoice)
+        put("showOverscan", display.showOverscan)
+        put("aspectRatio", output.aspectRatio)
+        put("customAspectRatio", output.customAspectRatio.toDouble())
+        put("deinterlaceMode", output.deinterlaceMode)
+        put("framerateNtsc", output.framerateNtsc.toDouble())
+        put("renderer", output.renderer)
+        put("upscaleFloat", output.upscaleFloat.toDouble())
+        put("dev9EthHosts", JSONArray().apply {
+            network.hosts.forEach { h ->
+                put(JSONObject().apply { put("name", h.name) })
+            }
+        })
+        put("localLinkRoomCode", network.localLinkRoomCode)
+        // The picture's own.
+        put("displayBilinear", graphics.displayBilinear)
+        put("fxaa", graphics.fxaa)
+        put("overlayArt", graphics.overlayArt)
+        put("overlayOpacity", graphics.overlayOpacity)
+        put("shaderChainEnabled", graphics.shaderChainEnabled)
+        // What the 1x size was read at, besides.
+        put("stretchY", output.stretchY)
+        put("cropLeft", output.cropLeft)
+        put("cropTop", output.cropTop)
+        put("cropRight", output.cropRight)
+        put("cropBottom", output.cropBottom)
+        put("displayZoom", output.displayZoom)
+        put("enableWideScreenPatches", output.enableWideScreenPatches)
+        put("autoProgressiveScan", output.autoProgressiveScan)
+        put("shaderChainParams", shaderChainParamsToJson(graphics.shaderChainParams))
+    }
+
+    companion object {
+        const val THREAD_AUTO = 0
+        const val RENDERER_VULKAN = "vulkan"
+    }
+}
+"""
+STORE_KT = """package com.armsx2.config
+
+object ConfigStore {
+    private const val KEY_GLOBAL = "config.global"
+
+    fun saveGlobal(s: Settings) {
+        MainActivityRuntime.prefs.edit { putString(KEY_GLOBAL, s.toGlobalJson().toString()) }
+    }
+}
+"""
+TAB_KT = """package com.armsx2.ui.settings
+
+internal data class UpscaleOption(val value: Float, val label: String)
+
+internal val UPSCALE_OPTIONS = listOf(
+    // Fewer pixels than the console's own.
+    UpscaleOption(0.5f, "0.5x"),
+    UpscaleOption(1.0f, "Native"),
+    UpscaleOption(2.0f, "2x"),
+)
+
+@Composable
+fun RendererTab(state: MutableState<Settings>) {
+    val s = state.value
+    fun apply(updated: Settings) = InGameOverlay.saveSettings(updated)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        CollapsibleSection(str("renderer.section.displayResolution"), initiallyExpanded = true) {
+            RendererBackendSection(state)
+            SettingsDivider()
+            SegmentedRow(
+                label = str("renderer.gsBackThread.label"),
+                options = threadChoiceOptions(),
+                selectedIndex = s.display.gsSplitChoice,
+                field = "gsSplitChoice",
+            ) {
+                apply(s.copy(display = s.display.copy(gsSplitChoice = it)))
+            }
+            val upscaleIndex = if (showCustom) customIndex else presetIndex
+            SegmentedGridRow(
+                label = str("renderer.upscale.label"),
+                options = UPSCALE_OPTIONS.map { it.label } + str("renderer.upscale.custom"),
+                selectedIndex = upscaleIndex,
+                columns = 4,
+                onChange = { index ->
+                    val mult = UPSCALE_OPTIONS[index].value
+                    apply(s.copy(output = s.output.copy(upscaleFloat = mult)))
+                },
+                field = "upscaleFloat",
+            )
+            if (upscaleIndex == customIndex) {
+                IntSliderRow(
+                    label = str("renderer.upscale.customScale"),
+                    value = (s.output.upscaleFloat * 100f).roundToInt(),
+                    onChange = { pct -> apply(s.copy(output = s.output.copy(upscaleFloat = pct / 100f))) },
+                    field = "upscaleFloat",
+                )
+            }
+            SegmentedRow(
+                label = str("renderer.displayMode.label"),
+                // A new shape goes last.
+                options = listOf("Stretch", "Auto", "4:3"),
+                selectedIndex = s.output.aspectRatio.coerceIn(0, 2),
+                onChange = { apply(s.copy(output = s.output.copy(aspectRatio = it))) },
+                field = "aspectRatio",
+            )
+        }
+        CollapsibleSection(str("renderer.section.displayEffects")) {
+            SegmentedRow(
+                label = str("renderer.displayFilter.label"),
+                options = listOf(str("common.off"), "Smooth"),
+                selectedIndex = s.graphics.displayBilinear.coerceIn(0, 1),
+                onChange = { apply(s.copy(graphics = s.graphics.copy(displayBilinear = it))) },
+                field = "displayBilinear",
+            )
+            ToggleRow(
+                str("renderer.fxaa.label"),
+                s.graphics.fxaa,
+                description = str("renderer.fxaa.description"),
+                field = "fxaa",
+            ) {
+                apply(s.copy(graphics = s.graphics.copy(fxaa = it)))
+            }
+            com.armsx2.ui.common.ShaderChainSection(
+                enabled = s.graphics.shaderChainEnabled,
+                onEnabledChange = { apply(s.copy(graphics = s.graphics.copy(shaderChainEnabled = it))) },
+            )
+        }
+        CollapsibleSection(str("renderer.section.overlayArt")) {
+            OverlayArtSection(s) { apply(it) }
+        }
+    }
+}
+
+@Composable
+private fun OverlayArtSection(s: Settings, apply: (Settings) -> Unit) {
+    SegmentedGridRow(
+        label = str("renderer.overlayArt.label"),
+        options = options,
+        selectedIndex = selected,
+        field = "overlayArt",
+        onChange = { idx -> apply(s.copy(graphics = s.graphics.copy(overlayArt = paths[idx]))) },
+    )
+    if (s.graphics.overlayArt.isNotBlank()) {
+        IntSliderRow(
+            label = str("renderer.overlayArt.opacity"),
+            value = s.graphics.overlayOpacity.coerceIn(5, 100),
+            field = "overlayOpacity",
+            onChange = { apply(s.copy(graphics = s.graphics.copy(overlayOpacity = it))) },
+        )
+    }
+}
+"""
+BACKEND_KT = """package com.armsx2.ui.settings
+
+@Composable
+fun RendererBackendSection(state: MutableState<Settings>) {
+    val settings = state.value
+    val rendererIds = listOf("auto", "opengl", "vulkan")
+    SegmentedRow(
+        label = str("backend.graphicsApi.label"),
+        options = listOf(str("backend.renderer.auto"), "OpenGL", "Vulkan"),
+        selectedIndex = rendererIds.indexOf(settings.output.renderer).coerceAtLeast(0),
+        onChange = { index ->
+            val renderer = rendererIds[index]
+            InGameOverlay.saveSettings(settings.copy(output = settings.output.copy(renderer = renderer)))
+        },
+        field = "renderer",
+    )
+    if (settings.output.renderer == "vulkan") {
+        com.armsx2.ui.common.DriverManagerSection()
+    }
+}
+"""
+HUB_KT = """package com.armsx2.ui.settingshub
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel) {
+    ArmsTopBar(
+        title = scopeGame?.title ?: str("action.settings"),
+    )
+}
+
+private fun settingsSections() = listOf(
+    SettingsSection(SettingsCategory.General, "tab.app", "a"),
+    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),
+)
+
+@Composable
+private fun CategoryContent(category: SettingsCategory, viewModel: SettingsViewModel) {
+    when (category) {
+        SettingsCategory.General -> AppTab()
+        SettingsCategory.Graphics -> RendererTab(viewModel.settings)
+    }
+}
+"""
+ENGLISH_KT = """package com.armsx2.i18n
+
+private val BASE_EN: Map<String, String> = mapOf(
+    "action.settings" to "Settings",
+    "tab.app" to "App",
+    "tab.renderer" to "Renderer",
+    "common.off" to "Off",
+    "backend.graphicsApi.label" to "Graphics API",
+    "backend.renderer.auto" to "Auto",
+    "renderer.section.displayResolution" to "Display & Resolution",
+    "renderer.section.displayEffects" to "Display Effects",
+    "renderer.section.overlayArt" to "Overlay Artwork",
+    "renderer.gsBackThread.label" to "GS Multi-threading",
+    "renderer.upscale.label" to "Upscale",
+    "renderer.upscale.custom" to "Custom",
+    "renderer.upscale.customScale" to "Custom resolution scale",
+    "renderer.displayMode.label" to "Display Mode",
+    "renderer.displayFilter.label" to "Display Filter",
+    "renderer.fxaa.label" to "FXAA",
+    "renderer.fxaa.description" to
+        "Smooths jagged edges.",
+    "renderer.overlayArt.label" to "Overlay artwork",
+    "renderer.overlayArt.opacity" to "Overlay opacity",
+)
+
+val EN: Map<String, String> = BASE_EN + LSFG_EN
+"""
+SCRUBBER_KT = """package com.armsx2.bugreport
+
+class Scrubber {
+    companion object {
+        /** Settings that are removed outright. */
+        val DROPPED_SETTINGS = setOf("localLinkRoomCode", "micDevice1", "micDevice2")
+    }
+}
+"""
+SETTINGS_FILES = {
+    armsx2settings.SETTINGS: SETTINGS_KT,
+    armsx2settings.STORE: STORE_KT,
+    armsx2settings.TAB: TAB_KT,
+    armsx2settings.BACKEND: BACKEND_KT,
+    armsx2settings.HUB: HUB_KT,
+    armsx2settings.ENGLISH: ENGLISH_KT,
+    armsx2settings.SCRUBBER: SCRUBBER_KT,
+}

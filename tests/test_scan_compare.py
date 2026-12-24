@@ -80,6 +80,14 @@ def test_changed_values_are_json_so_none_and_empty_differ():
     ]
 
 
+def test_a_key_whose_place_in_the_apps_menus_moved_is_changed():
+    def facts(*menu_path):
+        return replace(OLD.facts, keys=(Key("a.cfg", ("speed",), "int", "1", label="Speed", menu_path=menu_path),))
+
+    report = compare("app", "v2", "c2c2c2c2", replace(STORED, facts=facts("Settings", "Video")), Scan(facts("Settings", "System"), OLD.where), set())
+    assert report.changed == ['key a.cfg speed: menu_path ["Settings", "Video"] -> ["Settings", "System"] (Config.cpp:15)']
+
+
 def test_a_changed_place_names_the_fields():
     moved = Place("file", format="ini", keys_from="own", at=(Alternative("shared", "App/a.cfg", "path_access"), Alternative("app_external", "a.cfg")))
     newer = make_scan({"speed": ("int", "1"), "turbo": ("bool", "false")}, places={"a.cfg": moved})

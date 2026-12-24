@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Callable, Mapping
 
@@ -128,8 +128,8 @@ class Unread:
 @dataclass(frozen=True, kw_only=True)
 class Layout:
     """Where an app's source keeps what the readers read, each a path from the repository's root. Only `settings` is
-    needed by every scanner: the rest are for the preference-screen readers, and an app with no such screens (hakuX,
-    whose screens are Compose) leaves them out."""
+    needed by every scanner: the rest are for the preference-screen readers. An app with no such screens leaves them out,
+    but for `strings` and `values` where its scanner reads the app's texts (hakuX, whose screens are Compose)."""
 
     settings: str  # the Gradle settings file; the modules it includes are folders beside it
     java: str = ""  # the folder classes are read from, ending in /: a custom class or a fragment is <java><its dotted name as folders>.kt
@@ -649,7 +649,7 @@ def fill_default(keys: list[Key], prefs: str, name: str, default: str) -> None:
     """A screen key with no android:defaultValue takes the code's default (firmware_settings_colour's 0)."""
     for index, key in enumerate(keys):
         if key.file == prefs and key.key == (name,) and key.default is None and key.type not in ("picker_uri", "string_set"):
-            keys[index] = Key(key.file, key.key, key.type, default, values=key.values, label=key.label, secret=key.secret)
+            keys[index] = replace(key, default=default)
             return
 
 

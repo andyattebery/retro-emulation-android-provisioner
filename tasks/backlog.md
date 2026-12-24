@@ -65,8 +65,9 @@ the item, and where the detail is.
   (tasks/2026-10-12-spec-installation.md)
 - 2026-10-14 impl-05: `reap-scan apps accept APP --reviewed`, to store the reviewed commit again. The trigger set on
   2026-10-14 (an app's newest release past its reviewed one) fired with WatermelonDS rc3, and rc2 was re-stored by a
-  one-off script. (tasks/2026-10-14-impl-05-run.md, 2026-10-14-esde-scanner.md,
-  2026-10-16-scanner-sweep-task-4-accept.md)
+  one-off script. Display plans 2 and 3 (2026-12-23) each do the same by hand or by script: the scanner changed and the
+  release didn't. (tasks/2026-10-14-impl-05-run.md, 2026-10-14-esde-scanner.md,
+  2026-10-16-scanner-sweep-task-4-accept.md, plans/2026-12-23-display-3-armsx2-hakux.md)
 - 2026-10-14 impl-05: where type corrections live for the ten `retroarch.cfg` keys RetroArch declares `SETTING_PATH`
   (URLs, passwords, an IP, a nickname): the mapping, or a list in the scanner. (tasks/2026-10-14-impl-05-run.md)
 - 2026-10-14 impl-05: whether `netplay_nickname` is a secret; whether a successful `accept` prints the report (a tag
@@ -153,6 +154,9 @@ the item, and where the detail is.
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
   impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
+- 2026-12-23 display plan 3 → display plan 4: hakuX's ceiling for `display.resolution_scale: auto`. The approved chipset
+  profiles give it none, since it had no 1x size then, so it would get 2x on the RP5, 3x or 4x on the rest, where ARMSX2
+  is held to 1 and 2. Unmeasured. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
@@ -171,10 +175,6 @@ the item, and where the detail is.
 
 ## Waits on a named plan
 
-- 2026-12-23 removing-tests → display plan 3: three of its patches no longer fit, since 300 tests went. In `test_appdata.py`
-  (the plan's line 360) the hunk for `bios_dir` edits a test that's gone: skip it. In `test_scan_hakux.py` (829) the hunk
-  that adds the tests after `test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem`, and in `test_scan_armsx2.py`
-  (2716) the one for the imports, go in by hand. (tasks/2026-12-23-removing-tests.md)
 - 2026-12-23 display plan 1 → display plan 4: the note `no screen facts for this model: nothing that depends on the screen is
   worked out`, once for a device whose config holds no `screen:`, printed by the settings step. The design has it in its section 1; the
   user moved it to plan 4 on 2026-12-23. (plans/2026-12-23-display-1-screen-facts.md, "The user's decisions")
@@ -343,6 +343,33 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-23 display plan 3 → display plan 4: an app's own largest scale. hakuX stops at 4x and the setting takes 8; the
+  stored scan's `values` say so. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: a by-hand display line whose value is the app's own default (the original
+  shape on ARMSX2 and hakuX, 1x on ARMSX2 on an 865) needn't be listed; the stored scan holds each default. One isn't what
+  every new install has: ARMSX2's renderer, stored as `vulkan`, starts at `auto` without Vulkan 1.1.
+  (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
+  lines keep a typed path, or their readers gain it first. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
+- 2026-12-23 display plan 3 → display plan 4: a by-hand line that names a key should be Broken when a release takes the key's
+  `menu_path` away. A row that leaves the app's screen is only Changed today, and `accept` stores the loss.
+  (plans/2026-12-23-display-3-armsx2-hakux.md, "What the two readers leave")
+- 2026-12-23 display plan 3 → display plan 4's device step: follow ARMSX2's and hakuX's display lines in the apps. Their
+  labels and menu paths come from the source alone; nobody has seen them on a device.
+  (plans/2026-12-23-display-3-armsx2-hakux.md)
+- 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
+  settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
+  display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
+- 2026-12-24 display plan 3 → whoever needs the label or the place of a setting on another of ARMSX2's tabs: the app's settings
+  search has a list of its own, 269 entries over ten tabs, each with its label, tab and sections, and whether only a game's
+  own settings show it. It's less to read than the tabs, and could check `menu_path` too.
+  (`ui/settingshub/SettingsSearchIndex.kt` in ARMSX2's source; tasks/2026-12-23-display-3-armsx2-hakux-run.md)
+- 2026-12-24 display plan 3 → the next change to hakuX's or ARMSX2's scanner: six small points the last re-review left, each with
+  its fix, none about a fact stored today. Two could store a wrong label or place without a stop, both only after a maintainer
+  has listed something. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "What the last re-review left")
+- 2026-12-24 display plan 3 → the next change to PPSSPP's, Dolphin's or Flycast's scanner: each reads a 1x size and doesn't check
+  that it was read at the app's defaults, as hakuX's and ARMSX2's do (`at_defaults`, `FRAME_AT`). Flycast's shape rests on
+  `rend.Rotate90` and `rend.WideScreen` being off. (src/reap/scan/apps/native.py)
 - 2026-12-22 display research → the display plan, before its shader piece: six device checks, none run: what
   `video_shader_dir` reads as in `retroarch.cfg` and whether a preset reap writes can name the bundled pack; that the
   first start unpacks both packs; whether RetroArch saves over a preset or options file reap created; RetroArch at its
@@ -405,11 +432,6 @@ the item, and where the detail is.
   that takes only some of a setting's values. (tasks/2026-12-22-old-project-survey.md, "What you decided")
 - 2026-12-22 old-project-survey, decided by the user → the next change to the settings step: under its list, `plan` gives one
   line for each reason a step is yours to do. (tasks/2026-12-22-old-project-survey.md, "What you decided")
-- 2026-12-23 native-sizes run → display plan 3, before its Task 5: that task's patch to `scan/apps/native.py` was written
-  against `2738518` and no longer applies, since `read_native` is there now; its two scanners can call it, and hakuX's scale
-  line can go on the size. (src/reap/scan/apps/native.py)
-- 2026-12-23 native-sizes run → display plan 4, after plan 3: ARMSX2's and hakuX's `native` is `null` because their scanners
-  read no size, which looks the same as an app with no one size. (docs/topics/scanning.md, "Native sizes")
 - 2026-12-23 native-sizes run → display plan 4: a size belongs to a core and a system together, and a pair with no entry wasn't
   read, which isn't `null`; a config may put a system on any core. (docs/topics/scanning.md, "Native sizes")
 - 2026-12-23 native-sizes run → display plan 4: on Mesen-S a game without colour is 160x144 without the Super Game Boy's BIOS
@@ -437,6 +459,11 @@ the item, and where the detail is.
 
 ## Anyone, when passing
 
+- 2026-12-24 display plan 3: `android.resource_text` keeps a quote, a line break or two spaces that an app's text has, where
+  Android drops the first and shows the others as one space. melonDS's and WatermelonDS's labels go through it; none stored has
+  any today. hakuX's scanner refuses such a text itself. (src/reap/scan/apps/android.py)
+- 2026-12-24 display plan 3: three helpers in `scan/apps/android.py` (`argument`, `_whole_call`, `_body_end`) do by lines what
+  `scan/apps/kotlin.py` does by brackets. Putting melonDS's and WatermelonDS's readers on the second would leave one way.
 - 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
   `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
   leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two

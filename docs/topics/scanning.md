@@ -65,7 +65,8 @@ there ([install.md](install.md#storage-access)).
 
 - **`file`:** the file [place](#places) it's in.
 - **`key`:** its key path, as a list. That's `[name]` in RetroArch's `retroarch.cfg`, `[section, name]`
-  in INI, and the nested names in YAML, TOML and XML. `apps.<app>.raw` names keys by the same paths
+  in INI, and the nested names in YAML, TOML and XML. A preference that holds JSON nests the same way: ARMSX2 keeps its
+  settings in one, so its renderer is `["config.global", "renderer"]`. `apps.<app>.raw` names keys by the same paths
   ([settings.md](settings.md#an-apps-own-keys)).
 - **`type`,** which says what a value must be:
 
@@ -91,6 +92,9 @@ there ([install.md](install.md#storage-access)).
   `{label}`, such as PPSSPP's `{value} ({label})`, which writes `3 (VULKAN)` and reads the value back from
   the leading number. The encoder writes the template; `values` keep the number.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
+- **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
+  `["Settings", "Renderer", "Display & Resolution"]`. Only ARMSX2's and hakuX's scanners give it; melonDS's and
+  WatermelonDS's, which read preference screens, don't.
 - **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
 - **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
   it lives through depends on its file's `keeps_foreign` ([Places](#places)): where the app keeps the lines
@@ -533,7 +537,9 @@ stored file it can't read, saying so.
 A native size is the size a picture is drawn at before anything scales it. For a core it's the frame the core hands
 RetroArch while a game runs, with every option at its default, and the aspect it reports with it. It's the core's, not
 the console's: PokeMini draws 384x256, the console's 96x64 four times, and Mupen64Plus-Next 640x480. For an app it's what
-its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480. No setting uses one yet.
+its resolution setting multiplies: PPSSPP's 480x272, Dolphin's 640x528, Flycast's 640x480, hakuX's 640x480 and ARMSX2's
+640x448. An Xbox's and a PS2's games differ, so those two are the usual size, each app at its defaults. No setting uses
+one yet.
 
 | field | holds |
 |---|---|
@@ -553,17 +559,21 @@ of two ways:
   is worked out from the TV's sample rate, the VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names
   the lines of the formula and the clock, and, as every core's aspect does, the one that reports it.
 
+An app's size is the one at the app's own defaults. hakuX's and ARMSX2's scanners name the settings theirs depends on, each
+with the default it was read at (`FRAME_AT`), and a default that has changed is a scanner problem.
+
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
 the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
 320x240 its core starts at (twice that in the few games it doubles by default).
 
-**What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner. It's which of
-a core's sizes is the one a game runs at, the stated values, and Dolphin's 4:3. An NTSC game is meant throughout, but for
-the Commodore 64: its frame is a PAL machine's, the default, and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs
-on an NTSC one, 384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says
-so. The PC Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so
-RetroArch shows them alike. In Beetle SuperGrafx and PicoDrive the aspect goes with the width. A SNES game in a hi-res
-mode keeps its aspect, but may be twice as high.
+**What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner, with
+`FRAME_AT` in hakuX's and ARMSX2's. It's which of a core's sizes is the one a game runs at, the stated values, which
+settings those two sizes depend on, and Dolphin's 4:3. An NTSC game is meant throughout, but for the Commodore 64: its
+frame is a PAL machine's, the default, and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs on an NTSC one,
+384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says so. The PC
+Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so RetroArch
+shows them alike. In Beetle SuperGrafx and PicoDrive the aspect goes with the width. A SNES game in a hi-res mode keeps
+its aspect, but may be twice as high.
 
 **A config may run a system on another of reap's cores,** so each core has a frame for every system ES-DE has a command
 for it to run, not only for those it runs by default. A test holds the `Spec`s to ES-DE's stored scan: one that lists a
@@ -613,8 +623,8 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, `values_from`, `written_as`, label, `secret`, `saved`, `per_game`
-       or `list` Changed;
+     - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
+       `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes` or layering Changed;
      - a system is New or Gone, or its folder or commands Changed;
@@ -628,10 +638,10 @@ For each app:
      `accept` writes still loads), and neither is mistaken for an app change.
    - **A scanner problem stops the comparison:** a file the scanner needs is missing, a file doesn't
      parse, the scan finds no keys, a line that gives a size, or that one rests on, matches nothing or more
-     than it may ([Native sizes](#native-sizes)), the sweep finds a file or a build it can't account for
-     ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's one-go fetch fails or leaves a file
-     missing. The report shows the problem instead of a comparison, so an app that moved its files doesn't look
-     like one that removed every key.
+     than it may, or a default it was read at has changed ([Native sizes](#native-sizes)), the sweep finds a
+     file or a build it can't account for ([Keeping up with releases](#keeping-up-with-releases)), or a sweep's
+     one-go fetch fails or leaves a file missing. The report shows the problem instead of a comparison, so an
+     app that moved its files doesn't look like one that removed every key.
 5. **Accept:** writes the newest scan into `<app>.scan.json`, and the release, commit and version name
    into the mapping's `reviewed`. It writes neither file while anything is Broken, a scanner problem is
    open, or `reviewed` isn't on one line, as `reviewed: {release: ..., commit: ..., version: ...}`.
@@ -661,6 +671,15 @@ Each app's exact rule is written with its scanner.
 - **Test on a made-up tree.** Each scanner's test runs it on a made-up tree in the shape of the app's
   source. When a release reshapes a file, the scanner reads both shapes until the new release is
   accepted, because the reviewed release is one side of every comparison.
+- **Read a Compose screen call by call.** An app whose settings screens are Compose has no preference XML: a key's label,
+  its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The app's
+  scanner knows which calls show a setting and what ties each to its key: for hakuX's settings screen, a property of its
+  settings class; for ARMSX2's Renderer tab, the name the row gives. A row it can't read is a scanner problem, and so is a
+  part of the screen it doesn't know, or a setting the screen mentions with no row for it, unless the scanner lists it with
+  a reason (`LEFT`). So is a row that doesn't stand straight in its section, or that comes after a `return`, since it may be
+  there only on some devices, or for a game's own settings; ARMSX2's scanner lists those that only wait for another setting
+  (`SOMETIMES`). A row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the
+  report says Changed.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -974,13 +993,16 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a marked file the `Spec` neither parses nor lists | reads each file it names: each becomes a code file of the `Spec`, or an unread entry with its reason |
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
+| Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
-| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin) | finds the key's new name in the source and marks that one secret, or drops the entry |
+| Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
+| Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
-| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
 | Broken | gives that setting another route in the mapping, or asks the user |
-| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label may be named in a by-hand line's `where`, which has to follow it |
+| New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |
 | Gone, not Broken | accepts the release; the stored scan drops the key, so a raw setting that names it (`apps.<app>.raw`) fails validation at the next `reap plan` instead of being written to an app that no longer reads it |
 
 **The sweep.** An Android app keeps its settings in SharedPreferences, and a file that names the type, an
