@@ -1,7 +1,7 @@
 # The review's findings in the config code and the device docs
 
 ## Status: Done
-Started: 2026-12-25 16:40 CST · Updated: 2026-12-25 16:49 CST
+Started: 2026-12-25 16:40 CST · Updated: 2026-12-25 16:48 CST
 A5 is settled in code and doc, C8 to C10 and the three stale lines are corrected, and the config code's faults that no test
 noticed have tests. Both suites pass. On `claude/review-fixes-config-1beb6c`; the orchestration session merges.
 
