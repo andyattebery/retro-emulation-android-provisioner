@@ -2,7 +2,7 @@
 comment, for every scanner that needs them; and the C and C++ readers:
 - `compiled_lines`, the lines a build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif, which esde,
   ppsspp, dolphin, flycastoptions and retroarch use. Each app's scanner decides which macros its build defines; the
-  walk is the same;
+  walk is the same. `without_comments` and `directive` are how it, and retroarch's own walk, tell a directive;
 - `if_holds`, whether a #if's expression holds, by C's rules, which retroarch uses;
 - `method`, a method's body, which esde and dolphin use;
 - `enum`, an enum's names and numbers, which dolphin uses."""
@@ -15,6 +15,12 @@ from typing import Callable
 from reap.errors import ScanError
 
 _DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
+_SET = re.compile(r"^\s*#\s*(define|undef)\s+(\w+)")
+_NAME = re.compile(r"(?<!\w)[A-Za-z_]\w*")
+# A text (a raw one too), a character, a // comment, a /* one, and a /* that never closes.
+_COMMENT = re.compile(
+    r"""(?<!\w)(?:u8|[uUL])?R"([^()\\\s]{0,16})\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|//[^\n]*|(?P<block>/\*.*?\*/)|(?P<open>/\*)""", re.DOTALL
+)
 _ENUMERATOR = re.compile(r"(\w+)(?:\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|0|[1-9]\d*)))?")
 _IF_COMMENT = re.compile(r"/\*.*?\*/")
 _IF_TOKEN = re.compile(r"\s*(?:([A-Za-z_]\w*)|(0[xX][0-9a-fA-F]+|\d+)[uUlL]*|(&&|\|\||[=!<>]=|[!<>()]))")
@@ -56,20 +62,54 @@ def strip_comment(line: str) -> str:
     return line
 
 
+def without_comments(lines: list[str], file: str) -> list[str]:
+    """The lines with every /* comment blanked out, each character left where it was. A // comment stays."""
+
+    def blank(found: re.Match[str]) -> str:
+        if found["open"]:
+            raise ScanError(f"{file}:{found.string.count(chr(10), 0, found.start()) + 1}: a block comment that never closes")
+        return re.sub(r"[^\n]", " ", found[0]) if found["block"] else found[0]
+
+    return _COMMENT.sub(blank, "\n".join(lines)).split("\n")
+
+
+def directive(line: str, bare: str, where: str) -> re.Match[str] | None:
+    """The #if, #ifdef, #ifndef, #elif, #else or #endif a line is, or None. `bare` is the line as `without_comments` gives
+    it. A line that is one of these, or a #define or #undef, only with its /* comments or only without them, is a scanner
+    problem at `where`."""
+    for kind in (_DIRECTIVE, _SET):
+        found, really = kind.match(line), kind.match(bare)
+        if (found is None) != (really is None):
+            raise ScanError(f"{where}: #{(found or really)[1]} in a block comment, or after one, which this reader doesn't follow")
+    return _DIRECTIVE.match(line)
+
+
 def compiled_lines(lines: list[str], start: int, end: int, condition: Callable[[str, int], bool], file: str) -> list[tuple[int, str]]:
     """(1-based line, text) of the lines the build compiles between two 0-based indices, following #if,
     #ifdef, #ifndef, #elif, #else and #endif. `condition(expression, number)` says whether the build takes a
-    #if; #ifdef and #ifndef reach it as defined(NAME) and !defined(NAME)."""
+    #if; #ifdef and #ifndef reach it as defined(NAME) and !defined(NAME). It knows the build's macros, not the file's:
+    a condition that asks for a name an earlier line of the file defines or undefines, in a branch the build takes or
+    not, is a scanner problem."""
+    bare = without_comments(lines, file)
+    sets: dict[str, tuple[str, int]] = {}  # each name the file itself has set so far: how, and the line
     stack: list[list[bool]] = []  # per open #if: [the enclosing branches hold, a branch was taken, this branch holds]
     out: list[tuple[int, str]] = []
-    for index in range(start, end + 1):
+    for index in range(end + 1):
         line, number = lines[index], index + 1
-        directive = _DIRECTIVE.match(line)
-        if directive is None:
+        if own := _SET.match(bare[index]):
+            sets[own[2]] = own[1], number
+        if index < start:
+            continue
+        found = directive(line, bare[index], f"{file}:{number}")
+        if found is None:
             if all(level[2] for level in stack):
                 out.append((number, line))
             continue
-        word, rest = directive.group(1), directive.group(2)
+        word, rest = found.group(1), found.group(2)
+        for name in _NAME.findall(_IF_COMMENT.sub(" ", rest).split("//")[0]) if word not in ("else", "endif") else ():
+            if name in sets:
+                how, at = sets[name]
+                raise ScanError(f"{file}:{number}: #{word} asks for {name}, which line {at} of the file itself {how}s, and this reader doesn't follow that")
         if word in ("if", "ifdef", "ifndef"):
             enclosing = all(level[2] for level in stack)
             if word != "if":

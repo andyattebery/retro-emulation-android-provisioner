@@ -949,14 +949,11 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 deadline review → the next change to the shader step: the switch is written true after a look's preset was refused
   (src/reap/settings/shaders.py:144); RetroArch is left open if opening it to unpack errors (src/reap/settings/step.py:160-162); a preset cut off by
   reap's own failed write is taken for the user's from then on (src/reap/settings/shaders.py:280-283). (the review's A7)
-- 2026-12-25 deadline review → the next accept of ARMSX2, hakuX or RetroArch: four source shapes are recorded where the scanners' docs promise a stop
-  (a choice whose row remaps the index; a getter that changes the value; `-U`, `filter-out` and `include` in `Android.mk`; a `#define` in the same
-  file). No stored fact is affected today. (src/reap/scan/apps/armsx2settings.py:351, hakux.py:128, retroarch.py:258-274, cpp.py:59-92; the review's A8)
 - 2026-12-25 deadline review → the next change to `reap-scan shaders`: a release that rewrites a look's shader file or texture shows only the build
   line, and a built-in number outside a parameter's new range is Changed, not Broken. (src/reap/scan/shaderpack.py:451-474; the review's B9)
-- 2026-12-25 deadline review → the next docs pass: thirteen sentences the code or data contradicts, each with its line: the Nova's "five" shader
-  numbers (nine), presets "aren't written", a look "checked when a config loads", "each error names the closest spelling", check 60's wording, and
-  eight more. (the review's table C)
+- 2026-12-25 deadline review → the next docs pass: ten sentences the code or data contradicts, each with its line: the Nova's "five" shader
+  numbers (nine), "each error names the closest spelling", check 60's wording, and seven more. `scanning.md`'s three (C2, C4, C11) are done.
+  (the review's table C)
 - 2026-12-25 deadline review → whoever next touches the tests' fakes: no test takes a target model with its real chip and an empty config through the
   settings step; a scratch run of it found no fault. Dolphin's, PPSSPP's, ES-DE's and WatermelonDS's `controls.on_screen` lines can be swapped with
   no test failing. (tests/fakes.py:22; tests/test_plan_apply_commands.py:33-36; the review's E)
@@ -975,3 +972,11 @@ From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-l
 - 2026-12-25 obtainium-link-length → the next change to the Obtainium import: with `apps.obtainium.install: false` or a hold, a device can have
   an Obtainium older than 1.6.0, which can't read the link, or than 1.7.0, which can lose the second one. reap reads its version from `dumpsys` already
   and could say so in `plan`. (src/reap/obtainium/step.py)
+
+From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
+- 2026-12-25 scanner fixes → the next change to `cpp`'s `#if` reader: `#elifdef` and `#elifndef` (C23) pass as plain text, so a branch would be
+  misread with no stop. No file read today has one. (src/reap/scan/apps/cpp.py, `_DIRECTIVE`)
+- 2026-12-25 scanner fixes → the next change to ARMSX2's scanner: a switch that saves only when a test holds (`if (it) apply(…)`) keeps its label with
+  no stop, as a choice did. Only its label and type are recorded, and both would still be true. (src/reap/scan/apps/armsx2settings.py, `_row`)
+- 2026-12-25 scanner fixes → whoever next writes the test commands down: with no Python pinned, `uv run` in a new worktree makes its `.venv` on the
+  newest Python installed (3.14 here), so `uv run pytest` isn't the 3.13 run; `uv run --isolated --python 3.13 pytest -q` is. (CLAUDE.md, "Tests")

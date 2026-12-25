@@ -126,6 +126,15 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (TAB, "UPSCALE_OPTIONS[index].value", "UPSCALE_OPTIONS[index].value / 2", "the values of upscaleFloat are given in a way this scanner doesn't read"),
     (BACKEND, 'listOf("auto", "opengl", "vulkan")', 'listOf("auto", "vulkan")', "the values of renderer are given in a way this scanner doesn't read"),
     (BACKEND, 'listOf("auto", ', 'listOf(RENDERER_AUTO, ', "the values of renderer are given in a way this scanner doesn't read"),
+    # the place that is picked, changed or passed over before it is saved
+    (TAB, "onChange = { apply(s.copy(output = s.output.copy(aspectRatio = it))) }", "onChange = { if (it != 1) apply(s.copy(output = s.output.copy(aspectRatio = it))) }", "the values of aspectRatio are given in a way this scanner doesn't read"),
+    (TAB, "onChange = { apply(s.copy(output = s.output.copy(aspectRatio = it))) }", "onChange = { place -> ORDER[place].let { apply(s.copy(output = s.output.copy(aspectRatio = it))) } }", "the values of aspectRatio are given in a way this scanner doesn't read"),
+    (TAB, "UPSCALE_OPTIONS[index].value", "UPSCALE_OPTIONS[customIndex].value", "the values of upscaleFloat are given in a way this scanner doesn't read"),
+    (TAB, "                    apply(s.copy(output = s.output.copy(upscaleFloat = mult)))", "                    if (index != 1) apply(s.copy(output = s.output.copy(upscaleFloat = mult)))", "the values of upscaleFloat are given in a way this scanner doesn't read"),
+    (TAB, "                    val mult = UPSCALE", "                    if (index == 1) return@SegmentedGridRow\n                    val mult = UPSCALE", "the values of upscaleFloat are given in a way this scanner doesn't read"),
+    (BACKEND, "rendererIds[index]", "rendererIds[last]", "the values of renderer are given in a way this scanner doesn't read"),
+    (BACKEND, "        onChange = { index ->\n", "        onChange = { picked ->\n            val index = order[picked]\n", "the values of renderer are given in a way this scanner doesn't read"),
+    (BACKEND, "            InGameOverlay.saveSettings(", "            if (renderer != \"opengl\") InGameOverlay.saveSettings(", "the values of renderer are given in a way this scanner doesn't read"),
     (BACKEND, "val renderer = rendererIds[index]", "val renderer = rendererIds[index].uppercase()", "the values of renderer are given in a way this scanner doesn't read"),
 ])
 def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
@@ -143,6 +152,34 @@ def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, n
 ])
 def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
     assert scanned(path, old, new) == scanned()
+
+
+CUSTOM = """\
+                    if (index == customIndex) {
+                        customOpen.value = true
+                    } else {
+                        customOpen.value = false
+                        val mult = UPSCALE_OPTIONS[index].value
+                        if (abs(s.output.upscaleFloat - mult) >= 0.01f) apply(s.copy(output = s.output.copy(upscaleFloat = mult)))
+                    }
+"""
+SAVES_IT = """\
+                    val mult = UPSCALE_OPTIONS[index].value
+                    apply(s.copy(output = s.output.copy(upscaleFloat = mult)))
+"""
+
+
+def with_custom(custom_index):
+    """The tab with a choice Custom that saves nothing, at `custom_index`, as ARMSX2 3.0.5 has it."""
+    files = {**SETTINGS_FILES, TAB: SETTINGS_FILES[TAB].replace(SAVES_IT, CUSTOM).replace("            val upscaleIndex =", f"            val customIndex = {custom_index}\n            val upscaleIndex =")}
+    assert CUSTOM in files[TAB] and "val customIndex" in files[TAB]
+    return armsx2settings.keys(DictTree(files).read, FILE, {})
+
+
+def test_a_choice_after_the_presets_may_save_nothing_of_its_own():
+    assert with_custom("UPSCALE_OPTIONS.size") == scanned()
+    with pytest.raises(ScanError, match=rf"^{TAB}:\d+: the values of upscaleFloat are given in a way"):
+        with_custom("1")  # a preset, which then saves nothing
 
 
 def test_what_a_list_names_is_passed_over_and_its_key_stays(monkeypatch):
