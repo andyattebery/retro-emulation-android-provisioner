@@ -74,6 +74,8 @@ class Looks:
         self._ours: set[str] = set()  # every level's own preset path, written or not
         self._cant: dict[tuple[_Ref, str, str], list[tuple[str, bool]]] = {}  # (key, needed, held): each level and whether its look is yours
         self._loaded = 0  # the levels whose name can load
+        self._listed: set[str] = set()  # what the cores' folders hold, each path in lower case
+        self._taken_over: dict[tuple[str, str | None], list[str]] = {}  # a shader of yours, by name and what it loads: the levels it leaves
         self.app_look: InEffect | None = None  # the app's own look, and the name its level carries for the cores
         self.carried: str | None = None
 
@@ -139,8 +141,13 @@ class Looks:
             key = (ref, condition.is_, value if value is not None else "not set")
             self._cant.setdefault(key, []).append((name, look.yours))
             return None, None
-        if not self._prepare() or not self._preset(look, below, self._preset_place(scope), scoped, given):
+        if not self._prepare():
             return None, None
+        yours, decided = None if look.yours else self._yours_now(scope, scoped, held), len(self.files)
+        if not self._preset(look, below, self._preset_place(scope), scoped, given):
+            return None, None
+        if yours is not None and len(self.files) > decided:
+            self._taken_over.setdefault(yours, []).append(name)
         self._loaded += 1
         return KeyChange(*self.switch_ref, self._word(True), setting), look.value
 
@@ -157,13 +164,44 @@ class Looks:
         """What the app's own level has for a key: what reap wants there, else what its file holds, else the default."""
         return self._app_wanted.get(ref) or self.reads.read_key(*ref) or self._default(ref)
 
+    def in_folder(self, listed: list[str]) -> None:
+        """What a core's folder holds, before its levels are decided."""
+        self._listed |= {path.casefold() for path in listed}
+
+    def _yours_now(
+        self, scope: str | None, scoped: Scoped | None, held: Callable[[_Ref], str | None]
+    ) -> tuple[str, str | None] | None:
+        """The shader of yours a level uses as the device is, where it's from a level below, by its shown name and what
+        it loads (None: reap can't follow it): what a preset at this level would take over from. None where shaders
+        don't load there now, where the first preset RetroArch finds is the level's own, or is one of reap's."""
+        for condition in conditions(self.reads.ctx, self._preset_place(scope)):
+            ref = (condition.file, condition.key)
+            if (held(ref) or self._default(ref)) != condition.is_:
+                return None
+        below: list[tuple[str | None, Scoped | None]] = [(None, None)] if scope is not None else []
+        if scope == "content_folder":
+            below.insert(0, ("core", Scoped(library_name=scoped.library_name)))
+        for index, (each, named) in enumerate([(scope, scoped), *below]):
+            path = self.path_of(each, named)
+            if path is None or not (path.casefold() in self._listed if named is not None else self.reads.exists(path)):
+                continue
+            place = self._preset_place(each)
+            doc = self.reads.document(place, named, self._met(place)) if index > 0 else None
+            if doc is None or path in self.adopt:
+                return None
+            device = self._follow(doc.text, path)[0]
+            if self._is_reaps(path, doc.text, device):
+                return None
+            return shown_name(place, path, named, whole=True), (device.preset or "passes of its own") if device is not None else None
+        return None
+
     def wants(self) -> bool:
         """Whether any level's look gives reap something to write."""
         return self.pending or bool(self.files)
 
     def drop(self) -> None:
         """Forget what was gathered: the app's own files aren't all there yet, so nothing of this is written."""
-        self.files, self.adopt, self.notes, self.problems, self._cant = [], {}, [], [], {}
+        self.files, self.adopt, self.notes, self.problems, self._cant, self._taken_over = [], {}, [], [], {}, {}
 
     # --- where the pack is ---------------------------------------------------------------------------------------
 
@@ -202,8 +240,11 @@ class Looks:
     def path_of(self, scope: str | None, scoped: Scoped | None) -> str | None:
         """Where a level's preset is when its place is in use: its path with every condition met."""
         place = self._preset_place(scope)
-        met = {(c.file, c.key): c.is_ for c in conditions(self.reads.ctx, place)}
-        return self.reads.located(place, scoped, met).path
+        return self.reads.located(place, scoped, self._met(place)).path
+
+    def _met(self, place: str) -> dict[_Ref, str]:
+        """A preset place's conditions, each with the value that meets it."""
+        return {(c.file, c.key): c.is_ for c in conditions(self.reads.ctx, place)}
 
     def _follow(self, text: str, path: str) -> tuple[Loaded | None, str]:
         """What a preset's text loads at `path`, or None and why reap can't say."""
@@ -214,6 +255,15 @@ class Looks:
 
     def _loads(self, text: str, path: str) -> Loaded | None:
         return self._follow(text, path)[0]
+
+    def _is_reaps(self, path: str, text: str, device: Loaded | None) -> bool:
+        """Whether a preset on the device, `text`, which loads `device`, is one reap wrote or began to write: the very text,
+        even where the facts no longer follow it, one that loads the same, or the start of one it began."""
+        begun = self.begun.get(path)
+        return (begun is not None and begun.startswith(text)) or any(
+            each is not None and (text == each or (device is not None and self._loads(each, path) == device))
+            for each in (self.written.get(path), begun)
+        )
 
     def _preset(self, look: InEffect, below: str | None, place: str, scoped: Scoped | None, given: dict[_Ref, str]) -> bool:
         """A level's preset, for a name that can load (docs/topics/writing.md#retroarchs-shader-presets): created where
@@ -271,11 +321,7 @@ class Looks:
         if begun is not None and doc.text not in (record, begun) and begun.startswith(doc.text):
             write([named], {("shader",): "part of a preset reap wrote"}, doc.render())
             return True
-        # reap's: the very text it wrote, even where the facts no longer follow it, or one that loads the same
-        reaps = any(
-            text is not None and (doc.text == text or (device is not None and self._loads(text, path) == device))
-            for text in (record, begun)
-        )
+        reaps = self._is_reaps(path, doc.text, device)
         if reaps and device is None:
             write([named], {("shader",): "a preset reap wrote earlier"}, doc.render())
             return True
@@ -340,6 +386,10 @@ class Looks:
                                       f" so none is written for {them}")
             elif yours := [name for name, mine in levels if mine]:
                 self.notes.append(f"{self.app}: {key} is {value}, so the shaders for {join_and(yours)} won't take effect")
+        for (shown, loads), names in self._taken_over.items():
+            what = f"{shown} ({loads})" if loads is not None else shown
+            self.notes.append(f"{self.app}: your own shader {what} stops being used for {join_and(names)}: a built-in look"
+                              " takes its place there")
         work.files += self.files
         work.adopt = dict(self.adopt)
         work.problems += [problem for problem in self.problems if problem not in work.problems]

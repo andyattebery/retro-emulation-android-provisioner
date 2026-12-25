@@ -345,11 +345,17 @@ systems:
 - **`none` is a value:** no shader at that level, whatever a lower level says. reap then switches shaders off there, and
   never removes a preset.
 - **reap manages a shader only where a look is set.** A system, a core or an app with no `display.shader` at any level
-  is left as it is, its switch and its presets both, so a shader you set up in RetroArch's menu keeps working. A
+  is left as it is, its switch and its presets both, so a shader you set up in RetroArch's menu keeps working there. A
   `none` under `settings:` reaches every system, and beats a built-in look ([Overrides](#overrides-for-one-app-core-or-system)).
-- **Checked when the config loads:** a `display.shader` that is neither `none` nor a name in the table; a preset the pack
-  doesn't have, or has in a form reap can't use; a parameter the preset doesn't declare. Each error names the closest
-  spelling ([configuration.md](configuration.md#validation)).
+- **A system with a built-in look stops using a shader you set up for all of RetroArch or for its core,** since RetroArch loads
+  the system's own preset first. Your file stays as it is, and `plan` names it and the systems it stops being used for. To keep
+  your shader there, give its pack preset a name under `shaders:` and set `display.shader` to that name: a look of yours beats a
+  built-in one. A shader you set up for the system's own folder is never replaced.
+- **Checked when the config loads:** every `display.shader`, which must be `none` or a name in the table; and each look your
+  own tiers touch. Its presets must be in the pack in a form reap can use, its parameters ones they declare, and its presets
+  together a chain RetroArch loads whole, of which [configuration.md](configuration.md#validation) lists the checks. An unknown
+  name, preset or parameter gets the closest spelling where one is close; the other errors say what is wrong. `plan` checks the
+  chain of a built-in look it writes.
 - **A preset you change on the device is left** ([writing.md](writing.md#retroarchs-shader-presets)): `plan` says what
   differs, and the numbers it lists are what to write under `parameters` to make the look yours everywhere.
 - **Another app** has no shader reap can set. `none` says nothing there; a name you set that reaches such an app gets

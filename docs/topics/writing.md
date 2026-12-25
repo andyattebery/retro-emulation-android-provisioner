@@ -698,8 +698,9 @@ brighten_lcd = "5.000000"
 ```
 
 - **Each preset is resolved to its passes, and the passes are numbered through,** each with the lines its own preset
-  gave it and its file's absolute path in the pack. A pass that had no scale line and was its preset's last runs at
-  the size it is given once another preset follows it, as under RetroArch's Append.
+  gave it and its file's absolute path in the pack. A pass that was its preset's last runs, once another preset follows it, as
+  under RetroArch's Append: with no scale line, at the size it is given; with one, at the size that says. `pixel_aa`'s says
+  `viewport`, so `lcd3x` behind it is given a picture as large as the screen's.
 - **A texture comes with its file's absolute path and its filter, wrap and mipmap lines;** of two with one id, the
   first, which validation has held to be the same.
 - **A parameter's value is the one RetroArch's Append leaves:** the last preset's that declares the id, which is that
@@ -746,6 +747,11 @@ whole file, never a line of it, and when it writes is the rule:
 - **Other presets in the core's folder** are read by name only, never changed: one for a game, or for a folder that
   isn't an enabled system's, beats the level's for the games it covers. Where a level of that core has a look that
   loads: `retroarch: <path> is the shader for the games it covers; reap leaves it`.
+- **A shader of yours that a built-in look takes over from** gets a note on the `plan` that creates the look's preset:
+  `retroarch: your own shader global.slangp (handheld/lcd-grid-v2) stops being used for nintendo_nes and nintendo_snes: a built-in
+  look takes its place there`. It is the preset RetroArch would load for that system as the device is, the core's before
+  `global.slangp`: one that isn't reap's, with the three conditions above met on the device now. The brackets hold what it
+  loads, and are left out where reap can't follow it. A look your config set takes over without a note, since you chose it.
 - **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.
 - **The N64 and Saturn cores draw with OpenGL ES themselves.** RetroArch runs them under Vulkan
   ([devices.md](devices.md#open-checks), check 52); whether a Slang look shows for them hasn't been looked at.

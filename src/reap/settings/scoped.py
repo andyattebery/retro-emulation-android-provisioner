@@ -304,6 +304,7 @@ def _looks(
     level's preset decided. A condition on the preset's place is judged by what reap wants in the level's file, else
     what the device holds there: the level's own file, the core's, then the app's."""
     there = {path.casefold() for path in listed}
+    looks.in_folder(listed)
 
     def held(index: int) -> Callable[[tuple[str, tuple[str, ...]]], str | None]:
         own = [(folder_place, levels[index].scoped)] if index > 0 and folder_place is not None else []
