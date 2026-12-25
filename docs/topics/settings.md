@@ -352,7 +352,7 @@ systems:
   the look instead, set it in your config, `systems: {nintendo_snes: {settings: {display: {shader: crt}}}}`, or remove your
   shader in RetroArch (Shaders > Remove): the next run then writes the look. One you saved for the system's own folder is never
   replaced, by a look of either kind. All of this rests on RetroArch loading a folder's shader before a core's, and a core's
-  before the one for everything, which its source says and no device has shown
+  before the one for everything, which reap's scanner reads from its source at every scan
   ([writing.md](writing.md#retroarchs-shader-presets)).
 - **Checked when the config loads:** every `display.shader`, which must be `none` or a name in the table; and each look your
   own tiers touch. Its presets must be in the pack in a form reap can use, its parameters ones they declare, and its presets

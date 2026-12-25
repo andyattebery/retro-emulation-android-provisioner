@@ -36,13 +36,8 @@ the item, and where the detail is.
   data folder's gamelist, and writing.md says the label then has no effect. Building it is a schema change
   and ES-DE's scanner reading that alternative. (plans/2026-11-08-impl-09-design.md, decision 8 and
   its pre-flight note; docs/topics/writing.md "A frontend's emulator for each system")
-- 2026-11-09 impl-09 → phase 6 on the Nova: `docs/topics/devices.md` open check 16, whether RetroArch and ES-DE can
-  save over a file reap created with `cp` in shared storage, which is the shell user's (in `Android/data`, RetroArch
-  couldn't write a shell-owned `retroarch.cfg`: check 13). (plans/2026-11-08-impl-09-design.md, "After the merge, on
-  the Nova"; src/reap/settings/files.py, `rewrite`)
-- 2026-11-09 impl-09 → phase 6 on the Nova, the rest of the design's device step: `docs/topics/devices.md` open
-  checks 17 (RetroArch reads an override at the stored `library_name`: the binds flip in the core) and 18 (ES-DE
-  accepts a gamelist reap created, with no `<INVALID>` dialog). (plans/2026-11-08-impl-09-design.md, "After the
+- 2026-11-09 impl-09 → a handheld with ES-DE and a system on an emulator that isn't ES-DE's default: `docs/topics/devices.md`
+  open check 18, that ES-DE accepts a gamelist reap created, with no `<INVALID>` dialog. (plans/2026-11-08-impl-09-design.md, "After the
   merge, on the Nova", "Enforced by code, or convention")
 - 2026-11-09 impl-09 → phase 6 with ES-DE: with one folder picked for both its data folder and its ROM folder,
   whether both markers (`settings/es_settings.xml`, `.nomedia`) are there when reap reads the picks back; with both,
@@ -90,9 +85,8 @@ the item, and where the detail is.
 - 2026-10-16 scanner-sweep: `spec.md:277-279`'s promise is a shade stronger than the code for files read only for
   their opener (`AppModule.kt` is quiet unless it holds a getter); `Tree.reads` has no consumer: keep it or drop it.
   (tasks/2026-10-16-scanner-sweep-run.md)
-- 2026-10-12 device-checks: `devices.md` open checks 8, 10, 11, 12 and 14 have no result (13's rewrite half is the
-  2026-10-21 line below); check 4's third clause has no Thor fact; check 5's `adb install -r` half waits for
-  Android 14+. (tasks/2026-10-12-device-checks.md, 2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
+- 2026-10-12 device-checks: `devices.md` open checks 8 (the Thor's second screen) and 11 (Cemu, once it has a mapping) have no
+  result; check 5's `adb install -r` half waits for Android 14+. (tasks/2026-10-12-device-checks.md, 2026-10-13-app-configuration.md, 2026-10-13-impl-04-run.md)
 - 2026-10-16 watermelonds-scanner: on the Thor, beyond `devices.md`: the release receiver behind `setprop
   debug.melonds.release_state_commands 1`, and a write with the app closed; the settings mirror's restore dialog;
   `dumpsys activity permissions` with several ROM-folder grants. (tasks/2026-10-16-watermelonds-research.md,
@@ -147,13 +141,14 @@ the item, and where the detail is.
   docs/architecture.md)
 - 2026-10-21 impl-08 Task 6 re-review → the guard compares paths as plain strings, so `/sdcard/X` never matches your
   folders under `/storage/emulated/0`. (src/reap/settings/step.py, `_inside`)
-- 2026-11-09 impl-09 final review → phase 6 on the Nova: an override reap creates in RetroArch's `Android/data` folder
-  is one RetroArch can't save over (it's the shell user's, as check 13's first try found for `retroarch.cfg`);
-  whether `plan` should note that waits on `docs/topics/devices.md` open checks 13 and 16. (docs/topics/writing.md
-  "The file route", step 4)
-- 2026-12-22 system-files design → where DuckStation's BIOS setting is in the app, and whether it takes a folder: no public
-  source, so it takes a look on the device. Until then its instruction can only name the folder to use.
-  (plans/2026-12-22-system-files-design.md, device check 51)
+- 2026-11-09 impl-09 final review → the next change to how reap creates a file: an override reap creates in RetroArch's
+  `Android/data` folder is one RetroArch can't save over, being the shell user's (check 13); in shared storage it can (check 16).
+  Either `plan` notes it, or reap opens the file up: in the earlier project `chmod 666` on the file, and `777` on the folders adb
+  made, let RetroArch save over it there (Nova, 2026-09-13). (docs/topics/writing.md "The file route", step 4;
+  tasks/2026-12-22-old-project-survey.md, 2.1b)
+- 2026-12-22 system-files design → the next change to DuckStation's mapping: it imports a BIOS file you pick, and takes no folder
+  (check 51), while its instruction names the folder alone. Where in the app that is wasn't written down.
+  (src/reap/data/apps/duckstation.yaml; docs/topics/devices.md, "Results")
 - 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
   in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
   one). The docs say so since 2026-12-23. impl-07 left the writing to
@@ -184,34 +179,26 @@ From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-an
   to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
 
 From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-work.md`):
-- 2026-12-25 deadline review → the user: whole-number scaling is on by default and reaches RP5 users, and check 53 (whether RetroArch gets all 1,080
-  lines) is unseen; the Game Boy's and Game Gear's looks were approved on the device without it. Keep it on, or off until one Game Boy screenshot is
-  measured on an RP5. If check 53 fails, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
+- 2026-12-25 deadline review → the user: whole-number scaling is on by default and reaches RP5 users, and whether RetroArch gets all 1,080
+  lines is unseen; the Game Boy's and Game Gear's looks were approved on the device without it. Keep it on, or off until one Game Boy screenshot is
+  measured on an RP5. If it gets fewer, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
 - 2026-12-25 deadline review → the user: ten of the thirteen default looks were never looked at on a device (NES, Genesis, Sega CD, 32X, both
   TurboGrafx, Neo Geo CD, both arcade systems, Neo Geo Pocket Color). Keep them as defaults, or only the three seen. (tasks/2026-12-24-review-of-the-deadline-work.md, B2)
 
 ## Waits on a named plan
 
-- 2026-12-24 shader plan S3 → the next fresh install of RetroArch on any handheld: check 57, how long it takes to unpack
-  its shaders, and what a game started from ES-DE shows meanwhile. `apply`'s wait, `UNPACK_WAIT` in
-  `settings/step.py`, is 180 seconds and unmeasured. (docs/topics/devices.md, check 57)
-- 2026-12-24 shader plan S3 → whoever next has RetroArch on Vulkan with a look set: two things nobody looked at. Check
-  56's second half, that `video_shader_enable = "false"` in a folder's override stops a core's preset, which rests on
-  `gfx/video_shader_parse.c:3089-3090`; and whether a Slang look shows for the N64 and Saturn cores, which draw with
-  OpenGL ES themselves. (docs/topics/devices.md, check 56; docs/topics/writing.md, "RetroArch's shader presets")
+- 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
+  draw with OpenGL ES themselves. Neither has one by default. (docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the other half of display plan 4's Task 10 (the 8 Gen 2): thirteen systems have a built-in
   look since S3, and it loads only under Vulkan. The 865's profile sets Vulkan since 2026-12-24; on the 8 Gen 2 an empty
   config still writes no shader and `plan` prints the driver note on every run, until check 52 passes there.
   (docs/topics/defaults.md, "Shaders")
-- 2026-12-24 shader plan S3 → whoever next has a handheld on Vulkan: check 60 looked at one system of each built-in
-  look, the SNES, the Game Gear and the Game Boy, on the RP5. The other nine `crt` systems and the Neo Geo Pocket Color
-  ship unseen. (docs/topics/devices.md, check 60)
-- 2026-12-24 shader plan S4 → whoever next has RetroArch on Vulkan with a look of several presets: check 58 for a file
-  that lists its passes. Read from the source, Save > Content Directory Preset over it writes a full preset with each
+- 2026-12-24 shader plan S4 → the next change to how reap reads a preset back, or the first person who saves over a look of
+  several presets: a file that lists its passes. Read from the source, Save > Content Directory Preset over it writes a full preset with each
   pass's path relative to the file, which reap follows, and each texture's path by
   `fill_pathname_abbreviated_or_relative`, which may start with `:` or `~`; reap then leaves the file as one it can't
   follow, though it may be unchanged. `game-boy-advance` has two textures. Nobody has saved over one on a device.
-  (src/reap/appdata/presets.py, `_in_pack`; docs/topics/devices.md, check 58)
+  (src/reap/appdata/presets.py, `_in_pack`)
 - 2026-12-24 shader plan S4, its review → the next change to the shader scanner: a preset whose shader samples a pass
   by number (`PassOutputN`, `PassFeedbackN`, `gfx/drivers_shader/slang_reflection.cpp:30-93`) reads the wrong pass
   behind another preset, and a look of several is written without a word: 38 of the 1,343 usable presets, none in a
@@ -399,11 +386,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 display plan 3 → the next change to PPSSPP's, Dolphin's or Flycast's scanner: each reads a 1x size and doesn't check
   that it was read at the app's defaults, as hakuX's and ARMSX2's do (`at_defaults`, `FRAME_AT`). Flycast's shape rests on
   `rend.Rotate90` and `rend.WideScreen` being off. (src/reap/scan/apps/native.py)
-- 2026-12-22 display research → three device checks left of the research's six, none answered by the read of the Nova
-  on 2026-12-25 (tasks/2026-12-25-nova-display-reads.md, which has what was read): whether RetroArch saves over a
-  core options file reap created (over a preset it does); what a 120 Hz panel does with a game running in RetroArch
+- 2026-12-22 display research → two device checks left of the research's six, neither answered by the read of the Nova
+  on 2026-12-25 (tasks/2026-12-25-nova-display-reads.md, which has what was read): what a 120 Hz panel does with a game running in RetroArch
   at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
-  Thor's bottom screen's and the DMG's modes. The first two need a game started on a Nova.
+  Thor's bottom screen's and the DMG's modes. The first needs a game started on a Nova.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
 - 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
   `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
@@ -423,25 +409,13 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (src/reap/settings/wanted.py, `_route`)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
   `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-24 display plan 4 → the next session on a device with RetroArch: `devices.md` checks 53, 16 and 17, which whole-number
-  scaling by default rests on; the user turned it on before they ran. If RetroArch is given less than the whole screen (53), the
-  rule has to go by the size it gets; if it can't save over an override (16), `plan` says so. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-24 display plan 4 → the other half of its Task 10, once `devices.md` check 52 passes on the Nova, the Thor or the Pocket DMG:
   Vulkan as RetroArch's backend on the 8 Gen 2 too, one line in its profile. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-23 display design revision → any device with RetroArch started once: check 53, the multiple RetroArch shows against the
-  rule's; and whether shared storage ignores case, which no default waits on. (plans/2026-12-22-display-first-pieces-design.md,
-  "Device checks before a default ships")
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
   version and the date; until then `display.resolution_scale: auto` gives them nothing.
   (plans/2026-12-22-display-first-pieces-design.md, section 6)
 - 2026-12-22 old-project-survey → the Thor: the 2026-10-20 probe-slots line has evidence now. The earlier project's raw captures show its L2 and R2 sending key
   104 or 105, then the axis, as the RP5's did when probed. (tasks/2026-12-22-old-project-survey.md, 2.1a)
-- 2026-12-22 old-project-survey → `devices.md` check 14: RetroArch's buildbot build made folders on the SD card by path (Nova,
-  2026-09-25; no save file written), against check 14 and `install.md` "By volume", while `retroarch.md` "Which RetroArch" says
-  it can write anywhere. Run it with one save made in a game, then make the three agree. (tasks/2026-12-22-old-project-survey.md, 2.1c)
-- 2026-12-22 old-project-survey → `devices.md` checks 13 and 16: `chmod 666` on a file adb created (`777` on its folders) let
-  RetroArch save over it in `Android/data` (Nova, 2026-09-13); internal shared storage wasn't tried. Try it when check 16 fails.
-  (tasks/2026-12-22-old-project-survey.md, 2.1b)
 - 2026-12-22 old-project-survey → whoever next works on `uri_grants`: it skips `persisted=0x0` only on the address's own line, and
   in a real capture that is two lines below, so a grant that isn't kept would count as a pick. By reading; none was seen.
   (src/reap/device/facts.py:180; tasks/2026-12-22-old-project-survey.md, 2.1e)
@@ -461,25 +435,25 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
   so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
   numbers are found")
-- 2026-12-23 native-sizes run → `devices.md` check 53, with a SuperGrafx game running: its width stays stored as 352,
+- 2026-12-23 native-sizes run → whoever plays a SuperGrafx game with reap's settings: its width stays stored as 352,
   1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
   log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
   judgement")
-- 2026-12-23 native-sizes run → the same check, with a Jaguar game: its width stays stored as 320 for now (the user), though its
+- 2026-12-23 native-sizes run → the same, with a Jaguar game: its width stays stored as 320 for now (the user), though its
   core draws 352, 281, 469 or 704, by the game, and six games at twice their size. 352x240 is the mode the console starts in.
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
-- 2026-12-23 native-sizes run → the same check, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
+- 2026-12-23 native-sizes run → the same, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
   user). The console starts at 248 wide, and a game that shows its left column is 256. It decides whole multiples on a 1240x1080
   screen. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
-- 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
+- 2026-12-23 native-sizes run → the same, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
   default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-24 shader design → whoever next has an 8 Gen 2 device: the first design's check A there gates Vulkan, and
-  so every shader, on the Nova, the Thor and the Pocket DMG; and the Nova's nine shader numbers (`sat` 1.10 and the
-  video's eight) ship without reap having seen them. (plans/2026-12-24-display-shaders-design.md, decisions 5 and 6)
+  so every shader, on the Nova, the Thor and the Pocket DMG: `devices.md` open check 52.
+  (plans/2026-12-24-display-shaders-design.md, decision 5)
 - 2026-12-24 shader design → a later piece, its own design (the user: "this needs a follow up later to be able to
   adopt settings that were set in retroarch directly. since testing settings on device is the way to find out what the
   reap settings should be"): reading a look, or any setting, back from the device into the config. Until then reap
@@ -918,8 +892,8 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
   `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
   mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
-- 2026-12-24 rp5-run → the Nova or the Thor, since the RP5 left untested: `devices.md` checks 16 to 20, 27, 28, 30, 34, 35, 37, 38, 40, 42 to 45, 47, 48 and 50,
-  and the second half of 32, 33, 36 and 49. (docs/topics/devices.md; tasks/2026-12-23-rp5-run.md)
+- 2026-12-24 rp5-run → whoever next plays these on a handheld reap set up, since the RP5 left untested: `devices.md` open checks 18, 20, 27, 28,
+  34, 37, 38, 40 and 42. (docs/topics/devices.md; tasks/2026-12-23-rp5-run.md)
 
 From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
 - 2026-12-24 on-screen-controls → the next change to those scanners: ARMSX2's and hakuX's touch controls are in files their scanners leave unread, so
@@ -976,5 +950,3 @@ From the review's settings fixes, 2026-12-25 (`tasks/2026-12-25-review-fixes-set
   on a device. (src/reap/data/profiles.yaml, the 865's backend; src/reap/data/apps/retroarch.scan.json, `global_preset`)
 - 2026-12-25 review fixes, settings → whoever next changes the shader chain's checks: an off-by-one at the 64-pass limit fails no test.
   (src/reap/appdata/presets.py:342; the review's E)
-- 2026-12-25 review fixes, settings → whoever next has RetroArch on Vulkan: check 64, the order RetroArch loads presets in, which "keep the
-  user's own shader" rests on. (docs/topics/devices.md, check 64; src/reap/settings/shaders.py, `_yours_below`)
