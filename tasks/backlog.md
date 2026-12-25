@@ -7,9 +7,8 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-24 gc-ps2-rp5 → the user's yes, each: removing the 30 merged worktrees under `.claude/worktrees/` and their branches
-  (every branch is in `main`; a worktree's untracked files, D1's workspace under `var/` among them, go with it, so they
-  are listed and copied first); and a remote for this repository, which has none, so nothing is pushed anywhere.
+- 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
+  2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
 - 2026-12-24 shader plan S4 → the user, with a handheld on Vulkan: the look at `game-boy-advance` and `game-boy-color`
   (check 60 for the two), and then their systems' defaults. The looks are built and usable by name; no device has
