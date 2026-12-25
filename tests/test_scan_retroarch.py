@@ -665,7 +665,7 @@ def test_of_a_keys_two_lines_the_one_the_build_compiles_gives_the_default():
 def test_the_build_file_reader_follows_makes_conditionals():
     mk = """\
 A := 1
-B := $(shell date)
+B := $(shell git rev-parse --short HEAD 2>/dev/null)
 C := 1 # a comment, not part of the value
 export E := 3
 ifeq ($(A),1)
@@ -774,6 +774,27 @@ def test_a_macro_the_build_compiles_twice_has_no_default():
         ("APPLICATION_MK", "APP_STL := c++_static", "APP_CFLAGS := -DRARCH_CONSOLE", r"Application\.mk:6: passes -DRARCH_CONSOLE"),
         ("ANDROID_MK", "   DEFINES += -DHAVE_OPENGLES2\nendif", "   DEFINES += -DHAVE_OPENGLES2\nelse\n   DEFINES += -DHAVE_OPENGLES1\nendif", r"Android\.mk:17: a second else"),
         ("ANDROID_MK", "DEFINES += -DRARCH_MOBILE", "DEFINES := -DRARCH_MOBILE", r"Android\.mk:18: DEFINES is set again"),
+        # a name taken away, or passed where the scanner doesn't look
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)", "-std=gnu99 $(DEFINES) -UHAVE_VULKAN", r"Android\.mk:28: -UHAVE_VULKAN takes a name away"),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)", "-std=gnu99 $(DEFINES) -U HAVE_VULKAN", r"Android\.mk:28: -U HAVE_VULKAN"),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)", "-std=gnu99 $(DEFINES) -D HAVE_METAL", r"Android\.mk:28: -D HAVE_METAL"),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)\n", "-std=gnu99 $(DEFINES)\nLOCAL_CFLAGS := $(filter-out -DHAVE_VULKAN,$(LOCAL_CFLAGS))\n", r"Android\.mk:29: can't follow \$\(filter-out "),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)\n", "-std=gnu99 $(DEFINES)\nLOCAL_CFLAGS := ${patsubst -DHAVE_%,,${LOCAL_CFLAGS}}\n", r"Android\.mk:29: can't follow \$\{patsubst "),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)\n", "-std=gnu99 $(DEFINES)\nLOCAL_CFLAGS := -O2\n", r"Android\.mk:29: LOCAL_CFLAGS is set again, after names were passed in it"),
+        ("ANDROID_MK", "HAVE_VULKAN := 1\n", "HAVE_VULKAN := 1\ninclude $(LOCAL_PATH)/flags.mk\n", r"Android\.mk:3: can't follow include \$\(LOCAL_PATH\)/flags\.mk"),
+        ("ANDROID_MK", "HAVE_VULKAN := 1\n", "HAVE_VULKAN := 1\n-include flags.mk\n", r"Android\.mk:3: can't follow -include flags\.mk"),
+        ("ANDROID_MK", "HAVE_VULKAN := 1\n", "HAVE_VULKAN := 1\n$(eval HAVE_VULKAN := 0)\n", r"Android\.mk:3: can't follow \$\(eval"),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)\n", "-std=gnu99 $(DEFINES)\ninclude $(CLEAR_VARS)\n", r"Android\.mk:29: a second module"),
+        ("ANDROID_MK", "ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)\n", "ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)\n   include arm.mk\n   DEFINES += -UHAVE_VULKAN $(filter-out -mthumb,$(X))\n", None),  # another ABI's
+        ("ANDROID_MK", "HAVE_VULKAN := 1\n", "include $(CLEAR_VARS)\nHAVE_VULKAN := 1\n", None),
+        ("ANDROID_MK", "-std=gnu99 $(DEFINES)\n", "-std=gnu99 $(DEFINES)\nLOCAL_CFLAGS := $(subst -O3,-O2,$(LOCAL_CFLAGS))\ninclude $(BUILD_SHARED_LIBRARY)\n", None),
+        ("APPLICATION_MK", "APP_STL := c++_static", "APP_CFLAGS := -UHAVE_VULKAN", r"Application\.mk:6: -UHAVE_VULKAN takes a name away"),
+        ("APPLICATION_MK", "APP_STL := c++_static", "include flags.mk", r"Application\.mk:6: can't follow include flags\.mk"),
+        # and one the source sets for itself, or a condition in a comment
+        ("DEFAULTS", "#ifdef HAVE_WASAPI", "#define HAVE_WASAPI 1\n#ifdef HAVE_WASAPI", r"config\.def\.h:\d+: #ifdef asks for HAVE_WASAPI, which line \d+ of the file itself defines"),
+        ("CONFIG", "#if defined(HAVE_METAL)\n", "#undef HAVE_OPENGLES\n#if defined(HAVE_METAL)\n", r"configuration\.c:\d+: #elif asks for HAVE_OPENGLES, which line 4 of the file itself undefs"),
+        ("CONFIG", "#if defined(HAVE_METAL)\n", "#if defined(HAVE_METAL)\n/*\n#endif\n*/\n", r"configuration\.c:6: #endif in a block comment, or after one"),  # which would leave Vulkan's line alone
+        ("CONFIG", '   SETTING_ARRAY("video_driver"', '   /* gone:\n   SETTING_BOOL("fps_old", NULL, true, false, false);\n   */\n   SETTING_ARRAY("video_driver"', r"configuration\.c:\d+: a SETTING_ line in a block comment"),
         ("CONFIG", "            settings->arrays.video_driver,\n            def_video);", "            settings->arrays.video_driver,\n            def_audio);", r"configuration\.c: video_driver no longer takes config_get_default_video"),
         ("CONFIG", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;", "VIDEO_DEFAULT_DRIVER = VIDEO_GL;\nstatic const enum video_driver_enum VIDEO_DEFAULT_DRIVER = VIDEO_NULL;", r"configuration\.c: the build compiles 2 VIDEO_DEFAULT_DRIVER lines, not one"),
         ("CONFIG", 'return "gl";', "return video_gl_name();", r"configuration\.c: config_get_default_video no longer names VIDEO_GL"),

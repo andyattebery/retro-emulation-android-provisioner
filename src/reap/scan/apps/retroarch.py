@@ -24,7 +24,8 @@ build compiles gives the default. A name is defined when Android.mk passes it in
 branch that build takes, or when it is one of TOOLCHAIN, what the NDK's compiler defines. Any other name isn't, but
 one that starts with an underscore, a compiler's or a system's own, has to be one the scanner knows (ELSEWHERE, or a
 name Android.mk passes for another ABI): no build file says what a compiler defines, so it's never guessed. A macro
-RetroArch's own headers define for themselves isn't followed and reads as not defined.
+another of RetroArch's files defines isn't followed and reads as not defined; one the file sets itself, above the #if
+that asks for it, is a scanner problem.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from typing import Callable, NamedTuple
 
 from reap.appdata import Alternative, Build, Mover, Condition, Input, Facts, Place, Scan, Key, place_item, key_item
 from reap.errors import ScanError
-from reap.scan.apps.cpp import compiled_lines, if_holds
+from reap.scan.apps.cpp import compiled_lines, directive, if_holds, without_comments
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
@@ -106,11 +107,17 @@ _MAKE_COMMENT = re.compile(r"(?<!\\)#.*$")
 _MAKE_IF = re.compile(r"^(ifeq|ifneq)\s*\(\s*\$\((\w+)\)\s*,([^,()$]*)\)$")
 _MAKE_CONDITIONAL = re.compile(r"^(ifeq|ifneq|ifdef|ifndef|else|endif)\b")
 _PASSED = re.compile(r"(?<![\w-])-D(\w+)(?:=(\S+))?")
+_TAKEN_AWAY = re.compile(r"(?<![\w-])-(?:U\s*\w*|D(?!\w)\s*\w*)")  # -UNAME, and the two with a space, which _PASSED doesn't read
+_MAKE_CALL = re.compile(r"\$[({][\w-]+\s[^\n]*")  # a make function: `$(filter-out …)`, where `$(NAME)` is a variable
+# Those Android.mk has, none of which adds a name or takes one away.
+_MAKE_CALLS = ("$(call my-dir)", "$(shell git rev-parse --short HEAD 2>/dev/null)", "$(subst -O3,-O2,$(LOCAL_CFLAGS))")
+_MAKE_INCLUDE = re.compile(r"^[-s]?include\b")
+_CLEAR = "include $(CLEAR_VARS)"  # which empties every LOCAL_ variable, as a second module would
+_MAKE_VARIABLE = re.compile(r"\$[({](\w+)[)}]")
 _ABIS = re.compile(r"^\s*abiFilters\b(.*)$")
 _NDK_BUILD = re.compile(r"^ndkBuild\s*\{$")
 _NDK_PATH = re.compile(r"^path\s+'[^']*phoenix-common/jni/Android\.mk'$")
 _DRIVER = re.compile(r"\bVIDEO_DEFAULT_DRIVER\s*=\s*(VIDEO_\w+)\s*;")
-_CONDITIONAL = re.compile(r"^\s*#\s*(if|ifdef|ifndef|endif)\b")
 _TRY = re.compile(
     r'video_shader_load_shader_preset_internal\(\s*shader_path,\s*sizeof\(shader_path\),\s*dirs\[i\],\s*(\w+),\s*("?\w+"?)\)\)'
     r"\s*return strlcpy\(s, shader_path, len\);"
@@ -224,7 +231,9 @@ def _build_defines(mk: list[str], application: list[str], gradle: list[str]) -> 
     sets (MAKE_GIVEN) or the file itself does. A variable nothing sets is empty, as make has it, so nothing else may
     set one the conditionals read or pass a name of its own: not build.gradle's ndkBuild blocks, nor Application.mk.
     Where a variable's value can't be known (one set from a shell command), the names in both branches are `maybe`.
-    A conditional of another shape, and anything else the reader can't follow, is a scanner problem."""
+    A conditional of another shape, and anything else the reader can't follow, is a scanner problem: a name taken away
+    (-U), a variable that holds names set again without them, a make function not in _MAKE_CALLS, another makefile, a
+    second module, and any other line that isn't an assignment. In a branch the build doesn't take, none is."""
     abis = [m.group(1) for _number, line in _flavor(gradle) if (m := _ABIS.match(line))]
     if not any(f"'{ABI}'" in listed for listed in abis):
         raise ScanError(f"{GRADLE}: the {FLAVOR} flavor no longer builds {ABI}")
@@ -235,7 +244,9 @@ def _build_defines(mk: list[str], application: list[str], gradle: list[str]) -> 
     passed: dict[str, str] = {}
     maybe: set[str] = set()
     named: set[str] = set()
+    holds: set[str] = set()  # the variables that hold a name passed, their own or another variable's
     for number, line in _joined(mk):
+        where = f"{ANDROID_MK}:{number}"
         if _MAKE_CONDITIONAL.match(line):
             if line in ("else", "endif"):
                 if not taken:
@@ -260,13 +271,27 @@ def _build_defines(mk: list[str], application: list[str], gradle: list[str]) -> 
         if any(branch is False for branch, _else in taken):
             continue
         known = all(branch is True for branch, _else in taken)
+        _no_name_taken(line, where)
+        rest = line
+        for call in _MAKE_CALLS:
+            rest = rest.replace(call, "")
+        if call := _MAKE_CALL.search(rest):
+            raise ScanError(f"{where}: can't follow {call[0]}")
         assignment = _MAKE_SET.match(line)
         if assignment:
             variable, how, value = assignment.groups()
-            if variable == "DEFINES" and how in (":=", "=") and (passed or maybe):
-                raise ScanError(f"{ANDROID_MK}:{number}: DEFINES is set again, after names were passed in it")
+            uses = set(_MAKE_VARIABLE.findall(value))
+            if variable in holds and how in (":=", "=") and variable not in uses:
+                raise ScanError(f"{where}: {variable} is set again, after names were passed in it")
+            if names or uses & holds:
+                holds.add(variable)
             plain = how in (":=", "=") and "$(" not in value and known
             variables[variable] = value.strip() if plain else None
+        elif line == _CLEAR:
+            if any(variable.startswith("LOCAL_") for variable in holds):
+                raise ScanError(f"{where}: a second module, whose names the scanner would take for the first's")
+        elif line != "include $(BUILD_SHARED_LIBRARY)":
+            raise ScanError(f"{where}: can't follow {line}")
         for name, value in names:
             if known:
                 passed[name] = value or "1"
@@ -282,7 +307,15 @@ def _build_defines(mk: list[str], application: list[str], gradle: list[str]) -> 
             raise ScanError(f"{APPLICATION_MK}:{number}: sets {assignment.group(1)}, which {ANDROID_MK}'s conditionals read")
         if name := _PASSED.search(line):
             raise ScanError(f"{APPLICATION_MK}:{number}: passes -D{name.group(1)}, which the scanner doesn't follow")
+        _no_name_taken(line, f"{APPLICATION_MK}:{number}")
+        if _MAKE_INCLUDE.match(line):
+            raise ScanError(f"{APPLICATION_MK}:{number}: can't follow {line}")
     return Defines(passed, frozenset(maybe - passed.keys()), frozenset(named))
+
+
+def _no_name_taken(line: str, where: str) -> None:
+    if flag := _TAKEN_AWAY.search(line):
+        raise ScanError(f"{where}: {flag[0]} takes a name away, or passes one in a way the scanner doesn't read")
 
 
 def _ndk_build(gradle: list[str]) -> None:
@@ -359,12 +392,18 @@ def _defaults(lines: list[str], condition: Callable[[str, int], bool]) -> dict[s
 
 def _outermost_if(lines: list[str], index: int, file: str) -> tuple[int, int]:
     """0-based (start, end) of the outermost #if around a line, to its #endif; the line itself where none is."""
+    bare = without_comments(lines, file)
+
+    def conditional(at: int) -> str | None:
+        found = directive(lines[at], bare[at], f"{file}:{at + 1}")
+        return found[1] if found and found[1] not in ("elif", "else") else None
+
     opened: list[int] = []
-    for at, line in enumerate(lines[:index]):
-        directive = _CONDITIONAL.match(line)
-        if directive is None:
+    for at in range(index):
+        word = conditional(at)
+        if word is None:
             continue
-        if directive.group(1) != "endif":
+        if word != "endif":
             opened.append(at)
         elif not opened:
             raise ScanError(f"{file}:{at + 1}: #endif without #if")
@@ -374,9 +413,9 @@ def _outermost_if(lines: list[str], index: int, file: str) -> tuple[int, int]:
         return index, index
     depth = len(opened)
     for at in range(index, len(lines)):
-        directive = _CONDITIONAL.match(lines[at])
-        if directive is not None:
-            depth += -1 if directive.group(1) == "endif" else 1
+        word = conditional(at)
+        if word is not None:
+            depth += -1 if word == "endif" else 1
             if depth == 0:
                 return opened[0], at
     raise ScanError(f"{file}: a #if never ends")
@@ -422,8 +461,11 @@ def _key_lines(lines: list[str], defaults: dict[str, str], found: Found, conditi
     """Every SETTING_ line's key, with its type and its default. A key the source has two lines for, under different
     #ifs, takes the one the Android build compiles; the first, where it compiles both or neither."""
     first: dict[str, int] = {}
+    bare = without_comments(lines, CONFIG)
     for number, line in enumerate(lines, 1):
         match = _SETTING.match(line)
+        if _ANY_SETTING.match(line) and not _ANY_SETTING.match(bare[number - 1]):
+            raise ScanError(f"{CONFIG}:{number}: a SETTING_ line in a block comment, which this scanner would read as a key")
         if not match:
             if _ANY_SETTING.match(line):
                 raise ScanError(f"{CONFIG}:{number}: can't read this SETTING_ line (a type it doesn't know, or wrapped over lines)")

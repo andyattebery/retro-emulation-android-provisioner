@@ -1,7 +1,7 @@
 import pytest
 
 from reap.errors import ScanError
-from reap.scan.apps.cpp import enum, if_holds
+from reap.scan.apps.cpp import compiled_lines, enum, if_holds
 
 HEADER = """\
 enum class Slot : int;  // declared here, defined below
@@ -96,3 +96,46 @@ def test_a_name_the_caller_refuses_stops_the_read():
 
     with pytest.raises(ScanError, match="^no __NEW__$"):
         if_holds("defined(__NEW__)", value, "a.h:1")
+
+
+def compiled(source, start=0):
+    lines = source.splitlines()
+    return [text for _number, text in compiled_lines(lines, start, len(lines) - 1, lambda expression, number: holds(expression), "a.h")]
+
+
+@pytest.mark.parametrize("set_there", ["#define PSP 1", "  #  undef ANDROID", "#ifdef GEKKO\n#define PSP\n#endif"])
+@pytest.mark.parametrize("asked", ["#if defined(ANDROID) && !defined(PSP)", "#ifdef GEKKO\n#elif defined(PSP) || defined(ANDROID)"])
+def test_a_condition_on_a_name_its_own_file_sets_is_a_scanner_problem(set_there, asked):
+    source = f"{set_there}\n{asked}\nint a;\n#endif"
+    start = set_there.count("\n") + 1
+    for first in (0, start):  # the read may start after the line that sets the name, as one function's does
+        with pytest.raises(ScanError, match=rf"^a\.h:\d+: #\w+ asks for (PSP|ANDROID), which line \d of the file itself (define|undef)s"):
+            compiled(source, first)
+
+
+def test_a_name_set_after_the_condition_that_asks_for_it_is_no_problem():
+    assert compiled("#ifndef GUARD\n#define GUARD\n#endif\n#ifdef PSP\nint a;\n#endif\nint b;\n#define PSP")[-2] == "int b;"
+    # nor is one in a comment above the lines that are read
+    assert compiled("/*\n#define PSP\n*/\n#ifdef PSP\nint a;\n#endif\nint b;", 3) == ["int b;"]
+
+
+@pytest.mark.parametrize("source, line, word", [
+    ("/*\n#if 0\n*/\nint a;\n/*\n#endif\n*/", 2, "if"),  # what is between them is compiled
+    ("#ifdef PSP\n/* was:\n#else\n*/\nint a;\n#endif", 3, "else"),
+    ("#ifdef PSP\nint a;\n/* the end */ #endif\nint b;\n#endif", 3, "endif"),  # a directive, to C
+    ("/*\n#define SIZE 2\n*/\n#define SIZE 1", 2, "define"),
+    ("#ifdef PSP\nint a;\n/* the\nend */ #endif\nint b;\n#endif", 4, "endif"),
+])
+def test_a_directive_a_block_comment_hides_or_holds_is_a_scanner_problem(source, line, word):
+    with pytest.raises(ScanError, match=rf"^a\.h:{line}: #{word} in a block comment, or after one"):
+        compiled(source)
+
+
+def test_a_comment_that_never_closes_is_a_scanner_problem():
+    with pytest.raises(ScanError, match=r"^a\.h:2: a block comment that never closes$"):
+        compiled("int a;\n/* b\nint c;")
+
+
+@pytest.mark.parametrize("line", ['char *all = "/*";', "// every /* of them", "char c = '\"'; char *all = \"/*\";", "int a; /* one line */", 'auto r = R"(" /*)";'])
+def test_what_only_looks_like_an_open_comment_hides_nothing(line):
+    assert compiled(f"{line}\n#ifdef PSP\nint a;  /* the\nhandheld */\n#endif") == [line]

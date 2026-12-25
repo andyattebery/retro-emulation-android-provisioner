@@ -342,22 +342,38 @@ class _Tab:
         picked, or what is at that place in a list beside them, or the number a preset holds with its label."""
         text, held = self.texts[path], rf"\w+\.{setting.holder}\.{setting.name}"
         options, selected = call.argument("options", 1), call.argument("selectedIndex", 2)
-        saves = changes[0] if len(changes) == 1 else ""
-        if saves.isidentifier():  # or what the row gave that name first
-            saves = kotlin.declared(text[call.start : call.end], saves, path) or saves
+        saves = lambda value, count="": len(changes) == 1 and self._saves(call, path, setting, value, count)
         shown = kotlin.items(options, path)
         if shown:
             labels = [self._option(option, at) for option in shown]
-            if saves == "it" and re.fullmatch(rf"{held}\.coerceIn\(0, {len(labels) - 1}\)", selected):
+            if re.fullmatch(rf"{held}\.coerceIn\(0, {len(labels) - 1}\)", selected) and saves("{}"):
                 return tuple((str(place), label) for place, label in enumerate(labels))
             beside = re.fullmatch(rf"(\w+)\.indexOf\({held}\)\.coerceAtLeast\(0\)", selected)
-            if beside and re.fullmatch(rf"{beside[1]}\[\w+\]", saves):
+            if beside and saves(f"{beside[1]}[{{}}]"):
                 saved = [kotlin.string(item) for item in kotlin.items(kotlin.declared(text, beside[1], path), path) or []]
                 if len(saved) == len(labels) and None not in saved:
                     return tuple(zip(saved, labels))
         presets = _PRESETS.fullmatch(options)
-        if presets and re.fullmatch(rf"{presets[1]}\[\w+\]\.value", saves):
+        if presets and saves(f"{presets[1]}[{{}}].value", f"{presets[1]}.size"):
             given = [_PRESET.fullmatch(item) for item in kotlin.items(kotlin.declared(text, presets[1], path), path) or []]
             if given and None not in given:
                 return tuple((_default("Float", preset[1], {}), self._option(preset[2], at)) for preset in given)
         raise ScanError(f"{at}: the values of {setting.name} are given in a way this scanner doesn't read")
+
+    def _saves(self, call: kotlin.Call, path: str, setting: Setting, value: str, count: str) -> bool:
+        """Whether a choice saves `value`, with the place picked where its {} is, whichever is picked: straight away, or after
+        giving it a name. A row that changes the place first, or saves only some of them, doesn't. Two things may come
+        before: a test that the value isn't the one already set, and, where `count` says how many choices there are, one
+        that the place isn't the one after the last, a choice that saves nothing of its own."""
+        text = self.texts[path]
+        given = re.fullmatch(r"\{ (?:(\w+) -> )?(.*) \}", " ".join((call.named.get("onChange") or text[slice(*call.block or (0, 0))]).split()))
+        if given is None:
+            return False
+        picked, does = given[1] or "it", given[2]
+        own = re.fullmatch(rf"if \({picked} == (\w+)\) \{{ [\w.]+ = true \}} else \{{ [\w.]+ = false (.*) \}}", does)
+        if own and count and kotlin.declared(text, own[1], path) == count:
+            does = own[2]
+        held, value = rf"{setting.holder}\.{setting.name}", re.escape(value.format(picked))
+        save = rf"[\w.]+\((?P<all>\w+)\.copy\({setting.holder} = (?P=all)\.{setting.holder}\.copy\({setting.name} = %s\)\)\)(?: |$)"
+        named = rf"val (?P<name>\w+) = {value} (?:if \(abs\(\w+\.{held} - (?P=name)\) >= 0\.01f\) )?{save % '(?P=name)'}"
+        return re.match(save % value, does) is not None or re.match(named, does) is not None
