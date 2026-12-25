@@ -1,7 +1,7 @@
 # Shader plan S3: the setting, the table of names, the preset for one pack preset, the switch
 
 ## Status: Done
-Started: 2026-12-24 09:49 CST · Updated: 2026-12-24 13:02 CST
+Started: 2026-12-24 09:49 CST · Updated: 2026-12-25 17:47 CST
 All of S3 is in `main` (`d3a3c33`). The RP5 keeps Vulkan and three looks from check S-f, by the user's choice.
 
 ## Goal
@@ -187,6 +187,25 @@ The plan: `plans/2026-12-24-shader-s3-setting-and-preset.md`.
 - 2026-12-24 13:02 CST: asked whether to put the RP5 back or keep the looks on it, the user said "Keep the looks". Nothing more was
   written. Left on the RP5: `video_driver = "vulkan"` in `retroarch.cfg`, and the six files of 12:31 (a preset and a
   one-key override each for the SNES, the Game Gear and the Game Boy). Told the RP5 run's thread, with the user's words.
+- 2026-12-25 17:47 CST: **the Nova, read only,** at the orchestration session's word that the user connected it for threads with open
+  device questions (serial `6624e18`, QCS8550, SDK 33; RetroArch 1.22.2, versionCode 1763607214, installed 2026-10-12,
+  not running). Nothing was written, opened or closed.
+  - `dumpsys package` gives `dataDir=/data/user/0/com.retroarch.aarch64`; `retroarch.cfg` has `bundle_assets_dst_path` the
+    same, `bundle_assets_extract_last_version = "1763607214"`, `video_shader_dir` under it, `video_driver = "gl"`,
+    `video_shader_enable = "false"`, `auto_shaders_enable` and `auto_overrides_enable` true. So check 55's read half and
+    check 57's "after" hold on a second model; the timing still needs a fresh install.
+  - RetroArch's config folder holds `Snes9x/Snes9x.cfg`, `mGBA/mGBA.opt` and an empty `remaps`: no preset anywhere, so
+    nothing to learn there about a preset RetroArch saved.
+  - What reap would plan there with `apps.retroarch.settings.display.backend: vulkan`, from this branch and the cached
+    APK, RetroArch's settings alone: `video_driver` to `vulkan`, thirteen switches and thirteen presets, the `crt` ones as
+    `(sat 1.1, warpY 0)` and `game-boy` with its four numbers, and the note that its record says it unpacked this
+    build's. So the Nova's profile numbers reach the plan. With no backend set it is the one driver note.
+  - For the 120 Hz recipe's design, not S3: the panel has a 60 and a 120 Hz mode at 960x1280, the active mode was the
+    60 one and the default the 120 one; `peak_refresh_rate` and `min_refresh_rate` aren't set; `retroarch.cfg` has
+    `video_refresh_rate = "60.000000"`, `video_shader_subframes = "1"`, `video_black_frame_insertion = "0"`.
+  - Games are on its card, `/storage/6AA3-1574/ROMs`, for every system with a built-in look.
+  What a read can't answer: how any look appears, the Nova's five numbers among them; check 52 on the 8 Gen 2; check
+  56's second half. Sent to the orchestration session as one list of steps.
 
 ## Summary of the final read
 
