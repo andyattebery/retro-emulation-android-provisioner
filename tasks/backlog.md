@@ -314,11 +314,12 @@ the item, and where the detail is.
 - 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
   line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
-- 2026-12-22 display research → three device checks left of the research's six: whether RetroArch saves over a core
-  options file reap created (over a preset it does); RetroArch at its defaults on a 120 Hz panel; the Thor's bottom
-  screen's and the DMG's modes. The other three were seen on the RP5 on 2026-12-24 (a preset naming the bundled pack
-  loads, RetroArch saves over a preset, the N64 and Saturn cores run under Vulkan on the Snapdragon 865:
-  tasks/2026-12-24-shader-plan-s3.md). (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
+- 2026-12-22 display research → three device checks left of the research's six, none answered by the read of the Nova
+  on 2026-12-25 (tasks/2026-12-25-nova-display-reads.md, which has what was read): whether RetroArch saves over a
+  core options file reap created (over a preset it does); what a 120 Hz panel does with a game running in RetroArch
+  at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
+  Thor's bottom screen's and the DMG's modes. The first two need a game started on a Nova.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
 - 2026-12-22 display research → the shader piece's design: RetroArch's stored scan has no place for a shader preset,
   and holds no values for `aspect_ratio_index` and no default for `video_shader_enable`, `video_smooth` or
   `video_driver` (set under `#if`). (tasks/2026-12-22-display-shaders-core-options-research.md, sections 2 and 6)
