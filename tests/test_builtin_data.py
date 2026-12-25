@@ -198,6 +198,13 @@ def test_a_models_block_that_is_null_isnt_attached(tmp_path):
     assert "controller" not in nova and nova["screen"] == NOVA_SCREEN
 
 
+def test_a_system_set_naming_no_system_of_reaps_is_refused(tmp_path):
+    data = shipped_data(tmp_path)
+    (data / "system_sets.yaml").write_text("old: {description: d, systems: [nintendo_sness]}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="did you mean `nintendo_snes`"):
+        load_builtin(data)
+
+
 def test_a_models_file_for_no_profile_is_refused(tmp_path):
     data = shipped_data(tmp_path)
     save_model(data / "models", model_from({**NOVA, "profile": "rp-nine"}))

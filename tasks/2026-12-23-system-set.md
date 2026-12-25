@@ -2,7 +2,7 @@
 
 ## Status: Done
 Started: 2026-12-23 23:44 CST · Updated: 2026-12-24 00:02 CST
-Built, documented and tested on `claude/rp5-system-set-24329e`; the merge into `main` is the orchestrator's. Not run on a device.
+Built, documented and tested on `claude/rp5-system-set-24329e`; merged into `main` as `15f17a8`. Not run on a device.
 
 ## Goal
 On a device such as the Retroid Pocket 5, a near-empty `config.yaml` enables the 41 GameCube/PS2-era systems and none of the
@@ -37,5 +37,5 @@ eight newer ones. Part of `tasks/2026-12-22-gc-ps2-rp5.md`. Design: `plans/2026-
 - Goal: met on fakes.
 
 ## Open / blocked
-- The user: whether `plan` gets a note naming the set (`tasks/backlog.md`, "Waits on the user").
+- Closed: `plan` gets no note naming the set. The user dropped it on 2026-12-24.
 - Not verified: a real device, the real pack, and how well an 865 runs the 41.

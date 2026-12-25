@@ -63,6 +63,7 @@ def test_the_worked_thor_example():
     v, s = resolved.values, resolved.sources
     assert resolved.family == "snapdragon_8_gen_2"
     assert v["pack"] == {"version": "latest"}
+    assert not {"profiles", "name", "match"} & v.keys()  # how a device is matched is no value of its config
     assert v["systems"]["nintendo_ds"] == {"enabled": True, "emulator": "watermelonds"}
     assert s[("systems", "nintendo_ds", "enabled")] == "config.yaml top level"
     assert s[("systems", "nintendo_ds", "emulator")] == "built-in defaults"
@@ -80,6 +81,15 @@ def test_user_top_level_beats_the_builtin_model_profile():
     resolved = resolve(model_sets, {"systems": {"nintendo_ds": {"emulator": "watermelonds"}}}, thor())
     assert resolved.values["systems"]["nintendo_ds"]["emulator"] == "watermelonds"
     assert resolved.sources[("systems", "nintendo_ds", "emulator")] == "config.yaml top level"
+
+
+def test_the_builtin_model_profile_beats_the_builtin_chipset_profile_regardless_of_file_order():
+    both = Builtin(BUILTIN.defaults, [
+        {"name": "thor", "match": {"model": "TestThor"}, "systems": {"nintendo_ds": {"emulator": "melonds"}}},
+        {"name": "sd8g2", "match": {"chipset": "snapdragon_8_gen_2"}, "systems": {"nintendo_ds": {"emulator": "azahar"}}},
+    ])
+    assert resolve(both, {}, thor()).values["systems"]["nintendo_ds"]["emulator"] == "melonds"
+    assert resolve(both, {}, thor(model="Other")).values["systems"]["nintendo_ds"]["emulator"] == "azahar"
 
 
 def test_serial_beats_model_beats_chipset_regardless_of_file_order():
@@ -105,14 +115,22 @@ def test_two_matching_builtin_model_profiles_is_an_error():
         resolve(twice, {}, thor())
 
 
-def test_a_user_part_number_joins_a_family():
+def test_a_user_part_number_joins_a_family_and_the_built_in_ones_stay():
     user = {
-        "chipsets": {"snapdragon_8_gen_2": {"soc_models": ["SM8550", "QCS8550", "SG8275"]}},
+        "chipsets": {"snapdragon_8_gen_2": {"soc_models": ["SG8275"]}},
         "profiles": [{"name": "c", "match": {"chipset": "snapdragon_8_gen_2"}, "pack": {"version": "v9"}}],
     }
     resolved = resolve(BUILTIN, user, thor(soc_model="SG8275", model="PocketDMG"))
     assert resolved.family == "snapdragon_8_gen_2"
     assert resolved.values["pack"]["version"] == "v9"
+    assert ("chipsets", "snapdragon_8_gen_2", "soc_models") in resolved.yours
+    built_in = resolve(BUILTIN, user, thor(soc_model="SM8550"))
+    assert built_in.family == "snapdragon_8_gen_2" and built_in.values["pack"]["version"] == "v9"
+
+
+def test_a_part_number_of_a_builtin_family_cant_be_in_one_of_yours_too():
+    with pytest.raises(ConfigError, match="QCS8550 is listed in both `snapdragon_8_gen_2` and `mine`"):
+        resolve(BUILTIN, {"chipsets": {"mine": {"soc_models": ["qcs8550"]}}}, thor())
 
 
 def test_an_unlisted_soc_gets_no_chipset_tier():
@@ -167,7 +185,8 @@ def test_your_value_at_any_level_beats_a_built_in_one_at_any_other():
     for theirs in levels.values():
         built_in = Builtin(BUILTIN.defaults, [{"name": "chip", "match": {"chipset": "snapdragon_8_gen_2"}, **theirs("xbox")}])
         for level, ours in levels.items():
-            for user in (ours("nintendo"), {"profiles": [{"name": "mine", "match": {"serial": "SERIAL1"}, **ours("nintendo")}]}):
+            matches = ({"chipset": "snapdragon_8_gen_2"}, {"model": "TestThor"}, {"serial": "SERIAL1"})
+            for user in (ours("nintendo"), *({"profiles": [{"name": "mine", "match": match, **ours("nintendo")}]} for match in matches)):
                 got = effective(resolve(built_in, user, thor()), load_settings(), **names)["controls.layout"]
                 assert (got.value, got.yours) == ("nintendo", True) and got.where.startswith(level)
     built_in = Builtin(BUILTIN.defaults, [{"name": "chip", "match": {"chipset": "snapdragon_8_gen_2"}, **levels["apps"]("nintendo")}])

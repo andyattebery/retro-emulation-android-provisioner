@@ -101,8 +101,9 @@ attaches to the model's built-in profile as `controller:` when it loads
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
 - **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, and the RP5's on 2026-12-24, which gave their files
-  reap's own fingerprint and date; the rest of their controller facts are the imported ones, which the Nova's pre-checks confirmed
-  where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
+  reap's own fingerprint and date. The RP5's probe also read its retro pad's descriptor, which isn't the one the earlier project
+  recorded, and the file holds the one read. The rest of the two models' controller facts are the imported ones, which the Nova's
+  pre-checks confirmed where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
   ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
@@ -269,7 +270,7 @@ Obtainium. No check has the number 31.
 | 57 | half: after the unpacking the record was the versionCode, 1763607214. Not timed: it needs a fresh install | the RP5, 2026-12-24 |
 | 58 | passed: RetroArch wrote over the file adb had made, kept the `#reference` line as the same absolute path, and wrote `warpY = "0.000000"` and `sat = "1.200000"`. It writes a number even where it equals the referenced preset's own. Over a look of several presets it wasn't tried | the RP5, 2026-12-24 |
 | 59 | passed: after an SNES and an NES game and RetroArch closed, the preset, the override and `retroarch.cfg` were byte for byte what was written | the RP5, 2026-12-24 |
-| 60 | passed for one system of each look: `reap` wrote the preset and the switch for the SNES (`crt`), the Game Gear (`lcd-grid`) and the Game Boy (`game-boy`), each game showed its look, and a second plan listed nothing. The other ten systems weren't looked at. `game-boy-advance` and `game-boy-color` weren't looked at on any device, so no system has either by default | the RP5, RetroArch 1.22.2, 2026-12-24 |
+| 60 | three looks passed, one system of each, though not by `reap apply`: a script gave reap's settings step RetroArch's lines alone, on the branch that built the setting, and it wrote the driver, and the preset and the switch for the SNES (`crt`), the Game Gear (`lcd-grid`) and the Game Boy (`game-boy`). The user started a game of each ("All three look right"), and a second plan of RetroArch's settings listed nothing. Later that day `main`'s reap wrote the other ten systems' looks, and none of those was reported seen in a game. `game-boy-advance` and `game-boy-color` weren't looked at on any device, so no system has either by default | the RP5, RetroArch 1.22.2, 2026-12-24 |
 | 61 | passed as far as it shows: under `gl` an SNES game looked as it does without the preset, and both files were unchanged | the RP5, 2026-12-24 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.
