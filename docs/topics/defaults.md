@@ -240,9 +240,10 @@ these on every app that can take them.
   chipsets and RetroArch's backend on the 865, which their profiles set ([Chipset profiles](#chipset-profiles)).
 - **`display.integer_scale` is `true`,** so with a near-empty config reap makes RetroArch an override file for each enabled
   system that whole steps nearly fill the screen for ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), on a
-  model whose screen reap has read. It rests on three things not yet seen on a device: that RetroArch is given the whole screen
-  the rule goes by, and that it reads and can save over an override reap made (open checks 53, 17 and 16 in
-  [devices.md](devices.md#open-checks)).
+  model whose screen reap has read. RetroArch does read a system's override reap made: an SNES one's shader switch took effect on
+  an RP5 (checks 56 and 60 in [devices.md](devices.md#results)). Three things nobody has seen on a device: that RetroArch is given
+  the whole screen the rule goes by (check 53), that it reads a core's own file, which is where Pokémon Mini's goes (17), and that
+  it can save over an override reap made (16).
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
 
@@ -267,6 +268,7 @@ in the order their passes run:
   of it; where that pass stands it returns each pixel unchanged, so the look is the same without it.
 - **`game-boy-advance` is the handheld's colours, then smooth scaling, then an LCD grid:** five passes and two
   textures. `game-boy-color` is the last two of those, three passes. No two of the three presets share a parameter.
+
 Thirteen systems have a look built in, each as `systems.<system>.settings.display.shader`:
 
 | look | systems |
@@ -283,6 +285,9 @@ Thirteen systems have a look built in, each as `systems.<system>.settings.displa
   handheld yet, the Game Boy Advance (`game-boy-advance`) and the Game Boy Color (`game-boy-color`); and fifteen 2D
   ones, the Master System and the Neo Geo among them, were left out of the choice.
   `systems.<system>.settings.display.shader` gives any of them one.
+- **A system that a shader you set up in RetroArch covers,** one for all of it or for the system's core, gets no built-in look:
+  your shader stays, and `plan` names it and the systems, and says how to get the look instead
+  ([settings.md](settings.md#shaders)).
 - **One system of each look was looked at** on an RP5, written by reap: the SNES, the Game Gear and the Game Boy
   ([devices.md](devices.md#results), check 60).
 - **Turning them off:** `settings: {display: {shader: none}}` beats every built-in look, since any value of yours does.
@@ -334,7 +339,7 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 |---|---|---|---|
 | thor | model | the Thor's `ro.product.model` (the value is in `profiles.yaml`) | none; marks it as a target model |
 | rp5 | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
-| rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | five shader numbers (below); marks it as a target model |
+| rp-nova | model | its `ro.product.model` (in `profiles.yaml`) | nine shader numbers (below); marks it as a target model |
 | pocket-dmg | model | its `ro.product.model` (in `profiles.yaml`) | none; marks it as a target model |
 
 Each target model's controller facts and screen facts live in `src/reap/data/models/<profile>.json`, a generated
