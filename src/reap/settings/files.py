@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from reap.appdata import Facts, Key, Mapping, find_key
+from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.run import Asked
@@ -92,8 +92,8 @@ class AppWork:
     isn't on record as written: `plan` lists it and `apply` records it. `unpack` is the key that holds the build whose
     bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
-    its per-core and per-system files follow on a later run. `asked` is
-    everything there is for you to do in the app, what you were told before included."""
+    its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
+    adb can write, and `asked` everything there is for you to do in the app, what you were told before included."""
 
     key: str
     package: str
@@ -119,6 +119,7 @@ class AppWork:
     unpack: tuple[str, tuple[str, ...], str] | None = None
     build: int | None = None
     later: bool = False
+    raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
 
 
@@ -199,7 +200,7 @@ class Reads:
 def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None, below: str | None = None) -> bool:
     """Whether a key holds the wanted value already (design decision 6): an absent key reads as `below` (the file
     below's wanted value, in a scoped file that layers on another), else as the stored key's default, else, for a
-    button or binding key, as the mapping's unbound; else it never matches."""
+    button or binding key, as the mapping's unbound; else it never matches. A number is compared as one (same_value)."""
     if current is None and below is not None:
         current = below
     elif current is None and stored is not None:
@@ -207,7 +208,7 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
             current = stored.default
         elif stored.type in ("button", "binding"):
             current = unbound
-    return current is not None and current == wanted
+    return current is not None and same_value(stored, current, wanted)
 
 
 def rewrite(

@@ -18,6 +18,7 @@ partly built. Updated 2026-12-25.
   read the RP5's screen.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
+  - an app's own keys, `apps.<app>.raw`: written where adb can, else an instruction;
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
@@ -28,8 +29,6 @@ partly built. Updated 2026-12-25.
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
 - **Not built yet:**
-  - writing an app's own keys: `apps.<app>.raw` is checked and shown by `reap config show`, then never written, and `plan`
-    doesn't say so;
   - core options: `cores.<core>.options` is refused until each core's options are read from its source;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -241,7 +240,7 @@ checked, and on which device.
     configures every app reap has a mapping for. A setting with no default, such as whether the on-screen controls are
     drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
-    own keys, and a core its options; neither is written yet.
+    own keys, which beat a setting that writes the same key; a core's options aren't built yet.
     `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
@@ -338,6 +337,7 @@ checked, and on which device.
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
     `reap by-hand` lists everything there is for you to do on the device whenever you ask, what you were told before
     included. `plan` reminds you of it while there are steps you were told of before that reap can't check.
+  - A key of the app's own goes the same two ways: a file adb can write, listed old → new, or an instruction.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
@@ -378,7 +378,7 @@ where the check points.
 - **Why:**
   - the apps release more often than reap changes, and a full read of each source on each release
     costs more than reap is worth;
-  - what reap writes is the mapping's keys and, once that is built, the raw keys you name yourself (feature 12). The scan
+  - what reap writes is the mapping's keys and the raw keys you name yourself (feature 12). The scan
     checks the mapping's on every release, and a raw key is checked against the stored scan on every
     `reap plan`, so a key a release took away is Broken or fails validation before it is written;
   - a new key a release adds is a candidate for a route, and it has to reach a person without that

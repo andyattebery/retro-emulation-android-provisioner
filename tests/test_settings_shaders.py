@@ -959,3 +959,12 @@ def test_the_built_in_look_comes_once_your_shader_is_removed(tmp_path):
     del b.dev.remote_files[GLOBAL_PRESET]
     apply(again(b, BUILT_IN))
     assert text_of(b, SNES_PRESET) == CRT_LOOK
+
+
+@pytest.mark.parametrize("held, raw, written", [("gl", "vulkan", True), ("vulkan", "gl", False)])
+def test_a_look_goes_by_a_raw_backend_in_the_plan_that_writes_it(tmp_path, held, raw, written):
+    config = "system_set: none\napps: {retroarch: {raw: {retroarch.cfg: {video_driver: %s}}}}\n" % raw
+    b = handheld(tmp_path, config + "systems: {nintendo_snes: {enabled: true, settings: {display: {shader: crt}}}}\n", driver=held)
+    plan = b.step.plan(b.run, b.earlier)
+    assert bool(shader_lines(plan)) == written
+    assert any("a shader needs video_driver vulkan" in note for note in plan.notes) == (not written)

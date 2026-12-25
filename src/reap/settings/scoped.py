@@ -13,7 +13,7 @@ from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
-from reap.settings.files import AppWork, Reads, _listing, same
+from reap.settings.files import AppWork, Reads, _listing, same, shown_name
 from reap.settings.formats import FormatError, parse
 from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.rules import Fit
@@ -276,7 +276,7 @@ def _layered(
         elif looks is not None and any(level.look is not None for level in levels):
             looks.pending = True
         got += notes + no_folder
-        got += _core_files(reads, key, located, listed, levels, core_place, folder_place, wanted, work.mapping)
+        got += _core_files(reads, key, located, listed, levels, core_place, folder_place, wanted, work.mapping, work.raw)
     if unused:
         condition, value = off
         got.append(Note(f"{key}: {'/'.join(condition.key)} is {value}, so the settings for {join_and(unused)} won't"
@@ -317,7 +317,8 @@ def _looks(
                     doc = reads.document(place, scoped)
                     if doc is not None and doc.get(key) is not None:
                         return doc.get(key)
-            return reads.read_key(file, key)
+            wanted = levels[0].below.get(ref)  # what reap wants in the app's own file, your raw keys included
+            return wanted if wanted is not None else reads.read_key(file, key)
 
         return read
 
@@ -375,7 +376,8 @@ def _levels(
     def level(system: str | None, below: dict[tuple[str, tuple[str, ...]], str], scoped: Scoped) -> _Level:
         effects = effective(run.resolved, settings, app=key, core=core, system=system)
         fit = Fit(screen) if system is None else _frame(stored, core, system, screen)
-        changes = app_wanted(key, work.mapping, apps.stored(key), settings, effects, arrangement, storage=storage, fit=fit)
+        changes = app_wanted(key, work.mapping, apps.stored(key), settings, effects, arrangement, storage=storage, fit=fit,
+                             raw=work.raw, level=True)
         name, label = (core, f"cores.{core}") if system is None else (system, f"systems.{system}")
         shader = work.mapping.shader
         return _Level(name, label, scoped, changes, below, effects.get(shader.setting) if shader is not None else None)
@@ -394,12 +396,14 @@ def _levels(
 
 def _core_files(
     reads: Reads, key: str, located: Located, listed: list[str], levels: list[_Level], core_place: str,
-    folder_place: str | None, app_level: list[KeyChange | Instruction | Note], mapping: Mapping,
+    folder_place: str | None, app_level: list[KeyChange | Instruction | Note], mapping: Mapping, raw: list[KeyChange],
 ) -> list[KeyChange | Note]:
     """One core's files, `located` being its core file and `listed` what its folder holds: each of `levels`' files, when a
     value wanted there differs from the file below or the file is listed; then the layered-files check of what else the
     folder holds. A key reap wants no value for in the file below compares as what that file holds now, yours or the app's.
-    A note a level's values give that the level below doesn't (a value that can't be encoded) is named by its level."""
+    A note a level's values give that the level below doesn't (a value that can't be encoded) is named by its level. A key of
+    yours in `raw` that no setting writes is only the app's own file's: one of these files that holds another value for it
+    wins for its games, and is left, with a note."""
     facts = reads.facts
     source = facts.places[core_place].keys_from
     twins = [path for path in listed if path != located.path and path.casefold() == located.path.casefold()]
@@ -423,6 +427,14 @@ def _core_files(
         place, scope = (core_place, "core") if index == 0 else (folder_place, "content_folder")
         path = located.path if index == 0 else reads.located(place, level.scoped).path
         ours.add(path)
+        mine = {(each.file, each.key) for each in level.changes if isinstance(each, KeyChange)}
+        alone = [each for each in raw if each.file == source and (each.file, each.key) not in mine]
+        doc = reads.document(place, level.scoped) if alone and (path in listed or (index == 0 and twins)) else None
+        for each in alone if doc is not None else []:
+            held = doc.get(each.key)
+            if held is not None and not _is(reads, mapping, source, each.key, held, each.value):
+                shown = shown_name(place, path, level.scoped)
+                got.append(Note(f"{key}: {shown} sets {'/'.join(each.key)} for the games it covers; reap leaves it"))
         differs = level.differs(source, lambda k, value: _is(reads, mapping, source, k, held_below(k, index), value))
         if differs or path in listed or (index == 0 and twins):
             got += [

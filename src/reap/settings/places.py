@@ -497,7 +497,8 @@ def _by(
         text = f"pick {wanted} as {ctx.app}'s {what} folder{first}"
         return Instruction(label, text, folder=wanted, repeats=_reads_back(mover))
     if mover.by == "preference":
-        return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app")
+        ref = next(((key.file, key.key) for key in ctx.facts.keys if key.key[-1] == mover.name), None)
+        return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app", ref=ref)
     if mover.by == "first_run":
         if located.path is None:
             return Instruction(label, f"when {ctx.app} first runs, choose {wanted} as its {what} folder", folder=wanted)

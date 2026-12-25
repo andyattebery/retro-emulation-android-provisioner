@@ -29,6 +29,7 @@ from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, 
 from reap.settings.formats import FormatError, parse
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
+from reap.settings.raw import raw_wanted
 from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
     LATER, _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
@@ -347,9 +348,11 @@ class SettingsStep:
                 return []
             return [roms[system]] if system in roms else [whole, *([f"{whole}/{table[system]}"] if system in table else [])]
 
+        raw = raw_wanted(key, (run.values["apps"].get(key) or {}).get("raw"), stored)
+        work.raw = [item for item in raw if isinstance(item, KeyChange)]
         wanted = app_wanted(
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
-            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit,
+            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit, raw=raw,
         )
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
@@ -360,7 +363,9 @@ class SettingsStep:
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
             reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
-            wanted += _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
+            set_raw = {item.ref for item in raw if isinstance(item, Instruction)}  # a preference of yours stands over a folder's
+            moves = _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
+            wanted += [item for item in moves if not (isinstance(item, Instruction) and item.ref in set_raw)]
             wanted += _system_files(run, reads, work, yours, rom_folders)
             looks = begin(self.apps, run, reads, work, info)  # an app that takes a look from its own shader pack
             if looks is not None:

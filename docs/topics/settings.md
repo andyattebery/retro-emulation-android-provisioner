@@ -368,10 +368,13 @@ systems:
 
 ## An app's own keys
 
-Anything the settings don't cover, you write in the app's or core's own terms.
+Anything the settings don't cover, you write in the app's or core's own terms:
 
-**Not written yet:** reap checks `apps.<app>.raw` and shows it in `reap config show`, and that's all. `plan` doesn't list
-these keys or say that they're skipped, and `apply` leaves them as they are in the app.
+```yaml
+apps:
+  retroarch: {raw: {retroarch.cfg: {quit_press_twice: false}}}
+  ppsspp:    {raw: {ppsspp.ini: {General: {FirstRun: false}}}}
+```
 
 - **`apps.<app>.raw`:** the file, then the key path. That's section and name for an INI file, nested
   names for YAML, TOML and XML and for a preference that holds JSON (ARMSX2's `config.global`), and just the name for
@@ -389,11 +392,22 @@ Rules:
   its values when it's an enum.
 - **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
   `reap config show` show `(secret)` in its place.
-- **Once raw keys are written:**
-  - a raw key beats a setting that writes the same key, and `plan` names both;
-  - a true or false is spelled as the key's stored default is (`yes` for a default of `no`), as a setting's is;
-  - one that the app keeps in private storage can't be written over adb, so its route is by hand
-    ([writing.md](writing.md#routes)).
+- **Written as a setting is:** where adb can write the file, `plan` lists the key old → new; one the app keeps in private
+  storage is an instruction ([writing.md](writing.md#an-apps-own-keys)).
+- **A raw key beats a setting that writes the same key,** and `plan` names both. Where the setting's value is yours, `plan`
+  notes on every run that it does nothing. A value of yours for one core or system is the more specific, so it stands there.
+- **You write the value plainly,** whatever the app's file looks like: `true` or `false` for a key that is one or the
+  other, a choice by the app's own value as the stored scan lists it, a number as a number.
+- **Three kinds of key are refused,** since another way does what you mean:
+  - one that moves a folder reap has a setting for, such as RetroArch's `savefile_directory`: `folders.saves` also makes the
+    folder and says what is left in the old one;
+  - the switch that goes with a look, `video_shader_enable`: `display.shader` sets it, with the preset it needs;
+  - one that names a folder or file only Android's picker grants, such as Dolphin's `ISOPath0`: the key alone gives the app
+    nothing.
+- **A key that moves any other folder** (`rgui_config_directory`, `system_directory`) is written like the rest. reap goes by the
+  folder the app has now until then, so run reap again after it for what goes in the new one. The same goes for
+  `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next.
+- **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
 
 ## How a setting is defined
 

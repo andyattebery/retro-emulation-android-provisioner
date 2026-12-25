@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -670,6 +671,47 @@ def spelled(key: Key, value: Any) -> str:
     return key.written_as.replace("{value}", written).replace("{label}", labels[written] or "")
 
 
+def raw_text(facts: Facts, key: Key, value: Any) -> str:
+    """A value of `apps.<app>.raw`, checked by check_raw_value, as the app writes it in `key`. True or false in a key whose
+    source gives no default is spelled as most of its file's other keys are. A list of text is for a person to read: no
+    file reap writes holds one."""
+    if isinstance(value, list):
+        return ", ".join(value)
+    if isinstance(value, bool):
+        if key.type != "bool":
+            return spelled(key, text(value))
+        if bool_words(key) is None:
+            words = Counter(found for other in facts.keys if other.file == key.file and (found := bool_words(other)))
+            if words:
+                return words.most_common(1)[0][0][0 if value else 1]
+            return text(value)
+    if key.type == "hex" and not value.lower().startswith("0x") and _zero_x(facts, key):
+        return f"0x{value}"
+    return spelled(key, value)
+
+
+def _zero_x(facts: Facts, key: Key) -> bool:
+    """Whether the app writes a hex key with `0x`: by its stored default, else by its file's other hex keys."""
+    if key.default is not None:
+        return key.default.startswith("0x")
+    return any(other.file == key.file and other.type == "hex" and (other.default or "").startswith("0x") for other in facts.keys)
+
+
+def same_value(key: Key | None, one: str, other: str) -> bool:
+    """Whether two texts are one value to the app: a number by what it says, since an app writes its own form of it
+    (RetroArch saves 0.75 as 0.750000), to the six places the shortest of those forms keeps; anything else as text."""
+    if one == other or key is None or key.type not in ("int", "float", "hex"):
+        return one == other
+    try:
+        if key.type == "float":
+            return abs(float(one) - float(other)) < 1e-6
+        base = 16 if key.type == "hex" else 10
+        return int(one, base) == int(other, base)
+    except ValueError:
+        return False
+
+
+_FLYCAST_INPUT = re.compile(r"[0-9]+[+-]?")  # a keycode, or an axis and its way
 _HEX = re.compile(r"^(0x)?[0-9A-Fa-f]+$")
 # reap's handler keeps one key per line in each
 _LINE_FORMATS = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
@@ -683,6 +725,14 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
     writes as text. In a file whose `format` keeps one key per line, text holds no line break."""
     if format in _LINE_FORMATS and isinstance(value, str) and ("\n" in value or "\r" in value):
         return "a value on a line format can't hold a line break"
+    if format == "ini" and isinstance(value, str) and value != value.strip():
+        return "a value in an INI file can't start or end with a space"
+    if format == "retroarch_cfg" and isinstance(value, str) and '"' in value:
+        return "a value in this file can't hold a double quote"
+    if format == "flycast_mapping" and isinstance(value, (str, int)) and text(value):
+        inputs = text(value).split(",")
+        if not all(_FLYCAST_INPUT.fullmatch(each) for each in inputs) or len(set(inputs)) != len(inputs):
+            return "expected an input, such as 109 or 18+, or different ones joined by commas"
     if key.type == "bool":
         return None if isinstance(value, bool) else "expected true or false"
     if key.type == "int":
