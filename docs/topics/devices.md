@@ -164,7 +164,7 @@ These are facts reap depends on that need confirming on the target models. Each 
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
 ES-DE's gamelists, on the Nova; those from 19 on ran in part on the RP5, and the rest wait on a device where each app is set up from the
-start; 39 needs a Nova or a Pocket DMG, and 52 still needs a device on the Snapdragon 8 Gen 2. Checks 55 to 61 are the
+start; 39 needs a Nova or a Pocket DMG, and 52 still needs a device on the Snapdragon 8 Gen 2. Checks 55 to 61 and 64 are the
 shaders': each needs RetroArch installed, started once and, but for 61, on Vulkan. Checks 62 and 63 need any device with
 Obtainium. No check has the number 31.
 
@@ -232,6 +232,7 @@ Obtainium. No check has the number 31.
 | 61 | A Slang preset under the `gl` driver does nothing | With `video_driver = "gl"`, the preset of check 55 and the switch on: a game starts as without it, with no error. | The note for a look on `gl` says what happens. |
 | 62 | Obtainium imports the link's present form | With Obtainium installed, `reap apply --reimport`. In the Import apps dialog open Raw JSON: it starts with `[{"id":` and ends with the pack's last entry. Tap Continue: Obtainium says it imported as many apps as the pack has entries (84 for `v9.0.0`). Then open the settings of ES-DE Companion's entry: its APK filter reads `ES-DE-Companion-v[\d.]+\.apk$`, with both backslashes. | An "Invalid input" message, no dialog, or a changed expression means the query form is read differently from Dart's source: go back to the path with every sign escaped, which is known to work, in more links ([obtainium.md](obtainium.md#how-long-a-link-can-be)). |
 | 63 | Several links make several dialogs, and every part is imported | Needs a pack over the limit, or `LIMIT` in `src/reap/obtainium/link.py` lowered to 60000 for the test, which makes two links of `v9.0.0`. `reap apply --reimport` twice: once with Obtainium force-stopped, once with it open. Each time two Import apps dialogs come, and after Continue in both, the two "Imported" counts add up to the pack's entries. | If the second dialog doesn't come when Obtainium starts cold, reap opens Obtainium before it sends the first link. If it doesn't come either way, the second part waits for the next `reap apply`. |
+| 64 | RetroArch loads a folder's shader preset before a core's, and a core's before the one for every game | With `video_driver = "vulkan"` and shaders on, save a different preset as `global.slangp`, `Snes9x/Snes9x.slangp` and `Snes9x/snes.slangp` in RetroArch's `config` folder. Start an SNES game: it shows the last. Remove that file and start it again: it shows the core's. Remove that too: it shows the global one. | reap skips a built-in look for the systems your own preset covers ([settings.md](settings.md#shaders)), and which systems those are goes by this order. If it differs, the levels in [writing.md](writing.md#retroarchs-shader-presets) and the stored scan's `layering` are wrong. |
 
 ### Results
 
