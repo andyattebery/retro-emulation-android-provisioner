@@ -6,7 +6,7 @@ and hakuX v1.3.0 at the commits reap's stored scans name, DuckStation's public c
 numbered after, and what adb may do on Android 13. Reviewed by a subagent that saw none of the conversation behind it (27
 findings, 4 of them critical) and revised to what it found; `tasks/2026-12-25-private-apps-route.md` lists each finding and
 what became of it. No device was used. Its three decisions were settled by the user on cards on 2026-12-25 ("The
-decisions"). **Not approved yet; nothing is built.**
+decisions"). **The user approved it on 2026-12-25 17:42 CST ("Approve"). Nothing is built.**
 
 Words used here: a **copy** is a file adb can reach that holds an app's private keys. The app may **read** it (take in what
 it holds), **write** it (from its own settings, whenever they change), or both.
@@ -407,7 +407,7 @@ The user's, settled on cards on 2026-12-25. Each was put with a recommendation; 
 
 On the approval card the user asked: "Well won't my answers to the previous questions change it?" The first two were the
 design's own recommendations and changed nothing; the third changed the DuckStation section, check 16 and piece 6, which
-are as above.
+are as above. Asked again with that folded in, they answered "Approve" (2026-12-25 17:42 CST).
 
 Decided here, as small things; say so if one should go another way:
 

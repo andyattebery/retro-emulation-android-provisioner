@@ -192,6 +192,13 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 deadline review → the user: on a device where someone already saved a shader of their own for all of RetroArch or for a core, the
   default looks take over thirteen systems and `plan` doesn't say so. Whether a default look should leave such a device alone, or say what it replaces.
   (tasks/2026-12-24-review-of-the-deadline-work.md, A2)
+- 2026-12-25 private-apps-route → the user, with a handheld: the design's device checks 1 to 15. Checks 1 to 4 (WatermelonDS reads and then keeps a
+  settings file) and 7 and 8 (ARMSX2's settings file follows a change; its button-map file is listed) come before pieces 2
+  to 4 ship; 5 and 6 need an ARMSX2 never opened; 9 to 13 decide scripted taps; 14 is DuckStation's hotkey list.
+  (plans/2026-12-25-private-apps-route-design.md, "What has to be seen on a device")
+- 2026-12-25 private-apps-route → the user, on one handheld of their choosing: DuckStation's beta (check 16), which they chose over waiting ("Try the
+  beta now"). It replaces DuckStation there. Steps (a) to (g) are in the design; the beta goes in through `extra-apks/`.
+  (plans/2026-12-25-private-apps-route-design.md, check 16)
 
 ## Waits on a named plan
 
@@ -497,6 +504,16 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 shader plan S2 → whoever builds the nightly run: `reap-scan shaders scan` isn't in its specification
   (scanning.md, "Keeping up with releases", names `reap-scan apps scan` alone), so a RetroArch release that changes the
   pack is seen only when a maintainer runs it. It downloads a 184 MB APK once for each release. (docs/topics/scanning.md)
+- 2026-12-25 private-apps-route → the plans for pieces 1 to 4 of the approved design, not written: binds by any route and what an app starts with;
+  copies and reading one back; the import route with WatermelonDS's file, then ARMSX2's; ARMSX2's button-map file. 1 and 2
+  don't depend on each other. (plans/2026-12-25-private-apps-route-design.md, "The pieces, in build order")
+- 2026-12-25 private-apps-route → scripted taps (piece 5): a design round of its own once checks 9 to 13 are answered; the user chose "After its
+  checks". (plans/2026-12-25-private-apps-route-design.md, "Piece 5")
+- 2026-12-25 private-apps-route → DuckStation's scanner (piece 6), after check 16: its design has to tell the old build from the rewritten one under
+  one package, or a `settings.ini` is written for an app that ignores it. (plans/2026-12-25-private-apps-route-design.md, "DuckStation")
+- 2026-12-25 private-apps-route → the plan for piece 3a: decision 2 ("Hold it back") means an app that released since its last accept gets by-hand
+  lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
+  (plans/2026-12-25-private-apps-route-design.md, "The decisions")
 
 ## Anyone, when passing
 
@@ -972,3 +989,17 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 deadline review → the next time a model's screen is accepted: the 8 Gen 2's resolution target and ceilings (4x for Dolphin, PPSSPP and
   Flycast on a 1080-line screen) reach nobody today and start applying to every user of that model with the accept. (src/reap/data/profiles.yaml:18;
   the review's B4)
+- 2026-12-25 private-apps-route → anyone, at the next change to WatermelonDS's or melonDS's mapping: their `controls.layout` line doesn't say to clear a
+  row first. A key pressed on a row already bound becomes a second bind and the first stays, so following the line as
+  written leaves A on both buttons. (tasks/2026-12-25-private-apps-route-research.md, "WatermelonDS 0.8.1", Scripted taps;
+  WatermelonDS `ui/inputsetup/InputSetupViewModel.kt:202-219`)
+- 2026-12-25 private-apps-route → anyone: ARMSX2's on-screen controls are a private number, `touch.visibilityMode`, that its scan doesn't hold, so
+  `controls.on_screen` has no line for ARMSX2. (the research, "ARMSX2 3.0.5", Where reap's settings live)
+- 2026-12-25 private-apps-route → anyone: ARMSX2's setup can be skipped by a start with a game once a BIOS is in its folder (`adoptPreparedSetup`), by
+  its source; nobody has tried it. A way to fewer setup taps, not a settings route. (the research, "A first start
+  prepared over adb")
+- 2026-12-25 private-apps-route → anyone: hakuX lists a GPU driver zip adb puts in `Android/data/com.rfandango.haku_x/files/gpu_drivers/`, one tap to
+  use, no picker. (the research, "hakuX v1.3.0", Ways in)
+- 2026-12-25 private-apps-route → anyone, with DuckStation on a device: its core scans `<data folder>/games` with no folder picked, by the public
+  source (`src/core/game_list.cpp:1009-1011` at `611bb8fb`); not seen on a device. (tasks/2026-12-25-private-apps-route-research.md,
+  "DuckStation 0.1-8969")

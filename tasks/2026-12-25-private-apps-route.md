@@ -1,8 +1,8 @@
 # A route for the apps reap can only list by hand
 
-## Status: In progress
-Started: 2026-12-25 16:48 CST · Updated: 2026-12-25 17:35 CST
-The user answered the three decisions; the design holds them. The approval is asked again, since their answer to it was a question.
+## Status: Done
+Started: 2026-12-25 16:48 CST · Updated: 2026-12-25 17:42 CST
+The research and the design view are committed, the design is approved, and nothing is built. The plans for its pieces aren't written.
 
 ## Goal
 Research and design how reap could set, without root and with as few taps as possible, the settings of ARMSX2,
@@ -108,5 +108,21 @@ Outputs:
   and `src/core/core.cpp:266-268`, which point at `Android/data/…/files` for the new app's `settings.ini`. Design and research
   updated.
 
+- 2026-12-25 17:42 CST: asked for the approval again, with the change named; the user answered "Approve". The design's header says so.
+  Leftovers are in `tasks/backlog.md` (lines dated 2026-12-25, private-apps-route), and a note for the sibling threads is in
+  the session group's notes folder, outside the repo.
+
+## Summary at the end
+- **Names:** the design's new words are `carries`, `in`, `read`, `written` (a copy's facts), `stored_as` (a key's), `through` (a
+  line's) and `route` on `binds`; none is in the schema today, and `holds`, `kept` and `ask`, which the first draft used, are
+  gone from the design. "Copy" is used in one sense throughout; reap's own `.reap-tmp` files are called temporary copies in
+  the docs, which a plan should keep apart.
+- **Structure:** research in `tasks/`, design in `plans/`, as the earlier design rounds; the design has the pieces, the
+  flow, each file's shape, the checks, the decisions and what is enforced.
+- **Leftovers:** no code, no docs change. The research file's sections for the four apps keep the subagents' line numbers;
+  those behind a decision were read again and each section says which.
+- **Goal:** the brief asked for a route per app, the general shape, the count against the 24 lines, numbered device checks,
+  pieces with sizes, and the user's decisions. All are in the design; the count is 24, then 17, then 10.
+
 ## Open / blocked
-- The user's approval of the design.
+- Nothing here. What waits: the plans for pieces 1 to 4; the device checks; DuckStation's beta (check 16). All in the backlog.

@@ -352,6 +352,8 @@ here: `src/core/system.cpp:1265-1296`, `:1402-1428`, `src/core/hotkeys.cpp:140-1
 | 4 | a launch intent | ES-DE passes `bootPath` and `resumeState` to `.EmulationActivity` (ES-DE's `es_systems.xml`, by the subagent's fetch); the core's boot parameters hold no setting (`src/core/system.h:38-57`) | no setting | |
 | 5 | the app's Transfer Data | said by a user guide to export and import a folder, "game settings" included and controller mappings not | unknown | a device check; its contents aren't documented |
 
+- **On Android the core also looks for games in `<data root>/games`,** with no folder picked
+  (`src/core/game_list.cpp:1009-1011`). Not seen on a device.
 - **`[Hotkeys]` in a game's file is ignored at this commit** (`src/core/system.cpp:1283-1295`): hotkeys come from the base layer
   or from a profile that says so.
 - **The public fullscreen interface is compiled out on Android** (`src/core/fullscreen_ui.cpp:170-8864`), so its labels say
