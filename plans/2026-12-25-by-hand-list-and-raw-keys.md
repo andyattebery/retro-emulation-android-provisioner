@@ -17,6 +17,10 @@ originals, first runs, records) is the route that is there. For the by-hand list
 **Tried:** each task was run on a scratch copy of `main` at `e57f6ad`, whole suite after each: 2,501, 2,509 and 2,514 passed, 1 skipped,
 on 3.13; the last also on 3.11. The diffs below are those runs' own.
 
+**Built** on 2026-12-25 over `main` at `db723ee`, as `c4636bf` and `4cb1040`. The diffs below are the first version: the code in those
+commits also has the refit and the pre-flight's fixes, listed in `tasks/2026-12-25-by-hand-list-and-raw-keys.md`. One claim below was wrong:
+a raw `video_driver` did not reach a core's or a system's look by itself.
+
 ## Pieces and flow
 
 ```

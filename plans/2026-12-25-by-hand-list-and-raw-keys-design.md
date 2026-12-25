@@ -1,6 +1,6 @@
 # By-hand list and raw keys: design view
 
-**Status:** the user chose on 2026-12-25: `reap by-hand` with a reminder (1A), and no ticking off (2A). Nothing is built. The plan is
+**Status:** the user chose on 2026-12-25: `reap by-hand` with a reminder (1A), and no ticking off (2A). Built on 2026-12-25. The plan is
 `plans/2026-12-25-by-hand-list-and-raw-keys.md`.
 
 ## 1. Seeing your steps again

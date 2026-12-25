@@ -1,9 +1,8 @@
 # By-hand list and raw keys: design, plan, build
 
 ## Status: In progress
-Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 17:06 CST
-Both read as they work today; the design view is decided and the plan is written; its pre-flight is running. No code changed here. The build
-waits for thread F2's settings fixes to be in `main`.
+Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 17:31 CST
+Built on this branch over `main` at `db723ee`: `c4636bf` (`reap by-hand`) and `4cb1040` (raw keys). A fresh review is running.
 
 ## Goal
 Two additions: ask reap for every step that is yours to do by hand, at any time; and write an app's own keys
@@ -40,6 +39,15 @@ See the design view. Those that came from evidence:
 - 2026-12-25 17:06 CST: the plan is written, its code first run on a scratch copy of `e57f6ad`, task by task: 2,501, 2,509 and 2,514 passed. A
   copied `.venv` had made two earlier runs test another folder's code; they were thrown away and rerun with clean ones.
 - 2026-12-25 17:06 CST: tried on thread F2's branch at `85fdb15`: five hunks need refitting, in `files.py` (`same`) and `scoped.py`.
+- ~2026-12-25 17:30 CST: `main` at `db723ee` merged in on the orchestration session's word (`46538a0`). Refitted: `same`, `_core_files`
+  (which now takes the mapping), and the Obtainium step, whose pack may go in several parts or not at all; both are in `reap by-hand`.
+- 2026-12-25 17:31 CST: the pre-flight's findings are in. It ran every raw-writable key of the nine apps, 7,606 less the 19 refused, to a quiet
+  second plan. Fixed from it: one record for a key a setting and a raw key share (going from one to the other lost a step); a raw
+  `video_driver` judged by a system's look in the same run; a malformed Flycast bind refused, since it broke the pad's file for
+  good; hex written with the app's `0x`; a raw preference over the folder it stands for; an empty value in words; eight doc sentences.
+  Left, in the backlog: five.
+- 2026-12-25 17:31 CST: built. Two commits instead of the plan's three, `reap by-hand` first, since the raw keys' tests use it. 2,644 passed and 1
+  skipped on 3.13 and 3.11.
 
 ## Open / blocked
-- The build waits for the settings fixes (thread F2) to be in `main`.
+- The review.
