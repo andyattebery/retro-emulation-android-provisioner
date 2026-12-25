@@ -242,8 +242,9 @@ these on every app that can take them.
   system that whole steps nearly fill the screen for ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), on a
   model whose screen reap has read. RetroArch does read a system's override reap made: an SNES one's shader switch took effect on
   an RP5, and RetroArch saved over a file adb had made beside it (checks 17 and 16 in [devices.md](devices.md#results)). One
-  thing nobody has seen on a device: that RetroArch is given the whole screen the rule goes by
-  ([open check 53](devices.md#open-checks)).
+  thing nobody has seen on a device: that RetroArch is given the whole screen the rule goes by. If it's given less, the area
+  inside the system bars say, these systems take one step fewer: a Game Boy fills 80% of a 1080-line screen's height, not 93%, and
+  looks small. The fix is then to store the size RetroArch is given, and `integer_scale: false` fills the screen meanwhile.
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
 

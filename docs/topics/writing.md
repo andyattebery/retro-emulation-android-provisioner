@@ -629,7 +629,7 @@ places ([scanning.md](scanning.md#places)).
 
 **The levels.** RetroArch loads one preset, the first it finds: the game's, the content folder's, the core's, then
 `global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below. That
-order is read from RetroArch's source; no device has shown it ([scanning.md](scanning.md#places)).
+order is read from RetroArch's source, and a scan stops if a release changes it ([scanning.md](scanning.md#places)).
 reap writes three of them:
 
 | level | its look | its preset | the switch goes in |

@@ -179,9 +179,9 @@ From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-an
   to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
 
 From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-work.md`):
-- 2026-12-25 deadline review → the user: whole-number scaling is on by default and reaches RP5 users, and check 53 (whether RetroArch gets all 1,080
-  lines) is unseen; the Game Boy's and Game Gear's looks were approved on the device without it. Keep it on, or off until one Game Boy screenshot is
-  measured on an RP5. If check 53 fails, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
+- 2026-12-25 deadline review → the user: whole-number scaling is on by default and reaches RP5 users, and whether RetroArch gets all 1,080
+  lines is unseen; the Game Boy's and Game Gear's looks were approved on the device without it. Keep it on, or off until one Game Boy screenshot is
+  measured on an RP5. If it gets fewer, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
 - 2026-12-25 deadline review → the user: ten of the thirteen default looks were never looked at on a device (NES, Genesis, Sega CD, 32X, both
   TurboGrafx, Neo Geo CD, both arcade systems, Neo Geo Pocket Color). Keep them as defaults, or only the three seen. (tasks/2026-12-24-review-of-the-deadline-work.md, B2)
 
@@ -409,9 +409,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (src/reap/settings/wanted.py, `_route`)
 - 2026-12-24 display plan 4 → the next change to the resolution rule: it goes by the app's own shape even where
   `display.aspect` forces another, so on a narrow screen the scale can be a step high. (plans/2026-12-24-display-4-settings.md)
-- 2026-12-24 display plan 4 → whoever next plays on a handheld whose screen reap has read: `devices.md` open check 53, which whole-number
-  scaling by default rests on. If RetroArch is given less than the whole screen, the rule has to go by the size it gets.
-  (plans/2026-12-24-display-4-settings.md)
 - 2026-12-24 display plan 4 → the other half of its Task 10, once `devices.md` check 52 passes on the Nova, the Thor or the Pocket DMG:
   Vulkan as RetroArch's backend on the 8 Gen 2 too, one line in its profile. (plans/2026-12-24-display-4-settings.md)
 - 2026-12-23 display design revision → DuckStation and NetherSX2: each app's 1x size, from someone using it, with the
@@ -438,25 +435,25 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's 528 lines are what its setting multiplies, while a game may draw 448,
   so a scale worked out from 528 can come out one step low. (plans/2026-12-23-display-2-native-sizes.md, "How each core's
   numbers are found")
-- 2026-12-23 native-sizes run → `devices.md` check 53, with a SuperGrafx game running: its width stays stored as 352,
+- 2026-12-23 native-sizes run → whoever plays a SuperGrafx game with reap's settings: its width stays stored as 352,
   1.257, for now (the user). Daimakaimura fits it, 1941 fits 256 at 1.219, and no source says what the others use. RetroArch's
   log gives the size a game sets (`SET_GEOMETRY: <w>x<h>, Aspect: …`). (plans/2026-12-23-display-2-native-sizes.md, "A person's
   judgement")
-- 2026-12-23 native-sizes run → the same check, with a Jaguar game: its width stays stored as 320 for now (the user), though its
+- 2026-12-23 native-sizes run → the same, with a Jaguar game: its width stays stored as 320 for now (the user), though its
   core draws 352, 281, 469 or 704, by the game, and six games at twice their size. 352x240 is the mode the console starts in.
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
-- 2026-12-23 native-sizes run → the same check, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
+- 2026-12-23 native-sizes run → the same, with a Master System game on PicoDrive: it stays stored as 256x192 for now (the
   user). The console starts at 248 wide, and a game that shows its left column is 256. It decides whole multiples on a 1240x1080
   screen. (plans/2026-12-23-display-2-native-sizes.md, "A person's judgement")
-- 2026-12-23 native-sizes run → the same check, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
+- 2026-12-23 native-sizes run → the same, with a Commodore 64 game whose path says `(USA)`, `(Japan)` or `NTSC`: by
   default it runs on an NTSC machine, 384x247 at 1.166, while the PAL one's 384x272 at 1.322 stays stored for now (the user).
   (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-23 native-sizes run → the next change to the resolution rule: Dolphin's aspect stays stored as 1.333 for the GameCube and the Wii both for now
   (the user), but a Wii game is about a third wider by default. A stored scan has one shape for an app, so one for the Wii is a
   change of its shape. (plans/2026-12-23-display-2-native-sizes.md, "What the source says that the design doesn't")
 - 2026-12-24 shader design → whoever next has an 8 Gen 2 device: the first design's check A there gates Vulkan, and
-  so every shader, on the Nova, the Thor and the Pocket DMG; and the Nova's nine shader numbers (`sat` 1.10 and the
-  video's eight) ship without reap having seen them. (plans/2026-12-24-display-shaders-design.md, decisions 5 and 6)
+  so every shader, on the Nova, the Thor and the Pocket DMG: `devices.md` open check 52.
+  (plans/2026-12-24-display-shaders-design.md, decision 5)
 - 2026-12-24 shader design → a later piece, its own design (the user: "this needs a follow up later to be able to
   adopt settings that were set in retroarch directly. since testing settings on device is the way to find out what the
   reap settings should be"): reading a look, or any setting, back from the device into the config. Until then reap
