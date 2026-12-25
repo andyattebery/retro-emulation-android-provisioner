@@ -1,7 +1,7 @@
 # The Obtainium import link's length
 
 ## Status: Done
-Started: 2026-12-25 15:37 CST · Updated: 2026-12-25 16:40 CST
+Started: 2026-12-25 15:37 CST · Updated: 2026-12-25 17:44 CST
 Built and tested on fakes. No device has seen the new link: devices.md checks 62 and 63.
 
 ## Goal
@@ -74,6 +74,11 @@ Set aside:
 - ~2026-12-25 16:36 CST: docs, tests, then code. The tests failed first against the old code; four faults put in on purpose were each
   caught. The real pack, and three times the pack, made by the new code read back whole through the port of Dart's reader.
 - 2026-12-25 16:40 CST: both suites: 2,495 passed, 1 skipped, on Python 3.13 and on 3.11. Backlog: the two old lines out, three in.
+- 2026-12-25 17:44 CST: read the Nova (reads only; nothing sent). Obtainium 1.7.4, so it reads the query form and queues a second link; 4,096-byte
+  pages, so the limit is 131,071 there. Its app list is readable by adb: 71 entries, 69 of `v9.0.0`'s 84, 15 missing, 16 with an older
+  address or older settings. With a workspace of its own whose config enables no system, `reap plan` lists the import and nothing else, one link as it is
+  and two with the limit lowered to 60,000 (52 and 32 entries). Checks 62 and 63 wait on the user's taps, in the
+  orchestrator's session.
 
 ## Open / blocked
 

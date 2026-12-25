@@ -51,7 +51,7 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
 ### How long a link can be
 
 The link is one argument of `am start`, and Linux takes no argument over 32 memory pages, its closing NUL included: 131,071
-bytes with Android's 4 KB pages. A longer one fails with `Argument list too long`. A device with 16 KB pages takes more, but
+bytes with Android's 4 KB pages, which the Nova has. A longer one fails with `Argument list too long`. A device with 16 KB pages takes more, but
 reap goes by the smaller limit everywhere.
 
 - **One link while the pack fits.** `v9.0.0`'s 84 entries make a link of 95,816 bytes. Another 21 entries fit even if each is as
@@ -119,8 +119,11 @@ added separately.
 
 ### What reap can't verify
 
-- **The tap:** reap can't tell whether you tapped Continue in the Import apps dialog, because Obtainium
-  keeps its app list in private storage. reap records only what it sent, and when.
+- **The tap:** reap doesn't check whether you tapped Continue in the Import apps dialog. It records only what it sent, and
+  when. The answer is on the device: Obtainium keeps one JSON file for each app in
+  `Android/data/dev.imranr.obtainium/files/app_data/`, named by the app's id, and adb can read them (read on the Nova, Android 13,
+  Obtainium 1.7.4, 2026-12-25). An entry's settings can hold a credential (`github-creds`), so whatever reads the files
+  leaves out every setting ending in `-creds`. If Obtainium can't use that folder, it falls back to private storage.
 
 ## Updates
 
