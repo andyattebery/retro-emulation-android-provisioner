@@ -1,8 +1,8 @@
 # Review fixes: the settings step and its docs
 
 ## Status: Done
-Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 16:57 CST
-Every finding is fixed, each with a test that failed first; both suites pass. Not merged: the orchestration session does that.
+Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 17:45 CST
+Every finding is fixed, each with a test that failed first; both suites pass. Merged into `main` as `1b4121c`.
 
 ## Goal
 Fix what `tasks/2026-12-24-review-of-the-deadline-work.md` found in `src/reap/settings/` and in `docs/topics/settings.md`, `writing.md`
@@ -79,7 +79,17 @@ is reproduced first. Not ours: `src/reap/obtainium/`, `src/reap/scan/`, `src/rea
 - 2026-12-25 16:57 CST: the orchestration session's message with the user's answer in full came. Added what the build lacked: the note
   says how to get the look, a test for a cut-off file at each level and for a shader the user removes, and the docs say that
   RetroArch's load order is unseen. `devices.md` has no open check for that order and isn't this thread's file: the row is in the report.
+- 2026-12-25 17:45 CST: read on the user's Retroid Pocket Nova (RetroArch 1.22.2, versionCode 1763607214), reads only:
+  - **No shader of the user's is in use there.** RetroArch's config folder, `RetroArch/config` on internal storage, holds `Snes9x/Snes9x.cfg` (four
+    face binds), `mGBA/mGBA.opt` and an empty `remaps`: no preset at any level. The driver is `gl` and the switch false, so "keep theirs" has nothing
+    to act on.
+  - **No `.glslp` or `.cgp` anywhere** on internal storage or the card, so this device can't bear on the backlog's line about the older form.
+  - The card's `Android/data` folder of RetroArch holds an earlier setup's `config`, which RetroArch doesn't read now (`rgui_config_directory` is the
+    internal one): 15 presets, every one a system's own folder's, none a core's or global.
+  - The bundle's record is the installed versionCode, and `bundle_assets_dst_path` is the `dataDir`, as on the RP5.
+  - Check 64 can't be read. Its steps, with the second half of check 56, are a script for the shared device session: `check64.sh` in the notes folder,
+    run only against a stand-in `adb`. It works on a copy of `retroarch.cfg` in a folder of its own and tints the picture red, green or blue by level.
 
 ## Open / blocked
-Nothing blocked. No device has shown any of this. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The
+Check 64 waits for the shared session on the Nova. No device has shown any of this. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The
 backlog's line on the thirteen doc sentences still counts these six: the other threads' rows close it.
