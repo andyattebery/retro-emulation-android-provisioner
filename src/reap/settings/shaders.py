@@ -58,6 +58,7 @@ class Looks:
         self.install = work.first_install_time
         self.build = work.build
         self.written = run.state.presets_written(self.app, self.install)
+        self.begun = run.state.presets_begun(self.app, self.install)
         # nothing is decided for an app that isn't installed yet, or whose file with the switch isn't there
         self.live = info is not None and reads.document(self.block.switch.file) is not None
         self.pending = False
@@ -120,8 +121,9 @@ class Looks:
     ) -> tuple[KeyChange | None, str | None]:
         """One level's look: the switch to put in the level's file, and the name the levels above find below them.
         `name` is the level's (a system, a core or the app), `look` its look in effect, `below` the name the level
-        below carries. A name whose preset can load gets the switch true and its preset decided; one that can't gets
-        neither, and is remembered for the app's one note; `none` gets the switch false. Without a look, nothing."""
+        below carries. A name whose preset can load gets its preset decided and the switch true, or, where the preset is a
+        problem, neither; one that can't load gets neither, and is remembered for the app's one note; `none` gets the switch
+        false. Without a look, nothing."""
         if look is None:
             return None, below
         if not self.live:
@@ -137,10 +139,9 @@ class Looks:
             key = (ref, condition.is_, value if value is not None else "not set")
             self._cant.setdefault(key, []).append((name, look.yours))
             return None, None
-        if not self._prepare():
+        if not self._prepare() or not self._preset(look, below, self._preset_place(scope), scoped, given):
             return None, None
         self._loaded += 1
-        self._preset(look, below, self._preset_place(scope), scoped, given)
         return KeyChange(*self.switch_ref, self._word(True), setting), look.value
 
     def for_app(self, effects: dict[str, InEffect], wanted: list) -> list[KeyChange]:
@@ -214,11 +215,12 @@ class Looks:
     def _loads(self, text: str, path: str) -> Loaded | None:
         return self._follow(text, path)[0]
 
-    def _preset(self, look: InEffect, below: str | None, place: str, scoped: Scoped | None, given: dict[_Ref, str]) -> None:
+    def _preset(self, look: InEffect, below: str | None, place: str, scoped: Scoped | None, given: dict[_Ref, str]) -> bool:
         """A level's preset, for a name that can load (docs/topics/writing.md#retroarchs-shader-presets): created where
         it isn't there, unless the level below has the look; nothing where it loads as the config's look; rewritten
-        where it loads as the text reap last wrote there; left, with a note, where it is anything else. A look of one
-        pack preset is a `#reference` to it; a look of several is one file that lists every pass."""
+        where it loads as the text reap last wrote there, or is what a write of reap's that stopped part way left; left,
+        with a note, where it is anything else. A look of one pack preset is a `#reference` to it; a look of several is one
+        file that lists every pass. False where reap can't decide it, which is a problem."""
         name = look.value
         entry = self.table[name]
         presets, parameters = entry["presets"], entry.get("parameters") or {}
@@ -233,19 +235,19 @@ class Looks:
             whys = [f"shaders.{name} doesn't load as it stands: {problem}" for problem in chain_problems(self._facts, presets)]
         if whys:
             self.problems += [problem for why in whys if (problem := f"{self.app}: {why}") not in self.problems]
-            return
+            return False
         wanted = loaded_look(self._facts, presets, parameters)
         text = look_text(self._facts, self._root, presets, parameters)
         located = self.reads.located(place, scoped, given)
         if located.path is None:
             self.problems.append(f"{self.app}: {place} for {scoped.label() if scoped else self.app} is nowhere reap can see")
-            return
+            return False
         path = located.path
         self._ours.add(path)
         doc = self.reads.document(place, scoped, given)
         shown = shown_name(place, path, scoped, whole=True)
         if shown_name(place, path, scoped) in self.reads.problems:  # there and unreadable: its problem is listed
-            return
+            return False
         setting = self.block.setting
 
         def write(changes: list[KeyChange], old: dict[tuple[str, ...], str | None], was: bytes | None) -> None:
@@ -258,18 +260,25 @@ class Looks:
         if doc is None:
             if name != below:  # else the file below serves
                 write([named], {}, None)
-            return
+            return True
         device, why = self._follow(doc.text, path)
         record = self.written.get(path)
         if device == wanted:
             if record is None or self._loads(record, path) != wanted:
                 self.adopt[path] = (shown, doc.text)  # the config's already: on record, it is reap's from here on
-            return
+            return True
+        begun = self.begun.get(path)
+        if begun is not None and doc.text not in (record, begun) and begun.startswith(doc.text):
+            write([named], {("shader",): "part of a preset reap wrote"}, doc.render())
+            return True
         # reap's: the very text it wrote, even where the facts no longer follow it, or one that loads the same
-        reaps = record is not None and (doc.text == record or (device is not None and self._loads(record, path) == device))
+        reaps = any(
+            text is not None and (doc.text == text or (device is not None and self._loads(text, path) == device))
+            for text in (record, begun)
+        )
         if reaps and device is None:
             write([named], {("shader",): "a preset reap wrote earlier"}, doc.render())
-            return
+            return True
         if reaps:
             if (device.passes, device.textures) == (wanted.passes, wanted.textures):
                 found = differences(device, wanted)
@@ -277,10 +286,11 @@ class Looks:
                 write(changes, {(each,): number_text(old) for each, old, _new in found}, doc.render())
             else:
                 write([named], {("shader",): device.preset or "passes of its own"}, doc.render())
-            return
+            return True
         kind = "was changed on the device" if record is not None else "isn't one reap wrote"
         what = _differs(device, wanted, name) if device is not None else f"reap can't follow it: {why}"
         self.notes.append(f"{self.app}: {shown} {kind} ({what}); reap leaves it")
+        return True
 
     def loaded(self) -> int:
         """How many levels have a name that can load, so far."""

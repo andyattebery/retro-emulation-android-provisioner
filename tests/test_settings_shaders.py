@@ -584,6 +584,90 @@ def test_none_for_a_system_of_an_app_with_no_shader_says_nothing(tmp_path):
     assert notes("crt") == ["duckstation: has no file per folder, so systems.sony_playstation.settings don't apply to it"]
 
 
+def test_a_look_reap_refuses_to_write_leaves_the_switch_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr("reap.settings.shaders.chain_problems", lambda facts, presets: ["made to fail"])
+    b = handheld(tmp_path)
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.problems and shader_lines(plan) == []
+
+
+def test_a_preset_that_cannot_be_read_leaves_the_switch_alone(tmp_path):  # what it would turn on isn't known
+    b = handheld(tmp_path, files={SNES_PRESET: CRT_LOOK})
+    read = b.dev.read
+
+    def unreadable(path):
+        if path == SNES_PRESET:
+            raise DeviceError("HAND0001: the command failed: Permission denied")
+        return read(path)
+
+    b.dev.read = unreadable
+    plan = b.step.plan(b.run, b.earlier)
+    assert plan.problems and shader_lines(plan) == []
+
+
+def test_an_unpack_that_fails_to_start_still_closes_the_app(tmp_path):
+    b = handheld(tmp_path)
+    apply(b)
+    b.dev.remote_files[CFG_PATH] = b.dev.remote_files[CFG_PATH].replace(str(CODE).encode(), b"1")  # updated since
+    changed = again(b, SNES_CRT + "shaders: {crt: {parameters: {sat: 0.95}}}\n")  # a preset and nothing else to write
+    b.dev._handlers = [(prefix, handler) for prefix, handler in b.dev._handlers if prefix != "monkey -p "]
+
+    def slow(command):  # RetroArch came up all the same
+        raise DeviceError("HAND0001: the command timed out")
+
+    b.dev.on("monkey -p ", slow)
+    _plan, outcomes = apply(changed)
+    assert [o.message for o in outcomes if not o.ok] == ["retroarch: opening it once to unpack its files: HAND0001: the command timed out"]
+    launched = max(n for n, command in enumerate(b.dev.commands) if command.startswith("monkey"))
+    assert f"am force-stop {RETROARCH}" in b.dev.commands[launched:]
+
+
+@pytest.mark.parametrize("left", [0, 90, len(CRT)])  # nothing, half a line, whole lines
+@pytest.mark.parametrize("over", [False, True])  # a new file, and one reap wrote earlier
+def test_a_preset_reaps_own_write_cut_off_is_written_again(tmp_path, left, over):
+    b = handheld(tmp_path)
+    if over:
+        apply(b)
+    config = SNES_CRT + "shaders: {crt: {parameters: {sat: 0.95}}}\n"
+    wanted = CRT + 'sat = "0.950000"\nwarpY = "0.000000"\n'
+    shell = b.dev.shell
+
+    def full(command):  # the card is full: cp empties the file and stops part way
+        if command.startswith("cp ") and command.endswith(".slangp"):
+            b.dev.remote_files[SNES_PRESET] = wanted.encode()[:left]
+            raise DeviceError("HAND0001: the command failed: No space left on device")
+        return shell(command)
+
+    b.dev.shell = full
+    _plan, outcomes = apply(again(b, config))
+    assert any("No space left" in o.message for o in outcomes if not o.ok)
+    b.dev.shell = shell
+    later = again(b, config)
+    plan, _outcomes = apply(later)
+    assert text_of(b, SNES_PRESET) == wanted and not any("reap leaves it" in note for note in plan.notes)
+    assert later.run.state.presets_written("retroarch", INSTALLED) == {SNES_PRESET: wanted}
+    assert shader_lines(again(b, config).step.plan(later.run, later.earlier)) == []
+
+
+def test_a_preset_saved_over_reaps_cut_off_write_is_yours(tmp_path):
+    b = handheld(tmp_path)
+    shell = b.dev.shell
+
+    def full(command):
+        if command.startswith("cp ") and command.endswith(".slangp"):
+            b.dev.remote_files[SNES_PRESET] = b""
+            raise DeviceError("HAND0001: the command failed: No space left on device")
+        return shell(command)
+
+    b.dev.shell = full
+    apply(b)
+    b.dev.shell = shell
+    b.dev.remote_files[SNES_PRESET] = GRID.encode()
+    later = again(b, SNES_CRT)
+    plan, _outcomes = apply(later)
+    assert text_of(b, SNES_PRESET) == GRID and any("reap leaves it" in note for note in plan.notes)
+
+
 # --- a look of several presets -------------------------------------------------------------------------------------
 
 GBC_PRESET, GBC_CFG = f"{CONFIG}/Gambatte/gbc.slangp", f"{CONFIG}/Gambatte/gbc.cfg"

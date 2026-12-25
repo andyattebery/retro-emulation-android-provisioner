@@ -649,7 +649,7 @@ reap wants in that level's file, else what that level's override holds on the de
 
 | the level's look | the conditions | reap |
 |---|---|---|
-| a name | all hold, the switch counted as true | sets the switch to true in the level's file, and decides the preset (below) |
+| a name | all hold, the switch counted as true | decides the preset (below) and sets the switch to true in the level's file. Where the preset is a problem line, since the look doesn't load as it stands or the file there can't be read, it leaves the switch alone too |
 | a name | one doesn't | writes neither, with one note for the app |
 | `none` | either | sets the switch to false in the level's file. It never writes or removes a preset |
 | no look at any level | either | touches nothing there: the switch and any preset stay as they are |
@@ -719,6 +719,7 @@ whole file, never a line of it, and when it writes is the rule:
 | isn't there, and the look isn't the level below's | creates it |
 | isn't there, and the look is the level below's | nothing: the file below serves |
 | loads what the config's look loads | nothing to write. Where it isn't on record as written, `plan` lists it, `record … is your config's look already; reap takes it as its own`, and `apply` records it, so it is reap's from then on |
+| is the start of a preset reap was writing when the write failed, as on a full card, or nothing at all | writes it again |
 | is the text reap last wrote there, or loads what that text loads, and not what the config's look loads | rewrites it, so a number you change in `shaders:` reaches the device, and a system's file from before follows a look you moved to its core |
 | anything else: changed in RetroArch's menu, or there before reap wrote one | leaves it, with a note on every run |
 
@@ -777,7 +778,8 @@ versionCode of the build whose bundle it last finished unpacking. On a `plan` th
 - **In the last case `apply` opens RetroArch,** reads `retroarch.cfg` once a second until the record is the build's, for
   up to 180 seconds, and closes it. RetroArch saves its config as the unpacking ends. If the record still isn't the
   build's, the presets are held, since they would name files that aren't there: one pending outcome says to open
-  RetroArch and leave it until it has finished, and the app's other files are written as usual.
+  RetroArch and leave it until it has finished, and the app's other files are written as usual. Where the device reports that
+  opening it failed, `apply` closes it all the same, since it may be open, and the presets are held with that failure.
 - **The record means the unpacking ran to its end,** not that every file landed: RetroArch sets it after an error too.
 - **RetroArch's own shader updater replaces the pack in place,** and nothing tells reap.
 - **Where reap can't say where the pack is,** it's RetroArch's problem line, and no preset is written and no switch set
@@ -1100,7 +1102,9 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
 - **`presets` in `state.json`,** by app key: `first_install_time`, the app's when the records were made, and
   `written.<path on the device>`: `text`, the preset as reap wrote it, or as it stood when reap found it to be the
-  config's look, and `at`. It's what tells a preset reap may rewrite from one you changed. Records made under another
+  config's look, and `at`. It's what tells a preset reap may rewrite from one you changed.
+  `begun.<path on the device>` is the text of a preset reap began to write and hasn't seen finished: it tells what a failed
+  write left from a file of yours, and goes once the preset is written. Records made under another
   `firstInstallTime` count for nothing: the app was reinstalled, and a preset still in its config folder is then one
   reap never wrote.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
