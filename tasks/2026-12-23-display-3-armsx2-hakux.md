@@ -249,7 +249,7 @@ readers'. The ARMSX2 prototype gave 262 settings: it read `toJson` and missed th
 
 ## Open / blocked
 
-- **The run waits to be started;** what for, and what comes first, is in its own file.
+- Closed: the run is done and merged into `main` as `99ef76d`; its record is `tasks/2026-12-23-display-3-armsx2-hakux-run.md`.
 - For plan 4: six lines in `tasks/backlog.md`.
 - The scratch commits and the scripts that made and replayed the plan are in the session group's notes folder, outside the
   repo, under `display-plan-3-code/`.

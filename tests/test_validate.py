@@ -128,6 +128,7 @@ def test_package_names():
 def test_a_part_number_in_two_families_is_an_error():
     with pytest.raises(ConfigError, match="SM8550"):
         check_chipsets({"a": {"soc_models": ["SM8550"]}, "b": {"soc_models": ["sm8550"]}})
+    check_chipsets({"a": {"soc_models": ["SM8550", "sm8550"]}})  # twice in one family names one family still
 
 
 def test_empty_and_missing_user_config_mean_no_settings(tmp_path):
@@ -153,16 +154,22 @@ def test_values_and_names_of_the_wrong_type_are_reported_not_crashed():
     message = problems({
         "systems": {"nintendo_snes": {"emulator": ["retroarch"], "core": {"id": "snes9x"}}},
         "apps": {2048: {"pack_id": "org.example.app"}, "x": {"pack_id": "a.b", "package": 7}},
-        "cores": {8550: {"builds": [{"id": "a"}]}},
-        "chipsets": {865: {"soc_models": ["SM8250"]}},
-        "profiles": [{"name": 12345678, "match": {"model": "M"}}],
+        "cores": {8550: {"builds": [{"id": "a"}]}, "snes9x": {"builds": [{"id": "a", "min_gles": "3"}]}},
+        "chipsets": {865: {"soc_models": ["SM8250"]}, "mine": {"soc_models": [8650]}, "other": {"soc_models": "SM8650"}},
+        "extra_apks": {"dir": 5},
+        "profiles": [{"name": 12345678, "match": {"model": "M"}}, {"name": "p", "match": {"model": ["M"]}}],
     })
     assert "systems.nintendo_snes.emulator: expected text" in message
     assert "systems.nintendo_snes.core: expected text" in message
     assert "apps.x.package: expected text" in message
     for name in ("apps", "cores", "chipsets"):
         assert f"{name}: names must be text" in message
+    for family in ("mine", "other"):
+        assert f"chipsets.{family}.soc_models: expected a list of part numbers" in message
+    assert "cores.snes9x.builds[0].min_gles: expected a whole number" in message
+    assert "extra_apks.dir: expected text" in message
     assert "profiles[0].name: expected text" in message
+    assert "profiles[1].match.model: expected text" in message
 
 
 def test_a_key_written_twice_is_an_error(tmp_path):
@@ -170,6 +177,12 @@ def test_a_key_written_twice_is_an_error(tmp_path):
         "systems:\n  nintendo_snes: {enabled: true}\nsystems:\n  nintendo_ds: {enabled: true}\n", encoding="utf-8"
     )
     with pytest.raises(ConfigError, match="`systems` appears twice"):
+        load_user(tmp_path / "config.yaml", IDS)
+
+
+def test_a_key_that_is_a_list_is_a_config_error(tmp_path):
+    (tmp_path / "config.yaml").write_text("? [systems, apps]\n: 1\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="not valid YAML"):
         load_user(tmp_path / "config.yaml", IDS)
 
 

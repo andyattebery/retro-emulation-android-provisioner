@@ -2,7 +2,7 @@
 
 ## Status: Done
 Started: 2026-12-24 00:59 CST · Updated: 2026-12-24 01:46 CST
-Built, accepted, reviewed and fixed on `claude/epic-bassi-2923b5`; the suite passes on both Pythons. Not merged.
+Built, accepted, reviewed and fixed on `claude/epic-bassi-2923b5`; the suite passes on both Pythons. Merged into `main` as `c5e51e4`.
 
 ## Goal
 
