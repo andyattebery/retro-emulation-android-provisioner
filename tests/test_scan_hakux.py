@@ -583,6 +583,19 @@ def test_a_property_the_settings_class_file_has_twice_is_a_scanner_problem():
         scan({hakux.PREFS: APP_PREFS_KT + again})
 
 
+@pytest.mark.parametrize("name, old, new", [
+    ("uncapped", "PREF_UNCAP, false)\n", "PREF_UNCAP, false).not()\n"),  # its label would say the opposite
+    ("uncapped", "PREF_UNCAP, false)\n", "PREF_UNCAP, false)\n      && !showHitches\n"),
+    ("renderScale", "NativeCoreActivity.DEFAULT_SCALE)\n", "NativeCoreActivity.DEFAULT_SCALE) + 1\n"),
+    ("aspectRatio", "?: NativeCoreActivity.ASPECT_AUTO\n", "?: NativeCoreActivity.UPSCALE_SGSR\n"),
+    ("upscaleFilter", "      ?: NativeCoreActivity.UPSCALE_BILINEAR\n", "      ?.lowercase() ?: NativeCoreActivity.UPSCALE_BILINEAR\n"),
+])
+def test_a_getter_that_changes_what_the_file_holds_is_a_scanner_problem(name, old, new):
+    line = APP_PREFS_KT[: APP_PREFS_KT.index(f"  var {name}:")].count("\n") + 1
+    with pytest.raises(ScanError, match=rf"^{hakux.PREFS}:{line}: {name}, which settings_\w+ sets, isn't one key read and written as it is$"):
+        scan(replaced(hakux.PREFS, old, new))
+
+
 def test_a_text_or_a_default_the_screen_doesnt_have_is_a_scanner_problem():
     with pytest.raises(ScanError, match=f"^{hakux.TEXTS}: no string settings_scale, which {hakux.SCREEN} refers to$"):
         scan(replaced(hakux.TEXTS, 'name="settings_scale"', 'name="settings_render_scale"'))

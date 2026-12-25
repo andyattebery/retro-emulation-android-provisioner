@@ -67,22 +67,26 @@ The `chipsets:` table lists each family's part numbers:
 
 - A device belongs to the family whose `soc_models` contains its `ro.soc.model`, compared without
   regard to case.
-- A part number may appear in only one family. Listing it twice is an error.
+- A part number may appear in only one family. Listing it in two is an error.
 - An SoC that isn't listed belongs to no family, and no chipset tier applies. `reap devices` shows it
   as "no family", and `reap config show` prints a warning.
 - `ro.soc.model` exists on Android 12 and later. All four target models report it
   ([devices.md](devices.md#recorded-properties)).
 
 **`chipsets:` is read only from tier 1 (built-in) and tier 4 (your top level)**, and it is read before
-any device is matched. You can add a family or more part numbers at your top level. A part number you add to a family with a
-built-in profile brings what that profile sets, its [system set](#system-sets) included. No profile,
+any device is matched. You can add a family or more part numbers at your top level. Your part numbers
+add to the family's own, so give only the new ones: with `chipsets: {snapdragon_865: {soc_models: [SM9999]}}`, SM8250 is still in the
+family. A built-in number can't be taken out; to undo what its family's built-in profile sets, set your own values. A part number you
+add to a family with a built-in profile brings what that profile sets, its [system set](#system-sets) included. No profile,
 built-in or yours, can change the table. *Why:* if one could, it could change which chipset profiles
 match the device, which is circular.
 
 ## Merging
 
 - **Maps** merge key by key.
-- **Scalars and lists** are replaced whole by the higher tier.
+- **Scalars and lists** are replaced whole by the higher tier, all but the list in the next line.
+- **A chipset family's `soc_models`** adds up: your numbers join the built-in ones. *Why:* replacing it would put every handheld
+  whose number you left out in no family, and take away the systems and settings the family's profile gives it.
 - **`controller` and `screen`,** a model's facts, are replaced whole too: each is one device's record.
 - **A look in `shaders:`** merges as a map, so a tier can give one number of it. A tier that gives the look `presets`
   starts it afresh: what the tiers below gave that name is dropped. Otherwise `shaders: {crt: {presets: [crt/crt-royale]}}`
@@ -233,6 +237,8 @@ systems.nintendo_ds.enabled        true             system set "up-to-sixth-gen"
 systems.nintendo_wii.enabled       true             config.yaml top level
 ```
 
+A family's part numbers name every tier that gave one: `built-in defaults + config.yaml top level`.
+
 A system that a set turned on names the set, and the `system_set` row names the tier that picked it.
 
 A model's facts are one row for each block: `controller` shows the model probed and its arrangements, `screen` the
@@ -258,7 +264,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 |---|---|---|---|
 | `pack.version` | `latest` or a tag | `latest` | Which pack release to use ([pack.md](pack.md)). |
 | `chipsets.<family>.description` | string | built-in | Shown in `reap devices`. |
-| `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family. |
+| `chipsets.<family>.soc_models` | list of strings | built-in | Part numbers in this family; yours add to the built-in ones ([Merging](#merging)). |
 | `system_set` | a set's name, or `none` | `none`; `up-to-sixth-gen` on the chipsets with a built-in profile | The systems turned on together ([System sets](#system-sets)). |
 | `systems.<system>.enabled` | bool | `true` when the set has the system, else `false` | Install what this system needs. |
 | `systems.<system>.emulator` | an app's name | [defaults.md](defaults.md#systems) | The app that runs this system. |
@@ -283,7 +289,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `device.storage` | absolute path | `/storage/emulated/0` | The storage the folders live on; every relative folder is under it ([settings.md](settings.md#folders)). |
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
-| `settings.controls.on_screen` | `shown` \| `hidden` | none: each app keeps its own | Whether apps draw their touch controls over the game ([settings.md](settings.md#controls)). |
+| `settings.controls.on_screen` | `shown` \| `hidden` | none: each app keeps its own | Whether apps draw their touch controls: an emulator's over the game, ES-DE's over its menus ([settings.md](settings.md#controls)). |
 | `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target`, `resolution_scale_max` or `shader` ([settings.md](settings.md#display)). |
 | `shaders.<name>.presets` | a list of pack presets | built in for five looks ([defaults.md](defaults.md#shaders)) | The presets a look loads, in the order their passes run, each by its path in RetroArch's shader pack ([settings.md](settings.md#shaders)). |

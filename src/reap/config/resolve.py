@@ -96,8 +96,9 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
             spec["builds"] = [{"id": key}]
             merged.sources.pop(("cores", key), None)
             merged.sources[("cores", key, "builds")] = "built-in defaults"
-    labels = {layer.label for layer in layers if layer.tier >= _YOURS}
-    yours = frozenset(path for path, label in merged.sources.items() if label in labels)
+    # a list that adds up names each layer that gave it something, the highest last
+    labels = tuple(layer.label for layer in layers if layer.tier >= _YOURS)
+    yours = frozenset(path for path, label in merged.sources.items() if label.endswith(labels))
     # a look one of your tiers touches is checked against the shader facts; the built-in ones are a test's to check
     touched = {path[1] for path in yours if path[0] == "shaders" and len(path) > 1}
     validate_resolved(

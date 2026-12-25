@@ -18,6 +18,7 @@ def facts(**overrides):
 
 def test_family_lookup_ignores_case():
     assert chipset_family("qcs8550", CHIPSETS) == "snapdragon_8_gen_2"
+    assert chipset_family("SM8650", {"mine": {"soc_models": ["sm8650"]}}) == "mine"
 
 
 def test_match_tier_is_the_most_specific_key():

@@ -81,3 +81,15 @@ def test_a_preset_reap_wrote_is_on_record_until_the_app_is_reinstalled(tmp_path,
     assert state.presets_written("ppsspp", installed) == {}
     state.record_preset("retroarch", "/sd/config/Mesen/nes.slangp", "#reference \"c\"\n", "2026-12-25 09:00:00")
     assert state.presets_written("retroarch", "2026-12-25 09:00:00") == {"/sd/config/Mesen/nes.slangp": "#reference \"c\"\n"}
+
+
+def test_a_preset_begun_is_on_record_until_it_is_written(tmp_path):
+    state, path, installed = DeviceState.load(tmp_path / "state.json"), "/sd/config/Snes9x/snes.slangp", "2026-12-24 00:00:17"
+    state.record_preset("retroarch", path, "old", installed)
+    state.begin_preset("retroarch", path, "new", installed)
+    state.save()
+    state = DeviceState.load(tmp_path / "state.json")
+    assert state.presets_begun("retroarch", installed) == {path: "new"} and state.presets_written("retroarch", installed) == {path: "old"}
+    assert state.presets_begun("retroarch", "2026-12-25 09:00:00") == {} == state.presets_begun("ppsspp", installed)
+    state.record_preset("retroarch", path, "new", installed)
+    assert state.presets_begun("retroarch", installed) == {} and state.presets_written("retroarch", installed) == {path: "new"}

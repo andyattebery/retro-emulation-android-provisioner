@@ -20,6 +20,12 @@ def _afresh(path: SourcePath, value: dict) -> bool:
     return len(path) == 2 and path[0] == "shaders" and "presets" in value
 
 
+def _adds(path: SourcePath) -> bool:
+    """The one list that adds up instead of being replaced: a chipset family's part numbers. A family with its built-in
+    numbers dropped would leave their devices in none (docs/topics/configuration.md#merging)."""
+    return len(path) == 3 and path[0] == "chipsets" and path[2] == "soc_models"
+
+
 @dataclass(frozen=True)
 class Layer:
     tier: int
@@ -50,6 +56,11 @@ def _merge(target: dict, sources: dict, data: dict, prefix: SourcePath, label: s
             if not value and not target[key]:
                 sources[path] = label
             _merge(target[key], sources, value, path, label)
+        elif _adds(path) and key in target:
+            have = {part.upper() for part in target[key]}
+            if new := [part for part in value if part.upper() not in have]:
+                target[key] = target[key] + new
+                sources[path] = f"{sources[path]} + {label}"
         else:
             _forget(sources, path)
             target[key] = copy.deepcopy(value) if path in ATOMIC else list(value) if isinstance(value, list) else value

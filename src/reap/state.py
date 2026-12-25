@@ -112,13 +112,29 @@ class DeviceState:
             return {}
         return {path: record["text"] for path, record in (entry.get("written") or {}).items()}
 
-    def record_preset(self, app: str, path: str, text: str, first_install_time: str | None) -> None:
-        """A preset reap wrote, or found to be what the config says. Records from another install go first."""
+    def presets_begun(self, app: str, first_install_time: str | None) -> dict[str, str]:
+        """The shader presets reap began to write and never saw finished, by path on the device: the text each was to
+        have. The file may hold the start of it. None of them under another firstInstallTime, as for those written."""
+        entry = self.data["presets"].get(app) or {}
+        return dict(entry.get("begun") or {}) if entry.get("first_install_time") == first_install_time else {}
+
+    def _presets(self, app: str, first_install_time: str | None) -> dict:
+        """The app's preset records, to add to. Those from another install go first."""
         entry = self.data["presets"].get(app) or {}
         if entry.get("first_install_time") != first_install_time:
             entry = {"first_install_time": first_install_time, "written": {}}
-        entry.setdefault("written", {})[path] = {"text": text, "at": now()}
         self.data["presets"][app] = entry
+        return entry
+
+    def begin_preset(self, app: str, path: str, text: str, first_install_time: str | None) -> None:
+        """A preset reap is about to write: on record until record_preset says it's written."""
+        self._presets(app, first_install_time).setdefault("begun", {})[path] = text
+
+    def record_preset(self, app: str, path: str, text: str, first_install_time: str | None) -> None:
+        """A preset reap wrote, or found to be what the config says."""
+        entry = self._presets(app, first_install_time)
+        entry.setdefault("written", {})[path] = {"text": text, "at": now()}
+        entry.get("begun", {}).pop(path, None)
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

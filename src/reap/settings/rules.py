@@ -20,14 +20,15 @@ _SHAPES = {"4:3": 4 / 3, "16:9": 16 / 9}  # display.aspect's fixed ones; `origin
 @dataclass(frozen=True)
 class Fit:
     """What a rule goes by besides the settings: the `screen` apps open on, None where the model's hasn't been read, and
-    the `native` size the picture is drawn at. That is None where there is no one size: an app that runs many systems, a
-    system whose games each have their own. `missing` says why, where reap should know the size and doesn't. `largest` is the
-    most the app's own setting goes up to, where its stored scan lists what it takes."""
+    the `native` size the picture is drawn at. That is None where there is no one size: an app that runs many systems, or,
+    with `per_game`, one system whose games each have their own. `missing` says why, where reap should know the size and
+    doesn't. `largest` is the most the app's own setting goes up to, where its stored scan lists what it takes."""
 
     screen: Screen | None = None
     native: Native | None = None
     missing: str | None = None
     largest: int | None = None
+    per_game: bool = False
 
 
 def screen_of(values: dict[str, Any]) -> Screen | None:
@@ -62,10 +63,18 @@ class Derived:
 def _integer_fit(fit: Fit, values: dict[str, Any]) -> Derived:
     """Whether the largest whole multiple of the frame that fits the screen reaches display.integer_scale_share of the
     picture that fills it. RetroArch's own arithmetic at its defaults: the width is the height times the shape, rounded, and
-    nothing is scaled in whole steps where one step doesn't fit (gfx/video_driver.c:2432-2459, :2557-2559 at v1.22.2)."""
+    nothing is scaled in whole steps where one step doesn't fit (gfx/video_driver.c:2432-2459, :2557-2559 at v1.22.2).
+    A system with no one size gets them only at a share of 0, which needs none. The app and a core have nothing to go by:
+    each of their systems has its own answer, in its own file."""
     aspect = values.get("display.aspect", "original")
-    if fit.native is None or aspect == "stretch":
+    if aspect == "stretch":
         return Derived(False)
+    if fit.native is None:
+        if not fit.per_game and fit.missing is None:
+            return Derived(None)
+        if values["display.integer_scale_share"] == 0:
+            return Derived(True, "a share of 0 is always")
+        return Derived(False, fit.missing or "its games each have their own size")
     width, height = fit.screen.held
     rows = fit.native.size[1]
     columns = math.floor(rows * _SHAPES.get(aspect, fit.native.aspect) + 0.5)

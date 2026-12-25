@@ -101,8 +101,9 @@ attaches to the model's built-in profile as `controller:` when it loads
   not its direction, the sign is Android's convention: `-` for up and left, `+` for down, right and a
   pulled trigger. Every direction it did record agrees.
 - **Probed by reap:** the Nova's triggers, `--slots l2,r2` on 2026-10-20, and the RP5's on 2026-12-24, which gave their files
-  reap's own fingerprint and date; the rest of their controller facts are the imported ones, which the Nova's pre-checks confirmed
-  where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
+  reap's own fingerprint and date. The RP5's probe also read its retro pad's descriptor, which isn't the one the earlier project
+  recorded, and the file holds the one read. The rest of the two models' controller facts are the imported ones, which the Nova's
+  pre-checks confirmed where they looked (the switch, both pads, the layout file, south). `reap-scan models probe` probes a model again
   ([scanning.md](scanning.md#the-model-probe)), and `accept` replaces its file's facts. The probe's record, every
   command's raw output beside the facts, stays under `var/probes/` in the maintainer's workspace
   ([scanning.md](scanning.md#the-files)); `var/` is never committed ([cli.md](cli.md#workspace)).
@@ -163,8 +164,9 @@ These are facts reap depends on that need confirming on the target models. Each 
 to check it and what changes if it fails. [Results](#results) says what each showed; a check with no
 result there is still open. Checks 16 to 18 wait on the device step for RetroArch's per-core files and
 ES-DE's gamelists, on the Nova; those from 19 on ran in part on the RP5, and the rest wait on a device where each app is set up from the
-start; 39 needs a Nova or a Pocket DMG, and 52 still needs a device on the Snapdragon 8 Gen 2. Checks 55 to 61 are the
-shaders': each needs RetroArch installed, started once and, but for 61, on Vulkan. No check has the number 31.
+start; 39 needs a Nova or a Pocket DMG, and 52 still needs a device on the Snapdragon 8 Gen 2. Checks 55 to 61 and 64 are the
+shaders': each needs RetroArch installed, started once and, but for 61, on Vulkan. Checks 62 and 63 need any device with
+Obtainium. No check has the number 31.
 
 | # | check | how | if it fails |
 |---|---|---|---|
@@ -173,7 +175,7 @@ shaders': each needs RetroArch installed, started once and, but for 61, on Vulka
 | 3 | RetroArch's first launch creates its cores folder | After the one launch and force-stop, the first sideload succeeds. | Lengthen the wait. If that's not enough, the first launch becomes a manual step that reap asks you to do. |
 | 4 | The Obtainium import works as designed | Cold-start the import. Check that the dialog appears; that after Continue every app reap installed shows as installed with its version, RetroArch included; and that none shows an update straight away. | An app reap installed showing as not installed means Obtainium doesn't match its pack id to it, and will offer to install the same build once: document that ([obtainium.md](obtainium.md#updates)). An update showing straight away means reap chose a different APK from Obtainium: fix the resolver ([pack.md](pack.md#resolving-an-entry-to-one-apk)). |
 | 5 | reap and Obtainium updates live together | Note whether Obtainium asks before each update of an app ADB installed (Android 12+). Then, on Android 14+ only, let Obtainium update one app and `adb install -r` a newer build. | If `adb install -r` is refused after an Obtainium update, reap reports "updated by Obtainium; update it there" for that app. |
-| 6 | The whole pack fits in one link | Send the whole pack as one `obtainium://apps/` link, the way reap does ([obtainium.md](obtainium.md#how-it-is-sent)), and tap Continue. | If Obtainium doesn't import every entry, the link has to be split, with one dialog per part. |
+| 6 | The whole pack arrives in one link | Send the whole pack as one `obtainium://apps/` link and tap Continue. | If Obtainium doesn't import every entry, the pack goes in more, shorter links ([obtainium.md](obtainium.md#how-long-a-link-can-be)). |
 | 7 | The grants take effect | RetroArch's two storage permissions show `granted=true` in `dumpsys package`, and it starts without a storage prompt. Obtainium's `appops get` shows `allow`, and it installs without the unknown-sources prompt. | That grant becomes a documented manual step. |
 | 8 | WatermelonDS uses both Thor screens with its settings at their defaults (`external_display_mode` is `melon_dual_ds`, which drives a secondary display when the system offers one; the dual-screen preset is off) | Launch a DS game on the Thor. | If it needs a setting changed, that setting goes into the settings revision; every WatermelonDS key is private, so by hand or through its settings mirror. |
 | 9 | adb can write an app's `Android/data` folder | Push a file into an app's `Android/data/<pkg>/files/` and read it back. | Settings kept in those folders become by-hand settings ([writing.md](writing.md#routes)). |
@@ -228,6 +230,9 @@ shaders': each needs RetroArch installed, started once and, but for 61, on Vulka
 | 59 | Playing leaves a preset and its override as they were | Start and leave a game with a preset loaded, quit RetroArch, and compare the preset and the override with what was written. | The compare learns what RetroArch rewrote, so that a second `plan` lists nothing. |
 | 60 | Each built-in look, written by reap | `reap apply` with a look for one system of each: `crt`, `lcd-grid`, `game-boy`, `game-boy-advance`, `game-boy-color`. Start a game of each: the look loads, and looks right. For a look of several presets, it shows what its presets show appended one after another in RetroArch's menu. A second `plan` lists nothing. | The look is corrected, or no system gets it by default. |
 | 61 | A Slang preset under the `gl` driver does nothing | With `video_driver = "gl"`, the preset of check 55 and the switch on: a game starts as without it, with no error. | The note for a look on `gl` says what happens. |
+| 62 | Obtainium imports the link's present form | With Obtainium installed, `reap apply --reimport`. In the Import apps dialog open Raw JSON: it starts with `[{"id":` and ends with the pack's last entry. Tap Continue: Obtainium says it imported as many apps as the pack has entries (84 for `v9.0.0`). Then open the settings of ES-DE Companion's entry: its APK filter reads `ES-DE-Companion-v[\d.]+\.apk$`, with both backslashes. | An "Invalid input" message, no dialog, or a changed expression means the query form is read differently from Dart's source: go back to the path with every sign escaped, which is known to work, in more links ([obtainium.md](obtainium.md#how-long-a-link-can-be)). |
+| 63 | Several links make several dialogs, and every part is imported | Needs a pack over the limit, or `LIMIT` in `src/reap/obtainium/link.py` lowered to 60000 for the test, which makes two links of `v9.0.0`. `reap apply --reimport` twice: once with Obtainium force-stopped, once with it open. Each time two Import apps dialogs come, and after Continue in both, the two "Imported" counts add up to the pack's entries. | If the second dialog doesn't come when Obtainium starts cold, reap opens Obtainium before it sends the first link. If it doesn't come either way, the second part waits for the next `reap apply`. |
+| 64 | RetroArch loads a folder's shader preset before a core's, and a core's before the one for every game | With `video_driver = "vulkan"` and shaders on, save a different preset as `global.slangp`, `Snes9x/Snes9x.slangp` and `Snes9x/snes.slangp` in RetroArch's `config` folder. Start an SNES game: it shows the last. Remove that file and start it again: it shows the core's. Remove that too: it shows the global one. | reap skips a built-in look for the systems your own preset covers ([settings.md](settings.md#shaders)), and which systems those are goes by this order. If it differs, the levels in [writing.md](writing.md#retroarchs-shader-presets) and the stored scan's `layering` are wrong. |
 
 ### Results
 
@@ -266,7 +271,7 @@ shaders': each needs RetroArch installed, started once and, but for 61, on Vulka
 | 57 | half: after the unpacking the record was the versionCode, 1763607214. Not timed: it needs a fresh install | the RP5, 2026-12-24 |
 | 58 | passed: RetroArch wrote over the file adb had made, kept the `#reference` line as the same absolute path, and wrote `warpY = "0.000000"` and `sat = "1.200000"`. It writes a number even where it equals the referenced preset's own. Over a look of several presets it wasn't tried | the RP5, 2026-12-24 |
 | 59 | passed: after an SNES and an NES game and RetroArch closed, the preset, the override and `retroarch.cfg` were byte for byte what was written | the RP5, 2026-12-24 |
-| 60 | passed for one system of each look: `reap` wrote the preset and the switch for the SNES (`crt`), the Game Gear (`lcd-grid`) and the Game Boy (`game-boy`), each game showed its look, and a second plan listed nothing. The other ten systems weren't looked at. `game-boy-advance` and `game-boy-color` weren't looked at on any device, so no system has either by default | the RP5, RetroArch 1.22.2, 2026-12-24 |
+| 60 | three looks passed, one system of each, though not by `reap apply`: a script gave reap's settings step RetroArch's lines alone, on the branch that built the setting, and it wrote the driver, and the preset and the switch for the SNES (`crt`), the Game Gear (`lcd-grid`) and the Game Boy (`game-boy`). The user started a game of each ("All three look right"), and a second plan of RetroArch's settings listed nothing. Later that day `main`'s reap wrote the other ten systems' looks, and none of those was reported seen in a game. `game-boy-advance` and `game-boy-color` weren't looked at on any device, so no system has either by default | the RP5, RetroArch 1.22.2, 2026-12-24 |
 | 61 | passed as far as it shows: under `gl` an SNES game looked as it does without the preset, and both files were unchanged | the RP5, 2026-12-24 |
 
 - Checks 2–7 ran on the Nova, which was wiped to serve as the test device.

@@ -386,7 +386,7 @@ def app_wanted(
         value, why = effective[name].value, None
         if (rule := settings[name].rule_for(value)) is not None:
             derived = work_out(rule, for_route(fit, route, stored), _values(effective))
-            if fit.missing is not None and fit.screen is not None:
+            if fit.missing is not None and fit.screen is not None and not derived.value:  # one that needed no size is no guess
                 got.append(Note(f"{app} {name}: {fit.missing}"))
             if derived.value is None:
                 continue

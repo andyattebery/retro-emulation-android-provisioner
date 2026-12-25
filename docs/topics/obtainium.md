@@ -25,7 +25,8 @@ if Obtainium is already on the device; otherwise reap skips it and says why.
 ### The links Obtainium understands
 
 Obtainium's manifest registers its `MainActivity` for `VIEW` intents with the scheme `obtainium`.
-`interpretLink` in `lib/pages/home.dart` handles `obtainium://<action>/<data>` (or `?url=<data>`):
+`interpretLink` in `lib/pages/home.dart` handles `obtainium://<action>/<data>`, or `obtainium://<action>/?url=<data>`,
+which it looks for first:
 
 | action | effect |
 |---|---|
@@ -47,23 +48,41 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
   Obtainium's Import/Export → Obtainium Import.
 - **Not sent:** extra APKs, which aren't in the pack.
 
-Android takes no argument over 131,072 bytes, and the link is one argument of `am start`. `v9.0.0`'s 84 entries make a
-link of 130,481 bytes, so a pack much larger won't fit, and the import then fails with `Argument list too long`.
+### How long a link can be
+
+The link is one argument of `am start`, and Linux takes no argument over 32 memory pages, its closing NUL included: 131,071
+bytes with Android's 4 KB pages. A longer one fails with `Argument list too long`. A device with 16 KB pages takes more, but
+reap goes by the smaller limit everywhere.
+
+- **One link while the pack fits.** `v9.0.0`'s 84 entries make a link of 95,816 bytes. Another 21 entries fit even if each is as
+  long as the pack's longest, and about 30 of average length.
+- **Then as few links as it takes**, each holding whole entries, in the pack's order. Obtainium shows one Import apps dialog
+  for each link, and every entry is imported once you tap Continue in all of them. `plan` and `apply` say how many there are.
+- **An entry too long for a link of its own** can't be sent, so reap sends nothing. `plan` names the entry as a problem and
+  says how to import the pack by hand, and the run exits with code 1. The longest entry of `v9.0.0` makes a link of about 1,700 bytes.
+
+If Obtainium wasn't running, it shows the first dialog, and the next one after you answer it. If it was, the dialogs lie on top
+of each other. Obtainium before 1.7.0 keeps only the first link when it starts cold (its link plugin, app_links, queues
+them since 7.2.2): with such a version, open Obtainium and run `reap apply --reimport`. All of this is read from source;
+several links haven't been sent to a device ([devices.md](devices.md#open-checks), check 63).
 
 ### How it is sent
 
-1. reap encodes the `apps` list as compact JSON and percent-encodes it, all but the unreserved characters and `:`, `,`
-   and `/`, which a URI's path may hold as they are. Obtainium decodes the whole path (`interpretLink`), so both forms read the same.
-2. The link is too long for one adb command. So reap writes
+1. reap writes the `apps` list as compact JSON and puts it in the link's query: `obtainium://apps/?url=<json>`. The signs JSON is
+   full of (`"`, `\`, `{`, `}`, `[`, `]`, `:`, `,` and `/`) go as they are, and the rest is percent-encoded but for the unreserved
+   characters. By the source of Dart's `Uri.parse`, a query reads back exactly as sent, whereas a path has each `\` turned
+   into `/` and each `/../` resolved away. Obtainium reads the query since 1.6.0 (July 2026). No device has shown Obtainium importing this form yet
+   ([devices.md](devices.md#open-checks), check 62). The imports seen used a path with every sign escaped.
+2. A link is too long for one adb command. So for each link reap writes
    `am start -a android.intent.action.VIEW -d '<link>' 2>&1` into a one-line script, pushes it to
    `/data/local/tmp/reap/`, runs it with `adb shell sh`, and deletes it.
 3. If Obtainium is already open, `am start` prints "Activity not started, its current task has been
    brought to the front" and exits 0. The link is delivered anyway, so reap counts it as sent. An error
    from `am start`, either a non-zero exit or a line starting with `Error`, counts as not sent, and
-   nothing is recorded. The script merges `am`'s two output streams, so reap sees an `Error` line
-   whichever stream `am` prints it on.
+   nothing is recorded: the next `apply` sends every link again. The script merges `am`'s two output streams,
+   so reap sees an `Error` line whichever stream `am` prints it on.
 4. It prints: "sent pack <tag> to Obtainium. Tap Continue in its Import apps dialog; reap can't check
-   that you did."
+   that you did." With several links it says how many parts it sent, and to tap Continue once for each.
    The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
 
 Obtainium can show the import dialog a second time after the first import, with no other link sent
@@ -87,7 +106,7 @@ first of these holds. `plan` prints the reason under the import line.
 | Obtainium's `firstInstallTime` (from `dumpsys package`) differs from the record: it was reinstalled, and its app list went with its data | Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty |
 | the pack tag differs from the record, as on a new pack release | the pack tag changed from `<tag>` |
 
-After a send, reap records the pack tag and Obtainium's `firstInstallTime` in the device's state
+After every link is sent, reap records the pack tag and Obtainium's `firstInstallTime` in the device's state
 ([install.md](install.md#state-and-cache)).
 
 reap can't detect the case where someone clears Obtainium's data in Android's settings, because

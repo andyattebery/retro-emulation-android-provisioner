@@ -88,7 +88,8 @@ there ([install.md](install.md#storage-access)).
 - **`default`,** where the source gives one: text, as the app writes it, such as `"200"` or `"true"`. Where
   RetroArch's source sets one under `#if`, it's the one its Android arm64 build compiles: the scanner follows each `#if`
   with the names that build's `Android.mk` passes and the few its compiler defines, and of a key's two lines takes the
-  one that build compiles. A macro RetroArch's own headers define isn't followed, and reads as not defined.
+  one that build compiles. A macro another of RetroArch's files defines isn't followed, and reads as not defined; one
+  that the file with the `#if` sets itself, above it, stops the scan.
 - **`values`,** for an enum: each value, as `{"value": "22", "label": "Core provided"}`. An entry has
   `label` only where the source has one.
 - **`values_from`,** for an enum whose allowed values are another field's: `systems`, meaning the labels
@@ -238,7 +239,9 @@ files. Such a place has:
   it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
-  own), its core options, its shader presets and every `game` place aren't written, whatever their paths hold;
+  own), its core options and every `game` place aren't written, whatever their paths hold. Its shader presets, also
+  `first`, are the exception: the step writes the content folder's, the core's and the global one from your looks
+  ([writing.md](writing.md#retroarchs-shader-presets));
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
   [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the
@@ -712,15 +715,20 @@ Each app's exact rule is written with its scanner.
 - **Test on a made-up tree.** Each scanner's test runs it on a made-up tree in the shape of the app's
   source. When a release reshapes a file, the scanner reads both shapes until the new release is
   accepted, because the reviewed release is one side of every comparison.
-- **Read a Compose screen call by call.** An app whose settings screens are Compose has no preference XML: a key's label,
-  its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The app's
-  scanner knows which calls show a setting and what ties each to its key: for hakuX's settings screen, a property of its
-  settings class; for ARMSX2's Renderer tab, the name the row gives. A row it can't read is a scanner problem, and so is a
-  part of the screen it doesn't know, or a setting the screen mentions with no row for it, unless the scanner lists it with
-  a reason (`LEFT`). So is a row that doesn't stand straight in its section, or that comes after a `return`, since it may be
-  there only on some devices, or for a game's own settings; ARMSX2's scanner lists those that only wait for another setting
-  (`SOMETIMES`). A row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the
-  report says Changed.
+- **Read a Compose screen call by call.** An app whose settings screens are Compose has no preference XML: a key's
+  label, its values and the titles above it are arguments of function calls, which `reap.scan.apps.kotlin` finds. The
+  app's scanner knows which calls show a setting and what ties each to its key: for hakuX's settings screen, a property
+  of its settings class; for ARMSX2's Renderer tab, the name the row gives. A row it can't read is a scanner problem,
+  and so is a part of the screen it doesn't know, or a setting the screen mentions with no row for it, unless the
+  scanner lists it with a reason (`LEFT`). So is a row that doesn't stand straight in its section, or that comes after a
+  `return`, since it may be there only on some devices, or for a game's own settings; ARMSX2's scanner lists those that
+  only wait for another setting (`SOMETIMES`). A part is a call by a name with a capital, as Compose's own are. One by a
+  lower-case name may be any function's, so it stops the scan only on ARMSX2's tab when it is given the settings, and in
+  hakuX's list when it stands straight in the list or is given `prefs`; another goes by unseen. What a row says of a
+  value has to hold for what the file has, so a choice that changes the place picked before it saves it, or saves only
+  some of them, is a scanner problem (ARMSX2), and so is a property whose getter does more than read its key (hakuX). A
+  row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the report says
+  Changed.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -941,8 +949,8 @@ shipped-data test checks that every folder is an ES-DE system named for its own 
 
 `src/reap/data/shaders/retroarch.json` holds RetroArch's shader facts: every preset of the Slang shader pack inside
 its APK, the values files presets reference, and the parameters each pass file declares. A look
-([settings.md](settings.md#shaders)) is checked against them when a config loads, and the settings step works out from
-them what a preset file loads ([writing.md](writing.md#retroarchs-shader-presets)). Abridged:
+([settings.md](settings.md#shaders)) that one of your tiers touches is checked against them when the config loads; the
+built-in looks are checked by a shipped-data test. The settings step works out from them what a preset file loads ([writing.md](writing.md#retroarchs-shader-presets)). Abridged:
 
 ```json
 {
@@ -1082,8 +1090,9 @@ file of the pack has. It names the file, and nothing is compared or accepted unt
 - an APK with no file under the root, or of another package.
 
 `unusable` doesn't cover RetroArch's limits on a whole chain: an id two passes declare differently, a name two passes
-share, more than 64 passes or 1,024 parameters. Those are checked for a look, of one preset or of several, when a
-config that names it loads ([configuration.md](configuration.md#validation)). No usable preset of the pack breaks one
+share, more than 64 passes or 1,024 parameters. Those are checked for a look, of one preset or of several: one that a
+tier of yours touches when the config loads ([configuration.md](configuration.md#validation)), and the built-in ones by
+the same test, by `reap-scan shaders` and when the settings step plans one. No usable preset of the pack breaks one
 by itself, which a test holds.
 
 ## Starting facts
@@ -1191,13 +1200,15 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 | Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
+| Scanner problem saying a property isn't one key read and written as it is (hakuX) | reads its getter and setter: where the screen shows something other than what the file holds, the row goes in `LEFT`, or the scanner learns the change |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
-| Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for |
+| Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for. ARMSX2's `SECRETS` takes only a name `config.global` holds, and the scan stops on any other: a name the bug reports leave out that is saved elsewhere goes in `NOT_SECRET`, with a comment saying where it is kept |
 | Scanner problem saying the Android app names hotkeys, or a pad has default binds (Dolphin) | reads where they are kept, and changes the mapping with the scanner |
 | Scanner problem saying a `#if` names a macro the scanner doesn't know, or one `Android.mk` passes only under a condition it can't follow (RetroArch) | reads what defines the macro: it joins the scanner's toolchain names or its other targets', or the `Android.mk` reader learns the condition |
-| Scanner problem saying `Android.mk` has a line it can't follow, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
+| Scanner problem saying a `#if` asks for a name its own file sets, or that one is in a block comment or after one (RetroArch, PPSSPP, Dolphin, ES-DE, Flycast) | reads the file at that line, and teaches the shared `#if` reader (`reap.scan.apps.cpp`) what it does |
+| Scanner problem saying `Android.mk` has a line it can't follow (another makefile, a make function, a second module), takes a name away or sets a variable again after names were passed in it, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
 | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
 | Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
 | Broken | gives that setting another route in the mapping, or asks the user |

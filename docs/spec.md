@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built. Updated 2026-12-24.
+partly built. Updated 2026-12-25.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys and `data_folder`, and `reap config show`.
@@ -105,7 +105,8 @@ checked, and on which device.
   7. your serial profiles.
 
   Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
-  merge; other values replace. `reap config show` names the tier, or the system set, behind every value.
+  merge; other values replace, but the part numbers you give a chipset family add to its own.
+  `reap config show` names the tier, or the system set, behind every value.
 - **Why:**
   - one config covers many devices;
   - shared hardware gets sensible defaults;
@@ -116,7 +117,8 @@ checked, and on which device.
 ### 3. Chipset families
 
 - **How:** a table maps SoC part numbers (from `ro.soc.model`) to families. For example,
-  `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families and part numbers.
+  `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families, and part numbers to
+  the built-in ones.
 - **Why:** the same silicon ships under several part numbers (retail, IoT, gaming bins) and needs the
   same treatment. Model profiles alone don't scale to a public list of models.
 - **Details:** [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md)
@@ -183,8 +185,9 @@ checked, and on which device.
 ### 8. Obtainium hand-off
 
 - **How:** reap installs Obtainium and grants it permission to install apps. It then sends the whole
-  pack, every entry exactly as published, as one `obtainium://apps/…` link. You tap Continue in
-  Obtainium's Import apps dialog on the device. reap can't see the tap, and says so. It records the
+  pack, every entry exactly as published, as an `obtainium://apps/…` link. You tap Continue in
+  Obtainium's Import apps dialog on the device. A pack too long for one link goes as several, with a dialog to
+  confirm for each, and `plan` says how many. reap can't see the tap, and says so. It records the
   pack tag it sent, and when Obtainium was installed. It sends the pack again when either changes: a
   new pack release, or a reset device or reinstalled Obtainium, whose app list starts empty. Each means
   confirming the import on the device again.
@@ -336,7 +339,8 @@ checked, and on which device.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
-    since is left, and `plan` says what differs.
+    since is left, and `plan` says what differs. A built-in look isn't
+    written for a system that a shader you set up in RetroArch covers, and `plan` names that shader and the systems.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;

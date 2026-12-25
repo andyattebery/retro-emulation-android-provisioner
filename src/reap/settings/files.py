@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import shlex
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -204,13 +205,16 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
     return current is not None and current == wanted
 
 
-def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path) -> str | None:
+def rewrite(
+    dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path, writing: Callable[[], None] = lambda: None
+) -> str | None:
     """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
     changed, or, for a file written `whole`, its every byte replaced, pushed beside the old one as `<path>.reap-tmp`,
     copied into the old one and the copy removed, then read back. A file written whole is written only over the bytes
     it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
     work was planned, and still isn't, starts empty and is created,
-    with no original to keep; one that appeared since (closing the app can write it) is read like any other. Returns
+    with no original to keep; one that appeared since (closing the app can write it) is read like any other. `writing` is
+    called just before the file itself is written: from then on a failure can leave part of it. Returns
     None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
     or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
     failing."""
@@ -244,6 +248,7 @@ def rewrite(dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: 
     # without it, that file fails. A file read above is there; a created scoped file isn't, and cp makes it: it is the
     # shell user's, and whether the app can save over it is the device step's check. The app is closed, so it never
     # reads half a file.
+    writing()
     dev.shell(f"cp {shlex.quote(staged)} {shlex.quote(file.path)}")
     dev.shell(f"rm -f {shlex.quote(staged)}")
     data = dev.read(file.path)

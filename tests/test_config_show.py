@@ -62,8 +62,10 @@ def test_config_show_masks_the_shipped_secret_keys(tmp_path):
         "apps:\n  retroarch: {raw: {retroarch.cfg: {cheevos_password: hunter2, cheevos_enable: true}}}\n", encoding="utf-8")
     out = io.StringIO()
     assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out) == 0
-    lines = out.getvalue()
-    assert "hunter2" not in lines and "(secret)" in lines and "cheevos_enable" in lines
+    assert "hunter2" not in out.getvalue()
+    rows = {line.split()[0]: line.split()[1] for line in out.getvalue().splitlines()}
+    assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_password"] == "(secret)"
+    assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_enable"] == "true"
 
 
 def test_config_show_lists_controller_as_one_row():
@@ -110,12 +112,15 @@ def test_auto_is_shown_as_no_more_than_the_app_has(tmp_path):
 
 
 def test_a_built_in_value_yours_beats_is_marked_unused(tmp_path):
-    (tmp_path / "config.yaml").write_text("system_set: none\nsettings: {display: {resolution_scale_max: 3}}\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(
+        "system_set: none\nsettings: {display: {resolution_scale_max: 3}}\napps: {ppsspp: {settings: {display: {resolution_scale_max: 2}}}}\n",
+        encoding="utf-8")
     out = io.StringIO()
     assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice(props=device_props(**RP5))]), out=out) == 0
     rows = {line.split()[0]: line.split()[1:3] for line in out.getvalue().splitlines()}
     assert rows["apps.dolphin.settings.display.resolution_scale_max"] == ["1", "(unused)"]
     assert rows["settings.display.resolution_scale_max"] == ["3", "config.yaml"]
+    assert rows["apps.ppsspp.settings.display.resolution_scale_max"] == ["2", "config.yaml"]  # both yours: the app's own holds
     assert rows["cores.snes9x.builds"][0] != "(unused)"
 
 

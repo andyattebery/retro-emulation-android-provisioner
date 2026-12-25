@@ -5,7 +5,7 @@ import pytest
 from reap import cli
 from reap.commands.common import load_configs, select
 from reap.context import Context
-from reap.errors import DeviceError
+from reap.errors import ConfigError, DeviceError
 from reap.workspace import Workspace
 from tests.fakes import FakeAdb, FakeDevice, device_props
 
@@ -19,6 +19,12 @@ def two_devices():
         FakeDevice("T1", props=device_props(**{"ro.serialno": "S1"})),
         FakeDevice("T2", props=device_props(**{"ro.serialno": "S2", "ro.product.model": "Other"})),
     ])
+
+
+def test_a_command_refuses_a_config_that_picks_no_set_of_reaps(tmp_path):
+    (tmp_path / "config.yaml").write_text("system_set: up-to-sixth\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="did you mean `up-to-sixth-gen`"):
+        load_configs(ctx_for(tmp_path, FakeAdb([])))
 
 
 def test_select_by_serial_connection_id_or_serial_profile_name(tmp_path):

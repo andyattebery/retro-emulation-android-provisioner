@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -82,6 +83,12 @@ def test_declarations_follow_includes_and_work_out_a_missing_step():
     assert name == "Blur" and reads == ["a.slang", "inc/b.inc", "c.inc"]
     assert declared["a.slang"] == {"sat": ShaderParameter("Saturation", 1.2, 0.0, 2.0, 0.05), "off": ShaderParameter("Under #if", 1.0, 0.0, 1.0, 1.0)}
     assert declared["inc/b.inc"] == {"warp": ShaderParameter("Warp", 0.05, 0.0, 0.25, 0.025)}  # a tenth of the range
+
+
+def test_a_declarations_text_keeps_the_spaces_it_is_written_with():
+    # the pack writes headings and indents this way, and two passes that differ by a space alone don't load as one chain
+    pack = files({"a.slang": '#version 450\n#pragma parameter head "  [ MASK ]  " 0 0 1 1\n'})
+    assert declarations(pack, "a.slang")[2]["a.slang"]["head"].text == "  [ MASK ]  "
 
 
 @pytest.mark.parametrize(
@@ -243,6 +250,19 @@ def test_compare_reports_new_gone_and_changed(tmp_path):
         "parameter sat in crt/shaders/one.slang: default 1.2 -> 1.0",
     ]
     assert not report.failed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("shaders/lut.png", "shaders/lut2.png"), ("LUT_linear = false", "LUT_linear = true"),
+    ('textures = "LUT"\nLUT = "shaders/lut.png"\nLUT_linear = false\n', ""),
+])
+def test_a_preset_whose_texture_alone_changed_is_reported(tmp_path, old, new):
+    preset = SMALL["crt/one.slangp"]
+    assert old in preset
+    texts = {**SMALL, "crt/shaders/lut2.png": "png", "crt/one.slangp": preset.replace(old, new)}
+    stored = read_pack(apk(tmp_path, {**SMALL, "crt/shaders/lut2.png": "png"}))
+    report = compare_shaders(stored, replace(read_pack(apk(tmp_path, texts, name="new.apk")), build=stored.build))
+    assert (report.new, report.gone, report.changed) == ([], [], ["preset crt/one: textures"])
 
 
 def test_the_same_pack_is_no_change_and_nothing_stored_says_what_accept_would_store(tmp_path):

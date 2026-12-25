@@ -595,17 +595,20 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   and its core's `library_name` is `PokeMini`, so on storage that ignores case the two files are one. reap writes the core's,
   `PokeMini/PokeMini.cfg`, with the system's values, whether or not the storage ignores case.
 - **A system reap knows no frame size for** on the core you chose: `retroarch (systems.<system>) <setting>: the size <core>
-  draws <system> at isn't known`, and a value worked out from it is false.
+  draws <system> at isn't known`, and whole-number scaling is false there. At a share of 0, which needs no size, it's true, with no note.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
 - **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
-  <cores and systems> won't take effect`, naming each core and system that wants a value the file below doesn't give it;
-  with none, there's no note.
+  <cores and systems> won't take effect`, naming each core and system that wants a value it doesn't have without its
+  file: one other than reap wants in the file below, or, where reap wants none there, than `retroarch.cfg` holds. With none,
+  there's no note.
 - **Where reap wants no value for a key in the file below,** as with a setting nobody set there or one a rule can't work out, a
-  key the file doesn't hold compares as what the file below holds now. So `false` for one system arrives over whole-number
-  scaling you turned on in RetroArch's menu.
+  key the file doesn't hold compares as what the file below holds now, or as RetroArch's default where that doesn't hold it
+  either. Whole-number scaling is such a key in `retroarch.cfg` and in a core's file, unless you set it to `false` there
+  ([settings.md](settings.md#values-reap-works-out)). So where you turned it on in RetroArch's menu, each system it doesn't suit gets
+  `false` in its own file, and where you didn't, only the systems it suits get a file.
 - **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
   in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
   the games it covers. One that sets a key reap manages for the core or one of its systems gets a note, `retroarch: <path> sets <key>
@@ -625,7 +628,8 @@ shaders on, `video_shader_enable`, and where its shader pack is; the preset file
 places ([scanning.md](scanning.md#places)).
 
 **The levels.** RetroArch loads one preset, the first it finds: the game's, the content folder's, the core's, then
-`global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below.
+`global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below. That
+order is read from RetroArch's source; no device has shown it ([scanning.md](scanning.md#places)).
 reap writes three of them:
 
 | level | its look | its preset | the switch goes in |
@@ -647,7 +651,8 @@ reap wants in that level's file, else what that level's override holds on the de
 
 | the level's look | the conditions | reap |
 |---|---|---|
-| a name | all hold, the switch counted as true | sets the switch to true in the level's file, and decides the preset (below) |
+| a name | all hold, the switch counted as true | decides the preset (below) and sets the switch to true in the level's file. Where the preset is a problem line, since the look doesn't load as it stands or the file there can't be read, it leaves the switch alone too |
+| a built-in name | all hold, and a shader of yours covers the level | writes neither, with a note (below) |
 | a name | one doesn't | writes neither, with one note for the app |
 | `none` | either | sets the switch to false in the level's file. It never writes or removes a preset |
 | no look at any level | either | touches nothing there: the switch and any preset stay as they are |
@@ -696,8 +701,9 @@ brighten_lcd = "5.000000"
 ```
 
 - **Each preset is resolved to its passes, and the passes are numbered through,** each with the lines its own preset
-  gave it and its file's absolute path in the pack. A pass that had no scale line and was its preset's last runs at
-  the size it is given once another preset follows it, as under RetroArch's Append.
+  gave it and its file's absolute path in the pack. A pass that was its preset's last runs, once another preset follows it, as
+  under RetroArch's Append: with no scale line, at the size it is given; with one, at the size that says. `pixel_aa`'s says
+  `viewport`, so `lcd3x` behind it is given a picture as large as the screen's.
 - **A texture comes with its file's absolute path and its filter, wrap and mipmap lines;** of two with one id, the
   first, which validation has held to be the same.
 - **A parameter's value is the one RetroArch's Append leaves:** the last preset's that declares the id, which is that
@@ -717,6 +723,7 @@ whole file, never a line of it, and when it writes is the rule:
 | isn't there, and the look isn't the level below's | creates it |
 | isn't there, and the look is the level below's | nothing: the file below serves |
 | loads what the config's look loads | nothing to write. Where it isn't on record as written, `plan` lists it, `record … is your config's look already; reap takes it as its own`, and `apply` records it, so it is reap's from then on |
+| is the start of a preset reap was writing when the write failed, as on a full card, or nothing at all | writes it again |
 | is the text reap last wrote there, or loads what that text loads, and not what the config's look loads | rewrites it, so a number you change in `shaders:` reaches the device, and a system's file from before follows a look you moved to its core |
 | anything else: changed in RetroArch's menu, or there before reap wrote one | leaves it, with a note on every run |
 
@@ -743,6 +750,13 @@ whole file, never a line of it, and when it writes is the rule:
 - **Other presets in the core's folder** are read by name only, never changed: one for a game, or for a folder that
   isn't an enabled system's, beats the level's for the games it covers. Where a level of that core has a look that
   loads: `retroarch: <path> is the shader for the games it covers; reap leaves it`.
+- **A built-in look isn't written where a shader of yours covers the system.** That is where the first preset RetroArch finds
+  for it, its core's before `global.slangp`, isn't one of reap's, and the switch is on there on the device. Neither the preset
+  nor the switch is written, with a note on every run: `retroarch: your own shader global.slangp (handheld/lcd-grid-v2) stays
+  for nintendo_nes and nintendo_snes; the built-in look isn't written there. To get it, set display.shader there in your
+  config, or remove yours in the app`. A preset cut off part way counts as yours unless reap has it on record. The brackets hold what it loads, and are left out
+  where reap can't follow or read it. A look your config sets is written all the same: its system's preset comes first, and
+  your file stays as it is. A system that has its look from reap already keeps that when you save a shader for more than it.
 - **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.
 - **The N64 and Saturn cores draw with OpenGL ES themselves.** RetroArch runs them under Vulkan
   ([devices.md](devices.md#open-checks), check 52); whether a Slang look shows for them hasn't been looked at.
@@ -775,7 +789,8 @@ versionCode of the build whose bundle it last finished unpacking. On a `plan` th
 - **In the last case `apply` opens RetroArch,** reads `retroarch.cfg` once a second until the record is the build's, for
   up to 180 seconds, and closes it. RetroArch saves its config as the unpacking ends. If the record still isn't the
   build's, the presets are held, since they would name files that aren't there: one pending outcome says to open
-  RetroArch and leave it until it has finished, and the app's other files are written as usual.
+  RetroArch and leave it until it has finished, and the app's other files are written as usual. Where the device reports that
+  opening it failed, `apply` closes it all the same, since it may be open, and the presets are held with that failure.
 - **The record means the unpacking ran to its end,** not that every file landed: RetroArch sets it after an error too.
 - **RetroArch's own shader updater replaces the pack in place,** and nothing tells reap.
 - **Where reap can't say where the pack is,** it's RetroArch's problem line, and no preset is written and no switch set
@@ -1098,7 +1113,9 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   search looks there next time. A system's own ROM folder isn't recorded: the place is then several folders, not one.
 - **`presets` in `state.json`,** by app key: `first_install_time`, the app's when the records were made, and
   `written.<path on the device>`: `text`, the preset as reap wrote it, or as it stood when reap found it to be the
-  config's look, and `at`. It's what tells a preset reap may rewrite from one you changed. Records made under another
+  config's look, and `at`. It's what tells a preset reap may rewrite from one you changed.
+  `begun.<path on the device>` is the text of a preset reap began to write and hasn't seen finished: it tells what a failed
+  write left from a file of yours, and goes once the preset is written. Records made under another
   `firstInstallTime` count for nothing: the app was reinstalled, and a preset still in its config folder is then one
   reap never wrote.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it

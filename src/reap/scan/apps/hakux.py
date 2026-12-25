@@ -123,9 +123,10 @@ FRAME = Frame(
 )
 FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
 
-# A property of AppPrefs, whose getter and setter name one key. The getter may run on for a line.
+# A property of AppPrefs whose getter and setter name one key, and give and take what the file holds as it is. All the
+# getter may add is its default again, for a text (`?: LANG_AUTO`), on a line of its own or not.
 _PROPERTY = re.compile(
-    r"^  var (?P<name>\w+): [\w<>?]+\n    get\(\) = sp\.get\w+\((?P<key>[\w.]+), .*\n(?:      .*\n)?"
+    r"^  var (?P<name>\w+): [\w<>?]+\n    get\(\) = sp\.get\w+\((?P<key>[\w.]+), (?P<default>[^(),\n]+)\)(?:\s+\?: (?P=default))?\n"
     r"    set\(value\) = sp\.edit \{ put\w+\((?P=key), value\) \}$",
     re.MULTILINE,
 )
@@ -207,7 +208,7 @@ class _Screen:
     def __init__(self, read: android.Reader) -> None:
         self.text = kotlin.code(read(SCREEN), SCREEN)
         self.xml, self.texts = read(TEXTS), Resources(read, layout=LAYOUT)
-        prefs = read(PREFS)
+        self.prefs = prefs = read(PREFS)
         self.constants = {f"AppPrefs.{name}": value for name, value in android.constant_values(prefs).items()}
         self.constants |= {f"NativeCoreActivity.{name}": value for name, value in android.constant_values(read(CORE)).items()}
         code = kotlin.code(prefs, PREFS)
@@ -257,6 +258,9 @@ class _Screen:
             if others := call.others(ARGUMENTS):
                 raise ScanError(f"{at}: {title} is given {others}, which this scanner doesn't read")
             key = self.keys.get(sets[1]) if sets else None
+            odd = [*re.finditer(rf"^  var {sets[1]}\b", self.prefs, re.MULTILINE)] if sets and sets[1] not in self.keys else []
+            if len(odd) == 1:
+                raise ScanError(f"{PREFS}:{kotlin.line(self.prefs, odd[0].start())}: {sets[1]}, which {title} sets, isn't one key read and written as it is")
             if sets is None or key is None:
                 raise ScanError(f"{at}: {title} doesn't set a property of AppPrefs in a way this scanner reads")
             start = self._opener(sets[2], title, at) if choice else call.start

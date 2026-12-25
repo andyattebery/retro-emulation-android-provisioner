@@ -44,7 +44,7 @@ def test_the_built_in_defaults_note_nothing_and_write_no_resolution_filter_or_ba
     got = {app: display(app) for app in ("retroarch", "dolphin", "ppsspp", "flycast")}
     assert {app: notes for app, (_changes, notes) in got.items()} == dict.fromkeys(got, [])
     assert {app: sorted(changes) for app, (changes, _notes) in got.items()} == {
-        "retroarch": ["aspect_ratio_index", "video_scale_integer"], "dolphin": ["AspectRatio"], "ppsspp": ["DisplayStretch"], "flycast": []}
+        "retroarch": ["aspect_ratio_index"], "dolphin": ["AspectRatio"], "ppsspp": ["DisplayStretch"], "flycast": []}
 
 
 def test_auto_reaches_the_pictures_own_height_on_a_chipset_reap_doesnt_know():
@@ -139,6 +139,34 @@ def test_a_near_empty_config_scales_in_whole_steps_where_they_fit(tmp_path):
     assert not any("display." in note for note in rules)
 
 
+def test_whole_steps_you_turned_on_in_retroarch_are_turned_off_only_for_a_system_they_dont_fit(tmp_path):
+    cfg = OVERRIDES_ON + b'video_scale_integer = "true"\n'  # yours, from RetroArch's menu
+    b = on_a_wide_screen(tmp_path, WHOLE.partition("\n")[2], cfg=cfg)
+    plan = b.step.plan(b.run, b.earlier)
+    assert whole(plan) == [
+        ("Snes9x/snes.cfg", "'false'   (4x is 83.0% of the screen)"),
+        ("YabaSanshiro/saturn.cfg", "'false'   (its games each have their own size)")]
+    b.step.apply(b.run, plan, b.earlier)
+    assert b'video_scale_integer = "true"' in b.dev.remote_files[CFG_PATH]
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_the_first_screen_is_the_one_whole_steps_go_by(tmp_path):
+    b = on_a_wide_screen(tmp_path, WHOLE)
+    alone = whole(b.step.plan(b.run, b.earlier))
+    small = {"name": "Screen-2", "held": [640, 480], "panel": [640, 480], "rates": [60]}
+    b.run.resolved.values["screen"]["screens"].append(small)
+    assert whole(b.step.plan(b.run, b.earlier)) == alone != []
+
+
+@pytest.mark.parametrize("system", ["snk_neo_geo", "sega_saturn", "arcade_finalburnneo", "arcade_mame2003plus", "nintendo_snes"])
+def test_a_share_of_0_scales_every_system_in_whole_steps(tmp_path, system):
+    always = "{display: {integer_scale: true, integer_scale_share: 0}}"
+    b = on_a_wide_screen(tmp_path, f"systems: {{{system}: {{enabled: true, settings: {always}}}}}\n")
+    ((_file, change),) = whole(b.step.plan(b.run, b.earlier))
+    assert change.startswith("'true'")
+
+
 def test_a_systems_own_values_decide_its_steps(tmp_path):
     config = WHOLE.replace("nintendo_snes: {enabled: true}", "nintendo_snes: {enabled: true, settings: {display: {integer_scale_share: 0.8}}}")
     config = config.replace("nintendo_game_boy: {enabled: true}", "nintendo_game_boy: {enabled: true, settings: {display: {integer_scale: false}}}")
@@ -182,6 +210,10 @@ def test_a_system_on_a_core_whose_frame_reap_never_read_is_noted_and_fills_the_s
     plan = b.step.plan(b.run, b.earlier)
     assert whole(plan) == []
     assert "retroarch (systems.nintendo_snes) display.integer_scale: the size handy draws nintendo_snes at isn't known" in plan.notes
+    always = "systems: {nintendo_snes: {enabled: true, core: handy, settings: {display: {integer_scale_share: 0}}}}\n"
+    b = on_a_wide_screen(tmp_path / "always", always)  # which needs no size
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(whole(plan)) == 1 and not any("isn't known" in note for note in plan.notes)
 
 
 def test_a_model_whose_screen_isnt_known_gets_no_steps(tmp_path):
@@ -200,3 +232,13 @@ def test_a_rules_file_waits_for_the_apps_own_and_is_named_where_overrides_are_of
     said = ("retroarch: auto_overrides_enable is false, so the settings for nintendo_game_boy and nintendo_pokemon_mini won't take effect"
             if off else "retroarch: its own files aren't there yet; its per-core and per-system files follow on a later run")
     assert said in plan.notes and not any(".cfg" in file and "/" in file for file, _why in whole(plan))
+
+
+@pytest.mark.parametrize("held, noted", [("false", False), ("true", True)])
+def test_with_overrides_off_only_a_value_that_isnt_there_already_is_said_not_to_take_effect(tmp_path, held, noted):
+    config = "systems: {nintendo_snes: {enabled: true, settings: {display: {integer_scale: false}}}}\n"
+    cfg = OVERRIDES_ON.replace(b'"true"', b'"false"') + f'video_scale_integer = "{held}"\n'.encode()
+    b = nova_bench(tmp_path, config=config, cfg=cfg)
+    b.run.resolved.values["screen"] = None  # no rule wants a value for the app itself: the system's compares with the file
+    said = "retroarch: auto_overrides_enable is false, so the settings for nintendo_snes won't take effect"
+    assert (said in b.step.plan(b.run, b.earlier).notes) is noted
