@@ -955,6 +955,9 @@ From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-l
 - 2026-12-25 obtainium-link-length → the next change to the Obtainium import: with `apps.obtainium.install: false` or a hold, a device can have
   an Obtainium older than 1.6.0, which can't read the link, or than 1.7.0, which can lose the second one. reap reads its version from `dumpsys` already
   and could say so in `plan`. (src/reap/obtainium/step.py)
+- 2026-12-25 obtainium-link-length, from reading the Nova → a design of its own, once checks 62 and 63 are in: reap can see whether the import took,
+  because adb can read Obtainium's app list. `plan` could list the import until the entries are there, where today a missed tap is recorded as
+  sent and never comes back without `--reimport`. (docs/topics/obtainium.md, "What reap can't verify"; src/reap/obtainium/step.py)
 
 From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
 - 2026-12-25 scanner fixes → the next change to `cpp`'s `#if` reader: `#elifdef` and `#elifndef` (C23) pass as plain text, so a branch would be
