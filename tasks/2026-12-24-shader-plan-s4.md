@@ -1,9 +1,9 @@
 # Shader plan S4: a look of several presets, and the two Game Boy stacks
 
 ## Status: Done
-Started: 2026-12-24 13:06 CST · Updated: 2026-12-24 13:36 CST
-Built, reviewed and committed on `claude/shader-s4-stacks-7aaf41`; both suites pass. No device saw the two looks, so
-the two systems' defaults aren't in: that waits for the user, in `tasks/backlog.md`.
+Started: 2026-12-24 13:06 CST · Updated: 2026-12-25 17:46 CST
+Built, reviewed and in `main` (`f5bcc46`). No device saw the two looks, so the two systems' defaults aren't in. A
+Nova is connected since 2026-12-25: it was read, and the steps for the look are with the orchestration session.
 
 ## Goal
 
@@ -127,6 +127,25 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
      six places rounded. One more test composes six real stacks from the shipped facts, `game-boy-advance` among them.
   Both suites: 2487 passed, 1 skipped, on 3.14 and on 3.11.
 
+- 2026-12-25 17:46 CST: **a Nova is connected; read only.** The orchestration session passed on the user's words, "the
+  nova is connected now. tell the threads if they are waiting on answers from reading it", with the rule that threads
+  only read and send it the steps for anything more. What the reads show (serial `6624e18`, QCS8550, 960x1280, modes
+  at 60 and 120 Hz): RetroArch 1.22.2, versionCode 1763607214, the build the shader facts describe; `dataDir` and
+  `bundle_assets_dst_path` both `/data/user/0/com.retroarch.aarch64`; `bundle_assets_extract_last_version` 1763607214;
+  `auto_shaders_enable` and `auto_overrides_enable` true; `video_driver` `gl`, `video_shader_enable` false; no preset
+  file of either kind anywhere under `RetroArch/` or its `Android/data` folder; `RetroArch/config` holds
+  `Snes9x/Snes9x.cfg`, `mGBA/mGBA.opt` and `remaps/`; 989 GBA and 450 GBC games on the card. Not readable: which cores
+  are installed.
+- 2026-12-25 17:46 CST: **neither open question is answered by a read.** The look needs Vulkan, a written preset and
+  the user's eyes; what RetroArch saves over a stack needs a save, and the Nova holds no saved preset to read instead.
+  What the reads do settle is that the check can run there as it stands: S3's harness, pointed at the Nova with a
+  config that gives the two systems their looks, lists five lines and no more in its dry run, from this branch and
+  from `main` at `18cc083`: `video_driver` to `vulkan`, the switch in `mGBA/gba.cfg` and `Gambatte/gbc.cfg`, and the
+  two presets with the Nova's numbers, `(brighten_lcd 6, darken_screen 0.4, mode 2)` and `(brighten_lcd 5)`. So on the
+  Nova the check also shows the four numbers of decision 6 that no device has shown. The harness, its config and the
+  steps are in the shared notes folder, `s4-nova-check/`; the steps went to the orchestration session, which runs
+  every thread's device steps in one sitting.
+
 ## Summary of the final read
 
 - **Naming:** a look "of several presets" in the docs, the messages and the code; `loaded_look` and `look_text` beside
@@ -143,6 +162,7 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
 
 ## Open / blocked
 
-- Nothing is open here. The device look waits for the user with a handheld on Vulkan (`tasks/backlog.md`, "Waits on
-  the user"). The scratchpad's `tools/sf.py` and `sf4/` (S3's harness, narrowed to the two systems) go with the next
+- The device look waits for the orchestration session's sitting with the Nova and the user (`tasks/backlog.md`,
+  "Waits on the user"; the steps are in the shared notes folder, `s4-nova-check/README.md`). When it has run: the two
+  systems' defaults if both look right, and what RetroArch saved over `mGBA/gba.slangp` against `loaded_text`. The scratchpad's `tools/sf.py` and `sf4/` (S3's harness, narrowed to the two systems) go with the next
   reboot; nothing was written with them.
