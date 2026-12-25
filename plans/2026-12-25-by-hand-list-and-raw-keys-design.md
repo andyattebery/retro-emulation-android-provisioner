@@ -1,6 +1,6 @@
 # By-hand list and raw keys: design view
 
-**Status:** waiting on the user's three decisions (marked **Yours**). Nothing is built. Plan to follow:
+**Status:** waiting on the user's two decisions (marked **Yours**). Nothing is built. Plan to follow:
 `plans/2026-12-25-by-hand-list-and-raw-keys.md`.
 
 ## 1. Seeing your steps again
@@ -74,7 +74,7 @@ apps:
 $ reap plan
   set      retroarch   retroarch.cfg   quit_press_twice   'true' -> 'false'   (apps.retroarch.raw)
   set      retroarch   retroarch.cfg   video_smooth       'false' -> 'true'   (apps.retroarch.raw, over display.filter)
-  by hand  armsx2      raw ARMSX2.xml config.global/displayBilinear: <its screen in the app>: <its name there> = <the choice's name>
+  by hand  armsx2      raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest
 ```
 
 `apply` writes it, reads it back and keeps the original, as for a setting.
@@ -105,13 +105,9 @@ $ reap plan
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting writes that key.
 - **A password** is written, and shows as `(secret)` everywhere, also in the step for you.
 
-**Yours 3: the private keys.** `settings.md` already says "by hand". The other way is a note alone, which keeps the by-hand list
-to reap's own settings.
-
-| | for | against |
-|---|---|---|
-| **A. A step for you** (recommended) | what you wrote in the config reaches the handheld one way or the other, and shows in `reap by-hand` | more lines there |
-| B. A note: `armsx2: reap can't write this key` | shortest | you have to find the setting in the app yourself, though reap often knows where it is |
+**A private key is a step for you, not only a note.** `settings.md` already says so, and it's the better of the two: what you
+wrote in the config reaches the handheld one way or the other, and reap often knows the screen it's on. The cost is a longer
+by-hand list.
 
 ## Not in this
 `raw` for one core or one system; core options; reading a value back from the device into the config.
