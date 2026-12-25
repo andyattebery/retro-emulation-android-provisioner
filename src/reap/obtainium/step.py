@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from reap.device.facts import package_info
 from reap.install.step import AppsPlan
-from reap.obtainium.link import pack_link, send
+from reap.obtainium.link import LinkTooLong, pack_links, send
+from reap.pack.fetch import asset_name
 from reap.run import DeviceRun, Outcome, StepPlan
 
 SKIPPED = "Obtainium import skipped: Obtainium is not installed"
@@ -13,6 +14,15 @@ REIMPORT = "--reimport"
 NOT_SENT = "not sent to this device before"
 NOT_INSTALLED = "Obtainium isn't installed yet, and a new install starts with an empty app list"
 REINSTALLED = "Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty"
+
+
+def _by_hand(tag: str, why: Exception) -> str:
+    """The pack can't be sent: why, and the pack's own way in (docs/topics/obtainium.md#how-long-a-link-can-be)."""
+    return (
+        f"obtainium import: pack {tag} can't be sent: {why}. On the device, download {asset_name(tag)} from"
+        f" https://github.com/RJNY/Obtainium-Emulation-Pack/releases/tag/{tag} and choose it in Obtainium under Import/export,"
+        " Obtainium import. Then set `obtainium.import: false`, so reap stops trying"
+    )
 
 
 class ObtainiumImportStep:
@@ -50,11 +60,16 @@ class ObtainiumImportStep:
         reason = self._due(run, package)
         if reason is None:
             return StepPlan(self.name)
+        try:
+            links = pack_links(run.pack.published)
+        except LinkTooLong as exc:
+            return StepPlan(self.name, problems=[_by_hand(run.pack.tag, exc)])
+        parts, each = (f" in {len(links)} parts, since it's too long for one link", ", once for each") if len(links) > 1 else ("", "")
         lines = [
-            f"  {'import':<16} pack {run.pack.tag} into Obtainium; you tap Continue in its Import apps dialog",
+            f"  {'import':<16} pack {run.pack.tag} into Obtainium{parts}; you tap Continue in its Import apps dialog{each}",
             f"  {'':<16} {reason}",
         ]
-        return StepPlan(self.name, data=pack_link(run.pack.published), lines=lines, changes=True)
+        return StepPlan(self.name, data=links, lines=lines, changes=True)
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         if not plan.changes:
@@ -62,10 +77,15 @@ class ObtainiumImportStep:
         package = run.values["apps"]["obtainium"]["package"]
         if package not in run.installed:  # its install failed
             return [Outcome(False, "obtainium import: Obtainium isn't installed, so the pack was not sent")]
-        error = send(run.device, plan.data)
-        if error:
-            return [Outcome(False, f"obtainium import: {error}")]
+        count = len(plan.data)
+        for number, link in enumerate(plan.data, 1):
+            error = send(run.device, link)
+            if error:
+                part = f", part {number} of {count}" if count > 1 else ""
+                return [Outcome(False, f"obtainium import{part}: {error}")]
         info = package_info(run.device, package)
         run.state.record_obtainium_import(run.pack.tag, info.first_install_time if info else None)
-        message = f"sent pack {run.pack.tag} to Obtainium. Tap Continue in its Import apps dialog; reap can't check that you did."
+        parts, times = (f" in {count} parts", f" {count} times, once for each part") if count > 1 else ("", "")
+        message = (f"sent pack {run.pack.tag} to Obtainium{parts}. Tap Continue in its Import apps dialog{times};"
+                   " reap can't check that you did.")
         return [Outcome(True, message, pending=True)]

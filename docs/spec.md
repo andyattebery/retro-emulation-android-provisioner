@@ -183,8 +183,9 @@ checked, and on which device.
 ### 8. Obtainium hand-off
 
 - **How:** reap installs Obtainium and grants it permission to install apps. It then sends the whole
-  pack, every entry exactly as published, as one `obtainium://apps/…` link. You tap Continue in
-  Obtainium's Import apps dialog on the device. reap can't see the tap, and says so. It records the
+  pack, every entry exactly as published, as an `obtainium://apps/…` link. You tap Continue in
+  Obtainium's Import apps dialog on the device. A pack too long for one link goes as several, with a dialog to
+  confirm for each, and `plan` says how many. reap can't see the tap, and says so. It records the
   pack tag it sent, and when Obtainium was installed. It sends the pack again when either changes: a
   new pack release, or a reset device or reinstalled Obtainium, whose app list starts empty. Each means
   confirming the import on the device again.

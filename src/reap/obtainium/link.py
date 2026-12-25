@@ -1,4 +1,4 @@
-"""The pack as one obtainium://apps/ link, and sending it (docs/topics/obtainium.md#import)."""
+"""The pack as obtainium://apps/ links, and sending one (docs/topics/obtainium.md#import)."""
 
 from __future__ import annotations
 
@@ -8,22 +8,45 @@ from pathlib import Path
 from urllib.parse import quote
 
 from reap.device.adb import DeviceLike
+from reap.errors import ReapError
 
-PREFIX = "obtainium://apps/"
+# In the query, not the path: Dart's Uri.parse turns a path's `\` into `/` and resolves its `/../` away.
+PREFIX = "obtainium://apps/?url="
+# The signs JSON is full of, which go as they are. Left to `quote`: what a query gives another meaning (`%&+#`), and the `'`
+# that would end the script's quotes.
+UNESCAPED = ':,/"{}[]\\'
+LIMIT = 131_071  # bytes in one argument on Android with 4 KB pages (docs/topics/obtainium.md#how-long-a-link-can-be)
 STAGING = "/data/local/tmp/reap"
 SCRIPT = f"{STAGING}/obtainium-import.sh"
 
 
-def pack_link(apps) -> str:
-    """Every entry as published, as compact JSON, percent-encoded but for `:`, `,` and `/`, which a URI's path may hold and the
-    JSON is full of: Android takes no argument over 131,072 bytes. Nothing in the link needs care inside single quotes."""
-    return PREFIX + quote(json.dumps(list(apps), separators=(",", ":")), safe=":,/")
+class LinkTooLong(ReapError):
+    """One entry alone makes a link Android won't take."""
+
+
+def _link(entries: list[str]) -> str:
+    return f"{PREFIX}[{','.join(entries)}]"
+
+
+def pack_links(apps) -> list[str]:
+    """Every entry as published, as compact JSON, in as few links as hold them in order, none longer than LIMIT."""
+    parts: list[list[str]] = [[]]
+    for app in apps:
+        entry = quote(json.dumps(app, separators=(",", ":")), safe=UNESCAPED)
+        if len(_link([*parts[-1], entry])) > LIMIT:
+            alone = len(_link([entry]))
+            if alone > LIMIT:
+                name = app.get("name") or app.get("id") if isinstance(app, dict) else None
+                raise LinkTooLong(f"its entry {name or '(no name)'} makes a link of {alone:,} bytes, and Android takes {LIMIT:,}")
+            parts.append([])
+        parts[-1].append(entry)
+    return [_link(part) for part in parts]
 
 
 def send(device: DeviceLike, link: str) -> str | None:
     """Starts Obtainium on the link. Returns None when it was delivered, else the `Error` line `am start` printed.
 
-    The link is over adb's command-length limit, so `am start` runs from a one-line script staged on the device,
+    A link can be over adb's command-length limit, so `am start` runs from a one-line script staged on the device,
     which is deleted whatever happens (docs/topics/obtainium.md#how-it-is-sent).
     """
     device.shell(f"mkdir -p {STAGING}")

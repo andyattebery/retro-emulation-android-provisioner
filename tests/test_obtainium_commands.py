@@ -1,6 +1,6 @@
 import io
 import json
-from urllib.parse import unquote
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -8,6 +8,7 @@ import pytest
 # even when this file runs alone (in a whole-suite run, other test files load it first).
 import reap.obtainium.step
 from reap import cli
+from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
 from reap.state import DeviceState
@@ -36,13 +37,13 @@ def no_app_settings(monkeypatch):
     monkeypatch.setattr("reap.appdata.Apps.mapping", lambda self, app: None)
 
 
-def web(tag="v7.19.0"):
+def web(tag="v7.19.0", apps=APPS):
     releases = [{"tag_name": "v1.6.17", "name": "v1.6.17", "published_at": "2026-09-13T00:00:00Z", "prerelease": False,
                  "draft": False, "assets": [{"name": "app-arm64-v8a-release.apk", "browser_download_url": OBT}]}]
     return FakeWeb({
         f"{PACK_API}/releases/latest": json.dumps({"tag_name": tag, "assets": [
             {"name": f"obtainium-emulation-pack-{tag}.json", "browser_download_url": "https://dl.example/pack.json"}]}),
-        "https://dl.example/pack.json": json.dumps({"apps": APPS, "settings": {}}),
+        "https://dl.example/pack.json": json.dumps({"apps": apps, "settings": {}}),
         PSP_PAGE: '<a href="/files/1_19_3/ppsspp.apk">dl</a>',
         "https://www.ppsspp.example/files/1_19_3/ppsspp.apk": Page(make_apk("org.ppsspp.ppsspp", 7)),
         "https://api.github.com/repos/ImranR98/Obtainium/releases?per_page=100": json.dumps(releases),
@@ -55,7 +56,17 @@ def device(**packages):
     for prefix in ("appops set", "mkdir -p", "rm -f"):
         dev.on(prefix, lambda c: "")
     dev.on("appops get", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
-    dev.on("sh ", lambda c: "Starting: Intent { act=android.intent.action.VIEW }\n")
+    dev.links = []
+
+    def am_start(command):
+        """Android as the script meets it: no argument over 131,071 bytes."""
+        link = dev.pushed[SCRIPT].decode().split("-d '")[1].split("'")[0]
+        if len(link) > 131_071:
+            raise DeviceError(f"FAKE1: `{command}` failed: am: Argument list too long")
+        dev.links.append(link)
+        return "Starting: Intent { act=android.intent.action.VIEW }\n"
+
+    dev.on("sh ", am_start)
     return dev
 
 
@@ -67,12 +78,10 @@ def run(tmp_path, args, dev, w, config=CONFIG):
 
 
 def sent(dev):
-    """The apps in the link of the script reap pushed, or None if it pushed none."""
-    script = dev.pushed.get(SCRIPT)
-    if script is None:
+    """The apps in the links Obtainium was started on, or None if it was started on none."""
+    if not dev.links:
         return None
-    link = script.decode().split("-d '")[1].split("'")[0]
-    return json.loads(unquote(link[len("obtainium://apps/"):]))
+    return [app for link in dev.links for app in json.loads(parse_qs(urlsplit(link).query)["url"][0])]
 
 
 def state_file(tmp_path):
@@ -113,7 +122,7 @@ def test_apply_sends_the_whole_pack_as_published_and_exits_2(tmp_path, monkeypat
 def test_not_sent_again_while_nothing_changed_and_sent_on_a_new_tag(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
-    dev.pushed.clear()
+    dev.links.clear()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web())
     assert (code, sent(dev)) == (0, None), text
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(tag="v7.20.0"))
@@ -125,7 +134,7 @@ def test_not_sent_again_while_nothing_changed_and_sent_on_a_new_tag(tmp_path):
 def test_reimport_sends_the_same_tag_again(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
-    dev.pushed.clear()
+    dev.links.clear()
     code, text = run(tmp_path, ["apply", "--yes", "--reimport"], dev, web())
     assert (code, sent(dev)) == (2, APPS)
     assert reason(text) == because("--reimport")
@@ -135,7 +144,7 @@ def test_obtainium_gone_since_the_last_send_is_installed_and_sent_the_pack_again
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
     del dev.packages[OBTAINIUM], dev.dumpsys[OBTAINIUM]  # uninstalled, or the device was reset; reap's record stays
-    dev.pushed.clear()
+    dev.links.clear()
     code, text = run(tmp_path, ["plan"], dev, web())
     assert code == 2, text
     assert reason(text) == because("Obtainium isn't installed yet, and a new install starts with an empty app list")
@@ -151,7 +160,7 @@ def test_obtainium_reinstalled_by_hand_is_sent_the_pack_again(tmp_path):
     dev = device()
     run(tmp_path, ["apply", "--yes"], dev, web())
     dev.dumpsys[OBTAINIUM] = "    versionName=1.0\n    firstInstallTime=2026-10-14 09:00:00\n"  # reinstalled outside reap
-    dev.pushed.clear()
+    dev.links.clear()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web())
     assert (code, sent(dev)) == (2, APPS), text
     assert reason(text) == because("Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty")
@@ -163,7 +172,7 @@ def test_without_a_first_install_time_in_dumpsys_the_record_still_settles(tmp_pa
     dev.dumpsys[OBTAINIUM] = "    versionName=1.0\n"
     run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
     assert recorded(tmp_path)["obtainium_first_install_time"] == ""
-    dev.pushed.clear()
+    dev.links.clear()
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(), config=NO_OBTAINIUM)
     assert (code, sent(dev)) == (0, None), text
 
@@ -187,3 +196,42 @@ def test_an_error_from_am_start_fails_and_records_nothing(tmp_path):
     assert code == 1
     assert "FAIL  obtainium import: Error: Activity not started, unable to resolve Intent" in text
     assert recorded(tmp_path) is None
+
+
+def longer(*sizes):
+    """APPS, then an entry with a text of each size."""
+    return [*APPS, *({"id": f"org.example.app{n}", "url": "https://example.org/", "name": f"App {n}", "about": "x" * size}
+                     for n, size in enumerate(sizes))]
+
+
+def test_a_pack_too_long_for_one_link_is_sent_in_parts_and_says_so(tmp_path):
+    apps, dev = longer(90_000, 90_000), device()
+    code, text = run(tmp_path, ["plan"], dev, web(apps=apps))
+    assert code == 2, text
+    assert "in 2 parts" in text
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps))
+    assert (code, len(dev.links), sent(dev)) == (2, 2, apps), text
+    assert "sent pack v7.19.0 to Obtainium in 2 parts. Tap Continue in its Import apps dialog 2 times" in text
+    code, text = run(tmp_path, ["plan"], dev, web(apps=apps))
+    assert code == 0, text
+
+
+def test_when_a_later_part_fails_nothing_is_recorded_so_every_part_is_sent_again(tmp_path):
+    apps, dev = longer(90_000, 90_000), device(**{OBTAINIUM: 3})
+    answers = iter(["Starting: Intent { ... }\n", "Error: Activity not started\n"])
+    dev.on(f"sh {SCRIPT}", lambda c: next(answers))
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps), config=NO_OBTAINIUM)
+    assert code == 1
+    assert "FAIL  obtainium import, part 2 of 2: Error: Activity not started" in text
+    assert recorded(tmp_path) is None
+
+
+def test_a_pack_that_fits_no_link_is_a_problem_that_says_what_to_do_and_stops_nothing_else(tmp_path):
+    apps, dev = longer(140_000), device(**{OBTAINIUM: 3})
+    code, text = run(tmp_path, ["plan"], dev, web(apps=apps), config=NO_OBTAINIUM)
+    assert code == 1
+    (problem,) = [line for line in text.splitlines() if line.startswith("  problem")]
+    assert "App 0" in problem and "Obtainium import" in problem and "obtainium.import: false" in problem
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps), config=NO_OBTAINIUM)
+    assert (code, sent(dev), recorded(tmp_path)) == (1, None, None), text
+    assert "org.ppsspp.ppsspp" in dev.packages

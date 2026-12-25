@@ -913,9 +913,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run, from the user using the app → DuckStation's mapping: version 0.1-8969 has no hotkey for exit (the nearest is `Reset System`; a game is
   left by `Exit game` in its menu) or for the frame rate, so `plan`'s `hotkeys.exit = start` and `hotkeys.show_fps = north` ask for what can't be done. The hotkeys are in Controller Settings, and the save-state ones are
   called `Save To Selected Slot` and `Load From Selected Slot`. (src/reap/data/apps/duckstation.yaml)
-- 2026-12-24 rp5-run → the Obtainium import's next change: `v9.0.0`'s link is 130,481 bytes and Android takes 131,071 in one argument, so a few more pack entries
-  break the import again, with `Argument list too long`. Splitting the pack into two links means two dialogs; escaping less (`"`, `{`, `[`) would save about a
-  fifth, if Obtainium reads such a link. (src/reap/obtainium/link.py, `pack_link`)
 - 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
   connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → the pre-flight for a run on a card, or copy-library: filling a card to its last GB broke ES-DE's scraper, which keeps artwork beside its
@@ -941,9 +938,6 @@ From shader plan S4, 2026-12-24 (`tasks/2026-12-24-shader-plan-s4.md`):
   length. The longest in one pack preset is 378. (src/reap/appdata/presets.py, `chain_problems`)
 
 From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-work.md`):
-- 2026-12-25 deadline review → the Obtainium import's next change, before the pack's next release: one more pack entry, not "a few", breaks the
-  import on every apply (590 bytes left; the smallest of the 84 entries adds 1,467), and nothing checks the length first. The link's new form was
-  never seen imported: the RP5's Continue tap is unconfirmed. (src/reap/obtainium/link.py:20; docs/topics/obtainium.md:50-56; the review's A1, B6)
 - 2026-12-25 deadline review → whoever next changes the whole-number rule: with RetroArch's own `video_scale_integer` true, an empty config writes
   it false for the whole app with no reason shown; and `integer_scale: true` with share 0 is dropped without a note for the four systems with no one
   size, where `settings.md:65` says "0 uses them always". (src/reap/settings/rules.py:67-68; the review's A3, A4)
@@ -972,3 +966,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 deadline review → the next time a model's screen is accepted: the 8 Gen 2's resolution target and ceilings (4x for Dolphin, PPSSPP and
   Flycast on a 1080-line screen) reach nobody today and start applying to every user of that model with the accept. (src/reap/data/profiles.yaml:18;
   the review's B4)
+
+From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-length.md`):
+- 2026-12-25 obtainium-link-length → whoever next has a handheld with Obtainium: the link's present form has never been seen imported. One
+  `reap apply --reimport` and one Continue tap settle it. (docs/topics/devices.md, check 62)
+- 2026-12-25 obtainium-link-length → the same handheld, before the pack grows by about 21 entries: whether two links give two dialogs, cold and
+  warm. Until then nobody gets two. (docs/topics/devices.md, check 63)
+- 2026-12-25 obtainium-link-length → the next change to the Obtainium import: with `apps.obtainium.install: false` or a hold, a device can have
+  an Obtainium older than 1.6.0, which can't read the link, or than 1.7.0, which can lose the second one. reap reads its version from `dumpsys` already
+  and could say so in `plan`. (src/reap/obtainium/step.py)
