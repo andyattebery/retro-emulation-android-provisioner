@@ -370,6 +370,12 @@ here: `src/core/system.cpp:1265-1296`, `:1402-1428`, `src/core/hotkeys.cpp:140-1
   `c9c53b00`), and writes that file when it isn't there. The public repository now holds the new app's texts
   (`src/core/android_strings.h` at head). Open Pause Menu and Power Off System are no longer compiled out at head
   (`src/core/hotkeys.cpp` has no `__ANDROID__` left).
+- **Read:** the new app's texts are public at head (`src/core/android_strings.h` at `c9c53b00`). They name the folder adb can
+  write: "Additional GLSL, ReShade, and Slang shaders can be added in
+  [storage]/Android/data/com.github.stenzek.duckstation/files/shaders" (`:759`). They say "Your settings, controller
+  bindings, game folders and achievements login have been carried over from the previous version" (`:965`); that each
+  kind of data, "Game Settings" and "Input Profiles" among them, can be given another folder (`:421-428`, `:1023-1033`); and
+  that Transfer Data exports and imports "saves, settings and other files" as a folder or a ZIP (`:1047-1055`).
 - **Inferred:** once the rewritten app is the one the pack installs, DuckStation's settings are an INI file in its data
   folder. If that folder is still `Android/data/…/files`, adb can write it, and its keys can be read from the public core by a
   scanner, as any other app's. The binding strings will be SDL's, not the ones 0.1-8969 writes.

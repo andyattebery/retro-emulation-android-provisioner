@@ -1,8 +1,8 @@
 # A route for the apps reap can only list by hand
 
 ## Status: In progress
-Started: 2026-12-25 16:48 CST · Updated: 2026-12-25 17:31 CST
-The design is revised to its review's 27 findings. Next: the user's decisions, on cards.
+Started: 2026-12-25 16:48 CST · Updated: 2026-12-25 17:35 CST
+The user answered the three decisions; the design holds them. The approval is asked again, since their answer to it was a question.
 
 ## Goal
 Research and design how reap could set, without root and with as few taps as possible, the settings of ARMSX2,
@@ -28,6 +28,18 @@ Outputs:
   preferences file, so reap would author keys it doesn't manage. Recorded in the design under "Considered, and not proposed".
 - **Not proposed: a file per game** (WatermelonDS's `<rom>.opts`, DuckStation's `<serial>.ini`), though both need no tap: hundreds
   of files in the user's ROM folders, each cutting its game loose from the app's own settings.
+
+- **The user's decisions,** on cards, 2026-12-25 17:35 CST, each in their words:
+  - scripted taps: "After its checks (Recommended)";
+  - an app newer than the release reap read: "Hold it back (Recommended)";
+  - DuckStation: "Try the beta now". The recommendation was to wait for the new app. So the design gains check 16 (the
+    beta on one handheld, with exact steps) and piece 6 (DuckStation's scanner, after that check);
+  - the approval: "Well won't my answers to the previous questions change it?" Not an approval. Answered: the first two
+    were the recommendations already written, the third changed the DuckStation part. Asked again after the change.
+- **The beta goes in through `extra-apks/`,** not `adb install` by hand: reap installs an extra APK in place of the pack's for
+  the same package, checks its signer, and then never downgrades it.
+- **The device step isn't this thread's.** The brief says no device is used here; check 16 is written out in the design for
+  whoever runs it with the user.
 
 ## Progress
 - ~2026-12-25 16:55 CST: read `docs/spec.md`, `docs/architecture.md`, `writing.md` (routes, places, hotkeys, binds, records)
@@ -91,5 +103,10 @@ Outputs:
 | M5 | reap's sparse file turns off ARMSX2's choice of renderer on a device without Vulkan 1.1 | said, under ARMSX2's two copies |
 | M6 | the piece table doesn't list the docs | a line under the table |
 
+- 2026-12-25 17:35 CST: decisions put to the user on four cards, after sending them the design file. Three answered; the fourth, the
+  approval, came back as a question. Read at DuckStation's head for the beta trial: `src/core/android_strings.h:759`, `:965`
+  and `src/core/core.cpp:266-268`, which point at `Android/data/…/files` for the new app's `settings.ini`. Design and research
+  updated.
+
 ## Open / blocked
-- The user's decisions, on cards.
+- The user's approval of the design.

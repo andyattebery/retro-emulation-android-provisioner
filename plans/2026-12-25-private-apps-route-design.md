@@ -5,7 +5,8 @@ What this is: a design for the user to approve, with no code. Written on 2026-12
 and hakuX v1.3.0 at the commits reap's stored scans name, DuckStation's public core at the commit its installed build is
 numbered after, and what adb may do on Android 13. Reviewed by a subagent that saw none of the conversation behind it (27
 findings, 4 of them critical) and revised to what it found; `tasks/2026-12-25-private-apps-route.md` lists each finding and
-what became of it. No device was used. **Not approved yet; nothing is built.**
+what became of it. No device was used. Its three decisions were settled by the user on cards on 2026-12-25 ("The
+decisions"). **Not approved yet; nothing is built.**
 
 Words used here: a **copy** is a file adb can reach that holds an app's private keys. The app may **read** it (take in what
 it holds), **write** it (from its own settings, whenever they change), or both.
@@ -28,7 +29,8 @@ So one route can't serve all five. Three things do the work, as separate pieces:
 3. **Scripted taps,** the only thing that reaches melonDS, hakuX and ARMSX2's hotkeys. It rests on five things nobody has
    seen on a device (checks 9 to 13).
 
-DuckStation waits for its new app, where it becomes an ordinary file route.
+DuckStation's installed app can't be reached. Its rewritten app, in beta, is tried on one handheld (decision 3), and
+becomes an ordinary file route if its settings file is where adb can write.
 
 ## Counted against the RP5's 24 lines
 
@@ -37,7 +39,7 @@ separate count and stay as they are.
 
 | app | listed | after pieces 1 to 4 (no taps) | after piece 5 (taps) | what is left |
 |---|---|---|---|---|
-| DuckStation | 10 | 10 | 10 | all ten until the pack installs its rewritten app; two of them (exit, frame rate) can go sooner, after check 14 |
+| DuckStation | 10 | 10 | 10 | all ten at the installed build. The rewritten app is tried on one handheld (check 16); if its settings file is where adb can write, a scanner takes most of the ten on that app |
 | ARMSX2 | 7 | 6 | 0 | the six hotkeys, until taps |
 | WatermelonDS | 6 | 1 | 0 | one line of four taps and a close, in place of five two-button hotkeys and four buttons |
 | hakuX | 1 | 0 | 0 | |
@@ -331,11 +333,21 @@ settings:
   Android pad's buttons are written with aren't in public source.
 - **The app is being replaced.** The project's beta page says the Android app "has been completely rewritten", and its entry
   of 2026/12/21 adds "migration of stable version settings to new settings.ini". The public core now opens that file from the
-  app's data folder. If the data folder is still the one adb can write, DuckStation becomes a file route like Dolphin's,
-  with a scanner over the public core, and its ten lines go. Where the file is, nobody has said.
-- **Until then** its mapping stays `by_hand`. The block can learn from use: the user found no exit hotkey and none for the
-  frame rate on the RP5, which the public core agrees with. That takes a new field in the block, the settings the app has
-  nothing for, with the version it was seen on, written once the whole hotkey list has been read off a device (check 14).
+  app's data folder (`src/core/core.cpp:266-268` at `c9c53b00`), and the new app's own texts, which are public, point at the
+  folder adb can write: "Additional GLSL, ReShade, and Slang shaders can be added in
+  [storage]/Android/data/com.github.stenzek.duckstation/files/shaders" (`src/core/android_strings.h:759`). They also say
+  "Your settings, controller bindings, game folders and achievements login have been carried over from the previous
+  version" (`:965`), and that each kind of data can be given a folder of its own.
+- **Decided: the beta is tried on one handheld now** (decision 3, check 16). If `settings.ini` is in that folder and the app
+  reads a change adb made to it, DuckStation gets a scanner over the public core and a mapping, as Dolphin did, and
+  its hotkeys, buttons and display settings go by the file route.
+- **What that scanner's design has to settle,** since the pack still installs 0.1-8969: two builds under one package. A
+  `settings.ini` written for the old build is a file it ignores, which is the silent failure the earlier project had. So
+  the old build keeps its `by_hand` block, and the file route applies only from the rewritten app's first version on.
+- **The by-hand block can learn from use** meanwhile: the user found no exit hotkey and none for the frame rate on the RP5,
+  which the public core agrees with. That takes a new field in the block, the settings the app has nothing for, with the
+  version it was seen on, written once the whole hotkey list has been read off a device (check 14). It is worth doing only
+  if the pack keeps installing the old build for long.
 
 ## What has to be seen on a device
 
@@ -359,8 +371,10 @@ data folder set for ARMSX2.
 | 13 | piece 5 | With the handheld's language set to another, `adb shell cmd locale set-app-locales <package> --locales en-US` for hakuX, WatermelonDS, melonDS and ARMSX2, and open each one's settings. Clear it after, with no `--locales`. | The labels are English. For ARMSX2, with its own language setting on a third language: says which wins. |
 | 14 | DuckStation | Read every name in its hotkey list off the screen; `adb shell dumpsys package com.github.stenzek.duckstation` for its target SDK; `adb exec-out uiautomator dump /dev/tty` on its settings; `adb shell ls` its `files` folder. | Recorded, whatever they are: they decide what its by-hand block may say. |
 | 15 | piece 1 | reap's open check 42: hakuX's Test screen shows A for the RP5's south button. | As written there. |
+| 16 | DuckStation's rewritten app | On one handheld of your choosing: (a) in DuckStation, back its data up with its own Transfer Data; (b) note `adb shell dumpsys package com.github.stenzek.duckstation` (version, target SDK) and `adb shell ls -R` of its `Android/data/…/files`; (c) put the newest APK from the project's beta page in `extra-apks/` and run `reap apply`, which installs it over the old one if the signer is the same and says why if not; (d) open it once and go through what it shows; (e) `adb shell ls -R` the same folder and `cat` its `settings.ini`; (f) with the app closed, change `[Display] ShowFPS` in that file over adb, start a game, leave it, and `cat` the file again; (g) bind one hotkey to two buttons in the app and `cat` the file. | (e) `settings.ini` is in that folder and holds what the old app had (the render scale, the hotkeys). (f) The frame rate shows, and the file still holds the line after the app closed. (g) The `[Hotkeys]` line shows how a button and a chord are written. If (e) fails, where the file is decides: a folder adb can't read means DuckStation stays by hand on the new app too. |
 
-Checks 5 and 6 need an ARMSX2 that has never been opened, so they wait for the next handheld that is set up, or for one
+Check 16 replaces DuckStation on that handheld with the beta; the page says saves, memory cards and BIOS are kept, and says
+two things about whether settings carry over. Checks 5 and 6 need an ARMSX2 that has never been opened, so they wait for the next handheld that is set up, or for one
 whose ARMSX2 the user chooses to reinstall. reap never clears an app's data.
 
 ## The pieces, in build order
@@ -373,8 +387,8 @@ whose ARMSX2 the user chooses to reinstall. reap never clears an app's data.
 | 3b | ARMSX2's settings file | ARMSX2's mapping; the step's way out for an unused file | small: two or three tasks, after 3a | 5, and 6 for the default folder | ARMSX2's display lines on a fresh install |
 | 4 | ARMSX2's button-map file | ARMSX2's scanner and mapping | small: two tasks, after 3a | 8 | a line where south sends `BUTTON_B` |
 | 5 | scripted taps | a screen reader and a tapper in the step; a made-up pad; each app's scanner (how each row is worked, how its settings open, the screens above every key) | the largest: its own design round, then about as much as 2 and 3a together | 9 to 13 | 7 more of the 24 |
-| — | DuckStation's by-hand block, from use | the `by_hand` block's schema; its mapping | small: two tasks | 14 | 2 of its 10 |
-| — | DuckStation's scanner | a new scanner over its public core, a mapping, a bind encoder | medium, as Dolphin's was | where its `settings.ini` is | the rest of its 10, once the pack installs the new app |
+| 6 | DuckStation's scanner, for the rewritten app | a new scanner over its public core, a mapping, a bind encoder, and telling the old build from the new; its own design first | medium, as Dolphin's was | 16, before anything | most of its 10, on a handheld that runs the new app |
+| — | DuckStation's by-hand block, from use | the `by_hand` block's schema; its mapping | small: two tasks; only if the old build stays the pack's for long | 14 | 2 of its 10 |
 
 - Pieces 1 and 2 are independent of each other; 3a needs 2. Each ends in something usable.
 - **Each piece changes `docs/spec.md` first,** then its topic docs. What goes stale: the route table and the `import` and
@@ -383,13 +397,17 @@ whose ARMSX2 the user chooses to reinstall. reap never clears an app's data.
 
 ## The decisions
 
-Yours, each with a recommendation:
+The user's, settled on cards on 2026-12-25. Each was put with a recommendation; the answer is in their words.
 
-| # | decision | recommended | its cost |
+| # | decision | the answer | what follows |
 |---|---|---|---|
-| 1 | **Scripted taps:** build them once checks 9 to 13 pass, build them now, or leave them out | once the checks pass: pieces 1 to 4 start now, the checks run on the next handheld in hand, and taps get their own design round with the answers | ARMSX2's six hotkeys stay by hand until then, and so does everything in melonDS and hakuX |
-| 2 | **An app newer than the release reap read:** hold an import back, or write it anyway as the file route does | hold it back: the lines go by hand, with a note naming both versions | any app that released since reap's data was last accepted gets by-hand lines, on a fresh handheld too. So `reap-scan` is run for these apps before a handheld is set up; a clean scan is accepted in a minute, and the nightly run that would do it isn't built |
-| 3 | **DuckStation:** wait for the rewritten app, try its beta on one handheld now, or build per-game files for the installed build | wait, and run check 14 meanwhile | its lines stay until the pack installs the new app |
+| 1 | **Scripted taps:** build them once checks 9 to 13 pass, build them now, or leave them out | "After its checks (Recommended)" | pieces 1 to 4 start once the design is approved; the checks run on the next handheld in hand; taps then get their own design round. ARMSX2's six hotkeys stay by hand until then, and so does everything in melonDS and hakuX |
+| 2 | **An app newer than the release reap read:** hold an import back, or write it anyway as the file route does | "Hold it back (Recommended)" | the lines go by hand, with a note naming both versions. Any app that released since reap's data was last accepted gets by-hand lines, on a fresh handheld too, so `reap-scan` is run for these apps before a handheld is set up; the nightly run that would do it isn't built |
+| 3 | **DuckStation:** wait for the rewritten app, try its beta on one handheld now, or build per-game files for the installed build | "Try the beta now" (the recommendation was to wait) | check 16, on a handheld the user chooses; then piece 6 if it passes. Nothing is built for the installed build |
+
+On the approval card the user asked: "Well won't my answers to the previous questions change it?" The first two were the
+design's own recommendations and changed nothing; the third changed the DuckStation section, check 16 and piece 6, which
+are as above.
 
 Decided here, as small things; say so if one should go another way:
 
