@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built. Updated 2026-12-24.
+partly built. Updated 2026-12-25.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys and `data_folder`, and `reap config show`.
@@ -105,7 +105,8 @@ checked, and on which device.
   7. your serial profiles.
 
   Any of your tiers beats any built-in tier, and a more specific match beats a general one. Maps
-  merge; other values replace. `reap config show` names the tier, or the system set, behind every value.
+  merge; other values replace, but the part numbers you give a chipset family add to its own.
+  `reap config show` names the tier, or the system set, behind every value.
 - **Why:**
   - one config covers many devices;
   - shared hardware gets sensible defaults;
@@ -116,7 +117,8 @@ checked, and on which device.
 ### 3. Chipset families
 
 - **How:** a table maps SoC part numbers (from `ro.soc.model`) to families. For example,
-  `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families and part numbers.
+  `snapdragon_8_gen_2` covers SM8550, QCS8550 and SG8275. You can add families, and part numbers to
+  the built-in ones.
 - **Why:** the same silicon ships under several part numbers (retail, IoT, gaming bins) and needs the
   same treatment. Model profiles alone don't scale to a public list of models.
 - **Details:** [configuration.md](topics/configuration.md), [defaults.md](topics/defaults.md)

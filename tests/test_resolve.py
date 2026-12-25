@@ -115,14 +115,17 @@ def test_two_matching_builtin_model_profiles_is_an_error():
         resolve(twice, {}, thor())
 
 
-def test_a_user_part_number_joins_a_family():
+def test_a_user_part_number_joins_a_family_and_the_built_in_ones_stay():
     user = {
-        "chipsets": {"snapdragon_8_gen_2": {"soc_models": ["SM8550", "QCS8550", "SG8275"]}},
+        "chipsets": {"snapdragon_8_gen_2": {"soc_models": ["SG8275"]}},
         "profiles": [{"name": "c", "match": {"chipset": "snapdragon_8_gen_2"}, "pack": {"version": "v9"}}],
     }
     resolved = resolve(BUILTIN, user, thor(soc_model="SG8275", model="PocketDMG"))
     assert resolved.family == "snapdragon_8_gen_2"
     assert resolved.values["pack"]["version"] == "v9"
+    assert ("chipsets", "snapdragon_8_gen_2", "soc_models") in resolved.yours
+    built_in = resolve(BUILTIN, user, thor(soc_model="SM8550"))
+    assert built_in.family == "snapdragon_8_gen_2" and built_in.values["pack"]["version"] == "v9"
 
 
 def test_a_part_number_of_a_builtin_family_cant_be_in_one_of_yours_too():

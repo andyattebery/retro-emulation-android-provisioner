@@ -947,9 +947,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 deadline review → whoever next changes the whole-number rule: with RetroArch's own `video_scale_integer` true, an empty config writes
   it false for the whole app with no reason shown; and `integer_scale: true` with share 0 is dropped without a note for the four systems with no one
   size, where `settings.md:65` says "0 uses them always". (src/reap/settings/rules.py:67-68; the review's A3, A4)
-- 2026-12-25 deadline review → whoever next edits `configuration.md`'s chipsets paragraph: a part number added to a built-in family replaces the
-  family's list, so `chipsets: {snapdragon_865: {soc_models: [SM9999]}}` leaves an RP5 with no systems. Say to repeat the built-in numbers, or merge
-  the list. (docs/topics/configuration.md:77; the review's A5)
 - 2026-12-25 deadline review → the next change to RetroArch's per-system files: with overrides off, a value that already holds below is still named in
   "won't take effect". (src/reap/settings/scoped.py:170-172; the review's A6)
 - 2026-12-25 deadline review → the next change to the shader step: the switch is written true after a look's preset was refused
