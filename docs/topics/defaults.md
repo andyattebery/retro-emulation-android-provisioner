@@ -286,7 +286,8 @@ Thirteen systems have a look built in, each as `systems.<system>.settings.displa
   ones, the Master System and the Neo Geo among them, were left out of the choice.
   `systems.<system>.settings.display.shader` gives any of them one.
 - **A system that a shader you set up in RetroArch covers,** one for all of it or for the system's core, gets no built-in look:
-  your shader stays, and `plan` names it and the systems ([settings.md](settings.md#shaders)).
+  your shader stays, and `plan` names it and the systems, and says how to get the look instead
+  ([settings.md](settings.md#shaders)).
 - **One system of each look was looked at** on an RP5, written by reap: the SNES, the Game Gear and the Game Boy
   ([devices.md](devices.md#results), check 60).
 - **Turning them off:** `settings: {display: {shader: none}}` beats every built-in look, since any value of yours does.

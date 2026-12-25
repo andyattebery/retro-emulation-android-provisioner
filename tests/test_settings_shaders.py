@@ -846,6 +846,7 @@ def test_every_preset_of_a_built_in_look_is_walked(tmp_path):
 
 BUILT_IN = BASE + "systems: {nintendo_snes: {enabled: true}, nintendo_nes: {enabled: true}, sega_master_system: {enabled: true}}\n"
 CRT_NAME = "crt/crt-gdv-mini-ultra-trinitron"
+INSTEAD = "To get it, set display.shader there in your config, or remove yours in the app"
 
 
 def with_yours(tmp_path, files, config=BUILT_IN, **cfg_lines):
@@ -859,7 +860,7 @@ def kept(b):
 
 
 def keeps(shown, loads, *systems):
-    return f"retroarch: your own shader {shown} ({loads}) stays for {' and '.join(systems)}; the built-in look isn't written there"
+    return f"retroarch: your own shader {shown} ({loads}) stays for {' and '.join(systems)}; the built-in look isn't written there. {INSTEAD}"
 
 
 def test_a_built_in_look_leaves_the_systems_your_own_shader_covers(tmp_path):
@@ -933,3 +934,28 @@ def test_your_shader_for_a_systems_own_folder_is_left_under_a_built_in_look_too(
     b = with_yours(tmp_path, {SNES_PRESET: GRID})
     assert kept(b) == ([], ["Mesen/nes.slangp"])
     assert any(note.startswith("retroarch: Snes9x/snes.slangp isn't one reap wrote") for note in b.step.plan(b.run, b.earlier).notes)
+
+
+@pytest.mark.parametrize("path, systems, presets", [
+    (GLOBAL_PRESET, "nintendo_nes and nintendo_snes", []), (CORE_PRESET, "nintendo_snes", ["Mesen/nes.slangp"])])
+def test_a_cut_off_shader_that_isnt_reaps_stays(tmp_path, path, systems, presets):
+    b = with_yours(tmp_path, {path: CRT[:90]})  # no record of reap's: whose write it was isn't known, so it's yours
+    ((note,), written) = kept(b)
+    assert f" stays for {systems};" in note and written == presets
+    apply(b)
+    assert text_of(b, path) == CRT[:90]
+
+
+def test_a_cut_off_shader_in_a_systems_own_folder_is_left(tmp_path):
+    b = with_yours(tmp_path, {SNES_PRESET: CRT[:90]})
+    assert kept(b) == ([], ["Mesen/nes.slangp"])
+    apply(b)
+    assert text_of(b, SNES_PRESET) == CRT[:90]
+
+
+def test_the_built_in_look_comes_once_your_shader_is_removed(tmp_path):
+    b = with_yours(tmp_path, {GLOBAL_PRESET: GRID})
+    apply(b)
+    del b.dev.remote_files[GLOBAL_PRESET]
+    apply(again(b, BUILT_IN))
+    assert text_of(b, SNES_PRESET) == CRT_LOOK

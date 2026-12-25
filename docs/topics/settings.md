@@ -349,8 +349,11 @@ systems:
   `none` under `settings:` reaches every system, and beats a built-in look ([Overrides](#overrides-for-one-app-core-or-system)).
 - **A shader you set up in RetroArch keeps its systems.** Where one you saved for all of RetroArch, or for a core, is what a
   system shows, reap doesn't write that system's built-in look, and `plan` names your shader and the systems it stays for. For
-  the look instead, set it in your config: `systems: {nintendo_snes: {settings: {display: {shader: crt}}}}`. One you saved for
-  the system's own folder is never replaced, by a look of either kind.
+  the look instead, set it in your config, `systems: {nintendo_snes: {settings: {display: {shader: crt}}}}`, or remove your
+  shader in RetroArch (Shaders > Remove): the next run then writes the look. One you saved for the system's own folder is never
+  replaced, by a look of either kind. All of this rests on RetroArch loading a folder's shader before a core's, and a core's
+  before the one for everything, which its source says and no device has shown
+  ([writing.md](writing.md#retroarchs-shader-presets)).
 - **Checked when the config loads:** every `display.shader`, which must be `none` or a name in the table; and each look your
   own tiers touch. Its presets must be in the pack in a form reap can use, its parameters ones they declare, and its presets
   together a chain RetroArch loads whole, of which [configuration.md](configuration.md#validation) lists the checks. An unknown

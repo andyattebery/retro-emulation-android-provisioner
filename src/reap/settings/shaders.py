@@ -400,7 +400,8 @@ class Looks:
         for (shown, loads), names in self._kept.items():
             what = f"{shown} ({loads})" if loads is not None else shown
             self.notes.append(f"{self.app}: your own shader {what} stays for {join_and(names)}; the built-in look isn't"
-                              " written there")
+                              f" written there. To get it, set {self.block.setting} there in your config, or remove yours in"
+                              " the app")
         work.files += self.files
         work.adopt = dict(self.adopt)
         work.problems += [problem for problem in self.problems if problem not in work.problems]

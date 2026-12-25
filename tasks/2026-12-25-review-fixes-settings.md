@@ -1,7 +1,7 @@
 # Review fixes: the settings step and its docs
 
 ## Status: Done
-Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 16:56 CST
+Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 16:57 CST
 Every finding is fixed, each with a test that failed first; both suites pass. Not merged: the orchestration session does that.
 
 ## Goal
@@ -76,6 +76,9 @@ is reproduced first. Not ours: `src/reap/obtainium/`, `src/reap/scan/`, `src/rea
   (the stored driver default, a note at a share of 0) caught after a test was added or fixed.
 - 2026-12-25 ~16:55 CST: the user's answer on A2 read in `main`'s record and built; six more faults planted, five caught. The sixth
   changes nothing a plan shows: the check it removes saves a read.
+- 2026-12-25 16:57 CST: the orchestration session's message with the user's answer in full came. Added what the build lacked: the note
+  says how to get the look, a test for a cut-off file at each level and for a shader the user removes, and the docs say that
+  RetroArch's load order is unseen. `devices.md` has no open check for that order and isn't this thread's file: the row is in the report.
 
 ## Open / blocked
 Nothing blocked. No device has shown any of this. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The

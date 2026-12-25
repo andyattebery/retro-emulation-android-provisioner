@@ -628,7 +628,8 @@ shaders on, `video_shader_enable`, and where its shader pack is; the preset file
 places ([scanning.md](scanning.md#places)).
 
 **The levels.** RetroArch loads one preset, the first it finds: the game's, the content folder's, the core's, then
-`global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below.
+`global.slangp`, in its config folder. Nothing stacks, so a level's file carries the whole look and hides the one below. That
+order is read from RetroArch's source; no device has shown it ([scanning.md](scanning.md#places)).
 reap writes three of them:
 
 | level | its look | its preset | the switch goes in |
@@ -752,7 +753,8 @@ whole file, never a line of it, and when it writes is the rule:
 - **A built-in look isn't written where a shader of yours covers the system.** That is where the first preset RetroArch finds
   for it, its core's before `global.slangp`, isn't one of reap's, and the switch is on there on the device. Neither the preset
   nor the switch is written, with a note on every run: `retroarch: your own shader global.slangp (handheld/lcd-grid-v2) stays
-  for nintendo_nes and nintendo_snes; the built-in look isn't written there`. The brackets hold what it loads, and are left out
+  for nintendo_nes and nintendo_snes; the built-in look isn't written there. To get it, set display.shader there in your
+  config, or remove yours in the app`. A preset cut off part way counts as yours unless reap has it on record. The brackets hold what it loads, and are left out
   where reap can't follow or read it. A look your config sets is written all the same: its system's preset comes first, and
   your file stays as it is. A system that has its look from reap already keeps that when you save a shader for more than it.
 - **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.

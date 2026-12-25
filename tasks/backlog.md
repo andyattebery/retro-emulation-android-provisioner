@@ -972,3 +972,7 @@ From the review's settings fixes, 2026-12-25 (`tasks/2026-12-25-review-fixes-set
   ES-DE's are over its menus. (docs/topics/configuration.md:286)
 - 2026-12-25 review fixes, settings → whoever next changes the shader chain's checks: an off-by-one at the 64-pass limit fails no test.
   (src/reap/appdata/presets.py:342; the review's E)
+- 2026-12-25 review fixes, settings → whoever next edits `devices.md`: an open check for the order RetroArch loads presets in, which "keep the user's
+  own shader" rests on. With Vulkan, shaders on, and a different preset saved as `global.slangp`, `Snes9x/Snes9x.slangp` and `Snes9x/snes.slangp`: an
+  SNES game shows the last; with that removed, the core's; with both removed, the global one. If not, the levels in writing.md and the stored scan's
+  `layering` are wrong. (docs/topics/writing.md, "The levels"; src/reap/settings/shaders.py, `_yours_below`)
