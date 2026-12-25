@@ -336,6 +336,8 @@ checked, and on which device.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
+    `reap by-hand` lists everything there is for you to do on the device whenever you ask, what you were told before
+    included. `plan` reminds you of it while there are steps you were told of before that reap can't check.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
@@ -345,12 +347,13 @@ checked, and on which device.
 - **Why:** it's the same promise as installing:
   - you see every change first;
   - a second `plan` lists nothing but what is left for you to do;
+  - the person who holds the device may not be the one who ran reap, so what is theirs can be asked for again;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 
 ## Commands
 
-`reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap pack`, `reap doctor`. See
+`reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap by-hand`, `reap pack`, `reap doctor`. See
 [cli.md](topics/cli.md). Maintainers also have `reap-scan` ([scanning.md](topics/scanning.md)).
 
 ## Maintenance

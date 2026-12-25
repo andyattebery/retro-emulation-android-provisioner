@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
 from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
-from reap.run import DeviceRun, Outcome, Step, StepPlan
+from reap.run import Asked, DeviceRun, Outcome, Step, StepPlan
 from reap.settings.step import SettingsStep
 from reap.state import DeviceState
 
@@ -34,6 +35,12 @@ class DevicePlan:
     @property
     def failed(self) -> bool:
         return self.error is not None or any(s.failed or s.problems for s in self.steps.values())
+
+
+    @property
+    def asked(self) -> list[Asked]:
+        """Everything there is for you to do on the device, in the steps' order."""
+        return [asked for step in self.steps.values() for asked in step.asked]
 
 
 def default_steps(ctx, args) -> list[Step]:
@@ -107,10 +114,47 @@ def render_plan(plan: DevicePlan) -> str:
         lines += [f"  {'problem':<16} {problem}" for problem in step_plan.problems]
     if plan.error:
         lines.append(f"  {'problem':<16} {plan.error}; planning stopped, so nothing is applied to this device")
+    told = sum(asked.told for asked in plan.asked)
+    if told:
+        lines.append(f"  {'note':<16} {told} thing{'' if told == 1 else 's'} for you to do {'was' if told == 1 else 'were'} listed"
+                     f" before, and reap can't see whether {'it is' if told == 1 else 'they are'} done: `reap by-hand` lists"
+                     f" {'it' if told == 1 else 'them'}")
     if not plan.changes and not plan.failed:
         lines.append("  nothing to do")
     return "\n".join(lines)
 
 
 def render_outcomes(serial: str, outcomes: list[Outcome]) -> str:
-    return "\n".join([f"{serial}:"] + [f"  {'ok  ' if o.ok else 'FAIL'}  {o.message}" for o in outcomes])
+    lines = [f"{serial}:"] + [f"  {'ok  ' if o.ok else 'FAIL'}  {o.message}" for o in outcomes]
+    if any(o.pending for o in outcomes):
+        lines.append("  `reap by-hand` lists what is yours to do, at any time")
+    return "\n".join(lines)
+
+
+_POSITION = re.compile(r"\b(?:north|east|south|west)\b")
+
+
+def render_by_hand(plan: DevicePlan) -> str:
+    """What `reap by-hand` prints for one device (docs/topics/writing.md#what-is-yours-to-do): by app, what reap can see
+    isn't done before what it can't check."""
+    facts, asked = plan.facts, plan.asked
+    count = f"{len(asked)} thing{'' if len(asked) == 1 else 's'}" if asked else "nothing"
+    lines = [f"{facts.serial} ({facts.manufacturer} {facts.model}): {count} for you to do"]
+    if plan.error:
+        lines = [f"{facts.serial} ({facts.manufacturer} {facts.model}): {plan.error}; planning stopped, so this isn't everything"]
+    elif plan.failed:
+        lines.append("something failed in this device's plan, so an app may be missing here: `reap plan` says what")
+    if any(step.changes and not step.waiting for step in plan.steps.values()):
+        lines.append("`reap apply` still has changes of its own to make")
+    for app in dict.fromkeys(each.app for each in asked):
+        lines += ["", app]
+        theirs = sorted((each for each in asked if each.app == app), key=lambda each: each.unseen)
+        lines += [f"  {'check' if each.unseen else 'to do':<6} {each.text}" for each in theirs]
+    legend = []
+    if any(not each.unseen for each in asked):
+        legend.append("to do: reap can see it isn't done yet")
+    if any(each.unseen for each in asked):
+        legend.append("check: reap can't see whether it's done")
+    if any(_POSITION.search(each.text) for each in asked):
+        legend.append("north, east, south and west are the four face buttons, by where they sit")
+    return "\n".join(lines + ([""] + legend if legend else []))

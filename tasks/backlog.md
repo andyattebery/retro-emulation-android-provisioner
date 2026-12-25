@@ -894,10 +894,6 @@ From shader plan S3, 2026-12-24 (`tasks/2026-12-24-shader-plan-s3.md`):
   wrote. reap leaves a preset with such a path, as one it can't follow. (src/reap/appdata/presets.py, `_in_pack`)
 
 From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
-- 2026-12-24 rp5-run → the next change to the settings step: a by-hand line reap can't check is listed once, then recorded as told. When someone else
-  runs reap, such as an agent, the person who has to do it never sees it, and `plan` won't show it again. The RP5's first `apply` listed 24 this
-  way. A way to ask for all of them again (a flag, or a command that prints what is by hand) is for the user to decide.
-  (docs/topics/writing.md, "What reap records")
 - 2026-12-24 rp5-run → the next change to `uri_grants`: `dumpsys activity permissions` can stop part way with a Java exception (`Exception occurred while
   dumping`, a `NullPointerException` in `UriPermission.dump`), seen on the RP5 after the picker showed Dolphin's own folder: a temporary grant from
   Dolphin to `com.android.documentsui` with no owner stays after the picker closes. The grants after that point are missing, so `plan` would list

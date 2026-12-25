@@ -213,7 +213,41 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
 and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps those lines out
-of a second `plan`.
+of a second `plan`; `reap by-hand` lists them all ([What is yours to do](#what-is-yours-to-do)).
+
+### What is yours to do
+
+`plan` lists an instruction reap can't check once, so that a second `plan` shows only what is new. `reap by-hand` lists every
+instruction, whenever you ask:
+
+```
+RP5A0001 (Retroid Retroid Pocket 5): 4 things for you to do
+
+watermelonds
+  to do  pick /storage/emulated/0/ROMs/nds as watermelonds's roms folder
+  check  hotkeys.menu: Settings > Input > Key mapping: Pause = select + west
+  check  hotkeys.exit: Settings > Input > Key mapping: Exit game = select + start
+
+obtainium
+  check  tap Continue in its Import apps dialog, if you haven't (pack v9.0.0, sent 2026-12-24); reap apply --reimport opens it again
+
+to do: reap can see it isn't done yet
+check: reap can't see whether it's done
+north, east, south and west are the four face buttons, by where they sit
+```
+
+- **It is for whoever holds the device,** who may not be the one who ran `apply`. It's plain text, to print or send.
+- **`to do`** is what reap can see isn't done: a pick it can read back, a BIOS the app lacks, an app to open once, a pack
+  Obtainium has to be given on the device. It comes first in each app, and goes when it's done.
+- **`check`** is what reap can't see. It stays, whether or not you have done it: the line says what the app should show.
+  reap keeps no record that you did it.
+- **What it leaves out** is what `plan` leaves out for good: a value the app starts with, a folder set to `none`. A system file
+  you have yet to supply is a warning in `plan`.
+- **It works out the whole plan,** apps still to be installed included, and says when `apply` still has changes of its own.
+  Where part of the plan failed, it says that an app may be missing, and exits 1.
+- **The reminders:** while there are instructions you were told before and reap can't check, `plan` notes how many, and that `reap
+  by-hand` lists them; an `apply` that leaves anything pending ends by naming the command. `plan` doesn't count the Obtainium
+  tap, or every device would have the reminder for good.
 
 ### Files that don't exist yet
 

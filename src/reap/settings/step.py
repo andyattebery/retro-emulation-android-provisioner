@@ -22,7 +22,7 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.install.grants import Grant
 from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
-from reap.run import DeviceRun, Outcome, StepPlan
+from reap.run import Asked, DeviceRun, Outcome, StepPlan
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
@@ -182,6 +182,27 @@ def _folders(instructions: list[Instruction]) -> list[str]:
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
 
 
+def _open_first(work: AppWork, stored: StoredScan, files: list[FileWork]) -> str:
+    """What you do for an app to make the files it hasn't yet, in words."""
+    press = any(named_after_pad(stored.facts.places[file.place]) for file in files)
+    return f"open {work.key} once{', press any button on the pad' if press else ''} and leave it"
+
+
+def _asked(work: AppWork, stored: StoredScan | None, instructions: list[Instruction], recorded: dict[str, str]) -> list[Asked]:
+    """Everything there is for you to do in the app: a first run that needs you, then each instruction, whether or not an
+    earlier apply listed it (docs/topics/writing.md#what-is-yours-to-do)."""
+    files = [file for file in work.files if not file.present and not file.created]
+    got = []
+    if work.setup is not None:
+        got.append(Asked(work.key, f"open {work.key} and {work.setup} on its first run, then run reap apply", unseen=False))
+    elif (files and work.first_run == "pending") or any(copies.waits for copies in work.copies):
+        got.append(Asked(work.key, f"{_open_first(work, stored, files)}, then run reap apply", unseen=False))
+    for item in instructions:
+        text = f"{item.text} (it has {item.has})" if item.has is not None else item.text
+        got.append(Asked(work.key, text, unseen=not item.repeats, told=not item.repeats and recorded.get(item.label) == item.text))
+    return got
+
+
 def _to_move(work: AppWork, moving: bool) -> bool:
     """Whether apply moves any of the app's files: with --move-files (`moving`), what a place leaves, ROMs aside."""
     return moving and any(not folder.stays for folder in work.moves)
@@ -284,12 +305,15 @@ class SettingsStep:
         if closes:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
+        own = mode_plan.changes or any(work.files or work.copies or work.adopt or _to_move(work, moving) for work in works)
+        yours = any(work.instructions for work in works)
         return StepPlan(
             self.name,
             data=SettingsWork(mode_plan, works),
             lines=lines,
-            changes=mode_plan.changes
-            or any(work.files or work.instructions or work.copies or work.adopt or _to_move(work, moving) for work in works),
+            changes=own or yours,
+            asked=[each for work in works for each in work.asked],
+            waiting=yours and not own,
             failed=bool(problems),
             problems=problems,
             notes=list(dict.fromkeys(notes)),
@@ -366,12 +390,13 @@ class SettingsStep:
         if work.waits:
             work.notes.append(work.waits)
         work.notes = list(dict.fromkeys(work.notes))
-        work.instructions = [  # one that repeats every time, any other once for each text, and again after a reinstall
-            item for item in wanted
-            if isinstance(item, Instruction) and item.folder not in held
-            and (item.repeats or recorded.get(item.label) != item.text)
-            and (item.label in recorded or not item.is_default)  # what the app starts with is asked for only to go back to it
+        every = [  # what the app starts with is asked for only to go back to it
+            item for item in wanted if isinstance(item, Instruction) and (item.label in recorded or not item.is_default)
         ]
+        work.instructions = [  # one that repeats every time, any other once for each text, and again after a reinstall
+            item for item in every if item.folder not in held and (item.repeats or recorded.get(item.label) != item.text)
+        ]
+        work.asked = _asked(work, stored, every, recorded)
         work.folders = _folders(work.instructions)
         return work
 
@@ -441,6 +466,7 @@ class SettingsStep:
                                          " neither")
                 elif unknown and fresh and asks != "nothing":  # writing.md#files-that-dont-exist-yet
                     what = "pick its data folder" if asks == "pick" else "tap through its setup"
+                    work.setup = what
                     work.waits = f"{key}: its first run asks you to {what}; its settings follow on the next run"
                 else:
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
@@ -654,9 +680,8 @@ class SettingsStep:
                 if file.created:  # rewrite starts it empty, or writes it whole
                     dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
                 elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
-                    place = self.apps.stored(key).facts.places[file.place]
-                    press = ", press any button on the pad" if named_after_pad(place) else ""
-                    message = f"{key}: {file.shown} doesn't exist yet; open {key} once{press} and leave it, then run again"
+                    first = _open_first(work, self.apps.stored(key), [file])
+                    message = f"{key}: {file.shown} doesn't exist yet; {first}, then run again"
                     outcomes.append(Outcome(True, message, pending=True))
                     continue
                 for folder in dict.fromkeys(change.folder for change in file.changes if change.folder):

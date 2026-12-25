@@ -18,7 +18,7 @@ Run = Callable[[Context, argparse.Namespace], int]
 
 def commands() -> dict[str, tuple[AddParser, Run]]:
     """Every subcommand: name -> (adds its parser, runs it). Later tasks add entries here."""
-    from reap.commands import config_show, devices, doctor, pack, plan_apply
+    from reap.commands import by_hand, config_show, devices, doctor, pack, plan_apply
 
     return {
         "devices": (devices.add_parser, devices.run),
@@ -26,6 +26,7 @@ def commands() -> dict[str, tuple[AddParser, Run]]:
         "doctor": (doctor.add_parser, doctor.run),
         "plan": (plan_apply.add_plan_parser, plan_apply.run_plan),
         "apply": (plan_apply.add_apply_parser, plan_apply.run_apply),
+        "by-hand": (by_hand.add_parser, by_hand.run),
         "pack": (pack.add_parser, pack.run),
     }
 

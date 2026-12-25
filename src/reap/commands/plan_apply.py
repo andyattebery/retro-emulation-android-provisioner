@@ -24,14 +24,15 @@ def add_apply_parser(sub) -> None:
     )
 
 
-def _plans(ctx, args, steps):
+def plans_for(ctx, args, steps):
+    """Each chosen device's plan."""
     builtin, user = load_configs(ctx)
     chosen = select(ctx, builtin, user, args.device, args.all, offer_all=True)
     return [plan_device(ctx, c.device, c.facts, builtin, user, steps) for c in chosen]
 
 
 def run_plan(ctx, args) -> int:
-    plans = _plans(ctx, args, default_steps(ctx, args))
+    plans = plans_for(ctx, args, default_steps(ctx, args))
     for plan in plans:
         print(render_plan(plan), file=ctx.out)
     if any(p.failed for p in plans):
@@ -43,7 +44,7 @@ def run_apply(ctx, args) -> int:
     """Exit codes as in docs/topics/cli.md#exit-codes: 1 for any failure, planned or applied; else 2 when
     you answer no, or an outcome waits on you; else 0."""
     steps = default_steps(ctx, args)
-    plans = _plans(ctx, args, steps)
+    plans = plans_for(ctx, args, steps)
     for plan in plans:
         print(render_plan(plan), file=ctx.out)
     to_apply = [p for p in plans if p.changes]

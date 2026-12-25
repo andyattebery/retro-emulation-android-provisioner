@@ -95,7 +95,7 @@ pack release ──────fetch──────────────�
 | `pack/github.py`, `pack/html.py`, `pack/links.py`, `pack/compare.py` | Obtainium's GitHub and HTML sources, ported | [pack.md](topics/pack.md#resolving-an-entry-to-one-apk) |
 | `pack/choose.py`, `pack/resolve.py` | choosing one APK; the resolver, memoised per run | [pack.md](topics/pack.md#choosing-one-apk) |
 | `apk/axml.py`, `apk/signing.py`, `apk/inspect.py` | manifest (package, versions, min and target SDK, each `uses-permission` with its `maxSdkVersion`, the legacy-storage flag), signers, `ApkInfo` | [install.md](topics/install.md#download-and-inspect), [install.md](topics/install.md#storage-access) |
-| `run.py` | `DeviceRun`, `StepPlan`, `Outcome`, `Step` | [Steps](#steps) |
+| `run.py` | `DeviceRun`, `StepPlan`, `Asked`, `Outcome`, `Step` | [Steps](#steps) |
 | `access.py` | `Access` (an app's storage model, whether it's granted, and what it can read and write by path on each volume); `storage_model`, Android's rules; `predict`, from an APK and the planned grants; `read`, from the device (`dumpsys package`, `appops get`); `op_allowed`, an app op's state, which the grants step also reads | [install.md](topics/install.md#storage-access), [install.md](topics/install.md#by-volume) |
 | `scan/gitcache.py`, `scan/release.py` | the bare, blob-less git caches under `var/sources/`, and a branch's head (`branch`); release rules: the highest tag of a pattern (by its numbers, then a letter after them), a named tag, and the pack's GitHub pick through `reap.pack` | [scanning.md](topics/scanning.md#the-app-scan) |
 | `scan/tree.py` | what a scanner reads from: `Tree` (`read`, `paths`, `fetch`, the paths read, and the release's name), `DictTree` for tests, `GitTree` over the cache, whose `fetch` brings the files a scanner names in one go | [scanning.md](topics/scanning.md#the-app-scan) |
@@ -127,8 +127,8 @@ pack release ──────fetch──────────────�
 | `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`, and those the app doesn't look for there, `_sought`, which `_passed_over` says; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one you pick, once yours is complete (`_picks`, with what's `_wrong` with it until then, and what `_passed_over` says), or only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`), with those of yours that would do but for the folder they are in (`_would_do`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, `_taken`, the notes on your files whose place another has, `_untaken`, those on your files in none of the folders the app takes, and `_loose_notes`, the run's one on those in no system's folder; `_own`, whether a folder is in an app's own storage, where only the app makes folders | [writing.md](topics/writing.md#system-files) |
 | `settings/copying.py` | `apply`'s copies of your system files, those `system_files` worked out: kept to the plan's (`_planned_copies`) and made (`_copy`), each beside its place first, never over a file already there and never in a folder made in an app's own storage | [writing.md](topics/writing.md#system-files) |
 | `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file; `apply` works each app out again, kept to the files, instructions, moves and copies the plan listed: it launches the app once for a first run and waits for the files and folders it makes (`_to_make`, `_open_once`, `_wait_for`), or else closes it, opens it once more where a shader preset waits for the app to unpack its bundle (`_await_unpack`), with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, writes each file, copies the system files, and lists and records the instructions | [writing.md](topics/writing.md#the-settings-step), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
-| `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing | [Steps](#steps) |
-| `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `pack` | [cli.md](topics/cli.md) |
+| `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing a plan, its outcomes, and what is yours to do (`render_by_hand`) | [Steps](#steps) |
+| `commands/` | `common` (loading config, choosing devices), `devices`, `config_show`, `doctor`, `plan_apply`, `by_hand`, `pack` | [cli.md](topics/cli.md) |
 | `cli.py`, `__main__.py` | parsing, dispatch, turning a `ReapError` into exit code 1 | [cli.md](topics/cli.md) |
 
 ## Steps
@@ -143,7 +143,8 @@ The contract lives in `reap/run.py`:
   yet, so a plan is a prediction: the device as it is, plus what earlier steps plan to change.
   `earlier` maps the names of the steps before it to their plans, and is read-only.
 - **`StepPlan`:** the step's own data, the lines `reap plan` prints, and `changes`, `failed`,
-  `problems` and `notes`.
+  `problems` and `notes`; `asked`, everything the step has for you to do, whether or not `lines` has it, for `reap by-hand`;
+  and `waiting`, that its changes are all yours to make.
 - **`Step.apply(run, plan, earlier) -> list[Outcome]`:** carries out its own plan and nothing else,
   but first checks that what the plan predicted still holds, because an earlier step may have failed.
   Work whose precondition is gone becomes a failed `Outcome`, not an action. For example, a grant for
@@ -250,7 +251,7 @@ FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
        changes go by each setting's route:
          file        diff the managed keys ─► close, write, read back; a core's, a folder's or a
                      system's file that isn't there is created
-         by hand     listed once per text, recorded in state.json; pending, as it needs you
+         by hand     listed once per text, recorded in state.json; pending, as it needs you; `reap by-hand` lists all
          a pick      the same, but listed until the app holds the folder, where reap can read that
          import      ┐ not built yet: a note
          automation  ┘
