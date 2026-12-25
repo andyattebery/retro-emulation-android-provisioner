@@ -595,17 +595,19 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   and its core's `library_name` is `PokeMini`, so on storage that ignores case the two files are one. reap writes the core's,
   `PokeMini/PokeMini.cfg`, with the system's values, whether or not the storage ignores case.
 - **A system reap knows no frame size for** on the core you chose: `retroarch (systems.<system>) <setting>: the size <core>
-  draws <system> at isn't known`, and a value worked out from it is false.
+  draws <system> at isn't known`, and whole-number scaling is false there. At a share of 0, which needs no size, it's true, with no note.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
 - **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
-  <cores and systems> won't take effect`, naming each core and system that wants a value the file below doesn't give it;
-  with none, there's no note.
+  <cores and systems> won't take effect`, naming each core and system that wants a value it doesn't have without its file: one other than reap wants in the file below,
+  or, where reap wants none there, than `retroarch.cfg` holds. With none, there's no note.
 - **Where reap wants no value for a key in the file below,** as with a setting nobody set there or one a rule can't work out, a
-  key the file doesn't hold compares as what the file below holds now. So `false` for one system arrives over whole-number
-  scaling you turned on in RetroArch's menu.
+  key the file doesn't hold compares as what the file below holds now, or as RetroArch's default where that doesn't hold it
+  either. Whole-number scaling is such a key in `retroarch.cfg` and in a core's file, unless you set it to `false` there
+  ([settings.md](settings.md#values-reap-works-out)). So where you turned it on in RetroArch's menu, each system it doesn't suit gets
+  `false` in its own file, and where you didn't, only the systems it suits get a file.
 - **The rest of the core's folder** is read, never changed. reap lists the folder once, and reads each other file
   in it of the core file's kind (`.cfg`): a content folder's or a game's override, which beats the core's file for
   the games it covers. One that sets a key reap manages for the core or one of its systems gets a note, `retroarch: <path> sets <key>

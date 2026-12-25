@@ -41,9 +41,23 @@ def test_the_shape_is_the_one_in_effect_and_never_whole_when_stretched():
     assert integer(Native((320, 240), 4 / 3), on=screen(1280, 960), aspect="stretch") == Derived(False)
 
 
-def test_a_frame_larger_than_the_screen_or_with_no_one_size_fills_it():
+def test_a_frame_larger_than_the_screen_fills_it():
     assert integer(Native((1024, 768), 4 / 3), on=screen(640, 480), share=0).value is False
-    assert integer(None) == Derived(False)
+
+
+def test_an_app_that_runs_many_systems_gets_no_answer_for_all_of_them():
+    values = {"display.integer_scale_share": 0.93}
+    assert work_out("integer_fit", Fit(WIDE), values) == Derived(None)
+    assert work_out("integer_fit", Fit(WIDE), {**values, "display.integer_scale_share": 0}) == Derived(None)
+
+
+@pytest.mark.parametrize("fit", [Fit(WIDE, per_game=True), Fit(WIDE, missing="its size isn't known")])
+def test_a_system_with_no_one_size_is_whole_only_where_the_share_asks_for_it_always(fit):
+    def answer(share, **more):
+        return work_out("integer_fit", fit, {"display.integer_scale_share": share, **more})
+
+    assert answer(0.01).value is False and answer(0).value is True
+    assert answer(0, **{"display.aspect": "stretch"}).value is False
 
 
 def resolution(size, on=WIDE, target=1.0, most=8):

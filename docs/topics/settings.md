@@ -57,12 +57,12 @@ shaders:                      # the looks display.shader names
 | `hotkeys.exit` | a button, or `none` | leaves the game |
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
-| `controls.on_screen` | `shown`, `hidden` | whether the app draws its touch controls over the game |
+| `controls.on_screen` | `shown`, `hidden` | whether the app draws its touch controls: an emulator's over the game, ES-DE's over its menus |
 | `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
 | `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
 | `display.aspect` | `original`, `4:3`, `16:9`, `stretch` | the picture's shape. `original` is the one the system gave it. Quote the ratios, `"4:3"`: YAML reads them as numbers |
 | `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. reap writes it for RetroArch only |
-| `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them always |
+| `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them wherever one step fits |
 | `display.filter` | `nearest`, `bilinear` | how pixels are smoothed when the picture is scaled |
 | `display.backend` | `opengl`, `vulkan` | what the app draws with |
 | `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app draws at; `auto` fits it to the screen |
@@ -437,9 +437,11 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
 - **`integer_fit`** says whether to scale in whole steps, for one system on RetroArch. The picture's shape is the one
   `display.aspect` asks for, the core's own under `original`, and its width is its height times that, rounded. With `n` the
   largest whole multiple of the frame that fits the screen, and `f` the multiple that would fill it, the answer is true when
-  `n / f` is at least `display.integer_scale_share`. It's false where not even one step fits, under `stretch`, and where
-  there is no one size: for RetroArch itself, for a core, and for a system whose games each have their own. This is
-  RetroArch's own arithmetic while its two other whole-number keys, `video_scale_integer_axis` and
+  `n / f` is at least `display.integer_scale_share`. It's false where not even one step fits, and under `stretch`. A system
+  whose games each have their own size (both arcade systems, the Neo Geo and the Saturn) gets true at a share of 0, which
+  needs no size, and false at any other. RetroArch itself and a core run many systems, so they get no answer: whole-number
+  scaling you turned on in RetroArch's menu stays on there, and each enabled system it doesn't suit gets false in its own
+  file, with why. This is RetroArch's own arithmetic while its two other whole-number keys, `video_scale_integer_axis` and
   `video_scale_integer_scaling`, are at their defaults; reap doesn't manage those.
 - **`resolution_fit`** gives an app's resolution scale. The height its picture is shown at is the screen's, or the screen's
   width over the app's own shape where that is less. The scale is the smallest whole number whose multiple of the app's 1x
@@ -447,11 +449,12 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   the app has, where its stored scan lists them (hakuX stops at 4). The ceiling
   bounds this answer only: a number you write is written as you wrote it.
 
-A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note. Otherwise, where a rule has
-nothing to go by, the setting is left alone:
+A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note, unless the share is 0.
+Otherwise, where a rule has nothing to go by, the setting is left alone:
 
 - **no screen facts for the model:** one note for the device;
-- **an app with no one size,** such as a DS app, which draws two screens as you lay them out: nothing is said;
+- **an app with no one size,** such as a DS app, which draws two screens as you lay them out, or RetroArch, whose systems each
+  have their own: nothing is said;
 - **an app whose size reap doesn't know,** since it has no stored scan (DuckStation, NetherSX2): one note, naming the
   settings left out.
 

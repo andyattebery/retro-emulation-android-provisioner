@@ -8,12 +8,12 @@ import posixpath
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from reap.appdata import NO_SHADER, Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore
+from reap.appdata import NO_SHADER, Apps, Arrangement, Facts, Mapping, Screen, Setting, StoredCore, find_key
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.errors import DeviceError
 from reap.run import DeviceRun
-from reap.settings.files import AppWork, Reads, _listing
+from reap.settings.files import AppWork, Reads, _listing, same
 from reap.settings.formats import FormatError, parse
 from reap.settings.places import Located, _alike, _plain, join_and, switched_off, within
 from reap.settings.rules import Fit
@@ -149,8 +149,10 @@ def _with_settings(
 def _frame(stored: StoredCore, core: str, system: str, screen: Screen | None) -> Fit:
     """What the rules go by for one system: the frame its core draws it at. A pair reap's facts have no entry for wasn't
     read, which isn't the same as a system with no one size."""
-    missing = None if system in stored.native else f"the size {core} draws {system} at isn't known"
-    return Fit(screen, stored.native.get(system), missing)
+    if system not in stored.native:
+        return Fit(screen, missing=f"the size {core} draws {system} at isn't known")
+    native = stored.native[system]
+    return Fit(screen, native, per_game=native is None)
 
 
 @dataclass(frozen=True)
@@ -167,9 +169,13 @@ class _Level:
     below: dict[tuple[str, tuple[str, ...]], str]
     look: InEffect | None = None
 
-    def differs(self, source: str) -> bool:
-        """Whether any value wanted here, among the keys of `source`, isn't what applies without the file."""
-        return any(self.below.get(key) != value for key, value in _below(self.changes, source).items())
+    def differs(self, source: str, holds: Callable[[tuple[str, ...], str], bool]) -> bool:
+        """Whether any value wanted here, among the keys of `source`, isn't what applies without the file: the value
+        wanted in the file below, or, for a key reap wants no value for there, the one it `holds`."""
+        return any(
+            self.below[ref] != value if ref in self.below else not holds(ref[1], value)
+            for ref, value in _below(self.changes, source).items()
+        )
 
 
 def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Note]:
@@ -255,9 +261,12 @@ def _layered(
                                     _below(wanted, source), arrangement, storage, screen)
         located = reads.located(core_place, Scoped(library_name=stored.library_name))
         if located.path is None and located.how == "unknown" and off is not None:
+            def holds(key_path: tuple[str, ...], value: str) -> bool:  # none of these files is read: the app's own is what applies
+                return _is(reads, work.mapping, source, key_path, reads.read_key(source, key_path), value)
+
             unused += [
                 level.name for index, level in enumerate(levels)
-                if level.differs(source) or (looks is not None and _own_look(looks, levels, index))
+                if level.differs(source, holds) or (looks is not None and _own_look(looks, levels, index))
             ]
             continue
         folder = posixpath.dirname(located.path) if look and located.path is not None else None
@@ -267,12 +276,17 @@ def _layered(
         elif looks is not None and any(level.look is not None for level in levels):
             looks.pending = True
         got += notes + no_folder
-        got += _core_files(reads, key, located, listed, levels, core_place, folder_place, wanted)
+        got += _core_files(reads, key, located, listed, levels, core_place, folder_place, wanted, work.mapping)
     if unused:
         condition, value = off
         got.append(Note(f"{key}: {'/'.join(condition.key)} is {value}, so the settings for {join_and(unused)} won't"
                         " take effect"))
     return got
+
+
+def _is(reads: Reads, mapping: Mapping, source: str, key: tuple[str, ...], held: str | None, wanted: str) -> bool:
+    """Whether a key of `source` that a file holds as `held` (None: it doesn't) is what's `wanted` already."""
+    return same(held, wanted, find_key(reads.facts, source, key), mapping.unbound)
 
 
 def _own_look(looks: Looks, levels: list[_Level], index: int) -> bool:
@@ -379,7 +393,7 @@ def _levels(
 
 def _core_files(
     reads: Reads, key: str, located: Located, listed: list[str], levels: list[_Level], core_place: str,
-    folder_place: str | None, app_level: list[KeyChange | Instruction | Note],
+    folder_place: str | None, app_level: list[KeyChange | Instruction | Note], mapping: Mapping,
 ) -> list[KeyChange | Note]:
     """One core's files, `located` being its core file and `listed` what its folder holds: each of `levels`' files, when a
     value wanted there differs from the file below or the file is listed; then the layered-files check of what else the
@@ -408,7 +422,8 @@ def _core_files(
         place, scope = (core_place, "core") if index == 0 else (folder_place, "content_folder")
         path = located.path if index == 0 else reads.located(place, level.scoped).path
         ours.add(path)
-        if level.differs(source) or path in listed or (index == 0 and twins):
+        differs = level.differs(source, lambda k, value: _is(reads, mapping, source, k, held_below(k, index), value))
+        if differs or path in listed or (index == 0 and twins):
             got += [
                 change if change.below is not None else replace(change, below=held_below(change.key, index))
                 for change in rescope(level.changes, facts, scope, level.scoped, level.below)

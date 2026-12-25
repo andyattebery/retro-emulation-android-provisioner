@@ -501,11 +501,11 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
-    assert len(set_lines(plan)) == 15 and all(" (absent) -> " in l for l in set_lines(plan))  # and two at their defaults
+    assert len(set_lines(plan)) == 14 and all(" (absent) -> " in l for l in set_lines(plan))  # and one at its default
     assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
     assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 14 keys in retroarch.cfg")
     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
     assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
     waits.clear()
@@ -521,7 +521,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
     b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 14 keys in retroarch.cfg")
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
