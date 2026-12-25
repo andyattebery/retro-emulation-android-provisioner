@@ -1,7 +1,7 @@
 # Shader plan S4: a look of several presets, and the two Game Boy stacks
 
 ## Status: Done
-Started: 2026-12-24 13:06 CST · Updated: 2026-12-25 17:46 CST
+Started: 2026-12-24 13:06 CST · Updated: 2026-12-25 17:45 CST
 Built, reviewed and in `main` (`f5bcc46`). No device saw the two looks, so the two systems' defaults aren't in. A
 Nova is connected since 2026-12-25: it was read, and the steps for the look are with the orchestration session.
 
@@ -127,7 +127,7 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
      six places rounded. One more test composes six real stacks from the shipped facts, `game-boy-advance` among them.
   Both suites: 2487 passed, 1 skipped, on 3.14 and on 3.11.
 
-- 2026-12-25 17:46 CST: **a Nova is connected; read only.** The orchestration session passed on the user's words, "the
+- 2026-12-25 17:45 CST: **a Nova is connected; read only.** The orchestration session passed on the user's words, "the
   nova is connected now. tell the threads if they are waiting on answers from reading it", with the rule that threads
   only read and send it the steps for anything more. What the reads show (serial `6624e18`, QCS8550, 960x1280, modes
   at 60 and 120 Hz): RetroArch 1.22.2, versionCode 1763607214, the build the shader facts describe; `dataDir` and
@@ -136,7 +136,7 @@ The plan: `plans/2026-12-24-shader-s4-stacks.md`.
   file of either kind anywhere under `RetroArch/` or its `Android/data` folder; `RetroArch/config` holds
   `Snes9x/Snes9x.cfg`, `mGBA/mGBA.opt` and `remaps/`; 989 GBA and 450 GBC games on the card. Not readable: which cores
   are installed.
-- 2026-12-25 17:46 CST: **neither open question is answered by a read.** The look needs Vulkan, a written preset and
+- 2026-12-25 17:45 CST: **neither open question is answered by a read.** The look needs Vulkan, a written preset and
   the user's eyes; what RetroArch saves over a stack needs a save, and the Nova holds no saved preset to read instead.
   What the reads do settle is that the check can run there as it stands: S3's harness, pointed at the Nova with a
   config that gives the two systems their looks, lists five lines and no more in its dry run, from this branch and
