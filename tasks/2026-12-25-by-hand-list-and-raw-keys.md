@@ -1,8 +1,8 @@
 # By-hand list and raw keys: design, plan, build
 
 ## Status: In progress
-Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 16:44 CST
-Both read as they work today; the design view is written and the user's decisions are being asked. No code changed. The build
+Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 16:49 CST
+Both read as they work today; the design view is decided; the plan is being written. No code changed. The build
 waits for thread F2's settings fixes to be in `main`.
 
 ## Goal
@@ -30,9 +30,13 @@ See the design view. Those that came from evidence:
 - **A raw key carried to a core's file would undo itself.** A core's file is worked out from the settings again, so without the
   raw key there, a built-in setting for the same key would be written over it, core by core.
 
+- **The user, on cards, 2026-12-25:** a command of its own, `reap by-hand`, with a one-line reminder in `plan` and `apply`
+  (over an option on `plan`, and over `plan` always listing them); and no ticking off (over `--done <app>`).
+
 ## Progress
 - 2026-12-25 16:44 CST: read the settings step, the config checks, the stored scans (all nine, by script) and the docs; both gaps
   reproduced on the fakes.
+- 2026-12-25 16:49 CST: design view written; the user chose on both cards.
 
 ## Open / blocked
 - The build waits for the settings fixes (thread F2) to be in `main`.

@@ -1,6 +1,6 @@
 # By-hand list and raw keys: design view
 
-**Status:** waiting on the user's two decisions (marked **Yours**). Nothing is built. Plan to follow:
+**Status:** the user chose on 2026-12-25: `reap by-hand` with a reminder (1A), and no ticking off (2A). Nothing is built. The plan is
 `plans/2026-12-25-by-hand-list-and-raw-keys.md`.
 
 ## 1. Seeing your steps again
@@ -31,22 +31,22 @@ north, east, south and west are the four face buttons by where they sit.
 It changes nothing on the handheld and records nothing. The text is plain, so `reap by-hand > steps.txt` is what you hand to
 the person holding it.
 
-**Yours 1: how you ask.**
+**Decided 1: how you ask.** The user chose A.
 
 | | for | against |
 |---|---|---|
-| **A. `reap by-hand`, and `plan` ends with a reminder** (recommended) | the list is only steps, for the person who does them; the reminder means nobody has to know the command | one more command. As slow as `plan`, since it works out the same things |
+| **A. `reap by-hand`, and `plan` ends with a reminder** (chosen) | the list is only steps, for the person who does them; the reminder means nobody has to know the command | one more command. As slow as `plan`, since it works out the same things |
 | B. `reap plan --by-hand` | no new command | the steps sit among installs and key changes; you have to know the flag |
 | C. `plan` always lists them all | nothing to learn | `plan` never says "nothing to do" again on a device with such an app, so a real change is easy to miss |
 
 The reminder, in `plan` and after `apply`: `note  7 steps for you were listed before, and reap can't see whether they're done:
 reap by-hand lists them`.
 
-**Yours 2: ticking off.** reap can't see these settings, so "done" can only be your word for it.
+**Decided 2: ticking off.** The user chose A. reap can't see these settings, so "done" can only be your word for it.
 
 | | for | against |
 |---|---|---|
-| **A. No ticking** (recommended) | the list says what the app should show, so it's right whoever did the step, and after someone changes it back | in the middle of 24 steps, it doesn't say where you stopped |
+| **A. No ticking** (chosen) | the list says what the app should show, so it's right whoever did the step, and after someone changes it back | in the middle of 24 steps, it doesn't say where you stopped |
 | B. `reap by-hand --done watermelonds` | shows what is left | the word of whoever sits at the computer, not at the handheld; wrong from the moment someone changes the setting |
 
 ### Awkward cases
