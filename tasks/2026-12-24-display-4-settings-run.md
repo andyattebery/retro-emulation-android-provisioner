@@ -1,8 +1,8 @@
 # Display plan 4: building it
 
 ## Status: In progress
-Started: ~2026-12-24 00:43 CST · Updated: 2026-12-24 12:21 CST
-Tasks 1 to 8, 11 and 12, and 10 for the 865, are in `main`. Task 9 is built, for the merge session. Task 10 for the 8 Gen 2
+Started: ~2026-12-24 00:43 CST · Updated: 2026-12-25 17:45 CST
+Tasks 1 to 8, 11 and 12, and 10 for the 865, are in `main`. Task 9 is in `main` too. Task 10 for the 8 Gen 2
 waits on its device check.
 
 ## Goal
@@ -58,3 +58,39 @@ when their device checks pass; 12 when display plan 3 is in `main`.
 - Checks 53, 16 and 17, which Task 9's default rests on: the RP5 run's thread has the steps, on the user's word.
 - Whether Dolphin's first launch makes `GFX.ini` (check 25): the RP5 has the file, 0 bytes, but had been
   opened by hand by then.
+
+## The Nova, read only, 2026-12-25 17:45 CST
+
+- Its screen as held is 1280x960 (`real`), 1280x912 inside its bars (`app`), 60 and 120 Hz, at 60 now. RetroArch 1.22.2 is on `gl`; its
+  two other whole-number keys are at 0, as the rule needs. The card has N64, Saturn, SNES and NES games, and Saturn BIOS files.
+- `RetroArch/config/Snes9x/Snes9x.cfg` is the one `reap apply` made there on 2026-11-09, with the Nintendo layout; `retroarch.cfg` has the
+  Xbox one. So check 17 needs a look at one SNES game and one other.
+- None of checks 52, 53, 16 and 17 is answered by a read: each needs a game started.
+- **Check 53 is best done with the NES there:** 4x is 960 lines if RetroArch has the whole screen, 720 if it has 912 lines. A Game Boy
+  is 6x either way.
+- `reap plan` with this config lists four cores to install, `video_driver` to `vulkan`, `video_scale_integer` for the NES, the N64 and the
+  SNES, five Saturn files to copy, and nothing else. It holds the screen itself, since the Nova's stored facts have none yet.
+
+```yaml
+system_set: none
+systems:
+  nintendo_64: {enabled: true}
+  sega_saturn: {enabled: true}
+  nintendo_snes: {enabled: true}
+  nintendo_nes: {enabled: true}
+cores:
+  snes9x: {settings: {controls: {layout: nintendo}}}
+apps:
+  obtainium: {install: false}
+  retroarch: {hold: true, settings: {display: {backend: vulkan}}}
+settings:
+  folders: {roms: /storage/6AA3-1574/ROMs, system_files: /storage/6AA3-1574/BIOS, saves: none, states: none}
+updates: {apps: false, cores: false}
+obtainium: {import: false}
+profiles:
+  - name: nova-screen
+    match: {model: "Retroid Pocket Nova"}
+    screen:
+      probed: {model: "Retroid Pocket Nova", fingerprint: "read by hand", android: 13, date: "2026-12-25"}
+      screens: [{name: "Built-in Screen", held: [1280, 960], panel: [960, 1280], rates: [60, 120]}]
+```
