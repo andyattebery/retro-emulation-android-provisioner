@@ -15,8 +15,10 @@ from reap.appdata import (
 )
 from reap.config.settings import InEffect
 from reap.device.facts import PackageInfo
+from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.files import AppWork, FileWork, Reads, shown_name
+from reap.settings.formats import parse
 from reap.settings.places import conditions, join_and
 from reap.settings.wanted import KeyChange, Scoped
 
@@ -75,7 +77,8 @@ class Looks:
         self._cant: dict[tuple[_Ref, str, str], list[tuple[str, bool]]] = {}  # (key, needed, held): each level and whether its look is yours
         self._loaded = 0  # the levels whose name can load
         self._listed: set[str] = set()  # what the cores' folders hold, each path in lower case
-        self._taken_over: dict[tuple[str, str | None], list[str]] = {}  # a shader of yours, by name and what it loads: the levels it leaves
+        self._found: dict[str, tuple[str, str | None] | None] = {}  # each preset below a built-in look: _whose's answer
+        self._kept: dict[tuple[str, str | None], list[str]] = {}  # a shader of yours, by name and what it loads: the levels it stays for
         self.app_look: InEffect | None = None  # the app's own look, and the name its level carries for the cores
         self.carried: str | None = None
 
@@ -124,8 +127,8 @@ class Looks:
         """One level's look: the switch to put in the level's file, and the name the levels above find below them.
         `name` is the level's (a system, a core or the app), `look` its look in effect, `below` the name the level
         below carries. A name whose preset can load gets its preset decided and the switch true, or, where the preset is a
-        problem, neither; one that can't load gets neither, and is remembered for the app's one note; `none` gets the switch
-        false. Without a look, nothing."""
+        problem, neither; one that can't load gets neither, and is remembered for the app's one note; nor does a built-in
+        one where a shader of yours covers the level; `none` gets the switch false. Without a look, nothing."""
         if look is None:
             return None, below
         if not self.live:
@@ -143,11 +146,11 @@ class Looks:
             return None, None
         if not self._prepare():
             return None, None
-        yours, decided = None if look.yours else self._yours_now(scope, scoped, held), len(self.files)
+        if not look.yours and (yours := self._yours_below(scope, scoped, held)) is not None:
+            self._kept.setdefault(yours, []).append(name)
+            return None, None
         if not self._preset(look, below, self._preset_place(scope), scoped, given):
             return None, None
-        if yours is not None and len(self.files) > decided:
-            self._taken_over.setdefault(yours, []).append(name)
         self._loaded += 1
         return KeyChange(*self.switch_ref, self._word(True), setting), look.value
 
@@ -168,32 +171,40 @@ class Looks:
         """What a core's folder holds, before its levels are decided."""
         self._listed |= {path.casefold() for path in listed}
 
-    def _yours_now(
+    def _yours_below(
         self, scope: str | None, scoped: Scoped | None, held: Callable[[_Ref], str | None]
     ) -> tuple[str, str | None] | None:
-        """The shader of yours a level uses as the device is, where it's from a level below, by its shown name and what
-        it loads (None: reap can't follow it): what a preset at this level would take over from. None where shaders
-        don't load there now, where the first preset RetroArch finds is the level's own, or is one of reap's."""
-        for condition in conditions(self.reads.ctx, self._preset_place(scope)):
-            ref = (condition.file, condition.key)
-            if (held(ref) or self._default(ref)) != condition.is_:
-                return None
+        """The shader of yours that covers a level whose look can load, by its shown name and what it loads (None: reap
+        can't follow it): the first preset the app finds there, where that is from a level below and isn't one of reap's,
+        and the device has shaders on at the level."""
+        if (held(self.switch_ref) or self._default(self.switch_ref)) != self._word(True):
+            return None
         below: list[tuple[str | None, Scoped | None]] = [(None, None)] if scope is not None else []
         if scope == "content_folder":
             below.insert(0, ("core", Scoped(library_name=scoped.library_name)))
-        for index, (each, named) in enumerate([(scope, scoped), *below]):
+        for each, named in [(scope, scoped), *below]:
             path = self.path_of(each, named)
             if path is None or not (path.casefold() in self._listed if named is not None else self.reads.exists(path)):
                 continue
-            place = self._preset_place(each)
-            doc = self.reads.document(place, named, self._met(place)) if index > 0 else None
-            if doc is None or path in self.adopt:
+            if each == scope or path in self.adopt:
                 return None
-            device = self._follow(doc.text, path)[0]
-            if self._is_reaps(path, doc.text, device):
-                return None
-            return shown_name(place, path, named, whole=True), (device.preset or "passes of its own") if device is not None else None
+            if path not in self._found:
+                self._found[path] = self._whose(self._preset_place(each), path, named)
+            return self._found[path]
         return None
+
+    def _whose(self, place: str, path: str, scoped: Scoped | None) -> tuple[str, str | None] | None:
+        """A preset on the device by its shown name and what it loads, where it's yours; None where it's one of reap's.
+        It's read for a note alone, so one adb can't read is no problem of the app's."""
+        shown = shown_name(place, path, scoped, whole=True)
+        try:
+            text = parse(self.reads.facts.places[place].format, self.reads.dev.read(path)).text
+        except DeviceError:
+            return None if path in self.written else (shown, None)
+        device = self._follow(text, path)[0]
+        if self._is_reaps(path, text, device):
+            return None
+        return shown, (device.preset or "passes of its own") if device is not None else None
 
     def wants(self) -> bool:
         """Whether any level's look gives reap something to write."""
@@ -201,7 +212,7 @@ class Looks:
 
     def drop(self) -> None:
         """Forget what was gathered: the app's own files aren't all there yet, so nothing of this is written."""
-        self.files, self.adopt, self.notes, self.problems, self._cant, self._taken_over = [], {}, [], [], {}, {}
+        self.files, self.adopt, self.notes, self.problems, self._cant, self._kept = [], {}, [], [], {}, {}
 
     # --- where the pack is ---------------------------------------------------------------------------------------
 
@@ -386,10 +397,10 @@ class Looks:
                                       f" so none is written for {them}")
             elif yours := [name for name, mine in levels if mine]:
                 self.notes.append(f"{self.app}: {key} is {value}, so the shaders for {join_and(yours)} won't take effect")
-        for (shown, loads), names in self._taken_over.items():
+        for (shown, loads), names in self._kept.items():
             what = f"{shown} ({loads})" if loads is not None else shown
-            self.notes.append(f"{self.app}: your own shader {what} stops being used for {join_and(names)}: a built-in look"
-                              " takes its place there")
+            self.notes.append(f"{self.app}: your own shader {what} stays for {join_and(names)}; the built-in look isn't"
+                              " written there")
         work.files += self.files
         work.adopt = dict(self.adopt)
         work.problems += [problem for problem in self.problems if problem not in work.problems]

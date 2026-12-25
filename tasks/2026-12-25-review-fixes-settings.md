@@ -1,8 +1,8 @@
 # Review fixes: the settings step and its docs
 
-## Status: In progress
-Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 16:46 CST
-A3, A4 and A6 are fixed; the shader findings, the doc rows and the tests are next.
+## Status: Done
+Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 16:56 CST
+Every finding is fixed, each with a test that failed first; both suites pass. Not merged: the orchestration session does that.
 
 ## Goal
 Fix what `tasks/2026-12-24-review-of-the-deadline-work.md` found in `src/reap/settings/` and in `docs/topics/settings.md`, `writing.md`
@@ -23,6 +23,40 @@ is reproduced first. Not ours: `src/reap/obtainium/`, `src/reap/scan/`, `src/rea
 - **A4: a share of 0 gives true without a size,** for a system and not for the app: written to `retroarch.cfg`, it would stay
   there after the share was gone.
 
+- **A2, the user's answer: "Keep theirs"** (2026-12-25 16:47 CST, on a card; the orchestration record in `main`, `69fb89d`). A
+  built-in look is skipped for a system a shader of the user's covers, with a note; a look from the config is written.
+  - "Covers" is what RetroArch would load once this apply has run: a core's preset before the app's, one that isn't reap's, with
+    the switch on there on the device. With the switch off nothing is covered, and the look is written.
+  - A system that already has its look from reap keeps it when the user later saves a shader for all of RetroArch.
+  - To turn it round: `Looks.level` in `src/reap/settings/shaders.py`, the two lines after `_yours_below`.
+- **A7, a cut-off preset: `state.json` records a preset as begun just before the file is written.** The cause was that the record
+  came only after a write that worked. Rejected: taking any file that is the start of reap's text for reap's, which also fits a
+  preset RetroArch saves with a `#reference` line alone; and a rename in place of the copy, which can't be used over a file
+  that is there (devices.md, check 13). This adds `begun` under `presets` in `state.json`, with no format bump, and touches
+  `src/reap/state.py`, which no thread was given.
+- **The switch follows the preset:** a look whose preset is a problem line, refused or unreadable, leaves the switch alone.
+
+## Findings
+| finding | reproduced | what was done | test |
+|---|---|---|---|
+| A2 | yes | a built-in look leaves a system that the user's own shader covers; `plan` names the shader and the systems | `test_settings_shaders.py`, the last section |
+| A3 | yes | no answer from the rule for RetroArch itself or a core | `test_whole_steps_you_turned_on_in_retroarch_…` |
+| A4 | yes, all four systems | a share of 0 gives true without a size | `test_a_share_of_0_scales_every_system_in_whole_steps` |
+| A6 | yes | a key reap wants no value for below compares with what `retroarch.cfg` holds | `test_with_overrides_off_only_a_value_…` |
+| A7, the switch after a refusal | yes | no switch | `test_a_look_reap_refuses_…`, `test_a_preset_that_cannot_be_read_leaves_the_switch_alone` |
+| A7, RetroArch left open | only where a preset is all there is to write: else the next file's write closes it | closed after a launch that failed, as the first run's already was | `test_an_unpack_that_fails_to_start_still_closes_the_app` |
+| A7, a cut-off preset | yes, new and rewritten, cut at 0 bytes, mid-line and at a line's end | recorded as begun; written again | `test_a_preset_reaps_own_write_cut_off_is_written_again` |
+| C1, C5, C6, C7, C12, C13 | yes, each read against the code or the results table | the sentences corrected. C5's code was wrong as well (A4) | |
+| E: unpacking with no preset to write | passes unnoticed | a test | `test_retroarch_is_not_opened_to_unpack_…` |
+| E: the unpacking judged by the planned build | the same | a test | `test_apply_judges_the_unpacking_…` |
+| E: the chain check of the first preset only | the same | a test | `test_every_preset_of_a_built_in_look_is_walked` |
+| E: the last screen for the first | the same | a test | `test_the_first_screen_is_the_one_whole_steps_go_by` |
+| E: `rescope`'s folder guard | the same | a test of the function: nothing in reap reaches the line | `test_a_folders_key_stays_out_of_a_cores_file` |
+| E: no empty config on a real chip | true | an RP5 with its chip, screen and controller, planned, applied and planned again | `test_an_empty_config_on_an_rp5_settles_in_one_apply` |
+
+**Found on the way:** the shader tests' stand-in for a `retroarch.cfg` with no `video_driver` line still had one, so the test of
+"no line: the stored default" tested nothing. Fixed; RetroArch's stored driver default changed to `vulkan` now fails the RP5 test.
+
 ## Progress
 - 2026-12-25 16:39 CST: read the review, the settings code, the three docs, the display design and the shader tests.
 - 2026-12-25 ~16:43 CST: all reproduced on made-up devices, by one script over the tests' fakes:
@@ -36,6 +70,13 @@ is reproduced first. Not ours: `src/reap/obtainium/`, `src/reap/scan/`, `src/rea
 - 2026-12-25 ~16:44 CST: baseline, 2490 passed and 1 skipped on 3.13.
 - 2026-12-25 16:46 CST: A3, A4 and A6 fixed, each with a test that failed first; settings.md and writing.md say it. 3.13: 2501 passed, 1 skipped.
 
+- 2026-12-25 ~16:46 CST: A7's three paths fixed.
+- 2026-12-25 ~16:48 CST: A2's note built for either answer; the doc rows corrected.
+- 2026-12-25 ~16:53 CST: the tests for section E; 18 faults planted one at a time in scratch copies, 16 caught at first, and the two missed
+  (the stored driver default, a note at a share of 0) caught after a test was added or fixed.
+- 2026-12-25 ~16:55 CST: the user's answer on A2 read in `main`'s record and built; six more faults planted, five caught. The sixth
+  changes nothing a plan shows: the check it removes saves a read.
+
 ## Open / blocked
-- A2's second half, whether a default look should leave a device alone that has a shader of the user's, is the user's; the
-  orchestration session asks and sends the answer.
+Nothing blocked. No device has shown any of this. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The
+backlog's line on the thirteen doc sentences still counts these six: the other threads' rows close it.

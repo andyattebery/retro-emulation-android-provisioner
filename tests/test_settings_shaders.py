@@ -33,7 +33,7 @@ PACK_NOTE = f"retroarch: its shaders are in its own storage, where reap can't lo
 
 def cfg(driver="vulkan", record=CODE, **lines):
     keys = {"video_driver": driver, "bundle_assets_extract_last_version": record, "bundle_assets_dst_path": DATA_DIR, **lines}
-    return CFG + "".join(f'{key} = "{value}"\n' for key, value in keys.items() if value is not None).encode()
+    return CFG.replace(b'video_driver = "gl"\n', b"") + "".join(f'{key} = "{value}"\n' for key, value in keys.items() if value is not None).encode()
 
 
 def handheld(tmp_path, config=SNES_CRT, files=None, code=CODE, data_dir=DATA_DIR, **cfg_lines):
@@ -789,55 +789,147 @@ def test_none_for_every_app_turns_the_built_in_looks_off(tmp_path):
     assert shader_lines(b.step.plan(b.run, b.earlier)) == []  # shaders are off already; a `none` of yours beats each built-in look
 
 
-# --- a shader of the user's that a built-in look takes over from ---------------------------------------------------
+# --- what the deadline review's planted faults got past ------------------------------------------------------------
+
+
+def test_an_empty_config_on_an_rp5_settles_in_one_apply(tmp_path):
+    """The built-in defaults together, on a target model with its own chip, screen and controller: the 865's driver and
+    set, the looks, and whole-number scaling."""
+    dev = nova_device()
+    dev.props = device_props(**{
+        "ro.serialno": "RP5", "ro.product.model": "Retroid Pocket 5", "ro.soc.model": "SM8250", "ro.build.version.sdk": "33"})
+    dev.packages, dev.dumpsys = {RETROARCH: CODE}, handheld(tmp_path / "like").dev.dumpsys
+    dev.remote_files[CFG_PATH] = cfg(driver=None)  # no line for the driver: RetroArch's default, which isn't Vulkan
+
+    def empty():
+        apps = [planned(tmp_path, "retroarch", RETROARCH)]
+        return bench(tmp_path, dev, apps, config="{}\n", step=SettingsStep(apps=APPS), held="as shipped")
+
+    b = empty()
+    plan, outcomes = apply(b)
+    assert not plan.problems and all(outcome.ok for outcome in outcomes)
+    assert b'video_driver = "vulkan"' in dev.remote_files[CFG_PATH]
+    game_boy = text_of(b, f"{CONFIG}/Gambatte/gb.cfg")
+    assert 'video_scale_integer = "true"' in game_boy and 'video_shader_enable = "true"' in game_boy
+    assert f"{CONFIG}/Gambatte/gb.slangp" in dev.remote_files and SNES_PRESET in dev.remote_files
+    second = empty()
+    plan = second.step.plan(second.run, second.earlier)
+    assert [line for line in plan.lines if line.startswith("  set")] == [] and not plan.changes
+
+
+def test_retroarch_is_not_opened_to_unpack_for_a_preset_apply_wont_write(tmp_path):
+    b = handheld(tmp_path, files={SNES_PRESET: GRID}, record=1)  # one reap leaves, so the plan lists none
+    plan = b.step.plan(b.run, b.earlier)
+    del b.dev.remote_files[SNES_PRESET]
+    seen = launches(b, lambda: None)
+    b.step.apply(b.run, plan, b.earlier)
+    assert seen == [] and SNES_PRESET not in b.dev.remote_files
+
+
+def test_apply_judges_the_unpacking_by_the_build_that_is_installed(tmp_path):
+    b = handheld(tmp_path)
+    b.earlier["apps"].data = type(b.earlier["apps"].data)((planned(tmp_path, "retroarch", RETROARCH, outcome="upgrade"),))
+    seen = launches(b, lambda: None)
+    apply(b)  # the upgrade the plan went by failed: the old build is there, its shaders unpacked
+    assert seen == [] and text_of(b, SNES_PRESET) == CRT_LOOK
+
+
+def test_every_preset_of_a_built_in_look_is_walked(tmp_path):
+    b = handheld(tmp_path, GBC)
+    b.run.resolved.values["shaders"]["game-boy-color"]["presets"] = ["handheld/lcd-grid-v2", "crt/crt-Cyclon"]  # each loads alone
+    plan = b.step.plan(b.run, b.earlier)
+    assert any("shaders.game-boy-color doesn't load as it stands" in problem for problem in plan.problems)
+    assert shader_lines(plan) == []
+
+
+# --- a shader of the user's own, where a system has a built-in look -----------------------------------------------
 
 BUILT_IN = BASE + "systems: {nintendo_snes: {enabled: true}, nintendo_nes: {enabled: true}, sega_master_system: {enabled: true}}\n"
+CRT_NAME = "crt/crt-gdv-mini-ultra-trinitron"
 
 
-def taken_over(b):
-    return [note for note in b.step.plan(b.run, b.earlier).notes if "stops being used" in note]
+def with_yours(tmp_path, files, config=BUILT_IN, **cfg_lines):
+    return handheld(tmp_path, config, files=files, **{"video_shader_enable": "true", **cfg_lines})
 
 
-def over(shown, loads, *systems):
-    return f"retroarch: your own shader {shown} ({loads}) stops being used for {' and '.join(systems)}: a built-in look takes its place there"
+def kept(b):
+    """The plan's notes about a shader of yours, and the presets it writes."""
+    plan = b.step.plan(b.run, b.earlier)
+    return [note for note in plan.notes if "your own shader" in note], [line.split()[0] for line in shader_lines(plan) if ".slangp" in line]
 
 
-def test_a_built_in_look_says_whose_shader_it_takes_over_from(tmp_path):
-    both = {GLOBAL_PRESET: GRID, CORE_PRESET: CRT}
-    b = handheld(tmp_path, BUILT_IN, files=both, video_shader_enable="true")
-    assert taken_over(b) == [
-        over("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes"),
-        over("Snes9x/Snes9x.slangp", "crt/crt-gdv-mini-ultra-trinitron", "nintendo_snes")]  # a core's comes before the app's
-    apply(b)
-    assert {path: text_of(b, path) for path in both} == both
-    assert taken_over(again(b, BUILT_IN)) == []  # said as it happens, not on every run after
-    alone = handheld(tmp_path / "alone", BUILT_IN, files={GLOBAL_PRESET: GRID}, video_shader_enable="true")
-    assert taken_over(alone) == [over("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes", "nintendo_snes")]
+def keeps(shown, loads, *systems):
+    return f"retroarch: your own shader {shown} ({loads}) stays for {' and '.join(systems)}; the built-in look isn't written there"
 
 
-def test_a_shader_nobody_sees_now_is_not_taken_over(tmp_path):
-    yours = {GLOBAL_PRESET: GRID}
-    assert taken_over(handheld(tmp_path / "off", BUILT_IN, files=yours, video_shader_enable="false")) == []
-    assert taken_over(handheld(tmp_path / "gl", BUILT_IN, files=yours, driver="gl", video_shader_enable="true")) == []
-    off_for_snes = {**yours, SNES_CFG: 'video_shader_enable = "false"\n'}
-    b = handheld(tmp_path / "snes", BUILT_IN, files=off_for_snes, video_shader_enable="true")
-    assert taken_over(b) == [over("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes")]
+def test_a_built_in_look_leaves_the_systems_your_own_shader_covers(tmp_path):
+    b = with_yours(tmp_path, {GLOBAL_PRESET: GRID})
+    said = [keeps("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes", "nintendo_snes")]
+    assert kept(b) == (said, [])
+    plan, _outcomes = apply(b)
+    assert shader_lines(plan) == [] and text_of(b, GLOBAL_PRESET) == GRID and SNES_PRESET not in b.dev.remote_files
+    second = again(b, BUILT_IN)
+    assert not second.step.plan(second.run, second.earlier).changes and kept(second) == (said, [])
 
 
-def test_a_look_you_chose_takes_over_without_a_word(tmp_path):
-    assert taken_over(handheld(tmp_path, files={GLOBAL_PRESET: GRID}, video_shader_enable="true")) == []
+def test_your_shader_for_one_core_keeps_only_its_systems(tmp_path):
+    b = with_yours(tmp_path / "core", {CORE_PRESET: CRT})
+    assert kept(b) == ([keeps("Snes9x/Snes9x.slangp", CRT_NAME, "nintendo_snes")], ["Mesen/nes.slangp"])
+    both = with_yours(tmp_path / "both", {CORE_PRESET: CRT, GLOBAL_PRESET: GRID})  # RetroArch takes a core's before the app's
+    assert kept(both) == ([keeps("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes"), keeps("Snes9x/Snes9x.slangp", CRT_NAME, "nintendo_snes")], [])
+
+
+def test_your_shader_covers_a_system_only_where_shaders_are_on(tmp_path):
+    yours, looks = {GLOBAL_PRESET: GRID}, ["Mesen/nes.slangp", "Snes9x/snes.slangp"]
+    assert kept(with_yours(tmp_path / "off", yours, video_shader_enable="false")) == ([], looks)
+    snes_off = {**yours, SNES_CFG: 'video_shader_enable = "false"\n'}
+    assert kept(with_yours(tmp_path / "snes", snes_off)) == ([keeps("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes")], looks[1:])
+    on_gl = with_yours(tmp_path / "gl", yours, driver="gl")  # it loads once this apply has turned Vulkan on
+    assert kept(on_gl) == ([keeps("global.slangp", "handheld/lcd-grid-v2", "nintendo_nes", "nintendo_snes")], [])
+
+
+def test_a_look_in_your_config_is_written_over_a_shader_of_yours(tmp_path):
+    assert kept(with_yours(tmp_path, {GLOBAL_PRESET: GRID}, SNES_CRT)) == ([], ["Snes9x/snes.slangp"])
 
 
 def test_a_preset_reap_wrote_for_the_app_is_not_your_own(tmp_path):
     b = handheld(tmp_path, BASE + "settings: {display: {shader: lcd-grid}}\nsystems: {nintendo_snes: {enabled: true}}\n")
     apply(b)
     assert text_of(b, GLOBAL_PRESET) == GRID
-    assert taken_over(again(b, BUILT_IN)) == []  # the look is out of the config, and its file still there
+    assert kept(again(b, BUILT_IN)) == ([], ["Mesen/nes.slangp", "Snes9x/snes.slangp"])  # the look is out of the config, its file still there
     b.dev.remote_files[GLOBAL_PRESET] = CRT.encode()  # and now it's yours
-    assert taken_over(again(b, BUILT_IN)) == [over("global.slangp", "crt/crt-gdv-mini-ultra-trinitron", "nintendo_nes", "nintendo_snes")]
+    assert kept(again(b, BUILT_IN)) == ([keeps("global.slangp", CRT_NAME, "nintendo_nes", "nintendo_snes")], [])
 
 
-def test_a_shader_of_yours_reap_cannot_follow_is_named_all_the_same(tmp_path):
-    b = handheld(tmp_path, BUILT_IN, files={GLOBAL_PRESET: '#reference "/sdcard/mine.slangp"\n'}, video_shader_enable="true")
-    (note,) = taken_over(b)
-    assert note.startswith("retroarch: your own shader global.slangp stops being used for nintendo_nes and nintendo_snes")
+def test_a_system_reap_gave_its_look_keeps_it_when_you_save_a_shader_for_the_app(tmp_path):
+    b = with_yours(tmp_path, {})
+    apply(b)
+    b.dev.remote_files[GLOBAL_PRESET] = GRID.encode()
+    brighter = BUILT_IN + "shaders: {crt: {parameters: {sat: 0.95}}}\n"
+    assert kept(again(b, brighter)) == ([], ["Mesen/nes.slangp", "Snes9x/snes.slangp"])
+
+
+def test_a_shader_of_yours_that_cannot_be_read_stays_and_fails_nothing(tmp_path):
+    b = with_yours(tmp_path, {GLOBAL_PRESET: GRID})
+    read = b.dev.read
+
+    def unreadable(path):
+        if path == GLOBAL_PRESET:
+            raise DeviceError("HAND0001: the command failed: Permission denied")
+        return read(path)
+
+    b.dev.read = unreadable
+    assert b.step.plan(b.run, b.earlier).problems == []
+    ((note,), presets) = kept(b)
+    assert note.startswith("retroarch: your own shader global.slangp stays for nintendo_nes and nintendo_snes") and presets == []
+
+
+def test_a_shader_of_yours_reap_cannot_follow_stays_too(tmp_path):
+    ((note,), presets) = kept(with_yours(tmp_path, {GLOBAL_PRESET: '#reference "/sdcard/mine.slangp"\n'}))
+    assert note.startswith("retroarch: your own shader global.slangp stays for nintendo_nes and nintendo_snes") and presets == []
+
+
+def test_your_shader_for_a_systems_own_folder_is_left_under_a_built_in_look_too(tmp_path):
+    b = with_yours(tmp_path, {SNES_PRESET: GRID})
+    assert kept(b) == ([], ["Mesen/nes.slangp"])
+    assert any(note.startswith("retroarch: Snes9x/snes.slangp isn't one reap wrote") for note in b.step.plan(b.run, b.earlier).notes)

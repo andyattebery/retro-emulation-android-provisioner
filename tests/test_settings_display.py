@@ -151,6 +151,14 @@ def test_whole_steps_you_turned_on_in_retroarch_are_turned_off_only_for_a_system
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
 
 
+def test_the_first_screen_is_the_one_whole_steps_go_by(tmp_path):
+    b = on_a_wide_screen(tmp_path, WHOLE)
+    alone = whole(b.step.plan(b.run, b.earlier))
+    small = {"name": "Screen-2", "held": [640, 480], "panel": [640, 480], "rates": [60]}
+    b.run.resolved.values["screen"]["screens"].append(small)
+    assert whole(b.step.plan(b.run, b.earlier)) == alone != []
+
+
 @pytest.mark.parametrize("system", ["snk_neo_geo", "sega_saturn", "arcade_finalburnneo", "arcade_mame2003plus", "nintendo_snes"])
 def test_a_share_of_0_scales_every_system_in_whole_steps(tmp_path, system):
     always = "{display: {integer_scale: true, integer_scale_share: 0}}"
@@ -202,6 +210,10 @@ def test_a_system_on_a_core_whose_frame_reap_never_read_is_noted_and_fills_the_s
     plan = b.step.plan(b.run, b.earlier)
     assert whole(plan) == []
     assert "retroarch (systems.nintendo_snes) display.integer_scale: the size handy draws nintendo_snes at isn't known" in plan.notes
+    always = "systems: {nintendo_snes: {enabled: true, core: handy, settings: {display: {integer_scale_share: 0}}}}\n"
+    b = on_a_wide_screen(tmp_path / "always", always)  # which needs no size
+    plan = b.step.plan(b.run, b.earlier)
+    assert len(whole(plan)) == 1 and not any("isn't known" in note for note in plan.notes)
 
 
 def test_a_model_whose_screen_isnt_known_gets_no_steps(tmp_path):

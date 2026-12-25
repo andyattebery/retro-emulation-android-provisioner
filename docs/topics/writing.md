@@ -601,8 +601,9 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
 - **Switched off:** RetroArch reads its overrides only while `auto_overrides_enable` is on. While it's off, reap
   writes none of these files, and `plan` notes `retroarch: auto_overrides_enable is false, so the settings for
-  <cores and systems> won't take effect`, naming each core and system that wants a value it doesn't have without its file: one other than reap wants in the file below,
-  or, where reap wants none there, than `retroarch.cfg` holds. With none, there's no note.
+  <cores and systems> won't take effect`, naming each core and system that wants a value it doesn't have without its
+  file: one other than reap wants in the file below, or, where reap wants none there, than `retroarch.cfg` holds. With none,
+  there's no note.
 - **Where reap wants no value for a key in the file below,** as with a setting nobody set there or one a rule can't work out, a
   key the file doesn't hold compares as what the file below holds now, or as RetroArch's default where that doesn't hold it
   either. Whole-number scaling is such a key in `retroarch.cfg` and in a core's file, unless you set it to `false` there
@@ -650,6 +651,7 @@ reap wants in that level's file, else what that level's override holds on the de
 | the level's look | the conditions | reap |
 |---|---|---|
 | a name | all hold, the switch counted as true | decides the preset (below) and sets the switch to true in the level's file. Where the preset is a problem line, since the look doesn't load as it stands or the file there can't be read, it leaves the switch alone too |
+| a built-in name | all hold, and a shader of yours covers the level | writes neither, with a note (below) |
 | a name | one doesn't | writes neither, with one note for the app |
 | `none` | either | sets the switch to false in the level's file. It never writes or removes a preset |
 | no look at any level | either | touches nothing there: the switch and any preset stay as they are |
@@ -747,11 +749,12 @@ whole file, never a line of it, and when it writes is the rule:
 - **Other presets in the core's folder** are read by name only, never changed: one for a game, or for a folder that
   isn't an enabled system's, beats the level's for the games it covers. Where a level of that core has a look that
   loads: `retroarch: <path> is the shader for the games it covers; reap leaves it`.
-- **A shader of yours that a built-in look takes over from** gets a note on the `plan` that creates the look's preset:
-  `retroarch: your own shader global.slangp (handheld/lcd-grid-v2) stops being used for nintendo_nes and nintendo_snes: a built-in
-  look takes its place there`. It is the preset RetroArch would load for that system as the device is, the core's before
-  `global.slangp`: one that isn't reap's, with the three conditions above met on the device now. The brackets hold what it
-  loads, and are left out where reap can't follow it. A look your config set takes over without a note, since you chose it.
+- **A built-in look isn't written where a shader of yours covers the system.** That is where the first preset RetroArch finds
+  for it, its core's before `global.slangp`, isn't one of reap's, and the switch is on there on the device. Neither the preset
+  nor the switch is written, with a note on every run: `retroarch: your own shader global.slangp (handheld/lcd-grid-v2) stays
+  for nintendo_nes and nintendo_snes; the built-in look isn't written there`. The brackets hold what it loads, and are left out
+  where reap can't follow or read it. A look your config sets is written all the same: its system's preset comes first, and
+  your file stays as it is. A system that has its look from reap already keeps that when you save a shader for more than it.
 - **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.
 - **The N64 and Saturn cores draw with OpenGL ES themselves.** RetroArch runs them under Vulkan
   ([devices.md](devices.md#open-checks), check 52); whether a Slang look shows for them hasn't been looked at.
