@@ -1,8 +1,8 @@
 # By-hand list and raw keys: design, plan, build
 
 ## Status: In progress
-Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 16:49 CST
-Both read as they work today; the design view is decided; the plan is being written. No code changed. The build
+Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 17:06 CST
+Both read as they work today; the design view is decided and the plan is written; its pre-flight is running. No code changed here. The build
 waits for thread F2's settings fixes to be in `main`.
 
 ## Goal
@@ -37,6 +37,9 @@ See the design view. Those that came from evidence:
 - 2026-12-25 16:44 CST: read the settings step, the config checks, the stored scans (all nine, by script) and the docs; both gaps
   reproduced on the fakes.
 - 2026-12-25 16:49 CST: design view written; the user chose on both cards.
+- 2026-12-25 17:06 CST: the plan is written, its code first run on a scratch copy of `e57f6ad`, task by task: 2,501, 2,509 and 2,514 passed. A
+  copied `.venv` had made two earlier runs test another folder's code; they were thrown away and rerun with clean ones.
+- 2026-12-25 17:06 CST: tried on thread F2's branch at `85fdb15`: five hunks need refitting, in `files.py` (`same`) and `scoped.py`.
 
 ## Open / blocked
 - The build waits for the settings fixes (thread F2) to be in `main`.
