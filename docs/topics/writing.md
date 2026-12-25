@@ -171,13 +171,13 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    4. push the new file next to the old one as `<file>.reap-tmp`, then copy its contents into the old file
       and remove the copy. The file keeps the app's owner and mode. In an app's `Android/data` folder a
       file adb creates belongs to the shell user, and the app couldn't write it back: RetroArch's
-      `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#open-checks)); files in shared
-      storage weren't checked. A file reap can't write into fails, and is never replaced. A file to create
+      `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#results)). A file reap can't write into
+      fails, and is never replaced. A file to create
       is made by that copy, so it's the shell user's. Without path access RetroArch's data folder, and its
       `config/` with it, is its `Android/data/<pkg>/files`, so an override reap creates there is one RetroArch
-      can't save over, as check 13's first try found for `retroarch.cfg`. In shared storage, whether the app
-      can save over it (RetroArch saving an override from its menu, ES-DE changing a system's emulator in its
-      menu) is open check 16 in [devices.md](devices.md#open-checks). The app is closed while this happens;
+      can't save over, as check 13's first try found for `retroarch.cfg`. In shared storage the app can save
+      over it: RetroArch did, over a preset adb had made on the RP5 (checks 16 and 58 in
+      [devices.md](devices.md#results)). The app is closed while this happens;
    5. read it back and compare it with the bytes written. A difference fails that file's settings, and
       the outcome names the first managed key that didn't read back, or says the other bytes differ.
 
@@ -241,7 +241,7 @@ What `apply` does follows the mapping's `first_run.asks`:
   first hears from the pad, not as it starts, so the outcome asks you to open the app once, press any button on the pad
   and leave it. After you change `device.controller_mode` the pad has another name, and needs one press again. reap
   doesn't make the file itself: the app replaces its own defaults with it, and may not be able to save over a file adb
-  made ([devices.md](devices.md#open-checks), check 13).
+  made ([devices.md](devices.md#results), check 13).
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
 (RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change
@@ -308,7 +308,7 @@ through the pick, on either volume. The app's own folders always are.
   of its names](#moving-files-when-a-folder-changes), in any order. reap reads such a list and never writes it: an entry
   without the pick behind it gives the app nothing.
 - **Moved by the picker, with the pick in Android's grant table** (`kept: grant`): the picked folder, read
-  from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#open-checks), check 15).
+  from `dumpsys activity permissions` for the app's uid ([devices.md](devices.md#results), check 15).
   A grant whose folder isn't there is ignored: Android keeps a grant on a folder that was renamed or picked
   again elsewhere (ES-DE runs its setup again when a picked folder is gone), so the place is found among the
   app's other grants, or else as one reap can't name (below). Where the app holds more than one grant, reap
@@ -427,8 +427,8 @@ by-hand app gets one line naming them all:
 *Why:* ES-DE starts these apps with a document address in the system's own folder, and gives no access with it. Its
 guide says that for most emulators the pick "has to be for the specific system" (`ANDROID.md:49`, v3.5.0). At
 `folders.roms`, an app can also list other systems' discs as its own, and one that doesn't look in subfolders lists
-nothing. Whether a pick of the system's folder is what ES-DE needs is open check 28 for Dolphin
-and 40 for hakuX ([devices.md](devices.md#open-checks)).
+nothing. Whether a pick of the system's folder is what ES-DE needs is open check 28, for Dolphin,
+and whether it starts Flycast's and hakuX's games so is 37 and 40 ([devices.md](devices.md#open-checks)).
 
 ## Hotkeys
 
@@ -573,7 +573,7 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
 - **The core's folder** is named by its `library_name`, from the core's stored facts
   ([scanning.md](scanning.md#cores)). A core with none, whose settings or whose systems' settings the config sets,
   gets a note, `retroarch: no facts for core <core>; its settings aren't written`; with none set, there's no note.
-  That RetroArch reads the override there is open check 17 in [devices.md](devices.md#open-checks).
+  RetroArch reads its overrides there (check 17 in [devices.md](devices.md#results)).
 - **The core's file** holds `cores.<core>.settings` ([settings.md](settings.md#overrides-for-one-app-core-or-system)):
   each key reap writes in `retroarch.cfg` for a setting or a bind (a folder's key isn't one), with the core's
   value. reap manages the file when any value it wants there differs from the one in `retroarch.cfg`, or when the file is
@@ -759,7 +759,7 @@ whole file, never a line of it, and when it writes is the rule:
   your file stays as it is. A system that has its look from reap already keeps that when you save a shader for more than it.
 - **A game in a subfolder of the system's folder** takes neither the system's override nor its preset.
 - **The N64 and Saturn cores draw with OpenGL ES themselves.** RetroArch runs them under Vulkan
-  ([devices.md](devices.md#open-checks), check 52); whether a Slang look shows for them hasn't been looked at.
+  on the Snapdragon 865 ([devices.md](devices.md#results), check 52); whether a Slang look shows for them hasn't been looked at.
 
 **What `plan` lists.** A preset's lines are `set` lines, named by the last two parts of the path, or `global.slangp`:
 
@@ -797,8 +797,8 @@ versionCode of the build whose bundle it last finished unpacking. On a `plan` th
   for a look: no `dataDir` in `dumpsys package`; a `bundle_assets_dst_path` in `retroarch.cfg` that isn't the `dataDir`;
   no shader facts.
 
-That a preset written this way loads, and that the switch works from a folder's override, are checks 55 and 56 in
-[devices.md](devices.md#open-checks).
+That a preset written this way loads, and that the switch works from a folder's override, was seen on the RP5 (checks 55 and 56 in
+[devices.md](devices.md#results)).
 
 ## Moving files when a folder changes
 
@@ -940,7 +940,7 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     `<yours> isn't copied: <the first> goes to the same place, and comes first`.
   - Up to three such files of one of your folders get a note each. More share one, which names one of them.
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
-    [devices.md](devices.md#open-checks)), and a file the app looks for is copied under the name the app writes.
+    [devices.md](devices.md#results)), and a file the app looks for is copied under the name the app writes.
   - A file of a size that no enabled system of the app takes isn't copied, with a warning: `<file> is 8208 bytes, not 8 KiB: not
     copied`. It would never work, and it would keep a good one out. Nor is an empty file: `<file> is empty: not copied`. One whose
     name the app doesn't look for is only counted, with the rest above. An empty file in the app's folder meets no need either.

@@ -149,7 +149,7 @@ neither, and a scoped app gets no storage grant.
 
 `plan` lists a grant only when the device shows it isn't in place yet: `dumpsys package` must show the
 permission as `granted=true`, and `appops get` must show the app op as `allow`. Check 7 in
-[devices.md](devices.md#open-checks) confirmed RetroArch's and Obtainium's grants. reap reads every
+[devices.md](devices.md#results) confirmed RetroArch's and Obtainium's grants. reap reads every
 grant back after making it, so a grant that doesn't take effect, the all-files app op included, fails
 there.
 
@@ -204,18 +204,19 @@ above:
 The result decides how the app's settings and folders can be written ([writing.md](writing.md#routes),
 [writing.md](writing.md#places)).
 
-Whether the device reports all this as expected is open check 10 in [devices.md](devices.md#open-checks).
+A device reports all this as expected (check 10 in [devices.md](devices.md#results)).
 
 ### By volume
 
 What an app can do by path differs between the primary volume and an SD card. Since Android 4.4, an app
-can write to an SD card by path only inside its own folder there. That's Android's documented rule, not
-yet checked on the target models.
+can write to an SD card by path only inside its own folder there. That's Android's documented rule, and it doesn't hold for
+every app: RetroArch, with legacy storage, made folders elsewhere on a card by path on the Nova, though no file it saved
+there was looked at (check 14 in [devices.md](devices.md#results)).
 
 | the app has | on the primary volume | on an SD card |
 |---|---|---|
-| legacy storage, with its permissions granted | read and write | read; write only in its own folder there |
-| all-files access, granted | read and write | read and write (open check 14) |
+| legacy storage, with its permissions granted | read and write | read and write, as far as was seen (check 14) |
+| all-files access, granted | read and write | read and write (check 14) |
 | neither | its own folders only | its own folders only |
 
 A folder you pick in the app's picker is readable and writable through the pick, on either volume. It must

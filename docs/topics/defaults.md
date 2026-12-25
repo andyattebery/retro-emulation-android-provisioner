@@ -241,9 +241,9 @@ these on every app that can take them.
 - **`display.integer_scale` is `true`,** so with a near-empty config reap makes RetroArch an override file for each enabled
   system that whole steps nearly fill the screen for ([writing.md](writing.md#retroarchs-per-core-and-per-system-files)), on a
   model whose screen reap has read. RetroArch does read a system's override reap made: an SNES one's shader switch took effect on
-  an RP5 (checks 56 and 60 in [devices.md](devices.md#results)). Three things nobody has seen on a device: that RetroArch is given
-  the whole screen the rule goes by (check 53), that it reads a core's own file, which is where Pokémon Mini's goes (17), and that
-  it can save over an override reap made (16).
+  an RP5, and RetroArch saved over a file adb had made beside it (checks 17 and 16 in [devices.md](devices.md#results)). One
+  thing nobody has seen on a device: that RetroArch is given the whole screen the rule goes by
+  ([open check 53](devices.md#open-checks)).
 - **The share, 0.93,** is the user's choice. On a 1920x1080 screen it turns whole steps on for the Game Boy (7x, 93.3%) and not
   for the SNES (4x, 83.0%). A model's profile may set another.
 
@@ -299,7 +299,7 @@ Thirteen systems have a look built in, each as `systems.<system>.settings.displa
 | snapdragon_865 | Snapdragon 865, Adreno 650 | SM8250 | Retroid Pocket 5 |
 | snapdragon_8_gen_2 | Snapdragon 8 Gen 2 class, Adreno 740 | SM8550, QCS8550, SG8275 | Retroid Pocket Nova (QCS8550), AYANEO Pocket DMG (SG8275), AYN Thor (QCS8550) |
 
-Open check 1 read every part number in this table from a device of each model on 2026-10-12
+Check 1 read every part number in this table from a device of each model on 2026-10-12
 ([devices.md](devices.md#recorded-properties)).
 
 ## Chipset profiles
