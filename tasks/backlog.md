@@ -399,11 +399,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 display plan 3 → the next change to PPSSPP's, Dolphin's or Flycast's scanner: each reads a 1x size and doesn't check
   that it was read at the app's defaults, as hakuX's and ARMSX2's do (`at_defaults`, `FRAME_AT`). Flycast's shape rests on
   `rend.Rotate90` and `rend.WideScreen` being off. (src/reap/scan/apps/native.py)
-- 2026-12-22 display research → three device checks left of the research's six: whether RetroArch saves over a core
-  options file reap created (over a preset it does); RetroArch at its defaults on a 120 Hz panel; the Thor's bottom
-  screen's and the DMG's modes. The other three were seen on the RP5 on 2026-12-24 (a preset naming the bundled pack
-  loads, RetroArch saves over a preset, the N64 and Saturn cores run under Vulkan on the Snapdragon 865:
-  tasks/2026-12-24-shader-plan-s3.md). (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
+- 2026-12-22 display research → three device checks left of the research's six, none answered by the read of the Nova
+  on 2026-12-25 (tasks/2026-12-25-nova-display-reads.md, which has what was read): whether RetroArch saves over a
+  core options file reap created (over a preset it does); what a 120 Hz panel does with a game running in RetroArch
+  at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
+  Thor's bottom screen's and the DMG's modes. The first two need a game started on a Nova.
+  (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
 - 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
   `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
   neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
