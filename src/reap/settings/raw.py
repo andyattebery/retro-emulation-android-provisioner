@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from reap.appdata import Facts, Key, StoredScan, find_key, raw_text, text
+from reap.appdata import Facts, Key, StoredScan, find_key, raw_text, same_value, text
 from reap.settings.wanted import Instruction, KeyChange, Note
 
 
@@ -31,7 +31,7 @@ def _by_hand(app: str, file: str, path: tuple[str, ...], key: Key, value: Any, w
     """A key adb can't write, as a step for you: the app's own name for it, on the screen it's on where the stored scan
     says which. One the app shows under no name reap knows is a note, unless the app starts with that value."""
     name = f"{file} {'/'.join(path)}"
-    is_default = written == key.default
+    is_default = key.default is not None and same_value(key, written, key.default)
     if key.label is None:
         if is_default:
             return None

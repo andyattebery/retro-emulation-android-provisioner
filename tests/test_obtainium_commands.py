@@ -235,7 +235,7 @@ def test_a_pack_that_fits_no_link_is_a_problem_that_says_what_to_do_and_stops_no
     (problem,) = [line for line in text.splitlines() if line.startswith("  problem")]
     assert "App 0" in problem and "Obtainium import" in problem and "obtainium.import: false" in problem
     code, text = run(tmp_path, ["by-hand"], dev, web(apps=apps), config=NO_OBTAINIUM)
-    assert code == 1 and "  to do  pack v7.19.0 can't be sent" in text  # the pack's own way in is yours to do
+    assert code == 1 and "  check  pack v7.19.0 can't be sent" in text  # the pack's own way in is yours to do
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps), config=NO_OBTAINIUM)
     assert (code, sent(dev), recorded(tmp_path)) == (1, None, None), text
     assert "org.ppsspp.ppsspp" in dev.packages

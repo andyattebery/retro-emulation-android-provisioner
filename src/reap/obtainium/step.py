@@ -80,7 +80,7 @@ class ObtainiumImportStep:
             links = pack_links(run.pack.published)
         except LinkTooLong as exc:
             problem = _by_hand(run.pack.tag, exc)
-            asked = Asked("obtainium", problem.removeprefix("obtainium import: "), unseen=False)
+            asked = Asked("obtainium", problem.removeprefix("obtainium import: "), unseen=True)
             return StepPlan(self.name, problems=[problem], asked=[asked])
         parts, each = (f" in {len(links)} parts, since it's too long for one link", ", once for each") if len(links) > 1 else ("", "")
         lines = [

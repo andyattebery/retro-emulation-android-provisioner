@@ -10,6 +10,7 @@ report only."""
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -699,12 +700,13 @@ def _zero_x(facts: Facts, key: Key) -> bool:
 
 def same_value(key: Key | None, one: str, other: str) -> bool:
     """Whether two texts are one value to the app: a number by what it says, since an app writes its own form of it
-    (RetroArch saves 0.75 as 0.750000), to the six places the shortest of those forms keeps; anything else as text."""
+    (RetroArch saves 0.75 as 0.750000 and 60.0988 as 60.098801), so to six places and to what a 32-bit float tells apart;
+    anything else as text."""
     if one == other or key is None or key.type not in ("int", "float", "hex"):
         return one == other
     try:
         if key.type == "float":
-            return abs(float(one) - float(other)) < 1e-6
+            return math.isclose(float(one), float(other), rel_tol=1.2e-7, abs_tol=1e-6)
         base = 16 if key.type == "hex" else 10
         return int(one, base) == int(other, base)
     except ValueError:
@@ -721,8 +723,9 @@ ONE_ACTION_FORMATS = ("flycast_mapping",)  # a file whose app gives an input one
 def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | None:
     """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
     a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
-    for a hex, a list of text for a string_set (empty allowed), and a scalar for every other type, which reap
-    writes as text. In a file whose `format` keeps one key per line, text holds no line break."""
+    for a hex, a list of text for a string_set (empty allowed), and text or a whole number for every other type, which reap
+    writes as text: a value YAML read as something else has lost what you typed, and so may a whole number for a secret, which
+    `plan` can't show, or for an axis, whose sign counts. In a file whose `format` keeps one key per line, text holds no line break."""
     if format in _LINE_FORMATS and isinstance(value, str) and ("\n" in value or "\r" in value):
         return "a value on a line format can't hold a line break"
     if format == "ini" and isinstance(value, str) and value != value.strip():
@@ -750,4 +753,8 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
         return "expected hexadecimal digits" + (_QUOTE_IT if isinstance(value, int) and not isinstance(value, bool) else "")
     if key.type == "string_set":
         return None if isinstance(value, list) and all(isinstance(item, str) for item in value) else "expected a list of text"
-    return None if isinstance(value, (str, int, float)) else "expected text"
+    if key.type == "axis" and not isinstance(value, str):
+        return "expected an axis and its way as text, such as '+6': YAML reads an unquoted +6 as 6, so quote it"
+    if (key.secret or isinstance(value, (bool, float))) and not isinstance(value, str):
+        return "expected text; YAML changes an unquoted yes, 1.10 or 12:30, so quote it"
+    return None if isinstance(value, (str, int)) else "expected text"

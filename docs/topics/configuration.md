@@ -205,13 +205,15 @@ reap validates each tier and each device's merged result before doing anything:
   - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.
   - The value is checked by the key's type: `true` or `false` for a bool, a whole number for an int, a number
     for a float, one of the key's values for an enum, a list of text for a string set (empty allowed), and a
-    single value, written as text, for anything else.
+    text or a whole number for anything else.
     In a file that keeps one key per line (RetroArch's cfg, INI, ES-DE's `es_settings.xml`), text with a line
     break, such as a YAML block scalar (`|`), is refused. So is text that starts or ends with a space in an INI
     file, and a double quote in RetroArch's cfg, where the app would read another value.
     Hexadecimal digits must be text, so quote them, because YAML reads `0x1F` as a number. Likewise an
     unquoted `off`, `on`, `yes` or `no` reads as true or false, and a bare number or `0x…` as a number, so
-    quote such a value when it is meant as text, such as an enum's `off`.
+    quote such a value when it is meant as text, such as an enum's `off`. Where the key takes text, one YAML read as true, false
+    or a decimal is refused, and so is any unquoted number for a password or other secret, whose change `plan` couldn't show, or
+    for an axis, whose sign it drops: `'+6'`.
   - A bind in Flycast's file for the pad is an input as Flycast names it, `109` or `18+`, or different ones joined by commas;
     anything else is refused, since Flycast or reap couldn't read the file again.
   - Three kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting

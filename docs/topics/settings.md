@@ -112,8 +112,8 @@ user's earlier work.
 
 **Exit in RetroArch:** `hotkeys.exit` quits RetroArch (`input_exit_emulator_btn`), rather than closing the
 game and staying in RetroArch's menu (`input_close_content_btn`). RetroArch's `quit_press_twice` is on by
-default, so it quits on the second press. To quit on the first, turn that off in RetroArch: it's one of RetroArch's own
-keys, which reap doesn't write yet ([An app's own keys](#an-apps-own-keys)).
+default, so it quits on the second press. To quit on the first, turn that off: it's one of RetroArch's own
+keys, `raw: {retroarch.cfg: {quit_press_twice: false}}` ([An app's own keys](#an-apps-own-keys)).
 
 ### Controls
 

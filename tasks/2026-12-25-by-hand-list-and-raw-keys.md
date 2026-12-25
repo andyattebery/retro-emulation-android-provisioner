@@ -1,8 +1,8 @@
 # By-hand list and raw keys: design, plan, build
 
-## Status: In progress
-Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 17:31 CST
-Built on this branch over `main` at `db723ee`: `c4636bf` (`reap by-hand`) and `4cb1040` (raw keys). A fresh review is running.
+## Status: Done
+Started: 2026-12-25 16:44 CST · Updated: 2026-12-25 17:42 CST
+Built, reviewed and fixed on this branch over `main` at `db723ee`; not merged, and no device used.
 
 ## Goal
 Two additions: ask reap for every step that is yours to do by hand, at any time; and write an app's own keys
@@ -48,6 +48,18 @@ See the design view. Those that came from evidence:
   Left, in the backlog: five.
 - 2026-12-25 17:31 CST: built. Two commits instead of the plan's three, `reap by-hand` first, since the raw keys' tests use it. 2,644 passed and 1
   skipped on 3.13 and 3.11.
+- 2026-12-25 17:42 CST: the fresh review's six defects fixed, each with a test: a folder's preference and a raw key for it share one record; an
+  unquoted axis, secret, yes/no or decimal in a text key is refused, since YAML drops what was typed (`+6` became `6`); `reap by-hand`
+  keeps "open the app and pick its data folder" after the install; it says `apply` has something to do while a folder to pick isn't
+  made yet; a 32-bit decimal RetroArch saved again (`60.098801` for `60.0988`) isn't listed each time; a pack too long to send is
+  `check`, not `to do`. Four doc sentences corrected. 2,651 passed and 1 skipped on 3.13 and 3.11. Six faults planted, one at a
+  time: each failed a test.
+
+## Closing check
+- **Naming:** `raw` in the config, `raw_wanted`, `raw_text`, `raw_refusal`; `asked` for what is yours, in the code, and "instruction" in the docs.
+- **Structure:** a raw key is a `KeyChange` or an `Instruction` before anything else sees it, so no second write path.
+- **Leftovers:** `tasks/backlog.md`, "From the by-hand list and raw keys, 2026-12-25": seven lines. Six older lines closed.
+- **Goal:** both parts are as the design shows; what differs from it is wording, and more values refused as the config loads.
 
 ## Open / blocked
-- The review.
+Nothing blocked. Not seen on a device: that an app reads a raw key reap wrote, and keeps it.

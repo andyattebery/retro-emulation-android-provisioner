@@ -749,8 +749,6 @@ def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> st
         if key.list_ is None and any(mover.by == "key" and (mover.file, mover.key) == (key.file, key.key) for mover in place.moved_by):
             if place.purpose in ("roms", "saves", "states"):
                 return f"this key moves the app's {place.purpose} folder; set apps.{app}.settings.folders.{place.purpose}"
-            if place.purpose == "data":
-                return f"this key moves the app's data folder; set apps.{app}.data_folder"
     if mapping is not None and mapping.shader is not None and mapping.shader.switch == KeyRef(key.file, key.key):
         return f"reap turns shaders on and off with a look; set apps.{app}.settings.{mapping.shader.setting}"
     return None

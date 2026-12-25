@@ -28,7 +28,9 @@ from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError, parse
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
-from reap.settings.places import DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, within
+from reap.settings.places import (
+    DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, preference_labels, within,
+)
 from reap.settings.raw import raw_wanted
 from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
@@ -195,7 +197,7 @@ def _asked(work: AppWork, stored: StoredScan | None, instructions: list[Instruct
     files = [file for file in work.files if not file.present and not file.created]
     got = []
     if work.setup is not None:
-        got.append(Asked(work.key, f"open {work.key} and {work.setup} on its first run, then run reap apply", unseen=False))
+        got.append(Asked(work.key, f"open {work.key} and {work.setup}, then run reap apply", unseen=False))
     elif (files and work.first_run == "pending") or any(copies.waits for copies in work.copies):
         got.append(Asked(work.key, f"{_open_first(work, stored, files)}, then run reap apply", unseen=False))
     for item in instructions:
@@ -307,6 +309,7 @@ class SettingsStep:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
         own = mode_plan.changes or any(work.files or work.copies or work.adopt or _to_move(work, moving) for work in works)
+        own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
         yours = any(work.instructions for work in works)
         return StepPlan(
             self.name,
@@ -366,6 +369,10 @@ class SettingsStep:
             set_raw = {item.ref for item in raw if isinstance(item, Instruction)}  # a preference of yours stands over a folder's
             moves = _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
             wanted += [item for item in moves if not (isinstance(item, Instruction) and item.ref in set_raw)]
+            labels = preference_labels(reads.ctx)  # one key, one record: a folder's instruction for it has the same one
+            wanted = [
+                replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
+            ]
             wanted += _system_files(run, reads, work, yours, rom_folders)
             looks = begin(self.apps, run, reads, work, info)  # an app that takes a look from its own shader pack
             if looks is not None:
@@ -471,9 +478,11 @@ class SettingsStep:
                                          " neither")
                 elif unknown and fresh and asks != "nothing":  # writing.md#files-that-dont-exist-yet
                     what = "pick its data folder" if asks == "pick" else "tap through its setup"
-                    work.setup = what
+                    work.setup = f"{what} on its first run"
                     work.waits = f"{key}: its first run asks you to {what}; its settings follow on the next run"
                 else:
+                    if unknown and asks == "pick" and data not in run.state.places_found(key):  # it may never have been opened
+                        work.setup = "pick its data folder, if it asks for one"
                     looked = f" (looked in {', '.join(located.looked)})" if located.looked else ""
                     work.problems.append(f"{key}: {file} is nowhere reap can see{looked}; set apps.{key}.data_folder"
                                          " to where its data is")

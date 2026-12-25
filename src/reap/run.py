@@ -45,7 +45,7 @@ class Asked:
 class StepPlan:
     """One step's part of `reap plan`: its own data, what to print, and whether it changes or fails anything. `asked` is
     everything the step has for you to do, what `lines` leaves out because you were told before included. `waiting` is for
-    changes that are all yours to make: `apply` has none of its own."""
+    changes that are all yours to make: `apply` would change nothing on the device."""
 
     name: str
     data: Any = None

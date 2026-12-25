@@ -6,7 +6,7 @@ from reap.appdata.mapping import ByHand, Mapping
 from reap.pipeline import DevicePlan, render_by_hand
 from tests.test_plan_apply_commands import device, run, web, workspace
 from tests.test_settings_flycast import on
-from tests.test_settings_step import fresh_ppsspp, melonds_bench
+from tests.test_settings_step import ROMS, STORAGE, enabled, fresh_ppsspp, melonds_bench, ppsspp_bench, rom_bench
 
 ASPECT = "display.aspect = original, in its settings"
 
@@ -74,6 +74,25 @@ def test_a_first_run_that_asks_for_a_folder_reap_cant_name_is_yours_to_do(tmp_pa
     assert "open ppsspp and pick its data folder on its first run, then run reap apply" in [
         each.text for each in b.step.plan(b.run, b.earlier).asked
     ]
+    b = ppsspp_bench(tmp_path / "installed", "systems: {sony_playstation_portable: {enabled: true}}\n")  # and never opened
+    assert "open ppsspp and pick its data folder, if it asks for one, then run reap apply" in [
+        each.text for each in b.step.plan(b.run, b.earlier).asked
+    ]
+
+
+def test_a_wrong_folder_the_app_has_is_named(tmp_path):
+    b = rom_bench(tmp_path, "watermelonds", enabled("nintendo_ds"), grants=["primary%3AROMs%2Fgc"])
+    assert f"pick {ROMS}/nds as watermelonds's roms folder (it has ROMs/gc)" in [each.text for each in b.step.plan(b.run, b.earlier).asked]
+
+
+def test_by_hand_says_when_apply_has_something_to_do_first(tmp_path):
+    b = melonds_bench(tmp_path)
+    assert not b.step.plan(b.run, b.earlier).waiting  # the folders to pick aren't there: apply makes them
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    b.dev.remote_dirs |= {f"{STORAGE}/ROMs", f"{STORAGE}/Save Files"}
+    assert b.step.plan(b.run, b.earlier).waiting  # only the picks are left
+    b.dev.switch = "0"
+    assert not b.step.plan(b.run, b.earlier).waiting  # and the controller mode
 
 
 @pytest.mark.usefixtures("ppsspp_by_hand")

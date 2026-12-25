@@ -145,7 +145,7 @@ The contract lives in `reap/run.py`:
   `earlier` maps the names of the steps before it to their plans, and is read-only.
 - **`StepPlan`:** the step's own data, the lines `reap plan` prints, and `changes`, `failed`,
   `problems` and `notes`; `asked`, everything the step has for you to do, whether or not `lines` has it, for `reap by-hand`;
-  and `waiting`, that its changes are all yours to make.
+  and `waiting`, that its changes are all yours to make, with nothing for `apply` to change first, a folder to pick included.
 - **`Step.apply(run, plan, earlier) -> list[Outcome]`:** carries out its own plan and nothing else,
   but first checks that what the plan predicted still holds, because an earlier step may have failed.
   Work whose precondition is gone becomes a failed `Outcome`, not an action. For example, a grant for

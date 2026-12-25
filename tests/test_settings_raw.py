@@ -112,6 +112,17 @@ def test_a_private_key_with_no_name_in_the_app_is_a_note_and_a_secret_one_is_nev
     assert "hunter2" not in b.run.state.path.read_text() + "\n".join([*plan.lines, *plan.notes])
 
 
+def test_a_setting_of_yours_for_one_system_stands_and_its_own_file_is_left(tmp_path):
+    config = "systems: {nintendo_snes: {enabled: true, settings: {display: {filter: nearest}}}}\n"
+    b = nova_bench(tmp_path, config=config + raw("retroarch", "retroarch.cfg", {"video_smooth": True, "quit_press_twice": False}))
+    snes = f"{RA_CONFIG}/Snes9x/snes.cfg"
+    b.dev.remote_files[snes] = b'quit_press_twice = "true"\n'
+    plan = b.step.plan(b.run, b.earlier)
+    assert "retroarch: Snes9x/snes.cfg sets quit_press_twice for the games it covers; reap leaves it" in plan.notes
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[snes] == b'quit_press_twice = "true"\nvideo_smooth = "false"\n'
+
+
 @pytest.mark.parametrize("app, key, value, written", [
     ("ppsspp", ("General", "GridView4"), True, "True"),  # no stored default: spelled as the file's other keys are
     ("retroarch", ("audio_respect_silent_mode",), False, "false"),
@@ -129,7 +140,10 @@ def test_a_raw_value_is_spelled_as_the_app_writes_it(app, key, value, written):
 def test_a_number_is_one_value_in_any_of_its_forms():
     facts = Apps().stored("retroarch").facts
     scale, smooth = find_key(facts, "retroarch.cfg", ("menu_scale_factor",)), find_key(facts, "retroarch.cfg", ("video_smooth",))
-    assert same_value(scale, "0.750000", "0.75") and not same_value(scale, "0.750000", "0.76")
+    assert same_value(scale, "0.750000", "0.75") and not same_value(scale, "0.750000", "0.751")
+    assert same_value(scale, "60.098801", "60.0988") and not same_value(scale, "60.0988", "60.0989")  # a 32-bit float, saved
+    memory = find_key(Apps().stored("dolphin").facts, "Dolphin.ini", ("Core", "MEM1Size"))
+    assert same_value(memory, "0x0000001f", "0x1F") and not same_value(memory, "0x10", "0x1F")
     assert not same_value(scale, "default", "0.75") and not same_value(smooth, "1", "true")
 
 
@@ -261,14 +275,6 @@ def test_an_empty_value_is_said_in_words(tmp_path):
     assert f"raw {MELONDS_FILE} firmware_settings_message: Message = (empty), in melonds's settings" in listed
 
 
-def test_by_hand_tells_what_is_apply_s_from_what_is_all_yours(tmp_path):
-    b = nova_bench(tmp_path, config=SNES)
-    assert not b.step.plan(b.run, b.earlier).waiting  # keys to write
-    b = melonds_bench(tmp_path / "ds")
-    plan = b.step.plan(b.run, b.earlier)
-    assert plan.changes and plan.waiting  # picks and by-hand settings alone
-
-
 def test_a_raw_bind_over_your_layout_is_noted_by_the_layout(tmp_path):
     config = SNES + "settings: {controls: {layout: nintendo}}\n" + raw("retroarch", "retroarch.cfg", {"input_player1_a_btn": "96"})
     b = nova_bench(tmp_path, config=config)
@@ -281,3 +287,17 @@ def test_a_private_key_reap_has_no_name_for_is_no_note_at_what_the_app_starts_wi
     keys = {key.key[0]: {key.key[1]: False}} if len(key.key) == 2 else {key.key[0]: False}
     b = rom_bench(tmp_path, "armsx2", "systems: {sony_playstation_2: {enabled: true}}\n" + raw("armsx2", "ARMSX2.xml", keys))
     assert not [note for note in b.step.plan(b.run, b.earlier).notes if "doesn't know where the app shows it" in note]
+
+
+@pytest.mark.parametrize("value, step", [
+    ("internal_dir", f"raw {MELONDS_FILE} save_state_location: Save state location = Internal directory, in melonds's settings"),
+    ("save_dir", None),  # what melonDS starts with
+])
+def test_going_from_a_folder_to_a_raw_preference_and_back_is_a_step_each_time(tmp_path, value, step):
+    folder = "set melonds's save_state_location to /storage/emulated/0/Save States in the app"
+    dev, listed, _asked = melonds_run(tmp_path, None)
+    assert folder in listed
+    _dev, listed, asked = melonds_run(tmp_path, dev, save_state_location=value)
+    (text,) = [each for each in listed if "save_state_location" in each]
+    assert text == step if step else text.startswith("raw ")
+    assert folder not in asked and folder in melonds_run(tmp_path, dev)[1]

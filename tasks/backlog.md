@@ -968,3 +968,7 @@ From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-a
 - 2026-12-25 raw-keys → whoever meets it: a raw key in a file the app never makes (Dolphin's `WiimoteNew.ini`, say, if a first launch leaves it out)
   opens the app and waits 30 s on every apply. Simulated only. (src/reap/settings/step.py, `_to_make`)
 - 2026-12-25 raw-keys → a device: how each app reads what a raw key writes has been seen for none of them, nor that it stays after the app saves.
+- 2026-12-25 raw-keys' review → whoever next touches the config's loading: a YAML syntax error on a line that holds a password prints that line, value
+  included. Older than raw keys being written. (src/reap/config/user.py)
+- 2026-12-25 raw-keys' review → the tests, if gaps are closed: no test notices the note on a core's own file being skipped where that file's name differs
+  in case, nor how a list of text is joined for a person. (tests/test_settings_raw.py)

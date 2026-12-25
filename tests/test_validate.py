@@ -322,6 +322,9 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
      "SystemParam.NickName: a value in an INI file can't start or end with a space"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": 'a"b'},
      "netplay_nickname: a value in this file can't hold a double quote"),
+    ("retroarch", "retroarch.cfg", {"input_player1_l2_axis": 6}, "input_player1_l2_axis: expected an axis and its way as text"),
+    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: expected text; YAML changes"),
+    ("retroarch", "retroarch.cfg", {"netplay_nickname": True}, "netplay_nickname: expected text; YAML changes"),
     ("flycast", "pad_map", {"btn_z": "109,109"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
     ("flycast", "pad_map", {"btn_z": "start"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
 ])

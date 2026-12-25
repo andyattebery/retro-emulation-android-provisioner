@@ -463,6 +463,14 @@ def _label(ctx: AppContext, name: str, place: Place) -> str:
     return f"folders.{place.purpose}" if len(alike) == 1 else f"folders.{place.purpose}.{name}"
 
 
+def preference_labels(ctx: AppContext) -> dict[tuple[str, tuple[str, ...]], str]:
+    """The key behind each preference that moves a folder you have a setting for, with what that move is recorded under."""
+    return {
+        (key.file, key.key): _label(ctx, name, place) for name, place in ctx.facts.places.items() if place.purpose is not None
+        for mover in place.moved_by if mover.by == "preference" for key in ctx.facts.keys if key.key[-1] == mover.name
+    }
+
+
 def picker_refuses(app: str, what: str, folder: str) -> Note | None:
     """What to say of a folder to pick as the app's `what` folder when Android's picker won't grant it; None when it will."""
     if _PICKER_REFUSES.fullmatch(folder.rstrip("/")):
