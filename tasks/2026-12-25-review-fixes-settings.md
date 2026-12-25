@@ -1,7 +1,7 @@
 # Review fixes: the settings step and its docs
 
 ## Status: Done
-Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 17:45 CST
+Started: 2026-12-25 16:39 CST · Updated: 2026-12-25 17:49 CST
 Every finding is fixed, each with a test that failed first; both suites pass. Merged into `main` as `1b4121c`.
 
 ## Goal
@@ -89,7 +89,12 @@ is reproduced first. Not ours: `src/reap/obtainium/`, `src/reap/scan/`, `src/rea
   - The bundle's record is the installed versionCode, and `bundle_assets_dst_path` is the `dataDir`, as on the RP5.
   - Check 64 can't be read. Its steps, with the second half of check 56, are a script for the shared device session: `check64.sh` in the notes folder,
     run only against a stand-in `adb`. It works on a copy of `retroarch.cfg` in a folder of its own and tints the picture red, green or blue by level.
+- 2026-12-25 17:49 CST: no device session: the user declined the threads' checks ("these checks are really dumb. we already know reap can write
+  successfully to retroarch config files at the different levels of its waterfall"). `check64.sh` is deleted, never run on a device. The source
+  settles check 64: `gfx/video_shader_parse.c:2843-2927` (`video_shader_load_auto_shader_preset`) tries the game's, the folder's, the core's and
+  `global`, and returns at the first found; reap's RetroArch scanner holds that at every scan. The `.glslp` question is settled too: only the OpenGL
+  driver loads those (the same scanner's notes), so one stops loading under Vulkan.
 
 ## Open / blocked
-Check 64 waits for the shared session on the Nova. No device has shown any of this. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The
+No device check waits on this work. Leftovers are in `tasks/backlog.md`, "From the review's settings fixes". The
 backlog's line on the thirteen doc sentences still counts these six: the other threads' rows close it.
