@@ -339,7 +339,8 @@ checked, and on which device.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
-    since is left, and `plan` says what differs.
+    since is left, and `plan` says what differs. A built-in look isn't
+    written for a system that a shader you set up in RetroArch covers, and `plan` names that shader and the systems.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;

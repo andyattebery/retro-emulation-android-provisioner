@@ -105,7 +105,8 @@ def planned(tmp_path, key, package, outcome="unchanged", target_sdk=28, permissi
 def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None, held=(1600, 1000)):
     """The step, a DeviceRun for `dev` with `config`, and the earlier plans: `apps` (AppPlans) and `grants`. The model's
     screen is `held` as it's held, whatever its shipped facts say: by default a made-up size at which none of these tests'
-    systems nearly fills it in whole steps. None is a model whose screen hasn't been read."""
+    systems nearly fills it in whole steps. None is a model whose screen hasn't been read, and `as shipped` leaves it the
+    screen of its shipped facts."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
@@ -113,8 +114,9 @@ def bench(tmp_path, dev, apps, config=SNES, grants=(), step=None, held=(1600, 10
     facts = read_facts(dev)
     state = DeviceState.load(ctx.workspace.device_dir(facts.serial) / "state.json")
     resolved = resolve(builtin, user, facts)
-    screen = {"name": "Built-in Screen", "held": list(held), "panel": list(held), "rates": [60]} if held else None
-    resolved.values["screen"] = {**NOVA_SCREEN, "screens": [screen]} if screen else None
+    screen = {"name": "Built-in Screen", "held": list(held), "panel": list(held), "rates": [60]} if held and held != "as shipped" else None
+    if held != "as shipped":
+        resolved.values["screen"] = {**NOVA_SCREEN, "screens": [screen]} if screen else None
     run = DeviceRun(ctx, dev, facts, resolved, Pack("v7.19.0", ()), installed_packages(dev), state)
     earlier = {"apps": StepPlan("apps", data=AppsPlan(tuple(apps))), "grants": StepPlan("grants", data=list(grants))}
     return SimpleNamespace(dev=dev, run=run, earlier=earlier, step=step or SettingsStep(), ws=ctx.workspace)
@@ -501,11 +503,11 @@ def test_an_app_installed_this_run_is_planned_from_its_apk_and_launched_once(tmp
     waits = []
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path / "launched", first_run_writes=True)
-    assert len(set_lines(plan)) == 15 and all(" (absent) -> " in l for l in set_lines(plan))  # and two at their defaults
+    assert len(set_lines(plan)) == 14 and all(" (absent) -> " in l for l in set_lines(plan))  # and one at its default
     assert any("savefile_directory" in l for l in set_lines(plan))  # predicted from the APK: legacy storage, granted
     assert "retroarch: its files appear on its first run; apply opens it once and closes it" in plan.notes
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert outcomes[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
+    assert outcomes[-1] == Outcome(True, "retroarch: wrote 14 keys in retroarch.cfg")
     assert [c for c in b.dev.commands if c.startswith("monkey -p ")] == ["monkey -p com.retroarch.aarch64 -c android.intent.category.LAUNCHER 1"]
     assert b.dev.commands.count("am force-stop com.retroarch.aarch64") == 1 and waits == [CLOSE_WAIT]
     waits.clear()
@@ -521,7 +523,7 @@ def test_a_file_an_app_writes_only_as_it_closes_is_found_after_the_wait(tmp_path
     monkeypatch.setattr(step_module, "sleep", waits.append)
     b, plan = installed_this_run(tmp_path, first_run_writes=False)
     b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({CFG_PATH: CFG}) or "")
-    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 15 keys in retroarch.cfg")
+    assert b.step.apply(b.run, plan, b.earlier)[-1] == Outcome(True, "retroarch: wrote 14 keys in retroarch.cfg")
     assert waits == [1] * LAUNCH_WAIT + [CLOSE_WAIT]
 
 
@@ -1288,6 +1290,13 @@ def per_core(monkeypatch, values, scoped=SNES9X):
         return got + rescope(core, Apps().stored(app).facts, "core", scoped, below)
 
     monkeypatch.setattr(step_module, "app_wanted", wanted)
+
+
+def test_a_folders_key_stays_out_of_a_cores_file():
+    folder = KeyChange("retroarch.cfg", ("savefile_directory",), "/x", "folders.saves", folder="/x")
+    button = KeyChange("retroarch.cfg", ("input_player1_a_btn",), "97", "bind south")
+    moved = rescope([folder, button], Apps().stored("retroarch").facts, "core", SNES9X, {})
+    assert [change.key for change in moved] == [button.key]
 
 
 def test_same_reads_an_absent_key_as_the_value_below():

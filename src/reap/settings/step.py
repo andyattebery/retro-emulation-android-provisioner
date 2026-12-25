@@ -124,17 +124,23 @@ def _to_make(work: AppWork) -> list[str]:
     return files + list(dict.fromkeys(copies.target for copies in work.copies if copies.to_make))
 
 
-def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing) -> None:
-    """An app's first run, one that needs no taps: opened, then closed once each of `paths` is there or it has had long
-    enough. Which of them came is for the caller to look for. A close the device refuses is asked for once more, so an app
-    reap opened isn't left running without a word."""
+def _launch(dev: DeviceLike, package: str, close: _Closing) -> None:
+    """The app opened. One whose launch the device reports as failed may be open all the same, so it's closed; what failed
+    is the launch, whatever the close does."""
     try:
         dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
-    except DeviceError:  # it may be open all the same, so it's closed; what failed is the launch, whatever the close does
+    except DeviceError:
         if not _lost(dev):
             with suppress(DeviceError):
                 close()
         raise
+
+
+def _open_once(dev: DeviceLike, package: str, paths: list[str], close: _Closing) -> None:
+    """An app's first run, one that needs no taps: opened, then closed once each of `paths` is there or it has had long
+    enough. Which of them came is for the caller to look for. A close the device refuses is asked for once more, so an app
+    reap opened isn't left running without a word."""
+    _launch(dev, package, close)
     try:
         _wait_for(dev, paths)
     except DeviceError:  # one look refused: the app is still closed, and each path looked for again
@@ -158,7 +164,7 @@ def _open_to_unpack(dev: DeviceLike, package: str, done: Callable[[], bool], clo
     """The app opened so that it unpacks its bundle, then closed once `done` says its record shows it has, or it has
     had UNPACK_WAIT seconds. Whether it did is for the caller to read again, with the app closed."""
     close.opened()
-    dev.shell(f"monkey -p {shlex.quote(package)} -c android.intent.category.LAUNCHER 1")
+    _launch(dev, package, close)
     try:
         for _second in range(UNPACK_WAIT):
             if done():
@@ -670,14 +676,20 @@ class SettingsStep:
         that was there kept under var/devices/<serial>/originals/<package>/<path on the device>."""
         workspace = run.ctx.workspace
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
+        record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
+
+        def writing() -> None:  # a preset's write that stops part way leaves one that is still reap's
+            if record is not None:
+                run.state.begin_preset(*record)
+
         try:
-            differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp")
+            differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp", writing)
         except (MissingFile, FormatError) as exc:  # this file fails; the device is still there
             return Outcome(False, f"{work.key}: {file.shown}: {exc}")
         if differs is not None:
             return Outcome(False, f"{work.key}: {file.shown} read back differs after writing: {differs}")
-        if file.whole is not None:  # a shader preset: on record as reap's, so a later change to its look reaches it
-            run.state.record_preset(work.key, file.path, file.whole.decode("utf-8"), work.first_install_time)
+        if record is not None:  # a shader preset: on record as reap's, so a later change to its look reaches it
+            run.state.record_preset(*record)
             return Outcome(True, f"{work.key}: wrote {file.shown}")
         count = len(file.changes)
         return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")

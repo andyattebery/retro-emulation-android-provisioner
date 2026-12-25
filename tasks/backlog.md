@@ -189,9 +189,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   measured on an RP5. If check 53 fails, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
 - 2026-12-25 deadline review → the user: ten of the thirteen default looks were never looked at on a device (NES, Genesis, Sega CD, 32X, both
   TurboGrafx, Neo Geo CD, both arcade systems, Neo Geo Pocket Color). Keep them as defaults, or only the three seen. (tasks/2026-12-24-review-of-the-deadline-work.md, B2)
-- 2026-12-25 deadline review → the user: on a device where someone already saved a shader of their own for all of RetroArch or for a core, the
-  default looks take over thirteen systems and `plan` doesn't say so. Whether a default look should leave such a device alone, or say what it replaces.
-  (tasks/2026-12-24-review-of-the-deadline-work.md, A2)
 
 ## Waits on a named plan
 
@@ -938,24 +935,12 @@ From shader plan S4, 2026-12-24 (`tasks/2026-12-24-shader-plan-s4.md`):
   length. The longest in one pack preset is 378. (src/reap/appdata/presets.py, `chain_problems`)
 
 From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-work.md`):
-- 2026-12-25 deadline review → whoever next changes the whole-number rule: with RetroArch's own `video_scale_integer` true, an empty config writes
-  it false for the whole app with no reason shown; and `integer_scale: true` with share 0 is dropped without a note for the four systems with no one
-  size, where `settings.md:65` says "0 uses them always". (src/reap/settings/rules.py:67-68; the review's A3, A4)
-- 2026-12-25 deadline review → the next change to RetroArch's per-system files: with overrides off, a value that already holds below is still named in
-  "won't take effect". (src/reap/settings/scoped.py:170-172; the review's A6)
-- 2026-12-25 deadline review → the next change to the shader step: the switch is written true after a look's preset was refused
-  (src/reap/settings/shaders.py:144); RetroArch is left open if opening it to unpack errors (src/reap/settings/step.py:160-162); a preset cut off by
-  reap's own failed write is taken for the user's from then on (src/reap/settings/shaders.py:280-283). (the review's A7)
 - 2026-12-25 deadline review → the next change to `reap-scan shaders`: a release that rewrites a look's shader file or texture shows only the build
   line, and a built-in number outside a parameter's new range is Changed, not Broken. (src/reap/scan/shaderpack.py:451-474; the review's B9)
-- 2026-12-25 deadline review → the next docs pass: ten sentences the code or data contradicts, each with its line: the Nova's "five" shader
-  numbers (nine), "each error names the closest spelling", check 60's wording, and seven more. `scanning.md`'s three (C2, C4, C11) are done.
-  (the review's table C)
-- 2026-12-25 deadline review → whoever next touches the tests' fakes: no test takes a target model with its real chip and an empty config through the
-  settings step; a scratch run of it found no fault. Dolphin's, PPSSPP's, ES-DE's and WatermelonDS's `controls.on_screen` lines can be swapped with
-  no test failing. (tests/fakes.py:22; tests/test_plan_apply_commands.py:33-36; the review's E)
-- 2026-12-25 deadline review → the user's open question on the fourteen tests of unreached code: one more guard is in the same state since the
-  removal of the 300, `or change.folder is not None` in `rescope`, which nothing reaches and no kept test holds.
+- 2026-12-25 deadline review → whoever next edits those mappings: Dolphin's, PPSSPP's, ES-DE's and WatermelonDS's `controls.on_screen` lines can be
+  swapped, shown for hidden, with no test failing. (src/reap/data/apps/dolphin.yaml:35, ppsspp.yaml:17, esde.yaml:7; the review's E)
+- 2026-12-25 deadline review → the user's open question on the fourteen tests of unreached code: one more guard is in the same state,
+  `or change.folder is not None` in `rescope`, which nothing reaches; it has a test again since 2026-12-25.
   (src/reap/settings/wanted.py:410; the review's second ring)
 - 2026-12-25 deadline review → the next time a model's screen is accepted: the 8 Gen 2's resolution target and ceilings (4x for Dolphin, PPSSPP and
   Flycast on a 1080-line screen) reach nobody today and start applying to every user of that model with the accept. (src/reap/data/profiles.yaml:18;
@@ -977,3 +962,19 @@ From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
   no stop, as a choice did. Only its label and type are recorded, and both would still be true. (src/reap/scan/apps/armsx2settings.py, `_row`)
 - 2026-12-25 scanner fixes → whoever next writes the test commands down: with no Python pinned, `uv run` in a new worktree makes its `.venv` on the
   newest Python installed (3.14 here), so `uv run pytest` isn't the 3.13 run; `uv run --isolated --python 3.13 pytest -q` is. (CLAUDE.md, "Tests")
+
+From the review's settings fixes, 2026-12-25 (`tasks/2026-12-25-review-fixes-settings.md`):
+- 2026-12-25 review fixes, settings → the next change to the built-in looks: a system you switched shaders off for in RetroArch
+  (`video_shader_enable = "false"` in its own override) has them switched on again by its built-in look. The user's "Keep theirs" was asked about a
+  saved shader, not about this. (src/reap/settings/shaders.py, `_yours_below`)
+- 2026-12-25 review fixes, settings → whoever next has an 865 with RetroArch on `gl`: a preset saved there in RetroArch's older form (`.glslp`)
+  should stop loading once reap sets Vulkan, and reap says nothing. The stored scan knows only `.slangp` places; not checked in RetroArch's source or
+  on a device. (src/reap/data/profiles.yaml, the 865's backend; src/reap/data/apps/retroarch.scan.json, `global_preset`)
+- 2026-12-25 review fixes, settings → whoever next edits `configuration.md`: its row for `settings.controls.on_screen` still says "over the game";
+  ES-DE's are over its menus. (docs/topics/configuration.md:286)
+- 2026-12-25 review fixes, settings → whoever next changes the shader chain's checks: an off-by-one at the 64-pass limit fails no test.
+  (src/reap/appdata/presets.py:342; the review's E)
+- 2026-12-25 review fixes, settings → whoever next edits `devices.md`: an open check for the order RetroArch loads presets in, which "keep the user's
+  own shader" rests on. With Vulkan, shaders on, and a different preset saved as `global.slangp`, `Snes9x/Snes9x.slangp` and `Snes9x/snes.slangp`: an
+  SNES game shows the last; with that removed, the core's; with both removed, the global one. If not, the levels in writing.md and the stored scan's
+  `layering` are wrong. (docs/topics/writing.md, "The levels"; src/reap/settings/shaders.py, `_yours_below`)
