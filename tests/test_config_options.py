@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from reap import cli
-from reap.appdata import Apps
+from reap.appdata import Apps, CoreOption
 from reap.config.options import listing
 from tests.fakes import FakeAdb
 from tests.test_core_option_values import MGBA, SNES9X
@@ -23,12 +23,17 @@ def test_the_listing_gives_a_name_the_menus_words_the_choices_and_the_default():
     assert lines[at + 2:at + 4] == ["  choices  '4:3', auto, '8:7'", "  default  '4:3'"]
 
 
+def test_an_option_whose_default_the_core_makes_says_so():
+    lines = listing("neocd", {"neocd_bios": CoreOption("BIOS", None, (), open=True)}).splitlines()
+    assert lines[-2:] == ["  choices  any text: the core makes its list when it runs", "  default  made when the core runs, as its choices are"]
+
+
 def test_config_options_needs_no_device_and_no_good_config(tmp_path):
     (tmp_path / "config.yaml").write_text("cores: {gambatte: {options: {typo: x}}}\n", encoding="utf-8")
     out, err = io.StringIO(), io.StringIO()
     assert cli.main(["--workspace", str(tmp_path), "config", "options", "gambatte"], adb=FakeAdb([]), out=out, err=err) == 0
     assert set(Apps().core("gambatte").options) <= set(out.getvalue().splitlines())
-    for core, why in (("gambate", "did you mean `gambatte`?"), ("fbneo", "reap doesn't know `fbneo`'s options")):
+    for core, why in (("gambate", "did you mean `gambatte`?"), ("myown", "reap has no facts of a core `myown`")):
         assert cli.main(["--workspace", str(tmp_path), "config", "options", core], adb=FakeAdb([]), out=out, err=err) == 1
         assert why in err.getvalue()
 

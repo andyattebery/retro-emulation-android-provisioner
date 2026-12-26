@@ -768,7 +768,8 @@ one for, and the lines that build the keys. They are stored as `made_keys`:
 | | `fbneo-pgm2-ic-p*` | each memory card slot of a PGM2 game |
 | `mame2003_plus` | `mame2003-plus_*cpu_clock_scale*` | each CPU of the game, by the game's name |
 
-reap writes no options for one game, so such a key is one to refuse, and this list says why. A line that no longer
+reap writes no options for one game, so a config that names such a key is refused with what it's one for
+([settings.md](settings.md#a-cores-options)). A line that no longer
 builds a family's keys as it did is a scanner problem, and so is an option whose own key fits a family's pattern.
 
 ### The check against the built core
