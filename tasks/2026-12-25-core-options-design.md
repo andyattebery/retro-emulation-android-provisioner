@@ -1,8 +1,8 @@
 # Core options: the design view
 
-## Status: In progress
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:41 CST
-The design view is revised to its review and committed; the user's three decisions are being asked. Nothing is built, and nothing will be until the user approves.
+## Status: Done
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:45 CST
+The design view is written, reviewed, revised and committed, with the user's three decisions in it. It waits for the user's approval of the design as a whole; nothing is built.
 
 ## Goal
 
@@ -62,6 +62,13 @@ only under `plans/` and `tasks/`, commits there, and never merges, pushes or reb
   whether a name is plain text in that file is the first thing that piece looks at, and the design says so. No cached
   core is on this computer (`var/cache` holds only the pack).
 
+- **The user's three decisions** (2026-12-25 18:45 CST), each the option chosen on its card, all three the recommended one:
+  - an option changed in RetroArch's menu against the config: "Leave the device's (Recommended)";
+  - checking option names against the built cores: "Check built cores (Recommended)";
+  - the three cores the general reader can't read: "A reader each (Recommended)".
+  The cards said what each costs: a record per device and options behaving unlike other settings; 24 downloads a scan
+  and a stop on a day the source is ahead of the build; three more readers to keep working.
+
 ## Progress
 
 - 2026-12-25 18:15 CST: started. Read `CLAUDE.md`, `docs/spec.md`, `docs/architecture.md`, `docs/topics/settings.md`,
@@ -79,6 +86,12 @@ only under `plans/` and `tasks/`, commits there, and never merges, pushes or reb
   Also read `tasks/2026-12-25-nova-display-reads.md`, on the orchestration session's word that the display thread is
   archived: the Nova's `mGBA.opt` holds 17 options, the read's count.
 
+- 2026-12-25 18:45 CST: the three decisions asked on cards and answered; recorded in the design and here. Leftovers added to
+  `tasks/backlog.md`. Read back for names left over from the first draft: `some_games`, `reviewed` and "decision 4"
+  are only in the table of the review's findings; "three ways" was wrong for a list of four and is fixed.
+
 ## Open / blocked
 
-- The user's three decisions.
+- The user's approval of the design as a whole. After it, each of the seven pieces gets a plan of its own; piece 1
+  (the reader) comes first, and piece 7 can run beside pieces 3 to 6.
+- Piece 6 acts only on a model whose screen is read: the Nova's, the Thor's and the Pocket DMG's aren't.

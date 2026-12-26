@@ -182,6 +182,11 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the user, on one handheld of their choosing: DuckStation's beta (check 16), which they chose over waiting ("Try the
   beta now"). It replaces DuckStation there. Steps (a) to (g) are in the design; the beta goes in through `extra-apks/`.
   (plans/2026-12-25-private-apps-route-design.md, check 16)
+- 2026-12-25 core-options design → the user: approve `plans/2026-12-25-core-options-design.md` as a whole (its three
+  decisions are answered); nothing is built until then.
+- 2026-12-25 core-options design → the user, when a device is at hand: the Jaguar core at `2x`, which the resolution
+  rule gives on both chipsets and nobody has tried; a ceiling for one core is one line in a profile.
+  (plans/2026-12-25-core-options-design.md, section 5)
 
 ## Waits on a named plan
 
@@ -470,6 +475,27 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the plan for piece 3a: decision 2 ("Hold it back") means an app that released since its last accept gets by-hand
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
+- 2026-12-25 core-options design → the core options plans, once the design is approved: seven pieces in order (the
+  reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
+  mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
+  are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
+- 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
+  which is the RP5; the Nova's, the Thor's and the Pocket DMG's models files hold `"screen": null`.
+  (plans/2026-12-25-core-options-design.md, section 5)
+- 2026-12-25 core-options design → piece 1's plan: 16 of the 24 cores' stored commits have moved since the read, so
+  its counts and line numbers are a starting point only; whether `virtualjaguar_internal_resolution` is still there
+  is one thing its first scan says. (plans/2026-12-25-core-options-design.md, the case set)
+- 2026-12-25 core-options design → a later plan: RetroArch's one file for every core (`global_core_options: true`) as
+  a place to write; the first pieces write no options on such a device and say so.
+  (plans/2026-12-25-core-options-design.md, "Not in these pieces")
+- 2026-12-25 core-options design → a later plan: options for one game (a file per game; fbneo's DIP switches, cheats,
+  patches, RomData and PGM2 cards; mame2003_plus's clock scales), all refused until then.
+  (plans/2026-12-25-core-options-design.md, "Not in these pieces")
+- 2026-12-25 core-options design → a later plan: any setting but resolution reaching a core's option, and the N64
+  core's second size and other renderers' scales. (plans/2026-12-25-core-options-design.md, section 4)
+- 2026-12-25 core-options design → the adopt-from-device follow-up: options are left when changed on the device (the
+  user, decision 1), and every other key in a file is still put back; that follow-up is where the two meet.
+  (plans/2026-12-25-core-options-design.md, section 3)
 
 ## Anyone, when passing
 

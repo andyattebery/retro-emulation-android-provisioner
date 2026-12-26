@@ -5,7 +5,8 @@ options, how reap knows each core's options and their values, and how it writes 
 research (`tasks/2026-12-22-core-options-read.md`, "the read", and section 3 of
 `tasks/2026-12-22-display-shaders-core-options-research.md`, "the research"), reviewed by a subagent that saw none of
 the conversation behind it (`tasks/2026-12-25-core-options-design-review.md`, "the review"), and revised here to its 43
-findings. Nothing is built, and nothing is until this is approved.
+findings. The user answered its three decisions on 2026-12-25 18:45 CST ("The decisions that are yours"), each as
+recommended. Nothing is built, and nothing is until the design as a whole is approved.
 
 What is settled and not reopened, from the user's answers to the research (2026-12-22):
 
@@ -513,6 +514,16 @@ core whose file reap made, and `plan` would have to say so; the first `apply` on
 | 1 | the device and the config disagree about an option | reap leaves what was set on the device and says what differs: it writes a value you typed the first time and whenever you change it, and a value nobody typed only over the default or its own last write | a record of each option written, per device; options then behave unlike every other key in a file, until the follow-up that adopts settings from a device; a value you typed still replaces the device's the first time | the config's value, typed or worked out, goes back at every `apply`, as for any key |
 | 2 | checking each core's options against the built core | yes | the maintainer's scan downloads 24 core files; a scan can stop on a day the source and the nightly build differ; it is evidence, not proof | the build files alone, each flag tied to its line; or the options files RetroArch wrote on a device in use, which are the build really installed but only for cores someone has played |
 | 3 | the arcade cores and Neo Geo CD (fbneo, mame2003_plus, neocd) | a reader each, as a piece of its own; keys made for one game refused | three more readers to keep working as those cores change | those three cores stay refused, with why |
+
+**The user's answers** (2026-12-25 18:45 CST), each the option they chose on its card, in the card's words:
+
+1. "Leave the device's": reap keeps what was set in RetroArch and says what differs; it writes a value typed in the
+   config the first time and whenever it changes there; a value reap worked out never replaces one chosen on the
+   device. Section 3's two tables stand.
+2. "Check built cores": each scan downloads the 24 core files and looks for every option's name in them. Piece 2 is
+   built.
+3. "A reader each": fbneo, mame2003_plus and neocd each get a reader; keys a core makes for one game stay refused.
+   Piece 7 is built.
 
 Follows from what you decided, and may surprise:
 
