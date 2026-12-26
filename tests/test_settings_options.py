@@ -524,6 +524,22 @@ def test_apply_starts_a_systems_file_from_the_cores_as_closing_retroarch_left_it
     assert b.dev.remote_files[GAME_GEAR] == opt(**{SPRITES: "enabled"}) + opt(**{FILTER: "enabled"})
 
 
+def test_a_file_retroarch_saved_as_it_closed_isnt_one_reap_made(tmp_path):
+    b = handheld(tmp_path, genesis())
+    plan = plan_of(b)
+
+    def closed(_command):
+        b.dev.remote_files[GAME_GEAR] = opt(**{FILTER: "disabled", SPRITES: "enabled"})
+        return ""
+
+    b.dev.on(f"am force-stop {RETROARCH}", closed)
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[GAME_GEAR] == opt(**{FILTER: "enabled", SPRITES: "enabled"})
+    b.run.state.save()
+    b = again(b, genesis(core=f"{SPRITES}: disabled"))
+    assert not any("gamegear" in line for line in lines(plan_of(b)))  # what was chosen there stays: nobody typed the core's for it
+
+
 def test_a_write_the_device_refuses_is_listed_again(tmp_path):
     b = handheld(tmp_path, gambatte())
 

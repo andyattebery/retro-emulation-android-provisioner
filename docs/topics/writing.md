@@ -1362,8 +1362,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
 - **`options` in `state.json`,** by app key: `first_install_time`, as for `presets` and dropped with it on a reinstall, and
   `files.<path on the device>`: `values`, by option, the value reap last wrote there or found there as wanted; `made`, whether reap made the
   file; and `at`. `begun`, by option, is the value before and the one to come of a write reap hasn't seen finished: where the file then holds
-  neither, the write landed and you changed the option since. An `apply` moves the options your config no longer names for a file to
-  `dropped`: one you put back counts as new, while a value reap worked out still counts as reap's. A file made again starts a new record
+  neither, the write landed and you changed the option since. The next `apply` with anything to do for RetroArch moves the options
+  your config no longer names for a file to `dropped`: one you put back counts as new, while a value reap worked out still counts as reap's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.

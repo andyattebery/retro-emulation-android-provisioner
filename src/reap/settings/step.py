@@ -816,12 +816,16 @@ class SettingsStep:
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
 
+        made = False  # whether reap makes the options file: one the app saved as it closed is the app's
+
         def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
             if record is not None:
                 run.state.begin_preset(*record)
             if file.options is not None:
+                nonlocal made
+                made = file.created and not run.device.exists(file.path)
                 changes = {change.key[0]: (file.old.get(change.key), change.value) for change in file.changes}
-                run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=file.created)
+                run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
 
         try:
             differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp", writing)
@@ -833,6 +837,6 @@ class SettingsStep:
             run.state.record_preset(*record)
             return Outcome(True, f"{work.key}: wrote {file.shown}")
         if file.options is not None:
-            run.state.record_options(work.key, file.path, file.options.records, work.first_install_time, made=file.created)
+            run.state.record_options(work.key, file.path, file.options.records, work.first_install_time, made=made)
         count = len(file.changes)
         return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
