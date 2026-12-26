@@ -290,6 +290,10 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, buil
                 read = cores.options(tree, spec)
             except ScanError as exc:
                 problems.append(str(exc))
+            else:
+                if natives is not None and (off_default := cores.off_default(core, natives, read)):
+                    problems += off_default
+                    natives = None
             report = cores.compare(core, release, stored, name, where, natives, read)
             checked = _against_built(core, spec, read, cache, built, commit)
             report.problems += problems + ([checked.problem] if checked.problem else [])
@@ -314,8 +318,11 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: Bui
     commit = cache.fetch(spec.repository, release.ref, release.commit)
     tree = GitTree(cache, spec.repository, commit)
     name, _where = cores.library_name(tree, spec)
-    native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
+    natives = read_natives(tree, spec.native)
     read = cores.options(tree, spec)
+    if off_default := cores.off_default(core, natives, read):
+        raise ScanError("; ".join(off_default))
+    native = {system: appdata.CoreFrame(reading.native, reading.at) for system, reading in natives.items()}
     checked = _against_built(core, spec, read, cache, built, commit)
     if checked.problem:
         raise ScanError(checked.problem)

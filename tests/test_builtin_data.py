@@ -169,7 +169,11 @@ def test_a_nova_gets_its_own_shader_numbers():
 
 def test_every_core_s_facts_hold_the_frames_its_spec_reads():
     apps = load_builtin().apps
-    natives = {core: apps.core(core).native for core in SPECS}
+    frames = {core: apps.core(core).native for core in SPECS}
+    assert {core: {system: frame.at for system, frame in each.items()} for core, each in frames.items()} == {
+        core: {system: frame.at for system, frame in spec.native.items()} for core, spec in SPECS.items()
+    }
+    natives = {core: {system: frame.native for system, frame in each.items()} for core, each in frames.items()}
     assert {core: set(native) for core, native in natives.items()} == {core: set(spec.native) for core, spec in SPECS.items()}
     assert {system for native in natives.values() for system, frame in native.items() if frame is None} == {
         system for spec in SPECS.values() for system, frame in spec.native.items() if isinstance(frame, PerGame)

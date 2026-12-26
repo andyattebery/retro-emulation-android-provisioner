@@ -1,5 +1,5 @@
-"""Each core's stored facts, reap/data/cores/<core>.scan.json: its library_name, the frame it draws each system at and its
-own options, written and refused the way the stored scan is."""
+"""Each core's stored facts, reap/data/cores/<core>.scan.json: its library_name, the frame it draws each system at, with the
+options that size was read at, and its own options, written and refused the way the stored scan is."""
 
 from __future__ import annotations
 
@@ -156,10 +156,40 @@ def _option_from(data: Any, path: str) -> CoreOption:
 
 
 @dataclass(frozen=True)
+class CoreFrame:
+    """The frame a core draws one system at: its size and aspect, None for a system with no one size, and `at`, each option it goes
+    by with the value it was read at, which is the option's default. With another value the core draws a size reap doesn't know."""
+
+    native: Native | None = None
+    at: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.native is not None and not isinstance(self.native, Native):
+            raise ValueError(f"a frame is a size and an aspect, or null, not {self.native!r}")
+        if not isinstance(self.at, dict) or not all(isinstance(text, str) and text for each in self.at.items() for text in each):
+            raise ValueError(f"at is a map of options, each with its value, not {self.at!r}")
+
+
+def frame_json(frame: CoreFrame) -> dict[str, Any] | None:
+    """A frame that goes by no option is its size alone, null for none."""
+    if not frame.at:
+        return native_json(frame.native)
+    return {**(native_json(frame.native) or {"size": None, "aspect": None}), "at": dict(sorted(frame.at.items()))}
+
+
+def _frame_from(data: Any, path: str) -> CoreFrame:
+    if not isinstance(data, dict) or "at" not in data:
+        return CoreFrame(native_from(data, path))
+    _record(data, path, ("size", "aspect", "at"))
+    size = None if data["size"] is None and data["aspect"] is None else {"size": data["size"], "aspect": data["aspect"]}
+    return _built(path, CoreFrame, native_from(size, path), data["at"])
+
+
+@dataclass(frozen=True)
 class StoredCore:
     """A core's stored facts: its library_name, which RetroArch names the core's config, remap and options folders
-    after, read from retro_get_system_info, and `native`, the frame it draws each of reap's systems at, None for a system
-    with no one size; a system with no entry wasn't read. `options` holds the core's own options by key, None for a core
+    after, read from retro_get_system_info, and `native`, the frame it draws each of reap's systems at; a system with no entry
+    wasn't read. `options` holds the core's own options by key, None for a core
     whose options aren't read. `made_keys` holds the keys the core makes as it runs, which `options` can't: a pattern for each
     family, where * stands for any text, with what the core makes one for. `reap-scan cores accept` writes it, and Apps.core
     gives it to the settings step."""
@@ -167,18 +197,18 @@ class StoredCore:
     core: str
     source: CoreSource
     library_name: str
-    native: dict[str, Native | None] = field(default_factory=dict)
+    native: dict[str, CoreFrame] = field(default_factory=dict)
     options: dict[str, CoreOption] | None = None
     made_keys: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         _text_field("core", self.core)
         _text_field("library_name", self.library_name)
-        for system, native in self.native.items():
+        for system, frame in self.native.items():
             if not isinstance(system, str) or not system:
                 raise ValueError(f"native: a system id is non-empty text, not {system!r}")
-            if native is not None and not isinstance(native, Native):
-                raise ValueError(f"native.{system} is a size and an aspect, or null, not {native!r}")
+            if not isinstance(frame, CoreFrame):
+                raise ValueError(f"native.{system} is a frame, not {frame!r}")
         if not isinstance(self.made_keys, dict):
             raise ValueError(f"made_keys is a map of patterns, not {self.made_keys!r}")
         for pattern, one_for in self.made_keys.items():
@@ -188,6 +218,8 @@ class StoredCore:
         if self.options is None:
             if self.made_keys:
                 raise ValueError("made_keys is for a core whose options are read")
+            if any(frame.at for frame in self.native.values()):
+                raise ValueError("a frame's at is for a core whose options are read")
             return
         if not isinstance(self.options, dict) or not self.options:
             raise ValueError(f"options is a map of the core's options, or null when they aren't read, not {self.options!r}")
@@ -198,6 +230,10 @@ class StoredCore:
                 raise ValueError(f"options.{key} is an option, not {option!r}")
             if self.made_key(key):
                 raise ValueError(f"options.{key} is one of made_keys too")
+        for system, frame in self.native.items():
+            for key, value in frame.at.items():
+                if key not in self.options or self.options[key].default != value:
+                    raise ValueError(f"native.{system}.at: {value!r} isn't the default of an option {key}")
 
     def made_key(self, key: str) -> str | None:
         """What the core makes this key one for, where it's a key it makes as it runs; else None."""
@@ -208,7 +244,7 @@ def dump_core(s: StoredCore) -> str:
     """The facts as data/cores/<core>.scan.json holds them: format, core, source, library_name, native (one system per line),
     options (one per line), and made_keys (one per line) where the core makes any."""
     source = {"repository": s.source.repository, "branch": s.source.branch, "commit": s.source.commit}
-    systems = [f"{_json(system)}: {_json(native_json(native))}" for system, native in sorted(s.native.items())]
+    systems = [f"{_json(system)}: {_json(frame_json(frame))}" for system, frame in sorted(s.native.items())]
     native = ['  "native": {', *_lines(systems), "  },"] if systems else ['  "native": {},']
     listed = [f"{_json(key)}: {_json(option_json(option))}" for key, option in sorted(s.options.items())] if s.options else []
     made = [f"{_json(pattern)}: {_json(one_for)}" for pattern, one_for in sorted(s.made_keys.items())]
@@ -252,7 +288,7 @@ def load_core(cores_dir: Path, core: str) -> StoredCore | None:
         source = CoreSource(**_record(data["source"], "source", ("repository", "branch", "commit")))
         if not isinstance(data["native"], dict):
             raise ValueError(f"native: expected a map, not {data['native']!r}")
-        native = {system: native_from(value, f"native.{system}") for system, value in data["native"].items()}
+        native = {system: _frame_from(value, f"native.{system}") for system, value in data["native"].items()}
         options = data["options"]
         if isinstance(options, dict):
             options = {key: _option_from(value, f"options.{key}") for key, value in options.items()}

@@ -1,10 +1,10 @@
 {
   "format": 1,
   "core": "stella",
-  "source": {"repository": "https://github.com/stella-emu/stella.git", "branch": "master", "commit": "31da449720887a3ea55092fd5f4170bb1198ab99"},
+  "source": {"repository": "https://github.com/stella-emu/stella.git", "branch": "master", "commit": "13412ba1c470ad78e05284b36e7be1df62b7d4f2"},
   "library_name": "Stella",
   "native": {
-    "atari_2600": {"size": [160, 228], "aspect": 1.203}
+    "atari_2600": {"size": [160, 228], "aspect": 1.203, "at": {"stella_console": "auto", "stella_crop_hoverscan": "disabled", "stella_crop_voverscan": "0", "stella_filter": "disabled", "stella_ntsc_aspect": "par"}}
   },
   "options": {
     "stella_console": {"label": "Console display", "default": "auto", "values": [["auto", null], ["ntsc", null], ["pal", null], ["secam", null], ["ntsc50", null], ["pal60", null], ["secam60", null]]},

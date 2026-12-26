@@ -4,9 +4,9 @@
   "source": {"repository": "https://github.com/libretro/beetle-supergrafx-libretro.git", "branch": "master", "commit": "9c11dcd213a79d57d2c86313971631af801f2cdc"},
   "library_name": "Beetle SuperGrafx",
   "native": {
-    "nec_supergrafx": {"size": [352, 240], "aspect": 1.257},
-    "nec_turbografx_16": {"size": [256, 240], "aspect": 1.219},
-    "nec_turbografx_cd": {"size": [256, 240], "aspect": 1.219}
+    "nec_supergrafx": {"size": [352, 240], "aspect": 1.257, "at": {"sgx_aspect_ratio": "auto", "sgx_hoverscan": "352", "sgx_initial_scanline": "3", "sgx_last_scanline": "242"}},
+    "nec_turbografx_16": {"size": [256, 240], "aspect": 1.219, "at": {"sgx_aspect_ratio": "auto", "sgx_initial_scanline": "3", "sgx_last_scanline": "242"}},
+    "nec_turbografx_cd": {"size": [256, 240], "aspect": 1.219, "at": {"sgx_aspect_ratio": "auto", "sgx_initial_scanline": "3", "sgx_last_scanline": "242"}}
   },
   "options": {
     "sgx_adpcmvolume": {"label": "(CD) ADPCM Volume %", "default": "100", "values": [["0", null], ["10", null], ["20", null], ["30", null], ["40", null], ["50", null], ["60", null], ["70", null], ["80", null], ["90", null], ["100", null], ["110", null], ["120", null], ["130", null], ["140", null], ["150", null], ["160", null], ["170", null], ["180", null], ["190", null], ["200", null]]},

@@ -4,8 +4,8 @@
   "source": {"repository": "https://github.com/libretro/Mesen.git", "branch": "master", "commit": "db07fcfce64cb09e95b4c61bff39d94c457eeddb"},
   "library_name": "Mesen",
   "native": {
-    "nintendo_famicom_disk_system": {"size": [256, 240], "aspect": 1.219},
-    "nintendo_nes": {"size": [256, 240], "aspect": 1.219}
+    "nintendo_famicom_disk_system": {"size": [256, 240], "aspect": 1.219, "at": {"mesen_aspect_ratio": "Auto", "mesen_ntsc_filter": "Disabled", "mesen_overscan_down": "None", "mesen_overscan_left": "None", "mesen_overscan_right": "None", "mesen_overscan_up": "None", "mesen_region": "Auto", "mesen_screenrotation": "None"}},
+    "nintendo_nes": {"size": [256, 240], "aspect": 1.219, "at": {"mesen_aspect_ratio": "Auto", "mesen_ntsc_filter": "Disabled", "mesen_overscan_down": "None", "mesen_overscan_left": "None", "mesen_overscan_right": "None", "mesen_overscan_up": "None", "mesen_region": "Auto", "mesen_screenrotation": "None"}}
   },
   "options": {
     "mesen_aspect_ratio": {"label": "Aspect Ratio", "default": "Auto", "values": [["Auto", null], ["No Stretching", null], ["NTSC", null], ["PAL", null], ["4:3", null], ["4:3 (Preserved)", null], ["16:9", null], ["16:9 (Preserved)", null]]},

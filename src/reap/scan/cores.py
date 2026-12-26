@@ -18,7 +18,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from reap.appdata import StoredCore, option_json
+from reap.appdata import CoreFrame, StoredCore, option_json
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.native import Reading
@@ -116,7 +116,7 @@ def _macro(tree: Tree, spec: Spec, where: str) -> str:
     return found.group(1)
 
 
-def _json(value: str) -> str:
+def _json(value: str | dict[str, str] | None) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
@@ -125,6 +125,24 @@ def options(tree: Tree, spec: Spec) -> OptionsReading | None:
     if spec.options is None:
         return None
     return (read_assembled if spec.options.assembled else read_options)(tree, spec.options)
+
+
+def off_default(core: str, natives: Mapping[str, Reading], read: OptionsReading | None) -> list[str]:
+    """What is wrong with the options the frames were read at, one line for each option: each has to be one of the core's, at its
+    default. With another default, or the option gone, the core draws another size than the Spec says, and nothing else would show
+    it."""
+    systems: dict[tuple[str, str], list[str]] = {}
+    for system, reading in natives.items():
+        for option in reading.at.items():
+            systems.setdefault(option, []).append(system)
+    options = read.options if read is not None else {}
+    problems = []
+    for (key, value), drawn in sorted(systems.items()):
+        if key in options and options[key].default == value:
+            continue
+        now = f"its default is {_json(options[key].default)} now ({read.where[key]})" if key in options else "the core has no such option now"
+        problems.append(f"the size {core} draws {', '.join(sorted(drawn))} at is the one with {key} at {_json(value)}, and {now}: read the size again, and fix its Frame and the Frame's `at`")
+    return problems
 
 
 @dataclass
@@ -176,13 +194,24 @@ def compare(
 
 def _compare_natives(report: CoreReport, stored: StoredCore, natives: Mapping[str, Reading]) -> None:
     for system in sorted(natives.keys() - stored.native.keys()):
-        report.new.append(f"native {system}: {native_text(natives[system].native)} ({natives[system].where})")
+        report.new.append(f"native {system}: {_frame_text(natives[system])} ({natives[system].where})")
     for system in sorted(stored.native.keys() - natives.keys()):
-        report.gone.append(f"native {system} (was {native_text(stored.native[system])})")
+        report.gone.append(f"native {system} (was {_frame_text(stored.native[system])})")
     for system in sorted(natives.keys() & stored.native.keys()):
         before, now = stored.native[system], natives[system]
-        if before != now.native:
-            report.changed.append(f"native {system}: {native_diff(before, now.native)} ({now.where})")
+        differs = [native_diff(before.native, now.native)] if before.native != now.native else []
+        if before.at != now.at:
+            differs.append(f"at {_at(before.at)} -> {_at(now.at)}")
+        if differs:
+            report.changed.append(f"native {system}: {', '.join(differs)} ({now.where})")
+
+
+def _at(options: Mapping[str, str]) -> str:
+    return _json(dict(sorted(options.items())))
+
+
+def _frame_text(frame: CoreFrame | Reading) -> str:
+    return native_text(frame.native) + (f", at {_at(frame.at)}" if frame.at else "")
 
 
 def _compare_options(report: CoreReport, facts: StoredCore, read: OptionsReading) -> None:

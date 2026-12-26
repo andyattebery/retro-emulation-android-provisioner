@@ -128,7 +128,7 @@ def test_a_wanted_default_makes_no_file_and_is_put_on_record_once(tmp_path):
     assert lines(plan_of(b)) == [] and "was changed on the device ('auto'" in notes(plan_of(b))[0]
 
 
-def test_a_config_with_no_options_has_no_options_file_read(tmp_path):
+def test_with_no_options_in_the_config_no_file_is_read_for_a_core_whose_size_goes_by_none(tmp_path):
     b = handheld(tmp_path, GB, {GAMBATTE: opt(**{COLOR: "auto"})})
     apply(b)
     assert not any(path.endswith(".opt") for path in b.dev.reads) and b.run.state.data["options"] == {}

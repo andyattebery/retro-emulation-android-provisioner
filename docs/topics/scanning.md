@@ -562,7 +562,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
   "source": {"repository": "https://github.com/libretro/snes9x.git", "branch": "master", "commit": "af870e0e46e02c64818d02db221040cc06d4aafc"},
   "library_name": "Snes9x",
   "native": {
-    "nintendo_snes": {"size": [256, 224], "aspect": 1.333}
+    "nintendo_snes": {"size": [256, 224], "aspect": 1.333, "at": {"snes9x_aspect": "4:3", "snes9x_blargg": "disabled", …}}
   },
   "options": {
     "snes9x_aspect": {"label": "Preferred Aspect Ratio", "default": "4:3", "values": [["4:3", null], …]},
@@ -577,7 +577,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `core` | reap's key for the core; it must be the file's own name |
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
-| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn). A system with no entry wasn't read |
+| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws, with the options it was read at ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems and the Neo Geo; the Saturn's is an entry with no size, for its option). A system with no entry wasn't read |
 | `options` | the core's own options, by key, one per line ([A core's options](#a-cores-options)); `null` for a core whose options aren't read, of which there is none |
 | `made_keys` | the keys the core makes as it runs, a pattern for each family of them, with what the core makes one for ([Keys made when the core runs](#keys-made-when-the-core-runs)); left out for a core that makes none |
 
@@ -609,10 +609,11 @@ have no releases ([Release rules](#release-rules)): the newest source is the bra
 ls-remote`, and a branch that isn't there fails the fetch.
 
 **The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
-`library_name` or frame is Changed, with the files and lines it was read at, a system only one side has is New or Gone,
+`library_name` or frame, or another option a frame was read at, is Changed, with the files and lines it was read at, a system only one side has is New or Gone,
 and so is an option, or a family of keys. An option whose label, default, choices or `open` differ is Changed, with its file and line. None is
 ever Broken: reap goes by the stored facts until the new ones are accepted. A line a number rests on that
-matches nothing or two places is a scanner problem. Where the frames or the options can't be read, the report still
+matches nothing or two places is a scanner problem, and so is an option a frame was read at that has another default now, or is
+gone. Where the frames or the options can't be read, the report still
 compares the rest, and says nothing of those. With no stored facts, it gives the name `accept` would store, and with how
 many systems and options. Two lines may follow that report no change: which options are declared with a default RetroArch
 can't use, and that a core's options aren't read.
@@ -633,6 +634,7 @@ work a setting's value out go by it ([settings.md](settings.md#values-reap-works
 |---|---|
 | `size` | the width and height |
 | `aspect` | the width over the height the picture is shown at, to three places. For a core that reports 0 (blueMSX), it's `size`'s own, which RetroArch then uses. Dolphin shows each game at its own, a Wii game about a third wider by default, so it has a full TV picture's 4:3 |
+| `at` | for a core, each of its options the frame goes by, with the value the frame was read at, which is the option's default; left out where there is none. With another value the core draws a size reap doesn't know |
 
 One reader, `reap.scan.apps.native`, serves the cores and the app scanners. A `Frame` gives each of the three numbers one
 of two ways:
@@ -641,22 +643,29 @@ of two ways:
   matches nothing, or that gives two different numbers or what isn't one, is a scanner problem. Where its own line doesn't
   show that the picture is that size, it also names the lines that do, as below: every core's size does.
 - **`Stated`:** the value, written as the arithmetic that gives it, with the lines it rests on: each a file and a pattern
-  that must match one place in it, holding the numbers and the option defaults it depends on. It's for a number the source
-  works out, or one that's right only at an option's default. A `Read`'s lines may hold option defaults too. A pattern that
+  that must match one place in it, holding the numbers it depends on. It's for a number the source
+  works out, or one that's right only at an option's default. A pattern that
   matches nothing or two places is a scanner problem: of two, the one that counts could change unseen. The Genesis's aspect
   is worked out from the TV's sample rate, the VDP's dot clock and the frame's size, so its `Spec` states 1.306 and names
   the lines of the formula and the clock, and, as every core's aspect does, the one that reports it.
+
+**The options a core's frame goes by** are the `Frame`'s `at`: each option that changes the size or the shape, with the value it was
+read at. The scan holds each to the options it reads itself ([A core's options](#a-cores-options)): the core has it, and that value is its
+default. So a release that changes such a default, or drops the option, stops the scan, and `accept` stores nothing until the size has been
+read again. 18 of the 24 cores have such options. Genesis Plus GX's Game Gear is the 160x144 it draws with five of its options at their defaults, its borders
+among them. The settings step holds the same list to the values on a device ([settings.md](settings.md#values-reap-works-out)).
 
 An app's size is the one at the app's own defaults. hakuX's and ARMSX2's scanners name the settings theirs depends on, each
 with the default it was read at (`FRAME_AT`), and a default that has changed is a scanner problem.
 
 A system whose games each have their own size is a `PerGame`: it has `null`, and names the line that takes the size from
-the game. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
+the game. The Saturn's has an `at` too, since three choices of its core's resolution option give every game one size; its `size` and
+`aspect` are then `null`. The Jaguar is the exception: its games set their own size too, none of them 320 wide, but it's stored at the
 320x240 its core starts at (twice that in the few games it doubles by default).
 
 **What a person judges is code under review:** a core's is in its `Spec`, an app's is `FRAME` in its scanner, with
 `FRAME_AT` in hakuX's and ARMSX2's. It's which of a core's sizes is the one a game runs at, the stated values, which
-settings those two sizes depend on, and Dolphin's 4:3. An NTSC game is meant throughout, but for the Commodore 64: its
+options a core's frame goes by, which settings those two sizes depend on, and Dolphin's 4:3. An NTSC game is meant throughout, but for the Commodore 64: its
 frame is a PAL machine's, the default, and a game whose path says `(USA)`, `(Japan)` or `NTSC` runs on an NTSC one,
 384x247 at 1.166. Where a system's games use more than one mode, the `Frame` takes one, and a comment says so. The PC
 Engine's modes in Beetle PCE Fast share their height and aspect, as the Genesis's do in Genesis Plus GX, so RetroArch
@@ -1398,6 +1407,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a `#if` asks for a name its own file sets, or that one is in a block comment or after one (RetroArch, PPSSPP, Dolphin, ES-DE, Flycast) | reads the file at that line, and teaches the shared `#if` reader (`reap.scan.apps.cpp`) what it does |
 | Scanner problem saying `Android.mk` has a line it can't follow (another makefile, a make function, a second module), takes a name away or sets a variable again after names were passed in it, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
 | Scanner problem saying a line that gives a size, or that one rests on, matches nothing, more than one place, or different numbers (PPSSPP, Dolphin, Flycast, hakuX, ARMSX2) | reads how the source works the size out now, and fixes the `Frame`: its pattern, or its stated value and lines |
+| Scanner problem saying the size a core draws a system at is the one with an option at a default that has changed, or an option that is gone | reads the size at the new default, and fixes the `Frame` and its `at` |
 | Scanner problem saying the 1x size is the one with a setting at a default that has changed (hakuX, ARMSX2) | works out the size at the new default, and fixes the `Frame` and its `FRAME_AT` |
 | Broken | gives that setting another route in the mapping, or asks the user |
 | New or Changed | decides whether the key is a route candidate; accepts the release either way. A changed label or `menu_path` may be in a by-hand line's `where`, which has to follow it |

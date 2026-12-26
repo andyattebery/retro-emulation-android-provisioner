@@ -490,7 +490,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing, built 2026-12-26; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing, built 2026-12-26; frame sizes that know their options, built 2026-12-26; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd, built 2026-12-26), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
@@ -522,8 +522,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `scan/apps/kotlin.py` does by brackets. Putting melonDS's and WatermelonDS's readers on the second would leave one way.
 - 2026-12-24 display plan 4, its code review: a system on a core of yours that has no stored facts gets no whole-number scaling and no
   note, though a general `display.integer_scale: true` asks for it. No shipped core lacks facts. (src/reap/settings/scoped.py, `_layered`)
-- 2026-12-24 display plan 4, its code review: the note `the size <core> draws <system> at isn't known` also prints under
-  `display.aspect: stretch`, where the size doesn't matter. (src/reap/settings/wanted.py, `app_wanted`)
 - 2026-12-23 display plan 1 → the first handheld with two built-in screens that keeps stock Android's naming: both are called
   `Built-in Screen` (`LocalDisplayAdapter.java:699-700`, `android13-release`), so `reap-scan models probe --screen` refuses it, and a full probe
   leaves its screens unread. Both of the lines the probe joins also carry `uniqueId`; joining by that needs the models file to allow two
@@ -1074,3 +1072,11 @@ From core options piece 4, writing options, 2026-12-26 (`tasks/2026-12-26-core-o
   (src/reap/settings/options.py, `_system`)
 - 2026-12-26 core-options writing → the next change to how `plan` lines are laid out: `(new)` after an options file's name, and a long core's name, run over the file's column.
   (src/reap/settings/step.py, `_lines`)
+
+From core options piece 5, frame sizes that know their options, 2026-12-26 (`tasks/2026-12-26-core-options-frame-sizes.md`):
+- 2026-12-26 core-options frame sizes → whoever meets it: `apply` writes a core's settings before its options, so an options file it then can't write, or an option RetroArch saves as reap closes it, leaves whole
+  steps wrong for that system until the next `apply`, whose `plan` lists it. (src/reap/settings/step.py, `_work`)
+- 2026-12-26 core-options frame sizes → piece 6, which gives a frame for some values: any other value of a listed option means no size, those that change none included, such as Genesis Plus GX's region at `ntsc-u`.
+  (src/reap/scan/corespecs.py, each `at`)
+- 2026-12-26 core-options frame sizes → whoever next looks at how long `plan` takes: with an options file there for every core, the sizes add about 55 calls to a run, most of them asking whether a file is
+  there, which a list of the core's folder, taken anyway, would answer. (src/reap/settings/options.py, `_there`; src/reap/settings/scoped.py, `_listed`)
