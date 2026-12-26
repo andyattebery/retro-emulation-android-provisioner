@@ -569,7 +569,8 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
 | `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn). A system with no entry wasn't read |
-| `options` | the core's own options, by key, one per line ([A core's options](#a-cores-options)); `null` for a core whose options aren't read |
+| `options` | the core's own options, by key, one per line ([A core's options](#a-cores-options)); `null` for a core whose options aren't read, of which there is none |
+| `made_keys` | the keys the core makes as it runs, a pattern for each family of them, with what the core makes one for ([Keys made when the core runs](#keys-made-when-the-core-runs)); left out for a core that makes none |
 
 It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
 
@@ -600,7 +601,7 @@ ls-remote`, and a branch that isn't there fails the fetch.
 
 **The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
 `library_name` or frame is Changed, with the files and lines it was read at, a system only one side has is New or Gone,
-and so is an option. An option whose label, default, choices or `open` differ is Changed, with its file and line. None is
+and so is an option, or a family of keys. An option whose label, default, choices or `open` differ is Changed, with its file and line. None is
 ever Broken: reap goes by the stored facts until the new ones are accepted. A line a number rests on that
 matches nothing or two places is a scanner problem. Where the frames or the options can't be read, the report still
 compares the rest, and says nothing of those. With no stored facts, it gives the name `accept` would store, and with how
@@ -659,20 +660,20 @@ new pair needs a new `Frame`.
 
 ### A core's options
 
-A core declares its own options in its source, as one C list, and hands the list to RetroArch when it loads. RetroArch's
+A core declares its own options in its source, most as one C list, and hands the list to RetroArch when it loads. RetroArch's
 menu shows them, and RetroArch keeps their values in its options files ([Places](#places)). reap stores the ones the
 core's Android arm64 build has:
 
 | field | holds |
 |---|---|
 | `label` | the option's plain name in RetroArch's menu, not the shorter one shown under a category |
-| `default` | the choice RetroArch starts at: the declared default where it's one of the choices, else the first choice, as RetroArch does |
+| `default` | the choice RetroArch starts at: the declared default where it's one of the choices, else the first choice, as RetroArch does. `null` where the core makes that too when it runs, which only an `open` option's may be: `neocd_bios`'s |
 | `values` | the choices in the core's order, each with the menu's word for it, or `null` where the core gives none |
 | `open` | `true` where the core makes its choices when it runs, so `values` isn't the whole of them and may be empty; left out otherwise |
 
 One reader, `reap.scan.coreoptions`, serves 21 cores, each by the `Options` in its `Spec`. FinalBurn Neo, MAME 2003-Plus
-and NeoCD build their list as they run, from one struct or one call per option, which this reader doesn't follow: their
-`options` is `null`, and the scan says so. For each of the 21 it reads:
+and NeoCD put their list together as they run, and have readers of their own over the same parts
+([below](#a-core-that-puts-its-list-together)). For each of the 21 it reads:
 
 - **The list RetroArch takes, chosen by its C type, never its name:** the v2 one (`retro_core_option_v2_definition`)
   where the file has one, else the v1 one, else the `retro_variable` one. The file has to send that type to RetroArch, and
@@ -705,10 +706,54 @@ core filters in code (VICE's 39 `vice_mapper_…` options). Any other option wit
 `RETRO_ENVIRONMENT_SET_CORE_OPTIONS`, and that with `_INTL`, `_V2` and `_V2_INTL`). The scan looks for them in every C and
 C++ file of the core's tree, comments, quoted texts and `libretro.h`'s own definitions aside. A file that makes one, and is
 neither the file read nor listed in `passed` with why, is a scanner problem naming it. So is one that defines or undefines a
-name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 MB for the 21 cores; a later scan fetches what
+name `Set` or `Unset` settles. This fetches each tree's C files once, about 90 MB for the 24 cores; a later scan fetches what
 changed.
 
 What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows.
+
+### A core that puts its list together
+
+Three cores have no list in their source. `reap.scan.assembled` reads the function that puts one together, a statement at a time:
+the lines the build compiles, and each name as the text it stands for, as above. `assembled` in the core's `Options` names the
+function and says which way it goes:
+
+| core | the way | an option is |
+|---|---|---|
+| `fbneo` | `Structs`: a struct for each option (`var_fbneo_…`), pushed onto a list | each struct `set_environment()` pushes, with the texts it replaces first |
+| `mame2003_plus` | `Structs`, with `slots`: a struct for each option (`option_def_…`), put in the slot an enum gives it | each struct `init_core_options()` puts in a slot, but the last slot's, which ends the list. A slot left empty ends it too, so it's a scanner problem |
+| `neocd` | `Calls`: one struct, filled again for each option by a call that gives its key, label, default and choices | each `fillBasicOption(…)`, and `neocd_bios`, which has a function of its own |
+
+- **An option only some games have is stored like any other.** RetroArch keeps a line for an option the running game doesn't have, so a
+  value waits in the file for a game that does. reap doesn't record which options these are.
+- **FinalBurn Neo words its menu in RetroArch's language,** from a table with a row for English and two for Chinese, and seven options
+  take choices from it. Their choices, and the default of four of them, are the English row's, and they are `open`, since a
+  device set to Chinese has others: `fbneo-diagnostic-input`, `fbneo-fm-interpolation`, `fbneo-frameskip-type`,
+  `fbneo-lightgun-crosshair-emulation`, `fbneo-memcard-mode`, `fbneo-sample-interpolation` and `fbneo-vertical-mode`. An option
+  whose menu words alone come from the table keeps its choices, and isn't open.
+- **`neocd_bios` is open, with no choices and no default:** both are the BIOS files on the device.
+
+**What the readers don't know stops the scan.** A statement of the function that names the list or an option's struct has to be one
+of the forms the reader knows, or a line the `Options` lists: in `known`, for one that changes no option, or as a family's (below).
+So does a line anywhere else in the file, unless it only asks for an option's key. An option changed under a condition of
+its own, in a loop, or once it's in the list is a scanner problem too.
+
+### Keys made when the core runs
+
+FinalBurn Neo and MAME 2003-Plus also make options whose keys their source doesn't hold, since each belongs to one game or to files
+on the device. `families` in the core's `Options` gives each family's pattern, where `*` stands for any text, what the core makes
+one for, and the lines that build the keys. They are stored as `made_keys`:
+
+| core | keys | one for |
+|---|---|---|
+| `fbneo` | `fbneo-dipswitch-*` | each DIP switch of the game |
+| | `fbneo-cheat-*` | each cheat of the game |
+| | `fbneo-ips-*` | each IPS patch found for the game |
+| | `fbneo-romdata-*` | each RomData file found for the game |
+| | `fbneo-pgm2-ic-p*` | each memory card slot of a PGM2 game |
+| `mame2003_plus` | `mame2003-plus_*cpu_clock_scale*` | each CPU of the game, by the game's name |
+
+reap writes no options for one game, so such a key is one to refuse, and this list says why. A line that no longer
+builds a family's keys as it did is a scanner problem, and so is an option whose own key fits a family's pattern.
 
 ### The check against the built core
 
@@ -718,7 +763,8 @@ it, for `scan` and for `accept`. The build is the first the core has in `default
 `build` (Mupen64Plus-Next's, for OpenGL ES 3). A key counts only as a whole text: `handy_frameskip` is also the start of
 `handy_frameskip_threshold`. A core whose options aren't read isn't downloaded.
 The keys of the rows the build leaves out come from a second reading of the list, in every branch of every condition; a key the
-build declares that this one doesn't find is a scanner problem.
+build declares that this one doesn't find is a scanner problem. For a core that puts its list together, they are those of the structs
+it never puts there. A family's keys aren't looked for: the core holds only how they are formed.
 
 | what it finds | what follows |
 |---|---|
