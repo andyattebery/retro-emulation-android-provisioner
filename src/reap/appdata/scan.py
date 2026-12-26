@@ -25,7 +25,7 @@ FORMAT = 5
 
 KINDS = ("folder", "file")
 PURPOSES = ("data", "bios", "saves", "states", "roms", "firmware")
-FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
+FORMATS = ("retroarch_cfg", "ini", "xml", "yaml", "toml", "json", "preferences", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset", "hakux_binds", "melonds_binds")
 BASES = ("app_external", "private", "shared", "beside_rom", "none")  # or the name of another place
 WHENS = ("always", "path_access", "key", "in_roms", "fallback")
 VOLUMES = ("primary", "removable")

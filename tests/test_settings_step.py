@@ -1157,6 +1157,36 @@ def fakeapp_bench(tmp_path, **made_up):
     return bench(tmp_path, dev, apps, step=SettingsStep(apps=made_up_apps(tmp_path, **made_up)))
 
 
+def test_a_layout_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):
+    apps_dir = tmp_path / "apps"
+    apps_dir.mkdir()
+    place = Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/pad.xml"),))
+    keys = (Key("pad.xml", ("a",), "button", default="96", label="A"), Key("pad.xml", ("b",), "button", default="97", label="B"))
+    facts = Facts(Build(FAKEAPP, None, 34), "1.0", {"pad.xml": place}, None, keys)
+    save_stored(apps_dir, StoredScan("fakeapp", Source("r", "v1", "c"), facts))
+    (apps_dir / "fakeapp.yaml").write_text(
+        "reviewed: {release: v1, commit: c, version: '1.0'}\n"
+        "binds: {route: by_hand, where: Pad, file: pad.xml, encoder: keycode, slots: {south: [a], east: [b]}}\n"
+    )
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, FAKEAPP, 34, "1.0")
+
+    def layout(value):
+        """What a run lists and asks for under this layout, which it then records."""
+        app = planned(tmp_path, "fakeapp", FAKEAPP, target_sdk=34, permissions=())
+        b = bench(tmp_path, dev, [app], config=f"settings: {{controls: {{layout: {value}}}}}\n", step=SettingsStep(apps=Apps(apps_dir)))
+        plan = b.step.plan(b.run, b.earlier)
+        b.step.apply(b.run, plan, b.earlier)
+        b.run.state.save()
+        return [line[34:] for line in plan.lines], [each.text for each in plan.asked]
+
+    xbox, nintendo = (f"controls.layout: Pad = A on the {a} button, B {b}" for a, b in (("south", "east"), ("east", "south")))
+    assert layout("xbox") == ([], [])
+    assert layout("nintendo") == ([nintendo], [nintendo]) and layout("nintendo") == ([], [nintendo])
+    assert layout("xbox") == ([xbox], [xbox]) and layout("xbox") == ([], [xbox])
+
+
 def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path):
     b = fakeapp_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)

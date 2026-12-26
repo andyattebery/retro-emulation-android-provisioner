@@ -24,6 +24,7 @@ from reap.errors import ConfigError
 ROUTES = ("file", "import", "automation", "by_hand")
 ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression", "flycast_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
+BIND_ROUTES = ("file", "by_hand")  # where a binds block goes: a file reap writes, or the app's own screens
 
 
 @dataclass(frozen=True)
@@ -167,14 +168,17 @@ def _key_paths(given: Any) -> tuple[tuple[str, ...], ...]:
 
 @dataclass(frozen=True)
 class Binds:
-    """Where reap writes the app's controller binds: one file, one encoder, the key paths of each slot it binds (a
-    slot is given one key path or a list of them, and holds a tuple of them), and the device key where the app ties
-    its binds to the pad's name."""
+    """The app's controller binds: one file, one encoder, the key paths of each slot (a slot is given one key path or a
+    list of them, and holds a tuple of them). `route` is `file`, for a file reap writes, with the device key where the app
+    ties its binds to the pad's name; or `by_hand`, for a file in the app's own storage, with `where` in the app they are
+    set: reap then lists the layout for you, unless the app starts with it."""
 
     file: str
     encoder: str
     slots: dict[str, tuple[tuple[str, ...], ...]]
     device: DeviceKey | None = None
+    route: str = "file"
+    where: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.file, str):
@@ -192,6 +196,15 @@ class Binds:
             except ValueError as exc:
                 raise ValueError(f"{slot}: {exc}") from None
         object.__setattr__(self, "slots", slots)
+        _check("route", self.route, BIND_ROUTES)
+        if self.where is not None and (not isinstance(self.where, str) or not self.where):
+            raise ValueError(f"where is non-empty text, not {self.where!r}")
+        if self.route == "by_hand" and self.where is None:
+            raise ValueError("by-hand binds need where: where in the app they are set")
+        if self.route == "by_hand" and self.device is not None:
+            raise ValueError("by-hand binds take no device key")
+        if self.route == "file" and self.where is not None:
+            raise ValueError("only by-hand binds take where")
 
 
 @dataclass(frozen=True)
@@ -426,8 +439,11 @@ class Mapping:
     shader: Shader | None = None
 
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key a by-hand route sends you to."""
-        return {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+        """(file, key) for every key a by-hand route or a by-hand binds block sends you to."""
+        shown = {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+        if self.binds is not None and self.binds.route == "by_hand":
+            shown |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
+        return shown
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
@@ -802,7 +818,11 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 keys = [(f"binds.{slot}", key) for slot, paths in binds.slots.items() for key in paths]
                 if binds.device is not None:
                     keys.append(("binds.device", binds.device.key))
-                problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
+                for here, key in keys:
+                    if problem := key_problem(binds.file, key):
+                        problems.append(f"{here}: {problem}")
+                    elif binds.route == "by_hand" and find_key(facts, binds.file, key).label is None:
+                        problems.append(f"{here}: {'/'.join(key)} has no label in the stored scan to send you to")
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
         for name, files in mapping.system_files.items():

@@ -29,7 +29,7 @@ from reap.settings.wanted import (
 def _written(mapping: Mapping) -> set[str]:
     """The files the mapping writes: its file routes' and its binds'."""
     files = {route.file for route in mapping.settings.values() if route.route == "file"}
-    return files | ({mapping.binds.file} if mapping.binds is not None else set())
+    return files | ({mapping.binds.file} if mapping.binds is not None and mapping.binds.route == "file" else set())
 
 
 def _stacked(facts: Facts, scope: str, written: set[str]) -> str | None:

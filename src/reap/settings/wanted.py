@@ -10,8 +10,8 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
 from reap.appdata import (
-    NO_SHADER, ONE_ACTION_FORMATS, Arrangement, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan,
-    find_key, no_folder, text,
+    NO_SHADER, ONE_ACTION_FORMATS, Arrangement, Binds, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan,
+    find_key, no_folder, same_value, text,
 )
 from reap.config.settings import InEffect
 from reap.settings.encoders import Unencodable, encode
@@ -289,16 +289,23 @@ def _no_key_notes(
     return got
 
 
-def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arrangement | None) -> list[KeyChange | Note]:
+def _binds(
+    app: str, mapping: Mapping, stored: StoredScan | None, effective: _Effective, arrangement: Arrangement | None,
+    raws: frozenset[tuple[str, tuple[str, ...]]] = frozenset(),
+) -> list[KeyChange | Instruction | Note]:
     """The mapping's device key, then its bind slots, each as this arrangement's input for it in every key the slot
     names; the four face slots swapped for `controls.layout: nintendo` when the app has no key of its own for the
-    layout. Without its device key the app ignores the binds, so where that can't be written none are, with a note."""
+    layout. Without its device key the app ignores the binds, so where that can't be written none are, with a note.
+    Binds the app keeps to itself are one step for you instead."""
     binds = mapping.binds
     if binds is None:
         return []
+    swap = _value(effective, "controls.layout", "xbox") == "nintendo" and "controls.layout" not in mapping.settings
+    if binds.route == "by_hand":
+        yours = "controls.layout" in effective and effective["controls.layout"].yours
+        return _binds_by_hand(app, binds, stored, swap, arrangement, raws, yours)
     if arrangement is None:
         return [Note(f"{app}: no controller facts for this model, so no binds")]
-    swap = _value(effective, "controls.layout", "xbox") == "nintendo" and "controls.layout" not in mapping.settings
     got: list[KeyChange | Note] = []
     if binds.device is not None:
         try:
@@ -315,6 +322,44 @@ def _binds(app: str, mapping: Mapping, effective: _Effective, arrangement: Arran
             got.append(Note(f"{app} bind {slot}: {exc}"))
             continue
         got += [KeyChange(binds.file, key, encoded, f"bind {slot}") for key in keys]
+    return got
+
+
+def _binds_by_hand(
+    app: str, binds: Binds, stored: StoredScan, swap: bool, arrangement: Arrangement | None,
+    raws: frozenset[tuple[str, tuple[str, ...]]], yours: bool,
+) -> list[Instruction | Note]:
+    """Binds the app keeps where adb can't write, as one step for you: each slot's key with the position it goes on,
+    worked out as for a file. It is the app's default when every slot's key starts as what that position sends here. A
+    key of yours in `apps.<app>.raw` stands over the layout's, so it is left out, with a note where the layout is `yours`
+    too; a slot the encoder can't write here is a note. On a model with no controller facts reap can't tell what the
+    app starts with here, so the line is listed."""
+    got: list[Instruction | Note] = []
+    said: list[str] = []
+    starts_so = arrangement is not None
+    for slot, keys in binds.slots.items():
+        if yours:
+            got += [
+                Note(f"{app} controls.layout: apps.{app}.raw sets {'/'.join(key)} instead")
+                for key in keys if (binds.file, key) in raws
+            ]
+        keys = tuple(key for key in keys if (binds.file, key) not in raws)
+        if not keys:
+            continue
+        source = SWAP.get(slot, slot) if swap else slot
+        encoded = None
+        if arrangement is not None:
+            try:
+                encoded = encode(binds.encoder, source, values=None, unbound=None, arrangement=arrangement)
+            except Unencodable as exc:
+                got.append(Note(f"{app} bind {slot}: {exc}"))
+                continue
+        found = [find_key(stored.facts, binds.file, key) for key in keys]
+        label = " and ".join(key.label for key in found)
+        said.append(f"{label} on the {source} button" if not said else f"{label} {source}")
+        starts_so = starts_so and all(key.default is not None and same_value(key, encoded, key.default) for key in found)
+    if said:
+        got.append(Instruction("controls.layout", f"controls.layout: {binds.where} = {', '.join(said)}", is_default=starts_so))
     return got
 
 
@@ -453,7 +498,8 @@ def app_wanted(
         change = _route(app, settings[name], route, value, mapping, stored, arrangement, chord)
         got.append(replace(change, why=why) if isinstance(change, KeyChange) else change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
-    got += _binds(app, mapping, effective, arrangement)
+    raws = frozenset(ref for item in raw or [] if (ref := _ref(item)) is not None)
+    got += _binds(app, mapping, stored, effective, arrangement, raws)
     got = _with_raw(app, mapping, got, raw or [], effective, level)
     return _one_action_each(app, mapping, stored, got, mod)
 

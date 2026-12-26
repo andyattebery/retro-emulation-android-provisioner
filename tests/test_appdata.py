@@ -761,6 +761,12 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/1'"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
+    ("binds: {route: by_hand, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: by-hand binds need where: where in the app they are set"),
+    ("binds: {route: by_hand, where: '', file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: where is non-empty text, not ''"),
+    ("binds: {route: by_hand, where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name}}\n",
+     "binds: by-hand binds take no device key"),
+    ("binds: {where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: only by-hand binds take where"),
+    ("binds: {route: import, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: route must be one of file, by_hand, not 'import'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
     ("system_files: {bios: {ask: in setup}}\n", "system_files: bios: takes systems or cores, and one of them"),
     ("system_files: {bios: {systems: {s: {needs: [[{name: a}]]}}}}\n", "system_files: bios.systems.s: needs and source go together"),
@@ -894,6 +900,28 @@ def test_every_shipped_system_files_block_names_systems_and_cores_reap_has():
             assert set(files.cores) <= set(defaults["cores"]), path.stem
             for systems in (files.systems, *files.cores.values()):
                 assert set(systems) <= set(defaults["systems"]), path.stem
+
+
+def test_by_hand_binds_send_you_to_their_keys_so_each_has_a_label(tmp_path):
+    slots = "file: retroarch.cfg, encoder: keycode, slots: {south: [input_a], l2: [[pad, l], [pad, l2]]}"
+    by_hand = write(tmp_path, f"binds: {{route: by_hand, where: Settings > Pad, {slots}}}\n")
+    names = (("input_a",), ("pad", "l"), ("pad", "l2"))
+    assert (by_hand.binds.route, by_hand.binds.where) == ("by_hand", "Settings > Pad")
+    assert by_hand.shows() == by_hand.uses() == {("retroarch.cfg", key) for key in names}
+
+    places = {CFG: Place("file", format="preferences", keys_from="own", at=(Alternative("private", CFG),))}
+
+    def stored(*unnamed):
+        keys = tuple(Key(CFG, key, "button", label=None if key in unnamed else "/".join(key).upper()) for key in names)
+        return StoredScan("retroarch", Source("r", "v1", "abc"), Facts(FACTS.build, "1", places, None, keys))
+
+    check_mapping(by_hand, stored(), SETTINGS)
+    with pytest.raises(ConfigError) as info:
+        check_mapping(by_hand, stored(("pad", "l2")), SETTINGS)
+    assert str(info.value) == "retroarch.yaml:\n  binds.l2: pad/l2 has no label in the stored scan to send you to"
+    written = write(tmp_path, f"binds: {{{slots}}}\n")
+    assert written.binds.route == "file" and written.shows() == set() and written.uses() == by_hand.uses()
+    check_mapping(written, stored(*names), SETTINGS)  # reap writes these, so they need no name
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):

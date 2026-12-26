@@ -211,6 +211,67 @@ def test_no_bind_is_written_without_the_device_key(monkeypatch):
     assert len(pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=None))) == 4  # an app with no device key
 
 
+FACES = {"south": "Cross", "east": "Circle", "west": "Square", "north": "Triangle"}
+HAND = Binds("pad.xml", "keycode", {slot: [name] for slot, name in FACES.items()}, route="by_hand", where="Settings > Pad")
+
+
+def hand_binds(arrangement, layout=None, defaults=("96", "97", "99", "100"), binds=HAND, raw=()):
+    """The layout's step and its notes for a made-up app that keeps its binds to itself, each key starting as in
+    `defaults`. `layout` is a value of yours, and `raw` names the keys your `apps.<app>.raw` sets."""
+    place = Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/pad.xml"),))
+    keys = tuple(Key("pad.xml", (name,), "button", default=default, label=name) for name, default in zip(FACES.values(), defaults))
+    stored = StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build("org.example", None, 34), "v1", {"pad.xml": place}, None, keys))
+    asked = [Instruction(f"raw[pad.xml/{name}]", f"raw {name}", ref=("pad.xml", (name,))) for name in raw]
+    got = app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), stored, settings,
+                     eff(**{"controls.layout": layout}) if layout else eff(), arrangement, raw=asked)
+    assert not [item for item in got if isinstance(item, KeyChange)]
+    return [item for item in got if isinstance(item, Instruction) and item not in asked], notes(got)
+
+
+XBOX_FACES = "controls.layout: Settings > Pad = Cross on the south button, Circle east, Square west, Triangle north"
+NINTENDO_FACES = "controls.layout: Settings > Pad = Cross on the east button, Circle south, Square north, Triangle west"
+
+
+@pytest.mark.parametrize("controller, layout, text, is_default", [
+    (RP5, "xbox", XBOX_FACES, True), (RP5, "nintendo", NINTENDO_FACES, False),  # its south sends 96
+    (THOR, "xbox", XBOX_FACES, False), (THOR, "nintendo", NINTENDO_FACES, True),  # its south sends 97
+])
+def test_by_hand_binds_are_one_step_and_the_apps_default_where_its_keys_start_so(controller, layout, text, is_default):
+    assert hand_binds(controller.arrangements["xbox"], layout) == ([Instruction("controls.layout", text, is_default=is_default)], [])
+
+
+def test_a_by_hand_bind_with_no_stored_default_is_never_the_apps_default():
+    ((step,), _notes) = hand_binds(RP5.arrangements["xbox"], defaults=("96", "97", "99", None))
+    assert step.text == XBOX_FACES and not step.is_default
+
+
+def test_a_raw_key_takes_its_slot_out_of_the_layouts_step():
+    xbox = RP5.arrangements["xbox"]
+    without = "controls.layout: Settings > Pad = Circle on the east button, Square west, Triangle north"
+    assert hand_binds(xbox, raw=["Cross"]) == ([Instruction("controls.layout", without, is_default=True)], [])
+    assert hand_binds(xbox, "xbox", raw=["Cross"]) == (  # a layout of yours that a key of yours beats
+        [Instruction("controls.layout", without, is_default=True)], ["fakeapp controls.layout: apps.fakeapp.raw sets Cross instead"])
+    assert hand_binds(xbox, raw=FACES.values()) == ([], [])
+
+
+def test_by_hand_binds_without_controller_facts_are_still_listed():
+    assert hand_binds(None) == ([Instruction("controls.layout", XBOX_FACES)], [])
+
+
+def test_a_by_hand_slot_that_cant_be_worked_out_is_a_note_and_the_others_are_listed():
+    binds = dataclasses.replace(HAND, slots={"r2": ["Cross"], "east": ["Circle"]})
+    (step,), said = hand_binds(THOR.arrangements["xbox"], binds=binds)  # the Thor's r2 is an axis
+    assert step.text == "controls.layout: Settings > Pad = Circle on the east button"
+    assert said == ["fakeapp bind r2: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
+
+
+def test_a_by_hand_slot_with_several_keys_names_each():
+    binds = dataclasses.replace(HAND, slots={"south": [["Cross"], ["Circle"]], "west": ["Square"]})
+    (step,), _notes = hand_binds(RP5.arrangements["xbox"], binds=binds)
+    assert step.text == "controls.layout: Settings > Pad = Cross and Circle on the south button, Square west"
+    assert not step.is_default  # Circle starts on another button
+
+
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
