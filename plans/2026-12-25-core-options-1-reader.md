@@ -19,11 +19,19 @@ holds a `CoreOption` per option.
 
 **Not in this plan:** the check against the built core (piece 2), anything a user can set or see (pieces 3 to 6), and FinalBurn
 Neo, MAME 2003-Plus and NeoCD (piece 7): their `Spec`s get no `options`, their stored `options` stays `null`, and the scan
-says they aren't read. `src/reap/settings/` and `src/reap/config/` aren't touched.
+says they aren't read. `src/reap/settings/` isn't touched, nor `src/reap/config/` but for one docstring that would go stale.
 
-**Status:** written from code that ran. The code below was run in a scratch copy at `7712b03`: all 21 cores read, the suite
-passes on 3.13 and 3.11, and each core's list was compiled with clang under the same flags and printed, and all 687 options
-and their choices, labels and defaults came out the same as the reader's.
+**Status:** ready to run. The code below was run in a scratch copy at `7712b03`: all 21 cores read, the suite passes on 3.13 and
+3.11, and each core's list was compiled with clang under the same flags and printed. All 687 options' labels came out the same
+as the reader's, and so did the choices and defaults of all but the 41 the core fills as it runs.
+
+**Pre-flight, 2026-12-25,** by a fresh agent on a copy of its own: no wrong value and no wrong build judgement today; eight
+Important findings and eleven Minor. The Important ones are fixed below: build lines that a plausible edit slipped past, one
+of them the wrong line (the N64 core's C flags); a source file that sets a flag itself; a table row dropped with no stop; three
+C shapes read wrong with no stop (a `//` comment that ends in a backslash, `#elifdef`, a C++ constant the build doesn't compile);
+two doc lines; and the missing last task. 26 plausible upstream edits, those the pre-flight slipped past among them, were then
+replayed on the real sources, and each stops the scan. Of the Minor ones, M9 stays as decided (the refusal's words) and M10 stays
+(shapes C takes that stop the scan loudly); the rest are fixed.
 
 ## How it works
 
@@ -31,7 +39,8 @@ and their choices, labels and defaults came out the same as the reader's.
  Spec.options (corespecs.py)                       a core's source at its branch's head
    file, headers, flags, filled, passed                │
         │                                              ▼
-        │     every C and C++ file ──► does another file send options?      no: go on; yes: stop, naming it
+        │     every C and C++ file ──► does another file send options,      no: go on; yes: stop, naming it
+        │                              or set a name `flags` settles?
         ▼                                              ▼
    read_options ──► build files hold what `flags` says of them             a tie that broke: stop
         │           the newest list type the file sends, one list of it    none, or two: stop
@@ -69,7 +78,8 @@ What `accept` writes for an option, one per line, sorted by key:
 - Nothing a user of `reap plan` sees changes.
 - A reader never guesses: what it can't read is a `ScanError` naming the file and line.
 - `src/reap/scan/apps/cpp.py` is shared with another thread: `find`, `method`, `enum`, `if_holds`, `without_comments`,
-  `directive` and `compiled_lines` keep their signature and behaviour.
+  `directive` and `compiled_lines` keep their signature and behaviour, but that `directive`, and so `compiled_lines`, stops on
+  C23's `#elifdef` and `#elifndef`, which it passed as text (`tasks/backlog.md` left this to the reader's next change).
 - Nothing personal in `tasks/` or `plans/`. No device.
 - Git: `git add` the named files and `git commit -m "<subject>"` on this branch only. A subject line only: no body, no trailers.
   Never push, merge, rebase, reset or stash.
@@ -78,8 +88,8 @@ What `accept` writes for an option, one per line, sorted by key:
 
 ## Review Focus
 
-1. A `#define` the build reaches through a header no `Options` names: the name is asked and unsettled, so the scan must
-   stop, not read it as undefined (Task 4, `test_only_the_lists_own_conditions_are_asked`).
+1. A `#define` the build reaches through a file no `Options` names: a stop, whether the name is settled by nothing
+   (Task 4, `test_only_the_lists_own_conditions_are_asked`) or by the build files alone (`test_a_source_file_that_sets_a_name…`).
 2. A choices macro that no longer resolves: a stop, never an empty list (Task 4, the row cases).
 3. A core that moves its options to a new file and leaves the old one unsent: a stop (Task 4,
    `test_an_options_file_that_sends_nothing…`, `test_another_file_that_sends_options…`).
@@ -90,7 +100,8 @@ What `accept` writes for an option, one per line, sorted by key:
 
 ### Task 1: The docs
 
-**Files:** Modify `docs/spec.md`, `docs/topics/scanning.md`, `docs/topics/configuration.md`, `docs/architecture.md`
+**Files:** Modify `docs/spec.md`, `docs/topics/scanning.md`, `docs/topics/configuration.md`, `docs/topics/settings.md`,
+`docs/architecture.md`
 
 **Interfaces:** Produces the anchor `docs/topics/scanning.md#a-cores-options`, which Task 4's module names.
 
@@ -125,8 +136,8 @@ What `accept` writes for an option, one per line, sorted by key:
 @@ -313,4 +316,6 @@
      one would put the core's file where RetroArch never looks, and no `plan` would show it;
    - the size a core draws at is often not the console's, so what scales it needs the core's own;
-+  - a core's options file on a device lists only what that core declared when it last ran, and says nothing of the other
-+    choices, so the choices come from the source;
++  - a core's options file on a device holds one value for each option and says nothing of the other choices, so the
++    choices come from the source;
    - a preset or a parameter a RetroArch release renames is caught by a maintainer's scan, before a config that names
      it reaches a device.
 ````
@@ -136,13 +147,15 @@ What `accept` writes for an option, one per line, sorted by key:
 ````diff
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
-@@ -10,5 +10,5 @@
+@@ -10,6 +10,6 @@
    every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
    says what else a scanner promises).
 -- **`reap-scan cores`:** reads each RetroArch core's `library_name`, and the frame it draws each system at, from its
-+- **`reap-scan cores`:** reads each RetroArch core's `library_name`, the frame it draws each system at and its own options, from its
-   source ([Cores](#cores)).
+-  source ([Cores](#cores)).
++- **`reap-scan cores`:** reads each RetroArch core's `library_name`, the frame it draws each system at and its own
++  options, from its source ([Cores](#cores)).
  - **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
+ - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
 @@ -244,6 +244,6 @@
    ([writing.md](writing.md#retroarchs-shader-presets));
  - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
@@ -183,7 +196,7 @@ What `accept` writes for an option, one per line, sorted by key:
 +can't use, and that a core's options aren't read.
  There's no `--reviewed`: a branch's head isn't a release. `accept` stores the facts at the branch's head, and replaces a
  stored file it can't read, saying so.
-@@ -623,4 +629,56 @@
+@@ -623,4 +629,58 @@
  for it to run, not only for those it runs by default. A test holds the `Spec`s to ES-DE's stored scan: one that lists a
  new pair needs a new `Frame`.
 +
@@ -223,7 +236,8 @@ What `accept` writes for an option, one per line, sorted by key:
 +- `ANDROID` and `__ANDROID__`, which every Android build has. They are typed, and held to no line.
 +
 +A person judges what a build defines, and code holds each judgement to its lines: one that matches nothing or two places is a
-+scanner problem, and so is a name in a file that must not hold it.
++scanner problem, and so is a name in a file that must not hold it. Where a makefile's variable decides, the line named is the
++last that sets it, so a later one that sets it again shows.
 +
 +**Choices made when the core runs** are named in the `Options` too, each with the lines that make them. A `Table` is an array
 +in the source the core copies them from (mGBA's palettes), and the reader reads them there. An `Open` list comes from what
@@ -233,14 +247,15 @@ What `accept` writes for an option, one per line, sorted by key:
 +**No other file may send options.** A core sends its list by one of five named calls (`RETRO_ENVIRONMENT_SET_VARIABLES`,
 +`RETRO_ENVIRONMENT_SET_CORE_OPTIONS`, and that with `_INTL`, `_V2` and `_V2_INTL`). The scan looks for them in every C and
 +C++ file of the core's tree, comments, quoted texts and `libretro.h`'s own definitions aside. A file that makes one, and is
-+neither the file read nor listed in `passed` with why, is a scanner problem naming it. This fetches each tree's C files once,
-+about 230 MB for the 21 cores; a later scan fetches what changed.
++neither the file read nor listed in `passed` with why, is a scanner problem naming it. So is one that defines or undefines a
++name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 MB for the 21 cores; a later scan fetches what
++changed.
 +
 +What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows. Nor
 +does anything here look at a built core, so a wrong judgement about a build that its lines still agree with stands.
  
  ### Apps with no public source
-@@ -1150,6 +1208,6 @@
+@@ -1150,6 +1210,6 @@
  The report has these sections:
  
 -- **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
@@ -249,7 +264,7 @@ What `accept` writes for an option, one per line, sorted by key:
 +  its options can't be read, the rest is still compared.
  - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
    has lost its label, its `menu_path` or its values. Give that
-@@ -1159,5 +1217,5 @@
+@@ -1159,5 +1219,5 @@
  
  An app with no stored scan yet isn't listed key by key: unless something is Broken, the report gives the
 -number of keys, places and systems that `accept` would store.
@@ -276,11 +291,32 @@ What `accept` writes for an option, one per line, sorted by key:
      nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
 ````
 
+**`docs/topics/settings.md`**
+
+````diff
+--- a/docs/topics/settings.md
++++ b/docs/topics/settings.md
+@@ -387,5 +387,5 @@
+ 
+ - **Checked against the stored scan:** reap validates a raw key against every key that app has, and a
+-  core's options against every option that core has, once its stored facts hold them. An unknown key is an
++  core's options against every option that core has, once core options are built. An unknown key is an
+   error, with the closest known key suggested, as for every other key
+   ([configuration.md](configuration.md#validation)). A value is checked against the key's type, and against
+````
+
 **`docs/architecture.md`**
 
 ````diff
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
+@@ -72,5 +72,5 @@
+ | `appdata/folders.py` | the folder table, `data/folders.json` (`Folders`; `dump_folders`, `save_folders`, and `load_folders`, refusing a file edited by hand) | [scanning.md](topics/scanning.md#the-folder-table) |
+ | `appdata/native.py` | a native size, a core's for one system or an app's: `Native`, `native_json`, `native_from` | [scanning.md](topics/scanning.md#native-sizes) |
+-| `appdata/cores.py` | the cores' facts, `data/cores/` (`StoredCore`, `CoreSource`; `dump_core`, `save_core`, and `load_core`, refusing a file edited by hand) | [scanning.md](topics/scanning.md#cores) |
++| `appdata/cores.py` | the cores' facts, `data/cores/` (`StoredCore`, `CoreSource`, and `CoreOption`, one of a core's own options; `dump_core`, `save_core`, and `load_core`, refusing a file edited by hand) | [scanning.md](topics/scanning.md#cores) |
+ | `appdata/shaders.py` | an app's shader facts, `data/shaders/<app>.json`: their closed schema (`ShaderFacts`, with `ShaderBuild`, `ShaderPreset`, `ShaderPass`, `ShaderTexture`, `ShaderValues`, `ShaderFile`, `ShaderParameter`; `declared`, a pass file's parameters through the files it reads), writing them deterministically (`dump_shaders`, `save_shaders`) and `load_shaders`, refusing a file edited by hand; `resolve_preset`, a preset as RetroArch loads it by itself (a `ResolvedPreset`: the root's passes and textures, each declared parameter and its value), or why reap can't use it (`UnusablePreset`; `OddPreset` for a chain RetroArch refuses in a way no preset of the pack shows); `shader_path`, a path written in one of the pack's files; `float32`, a number as RetroArch holds it, and `number`, a value's text as RetroArch reads one | [scanning.md](topics/scanning.md#the-shader-pack) |
+ | `appdata/presets.py` | a shader preset file by what RetroArch would load from it: `parse_lines`, a preset's lines by the rules of RetroArch's parser, which `reap-scan shaders` reads the pack with too; `Loaded` (its passes, each line read, a missing one as RetroArch's default, its textures, and every declared parameter's value), from a look's presets with its numbers laid over (`loaded_look`; `loaded_pack` for one preset) or from a file's text on a device (`loaded_text`; `Unfollowed`, with why, for one reap can't follow); `look_text`, the file reap writes for a look: a `#reference` for one preset (`preset_text`), every pass listed for several; `chain_problems`, what RetroArch would refuse or drop of a look's presets loaded as one chain; `differences`, the numbers two differ in; `number_line` and `number_text`, a number as RetroArch writes it and as a message shows it | [writing.md](topics/writing.md#retroarchs-shader-presets) |
 @@ -87,5 +87,5 @@
  | `data/settings.json` | the settings list: each setting's value type and allowed values | [settings.md](topics/settings.md#how-a-setting-is-defined) |
  | `data/apps/<app>.scan.json`, `data/apps/<app>.yaml` | each app's stored scan (generated by `reap-scan apps accept`) and its mapping | [scanning.md](topics/scanning.md#the-two-files-for-each-app) |
@@ -331,7 +367,8 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
   the list of it.
 - `cpp.code_only(text: str) -> str`
 - `native.held(tree, what, pins, fix=…) -> str`, renamed from `_held`
-- `Tree.holding(text: str, endings: tuple[str, ...]) -> list[str]`; `GitCache.holding(url, commit, text, paths) -> list[str]`
+- `Tree.lines_holding(texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]`, each a path and a line;
+  `GitCache.lines_holding(url, commit, texts, paths) -> list[tuple[str, str]]`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -372,6 +409,17 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 +
  def test_a_name_set_after_the_condition_that_asks_for_it_is_no_problem():
      assert compiled("#ifndef GUARD\n#define GUARD\n#endif\n#ifdef PSP\nint a;\n#endif\nint b;\n#define PSP")[-2] == "int b;"
+@@ -132,4 +152,10 @@
+ 
+ 
++@pytest.mark.parametrize("word", ["elifdef PSP", "elifndef PSP"])
++def test_a_directive_of_c23_is_a_scanner_problem(word):  # else its branch would pass as part of the one before
++    with pytest.raises(ScanError, match=rf"^a\.h:3: #{word.split()[0]}, which this reader doesn't follow$"):
++        compiled(f"#ifdef GEKKO\nint a;\n#{word}\nint b;\n#endif")
++
++
+ def test_a_comment_that_never_closes_is_a_scanner_problem():
+     with pytest.raises(ScanError, match=r"^a\.h:2: a block comment that never closes$"):
 ````
 
 **`tests/test_scan_tree.py`**
@@ -382,20 +430,21 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 @@ -29,4 +29,7 @@
          self.fetched.append((url, commit, list(paths)))
  
-+    def holding(self, url, commit, text, paths):
-+        return [path for path in paths if text in FILES[path]]
++    def lines_holding(self, url, commit, texts, paths):
++        return [(path, FILES[path]) for path in paths if any(text in FILES[path] for text in texts)]
 +
      def paths(self, url, commit, prefix=""):
          return [path for path in sorted(FILES) if path.startswith(prefix)]
-@@ -53,2 +56,9 @@
+@@ -53,2 +56,10 @@
      with pytest.raises(ScanError, match=r"nope\.kt isn't in https://example\.invalid/app\.git at abc"):
          tree.read("nope.kt")
 +
 +
-+def test_the_files_that_hold_a_text_are_found_among_those_of_a_kind_each_fetched_first():
-+    assert DictTree({**FILES, "D.KT": "class D"}).holding("class", (".kt",)) == ["D.KT", "app/src/main/A.kt"]
++def test_the_lines_that_hold_a_text_are_found_in_the_files_of_a_kind_each_fetched_first():
++    files = {**FILES, "D.KT": "val d\nclass D\nenum E"}
++    assert DictTree(files).lines_holding(("class", "enum"), (".kt",)) == [("D.KT", "class D"), ("D.KT", "enum E"), ("app/src/main/A.kt", "class A")]
 +    cache = CountingCache()
-+    assert GitTree(cache, URL, "abc").holding("class", (".kt",)) == ["app/src/main/A.kt"]
++    assert GitTree(cache, URL, "abc").lines_holding(["class"], (".kt",)) == [("app/src/main/A.kt", "class A")]
 +    assert cache.fetched == [(URL, "abc", ["app/src/main/A.kt", "common/src/main/C.kt"])] and cache.reads == []
 ````
 
@@ -404,13 +453,13 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 ````diff
 --- a/tests/test_scan_git.py
 +++ b/tests/test_scan_git.py
-@@ -203,2 +203,18 @@
+@@ -203,2 +203,20 @@
      with pytest.raises(ScanError, match=re.escape(f"{url}: no branch develop")):
          cache.branch(url, "develop")
 +
 +
-+def test_holding_names_the_files_that_hold_a_text_and_downloads_none(tmp_path, upstream):
-+    (upstream / "c.TXT").write_text("bee and two\n")
++def test_lines_holding_gives_the_lines_that_hold_a_text_and_downloads_nothing(tmp_path, upstream):
++    (upstream / "c.TXT").write_bytes(b"one\r\nbee: \x00 and\rtwo\r\n")
 +    (upstream / "d.md").write_text("bee\n")
 +    _git(upstream, "add", ".")
 +    _git(upstream, "commit", "--quiet", "-m", "three")
@@ -418,15 +467,18 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 +    cache = GitCache(tmp_path / "cache")
 +    cache.fetch(url, "refs/heads/main", commit)
 +    with pytest.raises(ScanError, match="grep"):  # nothing is fetched yet, and it fetches nothing itself
-+        cache.holding(url, commit, "bee", ["a.txt", "dir/b.txt"])
++        cache.lines_holding(url, commit, ["bee"], ["a.txt", "dir/b.txt"])
 +    cache.fetch_files(url, commit, ["a.txt", "dir/b.txt", "c.TXT"])
-+    assert cache.holding(url, commit, "bee", ["a.txt", "dir/b.txt", "c.TXT"]) == ["c.TXT", "dir/b.txt"]
-+    assert cache.holding(url, commit, "b.e", ["a.txt", "dir/b.txt"]) == []  # a text, not a pattern
-+    assert cache.holding(url, commit, "bee", []) == []
++    _git(cache.repo_dir(url), "config", "color.ui", "always")  # as a maintainer's own git may have it
++    # not d.md, which holds one and wasn't asked for
++    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt", "dir/b.txt", "c.TXT"]) == [("a.txt", "two"), ("c.TXT", "bee: \0 and"), ("dir/b.txt", "bee")]
++    assert cache.lines_holding(url, commit, ["b.e"], ["a.txt", "dir/b.txt"]) == []  # a text, not a pattern
++    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt"]) == [("a.txt", "two")] and cache.lines_holding(url, commit, ["bee"], []) == []
 ````
 
 - [ ] **Step 2: Run them.** `.venv/bin/python -m pytest -q tests/test_scan_cpp.py tests/test_scan_tree.py tests/test_scan_git.py`.
-  Expected: an import error for `code_only`, and `holding` missing.
+  Expected: an import error for `code_only`, which stops all three files' run; the tree's and the cache's tests, run alone, fail on
+  `lines_holding`.
 - [ ] **Step 3: Implement**
 
 **`src/reap/scan/apps/cpp.py`**
@@ -434,32 +486,49 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 ````diff
 --- a/src/reap/scan/apps/cpp.py
 +++ b/src/reap/scan/apps/cpp.py
-@@ -3,5 +3,7 @@
+@@ -3,6 +3,8 @@
  - `compiled_lines`, the lines a build compiles under #if, #ifdef, #ifndef, #elif, #else and #endif, which esde,
    ppsspp, dolphin, flycastoptions and retroarch use. Each app's scanner decides which macros its build defines; the
 -  walk is the same. `without_comments` and `directive` are how it, and retroarch's own walk, tell a directive;
+-- `if_holds`, whether a #if's expression holds, by C's rules, which retroarch uses;
 +  walk is the same. `compiled` is the walk itself, a line at a time, for a list whose end only the compiled lines show.
 +  `without_comments` and `directive` are how it, and retroarch's own walk, tell a directive;
 +- `code_only`, a text with its comments, quoted texts and characters blanked, which the core options reader sweeps;
- - `if_holds`, whether a #if's expression holds, by C's rules, which retroarch uses;
++- `if_holds`, whether a #if's expression holds, by C's rules, which retroarch and the core options reader use;
  - `method`, a method's body, which esde and dolphin use;
+ - `enum`, an enum's names and numbers, which dolphin uses."""
 @@ -11,4 +13,5 @@
  
  import re
 +from collections.abc import Iterator
  from typing import Callable
  
-@@ -85,4 +88,9 @@
+@@ -16,4 +19,5 @@
  
- 
+ _DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
++_UNREAD = re.compile(r"^\s*#\s*(elifdef|elifndef)\b")
+ _SET = re.compile(r"^\s*#\s*(define|undef)\s+(\w+)")
+ _NAME = re.compile(r"(?<!\w)[A-Za-z_]\w*")
+@@ -77,5 +81,7 @@
+     """The #if, #ifdef, #ifndef, #elif, #else or #endif a line is, or None. `bare` is the line as `without_comments` gives
+     it. A line that is one of these, or a #define or #undef, only with its /* comments or only without them, is a scanner
+-    problem at `where`."""
++    problem at `where`, and so is C23's #elifdef or #elifndef, which would pass as text and leave its branch misread."""
++    if unread := _UNREAD.match(bare):
++        raise ScanError(f"{where}: #{unread[1]}, which this reader doesn't follow")
+     for kind in (_DIRECTIVE, _SET):
+         found, really = kind.match(line), kind.match(bare)
+@@ -83,4 +89,9 @@
+             raise ScanError(f"{where}: #{(found or really)[1]} in a block comment, or after one, which this reader doesn't follow")
+     return _DIRECTIVE.match(line)
++
++
 +def code_only(text: str) -> str:
 +    """The text with its comments, quoted texts and characters blanked, each line left where it was."""
 +    return _COMMENT.sub(lambda found: re.sub(r"[^\n]", " ", found[0]), text)
-+
-+
- def compiled_lines(lines: list[str], start: int, end: int, condition: Callable[[str, int], bool], file: str) -> list[tuple[int, str]]:
-     """(1-based line, text) of the lines the build compiles between two 0-based indices, following #if,
-@@ -91,11 +99,18 @@
+ 
+ 
+@@ -91,11 +102,18 @@
      a condition that asks for a name an earlier line of the file defines or undefines, in a branch the build takes or
      not, is a scanner problem."""
 +    return list(compiled(lines, start, end, condition, file))
@@ -480,14 +549,14 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 +        if (own := _SET.match(bare[index])) and not follows_file:
              sets[own[2]] = own[1], number
          if index < start:
-@@ -104,5 +119,5 @@
+@@ -104,5 +122,5 @@
          if found is None:
              if all(level[2] for level in stack):
 -                out.append((number, line))
 +                yield number, line
              continue
          word, rest = found.group(1), found.group(2)
-@@ -130,5 +145,4 @@
+@@ -130,5 +148,4 @@
      if stack:
          raise ScanError(f"{file}: a #if never ends")
 -    return out
@@ -548,29 +617,34 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 @@ -28,4 +28,9 @@
          """Fetch these files in one go, before they're read. Nothing to do where they're already here."""
  
-+    def holding(self, text: str, endings: tuple[str, ...]) -> list[str]:
-+        """The files whose name ends in one of `endings`, in any case, that hold `text`, sorted. Every such file is
-+        fetched, in one go."""
++    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
++        """(path, line) for each line that holds one of `texts`, in the files whose name ends in one of
++        `endings`, in any case. Every such file is fetched, in one go."""
 +        raise NotImplementedError
 +
      def __call__(self, path: str) -> str:
          return self.read(path)
-@@ -47,4 +52,7 @@
+@@ -47,4 +52,12 @@
      def paths(self, prefix: str = "") -> list[str]:
          return sorted(path for path in self._files if path.startswith(prefix))
 +
-+    def holding(self, text: str, endings: tuple[str, ...]) -> list[str]:
-+        return sorted(path for path, held in self._files.items() if path.lower().endswith(endings) and text in held)
++    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
++        texts = tuple(texts)
++        return [
++            (path, line)
++            for path, held in sorted(self._files.items()) if path.lower().endswith(endings)
++            for line in held.split("\n") if any(text in line for text in texts)
++        ]
  
  
-@@ -71,2 +79,7 @@
+@@ -71,2 +84,7 @@
      def fetch(self, paths: Iterable[str]) -> None:
          self._cache.fetch_files(self._url, self._commit, paths)
 +
-+    def holding(self, text: str, endings: tuple[str, ...]) -> list[str]:
++    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
 +        paths = [path for path in self.paths() if path.lower().endswith(endings)]
 +        self.fetch(paths)
-+        return self._cache.holding(self._url, self._commit, text, paths)
++        return self._cache.lines_holding(self._url, self._commit, texts, paths)
 ````
 
 **`src/reap/scan/gitcache.py`**
@@ -594,28 +668,36 @@ Test: `tests/test_scan_cpp.py`, `tests/test_scan_tree.py`, `tests/test_scan_git.
 +        if proc.returncode != 0 and (proc.returncode != nothing_found or proc.stderr.strip()):
              raise ScanError(f"git {' '.join(args)} failed: {proc.stderr.strip() or proc.returncode}")
          return proc.stdout
-@@ -133,4 +135,17 @@
+@@ -133,4 +135,25 @@
              raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
  
-+    def holding(self, url: str, commit: str, text: str, paths: Iterable[str]) -> list[str]:
-+        """Which of `paths`, files of `commit` already fetched, hold `text`, sorted. One git call reads them all, where
-+        reading each would take two calls a file. A file that isn't in the cache is a ScanError, not a download."""
++    def lines_holding(self, url: str, commit: str, texts: Iterable[str], paths: Iterable[str]) -> list[tuple[str, str]]:
++        """(path, line) for each line that holds one of `texts`, in `paths`, files of `commit` already
++        fetched. One git call reads them all, where reading each would take two calls a file. A file that isn't in the
++        cache is a ScanError, not a download."""
 +        wanted = set(paths)
 +        if not wanted:
 +            return []
-+        endings = sorted({Path(path).suffix for path in wanted})
++        patterns = [part for text in texts for part in ("-e", text)]
++        endings = [f"*{ending}" for ending in sorted({Path(path).suffix for path in wanted})]
 +        found = self._git(
-+            "--no-lazy-fetch", "grep", "--name-only", "--text", "--fixed-strings", "-z", "-e", text, commit, "--", *(f"*{ending}" for ending in endings),
++            "--no-lazy-fetch", "grep", "--no-color", "--full-name", "--text", "--fixed-strings", "-z", *patterns, commit, "--", *endings,
 +            cwd=self.repo_dir(url), nothing_found=1,
 +        )
-+        return sorted(path for path in (entry.removeprefix(f"{commit}:") for entry in found.split("\0")) if path in wanted)
++        lines = []
++        for entry in found.split("\n")[:-1]:
++            path, named, line = entry.partition("\0")  # the rest of a line with a carriage return in it names no path
++            path = path.removeprefix(f"{commit}:")
++            if named and path in wanted:
++                lines.append((path, line))
++        return lines
 +
      def _missing(self, repo: Path, commit: str) -> set[str]:
          """The ids of the objects of `commit` that aren't in the cache, as a blob-less fetch leaves its files."""
 ````
 
 - [ ] **Step 4: Run them again, then the suite.** Expected: all pass.
-- [ ] **Step 5: Commit** `reap-scan: a #if walk that follows the file, and which files of a commit hold a text`
+- [ ] **Step 5: Commit** `reap-scan: a #if walk that follows the file, and the lines of a commit that hold a text`
 
 ### Task 3: The stored options
 
@@ -842,7 +924,7 @@ open: bool = False)`, `option_json(option) -> dict`, and `StoredCore.options: di
 
 **Interfaces:**
 - Consumes: `cpp.compiled`, `cpp.code_only`, `cpp.if_holds`, `cpp.without_comments`, `native.held`, `native.Pin`,
-  `Tree.holding` (Task 2), `CoreOption` (Task 3).
+  `Tree.lines_holding` (Task 2), `CoreOption` (Task 3).
 - Produces: `Set(rests_on, value="1")`, `Unset(absent_from, rests_on=())`, `Table(file, name, rests_on)`,
   `Open(rests_on, always=())`, `Options(file, headers=(), flags={}, filled={}, passed={})`,
   `OptionsReading(options, where, first_choice=())`, `read_options(tree: Tree, options: Options) -> OptionsReading`.
@@ -900,6 +982,9 @@ def test_each_list_type_gives_its_key_label_choices_and_default():
     # the oldest type's first choice is its default, and it gives no labels
     found = read(file('{ KeyA, "A: b; off|4:3|on" },\n', V0, above='static constexpr const char* KeyA = "core-a";'))
     assert found.options == {"core-a": CoreOption("A: b", "off", (("off", None), ("4:3", None), ("on", None)))}
+    # split as RetroArch splits it: at the first "; ", with no empty choice
+    assert read(file('{ "core_a", "A;b; off||on|" },\n', V0)).options == {"core_a": CoreOption("A;b", "off", (("off", None), ("on", None)))}
+    problem("options.h:5: core_a has no choice", file('{ "core_a", "A;off|on" },\n', V0))
 
 
 def test_the_list_is_chosen_by_its_type_not_its_name():
@@ -937,6 +1022,12 @@ def test_texts_are_joined_and_unescaped_as_c_does_and_a_list_may_leave_out_its_n
     (row(default='x ? "off" : "on"'), "options.h:5: x has no text"),
     (row(default='"off" ? "a" : "b"'), r"options.h:5: can't read '\?' here"),
     (row(default="SELF"), "options.h:5: SELF stands for itself"),
+    (row(label='"a\\0b"'), "options.h:5: can't read"),  # C ends the text at the 0
+    (row(label='"\\ud800"'), "options.h:5: can't read"),
+    (row(label='"\ufffd"'), "options.h:5: '\ufffd' isn't UTF-8"),  # what the git cache makes of a byte it can't decode
+    ("// c:\\dir\\\n" + row(), "options.h:5: a // comment that ends in a backslash"),  # which hides the row from C
+    ("#ifdef A\n#elifdef B\n#endif\n" + row(), "options.h:6: #elifdef, which this reader doesn't follow"),
+    ("#endif\n" + row(), "options.h:5: #endif without #if"),
 ], ids=lambda value: None if len(value) > 60 else value)
 def test_a_row_the_reader_cant_read_is_a_scanner_problem(rows, message):
     # two defines in place of the guard, so that the first row stays on line 5
@@ -978,6 +1069,7 @@ def test_the_last_define_or_undef_above_a_line_is_the_one_that_counts():
 
 
 def test_only_the_lists_own_conditions_are_asked():
+    problem("options.h:4: #endif without #if", file(row(), above="#endif\n#endif"))  # the first closes the guard
     assert list(read(file(row())).options) == ["core_a"]  # HAVE_NO_LANGEXTRA, below the list, is settled by nothing
     problem("options.h:5: asks for HAVE_NET, which nothing settles", file("#ifdef HAVE_NET\n#endif\n" + row()))
     # a list the build doesn't compile isn't the one it sends
@@ -992,6 +1084,22 @@ def test_a_name_stands_for_the_text_the_file_a_header_or_the_build_gives_it():
     assert read(text, {**JNI, "prefix.h": header}, **made).options == {"core-a": CoreOption("A", "2", (("1", None), ("2", None)))}
     made["flags"] = {"CORE_NAME": Set((("Android.mk", "-DHAVE_NET"),), '"built"')}
     assert list(read(text, {**JNI, "prefix.h": header}, **made).options) == ["built-a"]
+
+
+def test_a_constant_counts_where_the_build_compiles_it_and_two_are_a_scanner_problem():
+    rows = "{ Key, \"A; off|on\" },\n"
+    pointer, array = 'static const char* const Key = "core_x";\n', 'const char Key[] = "core_a";\n'
+    assert list(read(file(rows, V0, above=f"#ifdef PSP\n{pointer}#endif\n{array}"), JNI, flags=NET).options) == ["core_a"]
+    problem("Key has 2 texts this reader finds", file(rows, V0, above=pointer + array))
+
+
+def test_a_source_file_that_sets_a_name_the_build_files_settle_is_a_scanner_problem():
+    text, files = file(row()), {**JNI, "core.cpp": "int a;\r\n#  define PSP\r\n#include \"options.h\"\r\n", "other.h": "#undef HAVE_NET\n"}
+    problem(r"^core.cpp:2 \(PSP\), other.h:1 \(HAVE_NET\): sets a name the core's Options settles", text, files, flags=NET)
+    assert read(text, files, flags=NET, passed={"core.cpp": "a tool", "other.h": "a tool's"}).options
+    quiet = {**JNI, "core.cpp": "// #define PSP\n/*\n#define PSP\n*/\n#define PSP2 1\n#ifdef PSP\n#endif\n"}
+    assert read(text, quiet, flags=NET).options
+    assert read(text, {**JNI, "net.h": "#define HAVE_NET\n"}, headers=("net.h",), flags=NET).options  # a header it names is followed
 
 
 def test_a_flag_whose_build_line_has_gone_or_come_is_a_scanner_problem():
@@ -1013,6 +1121,16 @@ def test_choices_come_from_the_table_that_fills_them():
     filled = {"core_a": Table("presets.c", "_presets", FILL)}
     assert read(file(alone), files, flags=NET, filled=filled).options == {"core_a": CoreOption("A", "Grey", (("Grey", None), ('Green "2"', None)))}
     problem("core.c: .*, which core_a's choices rests on, matches nothing", file(alone), {**files, "core.c": ""}, flags=NET, filled=filled)
+    for rows, message in {  # a row left out unseen would leave a choice out
+        '{ "Grey", 1 }, ROW("Mine"), { "Red", 2 }': "presets.c:1: can't read 'ROW' between the rows of _presets",
+        '{ "Grey", 1 },\n#include "more.inc"\n{ "Red", 2 }': "presets.c:2: can't read '#' between the rows of _presets",
+        '{ "Grey" MORE, 1 }': "presets.c:1: a row of _presets that doesn't start with a text alone",
+        "{ 1 }": "presets.c:1: a row of _presets that doesn't start with a text alone",
+    }.items():
+        problem(message, file(alone), {**files, "presets.c": f"struct P _presets[] = {{ {rows} }};\n"}, flags=NET, filled=filled)
+    joined = {**files, "presets.c": 'struct P _presets[] = { { "Gr" "ey", 1 }, { "Red" } };\n'}
+    assert [value for value, _label in read(file(alone), joined, flags=NET, filled=filled).options["core_a"].values] == ["Grey", "Red"]
+    problem("presets.c:2: the build doesn't compile the table _presets", file(alone), {**files, "presets.c": f"#ifdef PSP\n{joined['presets.c']}#endif\n"}, flags=NET, filled=filled)
     problem("presets.c: declares 0 tables _presets, not one", file(alone), {**files, "presets.c": ""}, flags=NET, filled=filled)
 
 
@@ -1121,8 +1239,8 @@ class Options:
     """Where a core's options are read. `file` declares the list. `headers` are the files it takes text or a condition's
     names from, in the order the compiler meets them, all before the list. `flags` settles each name a condition asks for
     that no define does. `filled` says how the core fills an option's choices when it runs, by the option's key; a key
-    ending in * stands for every option it starts. `passed` names each other file that sends options, or its folder
-    (ending in /), with why it isn't read."""
+    ending in * stands for every option it starts. `passed` names each other file the sweep would stop on, or its
+    folder (ending in /), with why it doesn't count."""
 
     file: str
     headers: tuple[str, ...] = ()
@@ -1152,12 +1270,16 @@ _OWN_DEFINE = re.compile(rf"^[ \t]*#[ \t]*define[ \t]+{_SENDS}\w+", re.MULTILINE
 _C_FILES = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".m", ".mm")
 
 
-def _sent(tree: Tree, options: Options) -> set[str]:
-    """The calls the options file sends its options by, once no other C or C++ file of the tree sends any, but for those
-    the Spec passes over. A core sends its options by five named calls, so a list anywhere else shows here."""
+def _sweep(tree: Tree, options: Options) -> set[str]:
+    """The calls the options file sends its options by, once no other C or C++ file of the tree, but for those the Spec
+    passes over, does one of two things. It sends options: a core does by five named calls, so a list anywhere else shows
+    here. Or it defines or undefines a name of `flags`, which the build files then don't settle alone."""
     calls: set[str] = set()
-    others = []
-    for path in tree.holding(_SENDS, _C_FILES):
+    sends, defines = [], []
+    own_define = re.compile(rf"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({'|'.join(map(re.escape, options.flags)) or '(?!)'})(?!\w)", re.MULTILINE)
+    read = (options.file, *options.headers)
+    marked = {path for path, line in tree.lines_holding((_SENDS, *options.flags), _C_FILES) if _SENDS in line or (path not in read and own_define.match(line))}
+    for path in sorted(marked):
         if any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in options.passed):
             continue
         code = _OWN_DEFINE.sub(lambda found: " " * len(found[0]), code_only(tree.read(path)))
@@ -1165,12 +1287,16 @@ def _sent(tree: Tree, options: Options) -> set[str]:
         if path == options.file:
             calls = {call[0].removeprefix(_SENDS) for call in found}
         elif found:
-            others.append(f"{path}:{code.count(chr(10), 0, found[0].start()) + 1}")
-    if others:
+            sends.append(f"{path}:{code.count(chr(10), 0, found[0].start()) + 1}")
+        if path not in read:
+            defines += [f"{path}:{code.count(chr(10), 0, define.start()) + 1} ({define[1]})" for define in own_define.finditer(code)]
+    if sends:
         raise ScanError(
-            f"{', '.join(others)}: sends options to RetroArch, and the core's Options neither reads it nor passes it over: read what it sends, "
-            "and make it the file read or list it in `passed` with why"
+            f"{', '.join(sends)}: sends options to RetroArch, and the core's Options neither reads it "
+            "nor passes it over: read what it sends, and make it the file read or list it in `passed` with why"
         )
+    if defines:
+        raise ScanError(f"{', '.join(defines)}: sets a name the core's Options settles by the build files alone: find whether the options file sees it, and name it in `headers`, or in `passed` with why")
     if not calls:
         raise ScanError(f"{options.file}: sends no options to RetroArch now: find the file that does, and fix the core's Options")
     return calls
@@ -1207,6 +1333,9 @@ class _Source:
         self.file = file
         self.lines = without_comments(text.replace("\r\n", "\n").split("\n"), file)
         self.text = "\n".join(self.lines)
+        for number, (line, code) in enumerate(zip(self.lines, code_only(self.text).split("\n")), 1):
+            if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into the comment too
+                raise ScanError(f"{file}:{number}: a // comment that ends in a backslash, which this reader doesn't follow")
         self.defines: dict[str, list[_Define]] = {}
         self._conditions: list[tuple[int, str, str]] = []  # (line, word, the rest) of each #if, #elif, #else and #endif
         directives = []
@@ -1216,13 +1345,17 @@ class _Source:
                 continue
             word, rest = found.groups()
             directives.append((word, rest.split("//")[0].split()))
+            if word in ("elifdef", "elifndef"):
+                raise ScanError(f"{file}:{number}: #{word}, which this reader doesn't follow")
             if word in ("if", "ifdef", "ifndef", "elif", "else", "endif"):
                 self._conditions.append((number, word, rest))
             elif word in ("define", "undef"):
                 following = number
                 while rest.endswith("\\") and following < len(self.lines):
                     rest, following = rest[:-1] + "\n" + self.lines[following], following + 1
-                name, arguments, body = _DEFINE.match(rest).groups()  # C compiles no #define without a name
+                if (named := _DEFINE.match(rest)) is None:
+                    continue  # C compiles none without a name, so this is one the build passes by
+                name, arguments, body = named.groups()
                 self.defines.setdefault(name, []).append(_Define(number, body.strip() if word == "define" else None, bool(arguments)))
         # A header's own guard: its first directive, whose name the second defines, closed by the last.
         guarded = len(directives) > 2 and directives[0][0] == "ifndef" and directives[1] == ("define", directives[0][1]) and directives[-1][0] == "endif"
@@ -1235,6 +1368,8 @@ class _Source:
         for line, word, rest in self._conditions:
             if line >= number:
                 break
+            if word in ("endif", "elif", "else") and not open_:
+                raise ScanError(f"{self.file}:{line}: #{word} without #if")
             if word == "endif":
                 open_.pop()
             elif word in ("elif", "else"):
@@ -1317,8 +1452,14 @@ class _Build:
             raise ScanError(f"{where}: {name} is a macro that takes arguments, which this reader doesn't follow")
         elif define.body is not None:
             return define.body
-        constant = re.compile(rf'^\s*(?:(?:static|constexpr|inline|const)\s+)*char\s*(?:const\s*)?\*\s*(?:(?:const|constexpr)\s+)?{name}\s*=\s*("(?:\\.|[^"\\\n])*")\s*;', re.MULTILINE)
-        found = [match[1] for source in self.sources for match in constant.finditer(source.text)]
+        constant = re.compile(
+            rf'^[ \t]*(?:(?:static|constexpr|inline|const)\s+)*char\s*(?:const\s*)?(?:\*\s*(?:(?:const|constexpr)\s+)?{name}|{name}\s*\[\s*\])\s*=\s*("(?:\\.|[^"\\\n])*")\s*;',
+            re.MULTILINE,
+        )
+        found = [
+            match[1] for index, source in enumerate(self.sources) for match in constant.finditer(source.text)
+            if self.compiles(index, source.text.count("\n", 0, match.start()) + 1)
+        ]
         if len(found) != 1:
             raise ScanError(f"{where}: {name} has {'no text' if not found else f'{len(found)} texts'} this reader finds: name the header that defines it in the core's Options, or teach the reader")
         return found[0]
@@ -1351,14 +1492,17 @@ def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
 def _unescaped(quoted: str, where: str) -> str:
     """A C text's characters. Its \\x and octal escapes are bytes of UTF-8."""
 
+    if "\ufffd" in quoted:  # what the git cache leaves where the file's bytes aren't UTF-8
+        raise ScanError(f"{where}: {quoted!r} isn't UTF-8")
+
     def character(found: re.Match[str]) -> bytes:
         hexadecimal, octal, point, plain = found.groups()
         if hexadecimal or octal:
             value = int(hexadecimal, 16) if hexadecimal else int(octal, 8)
-            if value > 255:
+            if not 0 < value < 256:  # a 0 would end the text there
                 raise ScanError(f"{where}: can't read {found[0]}")
             return bytes([value])
-        if point:
+        if point and not 0xD800 <= int(point, 16) < 0xE000 and int(point, 16):
             return chr(int(point, 16)).encode()
         if plain not in _ESCAPES:
             raise ScanError(f"{where}: can't read {found[0]}")
@@ -1401,7 +1545,7 @@ class _Field:
 
 def read_options(tree: Tree, options: Options) -> OptionsReading:
     """The core's options, from the one list RetroArch takes."""
-    calls = _sent(tree, options)
+    calls = _sweep(tree, options)
     build = _Build(tree, options)
     kind, start, column = _list(build, calls)
     source = len(build.sources) - 1
@@ -1473,7 +1617,7 @@ def _list(build: _Build, calls: set[str]) -> tuple[str, int, int]:
         if found:
             end = found[0].end()
             return kind, source.text.count("\n", 0, end) + 1, end - (source.text.rfind("\n", 0, end) + 1)
-    raise ScanError(f"{source.file}: has no list of options")  # _sent found a call, so one type above answered
+    raise ScanError(f"{source.file}: has no list of options")  # _sweep found a call, so one type above answered
 
 
 def _braced(tokens: Iterator[_Token], file: str, start: int) -> list[_Field]:
@@ -1522,8 +1666,8 @@ def _row(fields: list[_Field], layout: _Layout, at: str) -> tuple[str, str, str 
     if not label:
         raise ScanError(f"{at}: {key} has no label")
     if layout.values is None:
-        label, semicolon, choices = label.partition(";")
-        values = [(value, None) for value in choices.lstrip().split("|")] if semicolon else []
+        label, _, choices = label.partition("; ")
+        values = [(value, None) for value in choices.split("|") if value]
         return key, label, values[0][0] if values else None, values
     listed = fields[layout.values].value
     if not isinstance(listed, list):
@@ -1557,13 +1701,23 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
     end = heads[0].end()
     start, column = source.text.count("\n", 0, end) + 1, end - (source.text.rfind("\n", 0, end) + 1)
     walk = compiled(source.lines, start - 1, len(source.lines) - 1, lambda expression, number: build.holds(0, expression, number), table.file, follows_file=True)
-    values, depth, opened = [], 0, False
+    if not build.compiles(0, source.text.count("\n", 0, heads[0].start()) + 1):
+        raise ScanError(f"{table.file}:{start}: the build doesn't compile the table {table.name}")
+    values: list[tuple[str, str | None]] = []
+    depth, row = 0, None  # `row`: the first text of the row that is open, None once it is whole
     for token in build.tokens((number, line[column:] if number == start else line) for number, line in walk):
-        if opened and token.kind != "text":
-            raise ScanError(f"{table.file}:{token.line}: a row of {table.name} that doesn't start with a text")
-        if opened:
-            values.append((token.text, None))
-        opened = token.kind == "{" and depth == 0
+        where = f"{table.file}:{token.line}"
+        if row is not None and token.kind == "text":
+            row += token.text
+        elif row is not None:
+            if not row or token.kind not in (",", "}"):
+                raise ScanError(f"{where}: a row of {table.name} that doesn't start with a text alone")
+            values.append((row, None))
+            row = None
+        elif depth == 0 and token.kind not in ("{", "}", ","):
+            raise ScanError(f"{where}: can't read {token.text!r} between the rows of {table.name}")
+        if depth == 0 and token.kind == "{":
+            row = ""
         depth += {"{": 1, "}": -1}.get(token.kind, 0)
         if depth < 0:
             return values
@@ -1654,12 +1808,18 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +_A5200_OUT = ((_A5200, r"^\s*video_cb\(dst, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT, pitch\);"),)
  
  _BLUEMSX_OPTIONS = ("libretro_core_options.h", "option_defs_us_v2")  # of its two lists, the one RetroArch takes
-@@ -354,4 +358,162 @@
+@@ -354,4 +358,181 @@
  _JAGUAR_SCALE = _default(_JAGUAR_OPTIONS, "virtualjaguar_internal_resolution", "1x")
  
 +# What each core's Android arm64 build defines of the names its options file asks about. A build is its jni/Android.mk (mGBA's
 +# is its CMakeLists.txt), the makefiles that includes, and the variables its .gitlab-ci.yml passes.
++# Where a makefile's variable decides, the line is the last that sets it (`_last`), so that a later one shows.
 +_SAMPLES = "libretro-common's example cores, which no core's build compiles"
++
++
++def _last(variable: str) -> str:
++    """The end of a pattern for a line that sets a makefile's variable, that no line further down sets again."""
++    return rf"(?![\s\S]*^\s*{variable}\s*[:?+]?=)"
 +
 +
 +def _unset(files: tuple[str, ...], *names: str) -> dict[str, Set | Unset]:
@@ -1671,14 +1831,14 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +_GAMBATTE_SET = Options(
 +    "libgambatte/libretro/libretro_core_options.h",
 +    flags={
-+        "HAVE_NETWORK": Set(((_GAMBATTE_JNI, r"^HAVE_NETWORK := 1$"), (_GAMBATTE_JNI, r"^ifeq \(\$\(HAVE_NETWORK\),1\)\n\s*COREFLAGS \+= -DHAVE_NETWORK$"))),
++        "HAVE_NETWORK": Set(((_GAMBATTE_JNI, r"^HAVE_NETWORK := 1$" + _last("HAVE_NETWORK")), (_GAMBATTE_JNI, r"^ifeq \(\$\(HAVE_NETWORK\),1\)\n\s*COREFLAGS \+= -DHAVE_NETWORK$"))),
 +        **_unset((_GAMBATTE_JNI, "libgambatte/libretro/jni/Application.mk", "Makefile.common"), "PS2", "PSP", "VITA", "_3DS", "DINGUX"),
 +    },
 +)
 +
 +
 +def _gx_flag(define: str) -> Set:
-+    return Set((("libretro/jni/Android.mk", rf"^COREFLAGS := .* -D{define}(?= )"),))
++    return Set((("libretro/jni/Android.mk", rf"^COREFLAGS := .* -D{define}(?= )(?![\s\S]*-U{define.partition('=')[0]}\b)"),))
 +
 +
 +_GX_SET = Options(  # the file defines HAVE_OVERCLOCK and HAVE_EQ itself, from the first two
@@ -1690,19 +1850,25 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +)
 +
 +_VB_JNI = "jni/Android.mk"
++_VB_CI = (".gitlab-ci.yml", r"^android-arm64-v8a:\n  extends:\n    - \.libretro-android-jni-arm64-v8a\n    - \.core-defs\n(?!  )")  # and sets neither, as other jobs do
 +_VB_SET = Options(
 +    "libretro_core_options.h",
 +    headers=("libretro_vr.h",),  # which works out VB_VR_ENABLED. The options file doesn't include it; libretro.cpp includes it first
 +    flags={
-+        "HAVE_VR": Set(((_VB_JNI, r"^HAVE_VR\s+\?= 1$"), (_VB_JNI, r"^ifeq \(\$\(HAVE_VR\),1\)\n\s*COREFLAGS \+= -DHAVE_VR$"))),
-+        "HAVE_OPENGLES2": Set(((_VB_JNI, r"^HAVE_GLES\s+\?= 1$"), (_VB_JNI, r"^ifeq \(\$\(HAVE_GLES\),1\)\n\s*COREFLAGS \+= -DHAVE_OPENGLES2$"))),
-+        "WANT_32BPP": Set(((_VB_JNI, r"^NEED_BPP\s+:= 32$"), ("Makefile.common", r"^ifeq \(\$\(NEED_BPP\), 32\)\nFLAGS \+= -DWANT_32BPP$"))),
-+        **_unset((_VB_JNI, "jni/Application.mk"), "HAVE_OPENGL"),
++        "HAVE_VR": Set(((_VB_JNI, r"^HAVE_VR\s+\?= 1$" + _last("HAVE_VR")), _VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_VR\),1\)\n\s*COREFLAGS \+= -DHAVE_VR$"))),
++        "HAVE_OPENGLES2": Set(((_VB_JNI, r"^HAVE_GLES\s+\?= 1$" + _last("HAVE_GLES")), _VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_GLES\),1\)\n\s*COREFLAGS \+= -DHAVE_OPENGLES2$"))),
++        "WANT_32BPP": Set(((_VB_JNI, r"^NEED_BPP\s+:= 32$" + _last("NEED_BPP")), ("Makefile.common", r"^ifeq \(\$\(NEED_BPP\), 32\)\nFLAGS \+= -DWANT_32BPP$"))),
++        "HAVE_OPENGL": Unset((_VB_JNI, "jni/Application.mk"), (
++            _VB_CI, ("libretro.cpp", r'\A(?:(?!#include "libretro_core_options\.h")[\s\S])*?^#include "libretro_vr\.h"$'),  # the header before the options
++        )),
 +    },
 +)
 +
 +_MGBA_CMAKE = "CMakeLists.txt"
-+_MGBA_COLORS = ((_MGBA_CMAKE, r'^\s*set\(LIBRETRO_COLOR_DEFINES "COLOR_16_BIT;COLOR_5_6_5"\)\n\s*if\(PS2\)$'),)
++_MGBA_COLORS = ((  # set, changed for the PS2 alone, and passed on
++    _MGBA_CMAKE, r'^\s*set\(LIBRETRO_COLOR_DEFINES "COLOR_16_BIT;COLOR_5_6_5"\)\n\s*if\(PS2\)\n(?:(?!\s*endif).*\n)*\s*endif\(\)\n'
++                 r"(?:(?!.*LIBRETRO_COLOR_DEFINES).*\n)*.*COMPILE_DEFINITIONS .*\$\{LIBRETRO_COLOR_DEFINES\}",
++),)
 +_MGBA_SET = Options(
 +    _MGBA_OPTIONS,
 +    flags={name: Set(_MGBA_COLORS) for name in ("COLOR_16_BIT", "COLOR_5_6_5")},
@@ -1724,10 +1890,10 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +_N64_ARM64 = r"^else ifeq \(\$\(TARGET_ARCH_ABI\),arm64-v8a\)\n(?:(?!else|endif).*\n)*?"  # on through the arm64 build's own lines
 +
 +
-+def _n64_part(variable: str, name: str = "") -> Set:
-+    """A part of the core that jni/Android.mk turns on for arm64, and what Makefile.common defines for it."""
-+    name = name or variable
-+    return Set(((_N64_JNI, rf"{_N64_ARM64}\s*{variable} = 1$"), (_N64_MAKE, rf"^ifeq \(\$\({variable}\), ?1\)\n(?:(?!endif).*\n)*?\s*CXXFLAGS\s*\+= .*-D{name}\b")))
++def _n64_part(variable: str, passed_on: str) -> Set:
++    """A part of the core that jni/Android.mk turns on for arm64, and the line of Makefile.common that defines its name for C,
++    since libretro.c includes the options file."""
++    return Set(((_N64_JNI, rf"{_N64_ARM64}\s*{variable} = 1$" + _last(variable)), (_N64_MAKE, passed_on)))
 +
 +
 +_N64_SET = Options(
@@ -1736,12 +1902,12 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +    flags={
 +        "HAVE_OPENGLES": Set((*_N64_GLES3, (_N64_MAKE, r"^\s*GLFLAGS \+= -DEGL -DHAVE_OPENGLES -DHAVE_OPENGLES3 -DGLES3$"))),
 +        "HAVE_OPENGLES2": Unset((_N64_JNI, ".gitlab-ci.yml"), (*_N64_GLES3, (_N64_MAKE, r"^else ifeq \(\$\(GLES\),1\)\n\s*GLFLAGS \+= -DEGL -DHAVE_OPENGLES -DHAVE_OPENGLES2 -DGLES2$"))),
-+        "HAVE_THR_AL": _n64_part("HAVE_THR_AL"),
-+        "HAVE_PARALLEL_RDP": _n64_part("HAVE_PARALLEL_RDP"),
-+        "HAVE_PARALLEL_RSP": Set(((_N64_JNI, rf"{_N64_ARM64}\s*HAVE_PARALLEL_RSP = 1$"), (_N64_MAKE, r"^\s*CXXFLAGS \+= -DHAVE_PARALLEL_RSP -DPARALLEL_INTEGRATION$"))),
-+        "HAVE_LLE": Set(((_N64_JNI, rf"{_N64_ARM64}\s*LLE = 1$"), (_N64_JNI, r"^ifeq \(\$\(LLE\), 1\)\n\s*COREFLAGS \+= -DHAVE_LLE$"))),
++        "HAVE_THR_AL": _n64_part("HAVE_THR_AL", r"^ifeq \(\$\(HAVE_THR_AL\), 1\)\nCFLAGS\s*\+= -DHAVE_THR_AL$"),
++        "HAVE_PARALLEL_RDP": _n64_part("HAVE_PARALLEL_RDP", r"^ifeq \(\$\(HAVE_PARALLEL_RDP\),1\)\n(?:(?!endif).*\n)*?\s*CFLAGS\s*\+= .*-DHAVE_PARALLEL_RDP$"),
++        "HAVE_PARALLEL_RSP": _n64_part("HAVE_PARALLEL_RSP", r"^\s*CFLAGS \+= -DHAVE_PARALLEL_RSP "),
++        "HAVE_LLE": Set(((_N64_JNI, rf"{_N64_ARM64}\s*LLE = 1$" + _last("LLE")), (_N64_JNI, r"^ifeq \(\$\(LLE\), 1\)\n\s*COREFLAGS \+= -DHAVE_LLE$"))),
 +        "DYNAREC": Set((
-+            (_N64_JNI, rf"{_N64_ARM64}\s*WITH_DYNAREC := aarch64$"),
++            (_N64_JNI, rf"{_N64_ARM64}\s*WITH_DYNAREC := aarch64$(?!(?:.*\n)*?endif\n[\s\S]*^\s*WITH_DYNAREC\s*[:?]?=)"),  # nor set again below the block
 +            (_N64_MAKE, r"^ifeq \(\$\(WITH_DYNAREC\), aarch64\)\n\s*DYNAREC_USED = 1$"),
 +            (_N64_MAKE, r"^ifeq \(\$\(DYNAREC_USED\),0\)\nelse\n\s*DYNAFLAGS \+= -DDYNAREC "),
 +        )),
@@ -1753,6 +1919,7 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +_PICO_JNI = "jni/Android.mk"
 +_PICO_SET = Options(_PICO_OPTIONS, flags={"DRC_SH2": Unset((_PICO_JNI, "jni/Application.mk"), (
 +    (_PICO_JNI, r"^use_sh2drc\s*:= 0$"),
++    (_PICO_JNI, r"^\s*use_sh2drc\s*:= 1$"),  # once, and that is
 +    (_PICO_JNI, r"^ifeq \(\$\(TARGET_ARCH\),arm\)\n(?:(?!endif).*\n)*?\s*use_sh2drc\s*:= 1$"),  # the 32-bit build's
 +    ("platform/common/common.mak", r'^ifeq "\$\(use_sh2drc\)" "1"\nDEFINES \+= DRC_SH2$'),
 +))})
@@ -1763,6 +1930,7 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +    headers=("retrodep/archdep.h", "libretro/libretro-core.h"),
 +    flags={
 +        "__X64SC__": Set((
++            ("jni/Android.mk", r"^EMUTYPE\s+\?= x64$" + _last("EMUTYPE")),
 +            (".gitlab-ci.yml", r"^\s*- CORENAME: vice_x64sc\n\s*EMUTYPE: x64sc$"),
 +            ("Makefile.common", r"^else ifeq \(\$\(EMUTYPE\), x64sc\)\n\s*include \$\(CORE_DIR\)/Makefile\.x64sc$"),
 +            ("Makefile.x64sc", r"^COMMONFLAGS \+= -D__X64SC__$"),
@@ -1772,7 +1940,9 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +            "__WIN32__", "PSP", "VITA", "__SWITCH__", "DINGUX",
 +        ),
 +        "HAVE_RESID33": Unset(  # Makefile.x64sc passes it on, from a variable nothing in the repository sets
-+            ("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), (("Makefile.x64sc", r"^ifeq \(\$\(HAVE_RESID33\), 1\)$"),),
++            ("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), ((
++                "Makefile.x64sc", r"\A(?![\s\S]*^\s*HAVE_RESID33\s*[:?]?=)[\s\S]*?^ifeq \(\$\(HAVE_RESID33\), 1\)\nCOMMONFLAGS \+= -DHAVE_RESID33$",
++            ),),
 +        ),
 +    },
 +    filled={
@@ -1793,6 +1963,9 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +    _JAGUAR_OPTIONS,
 +    filled={"virtualjaguar_netlink_host": Open((  # the players it finds on the network join the ones listed
 +        (_JAGUAR, r"^\s*option_defs_us\[idx\]\.values\[n\]\.value = netlink_peer_value\[i\];"),
++        # the two calls that send the list again, this one's and the one with help amended, and no third
++        (_JAGUAR, r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options_us\);(?:(?!RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,)[\s\S])*"
++                  r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &explain_opts\);(?![\s\S]*RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,)"),
 +    ))},
 +    passed={
 +        _JAGUAR: "it sends the options file's own list again, with a network player's address added or a help text amended",
@@ -1807,7 +1980,7 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +    "yabause/src/libretro/libretro.c",
 +    flags={
 +        "DYNAREC_DEVMIYAX": Set((
-+            (_SATURN_JNI, r"^else ifeq \(\$\(TARGET_ARCH_ABI\),arm64-v8a\)\n\s*DYNAREC_DEVMIYAX = 1$"),
++            (_SATURN_JNI, r"^else ifeq \(\$\(TARGET_ARCH_ABI\),arm64-v8a\)\n\s*DYNAREC_DEVMIYAX = 1$" + _last("DYNAREC_DEVMIYAX")),
 +            (_SATURN_MAKE, r"^ifeq \(\$\(DYNAREC_DEVMIYAX\), 1\)\n\s*FLAGS \+= -DDYNAREC_DEVMIYAX=1$"),
 +        )),
 +        **_unset((_SATURN_JNI, "yabause/src/libretro/jni/Application.mk", _SATURN_MAKE), "__APPLE__"),
@@ -1817,40 +1990,42 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +
  # reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
  # aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
-@@ -364,4 +526,5 @@
+@@ -364,4 +545,5 @@
              Read(_A5200, r"^\s*info->geometry\.aspect_ratio = ([\d.]+)f / ([\d.]+)f;"),
          )},
 +        options=Options("libretro/libretro_core_options.h"),
      ),
      "bluemsx": Spec(
-@@ -376,4 +539,5 @@
+@@ -376,4 +558,5 @@
              )),
          )),
 +        options=Options(_BLUEMSX_OPTIONS[0]),
      ),
      "fbneo": Spec(
-@@ -389,4 +553,5 @@
+@@ -389,4 +572,5 @@
          "https://github.com/libretro/gambatte-libretro.git", "master", _GAMBATTE,
          native={"nintendo_game_boy": _GAMBATTE_GAME_BOY, "nintendo_game_boy_color": _GAMBATTE_GAME_BOY},
 +        options=_GAMBATTE_SET,
      ),
      "genesis_plus_gx": Spec(
-@@ -396,4 +561,5 @@
+@@ -396,4 +580,5 @@
              "sega_master_system": _GX_8_BIT, "sega_sg_1000": _GX_8_BIT,
          },
 +        options=_GX_SET,
      ),
      "handy": Spec(
-@@ -408,4 +574,8 @@
+@@ -408,4 +593,10 @@
              )),
          )},
 +        options=Options(
 +            "libretro/libretro_core_options.h",
-+            flags=_unset(("jni/Android.mk", "jni/Application.mk"), "FRONTEND_SUPPORTS_XRGB8888"),  # Makefile, the desktop build, sets it
++            flags={"FRONTEND_SUPPORTS_XRGB8888": Unset(  # Makefile, the desktop build, sets it, and Makefile.common puts it in FLAGS
++                ("jni/Android.mk", "jni/Application.mk"), (("jni/Android.mk", r"^COREFLAGS := -DANDROID (?!.*\$\(FLAGS\)).* \$\(INCFLAGS\)$(?![\s\S]*\$\(FLAGS\))"),),
++            )},
 +        ),
      ),
      "mame2003_plus": Spec(
-@@ -416,8 +586,10 @@
+@@ -416,8 +607,10 @@
          "https://github.com/libretro/beetle-ngp-libretro.git", "master", "libretro.c",
          native={"snk_neo_geo_pocket": _NEO_GEO_POCKET, "snk_neo_geo_pocket_color": _NEO_GEO_POCKET},
 +        options=Options("libretro_core_options.h"),
@@ -1861,13 +2036,13 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +        options=Options(_PCE_OPTIONS),
      ),
      "mednafen_supergrafx": Spec(
-@@ -431,4 +603,5 @@
+@@ -431,4 +624,5 @@
              "nec_turbografx_16": _SUPERGRAFX_PC_ENGINE, "nec_turbografx_cd": _SUPERGRAFX_PC_ENGINE,
          },
 +        options=Options(_PCE_OPTIONS),
      ),
      "mednafen_vb": Spec(
-@@ -439,8 +612,10 @@
+@@ -439,8 +633,10 @@
              Stated(384 / 224, (("libretro.cpp", r"^\s*info\.geometry\.aspect_ratio = \(float\) width / \(float\) height;"), *_VIRTUAL_BOY_OUT)),
          )},
 +        options=_VB_SET,
@@ -1878,67 +2053,67 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 +        options=Options(_MESEN_OPTIONS),
      ),
      "mesen-s": Spec(
-@@ -450,4 +625,5 @@
+@@ -450,4 +646,5 @@
              "nintendo_super_game_boy": _MESEN_S_SUPER_GAME_BOY,
          },
 +        options=Options(_MESEN_S),
      ),
      "mgba": Spec(
-@@ -471,4 +647,5 @@
+@@ -471,4 +668,5 @@
              ),
          },
 +        options=_MGBA_SET,
      ),
      "mupen64plus_next": Spec(
-@@ -483,4 +660,5 @@
+@@ -483,4 +681,5 @@
              )),
          )},
 +        options=_N64_SET,
      ),
      "neocd": Spec(
-@@ -513,4 +691,5 @@
+@@ -513,4 +712,5 @@
              ),
          },
 +        options=_PICO_SET,
      ),
      "pokemini": Spec(
-@@ -521,4 +700,5 @@
+@@ -521,4 +721,5 @@
              Stated(96 / 64, ((_POKEMINI, r"^\s*info->geometry\.aspect_ratio = \(float\)video_width / \(float\)video_height;"), _POKEMINI_WIDTH, _POKEMINI_HEIGHT)),
          )},
 +        options=Options("libretro/libretro_core_options.h", flags=_unset(("jni/Android.mk", "jni/Application.mk", "build/Makefile.common"), "_3DS")),
      ),
      "prosystem": Spec(
-@@ -529,4 +709,5 @@
+@@ -529,4 +730,5 @@
              Read(_PROSYSTEM, r"^\s*info->geometry\.aspect_ratio = ([\d.]+) / ([\d.]+);"),
          )},
 +        options=Options("core/libretro_core_options.h"),
      ),
      "snes9x": Spec(
-@@ -545,4 +726,5 @@
+@@ -545,4 +747,5 @@
              )),
          )},
 +        options=Options(_SNES9X_OPTIONS),
      ),
      "stella": Spec(
-@@ -566,4 +748,5 @@
+@@ -566,4 +769,5 @@
              )),
          )},
 +        options=Options(_STELLA),
      ),
      "vice_x64sc": Spec(
-@@ -592,4 +775,5 @@
+@@ -592,4 +796,5 @@
              )),
          )},
 +        options=_VICE_SET,
      ),
      "virtualjaguar": Spec(
-@@ -604,4 +788,5 @@
+@@ -604,4 +809,5 @@
              )),
          )},
 +        options=_JAGUAR_SET,
      ),
      "yabasanshiro": Spec(
-@@ -611,4 +796,5 @@
+@@ -611,4 +817,5 @@
              ("yabause/src/libretro/libretro.c", r'"Resolution Mode \(restart\); original\|'),
          ))},
 +        options=_SATURN_SET,
@@ -1951,7 +2126,8 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 
 ### Task 6: The report and the commands
 
-**Files:** Modify `src/reap/scan/cores.py`, `src/reap/scan/cli.py`. Test: `tests/test_scan_cores.py`, `tests/test_scan_cli.py`
+**Files:** Modify `src/reap/scan/cores.py`, `src/reap/scan/cli.py`, `src/reap/config/validate.py` (a docstring). Test:
+`tests/test_scan_cores.py`, `tests/test_scan_cli.py`
 
 **Interfaces:** Consumes `read_options`, `OptionsReading`, `Spec.options`, `option_json`. Produces
 `cores.options(tree, spec) -> OptionsReading | None`, `cores.compare(…, natives, read=None)`, `CoreReport.options`,
@@ -2022,8 +2198,8 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
 @@ -593,9 +594,16 @@
          """Nothing to bring: read has every file."""
  
-+    def holding(self, url, commit, text, paths):
-+        return sorted(path for path in paths if text in self.read(url, commit, path))
++    def lines_holding(self, url, commit, texts, paths):
++        return [(path, line) for path in paths for line in self.read(url, commit, path).split("\n") if any(text in line for text in texts)]
 +
 +    def paths(self, url, commit, prefix=""):
 +        return sorted(self.heads[commit.removesuffix("-head")])
@@ -2311,6 +2487,21 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
  
 ````
 
+**`src/reap/config/validate.py`**
+
+````diff
+--- a/src/reap/config/validate.py
++++ b/src/reap/config/validate.py
+@@ -363,6 +363,5 @@
+ 
+ def _check_options(value, here, problems) -> None:
+-    """`cores.<core>.options`: a map, refused for now. A core's options would be checked against its stored facts, which
+-    hold none until core options are read from its source (`options` is null on every stored core)."""
++    """`cores.<core>.options`: a map, refused for now: nothing checks one against the core's stored options, or writes it."""
+     if not isinstance(value, dict):
+         problems.add(f"{here}.options: expected a map")
+````
+
 - [ ] **Step 4: Run them again, then the suite.** Expected: all pass.
 - [ ] **Step 5: Commit** `reap-scan cores: options read, compared and accepted, and three cores' said to be unread`
 
@@ -2330,3 +2521,16 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
   that core: the report says Changed and New, and exits 0.
 - [ ] **Step 5: Run the suite on 3.13 and 3.11.** Expected: the same count, all pass.
 - [ ] **Step 6: Commit** `cores: the options of 21 cores, read at their branches' heads`
+
+### Task 8: Closing the run
+
+**Files:** Modify `tasks/2026-12-25-core-options-reader.md`, `tasks/backlog.md`
+
+The orchestrating session does this one, after the independent review.
+
+- [ ] **Step 1: The backlog.** Drop the lines this settles: the seven pieces' line loses piece 1; piece 1's own line; the
+  options-reader half of the copy-library line; `#elifdef`; the research's "7 of the 24 cores". Reword the ones it makes stale:
+  `_check_options` (its message is piece 3's to replace, and now says what isn't so), `--reviewed` for a branch. Update the
+  `library_name` reader's line, still open. Add what the review leaves.
+- [ ] **Step 2: The task file.** Status, stamps from `date`, progress, what is open.
+- [ ] **Step 3: Commit** `core options piece 1 record: the run, and the backlog lines it settles and leaves`

@@ -1,8 +1,8 @@
 # Core options, piece 1: the reader for 21 cores
 
 ## Status: In progress
-Started: 2026-12-25 19:01 CST · Updated: 2026-12-25 19:16 CST
-The plan is written (`plans/2026-12-25-core-options-1-reader.md`) from code that ran in a scratch copy; its pre-flight is next.
+Started: 2026-12-25 19:01 CST · Updated: 2026-12-25 19:33 CST
+The pre-flight is done and its findings are in the plan; the build on this branch is next.
 
 ## Goal
 Piece 1 of `plans/2026-12-25-core-options-design.md` (approved 2026-12-25) and only that: `reap-scan cores scan` reads
@@ -31,6 +31,11 @@ MAME 2003-Plus and NeoCD (piece 7) are reported as unread. No device. Brief: `ta
   of each gave "No change."; the suite passes there on 3.13 and 3.11 (2755 and 1 skipped each, before one more test). 32
   deliberate breakages: two survived, one harmless and one a missing test, whose writing found a bug (a name the file
   `#undef`s still took the build's text in a row). Both fixed.
+- 2026-12-25 19:33 CST: the pre-flight (a fresh Opus agent, its own copy) applied the plan with no reject and found no wrong value and no wrong
+  build judgement today, but eight Important holes in what would stop a later change. All eight are fixed in the plan, with
+  every Minor that could go wrong silently; the plan's Status lists them. 26 plausible upstream edits replayed on the real
+  sources each stop the scan (one slipped at first and its line was changed). 49 deliberate breakages of the code: 47 caught, 2
+  change nothing. The draft's suite: 2766 passed, 1 skipped, on 3.13 and 3.11.
 
 ## Findings
 - Today's `reap-scan cores scan` reads 20 of the 21 at their heads. **a5200 has moved** (`5ebcb90`): the line its frame size
@@ -41,3 +46,5 @@ MAME 2003-Plus and NeoCD (piece 7) are reported as unread. No device. Brief: `ta
 - The only condition around any of the lists is the header's own include guard.
 
 ## Open / blocked
+- Stella's branch moved twice in the hour this was written. A core whose source reworks a line its `Spec` rests on stops the
+  scan, which is the design; `accept` for the rest goes on.
