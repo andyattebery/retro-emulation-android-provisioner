@@ -22,6 +22,8 @@ from reap.settings.wanted import (
     Instruction, KeyChange, Note, Scoped, app_wanted, frontend_changes, rescope, your_folder,
 )
 
+Unsized = Callable[[StoredCore, str, Scoped], str | None]  # reap.settings.options.CoreOptions.unsized
+
 # A core's and a system's files in a layered stack (writing.md#es-de-and-retroarchs-cores): which ones, from the config
 # and the facts alone, with no device call.
 
@@ -146,13 +148,16 @@ def _with_settings(
     )
 
 
-def _frame(stored: StoredCore, core: str, system: str, screen: Screen | None) -> Fit:
+def _frame(stored: StoredCore, core: str, system: str, screen: Screen, scoped: Scoped, unsized: Unsized) -> Fit:
     """What the rules go by for one system: the frame its core draws it at. A pair reap's facts have no entry for wasn't
-    read, which isn't the same as a system with no one size."""
+    read, which isn't the same as a system with no one size. Nor is the frame known where an option it goes by has another
+    value than it was read at, which `unsized` says."""
     if system not in stored.native:
         return Fit(screen, missing=f"the size {core} draws {system} at isn't known")
-    native = stored.native[system].native
-    return Fit(screen, native, per_game=native is None)
+    frame = stored.native[system]
+    if frame.at and (why := unsized(stored, system, scoped)) is not None:
+        return Fit(screen, missing=f"the size {core} draws {system} at isn't known{why}")
+    return Fit(screen, frame.native, per_game=frame.native is None)
 
 
 @dataclass(frozen=True)
@@ -209,7 +214,7 @@ def _own_missing(reads: Reads, wanted: list[KeyChange | Instruction | Note], pen
 def _scoped(
     apps: Apps, settings: dict[str, Setting], run: DeviceRun, reads: Reads, work: AppWork,
     wanted: list[KeyChange | Instruction | Note], arrangement: Arrangement | None, storage: str, screen: Screen | None,
-    pending: dict[str, str], looks: Looks | None = None,
+    pending: dict[str, str], unsized: Unsized, looks: Looks | None = None,
 ) -> list[KeyChange | Note]:
     """The app's changes in the files of its scoped places, one file per scope value
     (docs/topics/writing.md#es-de-and-retroarchs-cores): a frontend's emulator for each enabled system, and the
@@ -217,7 +222,8 @@ def _scoped(
     isn't there yet, none: a scoped file is created only once the app's first run has made its own files. Then a
     change that would be written (one whose value differs from what applies without the file) gives one note in
     place of the work, its notes included; with none such, the work's notes stand alone. An own file inside a
-    `pending` place isn't asked for: it's neither read nor written until you pick it. `looks` is the app's looks, for
+    `pending` place isn't asked for: it's neither read nor written until you pick it. `unsized` says why a core's options
+    leave a system with no frame to go by (reap.settings.options). `looks` is the app's looks, for
     one whose mapping has a shader block: each level's switch goes into that level's changes, and its presets are
     gathered there (reap.settings.shaders)."""
     key, mapping = work.key, work.mapping
@@ -225,7 +231,7 @@ def _scoped(
     got: list[KeyChange | Note] = []
     if mapping.emulator is not None:
         got += _frontend(apps, run, key, mapping)
-    got += _layered(apps, settings, run, reads, work, wanted, arrangement, storage, screen, look=not missing, looks=looks)
+    got += _layered(apps, settings, run, reads, work, wanted, arrangement, storage, screen, unsized, look=not missing, looks=looks)
     if not missing:
         return got
     shaders = looks is not None and looks.wants()
@@ -239,7 +245,7 @@ def _scoped(
 def _layered(
     apps: Apps, settings: dict[str, Setting], run: DeviceRun, reads: Reads, work: AppWork,
     wanted: list[KeyChange | Instruction | Note], arrangement: Arrangement | None, storage: str, screen: Screen | None,
-    look: bool, looks: Looks | None = None,
+    unsized: Unsized, look: bool, looks: Looks | None = None,
 ) -> list[KeyChange | Note]:
     """The cores' and systems' settings in a layered stack: for each core of the enabled systems the app runs, the
     file of its `core` place, then each of its systems' files of the `content_folder` place, both the `stack` places
@@ -269,7 +275,7 @@ def _layered(
             continue
         source = facts.places[core_place].keys_from
         levels, no_folder = _levels(apps, settings, run, work, core, stored, on_core, folder_place is not None,
-                                    _below(wanted, source), arrangement, storage, screen)
+                                    _below(wanted, source), arrangement, storage, screen, unsized)
         located = reads.located(core_place, Scoped(library_name=stored.library_name))
         if located.path is None and located.how == "unknown" and off is not None:
             def holds(key_path: tuple[str, ...], value: str) -> bool:  # none of these files is read: the app's own is what applies
@@ -374,7 +380,7 @@ def _holds_in(reads: Reads, place: str, scoped: Scoped, key: tuple[str, ...], th
 def _levels(
     apps: Apps, settings: dict[str, Setting], run: DeviceRun, work: AppWork, core: str, stored: StoredCore,
     systems: list[tuple[str, dict]], per_folder: bool, app_below: dict[tuple[str, tuple[str, ...]], str],
-    arrangement: Arrangement | None, storage: str, screen: Screen | None,
+    arrangement: Arrangement | None, storage: str, screen: Screen | None, unsized: Unsized,
 ) -> tuple[list[_Level], list[Note]]:
     """What reap wants in one core's files, from the config and the facts alone: the core's level first, over the app's
     wanted values (`app_below`), then, for an app with a file `per_folder`, each of its `systems`' over the core's. A
@@ -386,7 +392,10 @@ def _levels(
 
     def level(system: str | None, below: dict[tuple[str, tuple[str, ...]], str], scoped: Scoped) -> _Level:
         effects = effective(run.resolved, settings, app=key, core=core, system=system)
-        fit = Fit(screen) if system is None else _frame(stored, core, system, screen)
+        ruled = any(settings[name].rule_for(each.value) is not None for name, each in effects.items() if name in work.mapping.settings)
+        fit = Fit(screen)
+        if system is not None and screen is not None and ruled:  # else nothing goes by the frame, and no options file is read for it
+            fit = _frame(stored, core, system, screen, scoped, unsized)
         changes = app_wanted(key, work.mapping, apps.stored(key), settings, effects, arrangement, storage=storage, fit=fit,
                              raw=work.raw, level=True)
         name, label = (core, f"cores.{core}") if system is None else (system, f"systems.{system}")

@@ -455,18 +455,19 @@ class SettingsStep:
                 replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
             ]
             wanted += _system_files(run, reads, work, yours, rom_folders)
+            missing = _own_missing(reads, wanted, pending)
+            shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
+            options = core_options(self.apps, run, reads, work, missing, shown_roms)  # first: the frame a core draws goes by them
             looks = begin(self.apps, run, reads, work, info)  # an app that takes a look from its own shader pack
             if looks is not None:
                 wanted += looks.for_app(effects, wanted)
             scoped = _scoped(
-                self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, looks,
+                self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, options.unsized, looks,
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
-            missing = _own_missing(reads, wanted, pending)
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
-            shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
-            core_options(self.apps, run, reads, work, missing, shown_roms)
+            options.add_to(work)
             work.later = f"{key}: {LATER}" in work.notes
             wanted = _read_back(reads, stored.facts, wanted)
             work.notes += [
