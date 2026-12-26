@@ -152,6 +152,13 @@ def test_a_shared_file_is_its_folders_where_the_app_keeps_every_cores_options_in
     assert len(whole(plan)) == (0 if found else 1)
 
 
+def test_a_shared_file_counts_as_this_run_leaves_it(tmp_path):
+    path, scale = f"{CONFIG}/PokeMini/PokeMini.opt", "pokemini_video_scale"
+    config = NONE + f"systems: {{nintendo_pokemon_mini: {{enabled: true, options: {{{scale}: 4x}}}}}}\n"
+    plan = plan_of(handheld(tmp_path, config, {path: opt(**{scale: "5x"})}))
+    assert len(whole(plan)) == len(lines(plan)) == 1 and said(plan) == []
+
+
 def test_a_system_with_no_one_size_says_so_only_where_an_option_gives_it_another(tmp_path):
     path, mode = f"{CONFIG}/YabaSanshiro/YabaSanshiro.opt", "yabasanshiro_resolution_mode"
     config = NONE + "systems: {sega_saturn: {enabled: true}}\n"

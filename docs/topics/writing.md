@@ -812,7 +812,7 @@ doesn't hold takes the core's default. So each file reap writes carries everythi
   note that counts them.
 - **With `game_specific_options` false** RetroArch reads no folder's file. reap writes none and changes none, and one note names the systems that want
   a value their core's file doesn't give.
-- **With `global_core_options` true** RetroArch keeps every core's options in its one file, which reap doesn't write, but for a folder's or a game's file that is there. No option is written, and one note
+- **With `global_core_options` true** RetroArch keeps every core's options in its one file, and still reads a folder's or a game's file that is there. reap writes none of them, and one note
   names the cores and systems whose options that leaves out. Both switches are judged as this run leaves them, one you set under
   `apps.retroarch.raw` included.
 - **A file made in RetroArch's own folder under `Android/data`,** where its config folder is without storage access, is one RetroArch can't save over
