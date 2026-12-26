@@ -17,7 +17,8 @@ facts gain `made_keys`, the families of keys no source lists.
 
 **Not in this plan:** pieces 3 to 6. The config's refusal itself, which piece 3 is building in `src/reap/config/`; this gives it the list.
 
-**Status:** pre-flighted, not built. Task 1 is committed (`23d2814`).
+**Status:** run 2026-12-26, all six tasks; the record is `tasks/2026-12-25-core-options-three-readers.md`. The blocks below are what Tasks 2 to 5 built. The review's fixes
+came after them (`31eb6ca`, `945d831`) and changed `assembled.py`, `coreoptions.py`, `corespecs.py` and their tests, so for the code read the branch.
 
 **Before the run:** the code below was run in a scratch copy at `ec02024`.
 
@@ -134,7 +135,7 @@ harm; the docs say so.
 **Interfaces:** Produces `StoredCore.made_keys: dict[str, str]` (default empty), `StoredCore.made_key(key: str) -> str | None`, and
 `CoreOption.default: str | None`, None only where `open`.
 
-- [ ] **Step 1: Apply the tests**
+- [x] **Step 1: Apply the tests**
 
 ````diff
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
@@ -184,8 +185,8 @@ index 45bfc7b..e912e0c 100644
  def test_an_option_reap_could_not_go_by_is_refused(option, message):
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_appdata.py`. Expected: FAIL, `made_keys` isn't a field.
-- [ ] **Step 3: Apply the code**
+- [x] **Step 2: Run** `pytest -q tests/test_appdata.py`. Expected: FAIL, `made_keys` isn't a field.
+- [x] **Step 3: Apply the code**
 
 ````diff
 diff --git a/src/reap/appdata/cores.py b/src/reap/appdata/cores.py
@@ -291,8 +292,8 @@ index c5049b9..2ce2e37 100644
          raise ConfigError(f"{path}: {exc}") from exc
 ````
 
-- [ ] **Step 4: Run** the same. Expected: PASS. Then the whole suite.
-- [ ] **Step 5: Commit** `core facts: the keys a core makes as it runs, and an open option with no default`
+- [x] **Step 4: Run** the same. Expected: PASS. Then the whole suite.
+- [x] **Step 5: Commit** `core facts: the keys a core makes as it runs, and an open option with no default`
 
 ### Task 3: What the readers share
 
@@ -309,7 +310,7 @@ index c5049b9..2ce2e37 100644
 
 What `read_options` gives for the 21 cores doesn't change: the code that settles an option moves into `Found`.
 
-- [ ] **Step 1: Apply the tests**
+- [x] **Step 1: Apply the tests**
 
 ````diff
 diff --git a/tests/test_scan_cli.py b/tests/test_scan_cli.py
@@ -374,9 +375,9 @@ index dfe7633..fe45843 100644
      assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_scan_cli.py tests/test_scan_cores.py tests/test_scan_coreoptions.py`. Expected: FAIL, no `Family`, no `made_keys`,
+- [x] **Step 2: Run** `pytest -q tests/test_scan_cli.py tests/test_scan_cores.py tests/test_scan_coreoptions.py`. Expected: FAIL, no `Family`, no `made_keys`,
   and a constant set again raises nothing.
-- [ ] **Step 3: Apply the code**
+- [x] **Step 3: Apply the code**
 
 ````diff
 diff --git a/src/reap/scan/cli.py b/src/reap/scan/cli.py
@@ -753,8 +754,8 @@ index 8b4b944..683e127 100644
  
 ````
 
-- [ ] **Step 4: Run** the same. Expected: PASS. Then the whole suite.
-- [ ] **Step 5: Commit** `core options reader: the parts a reader of an assembled list shares, and the families of keys a core makes`
+- [x] **Step 4: Run** the same. Expected: PASS. Then the whole suite.
+- [x] **Step 5: Commit** `core options reader: the parts a reader of an assembled list shares, and the families of keys a core makes`
 
 ### Task 4: The reader of a list put together
 
@@ -764,7 +765,7 @@ index 8b4b944..683e127 100644
 - Consumes: Task 3's names.
 - Produces: `read_assembled(tree: Tree, options: Options) -> OptionsReading`, which `reap.scan.cores.options` calls where `spec.options.assembled` is set.
 
-- [ ] **Step 1: Write the tests,** `tests/test_scan_assembled.py`
+- [x] **Step 1: Write the tests,** `tests/test_scan_assembled.py`
 
 ````python
 import re
@@ -1165,8 +1166,8 @@ index 2a1d4d5..82c8904 100644
      spec = replace(CORE, options=Options("options.h", families={"app_dip_*": Family("each switch", (("options.h", "^environ_cb"),))}))
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_scan_assembled.py tests/test_scan_cli.py`. Expected: FAIL, `No module named 'reap.scan.assembled'`.
-- [ ] **Step 3: Write the code,** `src/reap/scan/assembled.py`
+- [x] **Step 2: Run** `pytest -q tests/test_scan_assembled.py tests/test_scan_cli.py`. Expected: FAIL, `No module named 'reap.scan.assembled'`.
+- [x] **Step 3: Write the code,** `src/reap/scan/assembled.py`
 
 ````python
 """The readers of a core that puts its list of options together as it runs, where reap.scan.coreoptions reads one that's
@@ -1676,8 +1677,8 @@ index 683e127..c25701c 100644
  
 ````
 
-- [ ] **Step 4: Run** the same and `tests/test_architecture.py`. Expected: PASS. Then the whole suite.
-- [ ] **Step 5: Commit** `core options: a reader for a core that puts its list together as it runs`
+- [x] **Step 4: Run** the same and `tests/test_architecture.py`. Expected: PASS. Then the whole suite.
+- [x] **Step 5: Commit** `core options: a reader for a core that puts its list together as it runs`
 
 ### Task 5: The three cores
 
@@ -1686,7 +1687,7 @@ Test: `tests/test_scan_cores.py`, `tests/test_scan_assembled.py`
 
 **Interfaces:** Consumes Tasks 3 and 4. Produces an `Options` for every `Spec`.
 
-- [ ] **Step 1: Apply the tests**
+- [x] **Step 1: Apply the tests**
 
 ````diff
 diff --git a/tests/test_scan_assembled.py b/tests/test_scan_assembled.py
@@ -1731,8 +1732,8 @@ index fe45843..df86a0c 100644
  
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_scan_cores.py tests/test_scan_assembled.py`. Expected: FAIL, fbneo's `Spec` has no options.
-- [ ] **Step 3: Apply the code**
+- [x] **Step 2: Run** `pytest -q tests/test_scan_cores.py tests/test_scan_assembled.py`. Expected: FAIL, fbneo's `Spec` has no options.
+- [x] **Step 3: Apply the code**
 
 ````diff
 diff --git a/src/reap/scan/cli.py b/src/reap/scan/cli.py
@@ -1931,22 +1932,22 @@ index d9680b0..dbfcd44 100644
      "picodrive": Spec(
 ````
 
-- [ ] **Step 4: Run** the same. Expected: PASS.
-- [ ] **Step 5: Scan and accept,** the three at once, over the network:
+- [x] **Step 4: Run** the same. Expected: PASS.
+- [x] **Step 5: Scan and accept,** the three at once, over the network:
   `for c in fbneo mame2003_plus neocd; do uv run --isolated --python 3.13 reap-scan cores accept $c & done; wait`. Expected: 37, 43 and 8 options (a commit made upstream
   since may change them: read what changed). `git diff -- src/reap/data` shows those three files alone, with `made_keys` in the first two. Then
   `reap-scan cores scan fbneo mame2003_plus neocd`. Expected: No change for each, exit 0.
-- [ ] **Step 6: Run** the whole suite on both Pythons, and commit `reap-scan cores: the options of FinalBurn Neo, MAME 2003-Plus and NeoCD`
+- [x] **Step 6: Run** the whole suite on both Pythons, and commit `reap-scan cores: the options of FinalBurn Neo, MAME 2003-Plus and NeoCD`
 
 ### Task 6: The scan, the review and the record
 
 **Files:** `tasks/backlog.md`, `tasks/2026-12-25-core-options-three-readers.md`, this plan's Status
 
-- [ ] **Step 1: Scan all 24 cores** over the network, in five groups at once. Expected: exit 0, no scanner problem, and no core said to be unread.
-- [ ] **Step 2: Replay the upstream edits, the comparison with clang and the deliberate breakages** on the final code. The session that runs this plan has
+- [x] **Step 1: Scan all 24 cores** over the network, in five groups at once. Expected: exit 0, no scanner problem, and no core said to be unread.
+- [x] **Step 2: Replay the upstream edits, the comparison with clang and the deliberate breakages** on the final code. The session that runs this plan has
   the scripts; they aren't committed, and no implementer needs them.
-- [ ] **Step 3: An independent review** of the branch by a fresh Opus agent, and its fixes.
-- [ ] **Step 4: The suite** on 3.13 and 3.11.
-- [ ] **Step 5: The backlog and the task file.** Settle piece 7's part of the lines that name it (400, 493), and correct those whose counts change (262, 1020, 1023,
+- [x] **Step 3: An independent review** of the branch by a fresh Opus agent, and its fixes.
+- [x] **Step 4: The suite** on 3.13 and 3.11.
+- [x] **Step 5: The backlog and the task file.** Settle piece 7's part of the lines that name it (400, 493), and correct those whose counts change (262, 1020, 1023,
   1033); one line for each leftover, where this meets piece 3's branch among them.
-- [ ] **Step 6: Commit** `core options piece 7 record: the run, and the backlog lines it settles and leaves`
+- [x] **Step 6: Commit** `core options piece 7 record: the run, and the backlog lines it settles and leaves`

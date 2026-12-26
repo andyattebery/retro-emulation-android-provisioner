@@ -391,8 +391,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
   Thor's bottom screen's and the DMG's modes. The first needs a game started on a Nova.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → core options pieces 4 and 7: fbneo, mame2003_plus and neocd need a reader of their own,
-  and the first two's sets depend on the game; RetroArch reads one options file (a folder's replaces its core's) and
+- 2026-12-22 display research → core options piece 4: RetroArch reads one options file (a folder's replaces its core's) and
   rewrites it with every option when the core closes. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
 - 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
   support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
@@ -486,7 +485,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
   reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing; frame sizes that know their options; the
-  mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
+  mapping per core; the readers for fbneo, mame2003_plus and neocd, built 2026-12-26), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
   which is the RP5; the Nova's, the Thor's and the Pocket DMG's models files hold `"screen": null`.
@@ -495,7 +494,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   a place to write; the first pieces write no options on such a device and say so.
   (plans/2026-12-25-core-options-design.md, "Not in these pieces")
 - 2026-12-25 core-options design → a later plan: options for one game (a file per game; fbneo's DIP switches, cheats,
-  patches, RomData and PGM2 cards; mame2003_plus's clock scales), all refused until then.
+  patches, RomData and PGM2 cards; mame2003_plus's clock scales), all refused until then, by the `made_keys` in the cores' stored facts. All but
+  the PGM2 cards' keys have the game's name in them, and RetroArch keeps a line the running game doesn't declare, so such a key may do its work from the core's own
+  file, with no file per game. By reading, not tried; the core makes the choices too, so reap couldn't check a value.
   (plans/2026-12-25-core-options-design.md, "Not in these pieces")
 - 2026-12-25 core-options design → a later plan: any setting but resolution reaching a core's option, and the N64
   core's second size and other renderers' scales. (plans/2026-12-25-core-options-design.md, section 4)
@@ -1010,8 +1011,9 @@ From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md
 
 From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-options-reader.md`):
 - 2026-12-25 core-options reader, updated by core-options built check → whoever doubts a build judgement: libretro's shared CI templates, which the arm64 jobs
-  extend, are in another repository and nobody has read them. The built cores now test 25 of the 48 names the
-  `Spec`s settle, those whose settling changes a key. The other 23 rest on their build lines, and `HAVE_OPENGLES` of the N64 core's on two labels too. (src/reap/scan/corespecs.py; tasks/2026-12-25-core-options-built-check.md, "The judgements")
+  extend, are in another repository and nobody has read them. The built cores now test 30 of the 55 names the
+  `Spec`s settle, those whose settling changes a key. The other 25 rest on their build lines, and `HAVE_OPENGLES` of the N64 core's on two labels too. (src/reap/scan/corespecs.py; tasks/2026-12-25-core-options-built-check.md, "The judgements";
+  tasks/2026-12-25-core-options-three-readers.md, "Findings")
 - 2026-12-25 core-options reader → whoever meets it: a makefile variable set again in another file the build includes (`HAVE_NETWORK := 0`
   in gambatte's `Makefile.common`) reads with no stop; only the named file is checked for a later line.
   (src/reap/scan/corespecs.py, `_last`)
@@ -1024,7 +1026,7 @@ From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-option
 From core options piece 2, the check against the built core, 2026-12-25 (`tasks/2026-12-25-core-options-built-check.md`):
 - 2026-12-25 core-options built check → whoever wants the check to prove more: an option's label is in the built core only where the build declares
   the option, so looking for the label too would catch an option judged declared that isn't, though the core asks for its name. It would also make
-  `by_name` needless. All 687 stored labels are in the cores of 2026-12-25, and the two N64 options' aren't. Not built: the
+  `by_name` needless. All 775 stored labels are in the cores of 2026-12-25 and 26, and the two N64 options' aren't. Not built: the
   approved design checks keys. (src/reap/scan/builtcore.py, `check`)
 - 2026-12-25 core-options built check → whoever meets it: `fetch_core` writes `<build>.zip.part`, so two runs fetching the same new core at once can fail each other,
   each saying so and leaving nothing wrong; the next run clears it. (src/reap/buildbot/fetch.py)
@@ -1042,10 +1044,16 @@ From core options piece 3, options in the config, 2026-12-25 (`tasks/2026-12-25-
   (src/reap/config/options.py)
 - 2026-12-25 core-options config → core options piece 4: what goes when options are written: the note `reap doesn't write core options yet` (`_option_notes` in
   src/reap/settings/step.py) and the sentences that say so in settings.md ("A core's options"), writing.md, retroarch.md and spec.md (Status and feature 12).
-- 2026-12-25 core-options config → whichever of core options pieces 3 and 7 is merged second: piece 7's stored facts gain `made_keys` and an open option with no default. `_no_such_option` in
-  src/reap/config/validate.py asks `made_key` first; `listing` in src/reap/config/options.py shows an option with no default; settings.md and spec.md stop
-  naming the three cores as unread; `no_options`' words and tests/test_config_options.py, which uses fbneo, follow. Agreed with piece 7's session.
 - 2026-12-25 core-options config → whoever meets it: an unquoted date given to an option is refused without the hint to quote it. No core has a choice that is one.
   (src/reap/config/validate.py, `_check_options`)
 - 2026-12-25 core-options config → anyone, if people ask for it: `reap config options sega_game_gear` lists the cores and doesn't say which one the system runs on; the command reads no
   config, so it can't know yours. (src/reap/commands/config.py)
+
+From core options piece 7, the readers for fbneo, mame2003_plus and neocd, 2026-12-26 (`tasks/2026-12-25-core-options-three-readers.md`):
+- 2026-12-26 core-options three readers → whoever wants the check to prove more: a text of the built core that starts as the core's keys do, and is no stored option, no
+  left-out one and none of `made_keys`, is a key no reader knows of. The three cores' built files hold none today, so looking would add no noise there; the other 21 weren't
+  tried. Not built: it changes the check piece 2 built and the design approved. (src/reap/scan/builtcore.py, `check`)
+- 2026-12-26 core-options three readers → whoever meets it: likely, harmless edits upstream that stop the scan of one of these cores with a clear message: an option put in the list by an
+  `if` with no braces, and any change in how a family's keys are built. While it stops, the core keeps its stored options. (src/reap/scan/assembled.py; src/reap/scan/corespecs.py)
+- 2026-12-26 core-options three readers → whoever meets it: what the reader can't see: an option no game gets any more while its statement stays, and a macro that changes an
+  option from a header the `Options` doesn't name. (docs/topics/scanning.md, "A core that puts its list together")
