@@ -613,7 +613,7 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 
 - `_hint` is copied from `config/validate.py` into `appdata.py`; validate.py could import appdata's (layer 2 → 1).
 - Untested in-contract refusals: `load_settings`'s non-map entry, extra key, bad `values` and the OSError path;
-  `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys, `binds.device`,
+  `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys,
   the route "takes no / takes only" rules, "an import route needs file", mapping memoisation; hex `fullmatch`; the
   below-top-level raw-key hint.
 - `Setting.check` adds the quote-it suffix for any int or float an enum refuses, so `controls.layout: 1` is told to
@@ -913,8 +913,8 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
   connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
-  `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
-  mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
+  `Hotkeys.ini` outside the hotkeys Android acts on (`Hotkeys/General/Stop` and the like) and most of `WiimoteNew.ini`; Flycast's
+  `input/maple_<descriptor>`. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → whoever next plays these on a handheld reap set up, since the RP5 left untested: `devices.md` open checks 18, 20, 27, 28,
   34, 37, 38, 40 and 42. (docs/topics/devices.md; tasks/2026-12-23-rp5-run.md)
 
@@ -1004,11 +1004,8 @@ From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-pri
   "DuckStation 0.1-8969")
 
 From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md`):
-- 2026-12-25 app-releases-sweep → a plan of its own: write Dolphin's hotkeys. Since 2612 they are four by-hand lines, though `Hotkeys.ini` is a file adb can
-  write. It takes a chord in `dolphin_expression` (``@(`Button L1`+`Button A`)``, `MappingCommon.cpp:107` at `66e4618`), a second device key in the
-  mapping, since `binds.device` is `GCPadNew.ini`'s alone, and a way to make the file, which Dolphin writes only when you leave a screen that maps a
-  control. Until then a raw key in it waits 30 s on a fresh install. Then a check on a device. (src/reap/settings/wanted.py, `_binds`;
-  src/reap/settings/encoders.py)
+- 2026-12-25 dolphin-hotkeys → whoever next sets up Dolphin on a handheld with `reap apply`: open check 66, Select+X opens its menu in a game and Select
+  alone doesn't. (docs/topics/devices.md; tasks/2026-12-25-dolphin-hotkeys.md)
 - 2026-12-25 app-releases-sweep → the next change to ARMSX2's scanner: a text in frame generation's own file, `I18nLsfg.kt`, could replace one in the
   maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
 - 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it

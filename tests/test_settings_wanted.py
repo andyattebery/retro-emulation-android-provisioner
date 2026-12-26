@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from reap.appdata import (
-    Alternative, Apps, Binds, Build, ByHand, Chords, DeviceKey, Facts, Key, Mapping, Native, Place, Route, Screen, Setting, Source,
+    Alternative, Apps, Binds, Build, ByHand, Chords, Facts, Key, Mapping, Native, PadName, Place, Route, Screen, Setting, Source,
     StoredScan, data_dir, load_model, load_settings,
 )
 from reap.config.builtin import load_builtin
@@ -194,36 +194,53 @@ def test_binds_without_controller_facts_are_one_note():
 PAD = Binds(
     "GCPadNew.ini", "dolphin_expression",
     {"south": ["GCPad1", "Buttons/A"], "east": ["GCPad1", "Buttons/B"], "l2": [["GCPad1", "Triggers/L"], ["GCPad1", "Triggers/L-Analog"]]},
-    device=DeviceKey(("GCPad1", "Device"), "device_name", "Android/1/{name}"),
 )
+PAD_NAME = PadName({"GCPadNew.ini": ("GCPad1", "Device"), "Hotkeys.ini": ("Hotkeys", "Device")}, "Android/1/{name}")
 
 
-def pad_binds(arrangement, values=None, binds=PAD):
+def pad_binds(arrangement, values=None, pad=PAD_NAME):
     """The binds' changes and notes for a made-up app that binds a pad and nothing else."""
-    return app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), None, settings, values or eff(), arrangement)
+    return app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=PAD, pad=pad), None, settings, values or eff(), arrangement)
 
 
-def test_the_device_key_comes_first_and_a_slot_writes_each_of_its_keys():
+def test_the_pads_name_comes_first_and_a_slot_writes_each_of_its_keys():
     assert [(c.label, c.key[1], c.value) for c in pad_binds(RP5.arrangements["xbox"])] == [
-        ("bind device", "Device", "Android/1/Xbox Wireless Controller"),
+        ("pad name", "Device", "Android/1/Xbox Wireless Controller"),
         ("bind south", "Buttons/A", "`Button A`"), ("bind east", "Buttons/B", "`Button B`"),
         ("bind l2", "Triggers/L", "`Axis 17+`"), ("bind l2", "Triggers/L-Analog", "`Axis 17+`"),
     ]
     retro = pad_binds(RP5.arrangements["retro"], eff(**{"controls.layout": "nintendo"}))  # another name, the faces swapped
     assert [c.value for c in retro][:3] == ["Android/1/Retroid Pocket Controller", "`Button A`", "`Button B`"]
-    plain = pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=DeviceKey(("GCPad1", "Device"), "device_name")))
+    plain = pad_binds(RP5.arrangements["xbox"], pad=PadName({"GCPadNew.ini": ("GCPad1", "Device")}))
     assert plain[0].value == "Xbox Wireless Controller"  # no written_as: the name alone
+    assert len(pad_binds(RP5.arrangements["xbox"], pad=None)) == 4  # an app that takes a pad by itself
 
 
-def test_no_bind_is_written_without_the_device_key(monkeypatch):
+def test_no_bind_is_written_without_controller_facts():
     assert pad_binds(None) == [Note("fakeapp: no controller facts for this model, so no binds")]
 
-    def refuses(value, **_):
-        raise Unencodable("the pad has no name here")
 
-    monkeypatch.setitem(HANDLERS, "device_name", refuses)
-    assert pad_binds(RP5.arrangements["xbox"]) == [Note("fakeapp: the pad has no name here, so no binds")]
-    assert len(pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=None))) == 4  # an app with no device key
+def pad_hotkeys(arrangement, **hotkeys):
+    """The hotkeys' changes and notes for a made-up app that takes chords in a file that needs the pad's name."""
+    routes = {f"hotkeys.{name}": Route("file", file="Hotkeys.ini", key=("Hotkeys", name), encoder="dolphin_expression") for name in ("menu", "save_state")}
+    mapping = Mapping("fakeapp", None, routes, chords=Chords(True, "v1"), unbound="", pad=PAD_NAME)
+    got = app_wanted("fakeapp", mapping, None, settings, eff(**{f"hotkeys.{name}": value for name, value in hotkeys.items()}), arrangement)
+    return [(c.key[1], c.value) for c in got if isinstance(c, KeyChange)], notes(got)
+
+
+def test_a_file_takes_the_pads_name_with_the_first_button_bound_in_it():
+    xbox = RP5.arrangements["xbox"]
+    name = ("Device", "Android/1/Xbox Wireless Controller")
+    save = ("save_state", "@(`Select`+`Button R1`)")
+    assert pad_hotkeys(xbox) == ([name, ("menu", "@(`Select`+`Button X`)"), save], [])
+    assert pad_hotkeys(xbox, menu="none") == ([("menu", ""), name, save], [])
+    assert pad_hotkeys(xbox, menu="none", save_state="none") == ([("menu", ""), ("save_state", "")], [])  # nothing for a pad to press
+    assert pad_hotkeys(xbox, modifier="none")[0] == [name, ("menu", "`Button X`"), ("save_state", "`Button R1`")]
+
+
+def test_no_hotkey_is_written_in_a_file_whose_pads_name_isnt_known():
+    assert pad_hotkeys(None) == ([], ["fakeapp: no controller facts for this model, so no hotkeys"])
+    assert pad_hotkeys(None, menu="none") == ([("menu", "")], ["fakeapp: no controller facts for this model, so no hotkeys"])
 
 
 FACES = {"south": "Cross", "east": "Circle", "west": "Square", "north": "Triangle"}

@@ -20,7 +20,7 @@ partly built. Updated 2026-12-25.
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - an app's own keys, `apps.<app>.raw`: written where adb can, else an instruction;
   - reading back what is by hand, from the settings copy ARMSX2 keeps;
-  - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
+  - the controller mode, and the controller binds and hotkeys, with the key or the file that ties an app's buttons to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
   - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack: a look is one pack preset or

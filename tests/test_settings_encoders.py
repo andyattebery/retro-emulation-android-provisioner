@@ -44,13 +44,6 @@ def test_an_encoder_that_writes_one_button_refuses_a_chord():
         encode("keycode", "west", values=None, unbound="nul", arrangement=xbox, chord="select")
     with pytest.raises(Unencodable, match="^text can't write a two-button chord$"):
         encode("text", "west", values=None, unbound=None, arrangement=None, chord="select")
-    with pytest.raises(Unencodable, match="^device_name can't write a two-button chord$"):
-        encode("device_name", None, values=None, unbound=None, arrangement=xbox, chord="select")
-
-
-def test_device_name_without_controller_facts_is_unencodable():
-    with pytest.raises(Unencodable, match="no controller facts"):
-        encode("device_name", None, values=None, unbound=None, arrangement=None)
 
 
 def dolphin(value, arrangement=RP5.arrangements["xbox"], **kwargs):
@@ -70,10 +63,12 @@ def test_a_keycode_with_no_dolphin_name_is_unencodable():
         dolphin("l3", paddle)
 
 
-def test_dolphin_expression_writes_none_as_the_unbound_word_and_refuses_a_chord():
+def test_dolphin_expression_writes_a_chord_with_the_held_button_first():
+    assert dolphin("west", chord="select") == "@(`Select`+`Button X`)"
     assert dolphin("none", unbound="", chord="select") == ""
-    with pytest.raises(Unencodable, match="^dolphin_expression can't write a two-button chord$"):
-        dolphin("west", chord="select")
+    nova = NOVA.arrangements["xbox"]  # its triggers send a key too: the axis, so that the game's bind on it is held back
+    assert dolphin("r2", nova, chord="select") == "@(`Select`+`Axis 22+`)"
+    assert dolphin("west", nova, chord="l2") == "@(`Axis 23+`+`Button X`)"
 
 
 def flycast(value, arrangement=RP5.arrangements["xbox"], **kwargs):

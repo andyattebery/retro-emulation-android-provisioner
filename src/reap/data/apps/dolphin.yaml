@@ -2,11 +2,11 @@
 reviewed: {"release": "2612", "commit": "66e461847b41a53e2d8804d6672d61c356ea96af", "version": "2612"}
 first_run: {asks: nothing, checked_on: "2612"}
 chords: {takes: true, checked_on: "2612"}
+unbound: ""
 # Port 1 is the handheld's own pad. A trigger has two keys: the full press and the light one.
 binds:
   file: GCPadNew.ini
   encoder: dolphin_expression
-  device: {key: [GCPad1, Device], encoder: device_name, written_as: "Android/1/{name}"}
   slots:
     south: [GCPad1, Buttons/A]
     east: [GCPad1, Buttons/B]
@@ -28,16 +28,18 @@ binds:
     right_stick_down: [GCPad1, C-Stick/Down]
     right_stick_left: [GCPad1, C-Stick/Left]
     right_stick_right: [GCPad1, C-Stick/Right]
+pad:  # Dolphin takes a button only with the pad's name in the same file
+  written_as: "Android/1/{name}"
+  keys: {GCPadNew.ini: [GCPad1, Device], Hotkeys.ini: [Hotkeys, Device]}
 system_files:  # none needed: an IPL.bin is for the boot animation, which SkipIPL leaves out by default
   bios_usa: {systems: {nintendo_gamecube: {from: USA}}}
   bios_eur: {systems: {nintendo_gamecube: {from: EUR}}}
   bios_jap: {systems: {nintendo_gamecube: {from: JAP}}}
 settings:
-  # By hand: reap writes a pad's name into one file, GCPadNew.ini, and a hotkey needs it in Hotkeys.ini too.
-  hotkeys.menu:         {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, General/Emulation Menu], where: "Settings > Hotkeys, with your pad picked under Device"}
-  hotkeys.save_state:   {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Save State/Save to Selected Slot], where: "Settings > Hotkeys, with your pad picked under Device"}
-  hotkeys.load_state:   {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Load State/Load from Selected Slot], where: "Settings > Hotkeys, with your pad picked under Device"}
-  hotkeys.fast_forward: {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Emulation Speed/Disable Emulation Speed Limit], where: "Settings > Hotkeys, with your pad picked under Device"}
+  hotkeys.menu:         {route: file, file: Hotkeys.ini, key: [Hotkeys, General/Emulation Menu], encoder: dolphin_expression}
+  hotkeys.save_state:   {route: file, file: Hotkeys.ini, key: [Hotkeys, Save State/Save to Selected Slot], encoder: dolphin_expression}
+  hotkeys.load_state:   {route: file, file: Hotkeys.ini, key: [Hotkeys, Load State/Load from Selected Slot], encoder: dolphin_expression}
+  hotkeys.fast_forward: {route: file, file: Hotkeys.ini, key: [Hotkeys, Emulation Speed/Disable Emulation Speed Limit], encoder: dolphin_expression}
   controls.on_screen: {route: file, file: Dolphin.ini, key: [Android, ShowInputOverlay], encoder: text, values: {shown: "True", hidden: "False"}}
   display.aspect:           {route: file, file: GFX.ini, key: [Settings, AspectRatio], encoder: text, values: {original: "0", "4:3": "2", "16:9": "1", stretch: "3"}}
   display.backend:          {route: file, file: Dolphin.ini, key: [Core, GFXBackend], encoder: text, values: {opengl: OGL, vulkan: Vulkan}}

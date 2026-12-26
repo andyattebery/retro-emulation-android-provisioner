@@ -14,7 +14,7 @@ from reap.appdata import (
     find_key, no_folder, same_value, text,
 )
 from reap.config.settings import InEffect
-from reap.settings.encoders import Unencodable, encode
+from reap.settings.encoders import NO_FACTS, Unencodable, encode
 from reap.settings.rules import Fit, for_route, work_out
 
 SWAP = {"south": "east", "east": "south", "west": "north", "north": "west"}  # controls.layout: nintendo, on binds
@@ -299,10 +299,9 @@ def _no_key_notes(
 def _binds(
     app: str, mapping: Mapping, stored: StoredScan | None, effective: _Effective, arrangement: Arrangement | None,
 ) -> list[KeyChange | Instruction | Note]:
-    """The mapping's device key, then its bind slots, each as this arrangement's input for it in every key the slot
+    """The mapping's bind slots, each as this arrangement's input for it in every key the slot
     names; the four face slots swapped for `controls.layout: nintendo` when the app has no key of its own for the
-    layout. Without its device key the app ignores the binds, so where that can't be written none are, with a note.
-    Binds the app keeps to itself are one step for you instead."""
+    layout. Binds the app keeps to itself are one step for you instead."""
     binds = mapping.binds
     if binds is None:
         return []
@@ -310,15 +309,8 @@ def _binds(
     if binds.route == "by_hand":
         return _binds_by_hand(app, binds, stored, swap, arrangement)
     if arrangement is None:
-        return [Note(f"{app}: no controller facts for this model, so no binds")]
+        return [Note(f"{app}: {NO_FACTS}, so no binds")]
     got: list[KeyChange | Note] = []
-    if binds.device is not None:
-        try:
-            name = encode(binds.device.encoder, None, values=None, unbound=None, arrangement=arrangement)
-        except Unencodable as exc:
-            return [Note(f"{app}: {exc}, so no binds")]
-        form = binds.device.written_as or "{name}"
-        got.append(KeyChange(binds.file, binds.device.key, form.replace("{name}", name), "bind device"))
     for slot, keys in binds.slots.items():
         source = SWAP.get(slot, slot) if swap else slot
         try:
@@ -327,6 +319,30 @@ def _binds(
             got.append(Note(f"{app} bind {slot}: {exc}"))
             continue
         got += [KeyChange(binds.file, key, encoded, f"bind {slot}") for key in keys]
+    return got
+
+
+def _needs_pad(mapping: Mapping, file: str | None) -> bool:
+    """Whether the app takes a button in `file` only with the pad's name there."""
+    return mapping.pad is not None and file in mapping.pad.keys
+
+
+def _with_pad_names(
+    mapping: Mapping, settings: dict[str, Setting], items: list[KeyChange | Instruction | Note], arrangement: Arrangement | None
+) -> list[KeyChange | Instruction | Note]:
+    """`items` with the pad's name before the first button bound in each file that needs it: a hotkey's or a bind's, not
+    one set to nothing, which no pad presses. No button is bound without an arrangement, whose pad it is."""
+    got: list[KeyChange | Instruction | Note] = []
+    named: set[str] = set()
+    for item in items:
+        if isinstance(item, KeyChange) and _needs_pad(mapping, item.file) and item.file not in named:
+            setting = settings.get(item.label)
+            button = item.label.startswith("bind ") or (setting is not None and setting.type == "button")
+            if button and item.value != mapping.unbound:
+                named.add(item.file)
+                name = mapping.pad.written_as.replace("{name}", arrangement.pad.name)
+                got.append(KeyChange(item.file, mapping.pad.keys[item.file], name, "pad name"))
+        got.append(item)
     return got
 
 
@@ -463,7 +479,7 @@ def app_wanted(
     unwritable = _unwritable_modifier(app, mapping, effective, arrangement) if modifier else None
     if unwritable is not None:
         got.append(unwritable)
-    cant_hold = False  # noted once for the app
+    cant_hold = unnamed = False  # each noted once for the app
     for name, route in mapping.settings.items():
         if name not in effective:  # no tier gives it a value: reap doesn't manage it
             continue
@@ -483,6 +499,11 @@ def app_wanted(
             got.append(_route(app, settings[name], route, "none", mapping, stored, arrangement, None))  # or an earlier bind would stay
             continue
         value, why = effective[name].value, None
+        if arrangement is None and settings[name].type == "button" and _needs_pad(mapping, route.file) and text(value) != "none":
+            if not unnamed:
+                got.append(Note(f"{app}: {NO_FACTS}, so no hotkeys"))
+                unnamed = True
+            continue
         if (rule := settings[name].rule_for(value)) is not None:
             derived = work_out(rule, for_route(fit, route, stored), _values(effective))
             if fit.missing is not None and fit.screen is not None and not derived.value:  # one that needed no size is no guess
@@ -498,6 +519,7 @@ def app_wanted(
         got.append(change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, stored, effective, arrangement)
+    got = _with_pad_names(mapping, settings, got, arrangement)
     got = _with_raw(app, mapping, got, raw or [], effective, level)
     return _one_action_each(app, mapping, stored, got, mod)
 

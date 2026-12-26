@@ -450,6 +450,42 @@ SETTINGS_KT = """\
         const val SECTION_INI_ANDROID = "Android"
         const val SECTION_INI_CORE = "Core"
     }
+
+    fun saveSettings() {
+        if (!isGameSpecific) {
+            MappingCommon.save()
+"""
+
+INPUT_CONFIG_CPP = """\
+bool InputConfig::LoadConfig()
+{
+  if (inifile.Load(File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini") &&
+      !inifile.GetSections().empty())
+  {
+    return true;
+  }
+  else
+  {
+    m_controllers[0]->LoadDefaults(g_controller_interface);
+    return false;
+  }
+}
+
+void InputConfig::SaveConfig()
+{
+  std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+  inifile.Load(ini_filename);
+  inifile.Save(ini_filename);
+}
+"""
+
+INI_FILE_CPP = """\
+bool IniFile::Save(const std::string& filename)
+{
+  std::string temp = File::GetTempFilenameForAtomicWrite(filename);
+  File::OpenFStream(out, temp, std::ios::out);
+  return File::RenameSync(temp, filename);
+}
 """
 
 GRADLE_KTS = """\
@@ -614,8 +650,10 @@ FILES = {
     dolphin.GCPAD: 'static InputConfig s_config("GCPadNew", _trans("Pad"), "GCPad", "Pad");\n    for (unsigned int i = 0; i < 4; ++i)\n',
     dolphin.GCPAD_EMU: GCPAD_EMU_CPP,
     dolphin.GCPAD_EMU_H: GCPAD_EMU_H,
-    dolphin.INPUT_CONFIG: "bool InputConfig::LoadConfig()\n{\n  inifile.Load(ini_filename);\n}\n\nvoid InputConfig::SaveConfig()\n{\n"
-    "  std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + \".ini\";\n  inifile.Load(ini_filename);\n}\n",
+    dolphin.INPUT_CONFIG: INPUT_CONFIG_CPP,
+    dolphin.INI_FILE: INI_FILE_CPP,
+    dolphin.MAPPING_JNI: "  Wiimote::GetConfig()->SaveConfig();\n  HotkeyManagerEmu::GetConfig()->SaveConfig();\n",
+    dolphin.MAPPING_COMMON: '      alternations.push_back(fmt::format("@({})", fmt::join(alternation, "+")));\n',
     dolphin.CONTROLLER_EMU: '  if (sec->Get("Device", &defdev, "") && !defdev.empty())\n'
     '  sec->Set("Device", GetDefaultDevice().ToString(), "");\n',
     dolphin.CONTROLLER_EMU_H: CONTROLLER_EMU_H,
@@ -628,7 +666,7 @@ FILES = {
     "  std::getline(ss, source, '/');\n  std::getline(ss, name, '/');\n  std::getline(ss, name);\n",
     dolphin.CONTROLLER_INTERFACE: "      device->SetId(*preferred_id);\n",
     f"{dolphin.CORE}Core/IOS/USB/USB_KBD.cpp": "  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));\n",
-    dolphin.EXPRESSIONS: "    case '`':\n",
+    dolphin.EXPRESSIONS: "    case '`':\n  case '@':\n    return Token(TOK_HOTKEY);\n    m_final_input = std::move(m_modifiers.back());\n",
     f"{dolphin.MODEL}BooleanSetting.kt": BOOLEAN_KT,
     f"{dolphin.MODEL}IntSetting.kt": INT_KT,
     f"{dolphin.MODEL}FloatSetting.kt": FLOAT_KT,
@@ -955,7 +993,7 @@ def test_the_hotkeys_android_acts_on_are_keys_of_a_file_of_their_own():
     assert keys["Hotkeys", "General/Emulation Menu/Range"].label is None  # the app shows no row for it
     assert keys["Hotkeys", "Device"] == Key("Hotkeys.ini", ("Hotkeys", "Device"), "string", "")
     assert scan.where[key_item("Hotkeys.ini", ("Hotkeys", "General/Emulation Menu"))] == f"{dolphin.HOTKEYS}:4"
-    assert scan.facts.places["Hotkeys.ini"] == Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "Config/Hotkeys.ini"),))
+    assert scan.facts.places["Hotkeys.ini"] == Place("file", format="ini", keys_from="own", keeps_foreign=True, made="on_save", at=(Alternative("data", "Config/Hotkeys.ini"),))
 
 
 @pytest.mark.parametrize("path, old, new, message", [
@@ -981,6 +1019,28 @@ def test_the_hotkeys_android_acts_on_are_keys_of_a_file_of_their_own():
 ])
 def test_hotkeys_the_scanner_cant_follow_are_a_scanner_problem(path, old, new, message):
     problem(edit(path, old, new), message)
+
+
+@pytest.mark.parametrize("path, old, new, message", [
+    (dolphin.INPUT_CONFIG, "    m_controllers[0]->LoadDefaults(g_controller_interface);\n", "", r"InputConfig\.cpp: starting without the hotkeys' file no longer has"),
+    (dolphin.INPUT_CONFIG, "  inifile.Save(ini_filename);\n", "", r"InputConfig\.cpp: the save no longer has"),
+    (dolphin.INI_FILE, "File::RenameSync(temp, filename)", "File::Copy(temp, filename)", r"IniFile\.cpp: a save that replaces the file no longer has"),
+    (dolphin.INI_FILE, "OpenFStream(out, temp,", "OpenFStream(out, filename,", r"IniFile\.cpp: a save that replaces the file no longer has"),
+    (dolphin.MAPPING_JNI, "  HotkeyManagerEmu::GetConfig()->SaveConfig();\n", "", r"MappingCommon\.cpp: saving the hotkeys no longer has"),
+    (dolphin.SETTINGS_KT, "MappingCommon.save()", "MappingCommon.keep()", r"Settings\.kt: saving the hotkeys no longer has"),
+    (dolphin.HOTKEYS, "s_config(\"Hotkeys\", _trans(\"Hotkeys\"), \"Hotkeys\", \"Hotkeys\");\n", "s_config(\"Hotkeys\", _trans(\"Hotkeys\"), \"Hotkeys\", \"Hotkeys\");\n  s_config.SaveConfig();\n",
+     r"HotkeyManager\.cpp:\d+: the hotkeys are now saved here too"),
+])
+def test_a_hotkeys_file_made_or_saved_another_way_is_a_scanner_problem(path, old, new, message):
+    problem(edit(path, old, new), message)
+
+
+@pytest.mark.parametrize("path, old, new", [
+    (dolphin.MAPPING_COMMON, '"@({})"', '"#({})"'), (dolphin.EXPRESSIONS, "case '@'", "case '#'"),
+    (dolphin.EXPRESSIONS, "m_modifiers.back()", "m_modifiers.front()"),
+])
+def test_a_chord_spelled_or_read_another_way_is_a_scanner_problem(path, old, new):
+    problem(edit(path, old, new), r": a chord no longer has")
 
 
 # --- places, build, version

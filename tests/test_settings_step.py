@@ -1836,8 +1836,7 @@ def dolphin_apps(tmp_path):
     (apps_dir / "dolphin.yaml").write_text(
         "reviewed: {release: 2609b, commit: c, version: 2609b}\nfirst_run: {asks: nothing, checked_on: 2609b}\n"
         "binds:\n  file: GCPadNew.ini\n  encoder: dolphin_expression\n"
-        "  device: {key: [GCPad1, Device], encoder: device_name, written_as: 'Android/1/{name}'}\n"
-        f"  slots:\n{slots}settings: {{}}\n"
+        f"  slots:\n{slots}pad: {{written_as: 'Android/1/{{name}}', keys: {{GCPadNew.ini: [GCPad1, Device]}}}}\nsettings: {{}}\n"
     )
     return Apps(apps_dir)
 
