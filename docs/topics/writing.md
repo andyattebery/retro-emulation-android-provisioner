@@ -69,7 +69,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
-  by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
+  by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
   note             ppsspp hotkeys.show_fps: no key for it
 ```
@@ -110,7 +110,7 @@ arrangement ([devices.md](devices.md#controllers)):
 - **A model with one arrangement,** such as the Pocket DMG, has no switch (`controller.switch` is
   `null`); the probe names that arrangement `xbox`. A value that doesn't match the model's one
   arrangement gets a note, not a failure, and the binds use that one arrangement.
-- **A model with no controller facts** (no `controller` in its profile) gets a note, and its apps get no
+- **A model with no controller facts** (no `controller` in its profile) gets a note, and reap writes its apps no
   binds ([Controller binds](#controller-binds)).
 
 ## Routes
@@ -203,7 +203,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
   modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its label, its value
   in the app and, for a key with a `menu_path`, the screen it's on come from the stored scan, and a value the app starts with isn't listed, unless an instruction for that setting is
-  on record: then it's what puts it back.
+  on record: then it's what puts it back. The same holds for a by-hand `binds` block, by the stored defaults of its slots'
+  keys ([Controller binds](#controller-binds)).
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. A folder set to `none` is left out. Its
@@ -552,7 +553,9 @@ writes the slots it is given, on every model, and nothing else. A maintainer cho
 - **An app that doesn't detect the pad** takes every slot its console has a control for: the buttons, the sticks, the
   triggers and the d-pad. Dolphin's mapping is the GameCube pad on port 1. A Wii Remote's controls aren't mapped, and
   rumble is off once reap has written the pad's binds to a fresh install: you set both in Dolphin.
-- **An app with no binds file reap can write** has no `binds`: ES-DE, melonDS, WatermelonDS, ARMSX2 and hakuX.
+- **An app that keeps its binds in its own storage** takes the four face slots, by hand: melonDS, WatermelonDS, ARMSX2 and
+  hakuX.
+- **ES-DE** has no `binds`.
 
 How the step writes them:
 
@@ -565,7 +568,7 @@ How the step writes them:
   `controls.layout`. Otherwise the four face slots are swapped: south takes east's input and west takes
   north's, and the other way round.
 - **A bind that already holds its value isn't listed,** so an app already set costs nothing.
-- **A model with no controller facts** gives its apps no binds, with a note.
+- **A model with no controller facts** gives an app whose binds reap writes none, with a note.
 - **A slot with several keys** gets its input in each of them: a GameCube trigger has one key for the light press and
   one for the full press.
 - **An app that ties its binds to one pad** names the pad in a key of its own, the mapping's `binds.device`, such as
@@ -575,6 +578,20 @@ How the step writes them:
 - **An app that keeps a file for each pad,** as Flycast does, has the pad's name in the file's path instead. On a model
   with no controller facts, or a pad whose name holds a character no file name should, reap can't tell which file it is,
   and says so in a note.
+
+**By hand.** Where the mapping's `binds` say `route: by_hand`, `plan` works each slot out the same way, and lists the layout as
+one instruction in place of the binds: `controls.layout: <where> = <label> on the <position> button, <label> <position>, …`,
+each `<label>` the app's own name for the slot's key (a slot's several keys are joined by `and`).
+
+- **It's listed only where the app doesn't have the layout already:** when every slot's key starts, by its stored default, as
+  what its position sends here, there is nothing to do, and the line is listed only to undo one listed before. A key with no
+  stored default counts as different.
+- **It names every slot,** not only the ones that differ, so its text depends on the layout you want alone.
+- **On a model with no controller facts** reap can't tell what the app starts with, so the line is listed. It names positions,
+  which need no facts.
+- **A slot whose key `apps.<app>.raw` sets** is left out of the line. Where `controls.layout` is a value of yours, that gets
+  the note any setting beaten by a raw key gets ([An app's own keys](#an-apps-own-keys)).
+- **A slot the encoder can't write here** is left out too, with the same note as for a file.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.

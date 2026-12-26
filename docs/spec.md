@@ -335,6 +335,7 @@ checked, and on which device.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
     only through its own screens is an instruction.
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
+    That holds for an app's button layout too: it's listed only where the app's own buttons start another way on this model.
     `reap by-hand` lists everything there is for you to do on the device whenever you ask, what you were told before
     included. `plan` reminds you of it while there are steps you were told of before that reap can't check.
   - A key of the app's own goes the same two ways: a file adb can write, listed old → new, or an instruction.

@@ -141,7 +141,8 @@ keys, `raw: {retroarch.cfg: {quit_press_twice: false}}` ([An app's own keys](#an
   bind some in Dolphin.
 
 The same position does the same thing on every model, in every app. reap writes the controller binds each
-app's mapping names, which are the ones the app wouldn't get right by itself
+app's mapping names, or lists them for you to set where the app keeps them to itself; they are the ones the app wouldn't get
+right by itself
 ([writing.md](writing.md#controller-binds)).
 
 ### Folders
