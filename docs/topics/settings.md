@@ -496,7 +496,8 @@ cores:
 - **`auto`** is worked out from the core's own size ([Values reap works out](#values-reap-works-out)). The Saturn core has no one size, since each game has
   its own, so `auto` gives it nothing. A number you set is still written.
 - **A core with no mapping** keeps its own resolution, and `plan` says so only for a value you set for that core or one of its systems:
-  `retroarch (cores.snes9x) display.resolution_scale: no key for it`.
+  `retroarch (cores.snes9x) display.resolution_scale: no key for it`. Where no enabled system runs on a core with a mapping, a value you set for every app
+  reaches nothing of RetroArch's, and one note says that: `retroarch display.resolution_scale: no key for it`.
 - **It is written as any option is** ([writing.md](writing.md#retroarchs-core-options-files)): a number of yours the first time and whenever you change it, and
   what `auto` comes to only over the option's default or reap's own last value, never over a size chosen on the device.
 - **One option for each setting.** The Nintendo 64 core has a second size for a 16:9 picture, and other ways to scale: name those options yourself.

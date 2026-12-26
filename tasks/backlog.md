@@ -192,9 +192,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the user, on one handheld of their choosing: DuckStation's beta (check 16), which they chose over waiting ("Try the
   beta now"). It replaces DuckStation there. Steps (a) to (g) are in the design; the beta goes in through `extra-apks/`.
   (plans/2026-12-25-private-apps-route-design.md, check 16)
-- 2026-12-25 core-options design → the user, when a device is at hand: the Jaguar core at `2x`, which the resolution
-  rule gives on both chipsets and nobody has tried; a ceiling for one core is one line in a profile.
-  (plans/2026-12-25-core-options-design.md, section 5)
+- 2026-12-25 core-options design → the user, when a device is at hand anyway: the Jaguar core at `2x`, which an RP5 now gets by default and nobody has
+  tried (check 68), and the N64 core at `1280x960` once an 8 Gen 2 model's screen is read (check 69); a ceiling for one core is one line in a profile.
+  (docs/topics/devices.md, "Open checks")
 
 ## Waits on a named plan
 
@@ -489,13 +489,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   slot of a by-hand layout was asked to send beside the line's text. The text is in positions, so a change of
   `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
-- 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing, built 2026-12-26; frame sizes that know their options, built 2026-12-26; the
-  mapping per core; the readers for fbneo, mame2003_plus and neocd, built 2026-12-26), each its own plan. The user's three decisions
-  are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
-- 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
-  which is the RP5; the Nova's, the Thor's and the Pocket DMG's models files hold `"screen": null`.
-  (plans/2026-12-25-core-options-design.md, section 5)
 - 2026-12-25 core-options design → a later plan: RetroArch's one file for every core (`global_core_options: true`) as
   a place to write; the first pieces write no options on such a device and say so.
   (plans/2026-12-25-core-options-design.md, "Not in these pieces")
@@ -943,7 +936,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `or change.folder is not None` in `rescope`, which nothing reaches; it has a test again since 2026-12-25.
   (src/reap/settings/wanted.py:410; the review's second ring)
 - 2026-12-25 deadline review → the next time a model's screen is accepted: the 8 Gen 2's resolution target and ceilings (4x for Dolphin, PPSSPP and
-  Flycast on a 1080-line screen) reach nobody today and start applying to every user of that model with the accept. (src/reap/data/profiles.yaml:18;
+  Flycast on a 1080-line screen, and for the N64 core) reach nobody today and start applying to every user of that model with the accept. (src/reap/data/profiles.yaml:18;
   the review's B4)
 
 From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-length.md`):
@@ -1067,16 +1060,13 @@ From core options piece 4, writing options, 2026-12-26 (`tasks/2026-12-26-core-o
 - 2026-12-26 core-options writing → whoever meets it: a core's option and one of its systems' both on record, the core's changed in the config, adb lost just after the core's copy
   landed, and then the core's option taken out of the config: the system's value is left, with a note that says the core's file was changed on the device, though reap wrote it.
   Found by a review, with a sequence made for it; no small fix. (src/reap/settings/options.py, `_own`)
-- 2026-12-26 core-options writing → piece 6, which brings values nobody typed: a new system's file is a copy of its core's, and a value there that reap wrote and the config has since
-  stopped naming isn't on record for the copy, so a built-in value for that option is then left with a note that says it's on the device. No built-in option exists today.
-  (src/reap/settings/options.py, `_system`)
 - 2026-12-26 core-options writing → the next change to how `plan` lines are laid out: `(new)` after an options file's name, and a long core's name, run over the file's column.
   (src/reap/settings/step.py, `_lines`)
 
 From core options piece 5, frame sizes that know their options, 2026-12-26 (`tasks/2026-12-26-core-options-frame-sizes.md`):
 - 2026-12-26 core-options frame sizes → whoever meets it: `apply` writes a core's settings before its options, so an options file it then can't write, or an option RetroArch saves as reap closes it, leaves whole
   steps wrong for that system until the next `apply`, whose `plan` lists it. (src/reap/settings/step.py, `_work`)
-- 2026-12-26 core-options frame sizes → piece 6, which gives a frame for some values: any other value of a listed option means no size, those that change none included, such as Genesis Plus GX's region at `ntsc-u`.
-  (src/reap/scan/corespecs.py, each `at`)
+- 2026-12-26 core-options frame sizes → whoever meets it: but for a scale of a core's mapping, any other value of a listed option means no size, those that change none included, such as Genesis
+  Plus GX's region at `ntsc-u`. (src/reap/scan/corespecs.py, each `at`)
 - 2026-12-26 core-options frame sizes → whoever next looks at how long `plan` takes: with an options file there for every core, the sizes add about 55 calls to a run, most of them asking whether a file is
   there, which a list of the core's folder, taken anyway, would answer. (src/reap/settings/options.py, `_there`; src/reap/settings/scoped.py, `_listed`)

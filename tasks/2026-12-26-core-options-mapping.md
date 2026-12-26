@@ -1,8 +1,8 @@
 # Core options, piece 6: a mapping per core
 
 ## Status: In progress
-Started: ~2026-12-26 14:36 CST · Updated: 2026-12-26 14:45 CST
-Docs being written; no code yet.
+Started: ~2026-12-26 14:36 CST · Updated: 2026-12-26 15:28 CST
+The plan is pre-flighted; its code is being built on the branch.
 
 ## Goal
 Piece 6 of `plans/2026-12-25-core-options-design.md`, the last: `data/cores/<core>.yaml` says which option of a core one of reap's settings sets.
@@ -19,5 +19,10 @@ Piece 6 of `plans/2026-12-25-core-options-design.md`, the last: `data/cores/<cor
 
 ## Progress
 - 2026-12-26 14:45 CST: read the design, pieces 1 to 5's records, the code and the docs. The suite before any change: 3419 passed, 1 skipped, on 3.13 and 3.11.
+- 2026-12-26 14:56 CST: docs committed (`b07c257`). The whole change drafted in a scratch copy: 3478 passed, 1 skipped, on 3.13 and 3.11. From the draft: a scan of the 24 cores says no change 24 times;
+  on a simulated RP5 with no config the second `apply` writes `virtualjaguar_internal_resolution` at `2x` and nothing else of the kind, and a simulated Thor gets nothing. The plan is written, and its
+  pre-flight is running (a fresh Opus agent, its own copy).
+- 2026-12-26 15:28 CST: the pre-flight: nothing Critical, one Important (a worked-out value for one system went over a size put back to the default in the core's file), four Minor; fixed in the draft and the docs, with tests.
+  3487 passed, 1 skipped, on both.
 
 ## Open / blocked

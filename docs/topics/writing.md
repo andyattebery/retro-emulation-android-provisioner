@@ -810,12 +810,12 @@ doesn't hold takes the core's default. So each file reap writes carries everythi
 - **An option whose choices the core makes when it runs** is written as you typed it, and the `plan` that writes it notes `retroarch: <file> <option>:
   reap can't check this value; the core makes its list when it runs`.
 - **The rest of the core's folder,** a game's options file or a folder's that isn't an enabled system's, is never changed. Where reap wants
-  options for the core, each gets the note `retroarch: <path> is the options file for the games it covers; reap leaves it`, and more than three get one
+  an option of the core at a value you typed, or at another than its default, each gets the note `retroarch: <path> is the options file for the games it covers; reap leaves it`, and more than three get one
   note that counts them.
 - **With `game_specific_options` false** RetroArch reads no folder's file. reap writes none and changes none, and one note names the systems that want
   a value their core's file doesn't give.
 - **With `global_core_options` true** RetroArch keeps every core's options in its one file, and still reads a folder's or a game's file that is there. reap writes none of them, and one note
-  names the cores and systems whose options that leaves out. Both switches are judged as this run leaves them, one you set under
+  names the cores and systems whose options that leaves out, but for a value nobody typed that is the option's default. Both switches are judged as this run leaves them, one you set under
   `apps.retroarch.raw` included.
 - **A file made in RetroArch's own folder under `Android/data`,** where its config folder is without storage access, is one RetroArch can't save over
   ([The file route](#the-file-route), step 4), so the `plan` that makes it notes that an option changed in the menu won't last there.
@@ -845,6 +845,8 @@ A value **nobody typed for that file**: one a rule worked out, a built-in one, o
 | the option's default or no line for it, with no record | writes the wanted one |
 | the value on record, and the wanted one is another now | writes it |
 | anything else | leaves it, with a note on every run |
+
+Such a value for a system with no file of its own goes by its core's file and what is on record for that, so it makes no file over a value chosen there.
 
 The notes say what differs:
 
@@ -1379,7 +1381,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   `files.<path on the device>`: `values`, by option, the value reap last wrote there or found there as wanted; `made`, whether reap made the
   file; `there`, whether the file was there, since a value can be right with none; and `at`. `begun`, by option, is the value before and the one to
   come of a write reap hasn't seen finished: where the file then holds anything but the one before, reap takes it that the write landed. `untyped`, by option, is the value
-  reap last wrote or found there that nobody typed for that file. The next `apply` with anything to do for RetroArch moves the options
+  reap last wrote or found there that nobody typed for that file; one found at the option's default isn't recorded. The next `apply` with anything to do for RetroArch moves the options
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
