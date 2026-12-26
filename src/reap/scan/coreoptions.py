@@ -369,7 +369,7 @@ class _Build:
         """A name is set where it's declared and nowhere else. One set again as the core runs stands for more than that text or list."""
         for source in self.sources:
             for found in re.finditer(rf"^(.*?)(?<![\w.>]){name}\s*(?:\[[^\]\n]*\]\s*)*=(?!=)", source.code, re.MULTILINE):
-                if re.fullmatch(r"\s*(?!else\b)(?:\w+[\s*]+)+", found[1]) is None:  # else the type it's declared with
+                if re.fullmatch(r"\s*(?!else\b)(?:[\w:]+[\s*]+)+", found[1]) is None:  # else the type it's declared with
                     raise ScanError(f"{where}: {name} is set again on line {source.code.count(chr(10), 0, found.start(1)) + 1} of {source.file}, so what it stands for as the core runs has to be read")
 
 
@@ -716,10 +716,11 @@ def _array(tree: Tree, options: Options, file: str, name: str) -> tuple[int, Ite
     brace, on past the list's end."""
     build = _Build(tree, Options(file, flags=options.flags))
     source = build.sources[0]
-    heads = list(re.finditer(rf"^[^\n;/#]*\b{re.escape(name)}(?:\s*\[[^\]\n]*\])+\s*=\s*\{{", source.text, re.MULTILINE))
+    declared = list(re.finditer(rf"^[^\n;#]*\b{re.escape(name)}(?:\s*\[[^\]\n]*\])+\s*=\s*\{{", source.code, re.MULTILINE))
+    heads = [head for head in declared if build.compiles(0, source.code.count("\n", 0, head.start()) + 1)]
+    if declared and not heads:
+        raise ScanError(f"{file}:{source.code.count(chr(10), 0, declared[0].end()) + 1}: the build doesn't compile the table {name}")
     if len(heads) != 1:
         raise ScanError(f"{file}: declares {len(heads)} tables {name}, not one")
     build.set_once(re.escape(name), file)
-    if not build.compiles(0, source.text.count("\n", 0, heads[0].start()) + 1):
-        raise ScanError(f"{file}:{source.text.count(chr(10), 0, heads[0].end()) + 1}: the build doesn't compile the table {name}")
     return build.after(0, heads[0].end())

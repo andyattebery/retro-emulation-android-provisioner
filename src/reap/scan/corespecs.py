@@ -554,24 +554,39 @@ def _only(file: str, sets: str, lines: tuple[str, ...]) -> Pin:
     return file, r"\A" + "".join(rf"(?:(?!{sets})[\s\S])*?^{line}$" for line in lines) + rf"(?![\s\S]*(?:{sets}))"
 
 
+def _passed_on(file: str, variable: str, line: str) -> Pin:
+    """The pin of a build file that defines a name, by the regex `line` that ends in it, only where a variable is 1, and never sets
+    the variable."""
+    name = line.rpartition(" ")[2]
+    return file, (
+        rf"\A(?![\s\S]*^\s*{variable}\s*[:?+]?=)(?:(?!{name}(?!\w))[\s\S])*?^ifeq \(\$\({variable}\), 1\)\n(?:(?!endif|else).*\n)*?\s*{line}(?!\w)(?![\s\S]*{name}(?!\w))"
+    )
+
+
 def _fbneo_family(one_for: str, options: str, *built: Pin) -> Family:
     """A family of keys: the lines that build them, and the one that puts each in the list, from the array `options`."""
     return Family(one_for, (*built, (_FBNEO_FILE, rf"^\t\toption_defs_us\[idx_var\]\.key\s+= {options}_core_options\[\w+\]\.option_name\.c_str\(\);")))
 
 
+_FBNEO_KEYS = _only(f"{_FBNEO}libretro.cpp", r"->option_name\s*=", (  # a switch's, a second switch's of the same name, and a cheat's
+    r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);',
+    r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) << "_" << dup_nbr \);',
+    r'\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);',
+))
 _FBNEO_SET = Options(
     _FBNEO_FILE,
     headers=("src/burn/burn.h", f"{_FBNEO}retro_string.h", f"{_FBNEO}retro_common.h"),
     flags={
         "SUPPORT_SPLIT_DRIVER": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),  # a core of one maker's games alone has it
         "FBNEO_DEBUG": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),
-        "ENABLE_RECOMPILER_FRAMEWORK": Unset((_FBNEO_JNI, *_FBNEO_BUILD), (  # the desktop Makefile sets it
-            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*ENABLE_RECOMPILER_FRAMEWORK\s*[:?]?=)[\s\S]*?^ifeq \(\$\(ENABLE_RECOMPILER_FRAMEWORK\), 1\)\n(?:(?!endif).*\n)*?\s*FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK "),
-        )),
+        "ENABLE_RECOMPILER_FRAMEWORK": Unset(  # the desktop Makefile sets it
+            (_FBNEO_JNI, *_FBNEO_BUILD), (_passed_on(_FBNEO_MAKE, "ENABLE_RECOMPILER_FRAMEWORK", r"FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK"),),
+        ),
         "USE_CYCLONE": Unset(_FBNEO_BUILD, (
-            (_FBNEO_JNI, r"^USE_CYCLONE\s*:= 0$"),
-            (_FBNEO_JNI, r"^ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif).*\n)*?\s*USE_CYCLONE\s*:= 1$" + _last("USE_CYCLONE")),  # the 32-bit build's
-            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*USE_CYCLONE\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_CYCLONE\), 1\)\n\s*FBNEO_DEFINES\s*\+= -DUSE_CYCLONE$"),
+            _only(_FBNEO_JNI, r"USE_CYCLONE\s*[:?+]?=", (  # off, but for the 32-bit build
+                r"USE_CYCLONE\s*:= 0", r"ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif).*\n)*?\s*USE_CYCLONE\s*:= 1",
+            )),
+            _passed_on(_FBNEO_MAKE, "USE_CYCLONE", r"FBNEO_DEFINES\s*\+= -DUSE_CYCLONE"),
         )),
     },
     passed={f"{_FBNEO}libretro-common/samples/": _SAMPLES},
@@ -596,27 +611,25 @@ _FBNEO_SET = Options(
     families={
         "fbneo-dipswitch-*": _fbneo_family(
             "each DIP switch of the game", "dipswitch",
-            _only(f"{_FBNEO}libretro.cpp", r"dip_option->option_name\s*=", (
-                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);',
-                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) << "_" << dup_nbr \);',  # a second switch of the same name
-            )),
+            _FBNEO_KEYS,
         ),
         "fbneo-cheat-*": _fbneo_family(
             "each cheat of the game", "cheat",
-            _only(f"{_FBNEO}libretro.cpp", r"cheat_option->option_name\s*=", (r'\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);',)),
+            _FBNEO_KEYS,
         ),
         "fbneo-ips-*": _fbneo_family(
             "each IPS patch found for the game", "ips", _only(f"{_FBNEO}ips_manager.cpp", r"printf\w*\(szKey|->option_name\s*=", (
-                r'\s*sprintf\(szKey, "fbneo-ips-%s-%d", pszDrvName, nRet\);', r"\s*ips_option->option_name\s*= szKey;",
+                r'\s*\w*printf\w*\(szKey, (?:[^",]*, )?"fbneo-ips-%s-%d", pszDrvName, nRet\);', r"\s*ips_option->option_name\s*= szKey;",
             )),
         ),
         "fbneo-romdata-*": _fbneo_family(
             "each RomData file found for the game", "romdata", _only(f"{_FBNEO}romdata.cpp", r"printf\w*\(szKey|->option_name\s*=", (
-                r'\s*snprintf_nowarn\(szKey, 100 - 1, "fbneo-romdata-%s-%d", pszDrvName, nRet\);', r"\s*romdata_option->option_name\s*= szKey;",
+                r'\s*\w*printf\w*\(szKey, (?:[^",]*, )?"fbneo-romdata-%s-%d", pszDrvName, nRet\);', r"\s*romdata_option->option_name\s*= szKey;",
             )),
         ),
         "fbneo-pgm2-ic-p*": Family("each memory card slot of a PGM2 game", (
             (f"{_FBNEO}retro_pgm2_cards.cpp", r'^\s*snprintf\(key, sizeof\(key\), "fbneo-pgm2-ic-p%d", slot \+ 1\);\n\s*s_opt_key_str\[slot\]\.assign\(key\);$'),
+            _only(f"{_FBNEO}retro_pgm2_cards.cpp", r"\bdef\.key\s*=", (r"\tdef\.key = s_opt_key_str\[slot\]\.c_str\(\);",)),
             (f"{_FBNEO}retro_pgm2_cards.cpp", r"^void retro_pgm2_cards_push_options\(.*& vars_systems\)\n\{\n[^{}]*\n\n"  # which adds the slots' and no other
                                               r"\tfor \(int s = 0; s < s_pgm2_card_option_slots && s < 4; s\+\+\)\n\t\tvars_systems\.push_back\(&s_opt_def\[s\]\);\n\}(?![\s\S]*vars_systems)"),
             (_FBNEO_FILE, r"^\tretro_pgm2_cards_push_options\(vars_systems\);$"),
@@ -631,7 +644,7 @@ _MAME_SET = Options(
     headers=(_MAME_HEADER,),  # APPNAME, the start of every key, and the order of the list
     flags={
         **{f"HAS_{name}": Unset(("jni/Android.mk", "jni/Application.mk", ".gitlab-ci.yml"), (
-            ("Makefile.common", rf"\A(?![\s\S]*^\s*USE_{name}\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_{name}\), 1\)\n\s*CPUDEFS \+= -DHAS_{name}=1$"),  # which the desktop Makefile alone sets
+            _passed_on("Makefile.common", f"USE_{name}", rf"CPUDEFS \+= -DHAS_{name}"),  # from a variable the desktop Makefile alone sets
             ("jni/Android.mk", rf"\A(?![\s\S]*USE_{name})[\s\S]*?^include \$\(ROOT_DIR\)/Makefile\.common$"),
         )) for name in ("CYCLONE", "DRZ80")},
         **_unset(("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), "__IOS__"),
@@ -655,6 +668,7 @@ _MAME_SET = Options(
         ),
     ),
     families={"mame2003-plus_*cpu_clock_scale*": Family("each CPU of the game, by the game's name", (
+        (_MAME_HEADER, r'^#define APPNAME\s+"mame2003-plus"$'),
         (_MAME, r"^    default_options\[OPT_CPU_CLOCK_SCALE \+ cpu\]\.key  = cpu_clock_scale_keys\[cpu\];$"),
         (_MAME, r'^    if\(cpu == 0\)\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);\n'
                 r'    else\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);\n  \}$(?![\s\S]*\(cpu_clock_scale_keys)'),

@@ -226,6 +226,7 @@ def test_a_constant_set_again_as_the_core_runs_is_a_scanner_problem():
     assert read(uses + 'if (START == x) y.START = "on"; z->START = "on"; // START = "on"\n').options["core_a"].default == "off"
     for line in ('START = "on";', 'if (x) START = "on";', 'else START = "on";', 'x = START = "on";', '*START = x;', "START[0] = x;"):
         problem(r"options.h:6: START is set again on line \d+ of options.h, so what it stands for as the core runs has to be read", uses + f"void f(void)\n{{\n   {line}\n}}\n")
+    problem("START has no text this reader finds", uses.replace("static const char *START", "static const std::string START"))  # not that it's set again
     other = uses.replace('"off";\n', '"off";\n#else\nstatic const char *START = "on";\n#endif\n', 1).replace("static const", "#ifndef PSP\nstatic const", 1)
     assert read(other, {"Android.mk": "\n"}, flags={"PSP": Unset(("Android.mk",))}).options["core_a"].default == "off"  # declared again, in another branch
 

@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from reap.errors import ScanError
-from reap.scan.apps.cpp import code_only, enum, strip_comment
+from reap.scan.apps.cpp import code_only, enum
 from reap.scan.apps.native import Pin, _plain, held
 from reap.scan.coreoptions import (
     _C_FILES, _DIRECTIVE, _FIX, _LAYOUTS, Calls, Found, Options, OptionsReading, Structs, Texts, _array, _braced, _Build, _Field, _keys, _row, _sweep, _Token, _tokens,
@@ -72,7 +72,7 @@ class _Function:
     def __init__(self, build: _Build, name: str) -> None:
         source = build.sources[-1]
         heads = [
-            head for head in re.finditer(rf"^\w[^\n;#=/(]*\b{re.escape(name)}\s*\([^;{{}}]*\)\s*\{{", source.text, re.MULTILINE)
+            head for head in re.finditer(rf"^\w[^\n;#=/(]*\b{re.escape(name)}\s*\([^;{{}}]*\)\s*\{{", source.code, re.MULTILINE)
             if build.compiles(len(build.sources) - 1, source.text.count("\n", 0, head.end()) + 1)
         ]
         if len(heads) != 1:
@@ -135,6 +135,10 @@ class _Reader:
         self.found = Found(tree, options)
         self.function = _Function(build, options.assembled.function)
         self.statements = self.function.statements()
+        for statement in self.statements:
+            for token in statement.tokens:
+                if token.kind == "name" and any(define.takes_arguments for source in build.sources for define in source.defines.get(token.text, ())):
+                    raise ScanError(f"{self.at(statement)}: {token.text} in {self.function.name} is a macro that takes arguments, which this reader doesn't follow: what it does to the options has to be read")
         self.known = self._lines(options.assembled.known)
         self.families = self._lines(pin for family in options.families.values() for pin in family.rests_on)
         self._others(options.assembled.lists)
@@ -174,7 +178,7 @@ class _Reader:
         for a key: what it did to an option wouldn't show. `but` holds the lines read, and those of the structs themselves."""
         naming = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, sorted(names)))})(?!\w)(?!(?:\s*\[\w+\])?\.key\s*[;,)])")
         for number, line in enumerate(code_only(self.source.text).split("\n"), 1):
-            if (found := naming.search(line)) and number not in but | self.known | self.families:
+            if (found := naming.search(line)) and number not in but | self.known:
                 raise ScanError(f"{self.file}:{number}: names {found[1]} outside {self.function.name}: find what it does to the options, and list it in `known` in the core's Options, or teach the reader")
 
     def _others(self, names: Iterable[str]) -> None:
@@ -184,9 +188,10 @@ class _Reader:
             name for name in dict.fromkeys((*names, *re.findall(rf"^(?:const\s+)?{types}\s+(\w+)\s*=", self.source.code, re.MULTILINE)))
             if re.search(rf"^(?!static\b)\w[\w \t]*[ \t*]{re.escape(name)}\s*(?:\[[^\]\n]*\]\s*)*[=;]", self.source.code, re.MULTILINE)
         ]
-        for path, line in self.tree.lines_holding(shared, _C_FILES) if shared else ():
-            if path != self.file and not self.options.passes(path) and (found := re.search(rf"(?<!\w)({'|'.join(map(re.escape, shared))})(?!\w)", strip_comment(line))):
-                raise ScanError(f"{path}: names {found[1]}, which {self.file} declares for every file: find what it does to the options, and pass it over in the core's Options with why, or teach the reader")
+        named = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, shared))})(?!\w)")
+        for path in sorted({path for path, line in self.tree.lines_holding(shared, _C_FILES) if named.search(line)} if shared else ()):
+            if path != self.file and not self.options.passes(path) and (found := named.search(code := code_only(self.tree.read(path)))):
+                raise ScanError(f"{path}:{code.count(chr(10), 0, found.start()) + 1}: names {found[1]}, which {self.file} declares for every file: find what it does to the options, and pass it over in the core's Options with why, or teach the reader")
 
     def text(self, tokens: Iterable[_Token], table: _Menu | None = None) -> tuple[str | None, bool]:
         """What an expression gives, a text or None for NULL, and whether it comes from the table of the menu's texts."""
@@ -242,7 +247,7 @@ class _Change:
 class _Structs(_Reader):
     def read(self) -> OptionsReading:
         how: Structs = self.options.assembled
-        heads = list(re.finditer(rf"^[ \t]*(?:(?:static|const)\s+)*(?:struct\s+)?{_TYPE}\s+(\w+)\s*=\s*\{{", self.source.text, re.MULTILINE))
+        heads = list(re.finditer(rf"^[ \t]*(?:(?:static|const)\s+)*(?:struct\s+)?{_TYPE}\s+(\w+)\s*=\s*\{{", self.source.code, re.MULTILINE))
         starts = {head: self.source.text.count("\n", 0, head.end()) + 1 for head in heads}
         structs = {}
         for head in heads:
@@ -386,7 +391,7 @@ class _Structs(_Reader):
         """The names of an enum in a header, as the build compiles it, in order."""
         index = self.options.headers.index(header)
         source = self.build.sources[index]
-        heads = list(re.finditer(rf"^[ \t]*enum\s+{re.escape(name)}\s*\{{", source.text, re.MULTILINE))
+        heads = list(re.finditer(rf"^[ \t]*enum\s+{re.escape(name)}\s*\{{", source.code, re.MULTILINE))
         if len(heads) != 1:
             raise ScanError(f"{header}: has {len(heads)} enums {name}, not one")
         first, last = source.text.count("\n", 0, heads[0].start()) + 1, _closed(source.text, heads[0].end() - 1, header)

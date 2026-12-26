@@ -106,6 +106,7 @@ def test_a_struct_the_build_leaves_out_or_never_sends_is_left_out_with_its_line(
     ("for (;;)\n{\n" + pushing("a") + "}\n", "puts var_a in the list in a loop"),
     (pushing("a") + 'var_a.desc = "x";\n', "core.cpp:16: changes var_a once it's in the list"),
     ('if (x)\n{\nvar_a.desc = "x";\n}\n' + pushing("a"), "core.cpp:17: changes core-a under a condition of its own"),
+    ('if (x)\n{\nif (y)\n{\nvar_a.desc = "x";\n}\n' + pushing("a") + "}\n", "changes core-a under a condition of its own"),
     ('while (x)\n{\nvar_a.desc = "x";\n}\n' + pushing("a"), "changes core-a under a condition of its own"),
     ('var_a.values[2].value = "x";\n' + pushing("a"), "changes choice 2 of core-a, which has 2"),
     ("var_a.desc = NULL;\n" + pushing("a"), "sets core-a's desc to no text"),
@@ -129,6 +130,15 @@ def test_the_functions_own_blocks_lists_and_returns_are_followed():
     assert list(read_pushed(body).options) == ["core-a", "core-b"]
     sends_first = f"void s()\n{{\n{SEND}\n}}\n" + struct("a")
     pushed_problem("core.cpp: set_environment never ends", pushing("a") + "if (x)\n{\n#ifdef DEBUG\n}\n#endif\n", structs=sends_first, end="")
+
+
+def test_a_macro_that_takes_arguments_is_a_scanner_problem_in_the_file_or_a_header():
+    macro = "#define SET(name, text) var_##name.default_value = text\n"
+    body = 'SET(a, "on");\n' + pushing("a")
+    for given in ({"structs": macro + struct("a")}, {"text.h": TEXT_H + macro}):
+        pushed_problem(r"core.cpp:\d+: SET in set_environment is a macro that takes arguments, which this reader doesn't follow", body, **given)
+    pushed_problem("SET in set_environment is a macro", pushing("a"), structs=macro + struct("a"), loop=LOOP.replace("n++;", 'SET(a, "on");\nn++;'))
+    assert read_pushed('var_a.desc = "SET";\n' + pushing("a"), structs=macro + struct("a")).options["core-a"].label == "SET"  # the word, not the macro
 
 
 def test_a_family_may_be_added_by_a_call_and_a_loop_that_gives_no_key_isnt_followed():
@@ -176,6 +186,8 @@ def test_the_function_is_the_one_the_build_compiles_and_ends_at_the_call_that_se
         text.replace("SET_CORE_OPTIONS_V2,", "SET_VARIABLES,"): "core.cpp: sends no list of retro_core_option_v2_definition now",
     }.items():
         pushed_problem(message, body, **{"core.cpp": change})
+    noted = text.replace("void set_environment()", "void set_environment() // for each game").replace("var_a = {", "var_a = // the first\n{")
+    assert set(read_pushed(body, **{"core.cpp": noted}).options) == {"core-a"}
     twice = text + "#ifdef DEBUG\nvoid set_environment()\n{\n}\n#endif\nbool f()\n{\nif (set_environment()) {\n}\n}\n"
     assert read_pushed(body, **{"core.cpp": twice}).options
     pushed_problem("asks for WHATEVER, which nothing settles", "#ifdef WHATEVER\n" + body + "#endif\n")
@@ -192,14 +204,14 @@ def test_a_second_list_sent_from_the_file_is_a_scanner_problem():
 def test_a_list_or_a_struct_every_file_can_change_is_looked_for_in_the_others():
     shared = "struct retro_core_options_v2 sent = {\ncats,\nrows\n};\n"
     how = Structs(PUSHED.function, PUSHED.adds, (*PUSHED.lists, "sent"), (*PUSHED.known, ("core.cpp", r"struct retro_core_options_v2 sent = \{$")))
-    other = {"other.c": "// sent, var_a\nabsent();\nsent.definitions[0].desc = 0;\n", "docs.md": "sent"}
-    pushed_problem("other.c: names sent, which core.cpp declares for every file", pushing("a"), pushed_options(assembled=how), structs=shared + struct("a"), **other)
+    other = {"other.c": "// sent, var_a\nlog(\"sent\"); /* sent\nsent */ absent();\nsent.definitions[0].desc = 0;\n", "docs.md": "sent"}
+    pushed_problem("other.c:4: names sent, which core.cpp declares for every file", pushing("a"), pushed_options(assembled=how), structs=shared + struct("a"), **other)
     assert read_pushed(pushing("a"), pushed_options(assembled=how), structs="static " + shared + struct("a"), **other).options
     for passed in ("other.c", "other"):
         files = {"other/x.c" if passed == "other" else "other.c": other["other.c"]}
         assert read_pushed(pushing("a"), pushed_options(assembled=how, passed={passed if passed == "other.c" else "other/": "why"}), structs=shared + struct("a"), **files).options
     open_struct = struct("a").removeprefix("static ")
-    pushed_problem("other.c: names var_a, which core.cpp declares for every file", pushing("a"), structs=open_struct, **{"other.c": "extern struct x var_a;\n"})
+    pushed_problem("other.c:1: names var_a, which core.cpp declares for every file", pushing("a"), structs=open_struct, **{"other.c": "extern struct x var_a;\n"})
     assert read_pushed(pushing("a"), structs=open_struct, **{"other.c": "var_ab = 0;\n"}).options
 
 
@@ -273,6 +285,7 @@ def test_a_slot_with_no_option_ends_the_list_so_it_is_a_scanner_problem():
 def test_an_enum_or_a_loop_the_reader_cant_follow_is_a_scanner_problem():
     slotted_problem("core.h:6: the slots of SLOTS aren't numbered one after another", header=CORE_H.replace("OPT_B,", "OPT_B = 9,"))
     slotted_problem("core.h: has 0 enums SLOTS, not one", header=CORE_H.replace("enum SLOTS", "enum SLOT"))
+    assert slotted(header=CORE_H.replace("enum SLOTS /* the order */", "enum SLOTS // the order")).options
     for define in ("CPUS MAX_CPU", "CPU 2", "CPUS 2\n#undef CPUS"):
         slotted_problem("can't read CPUS, how many slots this fills", header=CORE_H.replace("CPUS 2", define))
     for place in ("cpu", "OPT_NOPE + cpu"):
@@ -314,6 +327,13 @@ def test_each_call_that_fills_the_struct_is_an_option_with_the_constants_it_name
         "core_bios": CoreOption("BIOS", None, (), open=True),  # its choices and its default are the files on the device
     }
     assert found.where == {"core_a": "core.cpp:19", "core_bios": "core.cpp:23"} and found.left_out == {} and found.unread == ()
+
+
+def test_a_list_of_choices_declared_once_for_each_build_is_the_one_compiled():
+    lists = 'static const char* const ON_OFF[] = { ON, "Off", NULL };\n'
+    both = CONSTANTS.replace(lists, f'#ifdef X\n{lists.replace("ON,", chr(34) + "Auto" + chr(34) + ",")}#else\n{lists}#endif\n')
+    assert called(constants=both).options["core_a"].values == (("On", "On"), ("Off", "Off"))
+    called_problem("core.cpp: declares 2 tables ON_OFF, not one", constants=CONSTANTS + lists)
 
 
 def test_a_call_the_build_leaves_out_is_named_by_its_line():

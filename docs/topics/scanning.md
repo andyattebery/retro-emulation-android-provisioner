@@ -736,10 +736,14 @@ function and says which way it goes:
 of the forms the reader knows, or a line the `Options` lists: in `known`, for one that changes no option, or as a family's (below).
 So does a line anywhere else in the file, unless it only asks for an option's key, and one in another file that names a list or a
 struct every file can change. An option changed under a condition of its own, in a loop, or once it's in the list is a scanner
-problem too, and so is a second call that sends options, and a text the core sets again as it runs, in any core.
+problem too, and so are a second call that sends options, a macro that takes arguments in the function, and, in any core, a text the
+core sets again as it runs.
 
-What isn't caught: an option the core stops putting in for every game while its statement stays, such as one under `if (false)`. It
-goes on being stored, and a value for it does nothing.
+What isn't caught:
+
+- an option the core stops putting in for every game while its statement stays, such as one under `if (false)`. It goes on being
+  stored, and a value for it does nothing;
+- a macro that changes an option, where its `#define` is in a header the `Options` doesn't name.
 
 ### Keys made when the core runs
 
