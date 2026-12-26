@@ -36,6 +36,7 @@ class FakeDevice:
       each listed in `deleted`;
     - `ls -A1`; `find <folder> -type f`, with each file's size; `stat -c %s`; and `cmp -s`, for some pairs;
     - `if [ -e … ]` with an `echo`, and `if [ ! -e … ]` with one of the commands above;
+    - `if cd <folder> …`, Obtainium's app list: the `.json` files in it, or that there is no such folder;
     - `true`, which a step sends to tell a refused command from a lost device: a test that loses it has `true` raise.
 
     Any other command fails the test, and so does removing another file or moving one over another: nothing goes unnoticed.
@@ -97,6 +98,11 @@ class FakeDevice:
             if all(pair[:2] == ["cmp", "-s"] and pair[4:6] == ["||", "echo"] for pair in pairs):
                 files = self.remote_files
                 return "".join(f"{n}\n" for *_, a, b, _or, _echo, n in pairs if files[self._real(a)] != files[self._real(b)])
+        if command.startswith("if cd "):
+            folder = shlex.split(command)[2]
+            files = [data.decode() for path, data in sorted(self.remote_files.items())
+                     if path.rpartition("/")[0] == folder and path.endswith(".json")]
+            return "".join(f"{line}\n" for line in ["list", *files]) if self.exists(folder) else "none\n"
         if command.startswith("find "):
             words = shlex.split(command)
             if words[2:] == ["-type", "f", "-exec", "stat", "-c", "%s %n", "{}", "+"]:

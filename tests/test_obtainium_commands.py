@@ -9,6 +9,7 @@ import pytest
 import reap.obtainium.step
 from reap import cli
 from reap.errors import DeviceError
+from reap.obtainium.applist import DATA, list_script
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
 from reap.state import DeviceState
@@ -57,6 +58,7 @@ def device(**packages):
         dev.on(prefix, lambda c: "")
     dev.on("appops get", lambda c: "REQUEST_INSTALL_PACKAGES: allow\n")
     dev.links = []
+    dev.tap = None  # what you do in the dialog a link opens; None: nothing, and no app list where reap looks
 
     def am_start(command):
         """Android as the script meets it: no argument over 131,071 bytes."""
@@ -64,6 +66,8 @@ def device(**packages):
         if len(link) > 131_071:
             raise DeviceError(f"FAKE1: `{command}` failed: am: Argument list too long")
         dev.links.append(link)
+        if dev.tap:
+            dev.tap(dev, apps_in(link))
         return "Starting: Intent { act=android.intent.action.VIEW }\n"
 
     dev.on("sh ", am_start)
@@ -77,11 +81,38 @@ def run(tmp_path, args, dev, w, config=CONFIG):
     return code, out.getvalue()
 
 
+def apps_in(link):
+    return json.loads(parse_qs(urlsplit(link).query)["url"][0])
+
+
 def sent(dev):
     """The apps in the links Obtainium was started on, or None if it was started on none."""
-    if not dev.links:
-        return None
-    return [app for link in dev.links for app in json.loads(parse_qs(urlsplit(link).query)["url"][0])]
+    return [app for link in dev.links for app in apps_in(link)] if dev.links else None
+
+
+FOLDER = f"{DATA}/{OBTAINIUM}/files/app_data"
+
+
+def file_of(id):
+    return f"{FOLDER}/{id}.json"
+
+
+def write(dev, app, **settings):
+    """An entry as Obtainium 1.7.4 keeps it: its own settings beside the pack's, one of them a credential."""
+    kept = {"about": "", "github-creds": "SECRET", "trackOnly": False, **json.loads(app.get("additionalSettings", "{}")), **settings}
+    dev.remote_files[file_of(app["id"])] = json.dumps({**app, "latestVersion": "1", "additionalSettings": json.dumps(kept)}).encode()
+
+
+def taps(dev, apps):
+    """Continue: Obtainium writes every entry of the link."""
+    dev.remote_dirs.add(FOLDER)
+    for app in apps:
+        write(dev, app)
+
+
+def misses(dev, apps):
+    """The dialog is dismissed. Obtainium has started, so its list is there."""
+    dev.remote_dirs.add(FOLDER)
 
 
 def state_file(tmp_path):
@@ -95,7 +126,7 @@ def recorded(tmp_path):
 def reason(text):
     """The line under the import line of the printed plan, which says why the pack is sent."""
     lines = text.splitlines()
-    (index,) = [i for i, line in enumerate(lines) if line.startswith(f"  {'import':<16} pack ")]
+    (index,) = [i for i, line in enumerate(lines) if line.startswith(f"  {'import':<16} ")]
     return lines[index + 1]
 
 
@@ -110,13 +141,12 @@ def test_apply_sends_the_whole_pack_as_published_and_exits_2(tmp_path, monkeypat
     assert code == 2, text
     assert reason(text) == because("not sent to this device before")  # apply prints its plan first
     assert sent(dev) == APPS
-    # The send is the last thing reap starts on the device; afterwards it only reads Obtainium's firstInstallTime.
-    assert dev.commands[-3:] == [f"sh {SCRIPT}", f"rm -f {SCRIPT}", f"dumpsys package {OBTAINIUM}"]
-    assert "sent pack v7.19.0 to Obtainium. Tap Continue in its Import apps dialog; reap can't check that you did." in text
-    assert recorded(tmp_path) == {  # the fake device's second new install, after PPSSPP's
-        "tag": "v7.19.0", "obtainium_first_install_time": "2026-10-12 11:00:02",
-        "sent_at": "2026-10-13T17:00:00+00:00",
-    }
+    # The send is the last thing reap starts on the device; afterwards it only reads Obtainium's app list.
+    after = dev.commands[dev.commands.index(f"sh {SCRIPT}") + 1 :]
+    assert after[0] == f"rm -f {SCRIPT}" and set(after[1:]) == {list_script(OBTAINIUM)}
+    record = recorded(tmp_path)  # the fake device's second new install, after PPSSPP's
+    assert (record["tag"], record["obtainium_first_install_time"]) == ("v7.19.0", "2026-10-12 11:00:02")
+    assert record["sent_at"] == "2026-10-13T17:00:00+00:00"
 
 
 def test_not_sent_again_while_nothing_changed_and_sent_on_a_new_tag(tmp_path):
@@ -239,3 +269,225 @@ def test_a_pack_that_fits_no_link_is_a_problem_that_says_what_to_do_and_stops_no
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps), config=NO_OBTAINIUM)
     assert (code, sent(dev), recorded(tmp_path)) == (1, None, None), text
     assert "org.ppsspp.ppsspp" in dev.packages
+
+
+def imported(tmp_path, apps=APPS, tap=taps):
+    """A device that was sent the pack, and what you did with the dialog. Later links are missed until a test says otherwise."""
+    dev = device()
+    dev.tap = tap
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps))
+    dev.links.clear()
+    dev.tap = misses
+    return dev, code, text
+
+
+def nothing_to_import(tmp_path, dev, w):
+    code, text = run(tmp_path, ["plan"], dev, w)
+    assert (code, "nothing to do" in text, "import" in text) == (0, True, False), text
+    code, text = run(tmp_path, ["by-hand"], dev, w)
+    assert code == 0 and "nothing for you to do" in text, text
+
+
+def changed(app, **settings):
+    return {**app, "additionalSettings": json.dumps({**json.loads(app.get("additionalSettings", "{}")), **settings})}
+
+
+def test_a_tap_that_took_is_seen_at_once_and_nothing_is_left_to_do(tmp_path):
+    dev, code, text = imported(tmp_path)
+    assert code == 0 and "Obtainium has pack v7.19.0's 3 apps\n" in text, text
+    nothing_to_import(tmp_path, dev, web())
+    assert "SECRET" not in text + state_file(tmp_path).read_text()
+
+
+def test_a_missed_tap_stays_in_plan_until_you_tap(tmp_path):
+    dev, code, text = imported(tmp_path, tap=misses)
+    assert code == 2 and "it isn't in its app list yet" in text, text
+    for _time in range(2):
+        code, text = run(tmp_path, ["plan"], dev, web())
+        assert code == 2 and "but it isn't in Obtainium's app list" in reason(text), text
+        assert "obtainium.import: false" in reason(text)
+    code, text = run(tmp_path, ["by-hand"], dev, web())
+    assert "  to do  tap Continue in its Import apps dialog (pack v7.19.0" in text, text
+    dev.tap = taps
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())  # no --reimport
+    assert (code, sent(dev)) == (0, APPS), text
+    nothing_to_import(tmp_path, dev, web())
+
+
+def test_a_tap_after_apply_gave_up_waiting_counts(tmp_path):
+    dev, _code, _text = imported(tmp_path, tap=misses)
+    taps(dev, APPS)
+    nothing_to_import(tmp_path, dev, web())
+    del dev.remote_files[file_of("904332840")]  # and what you remove after it is yours, though no apply saw it arrive
+    nothing_to_import(tmp_path, dev, web())
+
+
+def test_apply_waits_for_the_last_entries_to_be_written(tmp_path, monkeypatch):
+    dev = device()
+    dev.tap = lambda dev, apps: taps(dev, apps[:2])
+    waits = []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 2:
+            write(dev, APPS[2])
+
+    monkeypatch.setattr("reap.obtainium.step.sleep", sleep)
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert code == 0 and "3 apps\n" in text and len(waits) == 2, text
+
+
+@pytest.mark.parametrize("yours", [
+    lambda dev: dev.remote_files.pop(file_of("904332840")),
+    lambda dev: write(dev, {**APPS[0], "url": "https://mine.example/"}, sortMethodChoice="none"),
+], ids=["removed", "edited"])
+def test_what_you_change_in_obtainium_brings_no_import_back(tmp_path, yours):
+    dev, _code, _text = imported(tmp_path)
+    yours(dev)
+    others = {path: data for path, data in dev.remote_files.items() if path.startswith(FOLDER) and path != file_of("487343354")}
+    nothing_to_import(tmp_path, dev, web())
+    # Nor does a new release, which imports only what it adds or changes: here the entry it changes isn't yours.
+    new = [APPS[0], changed(APPS[1], versionExtractionRegEx="v(.*)"), APPS[2]]
+    code, text = run(tmp_path, ["plan"], dev, web("v7.20.0", new))
+    assert code == 2 and "1 of pack v7.20.0's 3 apps" in text and "RetroArch (AArch64)" in text, text
+    dev.tap = taps
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web("v7.20.0", new))
+    assert (code, sent(dev)) == (0, [new[1]]) and "the 1 app sent from pack v7.20.0" in text, text
+    assert {path: data for path, data in dev.remote_files.items() if path.startswith(FOLDER) and path != file_of("487343354")} == others
+    nothing_to_import(tmp_path, dev, web("v7.20.0", new))
+
+
+def test_a_missed_tap_on_a_release_that_only_changes_entries_is_seen(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+    new = [changed(APPS[0], sortMethodChoice="none"), *APPS[1:]]
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web("v7.20.0", new))
+    assert (code, sent(dev)) == (2, [new[0]]), text
+    code, text = run(tmp_path, ["plan"], dev, web("v7.20.0", new))
+    assert code == 2 and "but it isn't in Obtainium's app list" in reason(text), text
+
+
+def test_a_release_that_changes_nothing_for_obtainium_has_no_import(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+    nothing_to_import(tmp_path, dev, web("v7.20.0"))
+
+
+def test_only_the_part_that_didnt_arrive_is_sent_again(tmp_path):
+    apps = longer(90_000, 90_000)
+    dev, code, text = imported(tmp_path, apps, lambda dev, part: (taps if part[0] == APPS[0] else misses)(dev, part))
+    assert code == 2 and "in 2 parts, but part 2 isn't in its app list yet" in text, text
+    code, text = run(tmp_path, ["plan"], dev, web(apps=apps))
+    assert code == 2 and "in 2 parts, but part 2 didn't arrive" in reason(text) and "1 of pack v7.19.0's 5 apps" in text, text
+    dev.tap = taps
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps))
+    assert (code, sent(dev)) == (0, apps[-1:]), text
+    nothing_to_import(tmp_path, dev, web(apps=apps))
+
+
+def test_one_app_added_by_hand_after_a_missed_tap_isnt_the_import(tmp_path):
+    dev, _code, _text = imported(tmp_path, tap=misses)
+    write(dev, APPS[0])
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 2 and "2 of pack v7.19.0's 3 apps" in text, text
+
+
+def test_what_obtainium_itself_changes_as_it_imports_is_no_difference(tmp_path):
+    apps = [changed(APPS[0], versionDetection=True), *APPS[1:]]
+    dev, code, text = imported(tmp_path, apps, lambda dev, part: (taps(dev, part), write(dev, part[0], versionDetection=False)))
+    assert code == 0 and "3 apps\n" in text, text
+    state_file(tmp_path).unlink()  # by the list alone, as from another computer
+    nothing_to_import(tmp_path, dev, web(apps=apps))
+
+
+def test_an_entry_obtainium_keeps_otherwise_than_the_pack_is_named_once(tmp_path):
+    dev, code, text = imported(tmp_path, tap=lambda dev, part: (taps(dev, part), write(dev, part[0], sortMethodChoice="other")))
+    assert code == 0 and "3 apps, but not as the pack has them: PPSSPP\n" in text, text
+    nothing_to_import(tmp_path, dev, web())
+
+
+def test_an_app_installed_from_its_placeholder_id_is_still_there(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+    entry = json.loads(dev.remote_files.pop(file_of("487343354")))
+    dev.remote_files[file_of("com.retroarch.aarch64")] = json.dumps({**entry, "id": "com.retroarch.aarch64"}).encode()
+    state_file(tmp_path).unlink()  # by the list alone, as from another computer
+    nothing_to_import(tmp_path, dev, web())
+
+
+def test_clearing_obtainiums_data_lists_the_whole_import_again(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+    for app in APPS:
+        del dev.remote_files[file_of(app["id"])]
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 2 and reason(text) == because("Obtainium's app list is empty now"), text
+
+
+def test_a_missed_reimport_of_an_app_you_removed_stays_listed(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+    del dev.remote_files[file_of("904332840")]
+    code, text = run(tmp_path, ["apply", "--yes", "--reimport"], dev, web())
+    assert (code, sent(dev)) == (2, APPS), text
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 2 and "1 of pack v7.19.0's 3 apps" in text and "Obtainium Emulation Pack" in text, text
+
+
+def test_a_reimport_onto_a_full_list_says_reap_cant_check_and_doesnt_wait(tmp_path, monkeypatch):
+    dev, _code, _text = imported(tmp_path)
+    monkeypatch.setattr("reap.obtainium.step.sleep", lambda seconds: pytest.fail("nothing to wait for"))
+    code, text = run(tmp_path, ["apply", "--yes", "--reimport"], dev, web())
+    assert code == 2 and "reap can't check that you did: its app list already had all of it" in text, text
+    nothing_to_import(tmp_path, dev, web())
+
+
+@pytest.mark.parametrize("answer, why", [
+    (lambda c: "refused\n", "adb isn't allowed to read it"),
+    (lambda c: "list\nunreadable\n", "a file in it isn't an entry as reap knows them"),
+    (lambda c: "list\n[]\n", "a file in it isn't an entry as reap knows them"),
+], ids=["refused", "unreadable-file", "another-shape"])
+def test_a_list_reap_cant_read_is_said_and_the_record_decides(tmp_path, monkeypatch, answer, why):
+    monkeypatch.setattr("reap.obtainium.step.sleep", lambda seconds: pytest.fail("nothing to wait for"))
+    dev = device()
+    dev.on("if cd ", answer)
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (2, APPS) and f"reap can't check that you did: {why}" in text, text
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 0 and "nothing to do" in text and f"reap can't see whether it arrived: {why}" in text, text
+    code, text = run(tmp_path, ["by-hand"], dev, web())
+    assert "  check  tap Continue" in text, text
+    code, text = run(tmp_path, ["plan"], dev, web("v7.20.0"))
+    assert code == 2 and reason(text) == because("the pack tag changed from v7.19.0") and "import           pack v7.20.0 into" in text
+
+
+def test_a_refused_command_is_no_list_and_a_lost_device_is_an_error_without_the_files(tmp_path):
+    dev, _code, _text = imported(tmp_path)
+
+    def fails(command):
+        raise DeviceError("FAKE1: failed: SECRET")
+
+    dev.on("if cd ", fails)
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 0 and "the device refused the command" in text and "SECRET" not in text, text
+
+    def gone(command):
+        raise DeviceError("FAKE1: device offline")
+
+    dev.on("true", gone)
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 1 and "device offline" in text and "SECRET" not in text, text
+
+
+def test_a_token_you_gave_obtainium_is_no_difference(tmp_path):
+    apps = [changed(APPS[0], **{"github-creds": ""}), *APPS[1:]]
+    dev, _code, _text = imported(tmp_path, apps)  # Obtainium keeps the pack's empty one
+    write(dev, apps[0], **{"github-creds": "SECRET"})
+    state_file(tmp_path).unlink()  # by the list alone, as from another computer
+    nothing_to_import(tmp_path, dev, web(apps=apps))
+
+
+def test_an_app_that_was_there_before_reap_sent_anything_is_yours_to_remove(tmp_path):
+    dev = device(**{OBTAINIUM: 3})
+    dev.dumpsys[OBTAINIUM] = "    versionName=1.0\n    firstInstallTime=2026-10-14 09:00:00\n"
+    taps(dev, APPS[:1])
+    dev.tap = taps
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (0, APPS[1:]), text
+    del dev.remote_files[file_of("org.ppsspp.ppsspp")]
+    nothing_to_import(tmp_path, dev, web())
