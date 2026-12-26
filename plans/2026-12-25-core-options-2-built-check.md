@@ -17,7 +17,9 @@ its reading: the options the list has and the build leaves out.
 
 **Not in this plan:** pieces 3 to 7; anything a user of `reap plan` sees; a check of an option's label, choices or default.
 
-**Status:** not run.
+**Status:** run 2026-12-25, all five tasks; the record is `tasks/2026-12-25-core-options-built-check.md`. The blocks below are what Tasks 1
+to 4 built. The review's fixes came after them and changed `builtcore.py`, `coreoptions.py`, `corespecs.py`, `cli.py`, their tests and two docs, so for the code
+read the branch. Two things here no longer hold: a left-out row whose key can't be read is a note, not a stop, and Stella and Virtual Jaguar do name a commit.
 
 **Before the run:** the code below was run in a scratch copy at `4b712d2`. The scan of all 24 cores ends clean, and the suite passes on
 3.13 and 3.11. Each name the `Spec`s settle was then settled the other way, one at a time, against the real built cores: every one

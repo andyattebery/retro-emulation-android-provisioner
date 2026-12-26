@@ -161,7 +161,8 @@ the item, and where the detail is.
   that no doc or mapping mentions. The user chose per ROM folder for the earlier project on 2026-09-24.
   (tasks/2026-12-22-old-project-survey.md, 2.1d)
 - 2026-12-23 native-sizes run → whether the nightly run should scan the cores too: it's specified for the apps only, nothing
-  says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads.
+  says when `reap-scan cores scan` is run, and within a year 8 of the 24 cores reworked a line their `Spec` reads. Such a run
+  now needs the buildbot too.
   (docs/topics/scanning.md, "Keeping up with releases")
 
 From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-and-nintendo-layout.md`):
@@ -396,10 +397,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
   Thor's bottom screen's and the DMG's modes. The first needs a game started on a Nova.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → core options pieces 2, 4 and 7: fbneo, mame2003_plus and neocd need a reader of their own,
+- 2026-12-22 display research → core options pieces 4 and 7: fbneo, mame2003_plus and neocd need a reader of their own,
   and the first two's sets depend on the game; RetroArch reads one options file (a folder's replaces its core's) and
-  rewrites it with every option when the core closes; handy has 6 options by its build files, and the built core says
-  whether that holds. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
+  rewrites it with every option when the core closes. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
 - 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
   support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
@@ -484,7 +484,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core; the config; writing; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
@@ -1013,9 +1013,9 @@ From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md
   is older. The same as the 2026-12-22 armsx2 run's line. (src/reap/settings/step.py, `_build_notes`)
 
 From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-options-reader.md`):
-- 2026-12-25 core-options reader → core options piece 2: until it's built, a wrong judgement about what a core's Android build defines stands
-  as long as the build lines it names agree with it. libretro's shared CI templates, which the arm64 jobs extend, are in
-  another repository and nobody has read them. (src/reap/scan/corespecs.py)
+- 2026-12-25 core-options reader, updated by core-options built check → whoever doubts a build judgement: libretro's shared CI templates, which the arm64 jobs
+  extend, are in another repository and nobody has read them. The built cores now test 25 of the 48 names the
+  `Spec`s settle, those whose settling changes a key. The other 23 rest on their build lines, and `HAVE_OPENGLES` of the N64 core's on two labels too. (src/reap/scan/corespecs.py; tasks/2026-12-25-core-options-built-check.md, "The judgements")
 - 2026-12-25 core-options reader → whoever meets it: a makefile variable set again in another file the build includes (`HAVE_NETWORK := 0`
   in gambatte's `Makefile.common`) reads with no stop; only the named file is checked for a later line.
   (src/reap/scan/corespecs.py, `_last`)
@@ -1024,3 +1024,18 @@ From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-option
   `#if !defined(H)`, a `#define` or `#include` inside the list. No core has one today. (src/reap/scan/coreoptions.py)
 - 2026-12-25 core-options reader → whoever works in a worktree: its `.venv` may be on another Python than 3.13 (this one's was 3.14), so run the suite by
   `uv run --isolated --python 3.13`, not by `.venv/bin/python`.
+
+From core options piece 2, the check against the built core, 2026-12-25 (`tasks/2026-12-25-core-options-built-check.md`):
+- 2026-12-25 core-options built check → whoever wants the check to prove more: an option's label is in the built core only where the build declares
+  the option, so looking for the label too would catch an option judged declared that isn't, though the core asks for its name. It would also make
+  `by_name` needless. All 687 stored labels are in the cores of 2026-12-25, and the two N64 options' aren't. Not built: the
+  approved design checks keys. (src/reap/scan/builtcore.py, `check`)
+- 2026-12-25 core-options built check → whoever meets it: `fetch_core` writes `<build>.zip.part`, so two runs fetching the same new core at once can fail each other,
+  each saying so and leaving nothing wrong; the next run clears it. (src/reap/buildbot/fetch.py)
+- 2026-12-25 core-options built check → whoever meets it: Stella's and Virtual Jaguar's built cores name a commit that isn't their branch's head (`b5eb57b`, `972d654-dirty`), and
+  nobody has looked up why. All their stored options are in them. (docs/topics/scanning.md, "The check against the built core")
+- 2026-12-25 core-options built check → whoever meets it: shapes no core has today that the second reading of a list takes wrong. A row whose key goes on in a
+  branch for another platform by a name nothing here defines, and an unbalanced brace in a branch the build leaves out, each stop the scan
+  with "not found again among the list's rows"; and after such a brace a note can name a row that was read. (src/reap/scan/coreoptions.py, `_keys`)
+- 2026-12-25 core-options built check → whoever next changes the `Spec`s of the cores: nothing holds `names_commit` to the source. A core that stopped naming its commit would be told it
+  names another; only a finding's wording goes by it. (src/reap/scan/corespecs.py)
