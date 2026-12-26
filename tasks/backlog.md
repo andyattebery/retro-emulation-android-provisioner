@@ -259,10 +259,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
 - 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
   it. Consider making it required when `plan` gains its own secret handling.
-- 2026-10-17 impl-07, updated 2026-12-25 core-options reader → core options piece 3: `_check_options` in `config/validate.py`
-  still refuses every `cores.<core>.options` with "core options aren't read yet (the core's stored facts hold none)", which is
-  no longer so for 21 cores. Piece 1 left the words alone, since nothing a user sees was to change in it; piece 3 replaces
-  the refusal with a check. `docs/topics/configuration.md` quotes them.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
@@ -491,7 +487,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config; writing; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
@@ -632,7 +628,8 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-backlog-sweep.md`):
 
 - 2026-10-12 impl-01: ten final-review minors: `match.chipset` unchecked; `--workspace` only before the command, and
-  a mistyped one passes; `doctor`'s `ok config` without resolving; `SDK 0`; `chipsets:` in a profile; shallow list
+  a mistyped one passes; `doctor`'s `ok config` without resolving, so a wrong option of a system's
+  passes it too; `SDK 0`; `chipsets:` in a profile; shallow list
   copies in merge; `_overrides(entry)`; no adb timeout; `cli.py:20`'s comment. (tasks/2026-10-12-impl-01-run.md)
 - 2026-10-12 impl-02: final-review minors still true: per-device fetches the docs call shared (`install.md:38`);
   blocked reasons with no next step; `doctor` ok at 0 API calls left, and "not reachable" for a non-JSON answer; no
@@ -1043,3 +1040,17 @@ From core options piece 2, the check against the built core, 2026-12-25 (`tasks/
   with "not found again among the list's rows"; and after such a brace a note can name a row that was read. (src/reap/scan/coreoptions.py, `_keys`)
 - 2026-12-25 core-options built check → whoever next changes the `Spec`s of the cores: nothing holds `names_commit` to the source. A core that stopped naming its commit would be told it
   names another; only a finding's wording goes by it. (src/reap/scan/corespecs.py)
+
+From core options piece 3, options in the config, 2026-12-25 (`tasks/2026-12-25-core-options-config.md`):
+- 2026-12-25 core-options config → core options piece 4: which value is in effect for a system: its own over its core's, and any of yours over a built-in one (the design,
+  section 4). Nothing works it out or says it yet, so `config show` doesn't mark a built-in system's option that yours for the core beats. No built-in option exists.
+  (src/reap/config/options.py)
+- 2026-12-25 core-options config → core options piece 4: what goes when options are written: the note `reap doesn't write core options yet` (`_option_notes` in
+  src/reap/settings/step.py) and the sentences that say so in settings.md ("A core's options"), writing.md, retroarch.md and spec.md (Status and feature 12).
+- 2026-12-25 core-options config → whichever of core options pieces 3 and 7 is merged second: piece 7's stored facts gain `made_keys` and an open option with no default. `_no_such_option` in
+  src/reap/config/validate.py asks `made_key` first; `listing` in src/reap/config/options.py shows an option with no default; settings.md and spec.md stop
+  naming the three cores as unread; `no_options`' words and tests/test_config_options.py, which uses fbneo, follow. Agreed with piece 7's session.
+- 2026-12-25 core-options config → whoever meets it: an unquoted date given to an option is refused without the hint to quote it. No core has a choice that is one.
+  (src/reap/config/validate.py, `_check_options`)
+- 2026-12-25 core-options config → anyone, if people ask for it: `reap config options sega_game_gear` lists the cores and doesn't say which one the system runs on; the command reads no
+  config, so it can't know yours. (src/reap/commands/config.py)

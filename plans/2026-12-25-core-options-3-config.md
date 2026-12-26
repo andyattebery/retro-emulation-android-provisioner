@@ -19,6 +19,11 @@ word. `reap config show`, the new `reap config options` and the settings step's 
 **Not in this plan:** writing an option, and the rule for a device that disagrees with the config (piece 4); a setting that reaches an option, and which of
 the two wins (piece 6); fbneo's, mame2003_plus's and neocd's options (piece 7).
 
+**Status:** run 2026-12-25, all five tasks; the record is `tasks/2026-12-25-core-options-config.md`. The blocks below are what Tasks 1 to 4 built
+(`bfdce3e` to `400d5b5`). The review's fixes came after them (`cf4eb8f`, `5b915ca`) and changed `cores.py`, `validate.py`, `options.py`, their tests and four docs, so for the
+code read the branch. What no longer holds here: `CoreOption.check` takes the core's name too; `true` or `false` that means no choice isn't told to quote it; a number that is
+no choice gets the choice it stands for (`'4:3'`, `150%`) before any word about quotes; an unknown core or option gets more to go on.
+
 **Before the run:** the code below was run in a scratch copy, commit by commit: the suite passes after each task on 3.13, and at the end on 3.13 and
 3.11. `reap plan` ran from it against the tests' simulated Nova with the real pack and buildbot.
 
@@ -103,8 +108,8 @@ limit's exact size). Left: an unquoted date gets no hint to quote it, and no cho
 - Consumes: `CoreOption`, `Apps.core(core) -> StoredCore | None`, `_QUOTE_IT`, all as they are
 - Produces: `CoreOption.choice(value) -> str | None`, `CoreOption.check(value) -> str | None`, `CoreOption.typed(choice) -> str`, `Apps.cores() -> list[str]`
 
-- [ ] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_core_option_values.py`. Expected: FAIL, `CoreOption` has no `choice`
-- [ ] **Step 2: Apply the rest of the diff**
+- [x] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_core_option_values.py`. Expected: FAIL, `CoreOption` has no `choice`
+- [x] **Step 2: Apply the rest of the diff**
 
 ````diff
 diff --git a/src/reap/appdata/apps.py b/src/reap/appdata/apps.py
@@ -328,8 +333,8 @@ index 0000000..c77fd87
 +                assert each.choice(value) == choice, (name, choice, value)
 ````
 
-- [ ] **Step 3: Run `uv run pytest -q tests/test_core_option_values.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
-- [ ] **Step 4: Commit:** `git add src/reap/appdata/cores.py src/reap/appdata/apps.py tests/test_core_option_values.py` and `git commit -m "core options: what a config's value means for an option, and how a choice is typed"`
+- [x] **Step 3: Run `uv run pytest -q tests/test_core_option_values.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
+- [x] **Step 4: Commit:** `git add src/reap/appdata/cores.py src/reap/appdata/apps.py tests/test_core_option_values.py` and `git commit -m "core options: what a config's value means for an option, and how a choice is typed"`
 
 ### Task 2: Both maps, checked and shown
 
@@ -339,8 +344,8 @@ index 0000000..c77fd87
 - Consumes: Task 1's
 - Produces: `options_of(core, apps)`, `owner(name, apps)`, `running_core(spec)`, `names_any(values)`, `unused_options(values, apps) -> dict[path, why]`, `settle(values, apps)`; `no_options(core, apps) -> str | None` in `validate`; `render(…, unused=())`
 
-- [ ] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_core_options.py tests/test_validate.py`. Expected: FAIL, `reap.config.options` doesn't exist
-- [ ] **Step 2: Apply the rest of the diff**
+- [x] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_core_options.py tests/test_validate.py`. Expected: FAIL, `reap.config.options` doesn't exist
+- [x] **Step 2: Apply the rest of the diff**
 
 ````diff
 diff --git a/src/reap/commands/config_show.py b/src/reap/commands/config_show.py
@@ -807,8 +812,8 @@ index def9bd9..dcae8bc 100644
      message = problems({"apps": {"retroarch": {"data_folder": "Emulators/RetroArch"}, "ppsspp": {"data_folder": 3},
 ````
 
-- [ ] **Step 3: Run `uv run pytest -q tests/test_core_options.py tests/test_validate.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
-- [ ] **Step 4: Commit:** `git add src/reap/config src/reap/commands/config_show.py tests/test_core_options.py tests/test_validate.py` and `git commit -m "core options: a core's and a system's in the config, checked and shown"`
+- [x] **Step 3: Run `uv run pytest -q tests/test_core_options.py tests/test_validate.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
+- [x] **Step 4: Commit:** `git add src/reap/config src/reap/commands/config_show.py tests/test_core_options.py tests/test_validate.py` and `git commit -m "core options: a core's and a system's in the config, checked and shown"`
 
 ### Task 3: `reap config options <core>`
 
@@ -818,8 +823,8 @@ index def9bd9..dcae8bc 100644
 - Consumes: `no_options`, `options_of` (Task 2), `typed` (Task 1)
 - Produces: `listing(core, options) -> str`
 
-- [ ] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_config_options.py tests/test_config_show.py tests/test_cli.py`. Expected: FAIL, `listing` can't be imported
-- [ ] **Step 2: Apply the rest of the diff**
+- [x] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_config_options.py tests/test_config_show.py tests/test_cli.py`. Expected: FAIL, `listing` can't be imported
+- [x] **Step 2: Apply the rest of the diff**
 
 ````diff
 diff --git a/src/reap/cli.py b/src/reap/cli.py
@@ -983,8 +988,8 @@ index 0000000..f93d598
 +    assert (done.returncode, done.stderr) == (0, b"") and b"mgba_skip_bios" in done.stdout
 ````
 
-- [ ] **Step 3: Run `uv run pytest -q tests/test_config_options.py tests/test_config_show.py tests/test_cli.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
-- [ ] **Step 4: Commit:** `git add src/reap/commands src/reap/cli.py src/reap/config/options.py tests/test_config_options.py` and `git commit -m "reap config options: a core's options, their choices and their defaults"`
+- [x] **Step 3: Run `uv run pytest -q tests/test_config_options.py tests/test_config_show.py tests/test_cli.py`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
+- [x] **Step 4: Commit:** `git add src/reap/commands src/reap/cli.py src/reap/config/options.py tests/test_config_options.py` and `git commit -m "reap config options: a core's options, their choices and their defaults"`
 
 ### Task 4: What `plan` says
 
@@ -994,8 +999,8 @@ index 0000000..f93d598
 - Consumes: `names_any`, `unused_options` (Task 2)
 - Produces: the notes `docs/topics/writing.md` describes
 
-- [ ] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_settings_step.py -k core_options`. Expected: FAIL, no such note
-- [ ] **Step 2: Apply the rest of the diff**
+- [x] **Step 1: Apply the test files of the diff below,** then run `uv run pytest -q tests/test_settings_step.py -k core_options`. Expected: FAIL, no such note
+- [x] **Step 2: Apply the rest of the diff**
 
 ````diff
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
@@ -1073,13 +1078,13 @@ index 8387b52..05b5c36 100644
      install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
 ````
 
-- [ ] **Step 3: Run `uv run pytest -q tests/test_settings_step.py -k core_options`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
-- [ ] **Step 4: Commit:** `git add src/reap/settings/step.py tests/test_settings_step.py` and `git commit -m "plan: core options aren't written yet, and which of yours are unused"`
+- [x] **Step 3: Run `uv run pytest -q tests/test_settings_step.py -k core_options`.** Expected: PASS. Then the whole suite on both Pythons (Global Constraints). Expected: no failure.
+- [x] **Step 4: Commit:** `git add src/reap/settings/step.py tests/test_settings_step.py` and `git commit -m "plan: core options aren't written yet, and which of yours are unused"`
 
 ### Task 5: The real commands, and the record
 
-- [ ] **Step 1:** `reap config options gambatte`, `vice_x64sc` and `fbneo`, and `reap config show` on a config that names options, a simulated device standing
+- [x] **Step 1:** `reap config options gambatte`, `vice_x64sc` and `fbneo`, and `reap config show` on a config that names options, a simulated device standing
   in for a handheld. Then `reap plan` on that config against the simulated device, over the network. Write down what each said.
-- [ ] **Step 2:** a fresh independent review of the branch; fix what it finds.
-- [ ] **Step 3:** `tasks/backlog.md`: the line for piece 3 (`_check_options`) goes; the line of the seven pieces says this one is built; one line for each leftover.
-- [ ] **Step 4:** the task file's status, stamp and progress; commit; one message to the orchestration session.
+- [x] **Step 2:** a fresh independent review of the branch; fix what it finds.
+- [x] **Step 3:** `tasks/backlog.md`: the line for piece 3 (`_check_options`) goes; the line of the seven pieces says this one is built; one line for each leftover.
+- [x] **Step 4:** the task file's status, stamp and progress; commit; one message to the orchestration session.

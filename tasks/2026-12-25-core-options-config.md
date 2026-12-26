@@ -1,8 +1,8 @@
 # Core options, piece 3: options in the config
 
-## Status: In progress
-Started: 2026-12-25 23:17 CST · Updated: 2026-12-25 23:42 CST
-The plan is written and pre-flighted (`plans/2026-12-25-core-options-3-config.md`); an Opus agent builds it next.
+## Status: Done
+Started: 2026-12-25 23:17 CST · Updated: 2026-12-26 00:03 CST
+Built, reviewed and fixed on `claude/core-options-config-8c3674`; the orchestration session checks and merges it. Plan: `plans/2026-12-25-core-options-3-config.md`.
 
 ## Goal
 Piece 3 of `plans/2026-12-25-core-options-design.md` and only that: `cores.<core>.options` and `systems.<system>.options` in
@@ -31,6 +31,10 @@ line in `plan` saying options aren't written yet. Nothing is written to a device
   raw keys of `retroarch.cfg` already are refused for.
 - **Piece 7's two changes to the stored facts (`made_keys`, a `null` default) stay off this branch,** agreed with its session: nothing here could test
   them. Whoever is merged second makes the one call in `_no_such_option` and has `listing` show an option with no default.
+- **The quoting hint is given only where quoting can help.** The first build gave it for every number and every `true` or `false`, and the review showed it wrong
+  for all 854 refused `true`/`false` values of the 646 options that aren't open, and for most numbers. The design asks for the hint for a number; a number
+  now gets the choice it stands for where there is one, and the hint otherwise.
+- **Which of two values is in effect (a system's over its core's, yours over a built-in one) is not stated in the docs yet:** no code works it out before piece 4.
 
 ## Progress
 - 2026-12-25 23:17 CST: read the design, its review, pieces 1 and 2, `spec.md`, `architecture.md`, the config package, the settings step and the backlog.
@@ -41,6 +45,16 @@ line in `plan` saying options aren't written yet. Nothing is written to a device
   `set` line for an option, and no command that changes the device.
 - 2026-12-25 23:42 CST: the pre-flight (a fresh Opus agent, its own copy) found nothing Critical, three Important and nine Minor; what it found and what became of each is in the
   plan. After the fixes: 3091 passed, 1 skipped, on 3.13 and 3.11, and the suite passes after each of the four tasks.
+- Tasks 1 to 4 built by an Opus agent, one commit each (`bfdce3e`, `ae942ec`, `9b56da7`, `400d5b5`), every block as written.
+- An independent review by an agent that had seen none of it: nothing Critical, one Important (the quoting hint), seven Minor. All fixed in `cf4eb8f`. Its recheck
+  found the Important one partly fixed and four new Minor things, all fixed in `5b915ca`; nobody but me has read that last commit.
+- 2026-12-26 00:03 CST, on the final code: 3109 passed, 1 skipped, on 3.13 and 3.11. Deliberate breakages: the reviewer's 32 on the first build, 30 caught (the other two are the exact limit of a
+  list and the order of a sorted one); 13 of mine on the first fixes, all caught.
+- The real commands, on `cf4eb8f`: `reap config options gambatte` lists 32 options with no device; `fbneo` and `mGBA` are refused with why (and `mgba` suggested). `reap config
+  show`, against the tests' simulated device, gives each option with its tier, `on` as `enabled`, and the Game Gear's Gambatte option as `(unused)`. `reap plan` on the
+  same config, simulated Nova, real pack, APKs and buildbot: exit 2, both cores found in the buildbot's index through `reap.buildbot`, the one line that options aren't
+  written, the note for the unused one, 13 `set` lines and none for an option, no command that changes the device.
 
 ## Open / blocked
-- Nothing.
+- Not verified: a handheld; a real Windows console (a cp1252 pipe stood in); `reap apply` with options in the config on more than the tests' fakes.
+- Leftovers are in `tasks/backlog.md`, "From core options piece 3, options in the config". The line that named piece 3 (`_check_options`) is settled and gone.
