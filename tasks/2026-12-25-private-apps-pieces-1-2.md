@@ -1,8 +1,8 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:14 CST
-The plan is written; its pre-flight is running. Nothing is built.
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:35 CST
+The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
 Plan and build pieces 1 and 2 of the approved design (`plans/2026-12-25-private-apps-route-design.md`): what an app's buttons
@@ -20,11 +20,48 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   scanners** (the places, keys, defaults and pins each must produce, and its scanner problems), not their code: a scanner
   is written against its own readers, which its implementer reads.
 
+- **A settings copy that shows another value makes a line repeat only for a value of yours** (the pre-flight's M7). The
+  design's table repeats it whoever set the value; a built-in value would then ask on every run of someone who changed
+  that setting in the app on purpose, against what the user has said about settings tuned on the device. Cheap to turn
+  the other way: one condition in `_read_back`.
+- **The by-hand layout line keeps the `= ` form and each app's old `where`** (I2), so ARMSX2's and hakuX's texts are the ones
+  devices have on record and nothing is listed again.
+- **A model with no controller facts still gets the layout line** (I3): it is in positions, which need no facts.
+
 ## Progress
 - 2026-12-25 18:14 CST: `main` merged in (fast-forward). Read as they are now: `appdata/scan.py`, `appdata/mapping.py` (Binds, Mapping,
   check_mapping), `settings/wanted.py`, `settings/raw.py`, `settings/step.py` (how a step for you is kept, listed and
   asked), `settings/files.py` (Reads), `settings/formats.py` (Document), `scan/compare.py`, `commands/by_hand.py`; the three
   apps' default maps in their sources. The source caches copied into this worktree's `var/sources`. Plan written.
 
+- 2026-12-25 18:35 CST: the pre-flight is in (`/private/tmp/claude-501/s/667160995358/scratchpad/research/preflight.md`; 1 critical, 9
+  important, 12 minor). Baseline 2651 passed, 1 skipped on both Pythons; the plan's code as written, 11 failed (changed
+  texts and lists the plan hadn't all named); with its fixes, 2678 passed. Folded into the plan:
+
+  | # | finding | what became of it |
+  |---|---|---|
+  | C1 | the JSON handler had no `format`, and two imports were missing | fixed in the plan's code |
+  | I1 | a test asserts every handled format is a line format | the assertion excepts `json` |
+  | I2 | the new layout text would re-list a line the RP5 has on record | the `= ` form and the old `where` are kept: same text |
+  | I3 | with no controller facts four apps would lose their layout line | the by-hand branch comes first; listed, never the default |
+  | I4 | a layout of yours beaten by a raw key got no note | the note every beaten setting gets |
+  | I5 | `input_reset` is an alias, `@string/reset` | followed, with a test |
+  | I6 | scanner tests and docstrings the plan didn't name | named in each task |
+  | I7 | nothing pinned where the DS apps' binds file is | three pins in the repository class |
+  | I8 | "copy" already has a sense in the docs | "settings copy" |
+  | I9 | doc sentences the change makes false | listed in Tasks 1.1 and 2.1 |
+  | M1 | `Reads.copy` could demote another file's problem | it takes only its own file's |
+  | M2 | a bool read as "true" beside "on" | shown as on or off |
+  | M3 | an object at a key read as the default | as no copy |
+  | M4 | a raw key with no label isn't read back | said in the docs |
+  | M5 | a by-hand block's file counted as written | one condition in `scoped._written` |
+  | M6 | a data folder moved back leaves its old copy | one sentence in the docs |
+  | M7 | a built-in value would ask on every run | repeats only for a value of yours (above) |
+  | M8 | the pins stopped short of the writer | one more pin |
+  | M9 | reader notes for the two scanners | in Tasks 1.4 and 1.5 |
+  | M10 | a slot with several keys named one label | all, joined |
+  | M11 | a backlog line this plan closes | removed in Task 2.6 |
+  | M12 | a check that can't fire | dropped |
+
 ## Open / blocked
-- The pre-flight's findings.
+- The build.
