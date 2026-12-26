@@ -197,9 +197,9 @@ reap validates each tier and each device's merged result before doing anything:
   ([settings.md](settings.md#a-setting-with-no-default)).
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
-  stored scan takes no raw keys. `cores.<core>.options` is refused: a core's stored facts hold no options
-  until the core options plan reads them from its source ([scanning.md](scanning.md#cores)), and the error
-  says `core options aren't read yet (the core's stored facts hold none), so cores take no options yet`.
+  stored scan takes no raw keys. `cores.<core>.options` is refused, whatever it holds: reap has most cores' options in
+  their stored facts ([scanning.md](scanning.md#a-cores-options)), but checks no config against them and writes none.
+  The error is `core options aren't read yet (the core's stored facts hold none), so cores take no options yet`.
   - A raw key names a file with its own keys and no per-core, per-folder, per-game or per-system scope, and
     nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
   - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.
