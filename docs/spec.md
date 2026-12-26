@@ -296,7 +296,8 @@ checked, and on which device.
   - `reap-scan cores` reads three facts of each RetroArch core from its source, at the head of the branch the libretro
     buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, the
     size and shape it draws each system at, and the core's own options, each with its choices and its default, as the
-    core's Android build has them. FinalBurn Neo, MAME 2003-Plus and NeoCD build their list of options as they run,
+    core's Android build has them. It then looks for each option's name in the built core reap installs, and stops where
+    one isn't there. FinalBurn Neo, MAME 2003-Plus and NeoCD build their list of options as they run,
     so theirs aren't read. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
     app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
@@ -317,6 +318,7 @@ checked, and on which device.
   - the size a core draws at is often not the console's, so what scales it needs the core's own;
   - a core's options file on a device holds one value for each option and says nothing of the other choices, so the
     choices come from the source;
+  - which options a core's Android build has is judged from its build files, and the built core shows whether that is right;
   - a preset or a parameter a RetroArch release renames is caught by a maintainer's scan, before a config that names
     it reaches a device.
 - **Details:** [scanning.md](topics/scanning.md)

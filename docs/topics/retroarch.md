@@ -42,7 +42,8 @@ reap installs the core of every enabled system whose emulator is `retroarch`
 ## Index and CRC
 
 - **The index:** `.index-extended`, in the same folder, has one line per core: `<date> <crc32> <file>`,
-  for example `2026-10-12 052910a4 mednafen_psx_hw_libretro_android.so.zip`.
+  for example `2026-10-12 052910a4 mednafen_psx_hw_libretro_android.so.zip`. The date is the day the core was built, which
+  only `reap-scan` uses ([scanning.md](scanning.md#the-check-against-the-built-core)).
 - **What the CRC covers:** the CRC32 is of the **extracted `.so`**, not the zip. That matches how
   RetroArch's own updater checks a core (`tasks/task_core_updater.c`, the CRC32 of a core file). If
   you checked the zip instead, every core would always look out of date.

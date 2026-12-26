@@ -579,6 +579,7 @@ matches nothing or two places is a scanner problem. Where the frames or the opti
 compares the rest, and says nothing of those. With no stored facts, it gives the name `accept` would store, and with how
 many systems and options. Two lines may follow that report no change: which options are declared with a default RetroArch
 can't use, and that a core's options aren't read.
+What [the check against the built core](#the-check-against-the-built-core) finds is a scanner problem or a line of its own.
 There's no `--reviewed`: a branch's head isn't a release. `accept` stores the facts at the branch's head, and replaces a
 stored file it can't read, saying so.
 
@@ -665,7 +666,7 @@ scanner problem:
 - `ANDROID` and `__ANDROID__`, which every Android build has. They are typed, and held to no line.
 
 A person judges what a build defines, and code holds each judgement to its lines: one that matches nothing or two places is a
-scanner problem, and so is a name in a file that must not hold it. Where a makefile's variable decides, the line named is the
+scanner problem, and so is a name in a file that must not hold it. The built core then tests it (below). Where a makefile's variable decides, the line named is the
 last of its file that sets it, so a later one there that sets it again shows.
 
 **Choices made when the core runs** are named in the `Options` too, each with the lines that make them. A `Table` is an array
@@ -680,8 +681,35 @@ neither the file read nor listed in `passed` with why, is a scanner problem nami
 name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 MB for the 21 cores; a later scan fetches what
 changed.
 
-What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows. Nor
-does anything here look at a built core, so a wrong judgement about a build that its lines still agree with stands.
+What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows.
+
+### The check against the built core
+
+Which options a core has rests on what its `Options` says the build defines. An option's key is a text in the built core, so
+`reap-scan cores` downloads the arm64 core reap installs ([retroarch.md](retroarch.md#source)) and looks for each key in
+it, for `scan` and for `accept`. The build is the first the core has in `defaults.yaml`: the core's own name, or the `Spec`'s
+`build` (Mupen64Plus-Next's, for OpenGL ES 3). A key counts only as a whole text: `handy_frameskip` is also the start of
+`handy_frameskip_threshold`. A core whose options aren't read isn't downloaded.
+
+| what it finds | what follows |
+|---|---|
+| an option the build was judged to declare, whose key isn't in the core | a scanner problem: `accept` stores nothing |
+| none of a core's keys in it, where it has two or more | a scanner problem worded apart: the start the keys share is read wrong |
+| an option the build was judged not to declare (its row is in the list, under a condition that doesn't hold), whose key is in the core | a line for a person to act on, which neither fails the scan nor stops `accept`. A core may ask RetroArch for an option it doesn't declare; then `by_name` in its `Options` lists the key with the line that asks, which has to go on matching one place, and the scan says no more of it |
+| the core can't be had: the buildbot doesn't answer, or no longer lists the build | a scanner problem |
+
+**A wrong judgement, or a core older than its source?** The buildbot builds nightly, so an option added today isn't in today's
+core. Each finding says which it is, as far as it can be told:
+
+- the core holds the first seven characters of the commit read, as most do in their version: it isn't older, so a judgement
+  is wrong;
+- it doesn't, and the commit was made more than a day before the day the index gives the core: it isn't older, unless the
+  commit was pushed later than it was made. Mesen, Mesen-S, PokeMini, Stella and Virtual Jaguar hold no commit;
+- otherwise it may be older: scan again once the buildbot has built it.
+
+**It's evidence, and no proof.** A core may ask by name for an option its build doesn't declare, so a key that is there doesn't
+show the option is declared. And it says nothing of a condition around a choice, a label or a default, nor of a name whose
+settling changes no key.
 
 ### Apps with no public source
 
@@ -1204,13 +1232,13 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 `reap-scan` works on the reap source checkout at or above the current folder, or on the one `--repo`
 names, and refuses to run outside one. It writes reap's data there, never into an installed copy of
 reap. Its git caches go under `var/sources/` in the workspace, the APKs `shaders` downloads under
-`var/sources/apks/`, and probe sessions under `var/probes/`; `--workspace` sets the workspace as it does for `reap`
+`var/sources/apks/`, the built cores `cores` downloads under `var/sources/cores/`, the newest of each, and probe sessions under `var/probes/`; `--workspace` sets the workspace as it does for `reap`
 ([cli.md](cli.md#workspace)).
 
 The report has these sections:
 
 - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's: where only its frames or
-  its options can't be read, the rest is still compared.
+  its options can't be read, the rest is still compared, and options the built core disagrees with are compared too.
 - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
   has lost its label, its `menu_path` or its values. Give that
   setting another route, or ask the user.
