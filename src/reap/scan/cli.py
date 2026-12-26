@@ -24,6 +24,7 @@ from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
 from reap.workspace import Workspace
 
+NOT_READ = "Its options aren't read: it builds its list as it runs, which needs a reader of its own."
 _SHOWN = 40  # diff lines shown when a reviewed scan doesn't reproduce its stored scan
 
 
@@ -47,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--reviewed", action="store_true", help="scan the reviewed commit, which must reproduce the stored scan")
     accept = actions.add_parser("accept", help="store the newest scan and record it as reviewed")
     accept.add_argument("app", metavar="APP")
-    core_part = parts.add_parser("cores", help="read RetroArch cores' names and frame sizes from their source")
+    core_part = parts.add_parser("cores", help="read RetroArch cores' names, frame sizes and options from their source")
     core_actions = core_part.add_subparsers(dest="action", metavar="ACTION")
     scan_cores = core_actions.add_parser("scan", help="read the head of each core's branch and report against its stored facts")
     scan_cores.add_argument("cores", nargs="*", metavar="CORE", help="cores to scan (default: every core with a Spec)")
@@ -246,8 +247,8 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
 
 def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
     """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
-    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. A name that was read is still
-    compared when a frame can't be read."""
+    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. What was read is still compared when
+    something else can't be: a frame, or the options."""
     failed = False
     for core in names:
         spec = _spec(specs, core)
@@ -263,10 +264,22 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
         report = cores.CoreReport(core, release.name, commit, stored.source.commit if stored else None)
         try:
             name, where = cores.library_name(tree, spec)
-            report = cores.compare(core, release, stored, name, where, None)  # stands when a frame can't be read
-            report = cores.compare(core, release, stored, name, where, read_natives(tree, spec.native))
         except ScanError as exc:
             report.problems.append(str(exc))
+        else:
+            problems, natives, read = [], None, None
+            try:
+                natives = read_natives(tree, spec.native)
+            except ScanError as exc:
+                problems.append(str(exc))
+            try:
+                read = cores.options(tree, spec)
+            except ScanError as exc:
+                problems.append(str(exc))
+            report = cores.compare(core, release, stored, name, where, natives, read)
+            report.problems += problems
+        if spec.options is None:
+            report.notes.append(NOT_READ)
         print(report.render(), file=out)
         failed |= report.failed
     return 1 if failed else 0
@@ -286,9 +299,13 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
     tree = GitTree(cache, spec.repository, commit)
     name, _where = cores.library_name(tree, spec)
     native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
-    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native))
-    systems = f", with {_count(len(native), 'system')}" if native else ""
-    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{systems}", file=out)
+    read = cores.options(tree, spec)
+    options = read.options if read else None
+    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native, options))
+    counts = " and ".join(_count(len(facts), word) for facts, word in ((native, "system"), (options, "option")) if facts)
+    print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{f', with {counts}' if counts else ''}", file=out)
+    if spec.options is None:
+        print(f"  {NOT_READ}", file=out)
     return 0
 
 

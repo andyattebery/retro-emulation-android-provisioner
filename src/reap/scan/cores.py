@@ -1,10 +1,11 @@
-"""A libretro core's facts: its library_name and the frame it draws each system at, read from the core's source at the
-head of the branch the libretro buildbot builds it from (docs/topics/scanning.md#cores).
+"""A libretro core's facts: its library_name, the frame it draws each system at and its own options, read from the core's
+source at the head of the branch the libretro buildbot builds it from (docs/topics/scanning.md#cores).
 
 RetroArch names a core's config, remap and options folders after the library_name the core sets in
 retro_get_system_info, and only the core's source says what it is. One reader serves every core, driven by the core's
 Spec: the file that holds retro_get_system_info, and where the name's value lives when the assignment doesn't spell it
-out: a macro read from another file, or a value the build passes with -D. reap.scan.apps.native reads the frames. The
+out: a macro read from another file, or a value the build passes with -D. reap.scan.apps.native reads the frames, and
+reap.scan.coreoptions the options. The
 Specs are in reap.scan.corespecs: the names' were seeded from the earlier project's facts and checked against each
 repository. A missing file, a macro that matches nothing, or a line that matches nothing or two places is a ScanError
 naming it, fixed in the Spec (docs/topics/scanning.md#building-or-fixing-a-scanner).
@@ -15,13 +16,14 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from reap.appdata import StoredCore
+from reap.appdata import CoreOption, StoredCore, option_json
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.native import Reading
 from reap.scan.compare import Report, _count, native_diff, native_text
+from reap.scan.coreoptions import OptionsReading, read_options
 from reap.scan.corespecs import SPECS, Spec
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release
@@ -117,32 +119,59 @@ def _json(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def options(tree: Tree, spec: Spec) -> OptionsReading | None:
+    """The core's own options, or None for a core whose Spec says no reader reads them yet."""
+    return None if spec.options is None else read_options(tree, spec.options)
+
+
 @dataclass
 class CoreReport(Report):
-    """A core's report: against the stored facts' commit, since a branch's name stays while its head moves."""
+    """A core's report: against the stored facts' commit, since a branch's name stays while its head moves. `notes` are
+    lines that report no change: options that aren't read, and declared defaults RetroArch can't use."""
 
     name: str = ""
+    options: int = 0
+    notes: list[str] = field(default_factory=list)
 
     def _against(self) -> str:
         return f"the stored facts ({self.against[:7]})" if self.against else "no stored facts"
 
     def _nothing_stored(self) -> str:
-        if not self.systems:
+        counts = [_count(number, word) for number, word in ((self.systems, "system"), (self.options, "option")) if number]
+        if not counts:
             return f"No stored facts yet: library_name {_json(self.name)}. Accept to store it."
-        return f"No stored facts yet: library_name {_json(self.name)}, with {_count(self.systems, 'system')}. Accept to store them."
+        return f"No stored facts yet: library_name {_json(self.name)}, with {' and '.join(counts)}. Accept to store them."
+
+    def render(self) -> str:
+        return "\n".join([super().render(), *(f"  {note}" for note in self.notes)])
 
 
-def compare(core: str, release: Release, stored: StoredCore | None, name: str, where: str, natives: Mapping[str, Reading] | None) -> CoreReport:
-    """The name and the frames read at the branch's head against the stored ones. A difference is New, Gone or Changed,
-    never Broken: reap goes by the stored facts until the new ones are accepted. With `natives` None, for frames that
-    can't be read, the name alone is compared."""
-    report = CoreReport(core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives or {}), name=name)
+def compare(
+    core: str, release: Release, stored: StoredCore | None, name: str, where: str, natives: Mapping[str, Reading] | None,
+    read: OptionsReading | None = None,
+) -> CoreReport:
+    """The name, the frames and the options read at the branch's head against the stored ones. A difference is New, Gone or
+    Changed, never Broken: reap goes by the stored facts until the new ones are accepted. `natives` or `read` is None where
+    they can't be read, or no reader reads them: nothing is said of those."""
+    report = CoreReport(
+        core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives or {}), name=name, options=len(read.options) if read else 0,
+    )
+    if read is not None and read.first_choice:
+        report.notes.append(
+            f"{_count(len(read.first_choice), 'option')} declared with a default that is none of the choices, or none, so RetroArch starts at the first: {', '.join(read.first_choice)}"
+        )
     if stored is None:
         return report
     if stored.library_name != name:
         report.changed.append(f"library_name: {_json(stored.library_name)} -> {_json(name)} ({where})")
-    if natives is None:
-        return report
+    if natives is not None:
+        _compare_natives(report, stored, natives)
+    if read is not None:
+        _compare_options(report, stored.options, read)
+    return report
+
+
+def _compare_natives(report: CoreReport, stored: StoredCore, natives: Mapping[str, Reading]) -> None:
     for system in sorted(natives.keys() - stored.native.keys()):
         report.new.append(f"native {system}: {native_text(natives[system].native)} ({natives[system].where})")
     for system in sorted(stored.native.keys() - natives.keys()):
@@ -151,4 +180,18 @@ def compare(core: str, release: Release, stored: StoredCore | None, name: str, w
         before, now = stored.native[system], natives[system]
         if before != now.native:
             report.changed.append(f"native {system}: {native_diff(before, now.native)} ({now.where})")
-    return report
+
+
+def _compare_options(report: CoreReport, stored: Mapping[str, CoreOption] | None, read: OptionsReading) -> None:
+    if stored is None:
+        report.changed.append(f"options: none stored -> {_count(len(read.options), 'option')} ({next(iter(read.where.values()))})")
+        return
+    for key in sorted(read.options.keys() - stored.keys()):
+        report.new.append(f"option {key}: {_json(option_json(read.options[key]))} ({read.where[key]})")
+    for key in sorted(stored.keys() - read.options.keys()):
+        report.gone.append(f"option {key} (was {_json(stored[key].label)})")
+    for key in sorted(read.options.keys() & stored.keys()):
+        before, now = option_json(stored[key]), option_json(read.options[key])
+        fields = [f"{name} {_json(before.get(name))} -> {_json(now.get(name))}" for name in ("label", "default", "values", "open") if before.get(name) != now.get(name)]
+        if fields:
+            report.changed.append(f"option {key}: {', '.join(fields)} ({read.where[key]})")
