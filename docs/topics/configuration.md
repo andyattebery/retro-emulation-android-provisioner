@@ -231,6 +231,9 @@ reap validates each tier and each device's merged result before doing anything:
   - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
+- **`library`** ([library.md](library.md#what-you-write)): `command` is text that splits into words as a shell splits a line, and
+  isn't empty; `copy` is a list of kinds, none twice; `keep_free` gives `card` and `internal` a number of GB, 0 or more. Once the
+  tiers merge, a config with a `command` and with `games` in `copy` needs a `settings.folders.roms` other than `none`.
 - **`controller` and `screen`:** each is allowed only in a profile that matches by model or by serial, because it
   describes one model's pad or screens, or one unit's ([devices.md](devices.md#controllers)). Each is checked as
   the same block of a models file is ([scanning.md](scanning.md#the-facts)).
@@ -299,6 +302,9 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `cores.<core>.options` | map: option, value | none | The core's own options, by its names and words for them ([settings.md](settings.md#a-cores-options)). `reap config options <core>` lists them. |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
+| `library.command` | a command line | none | How to start your copy tool. Without it reap asks and copies nothing ([library.md](library.md#what-you-write)). |
+| `library.copy` | list of `games`, `system_files`, `artwork` | all three | The kinds to copy; `[]` for none. |
+| `library.keep_free.<storage>` | GB | `10` | What a copy leaves free; `<storage>` is `card` or `internal` ([library.md](library.md#space)). |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |
 | `device.controller_mode` | `xbox` \| `retro` | `xbox` | The handheld's controller arrangement ([settings.md](settings.md#controls)). |

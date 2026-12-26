@@ -27,13 +27,14 @@ from reap.appdata import (
     screen_from,
     shader_name,
 )
+from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
 from reap.config.options import options_of, owner, running_core
 from reap.errors import ConfigError
 
 TOP_KEYS = (
     "pack", "chipsets", "system_set", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings",
-    "shaders", "profiles",
+    "shaders", "library", "profiles",
 )
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
@@ -51,6 +52,7 @@ ENTRY_KEYS = {
     "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
     "cores": ("builds", "settings", "options"),
 }
+LIBRARY_KEYS = ("command", "copy", "keep_free")
 SHADER_KEYS = ("presets", "parameters")  # what a look in the table of shader names holds
 NO_SET = "none"  # the `system_set` that turns nothing on
 BUILD_KEYS = ("id", "min_gles")
@@ -128,6 +130,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top, 
             _check_settings(value, path, problems, settings, device=key == "device", level=None)
         elif key == "shaders":
             _check_shaders(value, path, problems)
+        elif key == "library":
+            _check_library(value, path, problems)
         else:
             _check_profiles(value, path, problems, user=user, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
 
@@ -139,6 +143,43 @@ def _check_system_set(value, path, problems, system_sets) -> None:
         names = [NO_SET, *system_sets]
         hint = _hint(value, names) or f" (they are: {', '.join(names)})"
         problems.add(f"{path}: `{value}` is not a system set{hint}")
+
+
+def _check_library(value, path, problems) -> None:
+    """A tier's `library:`, how your copy tool is started and what it copies (docs/topics/library.md#what-you-write)."""
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    for key, val in value.items():
+        here = f"{path}.{key}"
+        if key not in LIBRARY_KEYS:
+            problems.unknown(path, key, LIBRARY_KEYS)
+        elif key == "command":
+            try:
+                words = command_words(val) if isinstance(val, str) else ()
+            except ValueError as exc:
+                problems.add(f"{here}: not a command line ({str(exc).lower()})")
+            else:
+                if not words or not words[0]:
+                    problems.add(f"{here}: expected a command line, such as copy-library")
+        elif key == "copy":
+            if not isinstance(val, list):
+                problems.add(f"{here}: expected a list of kinds, such as [{', '.join(KINDS)}]")
+                continue
+            for kind in val:
+                if kind not in KINDS:
+                    hint = _hint(kind, KINDS) or f" (they are: {', '.join(KINDS)})"
+                    problems.add(f"{here}: `{kind}` isn't a kind{hint}")
+            for kind in sorted({kind for kind in KINDS if val.count(kind) > 1}):
+                problems.add(f"{here}: `{kind}` is listed twice")
+        elif not isinstance(val, dict):
+            problems.add(f"{here}: expected a map of a storage to a number of GB")
+        else:
+            for storage, gb in val.items():
+                if storage not in STORAGES:
+                    problems.unknown(here, storage, STORAGES)
+                elif isinstance(gb, bool) or not isinstance(gb, (int, float)) or not 0 <= gb < math.inf:
+                    problems.add(f"{here}.{storage}: expected a number of GB, 0 or more, not {gb!r}")
 
 
 def _check_section(section, value, path, problems) -> None:
@@ -602,6 +643,11 @@ def validate_resolved(
             else:
                 for problem in shader_problems(name, table[name], facts):
                     problems.add(problem)
+    library = library_of(values)
+    named = _has(values, ("settings", "folders", "roms"))
+    if library is not None and "games" in library.copy and named and no_folder(values["settings"]["folders"]["roms"]):
+        problems.add("library.copy has games, and settings.folders.roms is none: reap couldn't tell an app where they are. Give"
+                     " folders.roms a folder, or leave games out of library.copy")
     apps = values.get("apps", {})
     cores = values.get("cores", {})
     for system, spec in values.get("systems", {}).items():

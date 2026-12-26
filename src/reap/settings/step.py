@@ -27,6 +27,7 @@ from reap.install.grants import Grant
 from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
+from reap.settings.artwork import _artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
@@ -464,6 +465,7 @@ class SettingsStep:
             placed = set(work.located.values())
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
+            work.artwork = _artwork(reads, work)  # last: what it reads is no part of the app's own work
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)

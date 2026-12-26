@@ -233,3 +233,8 @@ def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
     (data / "models" / "thor.json").write_text(dump_model(model_from(NOVA)), encoding="utf-8")
     with pytest.raises(ConfigError, match="models/thor.json: it is rp-nova's, not thor's"):
         load_builtin(data)
+
+
+def test_no_built_in_tier_turns_the_library_on():
+    builtin = load_builtin()
+    assert [tier for tier in (builtin.defaults, *builtin.profiles) if "library" in tier] == []

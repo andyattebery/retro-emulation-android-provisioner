@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from reap.commands.common import connected, load_configs, why_unusable
+from reap.config.library import command_words
 from reap.errors import NetError, ReapError
 from reap.install.wanted import extra_apk_files
+from reap.library.tool import starts
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,10 @@ def local_checks(ctx) -> list[Check]:
                 checks.append(Check(True, "extra-apks", f"{folder} ({count} APKs)"))
             except OSError as exc:
                 checks.append(Check(False, "extra-apks", f"{folder}: can't list the extra APKs ({exc.strerror or exc})"))
+        named = [tier.get("library", {}).get("command") for tier in (user, *user.get("profiles", []))]
+        for command in dict.fromkeys(command for command in named if command is not None):
+            why = starts(command_words(command))
+            checks.append(Check(why is None, "library", f"{command}: {why or 'starts'}"))
     return checks
 
 

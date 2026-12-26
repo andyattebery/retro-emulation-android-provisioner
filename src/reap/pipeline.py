@@ -11,9 +11,11 @@ from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
 from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
+from reap.library.step import LibraryFilesStep, LibraryGamesStep
 from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
 from reap.run import Asked, DeviceRun, Outcome, Step, StepPlan
+from reap.settings.artwork import artwork_folder
 from reap.settings.step import SettingsStep
 from reap.state import DeviceState
 
@@ -45,12 +47,15 @@ class DevicePlan:
 
 def default_steps(ctx, args) -> list[Step]:
     """The pipeline, in docs/topics/install.md#order-of-an-apply order. The order lives here and nowhere else."""
+    library = not getattr(args, "no_library", False)
     return [
         AppsStep(ctx.http),
         GrantsStep(),
         CoresStep(ctx.http, reinstall=getattr(args, "reinstall_cores", False)),
+        *([LibraryFilesStep()] if library else []),
         SettingsStep(move_files=getattr(args, "move_files", False)),
         ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
+        *([LibraryGamesStep(artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]))] if library else []),
     ]
 
 
@@ -87,15 +92,16 @@ def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
     run.state.record_pack(run.pack.tag)
     run.state.save()
     outcomes: list[Outcome] = []
-    for index, step in enumerate(steps):
-        earlier = {s.name: plan.steps[s.name] for s in steps[:index]}
+    active = [step for step in steps if not plan.steps[step.name].idle]
+    for index, step in enumerate(active):
+        earlier = {s.name: plan.steps[s.name] for s in steps[: steps.index(step)]}  # an idle step's plan is there to read
         try:
             if index:
                 # Earlier steps changed the device: each step's apply sees what is installed now.
                 run.installed = installed_packages(run.device)
             outcomes += step.apply(run, plan.steps[step.name], earlier)
         except ReapError as exc:
-            rest = ", ".join(s.name for s in steps[index + 1 :])
+            rest = ", ".join(s.name for s in active[index + 1 :])
             outcomes.append(Outcome(False, f"{step.name}: {exc}" + (f"; stopped, so {rest} did not run" if rest else "")))
             break
         finally:
@@ -120,7 +126,7 @@ def render_plan(plan: DevicePlan) -> str:
                      f" before, and reap can't see whether {'it is' if told == 1 else 'they are'} done: `reap by-hand` lists"
                      f" {'it' if told == 1 else 'them'}")
     if not plan.changes and not plan.failed:
-        lines.append("  nothing to do")
+        lines.append("  nothing else to do" if any(step.unchecked for step in plan.steps.values()) else "  nothing to do")
     return "\n".join(lines)
 
 

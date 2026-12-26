@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built. Updated 2026-12-25.
+partly built, and so is copying your library (feature 15). Updated 2026-12-26.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
@@ -29,7 +29,10 @@ partly built. Updated 2026-12-25.
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
+- **Copying your library (15) is built as far as `plan`:** reap asks your copy tool what is left to copy, checks that the two
+  agree on the folders, and says what fits. `apply` doesn't copy yet, and says so.
 - **Not built yet:**
+  - copying your library in `apply`, choosing a set of a system's games, and moving ES-DE's artwork to another storage;
   - writing core options: a config names them and reap checks them (feature 13), but `apply` writes none, and `plan` says so;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -78,7 +81,9 @@ checked, and on which device.
   it lists, as `reap-scan` read them from its source at a release.
 - **Mapping:** `<app>.yaml`, for one app, the **route** each setting takes to reach it: a file reap writes,
   the app's own import, automation over adb, or by hand.
-- **Step:** one stage of a run: apps, grants, cores, settings, Obtainium import. Something reap asks you to
+- **Library:** your games, system files and artwork, on a machine of yours. Your **copy tool** copies it to a device, and a
+  **set** is one of the versions of a system's games it offers.
+- **Step:** one stage of a run: apps, grants, cores, library files, settings, Obtainium import, library games. Something reap asks you to
   do yourself is an **instruction**; what automation does over adb is its **actions**.
 - **Tier:** one of the seven sources of the config waterfall. A **layer** is a level of reap's code.
 - **Revision:** a numbered stage of reap's scope: revision 1 is installation, revision 2 is settings.
@@ -371,6 +376,25 @@ checked, and on which device.
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 
+### 15. Copying your library
+
+- **How:**
+  - `library:` in your config names the command that starts your own copy tool, such as copy-library, which kinds it copies
+    (games, system files, ES-DE's artwork) and how much to leave free on each storage. Without it nothing is asked or copied.
+  - reap asks the tool for a report on the systems enabled for the device: where each folder goes, its size, and what is still
+    to send. It asks twice in a run: about the system files before the settings step, and about the games and the artwork last.
+  - It checks that the tool and reap mean the same folders, and works out from the report whether each kind fits. Where
+    they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied.
+  - `plan` lists the copies. `apply` doesn't make them yet: it lists them as yours to do.
+  - When your library's machine can't be reached, `plan` says so in a note, and the other steps go on.
+  - `--no-library` leaves all of it out of one run.
+- **Why:**
+  - a new handheld needs the apps and the games, and neither tool's plan showed the other's part;
+  - the tool is asked on every run, so "done" means the same thing to both, and reap keeps no second opinion that goes stale;
+  - reap does the arithmetic for space itself, so a card is never filled to the brim by a copy it started;
+  - reap never learns where your library is: that stays in the tool's own config.
+- **Details:** [library.md](topics/library.md)
+
 ## Commands
 
 `reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap by-hand`, `reap pack`, `reap doctor`. See
@@ -420,6 +444,7 @@ features 12–14.
 - Root.
 - An app on the device.
 - Play Store installs.
-- Downloading ROMs, BIOS, keys or firmware.
+- Downloading ROMs, BIOS, keys or firmware. Copying your own library from your own machine to your own device is your copy
+  tool's work, which reap can start (feature 15).
 - Uninstalling.
 - Downgrading.

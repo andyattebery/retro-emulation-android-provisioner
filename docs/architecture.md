@@ -22,7 +22,7 @@ config.yaml + built-in data ──resolve──┐
 adb getprop ──────read_facts──────────┼──►  DeviceRun   (one device, one run)
 pack release ──────fetch──────────────┘          │
                                                  ▼
-          apps ──► grants ──► cores ──► settings ──► obtainium import
+          apps ──► grants ──► cores ──► library files ──► settings ──► obtainium import ──► library games
           each step:  plan(run, earlier)        -> StepPlan   printed by `reap plan`
                       apply(run, plan, earlier) -> Outcomes   printed by `reap apply`
 ```
@@ -36,7 +36,7 @@ pack release ──────fetch──────────────�
 | 1 | `reap.context`, `reap.net`, `reap.device`, `reap.appdata` | what every command gets; the only HTTP client; the only adb code, and device facts; reap's stored facts about apps and models |
 | 2 | `reap.config`, `reap.pack`, `reap.apk`, `reap.buildbot` | the config waterfall; the pack and its resolver; reading APK files; the libretro buildbot's cores |
 | 3 | `reap.run`, `reap.scan`, `reap.access` | the step contract; `reap-scan`, the maintainer command; what an app can reach on a device by path and through its picker |
-| 4 | `reap.install` | the apps and grants steps |
+| 4 | `reap.install`, `reap.library` | the apps and grants steps; the library's two steps: your copy tool's caller, its report, and the checks on it |
 | 5 | `reap.cores`, `reap.obtainium`, `reap.settings` | the cores and Obtainium-import steps; the settings step: formats, encoders, wanted values, places, the controller mode |
 | 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
 | 7 | `reap.commands` | one module per command |
@@ -51,6 +51,8 @@ pack release ──────fetch──────────────�
 - **`reap.data`** holds YAML and JSON (the stored scans, the settings list, the cores' facts, the folder table, the
   models' facts and the shader facts), not Python, so it has no layer.
 - **Why cores and Obtainium sit above install:** their steps read the apps step's plan.
+- **Why the library sits below settings:** the settings step runs after `library files` and may read its plan. `library games`
+  needs something back, where ES-DE's artwork folder is, and `pipeline.py` hands it a function of `reap.settings` for that.
 
 ## Modules
 
@@ -83,6 +85,8 @@ pack release ──────fetch──────────────�
 | `config/merge.py`, `config/match.py`, `config/resolve.py` | the seven tiers and where each value came from (`Resolved`), with the paths your own tiers set (`yours`); `resolve` puts the picked system set in between the built-in tiers and yours; `merge` starts a look afresh at a tier that gives it `presets` | [configuration.md](topics/configuration.md#the-waterfall), [configuration.md](topics/configuration.md#system-sets) |
 | `config/settings.py` | `effective`, the value each setting takes (`InEffect`: the value, where it's from, and whether it's yours): the overrides' precedence, yours before a built-in one; `secret_paths` for `config show` | [settings.md](topics/settings.md#overrides-for-one-app-core-or-system) |
 | `config/options.py` | the cores' own options in a merged config: `options_of` a core, the `owner` of a name, the `running_core` of a system, `unused_options` with why, `names_any`, and `settle`, which puts each value in its core's own word; `listing`, the text of `reap config options` | [settings.md](topics/settings.md#a-cores-options) |
+| `config/library.py` | the `library` block of a merged config, `library_of` (a `Library`: the command's words, the kinds, the GB kept free, with their defaults), and the words a config may use, `KINDS` and `STORAGES`; `command_words`, a command line split | [library.md](topics/library.md#what-you-write) |
+| `config/paths.py` | a path on a device: `absolute`, one of yours under `device.storage`; `your_folder`, a `folders.*` value there, or None for `none`; `plain`, a folder as reap writes it; `alike`, as reap compares it, equal for any of its names; `volume_of`; `PRIMARY` | [settings.md](topics/settings.md#folders) |
 | `config/show.py` | the text of `reap config show`, given the secret paths, what the rules come to and the unused options | [configuration.md](topics/configuration.md#reap-config-show) |
 | `data/defaults.yaml`, `data/system_sets.yaml`, `data/profiles.yaml` | the built-in data | [defaults.md](topics/defaults.md) |
 | `data/settings.json` | the settings list: each setting's value type and allowed values | [settings.md](topics/settings.md#how-a-setting-is-defined) |
@@ -115,6 +119,10 @@ pack release ──────fetch──────────────�
 | `scan/cli.py`, `scan/__main__.py` | `reap-scan apps scan` and `accept`, `reap-scan cores scan` and `accept`, `reap-scan folders import`, `reap-scan models probe` and `accept`, `reap-scan shaders scan` and `accept`, and `python -m reap.scan` | [scanning.md](topics/scanning.md#running-it) |
 | `install/wanted.py`, `cache.py`, `plan.py`, `grants.py`, `apply.py` | the wanted apps, the APK cache, per-app outcomes and the signer check, grants (each APK's storage grants, from its storage model on this device, and Obtainium's by key), installing | [install.md](topics/install.md) |
 | `install/step.py` | `AppsStep`, `AppsPlan`, `GrantsStep` | [Steps](#steps) |
+| `library/report.py` | your copy tool's report: its closed schema (`Report`, `Storage`, `Transfer`, `NotCopied`) in reap's words, `read_report`, and the `Refusal` that comes in its place; `Report.missing`, whether your library had none of a kind's folders | [library.md](topics/library.md#the-report) |
+| `library/tool.py` | the tool's caller, the only code that knows its command line: `arguments`, `ask`, a report for one device, and `starts`, for `reap doctor` | [library.md](topics/library.md#the-command-reap-runs) |
+| `library/check.py` | what reap works out from a report, with no device call: `disagreement`, whether the tool's folders are reap's, and `room`, whether a kind fits its storage (`Room`); `size`, bytes in words | [library.md](topics/library.md#how-the-two-tools-stay-in-step), [library.md](topics/library.md#space) |
+| `library/step.py` | `LibraryFilesStep`, `LibraryGamesStep`, and the `LibraryPlan` each gives: its report, the `Copying` of each kind there is something left of, and what they take on each storage | [Steps](#steps) |
 | `cores/plan.py`, `sideload.py` | the core plan, sideloading | [retroarch.md](topics/retroarch.md) |
 | `cores/step.py` | `CoresStep` | [Steps](#steps) |
 | `obtainium/link.py` | the pack as deep links, as few as Android's argument limit allows, and sending one from a staged script | [obtainium.md](topics/obtainium.md#import) |
@@ -122,7 +130,7 @@ pack release ──────fetch──────────────�
 | `obtainium/step.py` | `ObtainiumImportStep` | [Steps](#steps) |
 | `settings/formats.py` | the format handlers (`retroarch_cfg`, `ini`, `es_settings_xml`, `es_gamelist_xml`, `flycast_mapping`, `shader_preset`, `json`): `parse` a file's bytes into a `Document` that reads, changes and adds keys and renders every other line, ending and byte as it was; a `shader_preset` only reads, since a preset is written whole, and so does `json`, a settings copy, which also says whether it `lacks` a key; `FormatError` | [writing.md](topics/writing.md#encoders-and-formats) |
 | `settings/encoders.py` | the encoders, one handler per `ENCODERS` name in `HANDLERS` (`text`, `keycode`, `ppsspp_binding`, `dolphin_expression`, `flycast_binding`): `encode` a value or a slot from the route's `values`, the mapping's `unbound` and the arrangement's slots and pad; `_axis_first`, a slot that sends a key and an axis as its axis, for the encoders that write it so; `Unencodable`, whose message is the plan's note | [writing.md](topics/writing.md#encoders-and-formats), [scanning.md](topics/scanning.md#appyaml-the-mapping) |
-| `settings/wanted.py` | each app's wanted values: `app_wanted` puts the values in effect through the mapping's routes, the hotkey shape (modifier, chords or neither), the bind slots, with the pad's name in each file that needs it (`_with_pad_names`), swapped by `SWAP` for `controls.layout: nintendo`, or, for a by-hand `binds` block, one instruction for the layout, which is the app's default where every slot's key starts so (`_binds_by_hand`), the app's own keys from the config over the settings that write the same ones (`_with_raw`), each input given to one of them where the app takes one action for it (`_one_action_each`), giving `KeyChange`s, `Instruction`s (one that names a key with its `value`, and whether that is `yours`, for the step to read back) and `Note`s; a `by_hand` block's one instruction per setting, its ROM and system-files folders its systems' own; `join_and` and `join_or`, a list in words; `arrangement_for`, the arrangement the binds use; `absolute`, a path of yours on the device, and `your_folder`, a `folders.*` value there, or None for `none`; `Scoped`, which file of a scoped place a change is for (the values that fill its path's placeholders), carried by a `KeyChange` with `below`, what a key the file doesn't hold compares as; `rescope`, an app's changes moved to a core's or a content folder's file; `frontend_changes`, a frontend's emulator label for each enabled system | [writing.md](topics/writing.md#routes), [writing.md](topics/writing.md#hotkeys), [writing.md](topics/writing.md#controller-binds), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
+| `settings/wanted.py` | each app's wanted values: `app_wanted` puts the values in effect through the mapping's routes, the hotkey shape (modifier, chords or neither), the bind slots, with the pad's name in each file that needs it (`_with_pad_names`), swapped by `SWAP` for `controls.layout: nintendo`, or, for a by-hand `binds` block, one instruction for the layout, which is the app's default where every slot's key starts so (`_binds_by_hand`), the app's own keys from the config over the settings that write the same ones (`_with_raw`), each input given to one of them where the app takes one action for it (`_one_action_each`), giving `KeyChange`s, `Instruction`s (one that names a key with its `value`, and whether that is `yours`, for the step to read back) and `Note`s; a `by_hand` block's one instruction per setting, its ROM and system-files folders its systems' own; `join_and` and `join_or`, a list in words; `arrangement_for`, the arrangement the binds use; `Scoped`, which file of a scoped place a change is for (the values that fill its path's placeholders), carried by a `KeyChange` with `below`, what a key the file doesn't hold compares as; `rescope`, an app's changes moved to a core's or a content folder's file; `frontend_changes`, a frontend's emulator label for each enabled system | [writing.md](topics/writing.md#routes), [writing.md](topics/writing.md#hotkeys), [writing.md](topics/writing.md#controller-binds), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
 | `settings/raw.py` | an app's own keys from the config, `raw_wanted`: each a `KeyChange` for a file adb can write, else an `Instruction`, or a `Note` where reap doesn't know the app's name for it | [writing.md](topics/writing.md#an-apps-own-keys) |
 | `settings/rules.py` | the rules that work a derived value out, one handler per `RULES` name in `HANDLERS` (`integer_fit`, `resolution_fit`): `work_out` gives a `Derived` (the plain value and why) from a `Fit` (the screen, the native size, and why that isn't known where it should be) and the values in effect; `screen_of` and `app_fit` give a device's screen and an app's `Fit`, and `for_route` what the app's own setting goes up to; `answers` is what each app's rules come to, for `config show` | [settings.md](topics/settings.md#values-reap-works-out) |
 | `settings/places.py` | each place of an app: `locate` says where it is now (`Located`: a key reap reads, your folder among the picks in a list key, the grant table, its `at` here, or its marker in the folders reap knows about), a scoped place's one file at a time, from an `AppContext` (the app's facts, its access, the keys read, its grants, the device's paths, where reap last found it, the pad's name); `named_after_pad`, whether a file has the pad's name in its path; `switched_off`, the key that keeps a place out of use here, with its value, and `conditions`, the keys a place is in use under, both judged, as `locate` is, by values `Given` for the level a scoped file is for where there are any; `move` gives the first mover that works here as a `KeyChange`, an `Instruction` or a `Note`; `is_default`, whether the app uses a folder for a place by itself; `_picked`, the folders the app holds by a pick reap can read, and `holds_instead`, those of them reap knows by name and the app isn't asked for; `FolderMove`, the items a key or a pick leaves in the old folder; `within`, whether one place is inside another by its facts; `system_files`, the one note for an app's system-files places; `picker_refuses`, the note for a folder Android's picker won't grant; `volume_of`, `is_volume_root`; `_plain`, a folder as reap writes it, and `_alike`, as reap compares it, equal for any of its names | [writing.md](topics/writing.md#where-a-place-is-now), [writing.md](topics/writing.md#moving-a-place-to-your-folder), [writing.md](topics/writing.md#moving-files-when-a-folder-changes) |
@@ -133,6 +141,7 @@ pack release ──────fetch──────────────�
 | `settings/shaders.py` | an app's looks from its own shader pack, for an app whose mapping has a `shader` block: `Looks`, one app's run, which gives each level (the app, a core, a system) its switch and decides its preset: whether the preset's place is in use there, by the place's stored conditions (`_judge`); where the pack is on this device (`_prepare`); the preset created, rewritten when it loads what reap last wrote, recorded when it is the config's already, or left with a note (`_preset`); a shader of yours that covers a level, which a built-in look leaves alone (`_yours_below`, `_whose`); the other presets in a core's folder (`others`); and the app's notes, among them what its own record says of its pack (`close`) | [writing.md](topics/writing.md#retroarchs-shader-presets) |
 | `settings/system_files.py` | your system files and the app that needs them: `_system_files`, for each place the mapping's `system_files` covers, the files to copy (`_copied`, into a `_Filling`, less those a core looks for only beside its games, `_beside_games`, and those the app doesn't look for there, `_sought`, which `_passed_over` says; the systems' needs are judged by `_still_needs` once every system's files are known), or the instruction for one you pick, once yours is complete (`_picks`, with what's `_wrong` with it until then, and what `_passed_over` says), or only the app can fill (`_asked`), and the warning for a system that needs a file and has none (`_unmet`, `_lacks`), with those of yours that would do but for the folder they are in (`_would_do`); `_tree`, the files in a folder with their sizes, `_differ`, which of some pairs aren't the same, `_taken`, the notes on your files whose place another has, `_untaken`, those on your files in none of the folders the app takes, and `_loose_notes`, the run's one on those in no system's folder; `_own`, whether a folder is in an app's own storage, where only the app makes folders | [writing.md](topics/writing.md#system-files) |
 | `settings/copying.py` | `apply`'s copies of your system files, those `system_files` worked out: kept to the plan's (`_planned_copies`) and made (`_copy`), each beside its place first, never over a file already there and never in a folder made in an app's own storage | [writing.md](topics/writing.md#system-files) |
+| `settings/artwork.py` | a frontend's artwork folder, for the library's games step: `_artwork`, where it is or will be, worked out with the app's other places, and `artwork_folder`, the one a settings plan has, or why there is none | [library.md](topics/library.md#how-the-two-tools-stay-in-step) |
 | `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file, and each instruction that names a key judged by the app's settings copy of it (`_read_back`, with `_copy_shows`, the value the copy shows, and `_in_words`, that value as the app shows it); `apply` works each app out again, kept to the files, instructions, moves and copies the plan listed: it launches the app once for a first run and waits for the files and folders it makes (`_to_make`, `_open_once`, `_wait_for`), or else closes it, opens it once more where a shader preset waits for the app to unpack its bundle (`_await_unpack`), with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, writes each file, copies the system files, and lists and records the instructions; `_option_notes`, what `plan` says of the config's core options | [writing.md](topics/writing.md#the-settings-step), [writing.md](topics/writing.md#reading-a-setting-back), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
 | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing a plan, its outcomes, and what is yours to do (`render_by_hand`) | [Steps](#steps) |
 | `commands/` | `common` (loading config, choosing devices), `devices`, `config`, `doctor`, `plan_apply`, `by_hand`, `pack` | [cli.md](topics/cli.md) |
@@ -151,7 +160,9 @@ The contract lives in `reap/run.py`:
   `earlier` maps the names of the steps before it to their plans, and is read-only.
 - **`StepPlan`:** the step's own data, the lines `reap plan` prints, and `changes`, `failed`,
   `problems` and `notes`; `asked`, everything the step has for you to do, whether or not `lines` has it, for `reap by-hand`;
-  and `waiting`, that its changes are all yours to make, with nothing for `apply` to change first, a folder to pick included.
+  `waiting`, that its changes are all yours to make, with nothing for `apply` to change first, a folder to pick included; and
+  `idle`, that the step has no part in this run, so `apply` passes it over and never names it. A later step can still read its plan;
+  and `unchecked`, that it couldn't look at something, so `plan` doesn't end with `nothing to do`.
 - **`Step.apply(run, plan, earlier) -> list[Outcome]`:** carries out its own plan and nothing else,
   but first checks that what the plan predicted still holds, because an earlier step may have failed.
   Work whose precondition is gone becomes a failed `Outcome`, not an action. For example, a grant for
@@ -167,8 +178,10 @@ The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives 
 | `apps` | `install.step.AppsStep` | nothing |
 | `grants` | `install.step.GrantsStep` | `apps` |
 | `cores` | `cores.step.CoresStep` | `apps` (RetroArch's plan) |
+| `library files` | `library.step.LibraryFilesStep` | nothing |
 | `settings` | `settings.step.SettingsStep` | `apps` (the plan), `grants` (the planned grants) |
 | `obtainium import` | `obtainium.step.ObtainiumImportStep` | `apps` |
+| `library games` | `library.step.LibraryGamesStep` | `library files` (what it takes, and whether it stopped), `settings` (ES-DE's artwork folder, through the function `pipeline.py` hands it) |
 
 The apps step's plan data is an `AppsPlan` (`reap.install.step`). Later steps ask it about apps:
 `get(key)` for one app, `failure(key)` for why a wanted app has no plan (so "RetroArch failed" is told
@@ -181,7 +194,8 @@ Rules:
 - **Reading other steps:** a step reads only earlier steps' plans, by name (`earlier["apps"].data`),
   and never a later step.
 - **Flags:** a flag belongs to the step that uses it, for example `CoresStep(reinstall=…)` or
-  `ObtainiumImportStep(reimport=…)`. That way `plan_device` never grows a parameter.
+  `ObtainiumImportStep(reimport=…)`. That way `plan_device` never grows a parameter. `--no-library` leaves the library's two
+  steps out of `default_steps`.
 - **Run-wide caches:** they belong to the step object, such as the apps step's `Resolver` and the cores
   step's index cache. `default_steps` builds the steps once per run, and every device shares them.
 - **Hooks between features** go through constructor arguments assembled in `pipeline.py`, never
@@ -205,6 +219,7 @@ Rules:
 | network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
 | time | `reap.state.now`, `reap.cores.sideload.sleep`, `reap.settings.step.sleep` | replaced with `monkeypatch` (the settings step's for every test, in `tests/conftest.py`) |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK), with any other members given as `files` |
+| your copy tool | `library.command` in the config | `tests/fakelibrary.py`: a script of a few lines that prints the report a test gave it, and writes down how it was started |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
 | the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…, adb=…, ask=…, clock=…, specs=…, http=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner, a temporary `data/`, for `cores` a cache of branch heads (`BranchCache`) and made-up `Spec`s, for `folders` a made-up layout, for `models` a `FakeAdb`, scripted answers and a fixed date, and for `shaders` a made-up APK and a `FakeWeb` |
 | a shader pack | `reap.scan.shaderpack.read_pack(apk)`; `declarations(files, shader)` over a `Files` | `tests/test_scan_shaderpack.py`: a made-up APK from `tests/apkbuild.py` with a few presets, values files and shader files under the pack's folder, never RetroArch's own; a `Files` over a dict for one shader; `tests/test_appdata_shaders.py`: made-up `ShaderFacts` for the resolver and the loader |
@@ -249,15 +264,15 @@ FEATURE 1 · DECLARING              you: `config.yaml` (reap.config)
                       systems.<k>.settings|options             against stored facts  │
                                                                                      ▼
 FEATURE 3 · WRITING                `reap plan` / `reap apply` (reap.settings)
-  apps ──► grants ──► cores ──► settings ──► obtainium import
-   │         │                     │
-   │         │                     ├─ 1. device.controller_mode, through the model's switch
-   │         │                     └─ 2. each app, in this order:
-   │         │                           build ─► access ─► places ─► read ─► changes ─► write
-   │         │                                      ▲
-   │         └── grants what each app asks for ─────┤ reap.access: what an app can reach here
-   └── each APK says what its app asks for ─────────┘   (plan: APK + planned grants;
-                                                         apply: the device)
+  apps ──► grants ──► cores ──► library files ──► settings ──► obtainium import ──► library games
+   │         │                                       │
+   │         │                                       ├─ 1. device.controller_mode, through the model's switch
+   │         │                                       └─ 2. each app, in this order:
+   │         │                                             build ─► access ─► places ─► read ─► changes ─► write
+   │         │                                                        ▲
+   │         └── grants what each app asks for ───────────────────────┤ reap.access: what an app can reach here
+   └── each APK says what its app asks for ───────────────────────────┘   (plan: APK + planned grants;
+                                                                           apply: the device)
        changes go by each setting's route:
          file        diff the managed keys ─► close, write, read back; a core's, a folder's or a
                      system's file that isn't there is created, and

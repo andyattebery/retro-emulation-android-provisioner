@@ -70,6 +70,10 @@ def add_device_options(parser: argparse.ArgumentParser, allow_all: bool) -> None
         parser.add_argument("--all", action="store_true", help="every connected device, one after another")
 
 
+def add_library_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--no-library", action="store_true", help="leave your library out: don't ask your copy tool what is left to copy")
+
+
 def _by_profile_name(builtin: Builtin, user: dict, ready: list[Connected], name: str) -> list[Connected]:
     """`-d <name>`: the connected device that one of the user's serial profiles matches."""
     profile = next((p for p in user.get("profiles", []) if p.get("name") == name), None)

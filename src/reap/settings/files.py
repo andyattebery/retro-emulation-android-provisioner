@@ -97,7 +97,8 @@ class AppWork:
     bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
-    adb can write, and `asked` everything there is for you to do in the app, what you were told before included."""
+    adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `artwork` is a
+    frontend's artwork folder (reap.settings.artwork)."""
 
     key: str
     package: str
@@ -125,6 +126,7 @@ class AppWork:
     later: bool = False
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
+    artwork: str | None = None
 
 
 def _lost(dev: DeviceLike) -> bool:

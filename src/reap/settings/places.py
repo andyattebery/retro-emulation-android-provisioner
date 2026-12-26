@@ -22,12 +22,11 @@ from typing import Callable, Iterable
 
 from reap.access import Access
 from reap.appdata import Alternative, Condition, Facts, Key, Mover, Place, find_key
+from reap.config.paths import PRIMARY, absolute, alike as _alike, plain as _plain, volume_of
 from reap.device.facts import uri_to_path
-from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, join_and
+from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, join_and
 
 _UNSET = "default"  # RetroArch's value for a path key left unset; its stored keys carry no default of their own
-PRIMARY = "/storage/emulated/0"  # the primary volume: the app_external and shared bases are on it
-_PRIMARY_ROOTS = (PRIMARY, "/sdcard")
 _VOLUME_ROOT = r"(?:/storage/emulated/0|/sdcard|/storage/[0-9A-F]{4}-[0-9A-F]{4})"  # the primary volume or an SD card
 # What Android 11+'s folder picker won't grant: a volume's root, its Download folder (a subfolder is fine), and its
 # Android/data and Android/obb folders with everything under them (to confirm on a device in phase 6)
@@ -44,7 +43,7 @@ DATA_FOLDER = "data_folder"  # the label a data place's move is listed and recor
 Given = Mapping[tuple[str, tuple[str, ...]], str]
 _NONE_GIVEN: Given = MappingProxyType({})
 
-__all__ = [  # absolute and join_and: reap.settings.wanted's
+__all__ = [  # PRIMARY, absolute and volume_of: reap.config.paths'; join_and: reap.settings.wanted's
     "DATA_FOLDER", "PRIMARY", "SYSTEM_PURPOSES", "AppContext", "FolderMove", "Given", "Located", "absolute", "conditions",
     "data_place", "holds_instead", "is_default", "is_volume_root", "join_and", "locate", "move", "named_after_pad",
     "picker_refuses", "switched_off", "system_files", "volume_of", "within",
@@ -111,24 +110,6 @@ class AppContext:
     exists: Callable[[str], bool]
     last_found: dict[str, str]
     controller: str | None = None
-
-
-def volume_of(path: str) -> str:
-    """`primary` for a path on the primary volume, `removable` for anything else."""
-    return "primary" if any(path == root or path.startswith(root + "/") for root in _PRIMARY_ROOTS) else "removable"
-
-
-def _plain(folder: str) -> str:
-    """A folder as reap writes it, so two names for one are equal: a key can say `/sdcard`, end in a slash, or have two in
-    a row."""
-    folder = re.sub("/+", "/", folder).rstrip("/")
-    return PRIMARY + folder.removeprefix("/sdcard") if f"{folder}/".startswith("/sdcard/") else folder
-
-
-def _alike(path: str) -> str:
-    """A path as reap compares it, equal for any of its names: as `_plain` writes it, and without case, as in Android's
-    shared storage."""
-    return _plain(path).casefold()
 
 
 def is_volume_root(path: str) -> bool:

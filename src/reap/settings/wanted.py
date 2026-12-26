@@ -11,8 +11,9 @@ from typing import Any, Iterator
 
 from reap.appdata import (
     NO_SHADER, ONE_ACTION_FORMATS, Arrangement, Binds, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan,
-    find_key, no_folder, same_value, text,
+    find_key, same_value, text,
 )
+from reap.config.paths import absolute, your_folder  # both also for the modules here that import them with the rest
 from reap.config.settings import InEffect
 from reap.settings.encoders import NO_FACTS, Unencodable, encode
 from reap.settings.rules import Fit, for_route, work_out
@@ -106,19 +107,6 @@ def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangeme
         model = controller.probed.model
         return arrangement, f"{model} has one arrangement, {name}; device.controller_mode: {mode} doesn't apply"
     return controller.arrangements[mode], None
-
-
-def absolute(storage: str, folder: str) -> str:
-    """A path of yours on the device: relative to `device.storage` unless it starts with `/`, without trailing slashes (the
-    folder's or the storage's), so it compares equal to the same folder found on the device."""
-    folder = folder.rstrip("/") or folder
-    return folder if folder.startswith("/") else f"{storage.rstrip('/')}/{folder}"
-
-
-def your_folder(storage: str, value: Any) -> str | None:
-    """A `folders.*` value on the device, as `absolute` gives it; None for `none`, which leaves the folder where the app
-    keeps it (docs/topics/settings.md#folders)."""
-    return None if no_folder(value) else absolute(storage, text(value))
 
 
 def join_and(items: list[str]) -> str:
