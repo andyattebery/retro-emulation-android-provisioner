@@ -1,8 +1,8 @@
 # Copying a game library as part of a reap run: the design
 
 ## Status: In progress
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:20 CST
-copy-library's command line and code are read and recorded below. The design view is being written.
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:32 CST
+The design view is written, reviewed and revised. The user's decisions are being asked.
 
 ## Goal
 A design view, `plans/2026-12-25-library-copy-design.md`, for the user's approval: how `reap apply` would call the user's
@@ -125,6 +125,27 @@ file; a second run sent nothing in 2 s. The RP5 run then copied BIOS (20 transfe
   (`docs/topics/settings.md:194-196`). Nothing in a config says "the card" without it.
 - `reap apply` flags that redo a recorded thing: `--reimport`, `--reinstall-cores` (`docs/topics/cli.md`).
 
+## The review (a fresh Opus subagent, 2026-12-25)
+It read the design against copy-library's code and reap's docs and code, with no program run. Each finding was checked
+here before it was applied. What held, and what the design does about it:
+
+| finding | checked against | the design now |
+|---|---|---|
+| "A card is never filled" wasn't true: copy-library's fit check is by folder, what it sends is by file | `CL:src/library/space.py:13-28`, `transport.py:441` | reap works the fit out itself from the report's per-file figures; the tool's check stays behind it |
+| one report before the settings step can't know where ES-DE's artwork goes | `docs/architecture.md`, Steps (a step reads earlier plans only); `CL:storages.py:49-59` | each library step asks for its own report; this also lets `set: none` keep a system's BIOS |
+| a second `apply` during the copy loses its records: a run holds `state.json` from its `plan` and writes it whole after each step | `src/reap/pipeline.py:71,102`, `src/reap/state.py:139-140` | `state.json` isn't written once the long copy starts; the library's record and lock are files of their own |
+| "one command" overclaimed: five apps make their files only after a first run with a pick or a tap | `first_run` in `src/reap/data/apps/{armsx2,esde,flycast,hakux,ppsspp}.yaml`; `tasks/2026-12-23-rp5-run.md:52,159-160` | said plainly: the second `apply` stays, and runs beside the copy |
+| any refusal would read as "can't reach the library" | `CL:copy_library.py:120-127` (every refusal is exit 1 and text) | the report has a refusal form that tells the two apart; a refusal is a problem, not a note |
+| the example said artwork "fits the card" when the games had left it no room; PS2 was shown with a set it doesn't have | `CL:storages.py:128-137`; `CL:config/source_config.yaml:245-252` | examples corrected; sets shown with sizes, since a name says nothing of size (`tiny` is 75 GB, `minimal` 23) |
+| "nothing new is measured" understated the report | `CL:exclusions.py:33-42`, `storages.py:140-143` | change 1 says what is new: artwork listed though it would be left out, the other sets measured, macOS files a new search |
+| after a lost cable no fresh report can be had; Ctrl-C is a traceback in copy-library | `CL:copy_library.py:123-127` | the outcome says so; change 5 |
+| the 1 GB reserve didn't cause the RP5's full card: games were picked one by one, then ES-DE's scraper filled it | `tasks/2026-12-23-rp5-run.md:142,162-165` | the claim is gone; the design says what `keep_free` does and doesn't prevent |
+| the report's time is partly known: `sizes` alone took 45 s | `tasks/2026-12-22-copy-library-facts.md:194` | in decision 2's cost, with `by-hand` and the password |
+| the architecture test doesn't keep `reap.net` out of a new unit | `tests/test_architecture.py` (imports must point down; `reap.net` is layer 1) | a new test is named |
+| not handled: a hand-picked part of a system; no way to `apply` without the copy; ES-DE not installed or never opened; `folders.roms: none`; a lock left by a crash | `src/reap/data/defaults.yaml:122`; `docs/topics/settings.md:160-162` | each has a line: sets are whole or `none`; `--no-library`; artwork only with ES-DE, and waiting for its first run when moved; refused at load; a lock names its process |
+
+Not applied: nothing. One thing it could not check and neither could I: how long a report takes on the real library.
+
 ## Decisions
 (the design's own are in the plan; this section holds how the work was done)
 - copy-library was read, not run: its commands reach the user's library or a device, and both need their yes.
@@ -135,5 +156,8 @@ file; a second run sent nothing in 2 s. The RP5 run then copied BIOS (20 transfe
   copy-library facts and the RP5 run.
 - 2026-12-25 18:20 CST — copy-library read at `6dd7008`; this file written.
 
+- 2026-12-25 18:22 CST — design view written and committed (`5f88bd1`); a fresh Opus subagent set to review it.
+- 2026-12-25 18:32 CST — the review's findings checked against the code and applied; the design revised throughout.
+
 ## Open / blocked
-- The design view, its review, and the user's decisions.
+- The user's decisions, asked on cards.
