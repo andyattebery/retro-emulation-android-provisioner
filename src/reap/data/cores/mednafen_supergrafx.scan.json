@@ -8,5 +8,33 @@
     "nec_turbografx_16": {"size": [256, 240], "aspect": 1.219},
     "nec_turbografx_cd": {"size": [256, 240], "aspect": 1.219}
   },
-  "options": null
+  "options": {
+    "sgx_adpcmvolume": {"label": "(CD) ADPCM Volume %", "default": "100", "values": [["0", null], ["10", null], ["20", null], ["30", null], ["40", null], ["50", null], ["60", null], ["70", null], ["80", null], ["90", null], ["100", null], ["110", null], ["120", null], ["130", null], ["140", null], ["150", null], ["160", null], ["170", null], ["180", null], ["190", null], ["200", null]]},
+    "sgx_aspect_ratio": {"label": "Aspect Ratio", "default": "auto", "values": [["auto", "Auto"], ["6:5", null], ["4:3", null]]},
+    "sgx_cdbios": {"label": "CD BIOS (Restart Required)", "default": "System Card 3", "values": [["Games Express", null], ["System Card 1", null], ["System Card 2", null], ["System Card 3", null]]},
+    "sgx_cddavolume": {"label": "(CD) CDDA Volume %", "default": "100", "values": [["0", null], ["10", null], ["20", null], ["30", null], ["40", null], ["50", null], ["60", null], ["70", null], ["80", null], ["90", null], ["100", null], ["110", null], ["120", null], ["130", null], ["140", null], ["150", null], ["160", null], ["170", null], ["180", null], ["190", null], ["200", null]]},
+    "sgx_cdimagecache": {"label": "CD Image Cache (Restart Required)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "sgx_cdpsgvolume": {"label": "(CD) PSG Volume %", "default": "100", "values": [["0", null], ["10", null], ["20", null], ["30", null], ["40", null], ["50", null], ["60", null], ["70", null], ["80", null], ["90", null], ["100", null], ["110", null], ["120", null], ["130", null], ["140", null], ["150", null], ["160", null], ["170", null], ["180", null], ["190", null], ["200", null]]},
+    "sgx_cdspeed": {"label": "(CD) CD Speed", "default": "1", "values": [["1", null], ["2", null], ["4", null], ["8", null]]},
+    "sgx_default_joypad_type_p1": {"label": "P1 Default Joypad Type", "default": "2 Buttons", "values": [["2 Buttons", null], ["6 Buttons", null]]},
+    "sgx_default_joypad_type_p2": {"label": "P2 Default Joypad Type", "default": "2 Buttons", "values": [["2 Buttons", null], ["6 Buttons", null]]},
+    "sgx_default_joypad_type_p3": {"label": "P3 Default Joypad Type", "default": "2 Buttons", "values": [["2 Buttons", null], ["6 Buttons", null]]},
+    "sgx_default_joypad_type_p4": {"label": "P4 Default Joypad Type", "default": "2 Buttons", "values": [["2 Buttons", null], ["6 Buttons", null]]},
+    "sgx_default_joypad_type_p5": {"label": "P5 Default Joypad Type", "default": "2 Buttons", "values": [["2 Buttons", null], ["6 Buttons", null]]},
+    "sgx_detect_gexpress": {"label": "Detect Games Express CD (Restart Required)", "default": "enabled", "values": [["enabled", null], ["disabled", null]]},
+    "sgx_disable_softreset": {"label": "Disable Soft Reset (RUN+SELECT)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "sgx_forcesgx": {"label": "Force SuperGrafx Emulation (Restart Required)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "sgx_hoverscan": {"label": "Horizontal Overscan (352 Width Mode Only)", "default": "352", "values": [["300", null], ["302", null], ["304", null], ["306", null], ["308", null], ["310", null], ["312", null], ["314", null], ["316", null], ["318", null], ["320", null], ["322", null], ["324", null], ["326", null], ["328", null], ["330", null], ["332", null], ["334", null], ["336", null], ["338", null], ["340", null], ["342", null], ["344", null], ["346", null], ["348", null], ["350", null], ["352", "352 (Default)"]]},
+    "sgx_initial_scanline": {"label": "Initial Scanline", "default": "3", "values": [["0", null], ["1", null], ["2", null], ["3", "3 (Default)"], ["4", null], ["5", null], ["6", null], ["7", null], ["8", null], ["9", null], ["10", null], ["11", null], ["12", null], ["13", null], ["14", null], ["15", null], ["16", null], ["17", null], ["18", null], ["19", null], ["20", null], ["21", null], ["22", null], ["23", null], ["24", null], ["25", null], ["26", null], ["27", null], ["28", null], ["29", null], ["30", null], ["31", null], ["32", null], ["33", null], ["34", null], ["35", null], ["36", null], ["37", null], ["38", null], ["39", null], ["40", null]]},
+    "sgx_last_scanline": {"label": "Last Scanline", "default": "242", "values": [["208", null], ["209", null], ["210", null], ["211", null], ["212", null], ["213", null], ["214", null], ["215", null], ["216", null], ["217", null], ["218", null], ["219", null], ["220", null], ["221", null], ["222", null], ["223", null], ["224", null], ["225", null], ["226", null], ["227", null], ["228", null], ["229", null], ["230", null], ["231", null], ["232", null], ["233", null], ["234", null], ["235", null], ["236", null], ["237", null], ["238", null], ["239", null], ["240", null], ["241", null], ["242", "242 (Default)"]]},
+    "sgx_mouse_sensitivity": {"label": "Mouse Sensitivity", "default": "1.25", "values": [["0.25", null], ["0.50", null], ["0.75", null], ["1.00", null], ["1.25", null], ["1.50", null], ["1.75", null], ["2.00", null], ["2.25", null], ["2.50", null], ["2.75", null], ["3.00", null], ["3.25", null], ["3.50", null], ["3.75", null], ["4.00", null], ["4.25", null], ["4.50", null], ["4.75", null], ["5.00", null]]},
+    "sgx_multitap": {"label": "Multitap 5-port Controller", "default": "enabled", "values": [["enabled", null], ["disabled", null]]},
+    "sgx_nospritelimit": {"label": "No Sprite Limit", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "sgx_ocmultiplier": {"label": "CPU Overclock Multiplier (Restart Required)", "default": "1", "values": [["1", null], ["2", null], ["3", null], ["4", null], ["5", null], ["6", null], ["7", null], ["8", null], ["9", null], ["10", null], ["20", null], ["30", null], ["40", null], ["50", null]]},
+    "sgx_palette": {"label": "Color Palette", "default": "RGB", "values": [["RGB", null], ["Composite", null]]},
+    "sgx_turbo_delay": {"label": "Turbo Delay", "default": "3", "values": [["3", null], ["4", null], ["5", null], ["6", null], ["7", null], ["8", null], ["9", null], ["10", null], ["11", null], ["12", null], ["13", null], ["14", null], ["15", null], ["30", null], ["60", null]]},
+    "sgx_turbo_toggle": {"label": "Turbo Hotkey Mode", "default": "disabled", "values": [["disabled", null], ["switch", "Toggle"], ["dedicated", "Dedicated"]]},
+    "sgx_turbo_toggle_hotkey": {"label": "Alternate Turbo Hotkey", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "sgx_up_down_allowed": {"label": "Allow Opposing Directions", "default": "disabled", "values": [["disabled", null], ["enabled", null]]}
+  }
 }

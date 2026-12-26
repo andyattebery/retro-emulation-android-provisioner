@@ -7,5 +7,7 @@
     "snk_neo_geo_pocket": {"size": [160, 152], "aspect": 1.053},
     "snk_neo_geo_pocket_color": {"size": [160, 152], "aspect": 1.053}
   },
-  "options": null
+  "options": {
+    "ngp_language": {"label": "Language (*)", "default": "english", "values": [["english", null], ["japanese", null]]}
+  }
 }

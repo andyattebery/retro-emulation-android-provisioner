@@ -6,5 +6,17 @@
   "native": {
     "sega_saturn": null
   },
-  "options": null
+  "options": {
+    "yabasanshiro_addon_cart": {"label": "Addon Cartridge (restart)", "default": "4M_extended_ram", "values": [["4M_extended_ram", null], ["1M_extended_ram", null]]},
+    "yabasanshiro_force_hle_bios": {"label": "Force HLE BIOS (restart)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "yabasanshiro_frameskip": {"label": "Auto-frameskip", "default": "enabled", "values": [["enabled", null], ["disabled", null]]},
+    "yabasanshiro_multitap_port1": {"label": "6Player Adaptor on Port 1", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "yabasanshiro_multitap_port2": {"label": "6Player Adaptor on Port 2", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "yabasanshiro_polygon_mode": {"label": "Polygon Mode (restart)", "default": "perspective_correction", "values": [["perspective_correction", null], ["gpu_tesselation", null], ["cpu_tesselation", null]]},
+    "yabasanshiro_rbg_resolution_mode": {"label": "RGB resolution mode", "default": "original", "values": [["original", null], ["2x", null], ["720p", null], ["1080p", null], ["Fit_to_emulation", null]]},
+    "yabasanshiro_rbg_use_compute_shader": {"label": "RGB use compute shader for RGB", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "yabasanshiro_resolution_mode": {"label": "Resolution Mode (restart)", "default": "original", "values": [["original", null], ["2x", null], ["4x", null], ["720p", null], ["1080p", null], ["4k", null]]},
+    "yabasanshiro_sh2coretype": {"label": "SH2 Core (restart)", "default": "dynarec", "values": [["dynarec", null], ["interpreter", null]]},
+    "yabasanshiro_system_language": {"label": "System Language (restart)", "default": "english", "values": [["english", null], ["deutsch", null], ["french", null], ["spanish", null], ["italian", null], ["japanese", null]]}
+  }
 }
