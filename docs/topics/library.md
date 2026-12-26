@@ -76,7 +76,9 @@ Each step does this:
 - **`--rsync-dry-run`** makes it a report: the tool connects to your library's machine and to the device, and writes to neither.
 - **`--esde-dir`** goes with artwork: the storage ES-DE's artwork folder is on.
 - **Its standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
-- **There is no time limit.** The tool prints nothing until it has listed both sides. A library's machine that doesn't answer
+- **There is no time limit.** The tool prints nothing until it has listed both sides, so reap says on standard error that it is
+  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together can take minutes: about 7 when the library's machine
+  hasn't read those folders lately. A library's machine that doesn't answer
   takes as long as ssh takes to give up, which can be over a minute.
 
 reap's words and the tool's differ, and only the caller knows the tool's:

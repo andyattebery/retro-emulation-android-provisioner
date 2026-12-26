@@ -1,8 +1,8 @@
 # Library copy, piece 2: `plan` lists the copies
 
 ## Status: In progress
-Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 10:58 CST
-Design, interface and code read; docs next.
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 11:05 CST
+The docs and the plan are written, the plan is pre-flighted; the build is next.
 
 ## Goal
 Row 2 of `plans/2026-12-25-library-copy-design.md`, and only it: `library:` in the config, the caller of the copy tool and
@@ -24,6 +24,16 @@ listing the copies. `apply` copies nothing yet and says so. Built against `tasks
 ## Progress
 - 2026-12-26 10:58 CST: read the design, the interface, copy-library's `docs/report.md` and `report.py`, the spec, the
   architecture, and the config, pipeline, commands and settings code.
+- 2026-12-26 11:05 CST: docs written first (`docs/topics/library.md` is new). The code was drafted in a scratch copy and
+  `plans/2026-12-26-library-copy-2-plan-lists-copies.md` written from it. Pre-flight: a script applied the plan's own code blocks to a
+  fresh copy, task by task. Each task's tests failed before its code and passed after; the whole suite then gave 3,297 passed, 1
+  skipped, on 3.13 and 3.11.
+- 2026-12-26 11:05 CST: the report on the real library, for the 41 systems of `up-to-sixth-gen`. The device side was a stand-in `adb` over an empty
+  folder, so no handheld was used and its share of the time isn't in these numbers. First run: 57 s for system files, 375 s for games
+  and artwork. Again right after: 2.9 s for system files. copy-library's own backlog says why: it opens every file of every set
+  of every system, about 105,000, where the sets a copy sends have about 10,000.
+- 2026-12-26 11:05 CST: the draft, with a stand-in tool replaying those two reports on the simulated device: every folder of the 41 systems is
+  the one reap goes by, and nothing in the reports is outside the schema.
 
 ## Open / blocked
-- The report's time on the real library: to measure.
+- The user's decision 2, asking the tool on every run: the design sends it back to them if a report takes minutes.
