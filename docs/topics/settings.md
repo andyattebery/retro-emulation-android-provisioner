@@ -454,8 +454,9 @@ any.
   of reap's cores does nothing, and neither does any where the system isn't on RetroArch: `reap config show` marks it `(unused)`, and `plan` notes it, with why, where the value is yours. Its value isn't checked. Only a
   name no core has is refused.
 - **Nothing is ever unset.** To go back to the core's default, write the default.
-- **A core reap knows no options of is refused, with why:** FinalBurn Neo, MAME 2003-Plus and NeoCD, which build their list as they run, and a
-  core you added yourself.
+- **An option a core makes as it runs is refused, with what it's one for:** FinalBurn Neo's DIP switches, cheats, IPS patches, RomData and PGM2
+  cards, and MAME 2003-Plus's clock scales ([scanning.md](scanning.md#keys-made-when-the-core-runs)). Each belongs to one game, and reap writes no file for one game.
+- **A core reap knows no options of is refused, with why,** such as one you added yourself.
 
 ## How a setting is defined
 

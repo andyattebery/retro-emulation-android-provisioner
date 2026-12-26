@@ -1514,6 +1514,36 @@ def test_a_cores_options_round_trip_one_per_line(tmp_path):
     )
 
 
+def test_the_keys_a_core_makes_as_it_runs_are_held_by_their_patterns(tmp_path):
+    source, option = CoreSource("u", "master", "c"), {"arcade_bios": CoreOption("BIOS", None, (), open=True)}
+    core = StoredCore("arcade", source, "Arcade", {}, option, {"arcade_*clock*": "each CPU", "arcade_cheat-*": "each cheat"})
+    save_core(tmp_path, core)
+    assert load_core(tmp_path, "arcade") == core
+    assert dump_core(core).endswith(
+        '  "options": {\n'
+        '    "arcade_bios": {"label": "BIOS", "default": null, "values": [], "open": true}\n'
+        "  },\n"
+        '  "made_keys": {\n'
+        '    "arcade_*clock*": "each CPU",\n'
+        '    "arcade_cheat-*": "each cheat"\n'
+        "  }\n}\n"
+    )
+    assert core.made_key("arcade_cheat-1-game") == "each cheat" and core.made_key("arcade_game_clock_2") == "each CPU"
+    assert core.made_key("arcade_bios") is None and core.made_key("Arcade_cheat-1") is None and SNES9X.made_key("a") is None
+    for made, message in {
+        "*": "a pattern is the start of a key and a *, not '*'", "arcade_cheat": "a pattern is the start of a key and a *", "arcade_[ab]*": "a pattern is the start",
+        "arcade_b*": "options.arcade_bios is one of made_keys too",
+    }.items():
+        with pytest.raises(ValueError, match=re.escape(message)):
+            StoredCore("arcade", source, "Arcade", {}, option, {made: "each"})
+    with pytest.raises(ValueError, match=re.escape("made_keys.arcade_x* is non-empty text")):
+        StoredCore("arcade", source, "Arcade", {}, option, {"arcade_x*": ""})
+    with pytest.raises(ValueError, match="made_keys is a map of patterns"):
+        StoredCore("arcade", source, "Arcade", {}, option, ["arcade_x*"])
+    with pytest.raises(ValueError, match="made_keys is for a core whose options are read"):
+        StoredCore("arcade", source, "Arcade", {}, None, {"arcade_x*": "each"})
+
+
 @pytest.mark.parametrize("option, message", [
     (("", "a", (("a", None), ("b", None))), "label is non-empty text"),
     (("A", None, (("a", None), ("b", None))), "default is non-empty text"),
@@ -1522,6 +1552,7 @@ def test_a_cores_options_round_trip_one_per_line(tmp_path):
     (("A", "a", (("a", None), ("a", "Again"))), "a choice is listed twice"),
     (("A", "a", (("a", 1), ("b", None))), "a choice is its value and its label, or null"),
     (("A", "a", (), "yes"), "open is true or left out"),
+    (("A", "", (), True), "default is non-empty text"),
 ])
 def test_an_option_reap_could_not_go_by_is_refused(option, message):
     with pytest.raises(ValueError, match=message):

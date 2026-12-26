@@ -378,13 +378,23 @@ def no_options(core: str, apps: Apps) -> str | None:
         hint = _core_hint(core, apps) or f" (the cores it has facts of: {', '.join(apps.cores())})"
         return f"reap has no facts of a core `{core}`, so it knows none of its options{hint}"
     if stored.options is None:
-        return f"reap doesn't know `{core}`'s options: the core builds its list of them as it runs, which reap can't read yet"
+        return f"reap doesn't know `{core}`'s options: its stored facts hold none"
+    return None
+
+
+def _made_option(name: str, apps: Apps) -> str | None:
+    """What is said of a name of the kind a core makes as it runs, which is no option reap can know; None for any other."""
+    for core in apps.cores():
+        if (one_for := apps.core(core).made_key(name)) is not None:
+            return f"`{core}` makes `{name}` as it runs, one for {one_for}, and reap writes no options for one game"
     return None
 
 
 def _no_such_option(name: str, core: str, options: dict[str, CoreOption], apps: Apps) -> str:
-    """What is said of a name that is no option of a core whose options reap knows: whose it is, or the option meant, by the
-    menu's name for it or the closest spelling."""
+    """What is said of a name that is no option of a core whose options reap knows: that a core makes it as it runs, whose it is,
+    or the option meant, by the menu's name for it or the closest spelling."""
+    if (made := _made_option(name, apps)) is not None:
+        return made
     if (whose := owner(name, apps)) is not None:
         return f"`{name}` isn't an option of `{core}`; it is one of `{whose}`'s"
     by_label = [key for key, option in options.items() if option.label.casefold() == name.casefold()]
@@ -424,7 +434,9 @@ def _system_options(path: str, spec: dict, problems: _Problems, apps: Apps) -> N
             if (message := options[name].check(value, core)) is not None:
                 problems.add(f"{path}.{name}: {message}")
         elif owner(name, apps) is None:
-            if core is None:
+            if core is None and (made := _made_option(name, apps)) is not None:
+                problems.add(f"{path}: {made}")
+            elif core is None:
                 every = [each for one in apps.cores() for each in options_of(one, apps)]
                 problems.add(f"{path}: `{name}` isn't an option of any core reap knows{_hint(name, every)}")
             else:

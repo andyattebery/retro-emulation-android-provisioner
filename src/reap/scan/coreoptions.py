@@ -1,7 +1,8 @@
 """A RetroArch core's own options, read from its source as its Android arm64 build declares them
-(docs/topics/scanning.md#a-cores-options). One reader serves every core whose options are one list in the source, driven
-by the Options of its Spec (reap.scan.corespecs): the file the list is in, the headers it takes text from, and what the
-build defines. What it read is then looked for in the built core, by reap.scan.builtcore.
+(docs/topics/scanning.md#a-cores-options). One reader, read_options, serves every core whose options are one list in the
+source, driven by the Options of its Spec (reap.scan.corespecs): the file the list is in, the headers it takes text from, and
+what the build defines. A core that puts its list together as it runs is read by reap.scan.assembled, over the same parts.
+What was read is then looked for in the built core, by reap.scan.builtcore.
 
 The list is the one RetroArch takes, chosen by its C type. It's read as a compiler would: the lines the build compiles,
 C's texts, names replaced by their text. What this can't read, or what nothing settles, is a ScanError naming the file
@@ -12,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 
 from reap.appdata import CoreOption
 from reap.errors import ScanError
@@ -52,10 +54,61 @@ class Table:
 @dataclass(frozen=True)
 class Open:
     """The core makes the option's choices when it runs, from what its source can't say. `always` holds those the lines
-    of `rests_on` add whatever it finds, each with its label."""
+    of `rests_on` add whatever it finds, each with its label. `makes_default` says it makes the default then too."""
 
     rests_on: tuple[Pin, ...]
     always: tuple[tuple[str, str | None], ...] = ()
+    makes_default: bool = False
+
+
+@dataclass(frozen=True)
+class Family:
+    """Keys the core makes as it runs, `one_for` each of something its source can't list. `rests_on` names the lines that
+    build them, and those that put them in the core's list."""
+
+    one_for: str
+    rests_on: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Texts:
+    """A table of the menu's texts, a row for each language, that the core copies one of into the array `used` as it starts:
+    the array `name` in `file`, whose first row is English. `rests_on` names the lines that copy it."""
+
+    file: str
+    name: str
+    used: str
+    rests_on: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Structs:
+    """A core that keeps a struct for each option and puts them in its list as it starts. `function` does that, by a
+    statement `adds` matches, its marks a space apart: its group `struct` is the struct's name, and `slot`, where there is
+    one, a name of the enum `slots`, (header, name), that orders the list. `lists` are the names the list goes by. `known`
+    are the other lines that name the list or a struct, and change no option. `texts` is the table some of an option's texts
+    are replaced from."""
+
+    function: str
+    adds: str
+    lists: tuple[str, ...]
+    known: tuple[Pin, ...]
+    slots: tuple[str, str] | None = None
+    texts: Texts | None = None
+
+
+@dataclass(frozen=True)
+class Calls:
+    """A core that fills one struct again for each option, and copies it into its list. `function` does that: by a call of
+    `fills` with the struct `option`, the key, the label, the category, the default and the list of choices, or of a function
+    of the option's own, then by a statement `adds` matches, its marks a space apart. `lists`, `known` as in Structs."""
+
+    function: str
+    fills: str
+    option: str
+    adds: str
+    lists: tuple[str, ...]
+    known: tuple[Pin, ...]
 
 
 @dataclass(frozen=True)
@@ -65,7 +118,9 @@ class Options:
     that no define does. `filled` says how the core fills an option's choices when it runs, by the option's key; a key
     ending in * stands for every option it starts. `passed` names each other file the sweep would stop on, or its
     folder (ending in /), with why it doesn't count. `by_name` holds each option the build doesn't declare whose name the
-    core still asks RetroArch for, so that the built core holds it, with the lines that ask."""
+    core still asks RetroArch for, so that the built core holds it, with the lines that ask. `assembled` says how a core with
+    no list in its source puts one together. `families` holds the keys the core makes as it runs, which aren't read: by a
+    pattern, where * stands for any text."""
 
     file: str
     headers: tuple[str, ...] = ()
@@ -73,6 +128,12 @@ class Options:
     filled: dict[str, Table | Open] = field(default_factory=dict)
     passed: dict[str, str] = field(default_factory=dict)
     by_name: dict[str, tuple[Pin, ...]] = field(default_factory=dict)
+    assembled: Structs | Calls | None = None
+    families: dict[str, Family] = field(default_factory=dict)
+
+    def passes(self, path: str) -> bool:
+        """Whether `passed` names a file, or a folder it's in."""
+        return any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in self.passed)
 
 
 @dataclass(frozen=True)
@@ -80,13 +141,14 @@ class OptionsReading:
     """What was read: the options by key, the path:line of each, and the keys whose declared default is none of the
     option's choices, or is left out, so that RetroArch starts them at the first. `left_out` gives the path:line of each
     option the list has and the build doesn't declare, but for those of the Options' `by_name`, and `unread` that of each
-    row the build leaves out whose key can't be read."""
+    row the build leaves out whose key can't be read. `made_keys` gives each of the Options' `families` what it's one for."""
 
     options: dict[str, CoreOption]
     where: dict[str, str]
     first_choice: tuple[str, ...] = ()
     left_out: dict[str, str] = field(default_factory=dict)
     unread: tuple[str, ...] = ()
+    made_keys: dict[str, str] = field(default_factory=dict)
 
 
 _ANDROID = ("ANDROID", "__ANDROID__")  # what the toolchain defines for every Android build: the one list here held to no line
@@ -110,7 +172,7 @@ def _sweep(tree: Tree, options: Options) -> set[str]:
     read = (options.file, *options.headers)
     marked = {path for path, line in tree.lines_holding((_SENDS, *options.flags), _C_FILES) if _SENDS in line or (path not in read and own_define.match(line))}
     for path in sorted(marked):
-        if any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in options.passed):
+        if options.passes(path):
             continue
         code = _OWN_DEFINE.sub(lambda found: " " * len(found[0]), code_only(tree.read(path)))
         found = list(_CALL.finditer(code))
@@ -162,7 +224,8 @@ class _Source:
         self.file = file
         self.lines = without_comments(text.replace("\r\n", "\n").split("\n"), file)
         self.text = "\n".join(self.lines)
-        for number, (line, code) in enumerate(zip(self.lines, code_only(self.text).split("\n")), 1):
+        self.code = code_only(self.text)
+        for number, (line, code) in enumerate(zip(self.lines, self.code.split("\n")), 1):
             if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into it too
                 raise ScanError(f"{file}:{number}: a // comment or a text that goes on past a backslash at the line's end, which this reader doesn't follow")
         self.defines: dict[str, list[_Define]] = {}
@@ -254,6 +317,14 @@ class _Build:
                     return define
         return None
 
+    def after(self, source: int, offset: int) -> tuple[int, Iterator[_Token]]:
+        """The tokens the build compiles from an offset in a source's text on, and the line that is on."""
+        text, file = self.sources[source].text, self.sources[source].file
+        start, column = text.count("\n", 0, offset) + 1, offset - (text.rfind("\n", 0, offset) + 1)
+        lines = self.sources[source].lines
+        walk = compiled(lines, start - 1, len(lines) - 1, lambda expression, number: self.holds(source, expression, number), file, follows_file=True)
+        return start, self.tokens((number, line[column:] if number == start else line) for number, line in walk)
+
     def tokens(self, lines: Iterable[tuple[int, str]]) -> Iterator[_Token]:
         """The tokens of some lines of the options file."""
         for number, line in lines:
@@ -280,6 +351,7 @@ class _Build:
             raise ScanError(f"{where}: {name} is a macro that takes arguments, which this reader doesn't follow")
         elif define.body is not None:
             return define.body
+        self.set_once(name, where)
         constant = re.compile(
             rf'^[ \t]*(?:(?:static|constexpr|inline|const)\s+)*char\s*(?:const\s*)?(?:\*\s*(?:(?:const|constexpr)\s+)?{name}|{name}\s*\[\s*\])\s*=\s*("(?:\\.|[^"\\\n])*")\s*;',
             re.MULTILINE,
@@ -291,6 +363,14 @@ class _Build:
         if len(found) != 1:
             raise ScanError(f"{where}: {name} has {'no text' if not found else f'{len(found)} texts'} this reader finds: name the header that defines it in the core's Options, or teach the reader")
         return found[0]
+
+
+    def set_once(self, name: str, where: str) -> None:
+        """A name is set where it's declared and nowhere else. One set again as the core runs stands for more than that text or list."""
+        for source in self.sources:
+            for found in re.finditer(rf"^(.*?)(?<![\w.>]){name}\s*(?:\[[^\]\n]*\]\s*)*=(?!=)", source.code, re.MULTILINE):
+                if re.fullmatch(r"\s*(?!else\b)(?:(?:\w+::)*\w+[\s*]+)+", found[1]) is None:  # else the type it's declared with
+                    raise ScanError(f"{where}: {name} is set again on line {source.code.count(chr(10), 0, found.start(1)) + 1} of {source.file}, so what it stands for as the core runs has to be read")
 
 
 def _absent(tree: Tree, file: str, name: str) -> None:
@@ -371,9 +451,8 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
             yield end, line[column:] if end == start else line
 
     tokens = build.spelled_out(build.tokens(listed()))
-    read: dict[str, CoreOption] = {}
-    where: dict[str, str] = {}
-    first_choice, filled, ended = [], set(), 0
+    found = Found(tree, options)
+    ended = 0
     for row in _braced(tokens, options.file, start):
         at = f"{options.file}:{row.line}"
         if ended:
@@ -383,52 +462,84 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
         if not row.value or not row.value[0].value:  # NULL or "", as RetroArch ends it
             ended = row.line
             continue
-        key, label, declared, values = _row(row.value, _LAYOUTS[kind], at)
-        if key in read:
-            raise ScanError(f"{at}: {key} is declared twice, first at {where[key]}")
+        found.add(*_row(row.value, _LAYOUTS[kind], at), at)
+    return found.reading(start, _keys(build, start, column, end))
+
+
+class Found:
+    """The options of a core as a reader finds them, each settled as it's added: its choices, by the Options' `filled` where the
+    core makes them, and the default RetroArch starts at."""
+
+    def __init__(self, tree: Tree, options: Options) -> None:
+        self._tree, self._options = tree, options
+        self._read: dict[str, CoreOption] = {}
+        self._where: dict[str, str] = {}
+        self._first_choice: list[str] = []
+        self._filled: set[str] = set()
+
+    def add(self, key: str, label: str, declared: str | None, values: list[tuple[str, str | None]], at: str, worded: bool = False) -> None:
+        """An option as the source declares it, at a path:line. `worded` says some of its choices, or its default, are in the
+        language RetroArch is set to, so that `values`, the English ones, aren't the whole of them."""
+        options = self._options
+        if key in self._read:
+            raise ScanError(f"{at}: {key} is declared twice, first at {self._where[key]}")
         names = [name for name in options.filled if (key.startswith(name[:-1]) if name.endswith("*") else key == name)]
-        filled.update(names)
+        self._filled.update(names)
         fill = options.filled[names[0]] if names else None
         if fill is not None:
-            held(tree, f"{key}'s choices", fill.rests_on, _FIX)
+            held(self._tree, f"{key}'s choices", fill.rests_on, _FIX)
         if isinstance(fill, Table):
-            values = _table(tree, options, fill)
+            values = _table(self._tree, options, fill)
         elif isinstance(fill, Open):
             values = [*fill.always, *(choice for choice in values if choice not in fill.always)]
         elif len(values) < 2:
             raise ScanError(f"{at}: {key} has {'one choice' if values else 'no choice'}: find how the core fills its list, and add it to `filled` in the core's Options")
         chosen = [value for value, _label in values]
         default = declared
-        if declared not in chosen and not (isinstance(fill, Open) and declared):  # an open list may gain the default as the core runs
+        if isinstance(fill, Open) and fill.makes_default:
+            if declared:
+                raise ScanError(f"{at}: {key} is declared with the default {declared!r}, and the core's Options says the core makes it as it runs")
+            default = None
+        elif declared not in chosen and not (isinstance(fill, Open) and declared):  # an open list may gain the default as the core runs
             if not chosen:
                 raise ScanError(f"{at}: {key} has no default and no choice to start at")
             default = chosen[0]
             if declared or fill is None:  # a list the core fills may well declare none
-                first_choice.append(key)
+                self._first_choice.append(key)
         try:
-            read[key] = CoreOption(label, default, tuple(values), isinstance(fill, Open))
+            self._read[key] = CoreOption(label, default, tuple(values), worded or isinstance(fill, Open))
         except ValueError as exc:
             raise ScanError(f"{at}: {key}: {exc}") from exc
-        where[key] = at
-    if not read:
-        raise ScanError(f"{options.file}:{start}: the list holds no option")
-    if unused := options.filled.keys() - filled:
-        raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
-    keys: dict[str, int] = {}
-    unread: dict[str, None] = {}
-    for key, number in _keys(build, start, column, end):
-        if key is None:
-            unread[f"{options.file}:{number}"] = None
-        else:
-            keys[key] = number
-    if lost := read.keys() - keys.keys():
-        raise ScanError(f"{options.file}:{start}: {', '.join(sorted(lost))} not found again among the list's rows in every branch: teach _keys the row's form")
-    left_out = {key: f"{options.file}:{number}" for key, number in keys.items() if key not in read}
-    for key, pins in options.by_name.items():
-        held(tree, f"{key} being asked for by name", pins, "find whether the core still asks for it, and fix the core's Options")
-        if left_out.pop(key, None) is None:
-            raise ScanError(f"{options.file}: {key}, which the core's Options says the build doesn't declare, {f'is declared at {where[key]}' if key in read else 'is in no row of the list: the row has gone, or the start of every key is read wrong'}")
-    return OptionsReading(read, where, tuple(sorted(first_choice)), left_out, tuple(unread))
+        self._where[key] = at
+
+    def reading(self, start: int, rows: Iterable[tuple[str | None, int]]) -> OptionsReading:
+        """What was read, once it's held against `rows`: the key and line of each row the source has, whether the build
+        compiles it or not, with None for a key that can't be read. `start` is the line the options begin at."""
+        options, read, where = self._options, self._read, self._where
+        if not read:
+            raise ScanError(f"{options.file}:{start}: the list holds no option")
+        if unused := options.filled.keys() - self._filled:
+            raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
+        keys: dict[str, int] = {}
+        unread: dict[str, None] = {}
+        for key, number in rows:
+            if key is None:
+                unread[f"{options.file}:{number}"] = None
+            else:
+                keys[key] = number
+        if lost := read.keys() - keys.keys():
+            raise ScanError(f"{options.file}:{start}: {', '.join(sorted(lost))} not found again among the list's rows in every branch: teach _keys the row's form")
+        left_out = {key: f"{options.file}:{number}" for key, number in keys.items() if key not in read}
+        for key, pins in options.by_name.items():
+            held(self._tree, f"{key} being asked for by name", pins, "find whether the core still asks for it, and fix the core's Options")
+            if left_out.pop(key, None) is None:
+                raise ScanError(f"{options.file}: {key}, which the core's Options says the build doesn't declare, {f'is declared at {where[key]}' if key in read else 'is in no row of the list: the row has gone, or the start of every key is read wrong'}")
+        for pattern, family in options.families.items():
+            held(self._tree, f"the keys {pattern}", family.rests_on, "read how the core makes those keys now, and fix the core's Options")
+            if one := next((key for key in read if fnmatchcase(key, pattern)), None):
+                raise ScanError(f"{where[one]}: {one} is one of the keys {pattern}, which the core's Options says the core makes as it runs")
+        made = {pattern: family.one_for for pattern, family in options.families.items()}
+        return OptionsReading(read, where, tuple(sorted(self._first_choice)), left_out, tuple(unread), made)
 
 
 def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[str | None, int]]:
@@ -578,19 +689,10 @@ def _choices(listed: list[_Field], key: str, at: str) -> list[tuple[str, str | N
 
 def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | None]]:
     """The first text of each row of a table, as the choices the core makes of it."""
-    build = _Build(tree, Options(table.file, flags=options.flags))
-    source = build.sources[0]
-    heads = list(re.finditer(rf"^[^\n;/#]*\b{re.escape(table.name)}\s*\[[^\]\n]*\]\s*=\s*\{{", source.text, re.MULTILINE))
-    if len(heads) != 1:
-        raise ScanError(f"{table.file}: declares {len(heads)} tables {table.name}, not one")
-    end = heads[0].end()
-    start, column = source.text.count("\n", 0, end) + 1, end - (source.text.rfind("\n", 0, end) + 1)
-    walk = compiled(source.lines, start - 1, len(source.lines) - 1, lambda expression, number: build.holds(0, expression, number), table.file, follows_file=True)
-    if not build.compiles(0, source.text.count("\n", 0, heads[0].start()) + 1):
-        raise ScanError(f"{table.file}:{start}: the build doesn't compile the table {table.name}")
+    start, tokens = _array(tree, options, table.file, table.name)
     values: list[tuple[str, str | None]] = []
     depth, row = 0, None  # `row`: the first text of the row that is open, None once it is whole
-    for token in build.tokens((number, line[column:] if number == start else line) for number, line in walk):
+    for token in tokens:
         where = f"{table.file}:{token.line}"
         if row is not None and token.kind == "text":
             row += _unescaped(token.text, where)
@@ -607,3 +709,18 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
         if depth < 0:
             return values
     raise ScanError(f"{table.file}:{start}: the table {table.name} never ends")
+
+
+def _array(tree: Tree, options: Options, file: str, name: str) -> tuple[int, Iterator[_Token]]:
+    """The one array `name` of a file, as the build compiles it: the line its list starts on, and the tokens after the opening
+    brace, on past the list's end."""
+    build = _Build(tree, Options(file, flags=options.flags))
+    source = build.sources[0]
+    declared = list(re.finditer(rf"^[^\n;#]*\b{re.escape(name)}(?:\s*\[[^\]\n]*\])+\s*=\s*\{{", source.code, re.MULTILINE))
+    heads = [head for head in declared if build.compiles(0, source.code.count("\n", 0, head.start()) + 1)]
+    if declared and not heads:
+        raise ScanError(f"{file}:{source.code.count(chr(10), 0, declared[0].end()) + 1}: the build doesn't compile the table {name}")
+    if len(heads) != 1:
+        raise ScanError(f"{file}: declares {len(heads)} tables {name}, not one")
+    build.set_once(re.escape(name), file)
+    return build.after(0, heads[0].end())

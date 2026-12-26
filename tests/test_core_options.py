@@ -66,12 +66,26 @@ def test_a_cores_options_are_checked_in_every_tier(apps):
 def test_a_core_reap_knows_no_options_of_is_refused_with_why(apps):
     validate_layer({"cores": {"fbneo": {"options": {}}, "snes9": {"options": {}}}}, "config.yaml", user=True, system_ids=IDS, apps=apps)
     message = problems({"cores": {"fbneo": {"options": {"a": "b"}}, "snes9": {"options": {"a": "b"}}}}, apps)
-    assert "cores.fbneo.options: reap doesn't know `fbneo`'s options: the core builds its list of them as it runs" in message
+    assert "cores.fbneo.options: reap doesn't know `fbneo`'s options: its stored facts hold none" in message
     assert "cores.snes9.options: reap has no facts of a core `snes9`, so it knows none of its options (did you mean `snes9x`?)" in message
     message = problems({"cores": {"Super Snes": {"options": {"a": "b"}}, "FBNeo": {"options": {"a": "b"}}, "myown": {"options": {"a": "b"}}}}, apps)
     assert "a core `Super Snes`, so it knows none of its options (did you mean `snes9x`?)" in message  # by the name RetroArch shows
     assert "a core `FBNeo`, so it knows none of its options (did you mean `fbneo`?)" in message
     assert "a core `myown`, so it knows none of its options (the cores it has facts of: fbneo, mgba, snes9x)" in message
+
+
+def test_an_option_a_core_makes_as_it_runs_is_refused_with_what_it_is_one_for(tmp_path, builtin):
+    made = StoredCore("arcade", CoreSource("u", "master", "c"), "Arcade", {}, {"arcade_a": option("a", "b")}, {"arcade_cheat-*": "each cheat of the game"})
+    save_core(tmp_path / "cores", made)
+    apps = Apps(tmp_path / "apps", BUILTIN.settings)
+    why = "`arcade` makes `arcade_cheat-1` as it runs, one for each cheat of the game, and reap writes no options for one game"
+    message = problems({"cores": {"arcade": {"options": {"arcade_cheat-1": "x", "arcade_b": "x"}}, "mgba": {"options": {"arcade_cheat-1": "x"}}}}, apps)
+    assert f"cores.arcade.options: {why}" in message and f"cores.mgba.options: {why}" in message
+    assert "`arcade_b` isn't an option of `arcade` (did you mean `arcade_a`?)" in message  # and the others as ever
+    on = {"systems": {"nintendo_snes": {"options": {"arcade_cheat-1": "x"}}}}
+    assert f"systems.nintendo_snes.options: {why}" in refused(replace(builtin, apps=apps), on)
+    on["systems"]["nintendo_snes"]["emulator"] = "dolphin"  # nor where the system isn't on RetroArch
+    assert f"systems.nintendo_snes.options: {why}" in refused(replace(builtin, apps=apps), on)
 
 
 def test_the_menus_name_for_an_option_gets_the_option(apps):

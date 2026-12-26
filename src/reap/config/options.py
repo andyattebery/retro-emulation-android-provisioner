@@ -69,9 +69,10 @@ def _choices(option: CoreOption) -> str:
 
 def listing(core: str, options: dict[str, CoreOption]) -> str:
     """The text of `reap config options <core>`: each option's name, the menu's name for it, its choices as you'd type them,
-    each with the menu's word where that is another, and its default."""
+    each with the menu's word where that is another, and its default, where the source gives one."""
     count = f"{len(options)} option{'' if len(options) == 1 else 's'}"
     lines = [f"{core}: {count}, set under cores.{core}.options, or systems.<system>.options for one system that runs on it"]
     for name, option in sorted(options.items()):
-        lines += ["", name, f"  menu     {option.label}", f"  choices  {_choices(option)}", f"  default  {option.typed(option.default)}"]
+        default = "made when the core runs, as its choices are" if option.default is None else option.typed(option.default)
+        lines += ["", name, f"  menu     {option.label}", f"  choices  {_choices(option)}", f"  default  {default}"]
     return "\n".join(lines)
