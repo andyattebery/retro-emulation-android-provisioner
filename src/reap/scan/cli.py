@@ -319,8 +319,8 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: Bui
     checked = _against_built(core, spec, read, cache, built, commit)
     if checked.problem:
         raise ScanError(checked.problem)
-    options = read.options if read else None
-    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native, options))
+    options, made_keys = (read.options, read.made_keys) if read else (None, {})
+    appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native, options, made_keys))
     counts = " and ".join(_count(len(facts), word) for facts, word in ((native, "system"), (options, "option")) if facts)
     print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{f', with {counts}' if counts else ''}", file=out)
     for note in ([NOT_READ] if spec.options is None else checked.notes):

@@ -18,7 +18,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from reap.appdata import CoreOption, StoredCore, option_json
+from reap.appdata import StoredCore, option_json
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.native import Reading
@@ -167,7 +167,7 @@ def compare(
     if natives is not None:
         _compare_natives(report, stored, natives)
     if read is not None:
-        _compare_options(report, stored.options, read)
+        _compare_options(report, stored, read)
     return report
 
 
@@ -182,7 +182,8 @@ def _compare_natives(report: CoreReport, stored: StoredCore, natives: Mapping[st
             report.changed.append(f"native {system}: {native_diff(before, now.native)} ({now.where})")
 
 
-def _compare_options(report: CoreReport, stored: Mapping[str, CoreOption] | None, read: OptionsReading) -> None:
+def _compare_options(report: CoreReport, facts: StoredCore, read: OptionsReading) -> None:
+    stored = facts.options
     if stored is None:
         report.changed.append(f"options: none stored -> {_count(len(read.options), 'option')} ({next(iter(read.where.values()))})")
         return
@@ -198,6 +199,14 @@ def _compare_options(report: CoreReport, stored: Mapping[str, CoreOption] | None
             fields.append(_choices_diff(dict(old.values), dict(new.values)))
         if fields:
             report.changed.append(f"option {key}: {', '.join(fields)} ({read.where[key]})")
+    for pattern in sorted(read.made_keys.keys() | facts.made_keys.keys()):
+        old, new = facts.made_keys.get(pattern), read.made_keys.get(pattern)
+        if old is None:
+            report.new.append(f"keys {pattern}, one for {new}")
+        elif new is None:
+            report.gone.append(f"keys {pattern} (was one for {old})")
+        elif old != new:
+            report.changed.append(f"keys {pattern}: one for {old} -> one for {new}")
 
 
 def _choices_diff(before: dict[str, str | None], now: dict[str, str | None]) -> str:

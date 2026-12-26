@@ -171,6 +171,15 @@ def test_compare_reports_the_options_that_differ_and_never_as_broken():
     assert compare("app", release, stored, "App", "l.c:4", {}, None).render().endswith("  No change.")  # not read: nothing is said of them
 
 
+def test_a_family_of_keys_that_comes_goes_or_changes_is_reported():
+    release, option = Release("master", "refs/heads/master", "1234567890"), {"a": CoreOption("A", "x", (("x", None), ("y", None)))}
+    stored = StoredCore("app", CoreSource("u", "master", "abcdef0123"), "App", {}, option, {"a-cheat-*": "each cheat", "a-dip-*": "each switch"})
+    read = OptionsReading(option, {"a": "o.h:4"}, made_keys={"a-cheat-*": "each cheat of the game", "a-ips-*": "each patch"})
+    report = compare("app", release, stored, "App", "l.c:4", {}, read)
+    assert report.new == ["keys a-ips-*, one for each patch"] and report.gone == ["keys a-dip-* (was one for each switch)"]
+    assert report.changed == ["keys a-cheat-*: one for each cheat -> one for each cheat of the game"]
+
+
 def test_every_spec_says_where_its_options_are_but_those_with_a_reader_to_come():
     assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
     for core, spec in SPECS.items():
