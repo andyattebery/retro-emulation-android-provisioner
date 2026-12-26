@@ -1,8 +1,8 @@
 # Private apps, pieces 1 and 2: the run
 
-## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:16 CST
-The plan is pre-flighted and corrected; the build is starting.
+## Status: Done
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:24 CST
+Both pieces are built and tested on this branch, not merged. No device has shown either (`docs/topics/devices.md`, checks 20, 42 and 65).
 
 ## Goal
 Plan and build pieces 1 and 2 of the approved design (`plans/2026-12-25-private-apps-route-design.md`): what an app's buttons
@@ -101,5 +101,16 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   and `scan armsx2 --reviewed` reproduces it. The name and the path in the copy are read, so a release that only renames one is
   reported as a changed place, not a scanner problem. `3.0.6`'s two stops are in the backlog. 2789 passed, 1 skipped on 3.13 and 3.11.
 
+- 2026-12-25 19:24 CST: Tasks 2.5 and 2.6 done: the step reads ARMSX2's settings copy back (`_read_back`, `_copy_shows`, `_in_words` in `settings/step.py`,
+  `Reads.copy`, and `Instruction`'s `value` and `yours`). Changes to the plan's code: a copy whose `written` has conditions isn't
+  read; a number or text above the key says nothing, as an object at it does; and true or false in a key with no stored default is
+  compared in the words of its file's other keys, as `apps.<app>.raw` spells it, where the plan's code would have compared
+  `true` with `True`. The first two are in `docs/topics/writing.md`. A `null` or a list above the key still reads as nothing there
+  (backlog). Seven one-line faults put in the new code each failed a test. `scan --reviewed` reproduces the stored scans of
+  armsx2, hakux, melonds and watermelonds. Open check 65 is new; the backlog lost its line on ARMSX2's settings copy and gained two.
+  2822 passed, 1 skipped on 3.13 and 3.11.
+
 ## Open / blocked
-- The build.
+- Merging the branch.
+- What no device has shown: check 65 (ARMSX2 writes its settings copy as its source says), 20 and 42 (ARMSX2's and hakuX's own
+  buttons).

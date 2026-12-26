@@ -463,9 +463,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 shader plan S2 → whoever builds the nightly run: `reap-scan shaders scan` isn't in its specification
   (scanning.md, "Keeping up with releases", names `reap-scan apps scan` alone), so a RetroArch release that changes the
   pack is seen only when a maintainer runs it. It downloads a 184 MB APK once for each release. (docs/topics/scanning.md)
-- 2026-12-25 private-apps-route → the plans for pieces 1 to 4 of the approved design, not written: binds by any route and what an app starts with;
-  copies and reading one back; the import route with WatermelonDS's file, then ARMSX2's; ARMSX2's button-map file. 1 and 2
-  don't depend on each other. (plans/2026-12-25-private-apps-route-design.md, "The pieces, in build order")
+- 2026-12-25 private-apps-route → the plans for pieces 3a, 3b and 4 of the approved design, not written: the import route with WatermelonDS's file,
+  then ARMSX2's; ARMSX2's button-map file. (plans/2026-12-25-private-apps-route-design.md, "The pieces, in build order")
 - 2026-12-25 private-apps-route → scripted taps (piece 5): a design round of its own once checks 9 to 13 are answered; the user chose "After its
   checks". (plans/2026-12-25-private-apps-route-design.md, "Piece 5")
 - 2026-12-25 private-apps-route → DuckStation's scanner (piece 6), after check 16: its design has to tell the old build from the rewritten one under
@@ -473,6 +472,13 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the plan for piece 3a: decision 2 ("Hold it back") means an app that released since its last accept gets by-hand
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
+- 2026-12-25 private apps, pieces 1 and 2 → the plan for piece 3a: what piece 2 left to it. The step doesn't read back a settings copy whose
+  `written` has conditions (WatermelonDS's), since nothing judges them against the app's private keys (`_copy_shows` in
+  `src/reap/settings/step.py`); a copy whose folder hangs on such keys has no way to be located (`in`); and nothing tells which copy
+  is this install's own. (plans/2026-12-25-private-apps-pieces-1-2.md, "What differs from the approved design")
+- 2026-12-25 private apps, pieces 1 and 2 → the next change to the `json` format handler: a `null` or a list where a settings copy should
+  have an object (`{"global": null}`) reads as an object with nothing in it, so each key in it reads as its stored default; a number or
+  text there reads as no copy. A `Document` can't tell the three apart. (tasks/2026-12-25-private-apps-pieces-1-2.md)
 
 ## Anyone, when passing
 
@@ -687,9 +693,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say their data folder
   moves by a first-run pick, from the earlier project; ARMSX2's turned out to be the folder picker with a grant. ARMSX1
   and ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
-- 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
-  at every save, so reap could read its private settings there, though not write them.
-  (tasks/2026-12-22-armsx2-research.md)
 - 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
   (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
   for on each volume. (tasks/2026-12-22-armsx2-research.md)
