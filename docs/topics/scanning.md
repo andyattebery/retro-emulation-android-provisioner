@@ -178,7 +178,8 @@ forks: a list of inputs, each with up to two binds, so a key is the app's name f
 and never written, and
 `keys_from`, which is `own` unless the file takes keys
 listed elsewhere, as most files per core, folder, game or system do (below); such a file also says which of
-those keys it `takes`. A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
+those keys it `takes`. A settings copy's is `carried` (below). A `json` file is an object, whose keys are found by nested
+names; reap only reads one ([writing.md](writing.md#encoders-and-formats)). A file the app has you pick one at a time, such as Xemu's BIOS image, is a `file`
 with no format and no `keys_from`. A config file may also say whether the app keeps the lines it doesn't
 write, `keeps_foreign`: `true` where a save loads the file and changes only the app's own keys, as PPSSPP's
 does, `false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its
@@ -249,7 +250,7 @@ files. Such a place has:
   `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
   [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the
   app's shader facts, [The shader pack](#the-shader-pack)), or the name of the file place whose keys it takes;
-- `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
+- `takes`, where `keys_from` isn't `own` or `carried`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
   `retroarch.cfg`'s keys;
 - `layering`, which is one of:
@@ -258,6 +259,19 @@ files. Such a place has:
   - `first`: the app reads only the most specific file that exists, as RetroArch does with its remaps;
 - where the app reads them only while a key is on, an `at` alternative with that `when: key`. A place
   with no alternative that holds isn't in use on that device.
+
+**Settings copies.** Some apps write their private keys to a file adb can reach as well: a settings copy, from which reap
+reads a setting back ([writing.md](writing.md#reading-a-setting-back)). It's a `file` place with a `format`, no `scope` and
+no `takes`. Its `keys_from` is `carried`: its keys are private ones, listed with the file they belong to and not again
+here. It also has:
+- `carries`, a list of the keys it holds, each entry with:
+  - `file`: the file place whose own keys they are;
+  - `from`: the key path there under which every key is carried; left out when all of the file's are;
+  - `under`: the key path they sit under in the copy, in place of `from`. With `from` `["config.global"]` and `under`
+    `["global"]`, the key `["config.global", "aspectRatio"]` is `["global", "aspectRatio"]` in the copy;
+- `written`, when the app writes it from its own keys: `{"when": "always"}`, at every save, or `{"when": "key", "if": […]}`,
+  only while keys have given values, with the conditions an alternative's `if` takes. Left out for a copy the app doesn't
+  write, which says nothing of what the app has, so reap reads nothing back from it.
 
 **The data folder can move**, and the app takes `data_folder`
 ([settings.md](settings.md#an-apps-data-folder)), when its `data` place is moved by anything other than a
@@ -298,6 +312,10 @@ the app's own launcher passes.
 - Vita3K's moves by the key `pref-path`, ARMSX1's and ARMSX3's by a first-run pick;
 - ARMSX2's data folder is `Android/data/com.armsx2/files`, or one picked in Android's folder picker, kept in the grant table
   and marked by `PCSX2-Android.ini`. Its BIOS folder stays in `Android/data` wherever the data folder is;
+- ARMSX2 writes a settings copy, `armsx2-settings.json`, in its data folder at every save of its settings (`written` `always`).
+  It carries the keys under `config.global` in `ARMSX2.xml`, under `global`. The copy holds only the settings the app has
+  saved, until a change in the app saves them all. Each game's own settings are in it too, under `games`, which reap doesn't
+  read;
 - Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
   lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
   follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
@@ -678,7 +696,7 @@ For each app:
      - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
        `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
-       `keys_from`, `takes` or layering Changed;
+       `keys_from`, `takes`, layering, `carries` or `written` Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - the build, version, input or native size Changed.
 
@@ -1123,7 +1141,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 | aPS3e | `config.yml`, `games.yml` in `Android/data`, plus private preferences | split | no hotkey keys |
 | Cemu | `settings.xml`, `controller0.xml` in `Android/data`, plus a private `appSettings.json` | split | writes `settings.xml` on exit |
 | Xendroid | TOML files in `Android/data`, plus private DataStore preferences | split | no hotkey keys |
-| ARMSX2 (PS2) | private preferences (`ARMSX2.xml`): the settings in one JSON string, the hotkeys and the controller binds. `PCSX2-Android.ini`, in the data folder, is an output: the app writes its settings over it at every game start | private | all-files access; the data folder is `Android/data/com.armsx2/files`, or a folder picked in Android's folder picker during setup, which can be reopened; setup also offers the SD card's own `Android/data/com.armsx2/files`, a choice reap can't see; the BIOS folder is `bios` in `Android/data/com.armsx2/files` either way, so `--move-files` never moves the default data folder, which holds it, and setup's own offer to copy the data is the way to take it along; setup isn't finished without a BIOS, picked by its folder, and a ROM folder, and is skipped when the app is started with a game and a BIOS is already in the BIOS folder; memory cards in `memcards` and save states in `sstates` under the data folder; each pick of a ROM folder adds one; each hotkey takes one button or two, with no shared modifier. Scanned 2026-12-22 |
+| ARMSX2 (PS2) | private preferences (`ARMSX2.xml`): the settings in one JSON string, the hotkeys and the controller binds. `PCSX2-Android.ini`, in the data folder, is an output: the app writes its settings over it at every game start. `armsx2-settings.json`, beside it, is a settings copy, from which reap reads back the settings in the JSON string, not the hotkeys or the binds | private | all-files access; the data folder is `Android/data/com.armsx2/files`, or a folder picked in Android's folder picker during setup, which can be reopened; setup also offers the SD card's own `Android/data/com.armsx2/files`, a choice reap can't see; the BIOS folder is `bios` in `Android/data/com.armsx2/files` either way, so `--move-files` never moves the default data folder, which holds it, and setup's own offer to copy the data is the way to take it along; setup isn't finished without a BIOS, picked by its folder, and a ROM folder, and is skipped when the app is started with a game and a BIOS is already in the BIOS folder; memory cards in `memcards` and save states in `sstates` under the data folder; each pick of a ROM folder adds one; each hotkey takes one button or two, with no shared modifier. Scanned 2026-12-22 |
 | ARMSX3 (PS3) | `config.yml` in `Android/data`, plus private preferences | split | all-files access |
 | melonDS | two private SharedPreferences files (`me.magnum.melonds_preferences.xml`, `preferences-github.xml`); the ROM, saves, DS BIOS and DSi BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key | private | no storage permission; saves beside a scanned ROM, else `Android/data`; the in-app backup is switched off at `2.0.1` with no adb trigger, so no app-import route; 8 hotkey actions, with the pad's buttons, in a private binds file (`controller_config.json`), which is a place; no modifier. Scanned 2026-10-16 |
 | WatermelonDS | five private SharedPreferences files (`me.magnum.melondualds_preferences.xml`, `preferences-github.xml`, `debug_command_state.xml`, `hardcore_offline_loss_tracker.xml`, `watermelon_multiplayer.xml`); the ROM folders (each pick adds one), the saves and DS BIOS folders are each picked in Android's folder picker, kept in the grant table and in a key; the DSi BIOS folder is picked there from the DSi-profiles dialog, kept in the grant table and in a JSON profile string | private | melonDS's fork for dual-screen handhelds (`SapphireRhodonite/WatermelonDS`), with its own releases; no storage permission; saves beside a scanned ROM, else `Android/data`, as `.sav` or `.srm`; the in-app backup is switched off; its settings mirror file and its exported broadcast receiver are route candidates, not places (the scanner reads the receiver as a code file); 12 hotkey actions, with the pad's buttons, in a private binds file (`controller_config.json`), which is a place, each a key, an axis or a two-button chord, no held modifier. Scanned 2026-12-22 |
@@ -1210,6 +1228,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
 | Scanner problem saying a property isn't one key read and written as it is (hakuX) | reads its getter and setter: where the screen shows something other than what the file holds, the row goes in `LEFT`, or the scanner learns the change |
 | Scanner problem about an app's binds file (hakuX, melonDS, WatermelonDS): its name or folder, the inputs, a default bind, an input's name on the screen, or a line saying what the app has where there is no file | reads that code at the release, and teaches the scanner its new shape. Where an input no longer starts as the same binds on any pad, its key loses its default. Then it checks the `slots` and `where` of the app's `binds` block |
+| Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, or when it's written | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |

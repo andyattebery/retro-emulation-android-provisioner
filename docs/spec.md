@@ -19,6 +19,7 @@ partly built. Updated 2026-12-25.
 - **Writing them (14) is built for the file and by-hand routes.** reap writes keys for RetroArch, ES-DE, PPSSPP, Dolphin and
   Flycast; every setting of melonDS, WatermelonDS, hakuX and ARMSX2 is private, so by hand. The step also covers:
   - an app's own keys, `apps.<app>.raw`: written where adb can, else an instruction;
+  - reading back what is by hand, from the settings copy ARMSX2 keeps;
   - the controller mode, and the controller binds, with the key or the file that ties an app's binds to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
@@ -71,6 +72,8 @@ checked, and on which device.
 - **Place:** a folder or file of an app that reap finds or changes. A folder's **purpose** says what reap
   uses it for: `data`, `roms`, `bios`, `saves`, `states` or `firmware`.
 - **System files:** the BIOS, firmware and disk images an emulator needs, which you supply.
+- **Settings copy:** a file adb can reach that an app writes from its own private keys, such as ARMSX2's
+  `armsx2-settings.json`.
 - **Stored scan:** `<app>.scan.json`, an app's places and keys, and for a frontend such as ES-DE the systems
   it lists, as `reap-scan` read them from its source at a release.
 - **Mapping:** `<app>.yaml`, for one app, the **route** each setting takes to reach it: a file reap writes,
@@ -282,6 +285,7 @@ checked, and on which device.
     - its places: where its data folder, its files and its BIOS, save, save-state and ROM folders live,
       and what moves each one: a key, a private preference, a first-run pick, Android's folder picker, or
       the launcher; and the files the app looks for in each BIOS folder;
+    - a settings copy, where the app keeps one: which of its keys the copy carries, and when the app writes it;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
       commands that launch it.
 
@@ -338,6 +342,8 @@ checked, and on which device.
     That holds for an app's button layout too: it's listed only where the app's own buttons start another way on this model.
     `reap by-hand` lists everything there is for you to do on the device whenever you ask, what you were told before
     included. `plan` reminds you of it while there are steps you were told of before that reap can't check.
+  - Where the app keeps a settings copy of the key, reap reads the setting back from it. A step the copy shows done isn't
+    listed. One it shows undone, for a value of yours, is listed on every run until it's done, with the value the app has.
   - A key of the app's own goes the same two ways: a file adb can write, listed old → new, or an instruction.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
