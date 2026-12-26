@@ -2,7 +2,8 @@
 preferences, under `config.global`, and what its Renderer tab shows of them.
 
 - config/Settings.kt: the settings classes, each property with its type and default, and `toJson`, which names each
-  property as it is saved. `toGlobalJson` leaves out the names only a game has, and config/ConfigStore.kt saves its text;
+  property as it is saved. `toGlobalJson` leaves out the names only a game has, and config/ConfigStore.kt saves its text.
+  `fromJson` reads each back, and takes the property's own default for one that isn't there;
 - ui/settings/RendererTab.kt and RendererBackendSection.kt: the tab's rows. A row names its setting (`field = "fxaa"`)
   and changes it. The rest is what the app shows: the label, the values, and the sections it is in;
 - ui/settingshub/SettingsScreen.kt: the settings' title and the tab's; i18n/I18n.kt: every label in English;
@@ -92,6 +93,9 @@ SECRETS = frozenset({"localLinkRoomCode"})  # the code devices share to play tog
 NOT_SECRET = frozenset({"micDevice1", "micDevice2"})
 _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|api_?key|stream_?key)|[Uu]ser")
 
+# A setting also looked for under the name it had before, where the saved settings lack its own. The app saves only the new name.
+OLD_NAMES = {"hwAccurateAlphaTest": "hwAat"}
+
 _SAVED = re.compile(r"\bMainActivityRuntime\.prefs\.edit \{ putString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\) \}")
 _CLASS = re.compile(r"^data class (\w+)\(", re.MULTILINE)
 _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
@@ -99,6 +103,7 @@ _ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN \+ PAU
 _TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group in it would be a title above them
 _HIDDEN = r"\s*\((?:!?\w+ && )+it\.category (?:== {other}|in listOf\({other}(?:, {other})*\))\)\s*"  # tabs left out, each named, none this one
 _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
+_FROM_JSON = re.compile(r"\bfun fromJson\(json: JSONObject\): Settings (\{)\s*val def = Settings\(\)\n")
 _LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}(?!\s*[.?])')
 _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
 _ENTRY = re.compile(r'"([\w.]+)" to\s+(.+)', re.DOTALL)
@@ -138,11 +143,13 @@ def keys(read: Callable[[str], str], file: str, where: dict[str, str]) -> list[K
     if unknown := {*withheld} - {f'"{name}"' for name in SECRETS | NOT_SECRET}:
         line = kotlin.line(texts[SCRUBBER], texts[SCRUBBER].index("val DROPPED_SETTINGS"))
         raise ScanError(f"{SCRUBBER}:{line}: the bug reports leave out {', '.join(sorted(unknown))}, and the scanner doesn't say whether it is a secret")
-    rows = _Tab(texts, settings).rows()
+    rows, loaded = _Tab(texts, settings).rows(), _loaded(texts[SETTINGS])
     found = []
     for name, setting in settings.items():
         if setting.type != "bool" and name not in SECRETS | NOT_SECRET and _SECRET_LIKE.search(name):
             raise ScanError(f"{setting.at}: {name} is named like a secret, and the scanner doesn't say whether it is one")
+        if not _falls_back(loaded, name, setting):
+            raise ScanError(f"{setting.at}: {name} isn't read with its own default where the settings lack it")
         key, row = Key(file, (SAVED_AS, name), setting.type, setting.default, secret=name in SECRETS), rows.get(name)
         where[key_item(file, key.key)] = f"{setting.at}, {row.at}" if row else setting.at
         found.append(row.describe(key) if row else key)
@@ -204,6 +211,23 @@ def _saved(text: str) -> Iterator[tuple[str, str, str]]:
             raise ScanError(f"{where}: toJson saves something this scanner doesn't read")
         yield name, puts[0].argument("value", 1), where
         at = puts[0].end
+
+
+def _loaded(text: str) -> str:
+    """The body of `fromJson`, which makes the settings from the saved ones, over those of a new `Settings()`."""
+    found = [*_FROM_JSON.finditer(text)]
+    if len(found) != 1:
+        raise ScanError(f"{SETTINGS}: fromJson doesn't start from Settings(), so what the app takes for a setting it lacks isn't known")
+    return text[found[0].end() : kotlin.close(text, found[0].start(1), SETTINGS)]
+
+
+def _falls_back(loaded: str, saved: str, setting: Setting) -> bool:
+    """Whether `fromJson` reads a setting once, giving the property's own default where there is none saved, so the stored
+    default is what the app has for a setting its saved ones lack."""
+    default = rf"def\.(?:\w+\.)*{setting.holder}\.{setting.name}(?:\.toDouble\(\))?"
+    if old := OLD_NAMES.get(saved):
+        default = rf'json\.opt\w+\(\s*"{old}",\s*{default},?\s*\)'
+    return len(re.findall(rf'\bjson\.opt\w+\(\s*"{saved}",\s*{default},?\s*\)', loaded)) == 1
 
 
 def _default(kind: str, given: str, constants: dict[str, str]) -> str | None:

@@ -14,8 +14,8 @@ Files read:
 - runtime/MainActivityRuntime.kt: the preferences file's name, the three folder keys, the default data folder, the fixed
   BIOS folder, and the push at a game start; config/Settings.kt and native-lib.cpp: where the push goes; NativeApp.java:
   that the core is given the fixed BIOS folder;
-- config/ConfigStore.kt: the settings copy, armsx2-settings.json, which the app writes in the data folder at every save: its
-  name and folder, what it carries, and that a save writes it;
+- config/ConfigStore.kt: the settings copy, armsx2-settings.json, which the app writes in the data folder at every save, once
+  its setup has settled that folder: its name and folder, what it carries, and that a save writes it;
 - the files of reap.scan.apps.armsx2settings, which reads the settings in config.global and what the Renderer tab shows
   of them;
 - ui/onboarding/: the data and ROM folder picks, each with its persistable grant;
@@ -34,7 +34,8 @@ ControllerMappings.kt for its two lists.
 
 A pin holds what a fact needs (a key's name, a function's, a folder's) and not the variables around it, so that a release
 that only tidies its code still scans. A `//` comment, or a `#` line in the script, never counts: what is commented out has
-gone. A pin can't tell a call that is made from one that a condition now skips.
+gone. A pin can't tell a call that is made from one that a condition now skips. So the functions that write the settings copy,
+which reap reads back on every run, are compared whole, line by line: any change to one is a scanner problem naming it.
 """
 
 from __future__ import annotations
@@ -114,6 +115,55 @@ _HOTKEY = re.compile(r'^\w+\("(?P<key>[\w.]+)", "(?P<label>[^"\\$]+)"\),?$')
 _ACTION = re.compile(r'^Action\("(?P<id>\w+)", "(?P<label>[^"\\$]+)", [\w.]+, KeyEvent\.KEYCODE_(?P<code>\w+)\),?$')
 # What the settings copy holds of the preferences: the one the settings are in, as JSON, and the name it has in the copy.
 _COPIED = re.compile(r'\bif \(\w+ == KEY_GLOBAL\) \w+\.put\("(\w+)", forEdit\(')
+# The functions of ConfigStore.kt from a save to the settings copy, whole but for comments and blank lines, and the name the
+# copy has the settings under, which is read.
+UNDER = "<under>"
+COPY_WRITTEN = (
+    (
+        "fun saveGlobal(s: Settings) {",
+        "if (!canEdit(KEY_GLOBAL, SettingsScope.Global)) return",  # settings the app can't read are never saved over
+        "MainActivityRuntime.prefs.edit { putString(KEY_GLOBAL, s.toGlobalJson().toString()) }",
+        "written()",
+        "}",
+    ),
+    (
+        "private fun written() {",
+        "writes.intValue++",
+        "writeBackupMirror()",
+        "}",
+    ),
+    (
+        "private fun writeBackupMirror() {",
+        "val file = backupFile() ?: return",
+        "if (!MainActivityRuntime.prefs.getBoolean(KEY_FOLDER_RECONCILE, false)) return",  # until setup settles the data folder
+        "runCatching {",
+        "val root = mirrorSnapshot(MainActivityRuntime.prefs.all)",
+        "file.parentFile?.mkdirs()",
+        "replaceMirror(file) { it.write(root.toString().toByteArray()) }",
+        '}.onFailure { println("Settings backup failed: $it") }',
+        "}",
+    ),
+    (
+        "internal fun mirrorSnapshot(values: Map<String, *>): JSONObject {",
+        "val root = JSONObject()",
+        "val games = JSONObject()",
+        "for ((key, raw) in values) {",
+        f'if (key == KEY_GLOBAL) root.put("{UNDER}", forEdit(raw as String, SettingsScope.Global))',
+        'if (key.startsWith("config.game.")) {',
+        "val game = forEdit(raw as String, SettingsScope.Game)",
+        'if (game != null && game.length() > 0) games.put(key.removePrefix("config.game."), game)',
+        "}",
+        "}",
+        'if (games.length() > 0) root.put("games", games)',
+        "return root",
+        "}",
+    ),
+)
+# The folder the settings copy goes in is the one the core was given, each a whole line of MainActivityRuntime.kt.
+COPY_FOLDER = (
+    "fun currentInitDataRoot(): String? = lastInitDataRoot",
+    "lastInitDataRoot = lastInitDataRoot ?: resolveDataRoot(applicationContext)",
+)
 _APP_ID = re.compile(r'gradleProperty\("armsx2\.applicationId"\)\.orElse\("([\w.]+)"\)')
 _TARGET = re.compile(r"^\s*targetSdk = (\d+)$")
 
@@ -397,7 +447,7 @@ def _places(lines: dict[str, list[str]], where: dict[str, str]) -> dict[str, Pla
     _within(lines[SETUP], "val customFolderPicker =", (picker, grant, "viewModel::selectCustomStorage"), SETUP, "the data folder's picker")
     find(lines[SETUP_MODEL], 'putString("systemDir",', SETUP_MODEL, "the data folder's pick")
     place("data", RUNTIME, default, Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=(Mover("picker", kept="grant"),), marker=INI))
-    copy, line, value = _settings_copy(lines[STORE])
+    copy, line, value = _settings_copy(lines[STORE], lines[RUNTIME])
     place(copy, STORE, line, value)
     _within(lines[SETUP], "val folderPicker =", (picker, "viewModel::addGameFolder"), SETUP, "the ROM folders' picker")
     picked = _within(lines[SETUP_MODEL], "fun addGameFolder(uri: Uri) {", (grant, "MainActivityRuntime.setRomsDirs("), SETUP_MODEL, "a ROM folder's pick")
@@ -412,9 +462,9 @@ def _places(lines: dict[str, list[str]], where: dict[str, str]) -> dict[str, Pla
     return places
 
 
-def _settings_copy(lines: list[str]) -> tuple[str, int, Place]:
+def _settings_copy(lines: list[str], runtime: list[str]) -> tuple[str, int, Place]:
     """The copy of the settings the app writes in the data folder: its name, the line of the function that says where it
-    is, and its place. Each step from a save to the file is looked for in the function that takes it."""
+    is, and its place. Each function from a save to the file has to be as COPY_WRITTEN has it."""
     text = kotlin.code("\n".join(lines), STORE)  # a /* */ comment goes too
     lines, constants = text.splitlines(), android.constant_values(text)
     name, saved_as = constants.get("BACKUP_FILENAME"), constants.get("KEY_GLOBAL")
@@ -422,20 +472,33 @@ def _settings_copy(lines: list[str]) -> tuple[str, int, Place]:
         raise ScanError(f"{STORE}: the settings copy's name isn't a constant this scanner reads: BACKUP_FILENAME")
     folder = _within(lines, "private fun backupFile(): File? {",
                      ("val root = MainActivityRuntime.currentInitDataRoot()", "return File(root, BACKUP_FILENAME)"), STORE, "the settings copy's folder")
+    for line in COPY_FOLDER:
+        if line not in (each.strip() for each in runtime):
+            raise ScanError(f"{RUNTIME}: the settings copy's folder no longer has the line {line!r}")
     what = "the keys the settings copy carries"
     if saved_as != armsx2settings.SAVED_AS:
         raise ScanError(f"{STORE}: the settings copy carries {saved_as}, not {armsx2settings.SAVED_AS}, which the scanner reads the settings from")
     start = find(lines, "fun mirrorSnapshot(", STORE, what)
-    under = _COPIED.findall("\n".join(_body(lines, start, STORE, what)))
-    if len(under) != 1:
+    under = _COPIED.search("\n".join(_body(lines, start, STORE, what)))
+    if under is None:
         raise ScanError(f"{STORE}:{start}: {what} are put in it in a way this scanner doesn't read")
-    written = "when the settings copy is written"
-    _within(lines, "fun saveGlobal(", ("written()",), STORE, written)
-    _within(lines, "private fun written() {", ("writeBackupMirror()",), STORE, written)
-    _within(lines, "private fun writeBackupMirror() {",
-            ("val file = backupFile()", "mirrorSnapshot(MainActivityRuntime.prefs.all)", "replaceMirror(file)"), STORE, written)
+    for body in COPY_WRITTEN:
+        _whole(lines, tuple(line.replace(UNDER, under[1]) for line in body))
     return name, folder, Place("file", format="json", keys_from="carried", at=(Alternative("data", name),),
-                               carries=(Carried(PREFS, (under[0],), (saved_as,)),), written=Written("always"))
+                               carries=(Carried(PREFS, (under[1],), (saved_as,)),), written=Written("always"))
+
+
+def _whole(lines: list[str], expected: tuple[str, ...]) -> None:
+    """One function of ConfigStore.kt is `expected`, line by line, blank ones aside. Both end with the bracket that closes the
+    function, so neither can stop short of the other with every line before that alike."""
+    name = expected[0].partition("(")[0].split()[-1]
+    what = f"{name}, which writes the settings copy,"
+    start = find(lines, expected[0], STORE, what)
+    end = start + len(_body(lines, start, STORE, what))  # the line that closes it, which _body leaves out
+    body = ((number, line.strip()) for number, line in enumerate(lines[start - 1 : end], start) if line.strip())
+    for (number, line), known in zip(body, expected):
+        if line != known:
+            raise ScanError(f"{STORE}:{number}: {what} isn't as this scanner knows it: {line!r}, not {known!r}")
 
 
 def _pins(lines: dict[str, list[str]]) -> None:

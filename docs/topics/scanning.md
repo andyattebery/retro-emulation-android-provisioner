@@ -269,7 +269,7 @@ here. It also has:
   - `from`: the key path there under which every key is carried; left out when all of the file's are;
   - `under`: the key path they sit under in the copy, in place of `from`. With `from` `["config.global"]` and `under`
     `["global"]`, the key `["config.global", "aspectRatio"]` is `["global", "aspectRatio"]` in the copy;
-- `written`, when the app writes it from its own keys: `{"when": "always"}`, at every save, or `{"when": "key", "if": […]}`,
+- `written`, when the app writes it from its own keys: `{"when": "always"}`, at every save once the app is set up, or `{"when": "key", "if": […]}`,
   only while keys have given values, with the conditions an alternative's `if` takes. Left out for a copy the app doesn't
   write, which says nothing of what the app has, so reap reads nothing back from it.
 
@@ -312,7 +312,8 @@ the app's own launcher passes.
 - Vita3K's moves by the key `pref-path`, ARMSX1's and ARMSX3's by a first-run pick;
 - ARMSX2's data folder is `Android/data/com.armsx2/files`, or one picked in Android's folder picker, kept in the grant table
   and marked by `PCSX2-Android.ini`. Its BIOS folder stays in `Android/data` wherever the data folder is;
-- ARMSX2 writes a settings copy, `armsx2-settings.json`, in its data folder at every save of its settings (`written` `always`).
+- ARMSX2 writes a settings copy, `armsx2-settings.json`, in its data folder at every save of its settings, once its setup has
+  settled the data folder (`written` `always`).
   It carries the keys under `config.global` in `ARMSX2.xml`, under `global`. The copy holds only the settings the app has
   saved, until a change in the app saves them all. Each game's own settings are in it too, under `games`, which reap doesn't
   read;
@@ -1228,7 +1229,7 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
 | Scanner problem saying a property isn't one key read and written as it is (hakuX) | reads its getter and setter: where the screen shows something other than what the file holds, the row goes in `LEFT`, or the scanner learns the change |
 | Scanner problem about an app's binds file (hakuX, melonDS, WatermelonDS): its name or folder, the inputs, a default bind, an input's name on the screen, or a line saying what the app has where there is no file | reads that code at the release, and teaches the scanner its new shape. Where an input no longer starts as the same binds on any pad, its key loses its default. Then it checks the `slots` and `where` of the app's `binds` block |
-| Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, or when it's written | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
+| Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, any change to a function that writes it, or a setting the app no longer gives its own default | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |

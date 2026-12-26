@@ -62,6 +62,11 @@ RUNTIME_KT = '''package com.armsx2.runtime
             val chosen = systemDirPosix() ?: return internalDataRoot(context)
             return chosen
         }
+        @Volatile private var lastInitDataRoot: String? = null
+        fun currentInitDataRoot(): String? = lastInitDataRoot
+        private fun kickoffEmucoreInit() {
+            lastInitDataRoot = lastInitDataRoot ?: resolveDataRoot(applicationContext)
+        }
         fun start() {
                     applyRendererPrefs()
         }
@@ -205,7 +210,7 @@ def test_every_item_says_where_it_was_found():
     scan = scanned()
     items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places} | {"build", "version", "input", "native"}
     assert set(scan.where) == items
-    assert scan.where[place_item("armsx2-settings.json")] == f"{STORE}:18"
+    assert scan.where[place_item("armsx2-settings.json")] == f"{STORE}:19"
 
 
 def test_a_games_1x_size_is_the_consoles_ntsc_mode():
@@ -270,11 +275,20 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (STORE, 'KEY_GLOBAL = "config.global"', 'KEY_GLOBAL = "config.v2"', "the settings copy carries config.v2, not config.global, which the scanner reads the settings from"),
         (STORE, "if (key == KEY_GLOBAL) root", "if (key == KEY_SHARED) root", "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
         (STORE, 'root.put("global", forEdit(raw as String, SettingsScope.Global))', 'root.put("global", raw.hashCode())', "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
-        (STORE, "toGlobalJson().toString()) }\n        written()\n", "toGlobalJson().toString()) }\n", "when the settings copy is written no longer has"),
-        (STORE, "writes.intValue++\n        writeBackupMirror()\n", "writes.intValue++\n", "when the settings copy is written no longer has"),
-        (STORE, "mirrorSnapshot(MainActivityRuntime.prefs.all)", "mirrorSnapshot(gamePrefs.all)", "when the settings copy is written no longer has"),
-        (STORE, "replaceMirror(file) {", "replaceMirror(old) {", "when the settings copy is written no longer has"),
-        (STORE, "val file = backupFile() ?: return", "val file = oldFile() ?: return", "when the settings copy is written no longer has"),
+        # a whole body each: a line gone, changed or new
+        (STORE, "toGlobalJson().toString()) }\n        written()\n", "toGlobalJson().toString()) }\n", r"ConfigStore\.kt:11: saveGlobal, which writes the settings copy, isn't as this scanner knows it: '}', not 'written\(\)'"),
+        (STORE, "toGlobalJson().toString()) }\n        written()\n", "toGlobalJson().toString()) }\n        if (prefs.mirrorOn) written()\n", "saveGlobal, which writes the settings copy, "),
+        (STORE, "writes.intValue++\n        writeBackupMirror()\n", "writes.intValue++\n", "written, which writes the settings copy, "),
+        (STORE, "mirrorSnapshot(MainActivityRuntime.prefs.all)", "mirrorSnapshot(gamePrefs.all)", "writeBackupMirror, which writes the settings copy, "),
+        (STORE, "replaceMirror(file) {", "replaceMirror(old) {", "writeBackupMirror, which writes the settings copy, "),
+        (STORE, "val file = backupFile() ?: return", "val file = oldFile() ?: return", "writeBackupMirror, which writes the settings copy, "),
+        (STORE, "val file = backupFile() ?: return\n", 'val file = backupFile() ?: return\n        if (!MainActivityRuntime.prefs.getBoolean("mirror", false)) return\n', "writeBackupMirror, which writes the settings copy, "),
+        (STORE, "forEdit(raw as String, SettingsScope.Global))", "forEdit(raw as String, SettingsScope.Global)?.let(::onlyChanged))", "mirrorSnapshot, which writes the settings copy, "),
+        (STORE, 'root.put("games", games)\n', 'root.put("games", games)\n        root.remove("global")\n', "mirrorSnapshot, which writes the settings copy, "),
+        (STORE, "        for ((key, raw) in values) {\n", '        for ((key, raw) in values) {\n            if (key == KEY_GLOBAL) root.put("all", forEdit(raw as String, SettingsScope.Global))\n', "mirrorSnapshot, which writes the settings copy, "),
+        (RUNTIME, "currentInitDataRoot(): String? = lastInitDataRoot", "currentInitDataRoot(): String? = privateRoot", "the settings copy's folder no longer has the line "),
+        (RUNTIME, "currentInitDataRoot(): String? = lastInitDataRoot", "currentInitDataRoot(): String? = lastInitDataRoot?.let(::cached)", "the settings copy's folder no longer has the line "),
+        (RUNTIME, "lastInitDataRoot ?: resolveDataRoot(", "lastInitDataRoot ?: cacheRoot(", "the settings copy's folder no longer has the line "),
         (CARDS, '"memcards"', '"cards"', "the memory card folder no longer has"),
         (CORE, '"sstates"', '"states"', "the save state folder no longer has"),
         (GRADLE, "targetSdk = 37", "targetSdk = libs.versions.target.get()", "no targetSdk this scanner reads"),
@@ -345,6 +359,8 @@ PINNED = [
     (RUNTIME, 'File(context.getExternalFilesDir(null) ?: context.dataDir, "bios")'),
     (RUNTIME, "context.getExternalFilesDir(null)?.absolutePath ?: context.dataDir.absolutePath"),
     (RUNTIME, "val chosen = systemDirPosix() ?: return internalDataRoot(context)"),
+    (RUNTIME, "fun currentInitDataRoot(): String? = lastInitDataRoot"),
+    (RUNTIME, "lastInitDataRoot = lastInitDataRoot ?: resolveDataRoot(applicationContext)"),
     (RUNTIME, "                    applyRendererPrefs()\n"),
     (RUNTIME, "resolved.applyTo()"),
     (RUNTIME, 'prefs = applicationContext.getSharedPreferences("ARMSX2", MODE_PRIVATE)'),
@@ -370,11 +386,13 @@ PINNED = [
     (STORE, "fun saveGlobal(s: Settings) {"),
     (STORE, "        written()\n    }\n\n    fun clearOverrides("),
     (STORE, "private fun written() {"),
-    (STORE, "        writeBackupMirror()\n    }\n\n    private fun writeBackupMirror() {"),
+    (STORE, "        writeBackupMirror()\n"),
     (STORE, "private fun writeBackupMirror() {"),
     (STORE, "val file = backupFile() ?: return"),
     (STORE, "val root = mirrorSnapshot(MainActivityRuntime.prefs.all)"),
     (STORE, "replaceMirror(file) {"),
+    (STORE, "if (!canEdit(KEY_GLOBAL, SettingsScope.Global)) return"),
+    (STORE, "if (!MainActivityRuntime.prefs.getBoolean(KEY_FOLDER_RECONCILE, false)) return"),
     (CARDS, "private fun cardDirectory()"),
     (STATES, ".flatMap { base ->"),
     (NATIVE_APP, "biosFolder = externalFilesDir"),
@@ -412,7 +430,7 @@ def test_a_piece_commented_out_stops_the_scan(path, piece):
         (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts", "val folderPicker = rememberLauncherForActivityResult(\n        ActivityResultContracts"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("systemDir", path)'),  # as it was until 3.0.3
         (SETUP_MODEL, "MainActivityRuntime.setRomsDirs(updated)", "MainActivityRuntime.setRomsDirs(folders)"),
-        (STORE, "for ((key, raw) in values) {\n            if (key == KEY_GLOBAL) root", "for ((name, raw) in values) {\n            if (name == KEY_GLOBAL) root"),
+        (STORE, "        writes.intValue++\n", "        // Every screen that reads the store runs again.\n        writes.intValue++\n\n"),
         (GRADLE, '?: "2.6.1"', '?: "3.0.5"'),
     ],
 )
@@ -422,7 +440,7 @@ def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
 
 def test_a_settings_copy_code_in_a_block_comment_has_gone():
     call = "        written()\n    }\n\n    fun clearOverrides("
-    with pytest.raises(ScanError, match="when the settings copy is written no longer has"):
+    with pytest.raises(ScanError, match="saveGlobal, which writes the settings copy, "):
         scanned(**edited(STORE, call, call.replace("written()", "/*\n        written()\n        */")))
 
 

@@ -111,12 +111,16 @@ INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the
 BINDS = "controllers.json"
 BINDS_LINES = (
     (CONTROLLERS, f'private const val FILE = "{BINDS}"', "the binds file's name"),
-    (CONTROLLERS, "val f = File(context.filesDir, FILE)", "the binds file's folder"),
     (CONTROLLERS, "for ((input, list) in bind) put(input.name, JSONArray(list.map { it.encode() }))", "an input's name in the binds file"),
-    (CONTROLLERS, "if (!f.exists()) return Config()", "what the app has with no binds file"),
+    (CONTROLLERS, "val profiles: Map<String, PadProfile> = emptyMap(),", "what the app has with no binds file"),  # Config()'s
     (CONTROLLERS, "profiles[unitKey(d)] ?: profiles[modelKey(d)] ?: defaults(d)", "the binds of a pad with no saved map"),
     (CONTROLLERS, "fun key(vararg codes: Int) = codes.map { Binding.Key(it) }", "a bind to a key alone"),
     (MAPPING_SCREEN, "headlineContent = { Text(stringResource(INPUT_NAMES.getValue(input))) },", "the inputs' names on the screen"),
+)
+# The same for the two functions that read and write the binds file, whose lines are looked for in each: they have one alike.
+BINDS_FILE = (
+    ("fun load(context: Context): Config {", ("val f = File(context.filesDir, FILE)", "if (!f.exists()) return Config()"), "how the binds file is read"),
+    ("fun save(context: Context, c: Config) {", ("val f = File(context.filesDir, FILE)", "tmp.renameTo(f)"), "how the binds file is written"),
 )
 
 # A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
@@ -408,6 +412,7 @@ def binds(read: android.Reader, where: dict[str, str]) -> list[Key]:
     keycode's number where the app's default map gives it one button whatever the pad. One that has more than a button, or
     that the app works out from the pad's axes and keys, has none."""
     code, screen = kotlin.code(read(CONTROLLERS), CONTROLLERS), kotlin.code(read(MAPPING_SCREEN), MAPPING_SCREEN)
+    _binds_file(code)
     inputs = _inputs(code)
     defaults = _by_input(*_default_map(code), CONTROLLERS, code, inputs, "the default map")
     named = kotlin.declared(screen, "INPUT_NAMES", MAPPING_SCREEN)
@@ -428,6 +433,16 @@ def binds(read: android.Reader, where: dict[str, str]) -> list[Key]:
         keys.append(Key(BINDS, (name,), "binding", default, label=shown_text(texts, xml, text[1], MAPPING_SCREEN)))
         where[key_item(BINDS, (name,))] = f"{bound_at}, {label_at}"
     return keys
+
+
+def _binds_file(code: str) -> None:
+    """The functions that read and write the binds file have each line of BINDS_FILE."""
+    for opening, lines, what in BINDS_FILE:
+        start = code.find(opening)
+        held = code[start : kotlin.close(code, start + len(opening) - 1, CONTROLLERS)] if start >= 0 else ""
+        for line in (opening, *lines):
+            if line not in (each.strip() for each in held.splitlines()):
+                raise ScanError(f"{CONTROLLERS}: {what} no longer has the line {line!r}")
 
 
 def _inputs(code: str) -> list[str]:

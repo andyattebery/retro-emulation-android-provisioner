@@ -430,13 +430,31 @@ object Controllers {
     )
   }
 
-  fun profileFor(d: InputDevice): PadProfile =
-    profiles[unitKey(d)] ?: profiles[modelKey(d)] ?: defaults(d)
+  /** The whole configuration, as stored. */
+  data class Config(
+    val slots: List<PlayerSlot> = List(PLAYERS) { PlayerSlot() },
+    val profiles: Map<String, PadProfile> = emptyMap(),
+    val names: Map<String, String> = emptyMap(),
+  ) {
+    fun profileFor(d: InputDevice): PadProfile =
+      profiles[unitKey(d)] ?: profiles[modelKey(d)] ?: defaults(d)
+  }
 
   fun load(context: Context): Config {
     val f = File(context.filesDir, FILE)
     if (!f.exists()) return Config()
-    return parse(f)
+    return try {
+      parse(f)
+    } catch (_: Exception) {
+      Config()
+    }
+  }
+
+  fun save(context: Context, c: Config) {
+    val f = File(context.filesDir, FILE)
+    val tmp = File(context.filesDir, "$FILE.tmp")
+    tmp.writeText(c.toJson().toString())
+    tmp.renameTo(f)
   }
 }
 """
@@ -641,6 +659,9 @@ def test_where_covers_every_fact():
 
 # --- what a release may change -------------------------------------------------------------------------
 
+LOADED = "  fun load(context: Context): Config {\n    val f = File(context.filesDir, FILE)\n"
+SAVED = "  fun save(context: Context, c: Config) {\n    val f = File(context.filesDir, FILE)\n"
+
 
 @pytest.mark.parametrize("path, old, new", [
     (hakux.SETUP, "OpenDocumentTree()", "OpenDocument()"),
@@ -656,7 +677,11 @@ def test_where_covers_every_fact():
      'private val root = File(context.getExternalFilesDir(null), "states")\n  init { adopt(File(context.filesDir, "native/states")) }'),
     (hakux.CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A)", "XInput.A to key(KeyEvent.KEYCODE_BUTTON_B)"),
     (hakux.CONTROLLERS, 'FILE = "controllers.json"', 'FILE = "pads.json"'),
-    (hakux.CONTROLLERS, "File(context.filesDir, FILE)", "File(context.getExternalFilesDir(null), FILE)"),
+    (hakux.CONTROLLERS, LOADED, LOADED.replace("context.filesDir", "context.getExternalFilesDir(null)")),  # one of the two
+    (hakux.CONTROLLERS, SAVED, SAVED.replace("context.filesDir", "context.getExternalFilesDir(null)")),
+    (hakux.CONTROLLERS, LOADED, LOADED.replace("(context: Context)", "(context: Context, name: String)")),
+    (hakux.CONTROLLERS, "tmp.renameTo(f)", "tmp.renameTo(File(context.noBackupFilesDir, FILE))"),
+    (hakux.CONTROLLERS, "profiles: Map<String, PadProfile> = emptyMap(),", "profiles: Map<String, PadProfile> = SHIPPED,"),
     (hakux.CONTROLLERS, "put(input.name, ", "put(input.name.lowercase(), "),
     (hakux.CONTROLLERS, "if (!f.exists()) return Config()", "if (!f.exists()) return shipped(context)"),
     (hakux.CONTROLLERS, "?: defaults(d)", "?: known(d) ?: defaults(d)"),
@@ -666,6 +691,11 @@ def test_where_covers_every_fact():
 def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new):
     with pytest.raises(ScanError, match=f"^{path}: .* no longer has the line "):  # a fallback added beside the old path too
         scan(replaced(path, old, new))
+
+
+def test_an_input_that_starts_on_two_buttons_has_no_default():
+    two = replaced(hakux.CONTROLLERS, "XInput.B to key(KeyEvent.KEYCODE_BUTTON_B)", "XInput.B to key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_C)")
+    assert [key.default for key in scan(two).facts.keys if key.file == BINDS and key.key in {("A",), ("B",)}] == ["96", None]
 
 
 @pytest.mark.parametrize("path, old, new, problem", [
