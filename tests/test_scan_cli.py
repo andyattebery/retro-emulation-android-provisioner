@@ -1,4 +1,5 @@
 from dataclasses import replace
+import datetime
 import io
 import json
 import re
@@ -19,11 +20,12 @@ from reap.pack.fetch import PACK_API
 from reap.scan import models
 from reap.scan.apps.native import Frame, PerGame, Read, Stated
 from reap.scan.cli import NOT_READ, main
-from reap.scan.coreoptions import Options
+from reap.scan.coreoptions import Options, Unset
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
 from tests.fakenet import FakeWeb, Page
 from tests.fakes import FakeAdb, FakeDevice
+from tests.test_scan_builtcore import buildbot
 from tests.test_scan_shaderpack import CHAIN as SHADER_PACK, apk as shader_apk, web as shader_web
 from tests.test_scan_display import NOVA_DISPLAY
 from tests.test_scan_models import NOVA_DUMPSYS, NOVA_PRESSES, RETRO_CAPTURES, XBOX_CAPTURES, Nova, answers, press
@@ -590,6 +592,10 @@ class BranchCache:
             raise ScanError(f"{ref} isn't a branch head this cache holds at {commit}")
         return commit
 
+    def committed(self, url, commit):
+        assert commit in {f"{head}-head" for head in self.heads}
+        return datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc)
+
     def fetch_files(self, url, commit, paths):
         """Nothing to bring: read has every file."""
 
@@ -611,9 +617,10 @@ def core_source(name):
     return {"libretro.c": f'void retro_get_system_info(struct retro_system_info *info)\n{{\n   info->library_name = "{name}";\n}}\n'}
 
 
-def run_cores(tmp_path, cache, *argv, spec=CORE):
+def run_cores(tmp_path, cache, *argv, spec=CORE, web=None):
+    """`web` is the buildbot; without one, a request to it fails the test."""
     out, err = io.StringIO(), io.StringIO()
-    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": spec}, data=tmp_path / "data")
+    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": spec}, data=tmp_path / "data", http=Http(transport=web or FakeWeb({})))
     return code, out.getvalue(), err.getvalue()
 
 
@@ -714,26 +721,57 @@ def with_options(*keys, name="App", default="off"):
     )}})
 
 
+BUILT = b"\0app_a\0app_b\0"
+
+
 def test_cores_scan_and_accept_carry_the_options(tmp_path):
     spec = replace(CORE, options=Options("options.h"))
-    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec)
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec, web=buildbot(BUILT))
     assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 options\n'
     assert sorted(load_core(tmp_path / "data" / "cores", "app").options) == ["app_a", "app_b"]
-    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "scan", spec=spec)
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "scan", spec=spec, web=buildbot(BUILT))
     assert code == 0 and out.endswith("(master-)\n  No change.\n")
-    code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec)
+    code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec, web=buildbot(BUILT))
     assert code == 0  # a change isn't Broken
     assert out.endswith('  Gone (1):\n    option app_b (was "Label")\n  Changed (1):\n    option app_a: default "off" -> "on" (options.h:2)\n')
 
 
 def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(tmp_path):
     spec = replace(CORE, options=Options("options.h"))
-    run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec)
+    run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec, web=buildbot(BUILT))
     now = with_options("app_a", "app_a", name="App2")
     code, out, _err = run_cores(tmp_path, now, "scan", spec=spec)
     assert code == 1 and "  Scanner problem (1):\n    options.h:3: app_a is declared twice" in out and 'library_name: "App" -> "App2"' in out
     code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=spec)
     assert code == 1 and "app_a is declared twice" in err and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
+
+
+def test_an_option_the_built_core_lacks_stops_the_scan_and_accept(tmp_path):
+    spec = replace(CORE, options=Options("options.h"), build="app_gles3")
+    web = buildbot(b"\0app_a\0", build="app_gles3")
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b", name="App2"), "scan", spec=spec, web=web)
+    assert code == 1 and "  Scanner problem (1):\n    1 option not in the built core app_gles3 (2026-12-25): app_b (options.h:3). The core doesn't hold master-, the commit read, but that was made on 2026-12-20" in out
+    assert (tmp_path / "var" / "sources" / "cores").is_dir()
+    code, _out, err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec, web=web)
+    assert code == 1 and "reap-scan: error: 1 option not in the built core app_gles3" in err and not (tmp_path / "data" / "cores").exists()
+    # and so does a core that can't be had: the options are then checked by nothing
+    down = FakeWeb({url: Page(status=503) for url in web.pages})
+    code, out, _err = run_cores(tmp_path, with_options("app_a"), "scan", spec=spec, web=down)
+    assert code == 1 and "couldn't check the options against the built core: could not read the core index" in out
+    code, _out, err = run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec, web=down)
+    assert code == 1 and "couldn't check the options against the built core" in err and not (tmp_path / "data" / "cores").exists()
+
+
+def test_a_left_out_option_the_built_core_holds_is_noted_by_scan_and_accept(tmp_path):
+    cache = with_options("app_a")
+    cache.heads["master"]["options.h"] = cache.heads["master"]["options.h"].replace("{ NULL },", '#ifdef PSP\n{ "app_b", "Label", NULL, NULL, NULL, NULL, { { "off", NULL }, { "on", NULL } }, "off" },\n#endif\n{ NULL },')
+    cache.heads["master"]["Android.mk"] = "\n"
+    spec = replace(CORE, options=Options("options.h", flags={"PSP": Unset(("Android.mk",))}))
+    code, out, _err = run_cores(tmp_path, cache, "accept", "app", spec=spec, web=buildbot(BUILT))
+    accepted, note = out.splitlines()
+    assert code == 0 and accepted.endswith("with 1 option") and "holds the name: app_b (options.h:4)" in note
+    code, out, _err = run_cores(tmp_path, cache, "scan", spec=spec, web=buildbot(BUILT))
+    assert code == 0 and out.endswith(f"  No change.\n{note}\n")
 
 
 def test_an_unknown_core_is_an_error(tmp_path):

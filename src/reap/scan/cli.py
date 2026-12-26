@@ -18,7 +18,9 @@ from reap.net import Http
 from reap.scan import cores, folders, models, shaderpack
 from reap.scan.apps import SCANNERS
 from reap.scan.apps.native import read_natives
+from reap.scan.builtcore import BuiltCores, Checked, check
 from reap.scan.compare import Report, _count, compare, reproduce
+from reap.scan.coreoptions import OptionsReading
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
@@ -120,9 +122,10 @@ def main(
         data_dir = Path(data) if data else _checkout_data(args.repo or Path.cwd())
         if args.part == "cores":
             specs = cores.SPECS if specs is None else specs
+            built = BuiltCores(http or Http(), workspace.var / "sources" / "cores")
             if args.action == "accept":
-                return _accept_core(args.core, specs, cache, data_dir / "cores", out, err)
-            return _scan_cores(args.cores or sorted(specs), specs, cache, data_dir / "cores", out)
+                return _accept_core(args.core, specs, cache, built, data_dir / "cores", out, err)
+            return _scan_cores(args.cores or sorted(specs), specs, cache, built, data_dir / "cores", out)
         apps_dir = data_dir / "apps"
         if args.action == "accept":
             return _accept(args.app, scanners, cache, apps_dir, out, err)
@@ -245,7 +248,18 @@ def _spec(specs: dict[str, cores.Spec], core: str) -> cores.Spec:
     return specs[core]
 
 
-def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO) -> int:
+def _against_built(core: str, spec: cores.Spec, read: OptionsReading | None, cache: Any, built: BuiltCores, commit: str) -> Checked:
+    """The options read, checked against the core the buildbot built. A core that can't be had is a problem too: options
+    nobody checked aren't accepted. A core whose options aren't read has nothing to check, and isn't downloaded."""
+    if read is None:
+        return Checked()
+    try:
+        return check(read, built.get(spec.build or core), commit, cache.committed(spec.repository, commit))
+    except ScanError as exc:
+        return Checked(f"couldn't check the options against the built core: {exc}")
+
+
+def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, cores_dir: Path, out: TextIO) -> int:
     """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
     app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. What was read is still compared when
     something else can't be: a frame, or the options."""
@@ -277,7 +291,9 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
             except ScanError as exc:
                 problems.append(str(exc))
             report = cores.compare(core, release, stored, name, where, natives, read)
-            report.problems += problems
+            checked = _against_built(core, spec, read, cache, built, commit)
+            report.problems += problems + ([checked.problem] if checked.problem else [])
+            report.notes += [checked.note] if checked.note else []
         if spec.options is None:
             report.notes.append(NOT_READ)
         print(report.render(), file=out)
@@ -285,7 +301,7 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, core
     return 1 if failed else 0
 
 
-def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir: Path, out: TextIO, err: TextIO) -> int:
+def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, cores_dir: Path, out: TextIO, err: TextIO) -> int:
     """The facts at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
     break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced, and says so."""
     spec = _spec(specs, core)
@@ -300,12 +316,16 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, cores_dir:
     name, _where = cores.library_name(tree, spec)
     native = {system: reading.native for system, reading in read_natives(tree, spec.native).items()}
     read = cores.options(tree, spec)
+    checked = _against_built(core, spec, read, cache, built, commit)
+    if checked.problem:
+        raise ScanError(checked.problem)
     options = read.options if read else None
     appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native, options))
     counts = " and ".join(_count(len(facts), word) for facts, word in ((native, "system"), (options, "option")) if facts)
     print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{f', with {counts}' if counts else ''}", file=out)
-    if spec.options is None:
-        print(f"  {NOT_READ}", file=out)
+    for note in (NOT_READ if spec.options is None else None, checked.note):
+        if note:
+            print(f"  {note}", file=out)
     return 0
 
 
