@@ -9,7 +9,7 @@ the item, and where the detail is.
 
 - 2026-12-26 library copy → the user, in copy-library: one decision there, whether a copy or a report is refused outright
   when every source folder is missing (the library's disk not mounted). Today it reports nothing to send and exits 0.
-  Its five changes for reap are in its `main`, not pushed. (tasks/2026-12-26-copy-library-interface.md)
+  Its five changes for reap are in its `main`, pushed. (tasks/2026-12-26-copy-library-interface.md)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -193,9 +193,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 ## Waits on a named plan
 
 - 2026-12-26 library copy → the orchestration session, on the user's start: piece 1 (copy-library's five changes) is built and in
-  that repository's `main` at `0de4295`, not pushed. Piece 2 in reap (the config block,
-  calling the tool, the agreement checks, the space arithmetic, and measuring how long a report takes) is next and not
-  started; it is built from the interface as built, not the design's sketch.
+  that repository's `main` at `0de4295`, pushed. Piece 2 in reap (the config block,
+  calling the tool, the agreement checks, the space arithmetic, and measuring how long a report takes) is being built
+  on `claude/mystifying-torvalds-b3eff5`; it is built from the interface as built, not the design's sketch.
   (tasks/2026-12-26-copy-library-interface.md; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
 - 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
   the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every

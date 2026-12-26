@@ -1,9 +1,9 @@
 # copy-library's interface for reap: the input to the library copy's piece 2
 
 ## Status: Done
-Started: 2026-12-26 00:37 CST · Updated: 2026-12-26 10:43 CST
+Started: 2026-12-26 00:37 CST · Updated: 2026-12-26 11:09 CST
 The interface is written down as copy-library's build thread reported it. The five changes are in copy-library's
-`main` at `0de4295` (not pushed); reap's piece 2 is not started.
+`main` at `0de4295` (pushed); reap's piece 2 is being built on `claude/mystifying-torvalds-b3eff5`.
 
 ## Goal
 Keep, in reap, the exact command, report, refusals and exit codes that copy-library's branch gives, so the thread that
@@ -22,7 +22,7 @@ session. The authority is the other repository: `docs/report.md` on its branch.
 
 ## Open / blocked
 - Nothing blocks piece 2: the five changes are in copy-library's `main` at `0de4295`, a fast-forward from `6dd7008`
-  on the user's "Merge them". Not pushed. `copy-library` is not on the PATH of a plain shell; main's version runs
+  on the user's "Merge them", and pushed on their word. `copy-library` is not on the PATH of a plain shell; main's version runs
   from any folder as `uv run --project ~/Projects/retro-emulation-library-copy copy-library`, which is what
   `library.command` would hold on this machine.
 - One decision is the user's, in that repository, and does not block piece 2: whether a copy, or a report, should be
