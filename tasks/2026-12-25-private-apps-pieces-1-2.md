@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:35 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:43 CST
 The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
@@ -62,6 +62,11 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   | M10 | a slot with several keys named one label | all, joined |
   | M11 | a backlog line this plan closes | removed in Task 2.6 |
   | M12 | a check that can't fire | dropped |
+
+- 2026-12-25 18:43 CST: Tasks 1.1 to 1.3 done: the docs for piece 1, `binds` with `route: by_hand` (schema, checks, the one layout line), and
+  ARMSX2's block in place of its `controls.layout` line. On the RP5's facts under `xbox` ARMSX2 has no layout line, on the
+  Thor's it has the old text; the old text on record lists nothing. 2674 passed, 1 skipped on 3.13 and 3.11. The docs already
+  describe hakuX's and the DS apps' binds files, which Tasks 1.4 and 1.5 build.
 
 ## Open / blocked
 - The build.

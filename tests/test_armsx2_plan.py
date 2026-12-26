@@ -1,11 +1,12 @@
 """What `reap plan` lists for ARMSX2: every setting by hand, the ROM folder to pick, and where the rest goes."""
 
+import json
+
 import pytest
 
-from reap.appdata import data_dir, load_mapping, load_model, load_stored
+from reap.appdata import data_dir
 from reap.run import Outcome
-from reap.settings.wanted import SWAP
-from tests.test_settings_step import NO_FOLDERS, TREE, bench, install, nova_device, planned
+from tests.test_settings_step import INSTALLED, NO_FOLDERS, TREE, bench, install, nova_device, planned
 
 ARMSX2 = "com.armsx2"
 ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
@@ -30,7 +31,6 @@ def test_a_first_plan_lists_each_hand_step_and_a_second_the_pick_alone(tmp_path)
         f"  {'by hand':<16} {'armsx2':<14} hotkeys.fast_forward: Settings > Hotkeys: Fast Forward (toggle) = select + r2",
         f"  {'by hand':<16} {'armsx2':<14} hotkeys.exit: Settings > Hotkeys: Close Game & Quit = select + start",
         f"  {'by hand':<16} {'armsx2':<14} hotkeys.show_fps: Settings > Hotkeys: Cycle Perf Stats (OSD) = select + north",
-        f"  {'by hand':<16} {'armsx2':<14} controls.layout: Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle = Cross on the south button, Circle east, Square west, Triangle north",
         f"  {'pick':<16} {'armsx2':<14} pick /storage/emulated/0/ROMs as armsx2's roms folder",
     ]
     assert plan.notes == [
@@ -110,21 +110,34 @@ def test_a_picked_data_folder_takes_the_saves_and_states_but_not_the_bios(tmp_pa
     assert f"  {'warning':<16} {'armsx2':<14} {lacks}" in plan.lines
 
 
-def test_the_layout_texts_follow_the_default_binds_and_the_swap(tmp_path):
-    """`xbox` is what ARMSX2's defaults give on a pad that sends A from south; `nintendo` is that with the pairs swapped."""
-    apps = data_dir() / "apps"
-    defaults = {key.label: key.default for key in load_stored(apps, "armsx2").facts.keys if key.key[0].startswith("pad.map.")}
-    slots = load_model(data_dir() / "models", "rp5").controller.arrangements["xbox"].slots
-    position = {str(slots[name].key): name for name in ("south", "east", "west", "north")}
-    places = [(name, position[defaults[name]]) for name in ("Cross", "Circle", "Square", "Triangle")]
+LAYOUT = "controls.layout: Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle = "
+XBOX = LAYOUT + "Cross on the south button, Circle east, Square west, Triangle north"
+NINTENDO = LAYOUT + "Cross on the east button, Circle south, Square north, Triangle west"
 
-    def text(pairs):
-        (first, where), *rest = pairs
-        return f"{first} on the {where} button, " + ", ".join(f"{name} {place}" for name, place in rest)
 
-    assert dict(load_mapping(apps, "armsx2").settings["controls.layout"].values) == {
-        "xbox": text(places), "nintendo": text([(name, SWAP[place]) for name, place in places]),
-    }
+def layout_run(tmp_path, model, layout, told=None):
+    """The layout's lines in a plan on `model`'s controller facts, and what `reap by-hand` asks for; `told` is the text an
+    earlier run put on record."""
+    b = armsx2_bench(tmp_path, app=f"settings: {{controls: {{layout: {layout}}}}}")
+    b.run.values["controller"] = json.loads((data_dir() / "models" / f"{model}.json").read_text(encoding="utf-8"))["controller"]
+    if told is not None:
+        b.run.state.record_listed("armsx2", "controls.layout", told, INSTALLED)
+    plan = b.step.plan(b.run, b.earlier)
+    return ([line[34:] for line in plan.lines if "controls.layout" in line],
+            [(each.text, each.told) for each in plan.asked if "controls.layout" in each.text])
+
+
+@pytest.mark.parametrize("model, layout, listed", [
+    ("rp5", "xbox", None), ("rp5", "nintendo", NINTENDO),  # its south sends the keycode Cross starts on
+    ("thor", "xbox", XBOX), ("thor", "nintendo", None),  # and the Thor's sends Circle's
+])
+def test_the_layout_is_listed_only_where_armsx2_doesnt_start_with_it(tmp_path, model, layout, listed):
+    assert layout_run(tmp_path, model, layout) == (([listed], [(listed, False)]) if listed else ([], []))
+
+
+def test_a_layout_listed_before_isnt_listed_again(tmp_path):
+    assert layout_run(tmp_path, "rp5", "xbox", told=XBOX) == ([], [(XBOX, True)])
+    assert layout_run(tmp_path / "back", "rp5", "xbox", told=NINTENDO) == ([XBOX], [(XBOX, False)])  # what undoes it
 
 
 def test_its_bios_is_asked_for_in_its_setup_until_one_is_there(tmp_path):

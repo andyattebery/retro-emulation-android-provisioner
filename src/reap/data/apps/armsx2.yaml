@@ -9,6 +9,12 @@ system_files:
       sony_playstation_2:
         needs: [[{range: [4194304, 8388608]}]]  # any name: it knows a BIOS by its contents
         source: "platforms/android/app/src/main/java/com/armsx2/ui/onboarding/OnboardingViewModel.kt:236-282, :381-386, pcsx2/ps2/BiosTools.cpp:18-19, :450-477 at c1bd6b2"
+binds:
+  route: by_hand
+  file: ARMSX2.xml
+  encoder: keycode
+  where: "Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle"
+  slots: {south: [pad.map.cross], east: [pad.map.circle], west: [pad.map.square], north: [pad.map.triangle]}
 settings:
   hotkeys.menu:         {route: by_hand, where: "Settings > Hotkeys: Menu / Pause"}
   hotkeys.save_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Save State"}
@@ -16,8 +22,6 @@ settings:
   hotkeys.fast_forward: {route: by_hand, where: "Settings > Hotkeys: Fast Forward (toggle)"}
   hotkeys.exit:         {route: by_hand, where: "Settings > Hotkeys: Close Game & Quit"}
   hotkeys.show_fps:     {route: by_hand, where: "Settings > Hotkeys: Cycle Perf Stats (OSD)"}
-  controls.layout:      {route: by_hand, where: "Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle",
-                         values: {xbox: "Cross on the south button, Circle east, Square west, Triangle north", nintendo: "Cross on the east button, Circle south, Square north, Triangle west"}}
   display.aspect:           {route: by_hand, file: ARMSX2.xml, key: [config.global, aspectRatio], values: {original: "1", "4:3": "2", "16:9": "3", stretch: "0"}}
   display.filter:           {route: by_hand, file: ARMSX2.xml, key: [config.global, displayBilinear], values: {nearest: "0", bilinear: "1"}}
   display.backend:          {route: by_hand, file: ARMSX2.xml, key: [config.global, renderer], values: {opengl: opengl, vulkan: vulkan}}
