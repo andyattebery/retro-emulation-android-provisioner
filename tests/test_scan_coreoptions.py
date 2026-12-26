@@ -114,6 +114,52 @@ def test_conditions_decide_rows_choices_defaults_and_parts_of_a_text():
     assert read(text, JNI, flags=NET).options == {"core_a": CoreOption("With net", "on", (("off", None), ("on", None)))}
 
 
+def test_the_options_the_build_leaves_out_are_named_with_their_lines():
+    rows = (
+        "#ifdef PSP\n" + row("core_psp") + "#else\n" + row("core_else") + "#endif\n"  # lines 5 to 9
+        '{\n#if defined(PSP)\n"core_low",\n#elif defined(HAVE_NET)\nPREFIX "net",\n#else\n"core_" "none",\n#endif\n'  # a key in each branch, lines 10 to 17
+        f'"A", NULL, NULL, NULL, NULL, {ON_OFF}, "off" }},\n'
+        "#ifndef HAVE_NET\n" + row("core_else") + "#if SHIFT\n" + row("core_deep") + "#endif\n#endif\n"  # one the build has elsewhere, and a condition in a branch not taken
+        + "#ifdef PSP\n{ NULL },\n#endif\n" + row()
+    )
+    found = read(file(rows, above='#define PREFIX "core_"'), JNI, flags={**NET, "SHIFT": Set((("Android.mk", "-DSHIFT=20"),), "20")})
+    assert list(found.options) == ["core_else", "core_net", "core_a"]
+    assert found.left_out == {"core_psp": "options.h:6", "core_low": "options.h:12", "core_none": "options.h:16", "core_deep": "options.h:22"}
+
+
+@pytest.mark.parametrize("left_out, found", [
+    ('#ifdef PSP\nROW\n#endif\n', ["core_whole"]),  # one name for a whole row
+    ('#ifdef PSP\n' + row().replace('"core_a"', 'PREFIX "x"') + '#endif\n', ["core_x"]),
+    ('#ifdef PSP\n' + row("core_x", label="NOT_FOR_THIS_BUILD") + row("core_y", label='"\\xC2 \ufffd"') + '#endif\n', ["core_x", "core_y"]),  # only the key has to be read
+    ('#ifdef HAVE_NET\n#ifdef PSP\n' + row("core_x") + '#endif\n#else\n' + row("core_y") + '#endif\n', ["core_x", "core_y"]),  # an #else after another #if has closed
+    (row("core_x").replace('"core_x"', '"core_x"\n#ifdef PSP\n"_psp"\n#endif\n'), ["core_x_psp"]),  # a key that goes on past a condition
+    (row("core_x").replace('"core_x"', '\n#ifdef PSP\n"core_p"\n#elif defined(HAVE_NET)\n"core_n"\n#else\n"core_o"\n#endif\n"_x"\n'), ["core_p_x", "core_o_x"]),
+    (row("core_x").replace('"core_x",', '\n#if defined(PSP)\n"core_p",\n#elif defined(HAVE_NET)\n"core_n",\n#endif\n'), ["core_p"]),  # with no #else, the text after it is no key
+    ('#ifdef PSP\n{ "core_p", "A",\n#else\n{ "core_o", "A",\n#endif\n' + row("core_x").split('"A", ')[1], ["core_p"]),  # a row each branch opens
+    ('#ifdef PSP\n{ NULL, "A" },\n{ "", "A" },\n#endif\n', []),
+], ids=["macro-row", "macro-key", "label", "nested", "tail", "branches", "no-else", "opened", "no-key"])
+def test_a_left_out_key_is_read_in_the_forms_a_row_takes(left_out, found):
+    above = f'#define PREFIX "core_" // {{\n#define ROW {row("core_whole").strip()}'
+    assert sorted(read(file(left_out + row(), above=above), JNI, flags=NET).left_out) == sorted(found)
+
+
+def test_a_left_out_key_that_cant_be_read_is_a_scanner_problem_that_says_so():
+    problem(r"options.h:6: PSP_KEY has no text this reader finds.* \(in a row the build leaves out", file("#ifdef PSP\n" + row().replace('"core_a"', "PSP_KEY") + "#endif\n" + row()), JNI, flags=NET)
+
+
+def test_a_row_lost_among_the_branches_is_a_scanner_problem():
+    problem("options.h:4: core_a not found again among the list's rows", file('#ifdef PSP\n{ "core_p",\n#endif\n' + row()), JNI, flags=NET)  # braces no build could close
+
+
+def test_a_name_the_core_only_asks_for_is_listed_with_its_line():
+    rows, files = "#ifdef PSP\n" + row("core_psp") + row("core_low") + "#endif\n" + row(), {**JNI, "core.c": '   var.key = "core_psp";\n'}
+    asks = (("core.c", r'^\s*var\.key = "core_psp";'),)
+    assert read(file(rows), files, flags=NET, by_name={"core_psp": asks}).left_out == {"core_low": "options.h:7"}
+    problem("core.c: .*, which core_psp being asked for by name rests on, matches nothing: find whether the core still asks", file(rows), {**files, "core.c": ""}, flags=NET, by_name={"core_psp": asks})
+    problem("options.h: core_a, which the core's Options says the build doesn't declare, is declared at options.h:9", file(rows), files, flags=NET, by_name={"core_a": asks})
+    problem("options.h: core_b, which the core's Options says the build doesn't declare, is in no row of the list", file(rows), files, flags=NET, by_name={"core_b": asks})
+
+
 def test_a_name_the_file_or_a_header_works_out_is_followed():
     gated = "#ifdef HAVE_CLOCK\n" + row("core_clock") + "#endif\n#if VR_ON\n" + row("core_vr") + "#endif\n" + row()
     clock = "#if defined(SHIFT) || defined(PSP)\n#define HAVE_CLOCK\n#endif"

@@ -19,7 +19,8 @@ class Spec:
     `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
     #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is. `native` holds, for
     each of reap's systems the core may run, how the frame it draws while a game runs is read. `options` says where the core's
-    own options are read, None for a core whose options no reader reads yet."""
+    own options are read, None for a core whose options no reader reads yet. `build` is the buildbot's name for the build
+    they're checked against, the first of the core's builds in defaults.yaml, where it isn't the core's own key."""
 
     repository: str
     branch: str
@@ -28,6 +29,7 @@ class Spec:
     defines: dict[str, str] = field(default_factory=dict)
     native: dict[str, Frame | PerGame] = field(default_factory=dict)
     options: Options | None = None
+    build: str | None = None
 
 
 def _default(file: str, key: str, value: str, table: str = "") -> Pin:
@@ -463,6 +465,7 @@ _N64_SET = Options(
         **_unset((_N64_JNI, "libretro/jni/Application.mk", _N64_MAKE, ".gitlab-ci.yml"), "VC", "HAVE_LIBNX", "CORE_NAME"),
     },
     passed={"libretro-common/samples/": _SAMPLES},
+    by_name={f"mupen64plus-{name}": (("libretro/libretro.c", rf'^\s*var\.key = CORE_NAME "-{name}";'),) for name in ("EnableN64DepthCompare", "EnableShadersStorage")},
 )
 
 _PICO_JNI = "jni/Android.mk"
@@ -683,6 +686,7 @@ SPECS: dict[str, Spec] = {
             )),
         )},
         options=_N64_SET,
+        build="mupen64plus_next_gles3",
     ),
     "neocd": Spec(
         "https://github.com/libretro/neocd_libretro.git", "master", "src/libretro.cpp",

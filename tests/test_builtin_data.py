@@ -40,6 +40,11 @@ def test_only_mupen64plus_next_has_two_builds():
     }
 
 
+def test_each_spec_names_the_build_a_target_model_gets():
+    cores = load_builtin().defaults["cores"]
+    assert {core: spec.build or core for core, spec in SPECS.items()} == {core: entry["builds"][0]["id"] for core, entry in cores.items()}
+
+
 def test_every_target_model_profile_has_controller_facts():
     profiles = {p["name"]: p for p in load_builtin().profiles}
     assert {n for n, p in profiles.items() if "controller" in p} == {"thor", "rp5", "rp-nova", "pocket-dmg"}

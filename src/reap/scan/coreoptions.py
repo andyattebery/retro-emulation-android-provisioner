@@ -1,7 +1,7 @@
 """A RetroArch core's own options, read from its source as its Android arm64 build declares them
 (docs/topics/scanning.md#a-cores-options). One reader serves every core whose options are one list in the source, driven
 by the Options of its Spec (reap.scan.corespecs): the file the list is in, the headers it takes text from, and what the
-build defines.
+build defines. What it read is then looked for in the built core, by reap.scan.builtcore.
 
 The list is the one RetroArch takes, chosen by its C type. It's read as a compiler would: the lines the build compiles,
 C's texts, names replaced by their text. What this can't read, or what nothing settles, is a ScanError naming the file
@@ -64,23 +64,27 @@ class Options:
     names from, in the order the compiler meets them, all before the list. `flags` settles each name a condition asks for
     that no define does. `filled` says how the core fills an option's choices when it runs, by the option's key; a key
     ending in * stands for every option it starts. `passed` names each other file the sweep would stop on, or its
-    folder (ending in /), with why it doesn't count."""
+    folder (ending in /), with why it doesn't count. `by_name` holds each option the build doesn't declare whose name the
+    core still asks RetroArch for, so that the built core holds it, with the lines that ask."""
 
     file: str
     headers: tuple[str, ...] = ()
     flags: dict[str, Set | Unset] = field(default_factory=dict)
     filled: dict[str, Table | Open] = field(default_factory=dict)
     passed: dict[str, str] = field(default_factory=dict)
+    by_name: dict[str, tuple[Pin, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class OptionsReading:
     """What was read: the options by key, the path:line of each, and the keys whose declared default is none of the
-    option's choices, or is left out, so that RetroArch starts them at the first."""
+    option's choices, or is left out, so that RetroArch starts them at the first. `left_out` gives the path:line of each
+    option the list has and the build doesn't declare, but for those of the Options' `by_name`."""
 
     options: dict[str, CoreOption]
     where: dict[str, str]
     first_choice: tuple[str, ...] = ()
+    left_out: dict[str, str] = field(default_factory=dict)
 
 
 _ANDROID = ("ANDROID", "__ANDROID__")  # what the toolchain defines for every Android build: the one list here held to no line
@@ -138,7 +142,7 @@ _NULL = ("NULL", "nullptr", "0")
 @dataclass(frozen=True)
 class _Token:
     kind: str  # text, name, null or the mark itself
-    text: str
+    text: str  # a text's with its escapes, for _unescaped
     line: int  # in the options file: a name's text counts at the line that uses it
 
 
@@ -250,9 +254,8 @@ class _Build:
 
     def tokens(self, lines: Iterable[tuple[int, str]]) -> Iterator[_Token]:
         """The tokens of some lines of the options file."""
-        file = self.sources[-1].file
         for number, line in lines:
-            yield from _tokens(line, number, f"{file}:{number}")
+            yield from _tokens(line, number)
 
     def spelled_out(self, tokens: Iterable[_Token], within: tuple[str, ...] = ()) -> Iterator[_Token]:
         """The tokens with each name replaced by the text it stands for."""
@@ -263,7 +266,7 @@ class _Build:
             where = f"{self.sources[-1].file}:{token.line}"
             if token.text in within:
                 raise ScanError(f"{where}: {token.text} stands for itself")
-            yield from self.spelled_out(_tokens(self._text(token.text, token.line, where), token.line, where), (*within, token.text))
+            yield from self.spelled_out(_tokens(self._text(token.text, token.line, where), token.line), (*within, token.text))
 
     def _text(self, name: str, number: int, where: str) -> str:
         define = self._defined(len(self.sources) - 1, name, number)
@@ -295,7 +298,7 @@ def _absent(tree: Tree, file: str, name: str) -> None:
             raise ScanError(f"{file}:{number}: holds {name}, which the core's Options says the build doesn't define: {_FIX}")
 
 
-def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
+def _tokens(text: str, line: int) -> Iterator[_Token]:
     at = 0
     text = text.rstrip()
     while at < len(text):
@@ -303,7 +306,7 @@ def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
         at = found.end()  # a mark is any character, so there is always a match
         quoted, name, number, mark = found.groups()
         if quoted is not None:
-            yield _Token("text", _unescaped(quoted, where), line)
+            yield _Token("text", quoted, line)
         elif name in _NULL or number in _NULL:
             yield _Token("null", name or number, line)
         elif name:
@@ -358,7 +361,14 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
     source = len(build.sources) - 1
     lines = build.sources[-1].lines
     walk = compiled(lines, start - 1, len(lines) - 1, lambda expression, number: build.holds(source, expression, number), options.file, follows_file=True)
-    tokens = build.spelled_out(build.tokens((number, line[column:] if number == start else line) for number, line in walk))
+    end = start
+
+    def listed() -> Iterator[tuple[int, str]]:
+        nonlocal end  # the last line read is the list's
+        for end, line in walk:
+            yield end, line[column:] if end == start else line
+
+    tokens = build.spelled_out(build.tokens(listed()))
     read: dict[str, CoreOption] = {}
     where: dict[str, str] = {}
     first_choice, filled, ended = [], set(), 0
@@ -402,7 +412,56 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
         raise ScanError(f"{options.file}:{start}: the list holds no option")
     if unused := options.filled.keys() - filled:
         raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
-    return OptionsReading(read, where, tuple(sorted(first_choice)))
+    keys = dict(_keys(build, start, column, end))
+    if lost := read.keys() - keys.keys():
+        raise ScanError(f"{options.file}:{start}: {', '.join(sorted(lost))} not found again among the list's rows in every branch: teach _keys the row's form")
+    left_out = {key: f"{options.file}:{number}" for key, number in keys.items() if key not in read}
+    for key, pins in options.by_name.items():
+        held(tree, f"{key} being asked for by name", pins, "find whether the core still asks for it, and fix the core's Options")
+        if left_out.pop(key, None) is None:
+            raise ScanError(f"{options.file}: {key}, which the core's Options says the build doesn't declare, {f'is declared at {where[key]}' if key in read else 'is in no row of the list'}")
+    return OptionsReading(read, where, tuple(sorted(first_choice)), left_out)
+
+
+def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[str, int]]:
+    """The key and line of each row of the list, in every branch of every condition. A branch begins as deep in braces as
+    the #if it belongs to, since the list has to be whole whichever the build takes."""
+    source = build.sources[-1]
+    depth, keys = 0, ()  # `keys`: what the key being read may be so far, by the branches it has passed; none outside a key
+    opened: list[tuple[int, tuple[str, ...], list[str], bool]] = []  # per open #if: the depth and `keys` it began with, the `keys` its branches gave, whether it has an #else
+    for number in range(start, end + 1):
+        line = source.lines[number - 1]
+        if found := _DIRECTIVE.match(line):
+            word = found[1]
+            if word in ("if", "ifdef", "ifndef"):
+                opened.append((depth, keys, [], False))
+            elif word in ("elif", "else"):
+                depth, began, given, _ = opened.pop()
+                opened.append((depth, began, [*given, *keys], word == "else"))
+                keys = began
+            elif word == "endif":
+                _, began, given, whole = opened.pop()
+                # with no #else the key may go on as it began, unless the branch ended it: a row whose key is in some branch needs one of them
+                keys = tuple(dict.fromkeys((*given, *keys, *(() if whole or not keys else began))))
+            continue
+        for raw in build.tokens([(number, line[column:] if number == start else line)]):
+            try:
+                tokens = list(build.spelled_out([raw])) if depth == 0 or keys else [raw]  # a name may stand for a key, or for a whole row
+                for token in tokens:
+                    if keys and token.kind == "text":
+                        keys = tuple(key + _unescaped(token.text, f"{source.file}:{number}") for key in keys)
+                        continue
+                    yield from ((key, number) for key in keys if key)
+                    keys = ()
+                    if token.kind == "{":
+                        depth += 1
+                        keys = ("",) if depth == 1 else ()
+                    elif token.kind == "}":
+                        depth -= 1
+                        if depth < 0:
+                            return
+            except ScanError as exc:
+                raise ScanError(f"{exc} (in a row the build leaves out, whose key is read to look for it in the built core)") from exc
 
 
 def _list(build: _Build, calls: set[str]) -> tuple[str, int, int]:
@@ -451,9 +510,9 @@ def _braced(tokens: Iterator[_Token], file: str, start: int) -> list[_Field]:
             items.append(_Field(None, line))
             after = following()
         elif token.kind == "text":
-            text = token.text
+            text = _unescaped(token.text, f"{file}:{line}")
             while (after := following()).kind == "text":  # C joins neighbours
-                text += after.text
+                text += _unescaped(after.text, f"{file}:{after.line}")
             items.append(_Field(text, line))
         else:
             raise ScanError(f"{file}:{line}: can't read {token.text!r} here")
@@ -516,7 +575,7 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | 
     for token in build.tokens((number, line[column:] if number == start else line) for number, line in walk):
         where = f"{table.file}:{token.line}"
         if row is not None and token.kind == "text":
-            row += token.text
+            row += _unescaped(token.text, where)
         elif row is not None:
             if not row or token.kind not in (",", "}"):
                 raise ScanError(f"{where}: a row of {table.name} that doesn't start with a text alone")
