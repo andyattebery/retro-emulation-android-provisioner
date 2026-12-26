@@ -16,7 +16,7 @@ OWN = f"{STORAGE}/Android/data/com.armsx2/files"
 def armsx2_bench(tmp_path, app="install: true", config=None):
     dev = nova_device()
     dev.switch = "1"
-    install(dev, ARMSX2, 37, "3.0.5", uid=10140)
+    install(dev, ARMSX2, 37, "3.0.6", uid=10140)
     return bench(tmp_path, dev, [planned(tmp_path, "armsx2", ARMSX2, target_sdk=37, permissions=(ALL_FILES,))], config=config or f"apps: {{armsx2: {{{app}}}}}\n")
 
 
@@ -24,13 +24,13 @@ def test_a_first_plan_lists_each_hand_step_and_a_second_the_pick_alone(tmp_path)
     b = armsx2_bench(tmp_path)
     plan = b.step.plan(b.run, b.earlier)
     assert plan.lines == [
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.menu: Settings > Hotkeys: Menu / Pause = select + west",
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.save_state: Settings > Hotkeys: Quick Save State = select + r1",
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.load_state: Settings > Hotkeys: Quick Load State = select + l1",
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.fast_forward: Settings > Hotkeys: Fast Forward (toggle) = select + r2",
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.exit: Settings > Hotkeys: Close Game & Quit = select + start",
-        f"  {'by hand':<16} {'armsx2':<14} hotkeys.show_fps: Settings > Hotkeys: Cycle Perf Stats (OSD) = select + north",
-        f"  {'by hand':<16} {'armsx2':<14} controls.layout: Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle = Cross on the south button, Circle east, Square west, Triangle north",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.menu: All Settings > Hotkeys: Menu / Pause = select + west",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.save_state: All Settings > Hotkeys: Quick Save State = select + r1",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.load_state: All Settings > Hotkeys: Quick Load State = select + l1",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.fast_forward: All Settings > Hotkeys: Fast Forward (toggle) = select + r2",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.exit: All Settings > Hotkeys: Close Game & Quit = select + start",
+        f"  {'by hand':<16} {'armsx2':<14} hotkeys.show_fps: All Settings > Hotkeys: Cycle Perf Stats (OSD) = select + north",
+        f"  {'by hand':<16} {'armsx2':<14} controls.layout: All Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle = Cross on the south button, Circle east, Square west, Triangle north",
         f"  {'pick':<16} {'armsx2':<14} pick /storage/emulated/0/ROMs as armsx2's roms folder",
     ]
     assert plan.notes == [

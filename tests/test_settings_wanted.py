@@ -314,7 +314,7 @@ def test_an_input_that_can_have_one_action_goes_to_the_first_that_wants_it():
         ("ppsspp", [""]),  # it was given 10-108:10-108; unbound, so an earlier run's Exit doesn't stay
         # by hand: the instruction said start + start; now it says to clear it, so what an earlier one had you set doesn't stay
         ("watermelonds", ["hotkeys.exit: Settings > Input > Key mapping: Exit game = none"]),
-        ("armsx2", ["hotkeys.exit: Settings > Hotkeys: Close Game & Quit = none"]),
+        ("armsx2", ["hotkeys.exit: All Settings > Hotkeys: Close Game & Quit = none"]),
     ],
 )
 def test_an_app_that_takes_chords_leaves_out_a_hotkey_on_the_modifiers_own_button(app, written):

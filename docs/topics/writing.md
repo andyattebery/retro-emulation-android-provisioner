@@ -223,7 +223,7 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
 ```
   set              retroarch      retroarch.cfg            quit_press_twice               'true' -> 'false'   (apps.retroarch.raw)
   set              retroarch      retroarch.cfg            video_smooth                   'false' -> 'true'   (apps.retroarch.raw, over display.filter)
-  by hand          armsx2         raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest
+  by hand          armsx2         raw ARMSX2.xml config.global/displayBilinear: All Settings > Renderer > Display Effects: Display Filter = Nearest
 ```
 
 - **A file adb can write:** a managed key like any other, by [the file route](#the-file-route).

@@ -1,4 +1,4 @@
-"""ARMSX2's scanner on a made-up tree in the shape of its source at 3.0.5."""
+"""ARMSX2's scanner on a made-up tree in the shape of its source at 3.0.6."""
 
 import json
 
@@ -152,7 +152,7 @@ static inline constexpr GSVector4i VideoModeOffsetsOverscan[6] = {
 PUSH = "the push of the settings into the INI at a game start no longer has"
 
 
-def scanned(release="3.0.5", **changed):
+def scanned(release="3.0.6", **changed):
     return armsx2.scan(DictTree({**FILES, **changed.get("files", {})}, release))
 
 
@@ -187,7 +187,7 @@ def test_the_places_build_version_and_input():
         "saves": Place("folder", purpose="saves", at=(Alternative("data", "memcards"),)),
         "states": Place("folder", purpose="states", at=(Alternative("data", "sstates"),)),
     }
-    assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.5", Input("by_keycode", None), None)
+    assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.6", Input("by_keycode", None), None)
 
 
 def test_every_item_says_where_it_was_found():
@@ -247,6 +247,8 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (RUNTIME, "            resolved.applyTo()\n        }\n", "        }\n        fun onExport() {\n            resolved.applyTo()\n        }\n", PUSH),
         (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the ROM folders' picker no longer has"),
         (SETUP, "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the data folder's picker no longer has"),
+        (CONFIG, "withOwnCard().pushFields()", "withOwnCard().exportFields()", PUSH),
+        (CONFIG, "private fun pushFields() {", "private fun pushAll() {", PUSH),
         (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
         (SETUP_MODEL, "        MainActivityRuntime.setRomsDirs(updated)\n    }\n", "        MainActivityRuntime.setRomsDirs(updated)\n", "a ROM folder's pick never ends"),

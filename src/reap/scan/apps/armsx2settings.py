@@ -43,15 +43,20 @@ SEVERAL = {"dev9EthHosts": "a list of network hosts", "shaderChainParams": "each
 # label; a part kept in another file, by its function; a setting it mentions with no row, by the name it is saved under.
 LEFT = {
     "renderer.upscale.customScale": "the slider of the choice Custom, for the setting of the row above it",
-    "renderer.gsBackThread.label": "its choices come from a function of another tab",
     "renderer.portraitPosition.label": "a switch, shown as two choices",
     "renderer.landscapePosition.label": "a switch, shown as two choices",
-    "renderer.upscaler.label": "its values are constants, in an order of their own",
+    "display.outputScaling": "one choice for two settings, upscaler and casMode",
     "renderer.trilinear.label": "its values start at -1",
     "renderer.anisotropic.label": "its values are numbers, in a list beside the labels",
     "renderer.overlayArt.label": "its choices are the overlays you have",
+    "casMode": "set by the choice above",
+    "customDriverId": "set by the Vulkan driver's part below",
+    "useAngleOpenGL": "set by the OpenGL driver's part below",
+    "SpeedOutputRows": "the size of the app's output and the screen's resolution, in the Performance tab's file",
     "DriverManagerSection": "the Vulkan driver: those installed, and getting or removing one",
     "AngleDriverSection": "the OpenGL driver, the device's own or ANGLE",
+    "ShaderPresetPicker": "the shader preset, among those you have",
+    "shaderChainPreset": "set by that picker, and by the shader chain's part when it saves one",
     "ShaderChainSection": "the shader chain: its switch, preset, parameters and scale",
     "ShaderManagerSection": "getting shader packs, which sets nothing",
 }
@@ -61,13 +66,12 @@ ARGUMENTS = frozenset({
     "columns", "description", "field", "label", "max", "min", "onChange", "onReset", "options", "selectedIndex", "value",
     "valueFormatter",
 })
-# What else the tab calls by a name with a capital, or gives its settings to: what it draws with, classes, and two helpers.
+# What else the tab calls by a name with a capital, or gives its settings to: what it draws with, and classes.
 # None shows a setting. A name that isn't here stops the scan, since what it draws might, or might be a title for the rows
 # after it.
 PLAIN = frozenset({
-    "Action", "Box", "Column", "ControllerAutoScroll", "File", "OpenDocument", "OpenDocumentTree", "OutlinedButton",
-    "Ps2Collected", "Ps2OverlayGetItems", "RoundedCornerShape", "Row", "SettingsDivider", "Spacer", "Text",
-    "importTexturePack", "importTexturePackZip",
+    "Box", "Column", "ConfirmOverlay", "ControllerAutoScroll", "Ps2OverlayGetItems", "RoundedCornerShape", "SettingsDivider",
+    "Spacer", "Text",
 })
 # A row that shows only while another setting is on, by its setting: it counts as shown. Another row that isn't straight in its
 # section, or comes after a `return`, stops the scan: it may be there for a game's own settings alone, or on some devices.
@@ -76,9 +80,9 @@ SOMETIMES = {
     "vrSize": "VR mode", "vrDistance": "VR mode", "vrHeight": "VR mode",
     "shadeBoostBrightness": "Shadeboost", "shadeBoostContrast": "Shadeboost",
     "shadeBoostSaturation": "Shadeboost", "shadeBoostGamma": "Shadeboost",
-    "sgsrSharpness": "Display upscaler is SGSR", "fsrSharpness": "Display upscaler is FSR 1",
-    "casMode": "Display upscaler is off", "casSharpness": "CAS Sharpening",
-    "overlayOpacity": "an overlay is picked",
+    "sgsrSharpness": "Output scaling and sharpening is SGSR", "fsrSharpness": "Output scaling and sharpening is FSR 1",
+    "casSharpness": "Output scaling and sharpening is one of the two that sharpen",
+    "overlayOpacity": "an overlay is picked", "hwRov": "Graphics API is Auto or Vulkan",
 }
 GIVEN = {"s", "state", "settings"}  # what the tab's functions call the settings
 KINDS = {"Boolean": "bool", "Int": "int", "Float": "float", "String": "string"}
@@ -91,8 +95,9 @@ _SECRET_LIKE = re.compile(r"(?i:token|pass|secret|login|auth|credential|cookie|a
 _SAVED = re.compile(r"\bMainActivityRuntime\.prefs\.edit \{ putString\(KEY_GLOBAL, \w+\.toGlobalJson\(\)\.toString\(\)\) \}")
 _CLASS = re.compile(r"^data class (\w+)\(", re.MULTILINE)
 _PROPERTY = re.compile(r"val (\w+): (.+?)\s*=\s*(.+)", re.DOTALL)
-_ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN$", re.MULTILINE)  # the second is frame generation's
+_ENGLISH = re.compile(r"^val EN: Map<String, String> = BASE_EN \+ LSFG_EN \+ PAUSE_EN$", re.MULTILINE)  # LSFG_EN is frame generation's
 _TABS = r"(?:\s*SettingsSection\([^()]*\),?)*"  # one flat list of tabs: a group in it would be a title above them
+_HIDDEN = r"\s*\((?:!?\w+ && )+it\.category (?:== {other}|in listOf\({other}(?:, {other})*\))\)\s*"  # tabs left out, each named, none this one
 _TO_JSON = "fun toJson(): JSONObject = JSONObject().apply {"
 _LESS = re.compile(r'\bfun toGlobalJson\(\): JSONObject = toJson\(\)\.apply \{ ((?:remove\("\w+"\)(?:; )?)+) \}(?!\s*[.?])')
 _HELD = re.compile(r"(\w+(?:\.\w+)+)(?:\.toDouble\(\))?")
@@ -101,6 +106,9 @@ _NAMED = re.compile(r'str\("([\w.]+)"\)')
 _PRESETS = re.compile(r'(\w+)\.map \{ it\.label \}(?: \+ str\("[\w.]+"\))?')  # and a choice with no value of its own
 _PRESET = re.compile(r'\w+\((-?\d+(?:\.\d+)?f), ("[^"]*")\)')
 _RETURN = re.compile(r"\breturn\b")
+# A row whose change needs a restart: with no game running it saves through a function beside it, else it asks first.
+_ASKS = (r"(?P<gives>val (?P<name>\w+) = .+) if \((?P=name) != \w+\.{held}\) \{{ if \(MainActivityRuntime\.eState\.value == EmuState\.STOPPED\) "
+         r"(?P<save>\w+)\((?P=name)\) else (?P<asked>\w+) = (?P=name) \}}")
 
 
 @dataclass(frozen=True)
@@ -216,6 +224,10 @@ def _default(kind: str, given: str, constants: dict[str, str]) -> str | None:
 # --- the Renderer tab -----------------------------------------------------------------------------------
 
 
+def _line(text: str) -> str:
+    return " ".join(text.split())
+
+
 class _Tab:
     """The Renderer tab, for what it shows of each setting. It is walked from `RendererTab` through each function of its two
     files it calls, so a row in one of them is under the titles its function is called under."""
@@ -223,9 +235,10 @@ class _Tab:
     def __init__(self, texts: dict[str, str], settings: dict[str, Setting]) -> None:
         self.texts = texts
         self.settings = settings
-        entries = [_ENTRY.fullmatch(entry) for entry in kotlin.items(kotlin.declared(texts[ENGLISH], "BASE_EN", ENGLISH), ENGLISH, "mapOf") or [""]]
+        maps = (kotlin.items(kotlin.declared(texts[ENGLISH], name, ENGLISH), ENGLISH, "mapOf") or [""] for name in ("BASE_EN", "PAUSE_EN"))
+        entries = [_ENTRY.fullmatch(entry) for of in maps for entry in of]
         if None in entries or not _ENGLISH.search(texts[ENGLISH]):
-            raise ScanError(f"{ENGLISH}: the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another")
+            raise ScanError(f"{ENGLISH}: the English texts aren't the maps BASE_EN, LSFG_EN and PAUSE_EN, so a label may be another")
         self.english, self.given = {entry[1]: kotlin.string(entry[2]) for entry in entries}, Counter(entry[1] for entry in entries)
         self.functions = {path: kotlin.functions(texts[path], path) for path in (TAB, BACKEND)}
         self.found: dict[str, Row] = {}
@@ -234,9 +247,10 @@ class _Tab:
     def rows(self) -> dict[str, Row]:
         """The row of each setting the tab shows, by the name the setting is saved under."""
         tab = self._one(r"\bSettingsCategory\.(\w+) -> RendererTab\(", "the Renderer tab")
-        title = self._one(r'\btitle = scopeGame\?\.title \?: (str\("[\w.]+"\))', "the settings' title")
+        title = self._one(r'\btitle = scopeSerial\?\.let \{ scopeGame\?\.title\?\.takeIf\(String::isNotBlank\) \?: it \}\s*\?: (str\("[\w.]+"\)),', "the settings' title")
         listed = rf'{_TABS}?\s*SettingsSection\(SettingsCategory\.{tab}, ("[\w.]+"), "[^"]*"\),?{_TABS}\s*'
-        chip = self._one(rf"\bfun settingsSections\(\) = listOf\({listed}\)(?!\s*[.?+])", "the Renderer tab's title, in one list of tabs,")
+        hidden = _HIDDEN.format(other=rf"SettingsCategory\.(?!{tab}\b)\w+")
+        chip = self._one(rf"\bfun settingsSections\([^()]*\) = listOf\({listed}\)(?:\.filterNot \{{{hidden}(?:\|\|{hidden})*\}})?(?!\s*[.?+-])", "the Renderer tab's title, in one list of tabs,")
         self._walk("RendererTab", TAB, (self._label(title, HUB), self._label(f"str({chip})", HUB)))
         rowless = {setting.name: name for name, setting in self.settings.items() if name not in {*self.found, *LEFT}}
         for path in (TAB, BACKEND):
@@ -303,7 +317,7 @@ class _Tab:
         text, label = self.texts[path], call.argument("label", 0)
         named = _NAMED.fullmatch(label)
         left = named is not None and named[1] in LEFT
-        changes = [copy.named[setting.name] for copy in kotlin.calls(text, "copy", path, call.start, call.end) if setting.name in copy.named] if setting else []
+        changes = self._changes(call, path, setting) if setting else []
         if setting is None and left:  # a row for something other than these settings
             return
         if setting is None or not (changes or left):
@@ -320,6 +334,36 @@ class _Tab:
             raise ScanError(f"{at}: a second row for {name}, after {self.found[name].at}")
         values = self._values(call, path, setting, changes, at) if call.name.startswith("Segmented") and not left else None
         self.found[name] = Row(self._label(label, at), titles, values, at)
+
+    def _changes(self, call: kotlin.Call, path: str, setting: Setting) -> list[str]:
+        """What a row changes its setting to, each time it does: in the row, or in the function it saves through."""
+        text, picks = self.texts[path], self._picks(call, path, setting)
+        copies = kotlin.calls(text, "copy", path, call.start, call.end) or kotlin.calls(picks[1] if picks else "", "copy", path)
+        return [copy.named[setting.name] for copy in copies if setting.name in copy.named]
+
+    def _picks(self, call: kotlin.Call, path: str, setting: Setting) -> tuple[str, str] | None:
+        """What a choice calls the place picked, and what it does with it, on one line; None where it does nothing this
+        reads. One that asks about a restart while a game runs does what the function it saves through does."""
+        given = re.fullmatch(r"\{ (?:(\w+) -> )?(.*) \}", _line(call.named.get("onChange") or self.texts[path][slice(*call.block or (0, 0))]))
+        if given is None:
+            return None
+        asks = re.fullmatch(_ASKS.format(held=rf"{setting.holder}\.{setting.name}"), given[2])
+        saves = asks and self._beside(call, path, asks["name"], asks["save"], asks["asked"])
+        return given[1] or "it", f"{asks['gives']} {saves}" if asks and saves else given[2]
+
+    def _beside(self, call: kotlin.Call, path: str, name: str, save: str, asked: str) -> str | None:
+        """The body of `save`, the one function of that name beside the row, which takes the value as `name`, where the
+        question the row leaves in `asked` saves through it too once it is answered."""
+        text = self.texts[path]
+        start, end = next(body for body in self.functions[path].values() if body[0] < call.start < body[1])
+        declared = [*re.compile(rf"\bfun {save}\((\w+): \w+\) \{{").finditer(text, start, end)]
+        if len(declared) != 1 or declared[0][1] != name:
+            return None
+        for question in kotlin.calls(text, "ConfirmOverlay", path, start, end):
+            value = re.search(rf"\b{asked}\?\.let \{{ (\w+) ->\s*$", text[start : question.start])
+            if value and _line(question.named.get("onConfirm", "")).startswith(f"{{ {asked} = null {save}({value[1]}) "):
+                return _line(text[declared[0].end() : kotlin.close(text, declared[0].end() - 1, path) - 1])
+        return None
 
     def _label(self, expression: str, at: str) -> str:
         """What the app shows for `str("…")` in English."""
@@ -365,15 +409,14 @@ class _Tab:
         giving it a name. A row that changes the place first, or saves only some of them, doesn't. Two things may come
         before: a test that the value isn't the one already set, and, where `count` says how many choices there are, one
         that the place isn't the one after the last, a choice that saves nothing of its own."""
-        text = self.texts[path]
-        given = re.fullmatch(r"\{ (?:(\w+) -> )?(.*) \}", " ".join((call.named.get("onChange") or text[slice(*call.block or (0, 0))]).split()))
-        if given is None:
+        text, picks = self.texts[path], self._picks(call, path, setting)
+        if picks is None:
             return False
-        picked, does = given[1] or "it", given[2]
+        picked, does = picks
         own = re.fullmatch(rf"if \({picked} == (\w+)\) \{{ [\w.]+ = true \}} else \{{ [\w.]+ = false (.*) \}}", does)
         if own and count and kotlin.declared(text, own[1], path) == count:
             does = own[2]
         held, value = rf"{setting.holder}\.{setting.name}", re.escape(value.format(picked))
-        save = rf"[\w.]+\((?P<all>\w+)\.copy\({setting.holder} = (?P=all)\.{setting.holder}\.copy\({setting.name} = %s\)\)\)(?: |$)"
+        save = rf"[\w.]+\((?P<all>[\w.]+)\.copy\({setting.holder} = (?P=all)\.{setting.holder}\.copy\({setting.name} = %s\)\)\)(?: |$)"
         named = rf"val (?P<name>\w+) = {value} (?:if \(abs\(\w+\.{held} - (?P=name)\) >= 0\.01f\) )?{save % '(?P=name)'}"
         return re.match(save % value, does) is not None or re.match(named, does) is not None

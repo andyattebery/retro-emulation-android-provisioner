@@ -12,9 +12,9 @@ from reap.scan.tree import DictTree
 from tests.armsx2_tree import SETTINGS_FILES
 
 FILE = "ARMSX2.xml"
-SCREEN = ("Settings", "Renderer", "Display & Resolution")
-EFFECTS = ("Settings", "Renderer", "Display Effects")
-ARTWORK = ("Settings", "Renderer", "Overlay Artwork")
+SCREEN = ("All Settings", "Renderer", "Display & Resolution")
+EFFECTS = ("All Settings", "Renderer", "Display Effects")
+ARTWORK = ("All Settings", "Renderer", "Overlay Artwork")
 
 
 def scanned(path=None, old="", new="", where=None):
@@ -32,7 +32,7 @@ def key(name, kind, default, **shown):
 def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_it():
     assert scanned() == [
         key("achievementsEnabled", "bool", "true"),
-        key("gsSplitChoice", "int", "0", label="GS Multi-threading", menu_path=SCREEN),  # its choices aren't read
+        key("gsSplitChoice", "int", "0"),  # on another tab
         key("showOverscan", "bool", "false"),  # on no row of the tab
         key("aspectRatio", "enum", "1", values=(("0", "Stretch"), ("1", "Auto"), ("2", "4:3")), label="Display Mode", menu_path=SCREEN),
         key("customAspectRatio", "float", None),  # a default worked out in the source
@@ -57,12 +57,14 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
 def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     where = {}
     scanned(where=where)
-    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:87, {TAB}:65"
-    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:77, {BACKEND}:7"
-    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:90" and len(where) == 23
+    assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:89, {TAB}:58"
+    assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:79, {BACKEND}:12"
+    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:92" and len(where) == 23
 
 
 FXAA = "s.graphics.copy(fxaa = it)"
+CHANGES = "a row that names renderer, and doesn't change it in a way this scanner reads"
+VALUES = "the values of renderer are given in a way this scanner doesn't read"
 PART = "            OverlayArtSection(s) { apply(it) }\n"
 
 
@@ -89,9 +91,16 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     # the tab, its sections and its parts
     (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
     (HUB, '"tab.renderer", "b"),\n)', '"tab.renderer", "b"),\n).map { it.short() }', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
-    (ENGLISH, "BASE_EN + LSFG_EN", "BASE_EN + LSFG_EN + SHORT_EN", ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
-    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', ": the English texts aren't the map BASE_EN and LSFG_EN, so a label may be another"),
-    (HUB, 'str("action.settings")', "settingsTitle()", ": the settings' title is there 0 times, not once"),
+    (ENGLISH, "LSFG_EN + PAUSE_EN", "LSFG_EN + PAUSE_EN + SHORT_EN", ": the English texts aren't the maps BASE_EN, LSFG_EN and PAUSE_EN, so a label may be another"),
+    (ENGLISH, '"Overlay opacity",\n)', '"Overlay opacity",\n) + GRAPHICS_EN', ": the English texts aren't the maps BASE_EN, LSFG_EN and PAUSE_EN, so a label may be another"),
+    (HUB, 'str("hub.title")', "settingsTitle()", ": the settings' title is there 0 times, not once"),
+    (HUB, "?: it }", "?: it }?.trim()", ": the settings' title is there 0 times, not once"),
+    # the tabs a scope leaves out, which might be this one
+    (HUB, "it.category == SettingsCategory.General", "it.category == SettingsCategory.Graphics", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, "listOf(SettingsCategory.Info, SettingsCategory.Patches)", "listOf(SettingsCategory.Info, SettingsCategory.Graphics)", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, "it.category == SettingsCategory.General", "it.category != SettingsCategory.General", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, "(gameSpecific && it.category == SettingsCategory.General)", "it.isHidden()", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
+    (HUB, "SettingsCategory.Patches))\n}\n", "SettingsCategory.Patches))\n} - hidden\n", ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
     (TAB, "fun RendererTab(", "fun RenderTab(", ": no RendererTab"),
     (TAB, 'CollapsibleSection(str("renderer.section.displayEffects"))', 'CollapsibleSection("displayEffects")', 'a label this scanner doesn\'t read: "displayEffects"'),
     (TAB, "            ToggleRow(\n", "            hdrRows(s)\n            ToggleRow(\n", "the Renderer tab shows hdrRows, which this scanner doesn't read"),
@@ -110,6 +119,8 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (TAB, FXAA, "s.graphics.copy(fxaa = !it)", "a switch that shows or saves something other than fxaa itself"),
     (TAB, "                s.graphics.fxaa,\n", "                s.graphics.fxaa && s.output.hdr,\n", "a switch that shows or saves something other than fxaa itself"),
     (TAB, 'field = "overlayOpacity",\n            onChange = { apply(s.copy(graphics = s.graphics.copy(overlayOpacity = it))) }', f'field = "fxaa",\n            onChange = {{ apply(s.copy(graphics = {FXAA})) }}', "a second row for fxaa, after "),
+    (ENGLISH, '"All Settings",\n)', '"All Settings",\n) + hubTexts()', ": the English texts aren't the maps BASE_EN, LSFG_EN and PAUSE_EN, so a label may be another"),
+    (ENGLISH, '"All Settings",\n)', '"All Settings",\n    "renderer.fxaa.label" to "Fast AA",\n)', "renderer.fxaa.label has more than one text"),
     (ENGLISH, '"renderer.fxaa.label" to "FXAA"', '"renderer.fxaa.label" to "FXAA \\u2122"', 'a label this scanner doesn\'t read: str("renderer.fxaa.label")'),
     (ENGLISH, '    "tab.app" to "App",\n', '    "tab.app" to "App",\n    "renderer.fxaa.label" to\n        "Fast AA",\n', "renderer.fxaa.label has more than one text"),
     (TAB, 'str("renderer.fxaa.label")', 'str("renderer.fxaa.label") + suffix', 'a label this scanner doesn\'t read: str("renderer.fxaa.label") + suffix'),
@@ -133,8 +144,17 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (TAB, "                    apply(s.copy(output = s.output.copy(upscaleFloat = mult)))", "                    if (index != 1) apply(s.copy(output = s.output.copy(upscaleFloat = mult)))", "the values of upscaleFloat are given in a way this scanner doesn't read"),
     (TAB, "                    val mult = UPSCALE", "                    if (index == 1) return@SegmentedGridRow\n                    val mult = UPSCALE", "the values of upscaleFloat are given in a way this scanner doesn't read"),
     (BACKEND, "rendererIds[index]", "rendererIds[last]", "the values of renderer are given in a way this scanner doesn't read"),
-    (BACKEND, "        onChange = { index ->\n", "        onChange = { picked ->\n            val index = order[picked]\n", "the values of renderer are given in a way this scanner doesn't read"),
-    (BACKEND, "            InGameOverlay.saveSettings(", "            if (renderer != \"opengl\") InGameOverlay.saveSettings(", "the values of renderer are given in a way this scanner doesn't read"),
+    (BACKEND, "        onChange = { index ->\n", "        onChange = { picked ->\n            val index = order[picked]\n", CHANGES),
+    # a choice that asks about a restart first
+    (BACKEND, "copy(renderer = renderer)", 'copy(renderer = "vulkan")', VALUES),
+    (BACKEND, "        InGameOverlay.saveSettings(state", "        if (isAdreno) InGameOverlay.saveSettings(state", VALUES),
+    (BACKEND, "    fun applyRenderer(renderer: String) {\n", "    fun applyRenderer(renderer: String) {\n        if (renderer == RESERVED) return\n", VALUES),
+    (BACKEND, "    SegmentedRow(\n", "    fun applyRenderer(renderer: CharSequence) {\n    }\n    SegmentedRow(\n", CHANGES),  # a second of that name
+    (BACKEND, "        ConfirmOverlay(\n", "        if (tv) ConfirmOverlay(\n", CHANGES),  # which may not be there to answer
+    (BACKEND, "                else pending = renderer\n", "", CHANGES),  # a pick while a game runs is dropped
+    (BACKEND, "                applyRenderer(renderer)\n                Main", "                Main", CHANGES),  # and here, once answered
+    (BACKEND, "    pending?.let { renderer ->\n", "    pendingDriver?.let { renderer ->\n", CHANGES),
+    (BACKEND, "if (renderer != settings.output.renderer) {", 'if (renderer != "opengl") {', CHANGES),
     (BACKEND, "val renderer = rendererIds[index]", "val renderer = rendererIds[index].uppercase()", "the values of renderer are given in a way this scanner doesn't read"),
 ])
 def test_settings_or_a_tab_that_changed_shape_are_a_scanner_problem(path, old, new, problem):
@@ -170,7 +190,7 @@ SAVES_IT = """\
 
 
 def with_custom(custom_index):
-    """The tab with a choice Custom that saves nothing, at `custom_index`, as ARMSX2 3.0.5 has it."""
+    """The tab with a choice Custom that saves nothing, at `custom_index`, as ARMSX2 has it."""
     files = {**SETTINGS_FILES, TAB: SETTINGS_FILES[TAB].replace(SAVES_IT, CUSTOM).replace("            val upscaleIndex =", f"            val customIndex = {custom_index}\n            val upscaleIndex =")}
     assert CUSTOM in files[TAB] and "val customIndex" in files[TAB]
     return armsx2settings.keys(DictTree(files).read, FILE, {})
