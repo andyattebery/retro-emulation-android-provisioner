@@ -73,7 +73,8 @@ def test_a_wrong_value_gets_the_list_and_the_likely_choice():
     (("4:3", "auto"), 243, "'4:3'"),  # what YAML makes of an unquoted 4:3
     (("0xd420", "0xd500"), 0xd420, "'0xd420'"),
     (("100%", "150%"), 150, "150%"),
-    (("original", "2x", "2x_hv"), 2.0, "2x"),
+    (("8_pixels", "12_pixels"), 12.0, "12_pixels"),
+    (("original", "2x", "2x_hv"), 2, "2x` or `2x_hv"),
     (("disabled", "+25%"), 25, "+25%"),
     (("4 frames", "8:7"), 4, "4 frames"),
 ])
@@ -83,6 +84,7 @@ def test_a_number_that_is_no_choice_gets_the_one_it_stands_for(choices, value, m
 
 @pytest.mark.parametrize("choices, value", [
     (("50", "60"), 55), (("50%", "60%"), 5), (("0xd420", "auto"), 0), (("1", "2"), float("nan")), (("8:7", "x"), 8), (("off", "x"), 0),
+    (("2a", "2b", "2c", "2d"), 2),  # too many to be a hint
 ])
 def test_a_number_that_stands_for_none_gets_the_word_about_quotes(choices, value):
     message = option(*choices).check(value, "x")
@@ -91,6 +93,8 @@ def test_a_number_that_stands_for_none_gets_the_word_about_quotes(choices, value
 
 def test_true_or_false_with_no_word_for_it_is_told_so_and_not_to_quote_it():
     assert option("auto", "ntsc").check(False, "x") == "expected one of auto, ntsc; YAML reads an unquoted off or no as false, and no one choice here means no"
+    assert option(("0", "Off"), "4").check(False, "x").endswith("as false (did you mean `0`?)")  # the menu's word for it
+    assert option(("0", "Off"), ("1", "Disabled")).check(False, "x").endswith("no one choice here means no")
     assert option("off", "weak").check(True, "x").endswith("reads an unquoted on or yes as true, and no one choice here means yes")
 
 

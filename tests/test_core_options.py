@@ -15,7 +15,7 @@ from reap.config.user import load_user
 from reap.config.validate import validate_layer
 from reap.errors import ConfigError
 from tests.fakes import FakeAdb, FakeDevice
-from tests.test_core_option_values import MGBA, SNES9X
+from tests.test_core_option_values import MGBA, SNES9X, option
 from tests.test_resolve import BUILTIN, thor
 
 IDS = set(BUILTIN.defaults["systems"])
@@ -24,7 +24,7 @@ IDS = set(BUILTIN.defaults["systems"])
 @pytest.fixture
 def apps(tmp_path):
     for core, options in (("snes9x", SNES9X), ("mgba", MGBA), ("fbneo", None)):
-        library_name = "Super Snes" if core == "snes9x" else core
+        library_name = {"snes9x": "Super Snes", "fbneo": "FinalBurn Neo"}.get(core, core)
         save_core(tmp_path / "cores", StoredCore(core, CoreSource("u", "master", "c"), library_name, {}, options))
     return Apps(tmp_path / "apps", BUILTIN.settings)
 
@@ -68,8 +68,9 @@ def test_a_core_reap_knows_no_options_of_is_refused_with_why(apps):
     message = problems({"cores": {"fbneo": {"options": {"a": "b"}}, "snes9": {"options": {"a": "b"}}}}, apps)
     assert "cores.fbneo.options: reap doesn't know `fbneo`'s options: the core builds its list of them as it runs" in message
     assert "cores.snes9.options: reap has no facts of a core `snes9`, so it knows none of its options (did you mean `snes9x`?)" in message
-    message = problems({"cores": {"Super Snes": {"options": {"a": "b"}}, "myown": {"options": {"a": "b"}}}}, apps)
+    message = problems({"cores": {"Super Snes": {"options": {"a": "b"}}, "FBNeo": {"options": {"a": "b"}}, "myown": {"options": {"a": "b"}}}}, apps)
     assert "a core `Super Snes`, so it knows none of its options (did you mean `snes9x`?)" in message  # by the name RetroArch shows
+    assert "a core `FBNeo`, so it knows none of its options (did you mean `fbneo`?)" in message
     assert "a core `myown`, so it knows none of its options (the cores it has facts of: fbneo, mgba, snes9x)" in message
 
 
@@ -108,6 +109,14 @@ def test_both_maps_merge_through_the_tiers_and_hold_the_cores_own_words(builtin)
     assert resolved.sources[("cores", "snes9x", "options", "snes9x_speed")] == "config.yaml top level"
     assert user["cores"]["snes9x"]["options"]["snes9x_speed"] == 1  # the config you wrote isn't changed
     assert unused_options(resolved.values, builtin.apps) == {}
+
+
+def test_a_very_long_list_names_the_core_whose_options_to_list(tmp_path):
+    many = option(*(f"palette number {n}" for n in range(200)))
+    save_core(tmp_path / "cores", StoredCore("snes9x", CoreSource("u", "master", "c"), "Super Snes", {}, {"snes9x_many": many}))
+    shelf = replace(BUILTIN, apps=Apps(tmp_path / "apps", BUILTIN.settings))
+    message = refused(shelf, {"systems": {"nintendo_snes": {"options": {"snes9x_many": "x"}}}})
+    assert "expected one of its 200 choices, which `reap config options snes9x` lists" in message
 
 
 def test_a_systems_options_are_checked_against_the_core_the_tiers_give_it(builtin):

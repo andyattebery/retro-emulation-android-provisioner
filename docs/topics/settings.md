@@ -434,8 +434,8 @@ any.
   It needs no device and doesn't read your config. A choice is shown as you'd type it, so one that needs quotes has them, and so has one with a bracket of its own:
   `'mame (ym2612)'` is all one choice, and in `cc (Cosine)` the bracket is the menu's word for `cc`.
 - **Checked against the options reap has stored for the core** ([scanning.md](scanning.md#a-cores-options)), in every tier: an unknown option
-  gets the core that has it, or the closest name where one is close, and the command that lists them. A value that isn't one of the
-  option's choices gets the list, or its length where it is very long, and the choice you likely meant.
+  gets the core that has it, else the closest name where one is close, and the command that lists the core's. A value that isn't one of the
+  option's choices gets the list, or its length where it is very long, and, where reap can tell, the choice you meant.
 - **What a value means:**
 
   | you write | it means |
