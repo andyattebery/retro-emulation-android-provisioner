@@ -21,7 +21,14 @@ its reading: the options the list has and the build leaves out.
 
 **Before the run:** the code below was run in a scratch copy at `4b712d2`. The scan of all 24 cores ends clean, and the suite passes on
 3.13 and 3.11. Each name the `Spec`s settle was then settled the other way, one at a time, against the real built cores: every one
-that decides a key was caught, by a problem, a note or a stop of the reader.
+that decides a key was caught, by a problem, a note or a stop of the reader. 42 deliberate breakages of the code are each
+caught by a test.
+
+**Pre-flight, 2026-12-25,** by a fresh agent on a copy of its own: no Critical finding, five Important and seven Minor, all
+fixed below. The Important ones: Task 2's diff didn't apply after its own `git mv`; `git show` prints more than the date under one
+git setting; a commit's date was taken as when it was pushed; a prefix renamed today was called a misread one with no word of
+the core's age; and a row for another platform could stop the scan by a label nobody needs. The fix for a key that spans an `#if` was
+wrong at first, for VICE, which picks a key in branches with no `#else`; the scan of the real cores showed it, and a test holds it.
 
 ## What the built cores showed first
 
@@ -57,6 +64,10 @@ The design left open whether a key is plain text in a built core. It is: all 687
 - **A core that can't be had is a problem.** Options nobody checked aren't accepted.
 - **fbneo, mame2003_plus and neocd aren't downloaded:** nothing is read to check. They are once piece 7 gives them an `Options`.
 - **The build is in the `Spec`,** since its flags are judged for that build; a test holds it to the first in `defaults.yaml`.
+- **Seven characters of a commit, and not after another hex digit,** settle a core's age. The day it was built is weaker evidence, and
+  the finding words it so.
+- **Every key the reader kept must turn up again when the rows are read in every branch,** or the scan stops: the two readings share
+  no walk, and a row lost by the second would be lost without a word.
 - **"A day either way":** the index gives a day and no hour, so a commit made the day before a build may have missed it.
 
 ## Global Constraints
@@ -172,7 +183,7 @@ index 4e83e97..aaad43d 100644
  - **What the CRC covers:** the CRC32 is of the **extracted `.so`**, not the zip. That matches how
    RetroArch's own updater checks a core (`tasks/task_core_updater.c`, the CRC32 of a core file). If
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index 1871fef..be936d8 100644
+index 1871fef..18d7c78 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
 @@ -580,4 +580,5 @@ compares the rest, and says nothing of those. With no stored facts, it gives the
@@ -188,7 +199,7 @@ index 1871fef..be936d8 100644
 +scanner problem, and so is a name in a file that must not hold it. The built core then tests it (below). Where a makefile's variable decides, the line named is the
  last of its file that sets it, so a later one there that sets it again shows.
  
-@@ -681,6 +682,32 @@ name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 M
+@@ -681,6 +682,33 @@ name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 M
  changed.
  
 -What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows. Nor
@@ -206,16 +217,17 @@ index 1871fef..be936d8 100644
 +| what it finds | what follows |
 +|---|---|
 +| an option the build was judged to declare, whose key isn't in the core | a scanner problem: `accept` stores nothing |
-+| none of a core's keys in it | a scanner problem worded apart: the start the keys share is read wrong |
++| none of a core's keys in it, where it has two or more | a scanner problem worded apart: the start the keys share is read wrong |
 +| an option the build was judged not to declare (its row is in the list, under a condition that doesn't hold), whose key is in the core | a line for a person to act on, which neither fails the scan nor stops `accept`. A core may ask RetroArch for an option it doesn't declare; then `by_name` in its `Options` lists the key with the line that asks, which has to go on matching one place, and the scan says no more of it |
 +| the core can't be had: the buildbot doesn't answer, or no longer lists the build | a scanner problem |
 +
 +**A wrong judgement, or a core older than its source?** The buildbot builds nightly, so an option added today isn't in today's
-+core. Each finding says which it is, as far as the core shows it:
++core. Each finding says which it is, as far as it can be told:
 +
 +- the core holds the first seven characters of the commit read, as most do in their version: it isn't older, so a judgement
 +  is wrong;
-+- it doesn't, and the commit was made more than a day before the day the index gives the core: it isn't older;
++- it doesn't, and the commit was made more than a day before the day the index gives the core: it isn't older, unless the
++  commit was pushed later than it was made. Mesen, Mesen-S, PokeMini, Stella and Virtual Jaguar hold no commit;
 +- otherwise it may be older: scan again once the buildbot has built it.
 +
 +**It's evidence, and no proof.** A core may ask by name for an option its build doesn't declare, so a key that is there doesn't
@@ -223,14 +235,14 @@ index 1871fef..be936d8 100644
 +settling changes no key.
  
  ### Apps with no public source
-@@ -1205,5 +1232,5 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
+@@ -1205,5 +1233,5 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write
  names, and refuses to run outside one. It writes reap's data there, never into an installed copy of
  reap. Its git caches go under `var/sources/` in the workspace, the APKs `shaders` downloads under
 -`var/sources/apks/`, and probe sessions under `var/probes/`; `--workspace` sets the workspace as it does for `reap`
 +`var/sources/apks/`, the built cores `cores` downloads under `var/sources/cores/`, the newest of each, and probe sessions under `var/probes/`; `--workspace` sets the workspace as it does for `reap`
  ([cli.md](cli.md#workspace)).
  
-@@ -1211,5 +1238,5 @@ The report has these sections:
+@@ -1211,5 +1239,5 @@ The report has these sections:
  
  - **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's: where only its frames or
 -  its options can't be read, the rest is still compared.
@@ -252,7 +264,8 @@ index 1871fef..be936d8 100644
 `IndexCache.build(abi: str, build_id: str) -> tuple[str, str] | None` (CRC, day); `reap.buildbot.fetch.fetch_core`, unchanged;
 `GitCache.committed(url: str, commit: str) -> datetime.datetime`, in UTC.
 
-- [ ] **Step 1: Move the two files,** `git mv`, and apply the test changes:
+- [ ] **Step 1: Move the two files:** `mkdir -p src/reap/buildbot && git mv src/reap/cores/index.py src/reap/cores/fetch.py src/reap/buildbot/`.
+  Then apply the test changes:
 
 ````diff
 diff --git a/tests/test_core_fetch.py b/tests/test_core_fetch.py
@@ -313,17 +326,18 @@ index 3ad8529..8612159 100644
  from reap.errors import DeviceError
  from reap.obtainium.link import SCRIPT
 diff --git a/tests/test_scan_git.py b/tests/test_scan_git.py
-index 3bb3b7a..ef2c6fa 100644
+index 3bb3b7a..fc357f6 100644
 --- a/tests/test_scan_git.py
 +++ b/tests/test_scan_git.py
 @@ -1,2 +1,3 @@
 +import datetime
  import re
  import shutil
-@@ -205,4 +206,13 @@ def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, u
+@@ -205,4 +206,14 @@ def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, u
  
  
-+def test_committed_gives_the_commits_own_time(tmp_path, upstream):
++def test_committed_gives_when_a_commit_was_made_not_written(tmp_path, upstream):
++    _git(upstream, "commit", "--quiet", "--allow-empty", "--date=2001-02-03T04:05:06Z", "-m", "three")
 +    url = upstream.as_uri()
 +    cache = GitCache(tmp_path / "sources")
 +    head = cache.branch(url, "main")
@@ -337,39 +351,12 @@ index 3bb3b7a..ef2c6fa 100644
 ````
 
 - [ ] **Step 2: Run** `pytest -q tests/test_core_index.py tests/test_scan_git.py`. Expected: FAIL, with no `build` and no `committed`.
-- [ ] **Step 3: Apply the code.** The diff is against the files' old places:
+- [ ] **Step 3: Apply the code.** The first two diffs are against the files in their new place:
 
 ````diff
-diff --git a/src/reap/buildbot/__init__.py b/src/reap/buildbot/__init__.py
-new file mode 100644
-index 0000000..2bdded3
---- /dev/null
-+++ b/src/reap/buildbot/__init__.py
-@@ -0,0 +1,2 @@
-+"""The libretro buildbot's Android cores: the index, the choice of a build, and a checked download
-+(docs/topics/retroarch.md#source). The cores step installs them, and reap-scan checks what it read from source against them."""
-diff --git a/src/reap/cores/fetch.py b/src/reap/buildbot/fetch.py
-similarity index 98%
-rename from src/reap/cores/fetch.py
-rename to src/reap/buildbot/fetch.py
-index b1c01ed..3c9c946 100644
---- a/src/reap/cores/fetch.py
-+++ b/src/reap/buildbot/fetch.py
-@@ -10,5 +10,5 @@ import zlib
- from pathlib import Path
- 
--from reap.cores.index import core_url
-+from reap.buildbot.index import core_url
- from reap.errors import CoreError, NetError
- from reap.net import Http
-diff --git a/src/reap/cores/index.py b/src/reap/buildbot/index.py
-similarity index 63%
-rename from src/reap/cores/index.py
-rename to src/reap/buildbot/index.py
-index 3c3887e..a36f9dd 100644
---- a/src/reap/cores/index.py
+--- a/src/reap/buildbot/index.py
 +++ b/src/reap/buildbot/index.py
-@@ -13,13 +13,18 @@ _CRC32 = re.compile(r"[0-9a-fA-F]{8}")
+@@ -13,13 +13,18 @@
  
  
 -def parse_index(text: str) -> dict[str, str]:
@@ -393,36 +380,62 @@ index 3c3887e..a36f9dd 100644
 +    return {name: crc for name, (crc, _date) in _entries(text).items()}
  
  
-@@ -33,17 +38,24 @@ class IndexCache:
+@@ -33,16 +38,23 @@
      def __init__(self, http: Http):
          self._http = http
 -        self._by_abi: dict[str, dict[str, str]] = {}
 +        self._by_abi: dict[str, dict[str, tuple[str, str]]] = {}
- 
--    def crcs(self, abi: str) -> dict[str, str]:
++
 +    def _read(self, abi: str) -> dict[str, tuple[str, str]]:
-         if abi not in self._by_abi:
-             try:
--                crcs = parse_index(self._http.get(f"{BUILDBOT}/{abi}/.index-extended").text())
++        if abi not in self._by_abi:
++            try:
 +                entries = _entries(self._http.get(f"{BUILDBOT}/{abi}/.index-extended").text())
-             except NetError as exc:
-                 raise CoreError(f"could not read the core index for {abi}: {exc}") from exc
--            if not crcs:  # an error page served as a 200, say: no core is missing, the index is unreadable
++            except NetError as exc:
++                raise CoreError(f"could not read the core index for {abi}: {exc}") from exc
 +            if not entries:  # an error page served as a 200, say: no core is missing, the index is unreadable
-                 raise CoreError(f"could not read the core index for {abi}: it lists no cores")
--            self._by_abi[abi] = crcs
++                raise CoreError(f"could not read the core index for {abi}: it lists no cores")
 +            self._by_abi[abi] = entries
-         return self._by_abi[abi]
++        return self._by_abi[abi]
  
-+    def crcs(self, abi: str) -> dict[str, str]:
+     def crcs(self, abi: str) -> dict[str, str]:
+-        if abi not in self._by_abi:
+-            try:
+-                crcs = parse_index(self._http.get(f"{BUILDBOT}/{abi}/.index-extended").text())
+-            except NetError as exc:
+-                raise CoreError(f"could not read the core index for {abi}: {exc}") from exc
+-            if not crcs:  # an error page served as a 200, say: no core is missing, the index is unreadable
+-                raise CoreError(f"could not read the core index for {abi}: it lists no cores")
+-            self._by_abi[abi] = crcs
+-        return self._by_abi[abi]
 +        return {name: crc for name, (crc, _date) in self._read(abi).items()}
 +
 +    def build(self, abi: str, build_id: str) -> tuple[str, str] | None:
 +        """A build's CRC and the day it was built, as the index writes it; None for one it doesn't list."""
 +        return self._read(abi).get(f"{build_id}{SUFFIX}.zip")
-+
  
- def choose_build(builds: list[dict], crcs: dict[str, str], gles_major: int) -> tuple[str, str] | None:
+ 
+````
+
+````diff
+--- a/src/reap/buildbot/fetch.py
++++ b/src/reap/buildbot/fetch.py
+@@ -10,5 +10,5 @@
+ from pathlib import Path
+ 
+-from reap.cores.index import core_url
++from reap.buildbot.index import core_url
+ from reap.errors import CoreError, NetError
+ from reap.net import Http
+````
+
+**Create `src/reap/buildbot/__init__.py`**
+
+````python
+"""The libretro buildbot's Android cores: the index, the choice of a build, and a checked download
+(docs/topics/retroarch.md#source). The cores step installs them, and reap-scan checks what it read from source against them."""
+````
+
+````diff
 diff --git a/src/reap/cores/plan.py b/src/reap/cores/plan.py
 index 39c811e..2dbc5e6 100644
 --- a/src/reap/cores/plan.py
@@ -459,7 +472,7 @@ index 6bfb8d2..c11cbf4 100644
  from reap.cores.plan import CORE_CHANGES, CorePlan, effective_record, plan_cores, wanted_cores
  from reap.cores.sideload import first_launch, sideload
 diff --git a/src/reap/scan/gitcache.py b/src/reap/scan/gitcache.py
-index 5357319..a61f7d1 100644
+index 5357319..e6d4e8c 100644
 --- a/src/reap/scan/gitcache.py
 +++ b/src/reap/scan/gitcache.py
 @@ -8,4 +8,5 @@ are fetched in one go.
@@ -472,9 +485,9 @@ index 5357319..a61f7d1 100644
          raise ScanError(f"{url}: no branch {name}")
  
 +    def committed(self, url: str, commit: str) -> datetime.datetime:
-+        """When `commit`, already fetched, was committed."""
-+        seconds = self._git("--no-lazy-fetch", "show", "--no-patch", "--format=%ct", commit, cwd=self.repo_dir(url))
-+        return datetime.datetime.fromtimestamp(int(seconds), datetime.timezone.utc)
++        """When `commit`, already fetched, was made: its committer's date, which a push can follow by days."""
++        listed = self._git("--no-lazy-fetch", "rev-list", "--no-walk", "--timestamp", commit, cwd=self.repo_dir(url))  # "<seconds> <commit>", whatever git's config
++        return datetime.datetime.fromtimestamp(int(listed.split()[0]), datetime.timezone.utc)
 +
      def fetch(self, url: str, ref: str, commit: str) -> str:
          """`commit`, which `ref` named when `tags` or `branch` listed it, fetched shallow and without file contents.
@@ -510,10 +523,10 @@ index 9402f49..3a6522a 100644
  def test_every_target_model_profile_has_controller_facts():
      profiles = {p["name"]: p for p in load_builtin().profiles}
 diff --git a/tests/test_scan_coreoptions.py b/tests/test_scan_coreoptions.py
-index 34b3c2c..cab234a 100644
+index 34b3c2c..52f78f9 100644
 --- a/tests/test_scan_coreoptions.py
 +++ b/tests/test_scan_coreoptions.py
-@@ -115,4 +115,26 @@ def test_conditions_decide_rows_choices_defaults_and_parts_of_a_text():
+@@ -115,4 +115,50 @@ def test_conditions_decide_rows_choices_defaults_and_parts_of_a_text():
  
  
 +def test_the_options_the_build_leaves_out_are_named_with_their_lines():
@@ -527,6 +540,30 @@ index 34b3c2c..cab234a 100644
 +    found = read(file(rows, above='#define PREFIX "core_"'), JNI, flags={**NET, "SHIFT": Set((("Android.mk", "-DSHIFT=20"),), "20")})
 +    assert list(found.options) == ["core_else", "core_net", "core_a"]
 +    assert found.left_out == {"core_psp": "options.h:6", "core_low": "options.h:12", "core_none": "options.h:16", "core_deep": "options.h:22"}
++
++
++@pytest.mark.parametrize("left_out, found", [
++    ('#ifdef PSP\nROW\n#endif\n', ["core_whole"]),  # one name for a whole row
++    ('#ifdef PSP\n' + row().replace('"core_a"', 'PREFIX "x"') + '#endif\n', ["core_x"]),
++    ('#ifdef PSP\n' + row("core_x", label="NOT_FOR_THIS_BUILD") + row("core_y", label='"\\xC2 \ufffd"') + '#endif\n', ["core_x", "core_y"]),  # only the key has to be read
++    ('#ifdef HAVE_NET\n#ifdef PSP\n' + row("core_x") + '#endif\n#else\n' + row("core_y") + '#endif\n', ["core_x", "core_y"]),  # an #else after another #if has closed
++    (row("core_x").replace('"core_x"', '"core_x"\n#ifdef PSP\n"_psp"\n#endif\n'), ["core_x_psp"]),  # a key that goes on past a condition
++    (row("core_x").replace('"core_x"', '\n#ifdef PSP\n"core_p"\n#elif defined(HAVE_NET)\n"core_n"\n#else\n"core_o"\n#endif\n"_x"\n'), ["core_p_x", "core_o_x"]),
++    (row("core_x").replace('"core_x",', '\n#if defined(PSP)\n"core_p",\n#elif defined(HAVE_NET)\n"core_n",\n#endif\n'), ["core_p"]),  # with no #else, the text after it is no key
++    ('#ifdef PSP\n{ "core_p", "A",\n#else\n{ "core_o", "A",\n#endif\n' + row("core_x").split('"A", ')[1], ["core_p"]),  # a row each branch opens
++    ('#ifdef PSP\n{ NULL, "A" },\n{ "", "A" },\n#endif\n', []),
++], ids=["macro-row", "macro-key", "label", "nested", "tail", "branches", "no-else", "opened", "no-key"])
++def test_a_left_out_key_is_read_in_the_forms_a_row_takes(left_out, found):
++    above = f'#define PREFIX "core_" // {{\n#define ROW {row("core_whole").strip()}'
++    assert sorted(read(file(left_out + row(), above=above), JNI, flags=NET).left_out) == sorted(found)
++
++
++def test_a_left_out_key_that_cant_be_read_is_a_scanner_problem_that_says_so():
++    problem(r"options.h:6: PSP_KEY has no text this reader finds.* \(in a row the build leaves out", file("#ifdef PSP\n" + row().replace('"core_a"', "PSP_KEY") + "#endif\n" + row()), JNI, flags=NET)
++
++
++def test_a_row_lost_among_the_branches_is_a_scanner_problem():
++    problem("options.h:4: core_a not found again among the list's rows", file('#ifdef PSP\n{ "core_p",\n#endif\n' + row()), JNI, flags=NET)  # braces no build could close
 +
 +
 +def test_a_name_the_core_only_asks_for_is_listed_with_its_line():
@@ -547,7 +584,7 @@ index 34b3c2c..cab234a 100644
 
 ````diff
 diff --git a/src/reap/scan/coreoptions.py b/src/reap/scan/coreoptions.py
-index 635d2ea..4c06579 100644
+index 635d2ea..b5e1959 100644
 --- a/src/reap/scan/coreoptions.py
 +++ b/src/reap/scan/coreoptions.py
 @@ -2,5 +2,5 @@
@@ -584,25 +621,65 @@ index 635d2ea..4c06579 100644
 +    left_out: dict[str, str] = field(default_factory=dict)
  
  
-@@ -359,5 +363,12 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
+@@ -139,5 +143,5 @@ _NULL = ("NULL", "nullptr", "0")
+ class _Token:
+     kind: str  # text, name, null or the mark itself
+-    text: str
++    text: str  # a text's with its escapes, for _unescaped
+     line: int  # in the options file: a name's text counts at the line that uses it
+ 
+@@ -251,7 +255,6 @@ class _Build:
+     def tokens(self, lines: Iterable[tuple[int, str]]) -> Iterator[_Token]:
+         """The tokens of some lines of the options file."""
+-        file = self.sources[-1].file
+         for number, line in lines:
+-            yield from _tokens(line, number, f"{file}:{number}")
++            yield from _tokens(line, number)
+ 
+     def spelled_out(self, tokens: Iterable[_Token], within: tuple[str, ...] = ()) -> Iterator[_Token]:
+@@ -264,5 +267,5 @@ class _Build:
+             if token.text in within:
+                 raise ScanError(f"{where}: {token.text} stands for itself")
+-            yield from self.spelled_out(_tokens(self._text(token.text, token.line, where), token.line, where), (*within, token.text))
++            yield from self.spelled_out(_tokens(self._text(token.text, token.line, where), token.line), (*within, token.text))
+ 
+     def _text(self, name: str, number: int, where: str) -> str:
+@@ -296,5 +299,5 @@ def _absent(tree: Tree, file: str, name: str) -> None:
+ 
+ 
+-def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
++def _tokens(text: str, line: int) -> Iterator[_Token]:
+     at = 0
+     text = text.rstrip()
+@@ -304,5 +307,5 @@ def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
+         quoted, name, number, mark = found.groups()
+         if quoted is not None:
+-            yield _Token("text", _unescaped(quoted, where), line)
++            yield _Token("text", quoted, line)
+         elif name in _NULL or number in _NULL:
+             yield _Token("null", name or number, line)
+@@ -359,5 +362,12 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
      lines = build.sources[-1].lines
      walk = compiled(lines, start - 1, len(lines) - 1, lambda expression, number: build.holds(source, expression, number), options.file, follows_file=True)
 -    tokens = build.spelled_out(build.tokens((number, line[column:] if number == start else line) for number, line in walk))
-+    compiles: set[int] = set()  # the list's lines that the build compiles
++    end = start
 +
-+    def compiled_lines() -> Iterator[tuple[int, str]]:
-+        for number, line in walk:
-+            compiles.add(number)
-+            yield number, line[column:] if number == start else line
++    def listed() -> Iterator[tuple[int, str]]:
++        nonlocal end  # the last line read is the list's
++        for end, line in walk:
++            yield end, line[column:] if end == start else line
 +
-+    tokens = build.spelled_out(build.tokens(compiled_lines()))
++    tokens = build.spelled_out(build.tokens(listed()))
      read: dict[str, CoreOption] = {}
      where: dict[str, str] = {}
-@@ -403,5 +414,44 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
+@@ -403,5 +413,54 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
      if unused := options.filled.keys() - filled:
          raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
 -    return OptionsReading(read, where, tuple(sorted(first_choice)))
-+    left_out = {key: f"{options.file}:{number}" for key, number in _keys(build, start, column) if number not in compiles and key not in read}
++    keys = dict(_keys(build, start, column, end))
++    if lost := read.keys() - keys.keys():
++        raise ScanError(f"{options.file}:{start}: {', '.join(sorted(lost))} not found again among the list's rows in every branch: teach _keys the row's form")
++    left_out = {key: f"{options.file}:{number}" for key, number in keys.items() if key not in read}
 +    for key, pins in options.by_name.items():
 +        held(tree, f"{key} being asked for by name", pins, "find whether the core still asks for it, and fix the core's Options")
 +        if left_out.pop(key, None) is None:
@@ -610,40 +687,64 @@ index 635d2ea..4c06579 100644
 +    return OptionsReading(read, where, tuple(sorted(first_choice)), left_out)
 +
 +
-+def _keys(build: _Build, start: int, column: int) -> Iterator[tuple[str, int]]:
++def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[str, int]]:
 +    """The key and line of each row of the list, in every branch of every condition. A branch begins as deep in braces as
 +    the #if it belongs to, since the list has to be whole whichever the build takes."""
 +    source = build.sources[-1]
-+    depth, key = 0, None  # `key`: the text so far of the key of a row just opened, None once it's read
-+    opened: list[tuple[int, str | None]] = []
-+    for number in range(start, len(source.lines) + 1):
++    depth, keys = 0, ()  # `keys`: what the key being read may be so far, by the branches it has passed; none outside a key
++    opened: list[tuple[int, tuple[str, ...], list[str], bool]] = []  # per open #if: the depth and `keys` it began with, the `keys` its branches gave, whether it has an #else
++    for number in range(start, end + 1):
 +        line = source.lines[number - 1]
 +        if found := _DIRECTIVE.match(line):
 +            word = found[1]
 +            if word in ("if", "ifdef", "ifndef"):
-+                opened.append((depth, key))
++                opened.append((depth, keys, [], False))
 +            elif word in ("elif", "else"):
-+                depth, key = opened[-1]
++                depth, began, given, _ = opened.pop()
++                opened.append((depth, began, [*given, *keys], word == "else"))
++                keys = began
 +            elif word == "endif":
-+                opened.pop()
++                _, began, given, whole = opened.pop()
++                # with no #else the key may go on as it began, unless the branch ended it: a row whose key is in some branch needs one of them
++                keys = tuple(dict.fromkeys((*given, *keys, *(() if whole or not keys else began))))
 +            continue
 +        for raw in build.tokens([(number, line[column:] if number == start else line)]):
-+            for token in build.spelled_out([raw]) if depth == 0 or key is not None else (raw,):  # a name may stand for a key, or for a whole row
-+                if key is not None and token.kind == "text":
-+                    key += token.text
-+                    continue
-+                if key:
-+                    yield key, number
-+                key = None
-+                if token.kind == "{":
-+                    depth += 1
-+                    key = "" if depth == 1 else None
-+                elif token.kind == "}":
-+                    depth -= 1
-+                    if depth < 0:
-+                        return
++            try:
++                tokens = list(build.spelled_out([raw])) if depth == 0 or keys else [raw]  # a name may stand for a key, or for a whole row
++                for token in tokens:
++                    if keys and token.kind == "text":
++                        keys = tuple(key + _unescaped(token.text, f"{source.file}:{number}") for key in keys)
++                        continue
++                    yield from ((key, number) for key in keys if key)
++                    keys = ()
++                    if token.kind == "{":
++                        depth += 1
++                        keys = ("",) if depth == 1 else ()
++                    elif token.kind == "}":
++                        depth -= 1
++                        if depth < 0:
++                            return
++            except ScanError as exc:
++                raise ScanError(f"{exc} (in a row the build leaves out, whose key is read to look for it in the built core)") from exc
  
  
+@@ -452,7 +511,7 @@ def _braced(tokens: Iterator[_Token], file: str, start: int) -> list[_Field]:
+             after = following()
+         elif token.kind == "text":
+-            text = token.text
++            text = _unescaped(token.text, f"{file}:{line}")
+             while (after := following()).kind == "text":  # C joins neighbours
+-                text += after.text
++                text += _unescaped(after.text, f"{file}:{after.line}")
+             items.append(_Field(text, line))
+         else:
+@@ -517,5 +576,5 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str |
+         where = f"{table.file}:{token.line}"
+         if row is not None and token.kind == "text":
+-            row += token.text
++            row += _unescaped(token.text, where)
+         elif row is not None:
+             if not row or token.kind not in (",", "}"):
 diff --git a/src/reap/scan/corespecs.py b/src/reap/scan/corespecs.py
 index 18d056b..8743f12 100644
 --- a/src/reap/scan/corespecs.py
@@ -743,9 +844,16 @@ def test_a_key_the_core_lacks_is_a_problem_that_names_its_line():
     assert found.note is None and found.problem.startswith("2 options not in the built core app (2026-12-25): app_a (options.h:1), app_c (options.h:3). ")
 
 
+def test_a_key_that_only_ends_a_longer_text_is_said_to():
+    problem = check(reading("app_a", "app_b", "app_c"), core(b"\0my_app_a\0app_c\0"), COMMIT, at(20)).problem
+    assert "app_a (options.h:1, there only as the end of a longer text), app_b (options.h:2). " in problem
+
+
 def test_every_key_missing_at_once_is_told_apart_as_a_wrong_start():
     found = check(reading("app_a", "app_b"), core(b"\0core_a\0core_b\0"), COMMIT, at(20))
-    assert found.problem.startswith("none of the 2 options' names is in the built core app (2026-12-25), the first app_a (options.h:1): the start they share is read wrong")
+    assert found.problem.startswith("none of the 2 options' names is in the built core app (2026-12-25), the first app_a (options.h:1). ") and "the start they share is read wrong" in found.problem
+    renamed = check(reading("app_a", "app_b"), core(b"\0core_a\0core_b\0"), COMMIT, at(26)).problem  # today, in the source alone
+    assert "scan again once the buildbot has built it, and if this stays, the start they share is read wrong" in renamed
     # a core's one option says nothing of a start
     assert check(reading("app_a"), core(b"\0"), COMMIT, at(20)).problem.startswith("1 option not in the built core")
 
@@ -764,6 +872,7 @@ def test_a_left_out_key_the_core_holds_is_for_a_person_and_no_problem():
     (b"\0", at(24, 0), True),  # the index gives no hour, so the day before may be after the build began
     (b"\0", at(26), True),
     (b"\0v1.2 abcdef9\0", at(24), True),
+    (b"\0c0abcdef0\0", at(26), True),  # the middle of another number isn't the commit
 ])
 def test_a_finding_says_whether_the_core_may_be_older_than_the_source(data, committed, older):
     kept = check(reading("app_a"), core(data), COMMIT, committed).problem
@@ -771,6 +880,11 @@ def test_a_finding_says_whether_the_core_may_be_older_than_the_source(data, comm
     for text in (kept, left_out):
         assert ("it may be older than the source: scan again once the buildbot has built it" in text) is older
         assert ("isn't older than the source: " in text) is not older
+
+
+def test_a_commit_made_before_the_build_may_have_been_pushed_after_it():
+    problem = check(reading("app_a"), core(b"\0"), COMMIT, at(20)).problem
+    assert "The core doesn't hold abcdef0, the commit read, but that was made on 2026-12-20, before the core was built, so unless it was pushed later the core isn't older" in problem
 
 
 def buildbot(data=b"\0app_a\0", day="2026-12-25", build="app"):
@@ -792,19 +906,25 @@ def test_a_core_that_cant_be_had_is_a_scan_error(tmp_path):
     with pytest.raises(ScanError, match="the buildbot has no arm64-v8a build app2"):
         BuiltCores(Http(transport=buildbot()), tmp_path).get("app2")
     down = FakeWeb({f"{BUILDBOT}/arm64-v8a/.index-extended": Page(status=503)})
-    with pytest.raises(ScanError, match="could not read the core index for arm64-v8a: .*HTTP 503"):
-        BuiltCores(Http(transport=down), tmp_path).get("app")
+    cores = BuiltCores(Http(transport=down), tmp_path)
+    for build in ("app", "app2"):
+        with pytest.raises(ScanError, match="could not read the core index for arm64-v8a: .*HTTP 503"):
+            cores.get(build)
+    assert len(down.requests) == 1  # one that hangs isn't waited for once per core
     gone = buildbot()
     gone.pages[core_url("arm64-v8a", "app")] = Page(status=404)
     with pytest.raises(ScanError, match="HTTP 404"):
         BuiltCores(Http(transport=gone), tmp_path / "gone").get("app")
-    with pytest.raises(ScanError, match="yesterday"):
+    with pytest.raises(ScanError, match="the buildbot's index gives app the day 'yesterday', which isn't a date"):
         BuiltCores(Http(transport=buildbot(day="yesterday")), tmp_path).get("app")
+    (tmp_path / "kept" / f"app-{zlib.crc32(b'x') & 0xFFFFFFFF:08x}.so").mkdir(parents=True)  # what the cache holds can't be read
+    with pytest.raises(ScanError, match="app-.*so"):
+        BuiltCores(Http(transport=buildbot(b"x")), tmp_path / "kept").get("app")
 ````
 
 ````diff
 diff --git a/tests/test_scan_cli.py b/tests/test_scan_cli.py
-index e051dc8..e445f54 100644
+index e051dc8..639b4b9 100644
 --- a/tests/test_scan_cli.py
 +++ b/tests/test_scan_cli.py
 @@ -1,3 +1,4 @@
@@ -824,15 +944,16 @@ index e051dc8..e445f54 100644
 +from tests.test_scan_builtcore import buildbot
  from tests.test_scan_shaderpack import CHAIN as SHADER_PACK, apk as shader_apk, web as shader_web
  from tests.test_scan_display import NOVA_DISPLAY
-@@ -591,4 +593,7 @@ class BranchCache:
+@@ -591,4 +593,8 @@ class BranchCache:
          return commit
  
 +    def committed(self, url, commit):
++        assert commit in {f"{head}-head" for head in self.heads}
 +        return datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc)
 +
      def fetch_files(self, url, commit, paths):
          """Nothing to bring: read has every file."""
-@@ -612,7 +617,8 @@ def core_source(name):
+@@ -612,7 +618,8 @@ def core_source(name):
  
  
 -def run_cores(tmp_path, cache, *argv, spec=CORE):
@@ -843,7 +964,7 @@ index e051dc8..e445f54 100644
 +    code = main(["--workspace", str(tmp_path), "cores", *argv], out=out, err=err, cache=cache, specs={"app": spec}, data=tmp_path / "data", http=Http(transport=web or FakeWeb({})))
      return code, out.getvalue(), err.getvalue()
  
-@@ -715,12 +721,15 @@ def with_options(*keys, name="App", default="off"):
+@@ -715,12 +722,15 @@ def with_options(*keys, name="App", default="off"):
  
  
 +BUILT = b"\0app_a\0app_b\0"
@@ -862,21 +983,21 @@ index e051dc8..e445f54 100644
 +    code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec, web=buildbot(BUILT))
      assert code == 0  # a change isn't Broken
      assert out.endswith('  Gone (1):\n    option app_b (was "Label")\n  Changed (1):\n    option app_a: default "off" -> "on" (options.h:2)\n')
-@@ -729,5 +738,5 @@ def test_cores_scan_and_accept_carry_the_options(tmp_path):
+@@ -729,5 +739,5 @@ def test_cores_scan_and_accept_carry_the_options(tmp_path):
  def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(tmp_path):
      spec = replace(CORE, options=Options("options.h"))
 -    run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec)
 +    run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec, web=buildbot(BUILT))
      now = with_options("app_a", "app_a", name="App2")
      code, out, _err = run_cores(tmp_path, now, "scan", spec=spec)
-@@ -737,4 +746,32 @@ def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(
+@@ -737,4 +747,32 @@ def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(
  
  
 +def test_an_option_the_built_core_lacks_stops_the_scan_and_accept(tmp_path):
 +    spec = replace(CORE, options=Options("options.h"), build="app_gles3")
 +    web = buildbot(b"\0app_a\0", build="app_gles3")
 +    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b", name="App2"), "scan", spec=spec, web=web)
-+    assert code == 1 and "  Scanner problem (1):\n    1 option not in the built core app_gles3 (2026-12-25): app_b (options.h:3). The commit read is from 2026-12-20" in out
++    assert code == 1 and "  Scanner problem (1):\n    1 option not in the built core app_gles3 (2026-12-25): app_b (options.h:3). The core doesn't hold master-, the commit read, but that was made on 2026-12-20" in out
 +    assert (tmp_path / "var" / "sources" / "cores").is_dir()
 +    code, _out, err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec, web=web)
 +    assert code == 1 and "reap-scan: error: 1 option not in the built core app_gles3" in err and not (tmp_path / "data" / "cores").exists()
@@ -916,7 +1037,7 @@ index e051dc8..e445f54 100644
 Which options a core's build declares rests on what a person judged of its build files. An option's key is a text in the
 built core, so a key that is or isn't there tests that judgement. It's evidence and no proof: a core may ask RetroArch for
 an option it doesn't declare, and the buildbot builds nightly, so its core may be older than the source. Each finding says
-which of the two its core shows."""
+what its core shows of that."""
 
 from __future__ import annotations
 
@@ -954,6 +1075,10 @@ class BuiltCore:
                 return True
         return False
 
+    def ends(self, key: str) -> bool:
+        """Whether a key ends some text of the core, its own or a longer one's."""
+        return key.encode() + b"\0" in self.data
+
 
 class BuiltCores:
     """The buildbot's cores, each downloaded once and kept under `folder`, reap-scan's own, until the buildbot has a newer one."""
@@ -961,18 +1086,26 @@ class BuiltCores:
     def __init__(self, http: Http, folder: Path) -> None:
         self._http, self._folder = http, Path(folder)
         self._index = IndexCache(http)
+        self._down = ""  # why the index can't be read: asked once, not again for each core of a scan
 
     def get(self, build: str) -> BuiltCore:
+        if self._down:
+            raise ScanError(self._down)
         try:
             listed = self._index.build(ABI, build)
-            if listed is None:
-                raise ScanError(f"the buildbot has no {ABI} build {build}")
-            crc, day = listed
-            path = fetch_core(self._http, self._folder, ABI, build, crc)
-            return BuiltCore(build, datetime.date.fromisoformat(day), path.read_bytes())
-        except ScanError:
-            raise
-        except (ReapError, OSError, ValueError) as exc:  # ValueError: a day the index doesn't write as one
+        except ReapError as exc:
+            self._down = str(exc)
+            raise ScanError(self._down) from exc
+        if listed is None:
+            raise ScanError(f"the buildbot has no {ABI} build {build}")
+        crc, written = listed
+        try:
+            day = datetime.date.fromisoformat(written)
+        except ValueError as exc:
+            raise ScanError(f"the buildbot's index gives {build} the day {written!r}, which isn't a date") from exc
+        try:
+            return BuiltCore(build, day, fetch_core(self._http, self._folder, ABI, build, crc).read_bytes())
+        except (ReapError, OSError) as exc:
             raise ScanError(str(exc)) from exc
 
 
@@ -988,22 +1121,23 @@ def check(read: OptionsReading, core: BuiltCore, commit: str, committed: datetim
     """Every option the build was judged to declare is looked for in the built core, and every one it was judged not to.
     `commit` is the source's, and `committed` when it was made."""
     problem = note = None
-    missing = {key: where for key, where in read.where.items() if not core.holds(key)}
-    if len(missing) == len(read.where) > 1:
-        problem = (
-            f"none of the {len(missing)} options' names is in the built core {core.build} ({core.day}), the first {next(iter(missing))} "
-            f"({next(iter(missing.values()))}): the start they share is read wrong, or this isn't the core's build"
-        )
-    elif missing:
-        problem = (
-            f"{_count(len(missing), 'option')} not in the built core {core.build} ({core.day}): {_listed(missing.items())}. "
-            f"{_lag(core, commit, committed, 'a name the Options settles is settled wrong')}"
-        )
+    missing = {
+        key: f"{where}, there only as the end of a longer text" if core.ends(key) else where
+        for key, where in read.where.items() if not core.holds(key)
+    }
+    if missing:
+        what = f"{_count(len(missing), 'option')} not in the built core {core.build} ({core.day}): {_listed(missing.items())}"
+        wrong = "a name the Options settles is settled wrong, or the list read isn't the one built"
+        if len(missing) == len(read.where) > 1:
+            what = f"none of the {len(missing)} options' names is in the built core {core.build} ({core.day}), the first {_listed([next(iter(missing.items()))])}"
+            wrong = "the start they share is read wrong, or this isn't the core's build"
+        problem = f"{what}. {_lag(core, commit, committed, wrong)}"
     unlisted = [(key, where) for key, where in read.left_out.items() if core.holds(key)]
     if unlisted:
+        wrong = "the core asks for it by name, and the Options lists it in `by_name` with the line, or a name the Options settles is settled wrong"
         note = (
             f"{_count(len(unlisted), 'option')} the build was judged not to declare, and the built core {core.build} ({core.day}) holds the name: {_listed(unlisted)}. "
-            f"{_lag(core, commit, committed, 'the core asks for it by name, and the Options lists it in `by_name` with the line, or a name the Options settles is settled wrong')}"
+            f"{_lag(core, commit, committed, wrong)}"
         )
     return Checked(problem, note)
 
@@ -1014,13 +1148,14 @@ def _listed(keys: Iterable[tuple[str, str]]) -> str:
 
 def _lag(core: BuiltCore, commit: str, committed: datetime.datetime, wrong: str) -> str:
     """Whether the core may be older than the source, and what follows. Most cores hold the start of the commit they were built
-    from, in their version. For another, the day it was built says it, a day either way, since the index gives no hour."""
-    if commit[:7].encode() in core.data:
-        return f"The core holds {commit[:7]}, the commit read, so it isn't older than the source: {wrong}"
-    day = committed.date()
+    from, in their version, which settles it. For another, the day it was built is weaker evidence: the index gives no hour, so
+    a day either way counts, and a commit can be pushed long after it was made."""
+    short, day = commit[:7], committed.date()
+    if re.search(rb"(?<![0-9a-f])" + short.encode(), core.data):
+        return f"The core holds {short}, the commit read, so it isn't older than the source: {wrong}"
     if day < core.day - datetime.timedelta(days=1):
-        return f"The commit read is from {day}, before the core was built, so the core isn't older than the source: {wrong}"
-    return f"The commit read is from {day}, and the core doesn't hold {commit[:7]}, so it may be older than the source: scan again once the buildbot has built it, and if this stays, {wrong}"
+        return f"The core doesn't hold {short}, the commit read, but that was made on {day}, before the core was built, so unless it was pushed later the core isn't older than the source: {wrong}"
+    return f"The core doesn't hold {short}, the commit read, which was made on {day}, so it may be older than the source: scan again once the buildbot has built it, and if this stays, {wrong}"
 ````
 
 ````diff
