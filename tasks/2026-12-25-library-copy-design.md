@@ -1,7 +1,7 @@
 # Copying a game library as part of a reap run: the design
 
 ## Status: Done
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:53 CST
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:51 CST
 The design view is written, reviewed and revised; the user made its five decisions and approved it for building
 ("Approved"). Nothing is built: this thread wrote the design only.
 
@@ -170,7 +170,7 @@ Not applied: nothing. One thing it could not check and neither could I: how long
 - 2026-12-25 18:48 CST — the user answered both cards; the answers are in the plan and above. Leftovers are in
   `tasks/backlog.md`.
 
-- 2026-12-25 18:53 CST — asked whether the design is approved to build, the user answered "Approved".
+- 2026-12-25 18:51 CST — asked whether the design is approved to build, the user answered "Approved".
 
 ## Open / blocked
 - Building is approved and not started. It is the orchestration session's to start, piece 1 first, in copy-library. The
