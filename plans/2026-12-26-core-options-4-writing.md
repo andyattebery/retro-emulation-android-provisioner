@@ -281,7 +281,7 @@ suite covers what is moved.
 
 - [ ] **Step 1: Extract this task's diff.** `python3 {extract} 2 > task2.diff`, with the script under "How to apply a block".
 - [ ] **Step 2: Apply it.** `git apply task2.diff`.
-- [ ] **Step 3: The whole suite** on 3.13. Expected: 3207 passed, 1 skipped.
+- [ ] **Step 3: The whole suite** on 3.13. Expected: 3208 passed, 1 skipped.
 - [ ] **Step 4: Commit.** `git commit -m "A file reap makes can start as another one, and two helpers of the per-core files stand alone"`, a subject line only.
 
 ````diff
