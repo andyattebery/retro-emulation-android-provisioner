@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: Done
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:24 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 20:13 CST
 Both pieces are built and tested on this branch, not merged. No device has shown either (`docs/topics/devices.md`, checks 20, 42 and 65).
 
 ## Goal
@@ -109,6 +109,18 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   (backlog). Seven one-line faults put in the new code each failed a test. `scan --reviewed` reproduces the stored scans of
   armsx2, hakux, melonds and watermelonds. Open check 65 is new; the backlog lost its line on ARMSX2's settings copy and gained two.
   2822 passed, 1 skipped on 3.13 and 3.11.
+
+- 2026-12-25 20:13 CST: The branch review's fixes, on `e415c31`. A raw key can't set a button of a by-hand layout, nor any key of hakuX's or the
+  DS apps' binds files; that replaces leaving a raw key's slot out of the layout line, which left a wrong bind unsaid once the raw
+  key went. ARMSX2's four functions from a save to its settings copy are compared whole, with the folder it goes in and each
+  setting's own default in `fromJson`; hakuX's binds file is looked for in both its functions, with no map shipped for a pad. The
+  review's altered lines, put in the real sources, each stop the scan now. `null` or a list above a key in a settings copy reads as
+  no copy, a file nested too deeply is refused, and a number shows six places at most. `binds` are by hand exactly where the file
+  is the app's own, with one line for the layout. Said as limits, not built: a layout line's record is its text, so a controller
+  mode changed and changed back can leave buttons wrong with no line (backlog, piece 3a), and an old settings copy is read after
+  a move reap can't see. Not covered by the comparison: `backupFile`, looked at by its two lines alone, and what `forEdit` filters
+  out. The stored scans of armsx2, hakux, melonds and watermelonds are unchanged and reproduced. 2933 passed, 1 skipped on 3.13
+  and 3.11.
 
 ## Open / blocked
 - Merging the branch.

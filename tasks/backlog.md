@@ -488,6 +488,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `written` has conditions (WatermelonDS's), since nothing judges them against the app's private keys (`_copy_shows` in
   `src/reap/settings/step.py`); a copy whose folder hangs on such keys has no way to be located (`in`); and nothing tells which copy
   is this install's own. (plans/2026-12-25-private-apps-pieces-1-2.md, "What differs from the approved design")
+- 2026-12-25 private apps, pieces 1 and 2 → the plan for piece 3a, which adds records of what reap asked an app for: record what each
+  slot of a by-hand layout was asked to send beside the line's text. The text is in positions, so a change of
+  `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
+  (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
   reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
@@ -724,8 +728,9 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   moves by a first-run pick, from the earlier project; ARMSX2's turned out to be the folder picker with a grant. ARMSX1
   and ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
 - 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
-  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
-  for on each volume. (tasks/2026-12-22-armsx2-research.md)
+  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states, and reads a settings copy left there:
+  a setting of yours done on the card is then listed on every run until the old `armsx2-settings.json` is deleted. The marker
+  could be looked for on each volume. (tasks/2026-12-22-armsx2-research.md; docs/topics/writing.md, "Reading a setting back")
 - 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
   takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run → `places.py`: a place whose app keeps its grant after moving back to its default folder reads as

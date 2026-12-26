@@ -255,8 +255,12 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
 - **What isn't read back:** an instruction that names no key, such as a hotkey's; a by-hand button layout; and a folder to pick
   or set, which goes by [where the place is now](#where-a-place-is-now). A raw key the stored scan has no name for keeps its
   note ([An app's own keys](#an-apps-own-keys)).
-- **One limit:** a data folder moved back to the app's own leaves its old settings copy behind, and the app keeps its grant on
-  that folder, so reap takes the data to be there still and reads the old copy.
+- **Two limits:** reap reads an old copy where the data has moved and reap can't see it. What it then lists goes by the old
+  copy: a setting of yours you have done since is listed on every run. Delete the old `armsx2-settings.json` and it ends.
+  - A data folder moved back to the app's own leaves its old copy behind, and the app keeps its grant on that folder, so reap
+    takes the data to be there still.
+  - ARMSX2's setup can put its data in the SD card's own `Android/data`, with no pick reap could see, so reap reads the copy
+    left in the internal folder, where there is one.
 
 ### An app's own keys
 
@@ -633,6 +637,10 @@ each `<label>` the app's own name for the slot's key (a slot's several keys are 
 - **It's listed only where the app doesn't have the layout already:** when every slot's key starts, by its stored default, as
   what its position sends here, there is nothing to do, and the line is listed only to undo one listed before. A key with no
   stored default counts as different.
+- **What reap can't tell:** it records the line's text, which is in positions, not the keycodes behind them. When
+  `device.controller_mode` changes and changes back, or changes under a layout whose line was never listed, buttons you set by
+  hand in the app send other keycodes, and the line may not be listed though the layout is now wrong. It's listed again
+  when its text changes.
 - **It names every slot** the encoder can write here, not only the ones that differ, so its text says the whole layout you want.
 - **On a model with no controller facts** reap can't tell what the app starts with, so the line is listed. It names positions,
   which need no facts.
