@@ -85,6 +85,7 @@ def test_an_option_in_the_config_leaves_the_system_with_no_size_and_a_second_pla
     ({ONE_FILE: opt(**{OVERSCAN: "full"})}, b"", FULL),  # what a core's first file starts from
     ({ONE_FILE: opt(**{OVERSCAN: "full"}), GENESIS: b""}, b"", None),
     ({ONE_FILE: opt(**{OVERSCAN: "full"}), GENESIS: b""}, b'global_core_options = "true"\n', FULL),
+    ({ONE_FILE: b"", GAME_GEAR: opt(**{OVERSCAN: "full"})}, b'global_core_options = "true"\n', FULL),  # a folder's file is read all the same
     ({GAME_GEAR: opt(**{OVERSCAN: "full", "genesis_plus_gx_gg_extra": "enabled"})}, b"", f"{UNKNOWN} with genesis_plus_gx_gg_extra at 'enabled' and {OVERSCAN} at 'full'"),
 ])
 def test_an_option_set_in_retroarchs_menu_counts_the_same_from_the_file_its_games_use(tmp_path, files, cfg, found):
@@ -139,6 +140,18 @@ def test_a_system_that_shares_its_cores_file_goes_by_that_file(tmp_path):
             f"the size pokemini draws nintendo_pokemon_mini at isn't known with {scale} at '5x'", "nintendo_pokemon_mini")
 
 
+@pytest.mark.parametrize("own, one, cfg, found", [
+    ("5x", "4x", "", "5x"), ("4x", "5x", "", None), ("5x", "4x", 'game_specific_options = "false"\n', None), ("4x", "5x", 'game_specific_options = "false"\n', "5x"),
+])
+def test_a_shared_file_is_its_folders_where_the_app_keeps_every_cores_options_in_one(tmp_path, own, one, cfg, found):
+    path, scale = f"{CONFIG}/PokeMini/PokeMini.opt", "pokemini_video_scale"
+    files = {path: opt(**{scale: own}), ONE_FILE: opt(**{scale: one})}
+    b = handheld(tmp_path, NONE + "systems: {nintendo_pokemon_mini: {enabled: true}}\n", files, f'global_core_options = "true"\n{cfg}'.encode())
+    plan = plan_of(b)
+    assert said(plan) == (note(f"the size pokemini draws nintendo_pokemon_mini at isn't known with {scale} at '5x'", "nintendo_pokemon_mini") if found else [])
+    assert len(whole(plan)) == (0 if found else 1)
+
+
 def test_a_system_with_no_one_size_says_so_only_where_an_option_gives_it_another(tmp_path):
     path, mode = f"{CONFIG}/YabaSanshiro/YabaSanshiro.opt", "yabasanshiro_resolution_mode"
     config = NONE + "systems: {sega_saturn: {enabled: true}}\n"
@@ -173,7 +186,8 @@ def test_an_options_file_reap_cant_read_leaves_no_size_and_fails_nothing_of_its_
 
 
 def test_before_retroarchs_first_run_nothing_is_said_of_a_size(tmp_path):
-    b = handheld(tmp_path, game_gear(core=f"{OVERSCAN}: full"))
+    b = handheld(tmp_path, game_gear(core=f"{OVERSCAN}: full"), {GENESIS: opt(**{OVERSCAN: "left/right"})})
     del b.dev.remote_files[CFG_PATH]
     plan = plan_of(b)
+    assert GENESIS not in b.dev.reads
     assert said(plan) == [] and sum("follow on a later run" in each for each in plan.notes) == 1

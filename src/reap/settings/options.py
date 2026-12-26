@@ -340,7 +340,10 @@ class CoreOptions:
         """An option's value for a system's games once reap is done: from the first of the system's file and its core's that the app
         reads here and that is there, else from the one file for every core, else the core's default."""
         core = Scoped(library_name=scoped.library_name)
-        for scope, each in (("content_folder", scoped), ("core", core)) if scoped != core else (("core", core),):
+        levels = [("content_folder", scoped), ("core", core)]
+        if scoped == core:  # a system that shares its core's file, which the app still reads as its folder's where cores have none
+            levels = [("core", core), ("content_folder", replace(core, content_folder=core.library_name))]
+        for scope, each in levels:
             if scope not in self.places or scope in self.off:
                 continue
             if name in self.comes_to.get(each, {}):

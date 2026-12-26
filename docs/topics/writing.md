@@ -746,7 +746,7 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
 - **A system whose frame size an option has changed** ([settings.md](settings.md#values-reap-works-out)) is treated the same, and the note names each such
   option with its value: `retroarch (systems.sega_game_gear) display.integer_scale: the size genesis_plus_gx draws sega_game_gear at isn't known with
   genesis_plus_gx_overscan at 'full'`. Where reap can't read the options file that would say, the note ends `isn't known: reap can't read <file>`; the plan
-  fails for it only where your config names an option of that core. reap reads these files for a core whose size goes by an option, whether or not your config names one.
+  fails for it only where your config names an option of that core, or named one that is still on record. reap reads these files for a core whose size goes by an option, whether or not your config names one.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
@@ -812,7 +812,7 @@ doesn't hold takes the core's default. So each file reap writes carries everythi
   note that counts them.
 - **With `game_specific_options` false** RetroArch reads no folder's file. reap writes none and changes none, and one note names the systems that want
   a value their core's file doesn't give.
-- **With `global_core_options` true** RetroArch keeps every core's options in its one file, which reap doesn't write. No option is written, and one note
+- **With `global_core_options` true** RetroArch keeps every core's options in its one file, which reap doesn't write, but for a folder's or a game's file that is there. No option is written, and one note
   names the cores and systems whose options that leaves out. Both switches are judged as this run leaves them, one you set under
   `apps.retroarch.raw` included.
 - **A file made in RetroArch's own folder under `Android/data`,** where its config folder is without storage access, is one RetroArch can't save over

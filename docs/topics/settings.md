@@ -526,7 +526,7 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   bounds this answer only: a number you write is written as you wrote it.
 
 A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note, unless the share is 0 or the
-picture is stretched, which need no size. There are two such cases:
+picture is stretched, which need no size. There are three such cases:
 
 - **the core has no stored size for the system;**
 - **an option the size goes by isn't at the value the size was read at** ([scanning.md](scanning.md#native-sizes)). What counts is the value the system's games
@@ -534,7 +534,8 @@ picture is stretched, which need no size. There are two such cases:
   ([writing.md](writing.md#retroarchs-core-options-files)), else the core's default. So Genesis Plus GX's borders turned on in RetroArch's menu count
   as they do in your config, and an option reap leaves as you changed it on the device counts as the device has it. A game's own options file
   isn't looked at. Any value but the one the size was read at counts, one that wouldn't change the size included, and one reap doesn't have among the option's
-  choices, which a newer core may have.
+  choices, which a newer core may have;
+- **reap can't read the options file that would say.**
 
 Otherwise, where a rule has nothing to go by, the setting is left alone:
 

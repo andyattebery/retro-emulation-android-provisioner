@@ -743,9 +743,11 @@ def test_a_frame_read_at_an_options_default_stops_the_scan_once_the_default_is_a
     accepted = load_core(tmp_path / "data" / "cores", "app")
     assert code == 0 and accepted.native == {"gb": CoreFrame(Native((160, 144), 1.111), {"app_a": "off"})}
     now = with_options("app_a", default="on")
-    code, out, _err = run_cores(tmp_path, now, "scan", spec=spec, web=buildbot(BUILT))
+    wider = replace(spec, native={"gb": replace(frame, width=Stated(320, frame.width.rests_on))})
+    code, out, _err = run_cores(tmp_path, now, "scan", spec=wider, web=buildbot(BUILT))
     said = 'the size app draws gb at is the one with app_a at "off", and its default is "on" now (options.h:2)'
-    assert code == 1 and said in out and '  Changed (1):\n    option app_a: default "off" -> "on"' in out  # and nothing of the frame
+    assert code == 1 and said in out and '  Changed (1):\n    option app_a: default "off" -> "on"' in out
+    assert "native gb" not in out  # nothing of the frame, which would show as another size
     code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=spec, web=buildbot(BUILT))
     assert code == 1 and said in err and load_core(tmp_path / "data" / "cores", "app") == accepted
     code, out, _err = run_cores(tmp_path, with_options("app_a", "app_a"), "scan", spec=spec, web=buildbot(BUILT))
