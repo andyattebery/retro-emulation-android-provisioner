@@ -1,13 +1,14 @@
-"""Each core's stored facts, reap/data/cores/<core>.scan.json: its library_name and the frame it draws each system at,
-written and refused the way the stored scan is."""
+"""Each core's stored facts, reap/data/cores/<core>.scan.json: its library_name, the frame it draws each system at and its
+own options, written and refused the way the stored scan is."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from reap.appdata.common import _json, _lines, _record, _text_field, _write_atomic
+from reap.appdata.common import _built, _json, _lines, _record, _text_field, _write_atomic
 from reap.appdata.native import Native, native_from, native_json
 from reap.errors import ConfigError
 
@@ -30,17 +31,56 @@ class CoreSource:
 
 
 @dataclass(frozen=True)
+class CoreOption:
+    """One of a core's own options, as its Android arm64 build declares it. `label` is its plain name in RetroArch's menu,
+    not the shorter one shown under a category. `values` holds its choices in the core's order, each with the menu's word
+    for it, or None. `default` is the choice RetroArch starts at. `open` says the core makes its choices when it runs, so
+    `values` isn't the whole of them, and may hold none."""
+
+    label: str
+    default: str
+    values: tuple[tuple[str, str | None], ...]
+    open: bool = False
+
+    def __post_init__(self) -> None:
+        _text_field("label", self.label)
+        _text_field("default", self.default)
+        if not isinstance(self.open, bool):
+            raise ValueError(f"open is true or left out, not {self.open!r}")
+        for choice in self.values:
+            if not (isinstance(choice, tuple) and len(choice) == 2 and isinstance(choice[0], str) and (choice[1] is None or isinstance(choice[1], str))):
+                raise ValueError(f"a choice is its value and its label, or null, not {choice!r}")
+        names = [value for value, _label in self.values]
+        if len(set(names)) != len(names):
+            raise ValueError("a choice is listed twice")
+        if not self.open and (len(names) < 2 or self.default not in names):
+            raise ValueError("an option that isn't open has two choices or more, its default among them")
+
+
+def option_json(option: CoreOption) -> dict[str, Any]:
+    data: dict[str, Any] = {"label": option.label, "default": option.default, "values": [list(choice) for choice in option.values]}
+    return {**data, "open": True} if option.open else data
+
+
+def _option_from(data: Any, path: str) -> CoreOption:
+    _record(data, path, ("label", "default", "values"), ("open",))
+    if not isinstance(data["values"], list) or not all(isinstance(choice, list) for choice in data["values"]):
+        raise ValueError(f"{path}: values: expected a list of pairs, not {data['values']!r}")
+    return _built(path, CoreOption, data["label"], data["default"], tuple(tuple(choice) for choice in data["values"]), data.get("open", False))
+
+
+@dataclass(frozen=True)
 class StoredCore:
     """A core's stored facts: its library_name, which RetroArch names the core's config, remap and options folders
     after, read from retro_get_system_info, and `native`, the frame it draws each of reap's systems at, None for a system
-    with no one size; a system with no entry wasn't read. `options` is reserved for the core's options, which aren't read
-    yet, so it is None. `reap-scan cores accept` writes it, and Apps.core gives it to the settings step."""
+    with no one size; a system with no entry wasn't read. `options` holds the core's own options by key, None for a core
+    whose options aren't read. `reap-scan cores accept` writes it, and Apps.core gives it to the settings step."""
 
     core: str
     source: CoreSource
     library_name: str
     native: dict[str, Native | None] = field(default_factory=dict)
-    options: None = None
+    options: dict[str, CoreOption] | None = None
 
     def __post_init__(self) -> None:
         _text_field("core", self.core)
@@ -50,16 +90,25 @@ class StoredCore:
                 raise ValueError(f"native: a system id is non-empty text, not {system!r}")
             if native is not None and not isinstance(native, Native):
                 raise ValueError(f"native.{system} is a size and an aspect, or null, not {native!r}")
-        if self.options is not None:
-            raise ValueError(f"options is null until core options are read, not {self.options!r}")
+        if self.options is None:
+            return
+        if not isinstance(self.options, dict) or not self.options:
+            raise ValueError(f"options is a map of the core's options, or null when they aren't read, not {self.options!r}")
+        for key, option in self.options.items():
+            if not isinstance(key, str) or not key:
+                raise ValueError(f"options: a key is non-empty text, not {key!r}")
+            if not isinstance(option, CoreOption):
+                raise ValueError(f"options.{key} is an option, not {option!r}")
 
 
 def dump_core(s: StoredCore) -> str:
     """The facts as data/cores/<core>.scan.json holds them: format, core, source, library_name, native (one system per line),
-    options."""
+    options (one per line)."""
     source = {"repository": s.source.repository, "branch": s.source.branch, "commit": s.source.commit}
     systems = [f"{_json(system)}: {_json(native_json(native))}" for system, native in sorted(s.native.items())]
     native = ['  "native": {', *_lines(systems), "  },"] if systems else ['  "native": {},']
+    listed = [f"{_json(key)}: {_json(option_json(option))}" for key, option in sorted(s.options.items())] if s.options else []
+    options = ['  "options": {', *_lines(listed), "  }"] if listed else ['  "options": null']
     lines = [
         "{",
         f'  "format": {CORE_FORMAT},',
@@ -67,7 +116,7 @@ def dump_core(s: StoredCore) -> str:
         f'  "source": {_json(source)},',
         f'  "library_name": {_json(s.library_name)},',
         *native,
-        f'  "options": {_json(s.options)}',
+        *options,
         "}",
     ]
     return "\n".join(lines) + "\n"
@@ -98,7 +147,10 @@ def load_core(cores_dir: Path, core: str) -> StoredCore | None:
         if not isinstance(data["native"], dict):
             raise ValueError(f"native: expected a map, not {data['native']!r}")
         native = {system: native_from(value, f"native.{system}") for system, value in data["native"].items()}
-        stored = StoredCore(data["core"], source, data["library_name"], native, data["options"])
+        options = data["options"]
+        if isinstance(options, dict):
+            options = {key: _option_from(value, f"options.{key}") for key, value in options.items()}
+        stored = StoredCore(data["core"], source, data["library_name"], native, options)
     except ValueError as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     if stored.core != core:
