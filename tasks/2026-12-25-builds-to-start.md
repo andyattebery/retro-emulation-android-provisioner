@@ -1,8 +1,8 @@
 # Two approved builds waiting to be started
 
-## Status: Not started
-Started: 2026-12-25 18:54 CST · Updated: 2026-12-25 18:54 CST
-The user said "Start" on 2026-12-25. The orchestration session could not start them: over Remote Control, a session that
+## Status: In progress
+Started: 2026-12-25 18:54 CST · Updated: 2026-12-25 19:01 CST
+Core options piece 1 is started (see Progress); the copy-library build is not. The user said "Start" on 2026-12-25. The orchestration session could not start them: over Remote Control, a session that
 another session started can't start sessions. Start them from a session the user opened themselves, or in the desktop app.
 
 ## Goal
@@ -33,6 +33,10 @@ then the build with Opus subagents and a fresh review. Each reports its branch; 
 
 ## Progress
 - 2026-12-25 18:54 CST: written when the two starts were refused.
+- 2026-12-25 19:01 CST: core options piece 1 started by the first orchestrator ("Project status") on the user's "Start": session
+  `local_2929428a-592b-4d3b-96ed-81c4a92e0ac5`, Opus, branch slug `core-options-reader`. It messages the orchestration
+  session with its branch and final commit. The copy-library build was refused there too: over Remote Control the app
+  can't start a session in another folder.
 
 ## Open / blocked
-- Waits on a session the user opened, or the desktop app, to start the two threads.
+- The copy-library build (brief 2) waits on the user starting it in the desktop app, in `~/Projects/retro-emulation-library-copy`.
