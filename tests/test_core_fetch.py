@@ -5,8 +5,8 @@ import zlib
 
 import pytest
 
-from reap.cores.fetch import fetch_core
-from reap.cores.index import core_url
+from reap.buildbot.fetch import fetch_core
+from reap.buildbot.index import core_url
 from reap.errors import CoreError, ReapError
 from reap.net import Http
 from tests.apkbuild import make_zip

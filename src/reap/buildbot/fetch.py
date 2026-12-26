@@ -9,7 +9,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from reap.cores.index import core_url
+from reap.buildbot.index import core_url
 from reap.errors import CoreError, NetError
 from reap.net import Http
 

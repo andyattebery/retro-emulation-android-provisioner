@@ -1,6 +1,6 @@
 import pytest
 
-from reap.cores.index import BUILDBOT, IndexCache, choose_build, parse_index
+from reap.buildbot.index import BUILDBOT, IndexCache, choose_build, parse_index
 from reap.errors import CoreError
 from reap.net import Http
 from tests.fakenet import FakeWeb
@@ -32,6 +32,12 @@ def test_gles2_device_falls_back():
 def test_a_build_missing_from_the_index_is_skipped():
     assert choose_build([{"id": "nope"}, {"id": "snes9x"}], parse_index(INDEX), 3) == ("snes9x", "d6b5c36e")
     assert choose_build([{"id": "nope"}], parse_index(INDEX), 3) is None
+
+
+def test_a_build_gives_its_crc_and_its_day():
+    cache = IndexCache(Http(transport=FakeWeb({f"{BUILDBOT}/arm64-v8a/.index-extended": INDEX})))
+    assert cache.build("arm64-v8a", "mupen64plus_next_gles3") == ("052910a4", "2026-10-12")
+    assert cache.build("arm64-v8a", "mupen64plus_next") is None
 
 
 def test_index_is_fetched_once_per_abi_per_run():

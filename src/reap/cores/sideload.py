@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from reap.cores.index import SUFFIX
+from reap.buildbot.index import SUFFIX
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 

@@ -7,7 +7,7 @@ import pytest
 
 from reap import cli
 from reap.config.builtin import load_builtin
-from reap.cores.index import BUILDBOT
+from reap.buildbot.index import BUILDBOT
 from reap.errors import DeviceError
 from reap.obtainium.link import SCRIPT
 from reap.pack.fetch import PACK_API
