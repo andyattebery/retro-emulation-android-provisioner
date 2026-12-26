@@ -10,6 +10,7 @@ At the release's commit it reads:
 - the four Kotlin setting enums and Settings.kt: the keys only the Android app declares. A sweep of the app's code finds
   any other file that reads or writes a setting;
 - Core/HW/GCPadEmu.{h,cpp} and InputCommon/ControllerEmu: the keys of one emulated GameCube pad, for its four ports;
+- Core/HotkeyManager.{h,cpp} and jni/HotkeyScheduler.cpp: the hotkeys, those Android acts on;
 - InputCommon/ControllerInterface: how Android's controls and pads are named, which the mapping's encoder writes;
 - DirectoryInitialization.kt, MainPresenter.kt, GameFileCache.kt and MainSettings.{h,cpp}: the data folder,
   the picked ROM folders, the saves, and where the GameCube's BIOS is looked for;
@@ -41,7 +42,7 @@ from reap.scan.tree import Tree
 SOURCE = "https://github.com/dolphin-emu/dolphin.git"
 BEYOND = (
     "the Wii Remotes' binds in WiimoteNew.ini, and GCKeyNew.ini, GBA.ini and FreeLookController.ini",
-    "Hotkeys.ini, which Dolphin loads on Android and nothing there acts on",
+    "Hotkeys.ini's other hotkeys, which Dolphin loads on Android and nothing there acts on",
     "the controller profiles under Config/Profiles/",
     "Dolphin.ini's [USB Keyboard] Layout and its [<shader>-options] sections, which their own code reads from the file",
     "Config/TimePlayed.ini, the hours each game was played",
@@ -104,6 +105,9 @@ MEMMAP = f"{CORE}Core/HW/Memmap.h"
 GCPAD = f"{CORE}Core/HW/GCPad.cpp"
 GCPAD_EMU = f"{CORE}Core/HW/GCPadEmu.cpp"
 GCPAD_EMU_H = f"{CORE}Core/HW/GCPadEmu.h"
+HOTKEYS = f"{CORE}Core/HotkeyManager.cpp"
+HOTKEYS_H = f"{CORE}Core/HotkeyManager.h"
+STATE_H = f"{CORE}Core/State.h"
 INPUT_CONFIG = f"{CORE}InputCommon/InputConfig.cpp"
 EMU = f"{CORE}InputCommon/ControllerEmu/"
 CONTROLLER_EMU = f"{EMU}ControllerEmu.cpp"
@@ -118,7 +122,7 @@ CORE_DEVICE = f"{CORE}InputCommon/ControllerInterface/CoreDevice.cpp"
 CONTROLLER_INTERFACE = f"{CORE}InputCommon/ControllerInterface/ControllerInterface.cpp"
 EXPRESSIONS = f"{CORE}InputCommon/ControlReference/ExpressionParser.cpp"
 JNI = f"{APP}jni/"
-MAPPING_COMMON = f"{JNI}Input/MappingCommon.cpp"
+HOTKEY_SCHEDULER = f"{JNI}HotkeyScheduler.cpp"
 SETTINGS_KT = f"{MODEL}Settings.kt"
 LOG_SWITCH = f"{MODEL}view/LogSwitchSetting.kt"
 SETTINGS_PRESENTER = f"{PKG}features/settings/ui/SettingsFragmentPresenter.kt"
@@ -135,6 +139,7 @@ FRAMEBUFFER_MANAGER = f"{CORE}VideoCommon/FramebufferManager.cpp"
 VIDEO_INTERFACE = f"{CORE}Core/HW/VideoInterface.cpp"
 
 DOLPHIN = "Dolphin.ini"
+HOTKEYS_INI = "Hotkeys.ini"
 NO_FILE = frozenset({"SYSCONF", "Session", "GameSettingsOnly"})  # settings the config system keeps in no INI file
 SECRETS = frozenset({
     ("RetroAchievements.ini", "Achievements", "Username"),
@@ -173,9 +178,10 @@ ENUMS: dict[str, tuple[str, frozenset[str]]] = {
     "VertexLoaderType": (f"{CORE}VideoCommon/VideoConfig.h", frozenset()),
     "WiimoteSource": (f"{CORE}Core/HW/Wiimote.h", frozenset()),
 }
-# A plain C++ type: the key's type, and the width of the hexadecimal form Dolphin writes an unsigned one in.
+# A plain C++ type: the key's type, and the width of the hexadecimal form Dolphin writes an unsigned one in. A u8 has no form
+# of its own (StringUtil.h's ValueToString), so C++ takes the int's.
 PLAIN: dict[str, tuple[str, int]] = {
-    "bool": ("bool", 0), "int": ("int", 0), "s16": ("int", 0), "s32": ("int", 0), "u16": ("hex", 4), "u32": ("hex", 8),
+    "bool": ("bool", 0), "int": ("int", 0), "u8": ("int", 0), "s16": ("int", 0), "s32": ("int", 0), "u16": ("hex", 4), "u32": ("hex", 8),
     "u64": ("hex", 16), "float": ("float", 0), "std::string": ("string", 0),
 }
 KOTLIN_ENUMS = (("BooleanSetting", "bool"), ("IntSetting", "int"), ("FloatSetting", "float"), ("StringSetting", "string"))
@@ -251,6 +257,12 @@ _PAD_CONTROL = re.compile(
 _PAD_SETTING = re.compile(r"(\w+)->AddSetting(?=\()")
 _PAD_SETTING_NAME = re.compile(r'\{(?:_trans\()?"([^"]+)"')
 _PAD_ADDS = re.compile(r"\bgroups\.|\bAdd\w*\s*[(<]|\bnew\b")
+_HOTKEY_LABEL = re.compile(r'_trans\("([^"]+)"\)')
+_HOTKEY_GROUP = re.compile(r'\{_trans\("([^"]+)"\), (HK_\w+), (HK_\w+)(?:, true)?\}')
+_HOTKEY_LISTS = re.compile(r"std::vector<int> hotkeys(?=\{)|hotkeys\.insert\(hotkeys\.end\(\),\s*(?=\{)")
+_HOTKEY_LOOP = re.compile(r"for \(u32 i = 0; i < State::NUM_STATES; \+\+i\)\s*hotkeys\.push_back\((HK_\w+) \+ i\);")
+_HOTKEY_REST = "{ static const std::vector<int> supported = [] { return hotkeys; }(); return supported; }"
+_STATES = re.compile(r"^static const u32 NUM_STATES = (\d+);", re.MULTILINE)
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"')
 _TARGET = re.compile(r"^\s*targetSdk = (\d+)")
 _MAJOR = re.compile(r'^set\(DOLPHIN_VERSION_MAJOR "(\d{4})"\)')
@@ -321,6 +333,7 @@ def scan(tree: Tree) -> Scan:
     _kotlin_keys(read, set(files.values()), keys, where)
     _sweep_app(tree)
     _pad_keys(read, files["GCPad"], keys, where)
+    _hotkeys(read, keys, where)
     for file, *key in sorted(SECRETS - {(key.file, *key.key) for key in keys}):
         raise ScanError(f"{file} {'/'.join(key)} is gone, and what replaced it may be a secret")
     _control_names(read)
@@ -682,9 +695,8 @@ def _kotlin_key(arguments: list[str], kind: str, names: dict[str, str], files: s
 
 
 def _sweep_app(tree: Tree) -> None:
-    """The rest of the app's code reads and writes no setting, and names no hotkey but where it saves their file: the
-    mapping says Dolphin has none on Android, and nothing else would show that changing. The two files that make a
-    setting from any key make only a log type's switch and a game's controller profile."""
+    """The rest of the app's code reads and writes no setting. The two files that make a setting from any key make only a
+    log type's switch and a game's controller profile."""
     for path in (LOG_SWITCH, SETTINGS_PRESENTER):
         source = _plain(tree.read, path)
         made = [match.span() for match in _AD_HOC.finditer(source.text)]
@@ -697,8 +709,6 @@ def _sweep_app(tree: Tree) -> None:
         for number, line in enumerate(tree.read(path).splitlines(), 1):
             if path not in CONFIG_USERS and _CONFIG_USE.search(line):
                 raise ScanError(f"{path}:{number}: a setting is read or written in a file this scanner doesn't know")
-            if path != MAPPING_COMMON and "hotkey" in line.lower():
-                raise ScanError(f"{path}:{number}: the Android app names hotkeys now, and reap's mapping says it has none")
 
 
 # --- the GameCube pad --------------------------------------------------------------------------------
@@ -831,6 +841,83 @@ def _pad_tokens(read: Callable[[str], str]) -> None:
             raise ScanError(f"{path}: {written} calls write a key, and this scanner knows {sets}")
 
 
+# --- the hotkeys -------------------------------------------------------------------------------------
+
+
+def _hotkeys(read: Callable[[str], str], keys: list[Key], where: dict[str, str]) -> None:
+    """Hotkeys.ini: one section, with the pad's Device and, for each hotkey Android acts on, its expression and its Range,
+    named as a pad's controls are. None is bound by default there."""
+    names = [name for name, _number in enum(_cpp(read, HOTKEYS_H).text.split("\n"), "Hotkey", HOTKEYS_H)][:-1]  # the last counts them
+    source = _cpp(read, HOTKEYS)
+    context = "the hotkeys"
+    device = source.at('s_config("Hotkeys", _trans("Hotkeys"), "Hotkeys", "Hotkeys");', context)
+    for token in ('return "Hotkeys";', "new ControllerEmu::Buttons(s_groups_info[group].name)", "AddInput(ControllerEmu::Translatability::Translate, s_hotkey_labels[key]);"):
+        source.at(token, context)
+    if (bound := source.text.find("SetExpression(")) >= 0:
+        raise ScanError(f"{HOTKEYS}:{source.line(bound)}: a hotkey now has a default bind on Android")
+    source.at("s_hotkey_labels{{", context)
+    start = source.text.index("s_hotkey_labels{{") + len("s_hotkey_labels{")
+    end = _closing(source, start)
+    labels = []
+    for label in _arguments(source, start, end):
+        match = _HOTKEY_LABEL.fullmatch(label)
+        if match is None:
+            raise ScanError(f"{HOTKEYS}:{source.line(source.text.index(label, start))}: can't read this hotkey's label")
+        labels.append(match.group(1))
+    if len(labels) != len(names):
+        raise ScanError(f"{HOTKEYS}: {len(labels)} labels for {len(names)} hotkeys")
+    lines = [source.line(match.start()) for match in _HOTKEY_LABEL.finditer(source.text, start, end)]
+    source.at("s_groups_info = {", context)
+    start = source.text.index("{", source.text.index("s_groups_info = {"))
+    groups, held = {}, []
+    for match in _HOTKEY_GROUP.finditer(source.text, start, _closing(source, start)):
+        group, first, last = match.groups()
+        inside = names[names.index(first) : names.index(last) + 1] if first in names and last in names else []
+        held += inside
+        groups |= dict.fromkeys(inside, group)
+    if held != names:
+        raise ScanError(f"{HOTKEYS}: the hotkey groups don't hold each hotkey once, in order")
+    _add(keys, where, Key(HOTKEYS_INI, ("Hotkeys", "Device"), "string", ""), HOTKEYS, device)
+    for name in _acted_on(read, names):
+        label, number = labels[names.index(name)], lines[names.index(name)]
+        for path, kind, default, _number in _control(groups[name], label, "100.0", number):
+            shown = label if kind == "binding" else None
+            _add(keys, where, Key(HOTKEYS_INI, ("Hotkeys", path), kind, default, label=shown), HOTKEYS, number)
+
+
+def _acted_on(read: Callable[[str], str], names: list[str]) -> list[str]:
+    """The hotkeys Android's own scheduler acts on, which are those the app's Hotkeys screen lists: some named one by one, some
+    a run of one for each save state."""
+    states = _STATES.search(_plain(read, STATE_H).text)
+    if states is None:
+        raise ScanError(f"{STATE_H}: no number of save states")
+    signature = "const std::vector<int>& GetSupportedHotkeys()"
+    source = _cpp(read, HOTKEY_SCHEDULER, signature)
+    listed: list[tuple[str, int, int]] = []  # each hotkey named, the line, and how many it stands for
+    rest, done = "", source.text.index(signature) + len(signature)
+    for match in sorted([*_HOTKEY_LISTS.finditer(source.text), *_HOTKEY_LOOP.finditer(source.text)], key=re.Match.start):
+        end, number = match.end(), source.line(match.end())
+        if match.re is _HOTKEY_LOOP:
+            listed.append((match.group(1), number, int(states.group(1))))
+        else:
+            end = _closing(source, match.end())
+            for name in _arguments(source, match.end(), end):
+                if not re.fullmatch(r"HK_\w+", name):
+                    raise ScanError(f"{HOTKEY_SCHEDULER}:{source.line(source.text.index(name, match.end()))}: can't read this hotkey: {name}")
+                listed.append((name, source.line(source.text.index(name, match.end())), 1))
+            end = source.text.index(";", end) + 1
+        rest, done = rest + source.text[done : match.start()], end
+    if " ".join((rest + source.text[done:]).split()) != _HOTKEY_REST:
+        raise ScanError(f"{HOTKEY_SCHEDULER}:{source.line(source.text.index(signature))}: can't read the list of hotkeys")
+    for name, number, _count in listed:
+        if name not in names:
+            raise ScanError(f"{HOTKEY_SCHEDULER}:{number}: {name} isn't a hotkey of {HOTKEYS_H}")
+    acted = set(re.findall(r"\bIsHotkey\((HK_\w+)", _cpp(read, HOTKEY_SCHEDULER).text))
+    if odd := acted ^ {name for name, _number, _count in listed}:
+        raise ScanError(f"{HOTKEY_SCHEDULER}: the hotkeys listed and those acted on aren't the same: {', '.join(sorted(odd))}")
+    return [names[names.index(name) + step] for name, _number, count in listed for step in range(count)]
+
+
 def _control_names(read: Callable[[str], str]) -> None:
     """What the mapping's encoder writes and its Device template spells: a key by its name in KEYCODE_NAMES, a
     joystick's axis as `Axis 17+`, a control between backticks, and a pad as Android/<controller number>/<name>."""
@@ -872,6 +959,10 @@ def _file_places(read: Callable[[str], str], files: dict[str, str], folders: dic
             path, number = paths[file]
             places[file] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", path),))
             where[place_item(file)] = f"{FILE_UTIL}:{number}"
+    # The input code names its file after the config, in the folder the others are in.
+    named = _plain(read, INPUT_CONFIG).at('File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini"', "the hotkeys' file")
+    places[HOTKEYS_INI] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", folders["D_CONFIG_IDX"] + HOTKEYS_INI),))
+    where[place_item(HOTKEYS_INI)] = f"{INPUT_CONFIG}:{named}"
 
 
 def _folder_places(read: Callable[[str], str], folders: dict[str, str], lines: dict[str, int], defines: dict[str, str], keys: list[Key], places: dict[str, Place], where: dict[str, str]) -> None:

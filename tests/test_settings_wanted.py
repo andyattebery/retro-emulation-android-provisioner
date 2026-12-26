@@ -97,7 +97,7 @@ def test_only_a_value_you_set_is_noted_where_the_app_has_no_key_for_it():
     assert notes(wanted("ppsspp", arrangement=xbox)) == []  # its show_fps is a built-in default
     yours = eff(**{"hotkeys.show_fps": "north", "hotkeys.modifier": "none", "controls.layout": "nintendo"})  # chords and binds carry two
     assert notes(wanted("ppsspp", yours, xbox)) == ["ppsspp hotkeys.show_fps: no key for it"]
-    assert notes(wanted("dolphin", yours, xbox)) == ["dolphin: no hotkey keys"] and notes(wanted("dolphin", arrangement=xbox)) == []
+    assert notes(wanted("esde", yours, xbox)).count("esde: no hotkey keys") == 1 and notes(wanted("esde", arrangement=xbox)) == []
 
 
 def test_no_shader_is_never_noted_and_a_look_of_yours_is():  # an app with no shader block has none already
@@ -139,6 +139,20 @@ def test_watermelonds_by_hand_hotkeys_name_the_chord():
 def test_a_by_hand_hotkey_set_to_none_names_no_chord():
     got = wanted("watermelonds", eff(**{"hotkeys.menu": "none"}))
     assert [i.text for i in got if isinstance(i, Instruction)][0] == "hotkeys.menu: Settings > Input > Key mapping: Pause = none"
+
+
+def test_a_by_hand_hotkey_whose_key_the_scan_labels_names_the_chord_too():
+    facts = Facts(Build("x.y.z", None, None), "v1", {"h.ini": Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "h.ini"),))}, None,
+                  (Key("h.ini", ("H", "Menu"), "binding", "", label="Open the Menu"),))
+    mapping = Mapping("fakeapp", None, {"hotkeys.menu": Route("by_hand", file="h.ini", key=("H", "Menu"), where="Hotkeys")}, chords=Chords(True, "v1"))
+
+    def text(**over):
+        got = app_wanted("fakeapp", mapping, StoredScan("fakeapp", Source("r", "v1", "c"), facts), settings, eff(**over), None)
+        return [item.text for item in got if isinstance(item, Instruction)]
+
+    assert text() == ["hotkeys.menu: Hotkeys: Open the Menu = select + west"]
+    assert text(**{"hotkeys.modifier": "none"}) == ["hotkeys.menu: Hotkeys: Open the Menu = west"]
+    assert text(**{"hotkeys.menu": "none"}) == ["hotkeys.menu: Hotkeys: Open the Menu = none"]
 
 
 def test_a_by_hand_block_lists_every_setting_once():

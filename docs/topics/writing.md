@@ -528,12 +528,14 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   menu and exit. An app without a modifier key gets no such note for `hotkeys.modifier`: a chord holds the
   modifier, or the note above says it can't be held.
 - An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for all those you set,
-  `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Dolphin, Eden,
+  `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
   Load and Fast Forward (Toggle), and WatermelonDS's those and Exit game. Neither has a modifier; WatermelonDS's
   binds take two-button chords, so its instructions name the modifier and the button together. ARMSX2's hotkeys are private
-  preferences, by hand too, each taking one button or two. hakuX has no hotkey keys: its menu opens on Back or Guide, and
+  preferences, by hand too, each taking one button or two. Dolphin's are in a file reap can
+  write, but by hand for now: a hotkey there also needs the pad's name in that file, and reap writes a pad's name into one
+  file. hakuX has no hotkey keys: its menu opens on Back or Guide, and
   saving, loading and leaving are in that menu.
 
 ## Controller binds
