@@ -734,8 +734,12 @@ function and says which way it goes:
 
 **What the readers don't know stops the scan.** A statement of the function that names the list or an option's struct has to be one
 of the forms the reader knows, or a line the `Options` lists: in `known`, for one that changes no option, or as a family's (below).
-So does a line anywhere else in the file, unless it only asks for an option's key. An option changed under a condition of
-its own, in a loop, or once it's in the list is a scanner problem too.
+So does a line anywhere else in the file, unless it only asks for an option's key, and one in another file that names a list or a
+struct every file can change. An option changed under a condition of its own, in a loop, or once it's in the list is a scanner
+problem too, and so is a second call that sends options, and a text the core sets again as it runs, in any core.
+
+What isn't caught: an option the core stops putting in for every game while its statement stays, such as one under `if (false)`. It
+goes on being stored, and a value for it does nothing.
 
 ### Keys made when the core runs
 
