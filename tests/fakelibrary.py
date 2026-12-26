@@ -8,6 +8,8 @@ import shlex
 import sys
 from pathlib import Path
 
+from reap.appdata import Apps
+
 CARD, INTERNAL = "/storage/1234-ABCD", "/storage/emulated/0"
 GB = 10**9
 _SCRIPT = '''
@@ -24,6 +26,20 @@ if not isinstance(said, str):
     for part in ("transfers", "not_copied"):
         if part in said:
             said[part] = [each for each in said[part] if each["kind"] in only]
+    if answer["fill"] and "transfers" in said:  # what the test left out is in the library as empty folders: every system has an answer
+        roots = {name: each["root"] for name, each in said["storages"].items()}
+        media = sys.argv[sys.argv.index("--esde-dir") + 1] if "--esde-dir" in sys.argv else "internal"
+        answered = [(each["kind"], each["system"]) for part in ("transfers", "not_copied") for each in said[part]]
+        for kind in only:
+            for system in sys.argv[4].split(","):
+                if (kind, system) not in answered:
+                    on = media if kind == "media" else "sd" if "sd" in roots else "internal"
+                    above = {"bios": "BIOS", "roms": "ROMs", "media": "ES-DE/downloaded_media"}[kind]
+                    folder = system if kind == "bios" else answer["folders"][system]
+                    empty = {"kind": kind, "system": system, "storage": on, "to": f"{roots[on]}/{above}/{folder}", "files": 0,
+                             "bytes": 0, "send": {"files": 0, "bytes": 0}}
+                    extra = {"bios": {"names": {}}, "roms": {"variant": "best", "variants": {"best": 0}}, "media": {}}[kind]
+                    said["transfers"].append({**empty, **extra})
     said = json.dumps(said)
 sys.stdout.write(said)
 sys.exit(answer["exit"])
@@ -31,7 +47,8 @@ sys.exit(answer["exit"])
 
 
 class FakeLibrary:
-    """`command` goes in a config. `answers` sets what it says: a report or a refusal as the tool prints it, or bare text."""
+    """`command` goes in a config. `answers` sets what it says: a report or a refusal as the tool prints it, or bare text. A report
+    gets an empty folder for each system asked about that it leaves out, unless `fill` is off."""
 
     def __init__(self, folder: Path):
         self.folder = folder / "copy tool"  # a space, as a real path may have
@@ -41,8 +58,8 @@ class FakeLibrary:
         self.command = shlex.join([Path(sys.executable).as_posix(), script.as_posix()])
         self.answers(report())
 
-    def answers(self, stdout, exit: int = 0, stderr: str = "") -> None:
-        said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr})
+    def answers(self, stdout, exit: int = 0, stderr: str = "", fill: bool = True) -> None:
+        said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr, "fill": fill, "folders": Apps().folders()})
         (self.folder / "answer.json").write_text(said, encoding="utf-8")
 
     @property

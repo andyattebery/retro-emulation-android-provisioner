@@ -77,12 +77,19 @@ def test_a_refusal_is_an_answer_though_it_exits_1(tmp_path):
     ({"stdout": "12 systems, 40 transfers"}, "something other than its report"),
     ({"stdout": report(serial="OTHER")}, "reported on the device OTHER, and reap asked about FAKE1"),
     ({"stdout": report(games("sony_psp", "psp", GB))}, "has games of sony_psp, which reap didn't ask about"),
+    ({"stdout": report(), "fill": False}, "says nothing of games of nintendo_snes"),  # an empty report is no sign it's all copied
 ])
 def test_an_answer_that_is_no_report_on_what_was_asked(tmp_path, answer, says):
     tool = FakeLibrary(tmp_path)
     tool.answers(**answer)
     with pytest.raises(LibraryError, match=says):
         ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"])
+
+
+def test_a_tool_that_keeps_another_room_free_is_refused(tmp_path):
+    tool = FakeLibrary(tmp_path)  # it keeps 10 GB whatever it's told
+    with pytest.raises(LibraryError, match="keeps 10 GB free on card, and library.keep_free says 2.5"):
+        ask(library(tool.command, keep_free={"card": 2.5}), "FAKE1", ["games"], ["nintendo_snes"])
 
 
 def test_a_command_that_isnt_there(tmp_path):

@@ -1961,3 +1961,9 @@ class LibraryGamesStep(_LibraryStep):
 3. A second device plugged in: the tool is asked about the one `-d` chose, and a report on another is refused.
 4. A config with no `library`: no command started, the same output and the same adb commands as before.
 5. Text from the tool with line breaks or no text at all: one line in `plan`, and the exit code where there is no text.
+
+## After the build
+
+The four tasks went in as written (`18a4d69` to `427a933`). What the code below them changed since, so the blocks above are no longer
+the code: `ask` also refuses a report that says nothing of something it was asked, or that keeps another room free than
+`library.keep_free`; `apply_device` leaves an idle step's plan in `earlier`; the stand-in tool answers for every system.

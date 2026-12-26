@@ -77,8 +77,8 @@ Each step does this:
 - **`--esde-dir`** goes with artwork: the storage ES-DE's artwork folder is on.
 - **Its standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
 - **There is no time limit.** The tool prints nothing until it has listed both sides, so reap says on standard error that it is
-  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together can take minutes: about 7 when the library's machine
-  hasn't read those folders lately. A library's machine that doesn't answer
+  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together take 4 to 7 minutes, nearly all of it for the games: longest
+  when the library's machine hasn't read those folders lately. A library's machine that doesn't answer
   takes as long as ssh takes to give up, which can be over a minute.
 
 reap's words and the tool's differ, and only the caller knows the tool's:
@@ -108,13 +108,14 @@ What comes back in place of a report:
 | a refusal that says `unreachable`: your library's machine or the device couldn't be reached | a note with the tool's message; nothing was checked, and the other steps plan as before |
 | any other refusal: a set it doesn't have, two removable volumes, a mistake in its config | a problem with the tool's message |
 | the command can't be started, ends with no report, or prints one reap can't read | a problem that says which |
-| a report about another device, or that names a system or a kind reap didn't ask about | a problem |
+| a report about another device, that names a system or a kind reap didn't ask about or says nothing of one it did, or that keeps another room free than `library.keep_free` | a problem |
 
 After any of these the library's second step doesn't ask again. Only the library stops: the run's other steps carry on.
 
 **Folders missing from your library.** The report leaves out a folder your library's machine doesn't have, and says so. reap
-notes which systems that is. When every folder is missing, there is nothing to send and nothing was compared: reap says so and
-asks whether the library's disk is mounted, since that is what an unmounted disk looks like. It never takes it for done.
+notes which systems that is, but for artwork, which some systems don't have. When every folder of games and system files it asked
+about is missing, there is nothing to send and nothing was compared: reap says so and asks whether the library's disk is
+mounted, since that is what an unmounted disk looks like. It never takes it for done.
 
 ## How the two tools stay in step
 
@@ -163,7 +164,7 @@ folder that holds an older set reads as having room it doesn't have.
 | the tool's own config is neither read nor written | convention: nothing checks it |
 
 It deletes and moves nothing on the device for the library: no old set, no macOS file, no artwork. When the report counts files
-macOS left, `plan` notes how many and that the tool's `clean` removes them.
+macOS left, the games step notes how many and that the tool's `clean` removes them.
 
 ## `reap doctor`
 

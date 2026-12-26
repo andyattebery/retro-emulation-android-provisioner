@@ -84,6 +84,9 @@ def test_apply_passes_over_a_step_with_no_part_in_the_run(tmp_path, monkeypatch)
     plan = planned(tmp_path, monkeypatch, steps)
     plan.steps["idle"].idle = True
     assert pipeline.apply_device(plan, steps) == [Outcome(False, "first: device went away; stopped, so last did not run")]
+    steps[0]._fails_in = None
+    assert pipeline.apply_device(plan, steps) == [Outcome(True, "first done"), Outcome(True, "last done")]
+    assert steps[2].saw_at_apply == ["first", "idle"]  # its plan can still be read
 
 
 def test_a_plan_error_leaves_the_device_alone(tmp_path, monkeypatch):

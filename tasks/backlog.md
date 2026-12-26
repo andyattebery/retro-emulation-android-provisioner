@@ -9,7 +9,13 @@ the item, and where the detail is.
 
 - 2026-12-26 library copy → the user, in copy-library: one decision there, whether a copy or a report is refused outright
   when every source folder is missing (the library's disk not mounted). Today it reports nothing to send and exits 0.
+  reap spots that case in the report and `plan` says nothing was checked, so it doesn't wait on this.
   Its five changes for reap are in its `main`, not pushed. (tasks/2026-12-26-copy-library-interface.md)
+- 2026-12-26 library copy 2 → the user: decision 2 of the design again (reap asks the tool on every run), since a report takes minutes.
+  For the 41 systems: 57 s and 375 s the first time (system files; games and artwork), 3 s and 254 s right after, without the
+  handheld's share. copy-library opens every file of every set of every system. Recommended: keep asking, and make its report fast
+  first: read sizes with `stat`, and measure the sets a copy doesn't send only when asked. Piece 5 is what uses those.
+  (tasks/2026-12-26-library-copy-2-plan-lists-copies.md; copy-library's tasks/backlog.md)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -192,14 +198,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-26 library copy → the orchestration session, on the user's start: piece 1 (copy-library's five changes) is built and in
-  that repository's `main` at `0de4295`, not pushed. Piece 2 in reap (the config block,
-  calling the tool, the agreement checks, the space arithmetic, and measuring how long a report takes) is next and not
-  started; it is built from the interface as built, not the design's sketch.
-  (tasks/2026-12-26-copy-library-interface.md; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
-- 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
-  the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every
-  run) before anything rests on it. (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-26 library copy 2 → pieces 3 and 4 of the library copy: the `library files` and `library games` steps are in the pipeline and only
+  list. Copying goes in their `apply`; the note, the `by-hand` entry and the pending outcome that say reap doesn't copy yet go
+  then, and so does `waiting`. The settings step finds each system file's name and size in `earlier["library files"].data.report`.
+  (src/reap/library/step.py; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
+- 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it, and that
+  the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-25 library-copy-design → the first real copy through reap (piece 4): whether a handheld that goes to sleep stalls
   an hours-long copy. If it does, reap keeps the device awake while plugged in for the copy and puts the setting back.
   (plans/2026-12-25-library-copy-design.md, "What it leaves open")

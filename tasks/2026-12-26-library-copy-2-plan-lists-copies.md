@@ -30,7 +30,7 @@ listing the copies. `apply` copies nothing yet and says so. Built against `tasks
   skipped, on 3.13 and 3.11.
 - 2026-12-26 11:05 CST: the report on the real library, for the 41 systems of `up-to-sixth-gen`. The device side was a stand-in `adb` over an empty
   folder, so no handheld was used and its share of the time isn't in these numbers. First run: 57 s for system files, 375 s for games
-  and artwork. Again right after: 2.9 s for system files. copy-library's own backlog says why: it opens every file of every set
+  and artwork. Again right after: 2.9 s and 254 s. copy-library's own backlog says why: it opens every file of every set
   of every system, about 105,000, where the sets a copy sends have about 10,000.
 - 2026-12-26 11:05 CST: the draft, with a stand-in tool replaying those two reports on the simulated device: every folder of the 41 systems is
   the one reap goes by, and nothing in the reports is outside the schema.

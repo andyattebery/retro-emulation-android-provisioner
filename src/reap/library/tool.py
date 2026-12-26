@@ -63,6 +63,13 @@ def ask(
     for each in (*got.transfers, *got.not_copied):
         if each.system not in systems or each.kind not in kinds:
             raise LibraryError(f"your copy tool's report has {each.kind} of {each.system}, which reap didn't ask about")
+    answered = {(each.kind, each.system) for each in (*got.transfers, *got.not_copied)}
+    if silent := [f"{kind} of {system}" for kind in kinds for system in systems if (kind, system) not in answered]:
+        raise LibraryError(f"your copy tool's report says nothing of {silent[0]}")  # no sign that they are copied
+    for name, storage in got.storages.items():
+        if storage.keep_free != int(library.keep_free[name] * 10**9):
+            raise LibraryError(f"your copy tool keeps {storage.keep_free / 10**9:g} GB free on {name}, and library.keep_free says"
+                               f" {library.keep_free[name]:g}")
     return got
 
 

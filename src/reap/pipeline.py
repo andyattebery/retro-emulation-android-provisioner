@@ -92,16 +92,16 @@ def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
     run.state.record_pack(run.pack.tag)
     run.state.save()
     outcomes: list[Outcome] = []
-    steps = [step for step in steps if not plan.steps[step.name].idle]
-    for index, step in enumerate(steps):
-        earlier = {s.name: plan.steps[s.name] for s in steps[:index]}
+    active = [step for step in steps if not plan.steps[step.name].idle]
+    for index, step in enumerate(active):
+        earlier = {s.name: plan.steps[s.name] for s in steps[: steps.index(step)]}  # an idle step's plan is there to read
         try:
             if index:
                 # Earlier steps changed the device: each step's apply sees what is installed now.
                 run.installed = installed_packages(run.device)
             outcomes += step.apply(run, plan.steps[step.name], earlier)
         except ReapError as exc:
-            rest = ", ".join(s.name for s in steps[index + 1 :])
+            rest = ", ".join(s.name for s in active[index + 1 :])
             outcomes.append(Outcome(False, f"{step.name}: {exc}" + (f"; stopped, so {rest} did not run" if rest else "")))
             break
         finally:

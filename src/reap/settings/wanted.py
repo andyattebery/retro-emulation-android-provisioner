@@ -13,7 +13,7 @@ from reap.appdata import (
     NO_SHADER, ONE_ACTION_FORMATS, Arrangement, Binds, ByHand, Command, Controller, Facts, Mapping, Route, Setting, StoredScan,
     find_key, same_value, text,
 )
-from reap.config.paths import absolute, your_folder
+from reap.config.paths import absolute, your_folder  # both also for the modules here that import them with the rest
 from reap.config.settings import InEffect
 from reap.settings.encoders import NO_FACTS, Unencodable, encode
 from reap.settings.rules import Fit, for_route, work_out
