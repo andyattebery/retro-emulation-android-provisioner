@@ -1,0 +1,548 @@
+"""A RetroArch core's own options, read from its source as its Android arm64 build declares them
+(docs/topics/scanning.md#a-cores-options). One reader serves every core whose options are one list in the source, driven
+by the Options of its Spec (reap.scan.corespecs): the file the list is in, the headers it takes text from, and what the
+build defines.
+
+The list is the one RetroArch takes, chosen by its C type. It's read as a compiler would: the lines the build compiles,
+C's texts, names replaced by their text. What this can't read, or what nothing settles, is a ScanError naming the file
+and line; nothing is guessed."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+
+from reap.appdata import CoreOption
+from reap.errors import ScanError
+from reap.scan.apps.cpp import code_only, compiled, if_holds, without_comments
+from reap.scan.apps.native import Pin, held
+from reap.scan.tree import Tree
+
+# --- What a Spec says ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Set:
+    """A name this core's build defines, to `value` as C text, with the build lines that define it."""
+
+    rests_on: tuple[Pin, ...]
+    value: str = "1"
+
+
+@dataclass(frozen=True)
+class Unset:
+    """A name this core's build doesn't define: the build files that don't hold it, and, where one it includes sets it for
+    another build, the lines that show this build passes it by."""
+
+    absent_from: tuple[str, ...]
+    rests_on: tuple[Pin, ...] = ()
+
+
+@dataclass(frozen=True)
+class Table:
+    """The core fills the option's choices when it starts, from the rows of a table in its source: the first text of each
+    row of the array `name` in `file`. `rests_on` names the lines that fill it."""
+
+    file: str
+    name: str
+    rests_on: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Open:
+    """The core makes the option's choices when it runs, from what its source can't say. `always` holds those the lines
+    of `rests_on` add whatever it finds, each with its label."""
+
+    rests_on: tuple[Pin, ...]
+    always: tuple[tuple[str, str | None], ...] = ()
+
+
+@dataclass(frozen=True)
+class Options:
+    """Where a core's options are read. `file` declares the list. `headers` are the files it takes text or a condition's
+    names from, in the order the compiler meets them, all before the list. `flags` settles each name a condition asks for
+    that no define does. `filled` says how the core fills an option's choices when it runs, by the option's key; a key
+    ending in * stands for every option it starts. `passed` names each other file the sweep would stop on, or its
+    folder (ending in /), with why it doesn't count."""
+
+    file: str
+    headers: tuple[str, ...] = ()
+    flags: dict[str, Set | Unset] = field(default_factory=dict)
+    filled: dict[str, Table | Open] = field(default_factory=dict)
+    passed: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class OptionsReading:
+    """What was read: the options by key, the path:line of each, and the keys whose declared default is none of the
+    option's choices, or is left out, so that RetroArch starts them at the first."""
+
+    options: dict[str, CoreOption]
+    where: dict[str, str]
+    first_choice: tuple[str, ...] = ()
+
+
+_ANDROID = ("ANDROID", "__ANDROID__")  # what the toolchain defines for every Android build: the one list here held to no line
+_FIX = "read what the build does now, and fix the core's Options"
+
+# --- The other files that send options ----------------------------------------------------------------
+
+_SENDS = "RETRO_ENVIRONMENT_SET_"
+_CALL = re.compile(rf"\b{_SENDS}(?:CORE_OPTIONS(?:_V2)?(?:_INTL)?|VARIABLES)\b")  # not the calls that hide an option
+_OWN_DEFINE = re.compile(rf"^[ \t]*#[ \t]*define[ \t]+{_SENDS}\w+", re.MULTILINE)  # each core's libretro.h has them
+_C_FILES = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".m", ".mm")
+
+
+def _sweep(tree: Tree, options: Options) -> set[str]:
+    """The calls the options file sends its options by, once no other C or C++ file of the tree, but for those the Spec
+    passes over, does one of two things. It sends options: a core does by five named calls, so a list anywhere else shows
+    here. Or it defines or undefines a name of `flags`, which the build files then don't settle alone."""
+    calls: set[str] = set()
+    sends, defines = [], []
+    own_define = re.compile(rf"^[ \t]*#[ \t]*(?:define|undef)[ \t]+({'|'.join(map(re.escape, options.flags)) or '(?!)'})(?!\w)", re.MULTILINE)
+    read = (options.file, *options.headers)
+    marked = {path for path, line in tree.lines_holding((_SENDS, *options.flags), _C_FILES) if _SENDS in line or (path not in read and own_define.match(line))}
+    for path in sorted(marked):
+        if any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in options.passed):
+            continue
+        code = _OWN_DEFINE.sub(lambda found: " " * len(found[0]), code_only(tree.read(path)))
+        found = list(_CALL.finditer(code))
+        if path == options.file:
+            calls = {call[0].removeprefix(_SENDS) for call in found}
+        elif found:
+            sends.append(f"{path}:{code.count(chr(10), 0, found[0].start()) + 1}")
+        if path not in read:
+            defines += [f"{path}:{code.count(chr(10), 0, define.start()) + 1} ({define[1]})" for define in own_define.finditer(code)]
+    if sends:
+        raise ScanError(
+            f"{', '.join(sends)}: sends options to RetroArch, and the core's Options neither reads it "
+            "nor passes it over: read what it sends, and make it the file read or list it in `passed` with why"
+        )
+    if defines:
+        raise ScanError(f"{', '.join(defines)}: sets a name the core's Options settles by the build files alone: find whether the options file sees it, and name it in `headers`, or in `passed` with why")
+    if not calls:
+        raise ScanError(f"{options.file}: sends no options to RetroArch now: find the file that does, and fix the core's Options")
+    return calls
+
+
+# --- C, as this core's build compiles it --------------------------------------------------------------
+
+_DIRECTIVE = re.compile(r"^\s*#\s*(\w+)\b(.*)$")
+_DEFINE = re.compile(r"\s+(\w+)(\()?(.*)", re.DOTALL)
+_TOKEN = re.compile(r'\s*(?://.*|"((?:\\.|[^"\\])*)"|([A-Za-z_]\w*)|(\d\w*)|(\S))')
+_ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]+)|([0-7]{1,3})|u([0-9a-fA-F]{4})|(.))")
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v", '"': '"', "'": "'", "\\": "\\", "?": "?"}
+_NULL = ("NULL", "nullptr", "0")
+
+
+@dataclass(frozen=True)
+class _Token:
+    kind: str  # text, name, null or the mark itself
+    text: str
+    line: int  # in the options file: a name's text counts at the line that uses it
+
+
+@dataclass(frozen=True)
+class _Define:
+    line: int
+    body: str | None  # None for an #undef
+    takes_arguments: bool = False
+
+
+class _Source:
+    """A file's lines, /* comments blanked, with its directives and what it defines."""
+
+    def __init__(self, file: str, text: str) -> None:
+        self.file = file
+        self.lines = without_comments(text.replace("\r\n", "\n").split("\n"), file)
+        self.text = "\n".join(self.lines)
+        for number, (line, code) in enumerate(zip(self.lines, code_only(self.text).split("\n")), 1):
+            if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into the comment too
+                raise ScanError(f"{file}:{number}: a // comment that ends in a backslash, which this reader doesn't follow")
+        self.defines: dict[str, list[_Define]] = {}
+        self._conditions: list[tuple[int, str, str]] = []  # (line, word, the rest) of each #if, #elif, #else and #endif
+        directives = []
+        for number, line in enumerate(self.lines, 1):
+            found = _DIRECTIVE.match(line)
+            if found is None:
+                continue
+            word, rest = found.groups()
+            directives.append((word, rest.split("//")[0].split()))
+            if word in ("elifdef", "elifndef"):
+                raise ScanError(f"{file}:{number}: #{word}, which this reader doesn't follow")
+            if word in ("if", "ifdef", "ifndef", "elif", "else", "endif"):
+                self._conditions.append((number, word, rest))
+            elif word in ("define", "undef"):
+                following = number
+                while rest.endswith("\\") and following < len(self.lines):
+                    rest, following = rest[:-1] + "\n" + self.lines[following], following + 1
+                if (named := _DEFINE.match(rest)) is None:
+                    continue  # C compiles none without a name, so this is one the build passes by
+                name, arguments, body = named.groups()
+                self.defines.setdefault(name, []).append(_Define(number, body.strip() if word == "define" else None, bool(arguments)))
+        # A header's own guard: its first directive, whose name the second defines, closed by the last.
+        guarded = len(directives) > 2 and directives[0][0] == "ifndef" and directives[1] == ("define", directives[0][1]) and directives[-1][0] == "endif"
+        self._guard = self._conditions[0][0] if guarded else None
+
+    def around(self, number: int) -> list[list[tuple[int, str]]]:
+        """The conditions a line is under: for each open #if, its branches down to the line's, each its line and expression,
+        with an #else as `1`. The header's own guard is left out."""
+        open_: list[list[tuple[int, str]]] = []
+        for line, word, rest in self._conditions:
+            if line >= number:
+                break
+            if word in ("endif", "elif", "else") and not open_:
+                raise ScanError(f"{self.file}:{line}: #{word} without #if")
+            if word == "endif":
+                open_.pop()
+            elif word in ("elif", "else"):
+                open_[-1].append((line, rest if word == "elif" else "1"))
+            else:
+                open_.append([(line, rest if word == "if" else f"{'!' if word == 'ifndef' else ''}defined({rest.split('//')[0].strip()})")])
+        return [branches for branches in open_ if branches[0][0] != self._guard]
+
+
+class _Build:
+    """The headers and the options file, as this core's build compiles them."""
+
+    def __init__(self, tree: Tree, options: Options) -> None:
+        self._options = options
+        self.sources = [_Source(file, tree.read(file)) for file in (*options.headers, options.file)]
+        for name, flag in options.flags.items():
+            if isinstance(flag, Unset):
+                for file in flag.absent_from:
+                    _absent(tree, file, name)
+            if flag.rests_on:
+                held(tree, f"{name} {'being set' if isinstance(flag, Set) else 'not being set'}", flag.rests_on, _FIX)
+            elif isinstance(flag, Set) or not flag.absent_from:
+                raise ScanError(f"the core's Options settles {name} by no line of a build file")
+
+    def holds(self, source: int, expression: str, number: int) -> bool:
+        """Whether a condition at a line of a source holds."""
+
+        def value(name: str) -> str | None:
+            found = self._defined(source, name, number)
+            if found is not None:
+                return found.body
+            flag = self._options.flags.get(name)
+            if flag is None and name not in _ANDROID:
+                raise ScanError(f"{where}: asks for {name}, which nothing settles: find whether the core's Android arm64 build defines it, and add it to the core's Options")
+            return "1" if flag is None else flag.value if isinstance(flag, Set) else None
+
+        where = f"{self.sources[source].file}:{number}"
+        return if_holds(expression, value, where)
+
+    def compiles(self, source: int, number: int) -> bool:
+        """Whether the build compiles a line, by the conditions around it alone."""
+        return all(
+            not any(self.holds(source, expression, line) for line, expression in branches[:-1]) and self.holds(source, branches[-1][1], branches[-1][0])
+            for branches in self.sources[source].around(number)
+        )
+
+    def _defined(self, source: int, name: str, before: int) -> _Define | None:
+        """What the #define or #undef in effect at a line says of a name: the last one compiled above it in its own file,
+        else in the headers before that. None where there is none."""
+        for index in range(source, -1, -1):
+            for define in reversed(self.sources[index].defines.get(name, ())):
+                if (index < source or define.line < before) and self.compiles(index, define.line):
+                    return define
+        return None
+
+    def tokens(self, lines: Iterable[tuple[int, str]]) -> Iterator[_Token]:
+        """The tokens of some lines of the options file."""
+        file = self.sources[-1].file
+        for number, line in lines:
+            yield from _tokens(line, number, f"{file}:{number}")
+
+    def spelled_out(self, tokens: Iterable[_Token], within: tuple[str, ...] = ()) -> Iterator[_Token]:
+        """The tokens with each name replaced by the text it stands for."""
+        for token in tokens:
+            if token.kind != "name":
+                yield token
+                continue
+            where = f"{self.sources[-1].file}:{token.line}"
+            if token.text in within:
+                raise ScanError(f"{where}: {token.text} stands for itself")
+            yield from self.spelled_out(_tokens(self._text(token.text, token.line, where), token.line, where), (*within, token.text))
+
+    def _text(self, name: str, number: int, where: str) -> str:
+        define = self._defined(len(self.sources) - 1, name, number)
+        if define is None:
+            flag = self._options.flags.get(name)
+            if isinstance(flag, Set):
+                return flag.value
+        elif define.takes_arguments:
+            raise ScanError(f"{where}: {name} is a macro that takes arguments, which this reader doesn't follow")
+        elif define.body is not None:
+            return define.body
+        constant = re.compile(
+            rf'^[ \t]*(?:(?:static|constexpr|inline|const)\s+)*char\s*(?:const\s*)?(?:\*\s*(?:(?:const|constexpr)\s+)?{name}|{name}\s*\[\s*\])\s*=\s*("(?:\\.|[^"\\\n])*")\s*;',
+            re.MULTILINE,
+        )
+        found = [
+            match[1] for index, source in enumerate(self.sources) for match in constant.finditer(source.text)
+            if self.compiles(index, source.text.count("\n", 0, match.start()) + 1)
+        ]
+        if len(found) != 1:
+            raise ScanError(f"{where}: {name} has {'no text' if not found else f'{len(found)} texts'} this reader finds: name the header that defines it in the core's Options, or teach the reader")
+        return found[0]
+
+
+def _absent(tree: Tree, file: str, name: str) -> None:
+    """A build file that doesn't hold a name, on its own or as -DNAME."""
+    for number, line in enumerate(tree.read(file).splitlines(), 1):
+        if re.search(rf"(?:(?<!\w)|-D){re.escape(name)}(?!\w)", line):
+            raise ScanError(f"{file}:{number}: holds {name}, which the core's Options says the build doesn't define: {_FIX}")
+
+
+def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
+    at = 0
+    text = text.rstrip()
+    while at < len(text):
+        found = _TOKEN.match(text, at)
+        at = found.end()  # a mark is any character, so there is always a match
+        quoted, name, number, mark = found.groups()
+        if quoted is not None:
+            yield _Token("text", _unescaped(quoted, where), line)
+        elif name in _NULL or number in _NULL:
+            yield _Token("null", name or number, line)
+        elif name:
+            yield _Token("name", name, line)
+        elif number or mark:
+            yield _Token(number or mark, number or mark, line)
+
+
+def _unescaped(quoted: str, where: str) -> str:
+    """A C text's characters. Its \\x and octal escapes are bytes of UTF-8."""
+
+    if "\ufffd" in quoted:  # what the git cache leaves where the file's bytes aren't UTF-8
+        raise ScanError(f"{where}: {quoted!r} isn't UTF-8")
+
+    def character(found: re.Match[str]) -> bytes:
+        hexadecimal, octal, point, plain = found.groups()
+        if hexadecimal or octal:
+            value = int(hexadecimal, 16) if hexadecimal else int(octal, 8)
+            if not 0 < value < 256:  # a 0 would end the text there
+                raise ScanError(f"{where}: can't read {found[0]}")
+            return bytes([value])
+        if point and not 0xD800 <= int(point, 16) < 0xE000 and int(point, 16):
+            return chr(int(point, 16)).encode()
+        if plain not in _ESCAPES:
+            raise ScanError(f"{where}: can't read {found[0]}")
+        return _ESCAPES[plain].encode()
+
+    out, at = b"", 0
+    for found in _ESCAPE.finditer(quoted):
+        out += quoted[at:found.start()].encode() + character(found)
+        at = found.end()
+    try:
+        return (out + quoted[at:].encode()).decode()
+    except UnicodeDecodeError as exc:
+        raise ScanError(f"{where}: {quoted!r} isn't UTF-8") from exc
+
+
+# --- The list -----------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """A list type: the last call of its generation, the fields a row has, and where the ones read are."""
+
+    call: str
+    fields: int
+    values: int | None = None  # None: the label's text holds the choices too
+
+
+_LAYOUTS = {  # newest first: the first the file has is the one RetroArch takes
+    "retro_core_option_v2_definition": _Layout("CORE_OPTIONS_V2", 8, 6),  # key, label, label in a category, help, help in one, category, values, default
+    "retro_core_option_definition": _Layout("CORE_OPTIONS", 5, 3),  # key, label, help, values, default
+    "retro_variable": _Layout("VARIABLES", 2),  # key, "Label; first|second"
+}
+
+
+@dataclass(frozen=True)
+class _Field:
+    value: str | None | list[_Field]
+    line: int
+
+
+def read_options(tree: Tree, options: Options) -> OptionsReading:
+    """The core's options, from the one list RetroArch takes."""
+    calls = _sweep(tree, options)
+    build = _Build(tree, options)
+    kind, start, column = _list(build, calls)
+    source = len(build.sources) - 1
+    lines = build.sources[-1].lines
+    walk = compiled(lines, start - 1, len(lines) - 1, lambda expression, number: build.holds(source, expression, number), options.file, follows_file=True)
+    tokens = build.spelled_out(build.tokens((number, line[column:] if number == start else line) for number, line in walk))
+    read: dict[str, CoreOption] = {}
+    where: dict[str, str] = {}
+    first_choice, filled, ended = [], set(), 0
+    for row in _braced(tokens, options.file, start):
+        at = f"{options.file}:{row.line}"
+        if ended:
+            raise ScanError(f"{at}: a row after the one that ends the list, on line {ended}")
+        if not isinstance(row.value, list):
+            raise ScanError(f"{at}: a row that isn't in braces")
+        if not row.value or row.value[0].value is None:
+            ended = row.line
+            continue
+        key, label, declared, values = _row(row.value, _LAYOUTS[kind], at)
+        if key in read:
+            raise ScanError(f"{at}: {key} is declared twice, first at {where[key]}")
+        names = [name for name in options.filled if (key.startswith(name[:-1]) if name.endswith("*") else key == name)]
+        filled.update(names)
+        fill = options.filled[names[0]] if names else None
+        if fill is not None:
+            held(tree, f"{key}'s choices", fill.rests_on, _FIX)
+        if isinstance(fill, Table):
+            values = _table(tree, options, fill)
+        elif isinstance(fill, Open):
+            values = [*fill.always, *(choice for choice in values if choice not in fill.always)]
+        elif len(values) < 2:
+            raise ScanError(f"{at}: {key} has {'one choice' if values else 'no choice'}: find how the core fills its list, and add it to `filled` in the core's Options")
+        chosen = [value for value, _label in values]
+        default = declared
+        if declared not in chosen and not (isinstance(fill, Open) and declared):  # an open list may gain the default as the core runs
+            if not chosen:
+                raise ScanError(f"{at}: {key} has no default and no choice to start at")
+            default = chosen[0]
+            first_choice.append(key)
+        try:
+            read[key] = CoreOption(label, default, tuple(values), isinstance(fill, Open))
+        except ValueError as exc:
+            raise ScanError(f"{at}: {key}: {exc}") from exc
+        where[key] = at
+    if not read:
+        raise ScanError(f"{options.file}:{start}: the list holds no option")
+    if unused := options.filled.keys() - filled:
+        raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
+    return OptionsReading(read, where, tuple(sorted(first_choice)))
+
+
+def _list(build: _Build, calls: set[str]) -> tuple[str, int, int]:
+    """The list RetroArch takes: its type, and the line and column after its opening brace. It is chosen by the newest type
+    a list compiled in the options file has, which has to be the newest the file sends: else the list it sends is
+    somewhere this doesn't look."""
+    source = build.sources[-1]
+    for kind, layout in _LAYOUTS.items():
+        head = re.compile(rf"^[ \t]*(?:(?:static|const|constexpr)\s+)*(?:struct\s+)?{kind}\s+\w+\s*\[[^\]\n]*\]\s*=\s*\{{", re.MULTILINE)
+        found = []
+        for match in head.finditer(source.text):
+            if build.compiles(len(build.sources) - 1, source.text.count("\n", 0, match.start()) + 1):
+                found.append(match)
+        sent = layout.call in calls or f"{layout.call}_INTL" in calls
+        if len(found) > 1:
+            lines = " and ".join(str(source.text.count("\n", 0, match.start()) + 1) for match in found)
+            raise ScanError(f"{source.file}: {len(found)} lists of the type RetroArch takes, on lines {lines}: which one is sent has to be read")
+        if bool(found) != sent:
+            raise ScanError(f"{source.file}: {'has a list of' if found else 'sends options by a call for'} {kind}, and {'sends none by its call' if found else 'has no such list'}")
+        if found:
+            end = found[0].end()
+            return kind, source.text.count("\n", 0, end) + 1, end - (source.text.rfind("\n", 0, end) + 1)
+    raise ScanError(f"{source.file}: has no list of options")  # _sweep found a call, so one type above answered
+
+
+def _braced(tokens: Iterator[_Token], file: str, start: int) -> list[_Field]:
+    """The items of a braced list whose opening brace is taken, each a text, None for NULL, or a list of its own."""
+    items: list[_Field] = []
+    line, after = start, None  # `after` is the token an item was followed by, once read
+
+    def following() -> _Token:
+        token = next(tokens, None)
+        if token is None:
+            raise ScanError(f"{file}:{start}: the list that opens here never ends")
+        return token
+
+    while True:
+        token = following()
+        line = token.line
+        if token.kind == "}":
+            return items
+        if token.kind == "{":
+            items.append(_Field(_braced(tokens, file, line), line))
+            after = following()
+        elif token.kind == "null":
+            items.append(_Field(None, line))
+            after = following()
+        elif token.kind == "text":
+            text = token.text
+            while (after := following()).kind == "text":  # C joins neighbours
+                text += after.text
+            items.append(_Field(text, line))
+        else:
+            raise ScanError(f"{file}:{line}: can't read {token.text!r} here")
+        if after.kind == "}":
+            return items
+        if after.kind != ",":
+            raise ScanError(f"{file}:{after.line}: can't read {after.text!r} here")
+
+
+def _row(fields: list[_Field], layout: _Layout, at: str) -> tuple[str, str, str | None, list[tuple[str, str | None]]]:
+    """A row's key, label, declared default and choices. A default left out is NULL, to C."""
+    if len(fields) != layout.fields and not (layout.values is not None and len(fields) == layout.fields - 1):
+        raise ScanError(f"{at}: a row of {len(fields)} fields, not {layout.fields}")
+    texts = [item.value for index, item in enumerate(fields) if index != layout.values]
+    if any(isinstance(text, list) for text in texts):
+        raise ScanError(f"{at}: a list where the row has a text")
+    key, label = texts[0], texts[1]
+    if not label:
+        raise ScanError(f"{at}: {key} has no label")
+    if layout.values is None:
+        label, _, choices = label.partition("; ")
+        values = [(value, None) for value in choices.split("|") if value]
+        return key, label, values[0][0] if values else None, values
+    listed = fields[layout.values].value
+    if not isinstance(listed, list):
+        raise ScanError(f"{at}: {key}'s choices aren't a list")
+    return key, label, texts[-1] if len(fields) == layout.fields else None, _choices(listed, key, at)
+
+
+def _choices(listed: list[_Field], key: str, at: str) -> list[tuple[str, str | None]]:
+    """The choices of a braced list: down to its NULL pair, or to its end where it has none."""
+    values: list[tuple[str, str | None]] = []
+    file = at.rpartition(":")[0]
+    for index, choice in enumerate(listed):
+        pair = choice.value
+        if not isinstance(pair, list) or not 1 <= len(pair) <= 2 or any(isinstance(part.value, list) for part in pair):
+            raise ScanError(f"{file}:{choice.line}: a choice of {key} that isn't a value and its label")
+        if pair[0].value is None:
+            if index != len(listed) - 1:
+                raise ScanError(f"{file}:{choice.line}: {key} has a choice after the one that ends its list")
+            break
+        values.append((pair[0].value, pair[1].value if len(pair) == 2 else None))
+    return values
+
+
+def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | None]]:
+    """The first text of each row of a table, as the choices the core makes of it."""
+    build = _Build(tree, Options(table.file, flags=options.flags))
+    source = build.sources[0]
+    heads = list(re.finditer(rf"^[^\n;/#]*\b{re.escape(table.name)}\s*\[[^\]\n]*\]\s*=\s*\{{", source.text, re.MULTILINE))
+    if len(heads) != 1:
+        raise ScanError(f"{table.file}: declares {len(heads)} tables {table.name}, not one")
+    end = heads[0].end()
+    start, column = source.text.count("\n", 0, end) + 1, end - (source.text.rfind("\n", 0, end) + 1)
+    walk = compiled(source.lines, start - 1, len(source.lines) - 1, lambda expression, number: build.holds(0, expression, number), table.file, follows_file=True)
+    if not build.compiles(0, source.text.count("\n", 0, heads[0].start()) + 1):
+        raise ScanError(f"{table.file}:{start}: the build doesn't compile the table {table.name}")
+    values: list[tuple[str, str | None]] = []
+    depth, row = 0, None  # `row`: the first text of the row that is open, None once it is whole
+    for token in build.tokens((number, line[column:] if number == start else line) for number, line in walk):
+        where = f"{table.file}:{token.line}"
+        if row is not None and token.kind == "text":
+            row += token.text
+        elif row is not None:
+            if not row or token.kind not in (",", "}"):
+                raise ScanError(f"{where}: a row of {table.name} that doesn't start with a text alone")
+            values.append((row, None))
+            row = None
+        elif depth == 0 and token.kind not in ("{", "}", ","):
+            raise ScanError(f"{where}: can't read {token.text!r} between the rows of {table.name}")
+        if depth == 0 and token.kind == "{":
+            row = ""
+        depth += {"{": 1, "}": -1}.get(token.kind, 0)
+        if depth < 0:
+            return values
+    raise ScanError(f"{table.file}:{start}: the table {table.name} never ends")
