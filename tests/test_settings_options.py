@@ -212,13 +212,26 @@ def test_a_file_you_removed_is_made_again(tmp_path):
 @pytest.mark.parametrize("gone", [GAME_GEAR, GENESIS])
 def test_a_systems_value_is_written_again_once_the_file_that_held_it_is_removed(tmp_path, gone):
     """Its own file, there before reap, or its core's, where its value was right with no file of its own."""
-    b = handheld(tmp_path, genesis(), {gone: opt(**{FILTER: "disabled" if gone == GAME_GEAR else "enabled"})})
+    held = opt(**{FILTER: "disabled"})
+    b = handheld(tmp_path, genesis(), {GENESIS: held, GAME_GEAR: held} if gone == GAME_GEAR else {GENESIS: opt(**{FILTER: "enabled"})})
     apply(b)
     del b.dev.remote_files[gone]
     b = again(b, genesis())
     plan, _outcomes = apply(b)
-    assert lines(plan) == [f"set retroarch Genesis Plus GX/gamegear.opt (new) {FILTER} (absent) -> 'enabled' (for the games directly in ROMs/gamegear)"]
+    (line,) = lines(plan)
+    was = "'disabled'" if gone == GAME_GEAR else "(absent)"
+    assert line.startswith(f"set retroarch Genesis Plus GX/gamegear.opt (new) {FILTER} {was} -> 'enabled'")
     assert notes(plan) == [] and quiet(again(b, genesis()))
+
+
+def test_a_systems_file_saved_from_the_menu_and_removed_again_is_made(tmp_path):
+    b = handheld(tmp_path, genesis(), {GENESIS: opt(**{FILTER: "enabled"})})
+    apply(b)  # right with no file of its own, and on record so
+    b = again(b, genesis(), {GAME_GEAR: opt(**{FILTER: "enabled"})})
+    assert [line.split()[0] for line in lines(apply(b)[0])] == ["record"]  # and with one
+    del b.dev.remote_files[GAME_GEAR]
+    b = again(b, genesis(), {GENESIS: opt(**{FILTER: "disabled"})})
+    assert "gamegear.opt (new)" in lines(plan_of(b))[0] and notes(plan_of(b)) == []
 
 
 def test_a_value_left_stays_left_after_a_run_that_couldnt_read_its_file(tmp_path):
@@ -233,6 +246,34 @@ def test_a_value_left_stays_left_after_a_run_that_couldnt_read_its_file(tmp_path
     b.dev.remote_dirs.discard(GAME_GEAR)
     b = again(b, config, {GAME_GEAR: changed})
     assert lines(plan_of(b)) == [] and len(notes(plan_of(b))) == 1
+
+
+def refusing_to_write(b, config):
+    """An apply whose copy onto Gambatte's file the device refuses."""
+    def refuse(command):
+        raise DeviceError("cp: denied")
+
+    b = again(b, config)
+    b.dev.on(f"cp {GAMBATTE}", refuse)
+    apply(b)
+    b.dev._handlers = [each for each in b.dev._handlers if not each[0].startswith("cp ")]
+    return b
+
+
+def test_a_first_write_that_never_landed_is_made_after_a_game(tmp_path):
+    b = refusing_to_write(handheld(tmp_path, gambatte()), gambatte())
+    b = again(b, gambatte(), {GAMBATTE: opt(**{COLOR: "disabled", PALETTE: "GB - DMG"})})  # RetroArch's own, every option at its default
+    assert len(lines(plan_of(b))) == 2 and notes(plan_of(b)) == []
+
+
+def test_an_option_put_back_is_new_whatever_became_of_a_write_of_it(tmp_path):
+    b = handheld(tmp_path, gambatte())
+    apply(b)
+    b = refusing_to_write(b, gambatte("GB - Light"))
+    b = again(b, GB + f"cores: {{gambatte: {{options: {{{COLOR}: auto}}}}}}\n")
+    apply(b)  # the palette out of the config, and something else to write
+    b = again(b, gambatte("GB - Light"), {GAMBATTE: opt(**{COLOR: "auto", PALETTE: "GB - DMG"})})
+    assert f"set retroarch Gambatte/Gambatte.opt {PALETTE} 'GB - DMG' -> 'GB - Light'" in lines(plan_of(b))
 
 
 def test_a_config_that_goes_back_after_a_write_cut_off(tmp_path):
@@ -260,10 +301,14 @@ def test_an_option_changed_between_plan_and_apply_is_left_and_apply_says_so(tmp_
     plan = plan_of(b)
     b.dev.remote_files[GAME_GEAR] = opt(genesis_plus_gx_overscan="top/bottom")
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert "retroarch: Genesis Plus GX/gamegear.opt wasn't written: it changed on the device since the plan; run plan again" in [
+    assert "retroarch: Genesis Plus GX/gamegear.opt wasn't written: what is on the device changed since the plan; run plan again" in [
         each.message for each in outcomes if not each.ok
     ]
     assert b.dev.remote_files[GAME_GEAR] == opt(genesis_plus_gx_overscan="top/bottom")
+    b = handheld(tmp_path / "right", config, {GAME_GEAR: opt(genesis_plus_gx_overscan="disabled")})
+    plan = plan_of(b)
+    b.dev.remote_files[GAME_GEAR] = opt(genesis_plus_gx_overscan="full")  # set to what the config wants: nothing wrong
+    assert all(each.ok for each in b.step.apply(b.run, plan, b.earlier) if "gamegear" in each.message)
 
 
 def test_a_write_cut_off_before_it_was_read_back_isnt_repeated_over_a_change(tmp_path):

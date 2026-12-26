@@ -168,7 +168,11 @@ class _Options:
         shown = shown_name(place, path, level.scoped)
         if not write:
             record = self.recorded.get(path, OptionsRecord())
-            known = {} if record.there and not there else record.values  # what was right in a file that is gone is recorded anew
+            if keep.keys() >= {name for name, each in level.effects.items() if there or scope == "core" or each.where.startswith("systems.")}:
+                self.work.right.add(path)
+            # what was right in a file that is gone is recorded anew, and so is a system's once it has a file of its own
+            anew = record.there != there and (record.there or scope != "core")
+            known = {} if anew else record.values
             unrecorded = {name: value for name, value in keep.items() if known.get(name) != value or name in record.begun}
             if unrecorded:
                 self.work.recorded[path] = (shown, unrecorded, there)
@@ -177,9 +181,10 @@ class _Options:
             KeyChange(place, (name,), value, level.effects[name].where, scoped=level.scoped, why=new or None if not index else None)
             for index, (name, value) in enumerate(write.items())
         ]
+        before = {name: now if (now := held(name)) is not None else options[name].default for name in write}
         self.work.files.append(FileWork(
             place, path, self.reads.facts.places[place].format, changes, there, {(name,): held(name) for name in write},
-            scoped=level.scoped, options=OptionsFile(keep, start.doc.render() if start.doc is not None else b"", starts_as),
+            scoped=level.scoped, options=OptionsFile(keep, before, start.doc.render() if start.doc is not None else b"", starts_as),
         ))
         if not there and _in_own_storage(path):
             self._note(f"{shown} will be in {self.work.key}'s own folder under Android/data, where it can't save over a file reap makes:"
@@ -278,7 +283,9 @@ class _Options:
             is_there = value is None or value == (before if before is not None else stored.options[name].default)
             if name in own.write or not is_there:  # its own over the core's, which may change in this same run
                 write[name] = value
-        starts = [f"starts as {posixpath.basename(core_path)}"] if cores or core.write else [f"starts from {start.shown}"] if start.doc is not None else []
+        starts = [f"starts from {start.shown}"] if start.doc is not None else []
+        if cores or core.write:  # the core's file is there by the time this one is written
+            starts = [f"starts as {posixpath.basename(core_path)}"]
         where = f"{self.roms}/{level.folder}" if self.roms is not None else f"its {level.folder} folder"
 
         def held(name: str) -> str | None:  # what the file starts with: for a value of its own, as the core's is by then

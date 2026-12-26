@@ -33,10 +33,12 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
 @dataclass(frozen=True)
 class OptionsFile:
     """What a core options file has beside its changes (reap.settings.options): `records`, the value to have on record for each option once
-    the file is written; and, for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there
-    when it's written, else `start`."""
+    the file is written; `before`, what each option to write counts as until then, its default where the file has no line for it; and,
+    for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there when it's written, else
+    `start`."""
 
     records: dict[str, str]
+    before: dict[str, str | None]
     start: bytes = b""
     starts_as: str | None = None
 
@@ -111,7 +113,8 @@ class AppWork:
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
     adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `recorded`
     maps a core options file to its shown name, its options that are as wanted already and aren't on record so, and whether the file
-    is there: `plan` lists it and `apply` records them. `in_effect` maps each options file's path to the options the config names for it."""
+    is there: `plan` lists it and `apply` records them. `in_effect` maps each options file's path to the options the config names for it, and `right`
+    holds the paths of those that need nothing written: all is as the config wants."""
 
     key: str
     package: str
@@ -141,6 +144,7 @@ class AppWork:
     asked: list[Asked] = field(default_factory=list)
     recorded: dict[str, tuple[str, dict[str, str], bool]] = field(default_factory=dict)
     in_effect: dict[str, frozenset[str]] = field(default_factory=dict)
+    right: set[str] = field(default_factory=set)
 
 
 def _lost(dev: DeviceLike) -> bool:

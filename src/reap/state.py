@@ -213,13 +213,15 @@ class DeviceState:
 
     def keep_options(self, app: str, in_effect: dict[str, frozenset[str]], first_install_time: str | None) -> None:
         """Of each file in `in_effect`, only the options named there stay in the record's `values`: one taken out of the config is new when
-        you put it back."""
+        you put it back, whatever became of a write of it."""
         entry = self.data["options"].get(app) or {}
         for path, names in in_effect.items() if entry.get("first_install_time") == first_install_time else ():
             if path in entry.get("files", {}):
                 record = entry["files"][path]
                 for name in [name for name in record["values"] if name not in names]:
                     record.setdefault("dropped", {})[name] = record["values"].pop(name)
+                for name in [name for name in record.get("begun", {}) if name not in names]:
+                    del record["begun"][name]
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

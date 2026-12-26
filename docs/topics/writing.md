@@ -858,8 +858,8 @@ retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette is back at its def
   `systems.sega_game_gear.options`.
 - **A file that isn't there holds nothing of yours,** so one you remove is made again when a value wanted there needs it. So is a system's, where the file
   that gave it its value was its core's.
-- **A value chosen between `plan` and `apply`** that reap then leaves fails that file's outcome where nothing else is to be written there: `wasn't written: it changed on the
-  device since the plan; run plan again`.
+- **A value chosen between `plan` and `apply`** that reap then leaves fails that file's outcome where nothing else is to be written there: `wasn't written: what is on the
+  device changed since the plan; run plan again`.
 
 ### RetroArch's shader presets
 

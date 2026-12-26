@@ -660,9 +660,13 @@ class SettingsStep:
         unplanned = [file.shown for file in extra]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         current = {(file.place, file.scoped) for file in now.files}
-        for file in planned.files:  # a preset or an option the plan listed that is no longer reap's to write: you changed it since
-            decided = file.whole is not None or file.options is not None
-            if decided and (file.place, file.scoped) not in current and file.path not in now.adopt and file.path not in now.recorded:
+        for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since
+            if (file.place, file.scoped) in current:
+                continue
+            if file.options is not None and file.path not in now.right and not any(file.shown in each for each in now.problems):
+                outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: what is on the device changed since the plan; run"
+                                               " plan again"))
+            if file.whole is not None and file.path not in now.adopt:
                 outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: it changed on the device since the"
                                                " plan; run plan again"))
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
@@ -829,7 +833,7 @@ class SettingsStep:
             if file.options is not None:
                 nonlocal made
                 made = file.created and not run.device.exists(file.path)
-                changes = {change.key[0]: (file.old.get(change.key), change.value) for change in file.changes}
+                changes = {change.key[0]: (file.options.before[change.key[0]], change.value) for change in file.changes}
                 run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
 
         try:
