@@ -334,7 +334,8 @@ It reaches three RetroArch cores too ([settings.md](settings.md#a-setting-that-r
 - **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them. The Jaguar core's `2x` is the least sure: its games
   set their own size, and the core doubles a few already (checks 68 and 69 in [devices.md](devices.md#open-checks)). A ceiling for one core is one line in a
   profile: `cores: {virtualjaguar: {settings: {display: {resolution_scale_max: 1}}}}`.
-- **None of it goes over a size you chose in the core's menu** ([writing.md](writing.md#retroarchs-core-options-files)).
+- **None of it goes over a size you chose in the core's menu,** but for the core's default before reap has written there, which nothing tells from no choice
+  ([writing.md](writing.md#retroarchs-core-options-files)).
 - **No core option has a built-in value of its own:** a core keeps its own defaults, and a value tuned on one model belongs in that model's profile.
 - **ARMSX2 and hakuX** are set by hand, so `plan` lists the scale only where it isn't the 1x each starts at, or to go back to that.
 - **A model whose screen reap hasn't read** gets no scale from `auto`, whatever its chip: each app and core keeps its own. Which models

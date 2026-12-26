@@ -761,7 +761,7 @@ def test_an_option_reaps_data_uses_and_a_release_takes_away_is_broken_and_never_
     run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec, web=buildbot(BUILT))
     accepted = load_core(data / "cores", "app")
     shutil.copy(data_dir() / "settings.json", data / "settings.json")
-    (data / "cores" / "app.yaml").write_text("settings: {display.integer_scale: {option: app_b, values: {'false': 'off', 'true': 'on'}}}\n", encoding="utf-8")
+    (data / "cores" / "app.yaml").write_text("settings: {display.filter: {option: app_b, values: {nearest: 'off', bilinear: 'on'}}}\n", encoding="utf-8")
     (data / "defaults.yaml").write_text("cores: {app: {options: {app_b: off}}, other: {options: {x: y}}}\nsystems: {gb: {options: {b_other: x}}}\n", encoding="utf-8")
     (data / "profiles.yaml").write_text("profiles:\n  - name: nova\n    match: {model: N}\n    systems: {gb: {options: {app_b: on}}}\n", encoding="utf-8")
     code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "scan", spec=spec, web=buildbot(BUILT))
@@ -770,7 +770,7 @@ def test_an_option_reaps_data_uses_and_a_release_takes_away_is_broken_and_never_
     code, out, _err = run_cores(tmp_path, now, "scan", spec=spec, web=buildbot(b"\0app_c\0"))
     assert code == 1 and (
         "  Broken (4):\n"
-        "    app.yaml: settings.display.integer_scale: the core has no option app_b (did you mean `app_c`?)\n"
+        "    app.yaml: settings.display.filter: the core has no option app_b (did you mean `app_c`?)\n"
         "    cores.app.options: app_b is gone\n"
         "    profile nova: systems.gb.options: app_b is gone\n"
         '    the size app draws gb at is the one with app_a at "off", and the core has no such option now: read the size again'

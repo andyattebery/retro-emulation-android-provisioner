@@ -5,6 +5,8 @@ import re
 
 import pytest
 
+from reap.config.builtin import load_builtin
+from reap.errors import DeviceError
 from reap.settings.mapped import reached
 from reap.settings.step import SettingsStep
 from tests.test_settings_options import (
@@ -16,8 +18,8 @@ SIZE, INTERNAL, MODE = "mupen64plus-43screensize", "virtualjaguar_internal_resol
 N64_OPT, JAGUAR_OPT, SATURN_OPT = (f"{CONFIG}/{name}/{name}.opt" for name in ("Mupen64Plus-Next", "Virtual Jaguar", "YabaSanshiro"))
 N64_SHOWN, JAGUAR_SHOWN, SATURN_SHOWN = (f"{name}/{name}.opt" for name in ("Mupen64Plus-Next", "Virtual Jaguar", "YabaSanshiro"))
 FULL_HD, NOVA_SCREEN = (1920, 1080), (1280, 960)
-RP5 = {"resolution_scale": "auto", "resolution_target": 0.95, "resolution_scale_max": 2}  # what the 865's profile sets
-GEN_2 = {"resolution_scale": "auto", "resolution_target": 1.5, "resolution_scale_max": 4}  # and the 8 Gen 2's
+RP5 = {"resolution_scale": "auto", "resolution_target": 0.95, "resolution_scale_max": 2}  # as on an 865
+GEN_2 = {"resolution_scale": "auto", "resolution_target": 1.5, "resolution_scale_max": 4}  # and on an 8 Gen 2
 
 
 def config(display=None, own=None, cores="", systems=(N64, JAGUAR, SATURN)):
@@ -87,6 +89,18 @@ def test_auto_on_an_8_gen_2_goes_up_to_each_cores_most_and_the_ceiling(tmp_path)
         f"set retroarch {N64_SHOWN} (new) {SIZE} (absent) -> '1280x960' (6 reaches 1.5 of 960 lines; ceiling 4)",
         f"set retroarch {JAGUAR_SHOWN} (new) {INTERNAL} (absent) -> '2x' (6 reaches 1.5 of 960 lines; it goes up to 2)",
     ]
+
+
+@pytest.mark.parametrize("profile, held, sizes", [
+    ("snapdragon-865", FULL_HD, {INTERNAL: "2x"}), ("snapdragon-8-gen-2", NOVA_SCREEN, {SIZE: "1280x960", INTERNAL: "2x"}),
+    ("snapdragon-8-gen-2", FULL_HD, {SIZE: "1280x960", INTERNAL: "2x"}),
+])
+def test_the_built_in_profiles_give_the_sizes_defaults_md_tables(tmp_path, profile, held, sizes):
+    display = next(each for each in load_builtin().profiles if each["name"] == profile)["settings"]["display"]
+    b = handheld(tmp_path, config(display), held=held)
+    apply(b)
+    assert b"".join(data for path, data in sorted(b.dev.remote_files.items()) if path.endswith(".opt")) == b"".join(
+        opt(**{name: value}) for name, value in sizes.items())
 
 
 @pytest.mark.parametrize("display", [RP5, GEN_2, {}])
@@ -281,6 +295,14 @@ def test_with_one_file_for_every_core_a_system_is_named_only_for_a_value_that_wo
     assert "so the options for mupen64plus_next aren't written" in note
 
 
+@pytest.mark.parametrize("most, named", [(2, "nintendo_64"), (3, "mupen64plus_next and nintendo_64")])
+def test_a_system_with_a_ceiling_of_its_own_is_named_for_what_it_loses(tmp_path, most, named):
+    own = {N64: "settings: {display: {resolution_scale_max: 4}}"}
+    text = config({**GEN_2, "resolution_scale_max": most}, own, systems=(N64,))
+    (note,) = said(plan_of(handheld(tmp_path, text, cfg=b'global_core_options = "true"\n', held=NOVA_SCREEN)))
+    assert f"so the options for {named} aren't written" in note
+
+
 def test_a_games_own_file_is_no_news_where_reap_wants_nothing_but_the_default(tmp_path):
     files = {f"{CONFIG}/Mupen64Plus-Next/Mario.opt": b"", f"{CONFIG}/Virtual Jaguar/Tempest.opt": b""}
     plan = plan_of(handheld(tmp_path, config(RP5), files))
@@ -344,6 +366,24 @@ def test_auto_you_typed_for_one_system_leaves_a_size_chosen_in_its_cores_file(tm
     text = config({"resolution_target": 1.5}, {N64: scale("auto")}, systems=(N64,))
     b = handheld(tmp_path, text, {N64_OPT: opt(**{SIZE: "960x720"})}, held=NOVA_SCREEN, built_in=())
     assert lines(plan_of(b)) == [] and len(said(plan_of(b))) == 1
+
+
+def test_naming_a_size_reap_worked_out_writes_it_after_a_write_cut_off(tmp_path):
+    b = handheld(tmp_path, config(GEN_2, systems=(N64,)), held=NOVA_SCREEN)
+
+    def lost(command):
+        raise DeviceError("no device")
+
+    b.dev.on(f"rm -f {N64_OPT}", lost)  # the copy landed, and then adb lost the device
+    apply(b)
+    b.dev._handlers = [each for each in b.dev._handlers if not each[0].startswith("rm -f ")]
+    assert b.dev.remote_files[N64_OPT] == opt(**{SIZE: "1280x960"})
+    chosen = {N64_OPT: opt(**{SIZE: "960x720"})}
+    assert lines(plan_of(again(b, config(GEN_2, systems=(N64,)), chosen, held=NOVA_SCREEN))) == []  # chosen after: left
+    named = config(GEN_2, systems=(N64,), cores=f"mupen64plus_next: {{options: {{{SIZE}: 1280x960}}}}")
+    b = again(b, named, held=NOVA_SCREEN)
+    assert lines(apply(b)) == [f"set retroarch {N64_SHOWN} {SIZE} '960x720' -> '1280x960'"]
+    assert quiet(plan_of(again(b, named, held=NOVA_SCREEN)))
 
 
 def test_a_core_left_from_another_emulator_isnt_reached(tmp_path):

@@ -707,7 +707,8 @@ settings:
 | `values` | for each of the setting's values the core has, the option's choice for it |
 | `others` | the option's choices that are none of the setting's values; left out where there is none |
 
-- **Any setting may have a line** whose values are a closed list: an `enum`, a `bool` or a whole `number`. The resolution is the only one that has.
+- **A setting may have a line** where its values are a closed list: an `enum`, a `bool` or a whole `number`, but not one of the device's own, a number a rule reads, or one worked out by another rule
+  than `resolution_fit`. The resolution is the only one that has.
 - **Checked against the stored options** when it is loaded, and against the options just read at every scan: the core has the option; each choice named is one of its
   choices, named once; every choice is in `values` or `others`; and the option's default is in `values`. For the resolution also: each size the core has lists
   the option in its `at`, and is a whole number of pixels at 1x.

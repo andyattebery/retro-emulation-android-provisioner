@@ -55,9 +55,9 @@ def core_fit(screen: Screen | None, stored: StoredCore, option: str, scales: dic
     A core whose systems have no one size between them has none."""
     sizes = {frame.native for frame in stored.native.values()}
     native = sizes.pop() if len(sizes) == 1 else None
-    if native is not None and scales:
+    if native is not None:
         native = scaled(native, 1, scales[stored.options[option].default])
-    return Fit(screen, native, scales=tuple(sorted(scales.values())) or None)
+    return Fit(screen, native, scales=tuple(sorted(scales.values())))
 
 
 def for_route(fit: Fit, route: Route, stored: StoredScan | None) -> Fit:

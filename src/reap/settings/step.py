@@ -835,7 +835,9 @@ class SettingsStep:
             if file.options is not None:
                 nonlocal made
                 made = file.created and not run.device.exists(file.path)
-                changes = {change.key[0]: (file.options.before[change.key[0]], change.value) for change in file.changes}
+                changes = {
+                    name: (file.options.before[name], change.value, name in file.options.typed) for change in file.changes for name in change.key
+                }
                 run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
 
         try:

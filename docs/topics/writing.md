@@ -1379,9 +1379,9 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   reap never wrote.
 - **`options` in `state.json`,** by app key: `first_install_time`, as for `presets` and dropped with it on a reinstall, and
   `files.<path on the device>`: `values`, by option, the value reap last wrote there or found there as wanted; `made`, whether reap made the
-  file; `there`, whether the file was there, since a value can be right with none; and `at`. `begun`, by option, is the value before and the one to
-  come of a write reap hasn't seen finished: where the file then holds anything but the one before, reap takes it that the write landed. `untyped`, by option, is the value
-  reap last wrote or found there that nobody typed for that file; one found at the option's default isn't recorded. The next `apply` with anything to do for RetroArch moves the options
+  file; `there`, whether the file was there, since a value can be right with none; and `at`. `begun`, by option, is the value before, the one to
+  come and whether you typed that, of a write reap hasn't seen finished: where the file then holds anything but the one before, reap takes it that the write landed. `untyped`, by option, is the value
+  reap last wrote or found there that nobody typed for that file; one found at the option's default isn't recorded by itself. The next `apply` with anything to do for RetroArch moves the options
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).

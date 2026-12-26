@@ -48,8 +48,8 @@ def test_a_mapping_gives_the_scale_each_choice_is(tmp_path):
     ("2: 2x, 4: 4x}, others: [1080p]", "4: 4x}, others: [1080p, 2x]", "a_size starts at 2x, which has to be one of values"),
     ("4: 4x", "9: 4x", "values: unknown 9"),
     ("4: 4x", "auto: 4x", "values: unknown auto"),
-    *((f"display.{name}:" if "." not in name else f"{name}:", None, "only an enum, a bool or a whole number that no rule reads reaches a core's option")
-      for name in ("resolution_target", "resolution_scale_max", "device.controller_mode", "folders.saves")),
+    *((f"display.{name}:" if "." not in name else f"{name}:", None, "can't reach a core's option")
+      for name in ("resolution_target", "resolution_scale_max", "device.controller_mode", "folders.saves", "integer_scale")),
     ("resolution_scale:", "resolution_scal:", "not a setting (did you mean `display.resolution_scale`?)"),
 ])
 def test_what_a_mapping_names_wrongly_is_said(tmp_path, old, new, said):

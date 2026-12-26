@@ -90,7 +90,8 @@ def core_mapping_problems(
             continue
         allowed = _plain_values(setting)
         if allowed is None:
-            problems.append(f"{here}: only an enum, a bool or a whole number that no rule reads reaches a core's option")
+            problems.append(f"{here}: can't reach a core's option: it isn't an enum, a bool or a whole number, or it is the device's own, a"
+                            f" number a rule reads, or worked out by another rule than {SCALES}")
             continue
         if unknown := sorted({value for value, _choice in line.values} - set(allowed)):
             problems.append(f"{here}: values: unknown {', '.join(unknown)}")
@@ -106,8 +107,9 @@ def core_mapping_problems(
 
 
 def _plain_values(setting: Setting) -> tuple[str, ...] | None:
-    """Every plain value a setting takes, as text; None for one whose values are no closed list, or that reaches nothing."""
-    if setting.device_wide or setting.input is not None:
+    """Every plain value a setting takes, as text; None for one whose values are no closed list, that reaches nothing, or that
+    a rule works out from more than a core's own size."""
+    if setting.device_wide or setting.input is not None or {rule for _word, rule in setting.derived} - {SCALES}:
         return None
     if setting.type == "number" and setting.whole:
         return tuple(text(number) for number in range(setting.min, setting.max + 1))

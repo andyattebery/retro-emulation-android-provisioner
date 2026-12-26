@@ -31,13 +31,13 @@ def write_json_atomic(path: Path, data, *, indent: int | None = 2) -> None:
 @dataclass(frozen=True)
 class OptionsRecord:
     """What reap knows of one core options file: `values`, by option, the value it last wrote there or found there as wanted; `made`,
-    whether it made the file; `there`, whether the file was there then, since a value can be right without one; `begun`, each option of a write it never saw finished, with the value before and the one to come; and
+    whether it made the file; `there`, whether the file was there then, since a value can be right without one; `begun`, each option of a write it never saw finished, with the value before, the one to come and whether you typed that; and
     `untyped`, the value of each that nobody typed for that file, or that your config has stopped naming: what tells a value of reap's
     own, and not one to hold you to."""
 
     values: dict[str, str] = field(default_factory=dict)
     made: bool = False
-    begun: dict[str, tuple[str | None, str]] = field(default_factory=dict)
+    begun: dict[str, tuple[str | None, str, bool]] = field(default_factory=dict)
     untyped: dict[str, str] = field(default_factory=dict)
     there: bool = True
 
@@ -45,7 +45,10 @@ class OptionsRecord:
         """What counts as on record for a value you `typed`, or for one nobody did: `values`, with each option of an unfinished write
         that the file, by what it `held`, has another value for than before it: that write landed, whatever the value is now. For a
         value nobody typed, `untyped` too."""
-        landed = {name: new for name, (old, new) in self.begun.items() if (now := held(name)) is not None and now != old}
+        landed = {
+            name: new for name, (old, new, was_typed) in self.begun.items()
+            if (was_typed or not typed) and (now := held(name)) is not None and now != old
+        }
         return {**({} if typed else self.untyped), **self.values, **landed}
 
 
@@ -173,7 +176,7 @@ class DeviceState:
             return {}
         return {
             path: OptionsRecord(
-                dict(record["values"]), record["made"], {name: (old, new) for name, (old, new) in record.get("begun", {}).items()},
+                dict(record["values"]), record["made"], {name: tuple(each) for name, each in record.get("begun", {}).items()},
                 dict(record.get("untyped", {})), record["there"],
             )
             for path, record in entry.get("files", {}).items()
@@ -191,9 +194,9 @@ class DeviceState:
         return files[path]
 
     def begin_options(
-        self, app: str, path: str, changes: dict[str, tuple[str | None, str]], first_install_time: str | None, made: bool
+        self, app: str, path: str, changes: dict[str, tuple[str | None, str, bool]], first_install_time: str | None, made: bool
     ) -> None:
-        """Options reap is about to write, each with the value before and the one to come: on record until record_options says they're
+        """Options reap is about to write, each with the value before, the one to come and whether you typed that: on record until record_options says they're
         written."""
         begun = self._options(app, path, first_install_time, made).setdefault("begun", {})
         begun.update({name: list(change) for name, change in changes.items()})
@@ -222,8 +225,9 @@ class DeviceState:
                 record = entry["files"][path]
                 for name in [name for name in record["values"] if not names.get(name)]:
                     record.setdefault("untyped", {})[name] = record["values"].pop(name)
-                for name in [name for name in record.get("begun", {}) if name not in names]:
-                    del record["begun"][name]
+                record["begun"] = {
+                    name: [old, new, was_typed and names[name]] for name, (old, new, was_typed) in record.get("begun", {}).items() if name in names
+                }
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

@@ -1070,3 +1070,11 @@ From core options piece 5, frame sizes that know their options, 2026-12-26 (`tas
   Plus GX's region at `ntsc-u`. (src/reap/scan/corespecs.py, each `at`)
 - 2026-12-26 core-options frame sizes → whoever next looks at how long `plan` takes: with an options file there for every core, the sizes add about 55 calls to a run, most of them asking whether a file is
   there, which a list of the core's folder, taken anyway, would answer. (src/reap/settings/options.py, `_there`; src/reap/settings/scoped.py, `_listed`)
+
+From core options piece 6, a mapping per core, 2026-12-26 (`tasks/2026-12-26-core-options-mapping.md`):
+- 2026-12-26 core-options mapping → whoever next changes the options record: a write the device refused counts as landed once the file holds anything but the value before, so a value you typed can be left
+  with a note though reap never wrote it; naming another value and then the first one writes it. By piece 4's rule; found by a review. (src/reap/state.py, `OptionsRecord.known`)
+- 2026-12-26 core-options mapping → whoever meets it: with `auto_overrides_enable` false, a value set for a core with no mapping, or for one of its systems, gets no `no key for it` note. The same for any setting the
+  core can't take, from before this piece. (src/reap/settings/scoped.py, `_layered`)
+- 2026-12-26 core-options mapping → anyone, if people ask for it: `reap config show` doesn't say what `auto` comes to for a core; `plan` does, on the line that writes it. (src/reap/settings/rules.py, `answers`)
+- 2026-12-26 core-options mapping → whoever maps a core that runs several systems: `auto` gives it something only where all its stored systems share one frame. (src/reap/settings/rules.py, `core_fit`)

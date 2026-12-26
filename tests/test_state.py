@@ -102,11 +102,11 @@ def test_option_records_round_trip_and_go_with_a_reinstall(tmp_path, monkeypatch
     assert state.options_recorded("retroarch", "t1") == {} == state.options_recorded("retroarch", None)  # None: not installed yet
     state.record_options("retroarch", "/a.opt", {"x": "1", "y": "2"}, "xy", "t1", made=True)
     state.record_options("retroarch", "/a.opt", {"x": "3"}, "x", "t1")  # over what is on record; still a file reap made
-    state.begin_options("retroarch", "/b.opt", {"z": (None, "1")}, "t1", made=False)
+    state.begin_options("retroarch", "/b.opt", {"z": (None, "1", True)}, "t1", made=False)
     state.save()
     state = DeviceState.load(path)
     assert state.options_recorded("retroarch", "t1") == {
-        "/a.opt": OptionsRecord({"x": "3", "y": "2"}, True), "/b.opt": OptionsRecord({}, False, {"z": (None, "1")}),
+        "/a.opt": OptionsRecord({"x": "3", "y": "2"}, True), "/b.opt": OptionsRecord({}, False, {"z": (None, "1", True)}),
     }
     state.record_options("retroarch", "/b.opt", {"z": "1"}, "z", "t1")
     state.record_options("retroarch", "/a.opt", {"x": "4"}, "x", "t1", made=True)  # made again
@@ -131,3 +131,13 @@ def test_option_records_round_trip_and_go_with_a_reinstall(tmp_path, monkeypatch
     assert state.options_recorded("retroarch", "t2") == {}
     state.record_options("retroarch", "/b.opt", {"z": "5"}, "z", "t2")
     assert state.options_recorded("retroarch", "t2") == {"/b.opt": OptionsRecord({"z": "5"})}
+
+
+def test_a_write_cut_off_counts_as_typed_only_where_the_value_was(tmp_path):
+    state = DeviceState.load(tmp_path / "state.json")
+    state.begin_options("retroarch", "/a.opt", {"x": ("1", "2", False), "y": ("1", "2", True), "z": ("1", "2", True)}, "t1", made=False)
+    record = state.options_recorded("retroarch", "t1")["/a.opt"]
+    assert record.known({"x": "2", "y": "2", "z": "1"}.get, typed=True) == {"y": "2"}  # z's never landed
+    assert record.known({"x": "2", "y": "2", "z": "1"}.get, typed=False) == {"x": "2", "y": "2"}
+    state.keep_options("retroarch", {"/a.opt": {"x": True, "y": False}}, "t1")  # y is typed no more, z not wanted
+    assert state.options_recorded("retroarch", "t1")["/a.opt"].begun == {"x": ("1", "2", False), "y": ("1", "2", False)}

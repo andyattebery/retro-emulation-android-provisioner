@@ -476,7 +476,7 @@ one, each for `display.resolution_scale`:
 So one line covers the apps and these cores, and the core's own options stay yours to name:
 
 ```yaml
-settings: {display: {resolution_scale: 2}}                                   # every app, and the three cores
+settings: {display: {resolution_scale: auto}}                                # every app, and the three cores
 cores:
   mupen64plus_next: {settings: {display: {resolution_scale: 3}}}             # 960x720
   virtualjaguar:    {settings: {display: {resolution_scale_max: 1}}}         # the most `auto` gives this core
@@ -499,7 +499,8 @@ cores:
   `retroarch (cores.snes9x) display.resolution_scale: no key for it`. Where no enabled system runs on a core with a mapping, a value you set for every app
   reaches nothing of RetroArch's, and one note says that: `retroarch display.resolution_scale: no key for it`.
 - **It is written as any option is** ([writing.md](writing.md#retroarchs-core-options-files)): a number of yours the first time and whenever you change it, and
-  what `auto` comes to only over the option's default or reap's own last value, never over a size chosen on the device.
+  what `auto` comes to only over the option's default or reap's own last value, never over another size chosen on the device. The default itself is a choice only once
+  reap has written there: before that nothing tells it from a size nobody chose.
 - **One option for each setting.** The Nintendo 64 core has a second size for a 16:9 picture, and other ways to scale: name those options yourself.
 
 ## How a setting is defined
