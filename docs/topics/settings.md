@@ -533,7 +533,8 @@ picture is stretched, which need no size. There are two such cases:
   get once the run is done: the one in the options file RetroArch reads for them, with what reap writes there
   ([writing.md](writing.md#retroarchs-core-options-files)), else the core's default. So Genesis Plus GX's borders turned on in RetroArch's menu count
   as they do in your config, and an option reap leaves as you changed it on the device counts as the device has it. A game's own options file
-  isn't looked at. Any value but the one the size was read at counts, one that wouldn't change the size included.
+  isn't looked at. Any value but the one the size was read at counts, one that wouldn't change the size included, and one reap doesn't have among the option's
+  choices, which a newer core may have.
 
 Otherwise, where a rule has nothing to go by, the setting is left alone:
 

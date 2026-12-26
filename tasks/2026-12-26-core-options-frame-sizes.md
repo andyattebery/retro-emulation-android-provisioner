@@ -1,8 +1,8 @@
 # Core options, piece 5: frame sizes that know their options
 
 ## Status: In progress
-Started: ~2026-12-26 13:35 CST · Updated: 2026-12-26 13:42 CST
-Reading done; docs next, then the draft in a scratch copy.
+Started: ~2026-12-26 13:35 CST · Updated: 2026-12-26 13:52 CST
+Docs written, the change drafted and run in a scratch copy, the plan written; its pre-flight is running.
 
 ## Goal
 Piece 5 of `plans/2026-12-25-core-options-design.md` and only that: the section "A frame size that depends on an option". A stored frame lists the
@@ -22,5 +22,12 @@ mapped to a frame) stays unbuilt: until then a changed option always means no si
 ## Progress
 - 2026-12-26 13:42 CST: read the design, the earlier pieces' records, `spec.md`, `architecture.md`, the frames' reader and `Spec`s, the settings step. The suite before any change: 3382 passed,
   1 skipped. A scan of the 24 cores: no change in 22, and two branches moved with nothing changed (fbneo, stella).
+- 2026-12-26 13:52 CST: docs committed (`e13ea5c`). The whole change drafted in a scratch copy: 3409 passed, 1 skipped, on 3.13 and 3.11. The options the new lists hold are the ones the old patterns
+  named, compared by a script: 18 cores, 58 options, 36 frames. In the copy a scan of the 24 cores listed the new `at` of those 18 and nothing else, no size changed, and
+  after `accept` a second scan said no change 24 times.
+- The command line on the simulated RP5 (made-up pack, APK and buildbot; a Game Gear, which seven whole steps fill to 93.3%), from the draft: with `genesis_plus_gx_overscan: full` in the
+  config, `plan` puts whole steps off for the Game Gear beside the option it writes, with the note, and a second `plan` has the note alone. With the option only in the device's
+  file, the same, and nothing of the option itself. Turned off again there, whole steps come back.
+- The plan written: `plans/2026-12-26-core-options-5-frame-sizes.md`.
 
 ## Open / blocked

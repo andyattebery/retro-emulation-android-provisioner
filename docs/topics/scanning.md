@@ -577,7 +577,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `core` | reap's key for the core; it must be the file's own name |
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
-| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws, with the options it was read at ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn). A system with no entry wasn't read |
+| `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws, with the options it was read at ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems and the Neo Geo; the Saturn's is an entry with no size, for its option). A system with no entry wasn't read |
 | `options` | the core's own options, by key, one per line ([A core's options](#a-cores-options)); `null` for a core whose options aren't read, of which there is none |
 | `made_keys` | the keys the core makes as it runs, a pattern for each family of them, with what the core makes one for ([Keys made when the core runs](#keys-made-when-the-core-runs)); left out for a core that makes none |
 

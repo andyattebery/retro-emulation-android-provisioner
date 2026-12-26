@@ -745,8 +745,8 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   draws <system> at isn't known`, and whole-number scaling is false there. At a share of 0, which needs no size, it's true, with no note.
 - **A system whose frame size an option has changed** ([settings.md](settings.md#values-reap-works-out)) is treated the same, and the note names each such
   option with its value: `retroarch (systems.sega_game_gear) display.integer_scale: the size genesis_plus_gx draws sega_game_gear at isn't known with
-  genesis_plus_gx_overscan at 'full'`. Where reap can't read the options file that would say, the note ends `isn't known: reap can't read <file>`, and nothing fails
-  for it. reap reads these files for a core whose size goes by an option, whether or not your config names one.
+  genesis_plus_gx_overscan at 'full'`. Where reap can't read the options file that would say, the note ends `isn't known: reap can't read <file>`; the plan
+  fails for it only where your config names an option of that core. reap reads these files for a core whose size goes by an option, whether or not your config names one.
 - **A value one of these files can't take,** such as a hotkey on a button that sends only an axis on this model,
   gets the note the app's own value would, named by its level: `retroarch (cores.snes9x) hotkeys.menu: …`, or
   `retroarch (systems.nintendo_snes) …`. A note the level below gives already isn't repeated.
