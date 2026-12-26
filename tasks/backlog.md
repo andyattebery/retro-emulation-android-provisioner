@@ -175,11 +175,6 @@ From the on-screen controls, 2026-12-24 (`tasks/2026-12-24-on-screen-controls-an
   to be read by the cores' scanner. The other cores weren't checked. (docs/topics/settings.md, "Controls")
 
 From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-work.md`):
-- 2026-12-25 deadline review → the user: whole-number scaling is on by default and reaches RP5 users, and whether RetroArch gets all 1,080
-  lines is unseen; the Game Boy's and Game Gear's looks were approved on the device without it. Keep it on, or off until one Game Boy screenshot is
-  measured on an RP5. If it gets fewer, seven systems get a smaller picture with a border. (tasks/2026-12-24-review-of-the-deadline-work.md, B1)
-- 2026-12-25 deadline review → the user: ten of the thirteen default looks were never looked at on a device (NES, Genesis, Sega CD, 32X, both
-  TurboGrafx, Neo Geo CD, both arcade systems, Neo Geo Pocket Color). Keep them as defaults, or only the three seen. (tasks/2026-12-24-review-of-the-deadline-work.md, B2)
 - 2026-12-25 private-apps-route → the user, with a handheld: the design's device checks 1 to 15. Checks 1 to 4 (WatermelonDS reads and then keeps a
   settings file) and 7 and 8 (ARMSX2's settings file follows a change; its button-map file is listed) come before pieces 2
   to 4 ship; 5 and 6 need an ARMSX2 never opened; 9 to 13 decide scripted taps; 14 is DuckStation's hotkey list.
