@@ -508,6 +508,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 core-options design → the adopt-from-device follow-up: options are left when changed on the device (the
   user, decision 1), and every other key in a file is still put back; that follow-up is where the two meet.
   (plans/2026-12-25-core-options-design.md, section 3)
+- 2026-12-25 private apps, pieces 1 and 2 → the next change to ARMSX2's scanner: two things its settings copy rests on aren't
+  held. `backupFile()` is checked by two tokens, so a new condition in it would pass; and what `forEdit` filters out of the
+  copy isn't read. (src/reap/scan/apps/armsx2.py, `_settings_copy`; tasks/2026-12-25-private-apps-pieces-1-2.md)
 
 ## Anyone, when passing
 

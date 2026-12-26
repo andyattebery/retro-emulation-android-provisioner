@@ -1,8 +1,10 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: Done
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 20:13 CST
-Both pieces are built and tested on this branch, not merged. No device has shown either (`docs/topics/devices.md`, checks 20, 42 and 65).
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 20:18 CST
+Both pieces are built, reviewed and fixed on this branch, which holds `main` as of `a93f3cf`: ARMSX2 at 3.0.6, 2988 passed and 1
+skipped on both Pythons, four stored scans reproduced. Not merged into `main`. No device has shown either piece
+(`docs/topics/devices.md`, checks 20, 42 and 65).
 
 ## Goal
 Plan and build pieces 1 and 2 of the approved design (`plans/2026-12-25-private-apps-route-design.md`): what an app's buttons
@@ -122,7 +124,51 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   out. The stored scans of armsx2, hakux, melonds and watermelonds are unchanged and reproduced. 2933 passed, 1 skipped on 3.13
   and 3.11.
 
+- 2026-12-25 19:40 CST (~, from the merge commit): `main` merged in at the orchestration session's word (`e415c31`): another
+  thread had accepted ARMSX2 at 3.0.6 there. Seven files conflicted. Kept `main`'s scanner and its "All Settings" paths; this
+  branch's settings-copy place on top, with the pin on saving taught 3.0.6's shape (`saveGlobal` calls `written()`, which
+  calls `writeBackupMirror()`); the stored scan made by `accept` at 3.0.6, 387 keys in 7 places; this branch's backlog line
+  on 3.0.6 dropped. Thirty of this branch's tests expected 3.0.5's paths and were given 3.0.6's. 2886 passed on both Pythons.
+- 2026-12-25 20:05 CST (~): the fresh review of the whole branch
+  (`/private/tmp/claude-501/s/667160995358/scratchpad/research/branch-review.md`): no critical finding, 5 important, 11
+  minor. It tried the layout line in 80 combinations of app, model, mode and layout, each row of the read-back table, and
+  26 one-line faults, of which the suite missed three. The entry of 20:13 above is what became of each.
+- 2026-12-25 20:18 CST: `main` merged in again (`a93f3cf`, the core options reader; no conflict). 2988 passed, 1 skipped on 3.13 and on
+  3.11; `reap-scan apps scan armsx2 hakux melonds watermelonds --reviewed` reproduces all four. Read here after the fix wave:
+  `raw_refusal` and `_copy_shows`.
+
+## The one check that would unblock the most
+
+Piece 3a (WatermelonDS's settings file: five of the RP5's 24 lines) rests on something no device has shown: that
+WatermelonDS reads a file adb put in its ROM folder, through its own Restore. It is the design's check 1. If it fails,
+piece 3a isn't built as designed.
+
+- **Needs:** one handheld with WatermelonDS 0.8.1 installed and its ROM folder picked, "Save internal config as a file" off
+  (its default). About five minutes.
+- **Do:** `adb push` the file below to `<the ROM folder>/melonDualDS.opts`; in the app, Settings > System > Save internal
+  config as a file; a dialog titled "Previous settings detected" should show; choose Restore; close the app and open it.
+- **Passes when:** Settings > Input > Key mapping shows Quick Save on Select + R1; A, B, X, Y and the d-pad still work in a
+  game; Select + R1 saves a state; Settings > Screens shows Internal resolution 2x; and `adb shell cat` of the file now shows
+  every setting, written by the app.
+- **The file** (every default bind as the app's source has it, Quick Save as a chord, and one setting):
+
+```json
+{"settings": {"video_internal_resolution": "2"}, "controllerConfig": {"inputMapper": [{"input": "A", "assignment": {"type": "key", "deviceId": null, "keyCode": 97}, "altAssignment": {"type": "none"}}, {"input": "B", "assignment": {"type": "key", "deviceId": null, "keyCode": 96}, "altAssignment": {"type": "none"}}, {"input": "DOWN", "assignment": {"type": "axis", "deviceId": null, "axisCode": 16, "direction": "POSITIVE"}, "altAssignment": {"type": "axis", "deviceId": null, "axisCode": 1, "direction": "POSITIVE"}}, {"input": "L", "assignment": {"type": "key", "deviceId": null, "keyCode": 102}, "altAssignment": {"type": "none"}}, {"input": "LEFT", "assignment": {"type": "axis", "deviceId": null, "axisCode": 15, "direction": "NEGATIVE"}, "altAssignment": {"type": "axis", "deviceId": null, "axisCode": 0, "direction": "NEGATIVE"}}, {"input": "PAUSE", "assignment": {"type": "key", "deviceId": null, "keyCode": 110}, "altAssignment": {"type": "none"}}, {"input": "QUICK_SAVE", "assignment": {"type": "chord", "deviceId": null, "keyCode": 103, "modifierKeyCode": 109}, "altAssignment": {"type": "none"}}, {"input": "R", "assignment": {"type": "key", "deviceId": null, "keyCode": 103}, "altAssignment": {"type": "none"}}, {"input": "RIGHT", "assignment": {"type": "axis", "deviceId": null, "axisCode": 15, "direction": "POSITIVE"}, "altAssignment": {"type": "axis", "deviceId": null, "axisCode": 0, "direction": "POSITIVE"}}, {"input": "SELECT", "assignment": {"type": "key", "deviceId": null, "keyCode": 109}, "altAssignment": {"type": "none"}}, {"input": "START", "assignment": {"type": "key", "deviceId": null, "keyCode": 108}, "altAssignment": {"type": "none"}}, {"input": "UP", "assignment": {"type": "axis", "deviceId": null, "axisCode": 16, "direction": "NEGATIVE"}, "altAssignment": {"type": "axis", "deviceId": null, "axisCode": 1, "direction": "NEGATIVE"}}, {"input": "X", "assignment": {"type": "key", "deviceId": null, "keyCode": 100}, "altAssignment": {"type": "none"}}, {"input": "Y", "assignment": {"type": "key", "deviceId": null, "keyCode": 99}, "altAssignment": {"type": "none"}}]}}
+```
+
+## Summary at the end
+- **Names:** "settings copy" in the docs and docstrings; `carries`, `written` and `keys_from: carried` in the stored scan;
+  `route` and `where` on `binds`; `Reads.copy`, `_read_back`, `_copy_shows`, `_in_words`, and `Instruction.value` and `.yours`
+  in the step. The schema's refusal messages say "a copy's keys_from is carried", the one place "copy" stands alone.
+- **Structure:** each piece's docs came first and its code was held to them; each scanner's place, keys and stored scan are
+  one commit; the stored scans were made by `accept`, ARMSX2's at 3.0.6 after the merge.
+- **Leftovers:** in `tasks/backlog.md`, the lines dated 2026-12-25 "private apps, pieces 1 and 2": what piece 2 leaves to
+  3a, the record of what each slot was asked to send, and two pins ARMSX2's scanner doesn't hold.
+- **Goal:** piece 1 and piece 2 as the plan has them, with the plan's six differences from the design, and three more from
+  the review: a layout's button and a binds-file key are refused as raw keys; a JSON number shows to six places; a value
+  above the key that is no object is as no settings copy.
+
 ## Open / blocked
-- Merging the branch.
+- Merging the branch: the orchestration session's.
 - What no device has shown: check 65 (ARMSX2 writes its settings copy as its source says), 20 and 42 (ARMSX2's and hakuX's own
   buttons).
