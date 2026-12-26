@@ -666,7 +666,7 @@ scanner problem:
 
 A person judges what a build defines, and code holds each judgement to its lines: one that matches nothing or two places is a
 scanner problem, and so is a name in a file that must not hold it. Where a makefile's variable decides, the line named is the
-last that sets it, so a later one that sets it again shows.
+last of its file that sets it, so a later one there that sets it again shows.
 
 **Choices made when the core runs** are named in the `Options` too, each with the lines that make them. A `Table` is an array
 in the source the core copies them from (mGBA's palettes), and the reader reads them there. An `Open` list comes from what

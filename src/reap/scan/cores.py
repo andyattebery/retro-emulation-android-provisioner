@@ -191,7 +191,19 @@ def _compare_options(report: CoreReport, stored: Mapping[str, CoreOption] | None
     for key in sorted(stored.keys() - read.options.keys()):
         report.gone.append(f"option {key} (was {_json(stored[key].label)})")
     for key in sorted(read.options.keys() & stored.keys()):
-        before, now = option_json(stored[key]), option_json(read.options[key])
-        fields = [f"{name} {_json(before.get(name))} -> {_json(now.get(name))}" for name in ("label", "default", "values", "open") if before.get(name) != now.get(name)]
+        old, new = stored[key], read.options[key]
+        before, now = option_json(old), option_json(new)
+        fields = [f"{name} {_json(before.get(name))} -> {_json(now.get(name))}" for name in ("label", "default", "open") if before.get(name) != now.get(name)]
+        if old.values != new.values:
+            fields.append(_choices_diff(dict(old.values), dict(new.values)))
         if fields:
             report.changed.append(f"option {key}: {', '.join(fields)} ({read.where[key]})")
+
+
+def _choices_diff(before: dict[str, str | None], now: dict[str, str | None]) -> str:
+    """What differs between two lists of choices, which may run to a hundred each."""
+    parts = [f"{word} {', '.join(map(_json, found))}" for word, found in (
+        ("new", [value for value in now if value not in before]), ("gone", [value for value in before if value not in now]),
+    ) if found]
+    parts += [f"{_json(value)} labelled {_json(before[value])} -> {_json(now[value])}" for value in now if value in before and before[value] != now[value]]
+    return f"values {'; '.join(parts) or 'in another order'}"

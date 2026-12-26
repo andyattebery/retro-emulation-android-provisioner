@@ -67,8 +67,8 @@ def test_a_default_left_out_or_that_is_no_choice_is_the_first_choice_and_is_note
 
 
 def test_texts_are_joined_and_unescaped_as_c_does_and_a_list_may_leave_out_its_null_pair():
-    found = read(file(row(values=r'{ { "a\"b" /* x */ "\\", "50\xC2\xB0" }, { "c", "" }, }', default='"c"', label='"Up"\n   " to"')))
-    assert found.options["core_a"] == CoreOption("Up to", "c", (('a"b\\', "50°"), ("c", "")))
+    found = read(file(row(values=r'{ { "a\"b" /* x */ "\\", "50°\n" }, { "c", "" }, }', default='"c"', label='"Up"\n   " to"')))
+    assert found.options["core_a"] == CoreOption("Up to", "c", (('a"b\\', "50°\n"), ("c", "")))
 
 
 @pytest.mark.parametrize("rows, message", [
@@ -80,16 +80,17 @@ def test_texts_are_joined_and_unescaped_as_c_does_and_a_list_may_leave_out_its_n
     (row(values="{ { NULL, NULL } }"), "options.h:5: core_a has no choice"),
     (row(values='{ { "off", NULL }, { "off", NULL } }'), "options.h:5: core_a: a choice is listed twice"),
     (row(values='{ { "off", NULL }, { NULL, NULL }, { "on", NULL } }'), "options.h:5: core_a has a choice after the one that ends its list"),
+    (row(values='{ { "off", NULL }, { "", NULL }, { "on", NULL } }'), "options.h:5: core_a has a choice after the one that ends its list"),
+    (row("") + row(), "options.h:6: a row after the one that ends the list, on line 5"),  # RetroArch stops at an empty key too
     (row(label="NULL"), "options.h:5: core_a has no label"),
     (row(values="CHOICES"), "options.h:5: CHOICES has no text this reader finds"),  # never an empty list
     (row(default="DEFAULT(1)"), "options.h:5: DEFAULT is a macro that takes arguments"),
     (row(default='x ? "off" : "on"'), "options.h:5: x has no text"),
     (row(default='"off" ? "a" : "b"'), r"options.h:5: can't read '\?' here"),
     (row(default="SELF"), "options.h:5: SELF stands for itself"),
-    (row(label='"a\\0b"'), "options.h:5: can't read"),  # C ends the text at the 0
-    (row(label='"\\ud800"'), "options.h:5: can't read"),
+    (row(label='"50\\xC2\\xB0"'), r"options.h:5: can't read \\x in a text"),  # an escape no core uses
     (row(label='"\ufffd"'), "options.h:5: '\ufffd' isn't UTF-8"),  # what the git cache makes of a byte it can't decode
-    ("// c:\\dir\\\n" + row(), "options.h:5: a // comment that ends in a backslash"),  # which hides the row from C
+    ("// c:\\dir\\\n" + row(), "options.h:5: a // comment or a text that goes on past a backslash"),  # which hides the row from C
     ("#ifdef A\n#elifdef B\n#endif\n" + row(), "options.h:6: #elifdef, which this reader doesn't follow"),
     ("#endif\n" + row(), "options.h:5: #endif without #if"),
 ], ids=lambda value: None if len(value) > 60 else value)
@@ -208,6 +209,7 @@ def test_an_open_option_keeps_what_the_source_declares_and_what_the_core_always_
         "core_cart": CoreOption("A", "none", (("none", "disabled"),), open=True),
         "core_host": CoreOption("A", "off", (("off", None), ("on", "On")), open=True),
     }
+    assert found.first_choice == ()  # core_cart's list is the core's to start
     problem("declares no core_cart, which the core's Options says how the core fills", file(row("core_map_x") + row("core_host")), files, filled=filled)
 
 

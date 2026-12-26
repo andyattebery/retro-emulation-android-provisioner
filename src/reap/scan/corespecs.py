@@ -359,7 +359,7 @@ _JAGUAR_SCALE = _default(_JAGUAR_OPTIONS, "virtualjaguar_internal_resolution", "
 
 # What each core's Android arm64 build defines of the names its options file asks about. A build is its jni/Android.mk (mGBA's
 # is its CMakeLists.txt), the makefiles that includes, and the variables its .gitlab-ci.yml passes.
-# Where a makefile's variable decides, the line is the last that sets it (`_last`), so that a later one shows.
+# Where a makefile's variable decides, the line is the last of its file that sets it (`_last`), so that a later one there shows.
 _SAMPLES = "libretro-common's example cores, which no core's build compiles"
 
 
@@ -396,16 +396,19 @@ _GX_SET = Options(  # the file defines HAVE_OVERCLOCK and HAVE_EQ itself, from t
 )
 
 _VB_JNI = "jni/Android.mk"
-_VB_CI = (".gitlab-ci.yml", r"^android-arm64-v8a:\n  extends:\n    - \.libretro-android-jni-arm64-v8a\n    - \.core-defs\n(?!  )")  # and sets neither, as other jobs do
+_VB_CI = (  # the arm64 job sets neither HAVE_VR nor HAVE_GLES, as other jobs do, and nor does what it extends
+    (".gitlab-ci.yml", r"^android-arm64-v8a:\n  extends:\n    - \.libretro-android-jni-arm64-v8a\n    - \.core-defs\n(?!  )"),
+    (".gitlab-ci.yml", r"^\.core-defs:\n  variables:\n    JNI_PATH: \.\n    CORENAME: mednafen_vb\n(?!  )"),
+)
 _VB_SET = Options(
     "libretro_core_options.h",
     headers=("libretro_vr.h",),  # which works out VB_VR_ENABLED. The options file doesn't include it; libretro.cpp includes it first
     flags={
-        "HAVE_VR": Set(((_VB_JNI, r"^HAVE_VR\s+\?= 1$" + _last("HAVE_VR")), _VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_VR\),1\)\n\s*COREFLAGS \+= -DHAVE_VR$"))),
-        "HAVE_OPENGLES2": Set(((_VB_JNI, r"^HAVE_GLES\s+\?= 1$" + _last("HAVE_GLES")), _VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_GLES\),1\)\n\s*COREFLAGS \+= -DHAVE_OPENGLES2$"))),
+        "HAVE_VR": Set(((_VB_JNI, r"^HAVE_VR\s+\?= 1$" + _last("HAVE_VR")), *_VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_VR\),1\)\n\s*COREFLAGS \+= -DHAVE_VR$"))),
+        "HAVE_OPENGLES2": Set(((_VB_JNI, r"^HAVE_GLES\s+\?= 1$" + _last("HAVE_GLES")), *_VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_GLES\),1\)\n\s*COREFLAGS \+= -DHAVE_OPENGLES2$"))),
         "WANT_32BPP": Set(((_VB_JNI, r"^NEED_BPP\s+:= 32$" + _last("NEED_BPP")), ("Makefile.common", r"^ifeq \(\$\(NEED_BPP\), 32\)\nFLAGS \+= -DWANT_32BPP$"))),
         "HAVE_OPENGL": Unset((_VB_JNI, "jni/Application.mk"), (
-            _VB_CI, ("libretro.cpp", r'\A(?:(?!#include "libretro_core_options\.h")[\s\S])*?^#include "libretro_vr\.h"$'),  # the header before the options
+            *_VB_CI, ("libretro.cpp", r'\A(?:(?!#include "libretro_core_options\.h")[\s\S])*?^#include "libretro_vr\.h"$'),  # the header before the options
         )),
     },
 )
@@ -465,8 +468,7 @@ _N64_SET = Options(
 _PICO_JNI = "jni/Android.mk"
 _PICO_SET = Options(_PICO_OPTIONS, flags={"DRC_SH2": Unset((_PICO_JNI, "jni/Application.mk"), (
     (_PICO_JNI, r"^use_sh2drc\s*:= 0$"),
-    (_PICO_JNI, r"^\s*use_sh2drc\s*:= 1$"),  # once, and that is
-    (_PICO_JNI, r"^ifeq \(\$\(TARGET_ARCH\),arm\)\n(?:(?!endif).*\n)*?\s*use_sh2drc\s*:= 1$"),  # the 32-bit build's
+    (_PICO_JNI, r"^ifeq \(\$\(TARGET_ARCH\),arm\)\n(?:(?!endif).*\n)*?\s*use_sh2drc\s*:= 1$" + _last("use_sh2drc")),  # the 32-bit build's
     ("platform/common/common.mak", r'^ifeq "\$\(use_sh2drc\)" "1"\nDEFINES \+= DRC_SH2$'),
 ))})
 
@@ -511,7 +513,7 @@ _JAGUAR_SET = Options(
         (_JAGUAR, r"^\s*option_defs_us\[idx\]\.values\[n\]\.value = netlink_peer_value\[i\];"),
         # the two calls that send the list again, this one's and the one with help amended, and no third
         (_JAGUAR, r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options_us\);(?:(?!RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,)[\s\S])*"
-                  r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &explain_opts\);(?![\s\S]*RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,)"),
+                  r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &explain_opts\);(?![\s\S]*RETRO_ENVIRONMENT_SET_(?:CORE_OPTIONS(?:_V2)?(?:_INTL)?|VARIABLES)\b)"),
     ))},
     passed={
         _JAGUAR: "it sends the options file's own list again, with a network player's address added or a help text amended",

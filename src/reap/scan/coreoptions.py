@@ -131,8 +131,7 @@ def _sweep(tree: Tree, options: Options) -> set[str]:
 _DIRECTIVE = re.compile(r"^\s*#\s*(\w+)\b(.*)$")
 _DEFINE = re.compile(r"\s+(\w+)(\()?(.*)", re.DOTALL)
 _TOKEN = re.compile(r'\s*(?://.*|"((?:\\.|[^"\\])*)"|([A-Za-z_]\w*)|(\d\w*)|(\S))')
-_ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]+)|([0-7]{1,3})|u([0-9a-fA-F]{4})|(.))")
-_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v", '"': '"', "'": "'", "\\": "\\", "?": "?"}
+_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
 _NULL = ("NULL", "nullptr", "0")
 
 
@@ -158,8 +157,8 @@ class _Source:
         self.lines = without_comments(text.replace("\r\n", "\n").split("\n"), file)
         self.text = "\n".join(self.lines)
         for number, (line, code) in enumerate(zip(self.lines, code_only(self.text).split("\n")), 1):
-            if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into the comment too
-                raise ScanError(f"{file}:{number}: a // comment that ends in a backslash, which this reader doesn't follow")
+            if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into it too
+                raise ScanError(f"{file}:{number}: a // comment or a text that goes on past a backslash at the line's end, which this reader doesn't follow")
         self.defines: dict[str, list[_Define]] = {}
         self._conditions: list[tuple[int, str, str]] = []  # (line, word, the rest) of each #if, #elif, #else and #endif
         directives = []
@@ -314,32 +313,16 @@ def _tokens(text: str, line: int, where: str) -> Iterator[_Token]:
 
 
 def _unescaped(quoted: str, where: str) -> str:
-    """A C text's characters. Its \\x and octal escapes are bytes of UTF-8."""
-
+    """A C text's characters, by the escapes the cores use."""
     if "\ufffd" in quoted:  # what the git cache leaves where the file's bytes aren't UTF-8
         raise ScanError(f"{where}: {quoted!r} isn't UTF-8")
 
-    def character(found: re.Match[str]) -> bytes:
-        hexadecimal, octal, point, plain = found.groups()
-        if hexadecimal or octal:
-            value = int(hexadecimal, 16) if hexadecimal else int(octal, 8)
-            if not 0 < value < 256:  # a 0 would end the text there
-                raise ScanError(f"{where}: can't read {found[0]}")
-            return bytes([value])
-        if point and not 0xD800 <= int(point, 16) < 0xE000 and int(point, 16):
-            return chr(int(point, 16)).encode()
-        if plain not in _ESCAPES:
-            raise ScanError(f"{where}: can't read {found[0]}")
-        return _ESCAPES[plain].encode()
+    def character(found: re.Match[str]) -> str:
+        if found[1] not in _ESCAPES:
+            raise ScanError(f"{where}: can't read {found[0]} in a text")
+        return _ESCAPES[found[1]]
 
-    out, at = b"", 0
-    for found in _ESCAPE.finditer(quoted):
-        out += quoted[at:found.start()].encode() + character(found)
-        at = found.end()
-    try:
-        return (out + quoted[at:].encode()).decode()
-    except UnicodeDecodeError as exc:
-        raise ScanError(f"{where}: {quoted!r} isn't UTF-8") from exc
+    return re.sub(r"\\(.)", character, quoted)
 
 
 # --- The list -----------------------------------------------------------------------------------------
@@ -385,7 +368,7 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
             raise ScanError(f"{at}: a row after the one that ends the list, on line {ended}")
         if not isinstance(row.value, list):
             raise ScanError(f"{at}: a row that isn't in braces")
-        if not row.value or row.value[0].value is None:
+        if not row.value or not row.value[0].value:  # NULL or "", as RetroArch ends it
             ended = row.line
             continue
         key, label, declared, values = _row(row.value, _LAYOUTS[kind], at)
@@ -408,7 +391,8 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
             if not chosen:
                 raise ScanError(f"{at}: {key} has no default and no choice to start at")
             default = chosen[0]
-            first_choice.append(key)
+            if declared or fill is None:  # a list the core fills may well declare none
+                first_choice.append(key)
         try:
             read[key] = CoreOption(label, default, tuple(values), isinstance(fill, Open))
         except ValueError as exc:
@@ -507,7 +491,7 @@ def _choices(listed: list[_Field], key: str, at: str) -> list[tuple[str, str | N
         pair = choice.value
         if not isinstance(pair, list) or not 1 <= len(pair) <= 2 or any(isinstance(part.value, list) for part in pair):
             raise ScanError(f"{file}:{choice.line}: a choice of {key} that isn't a value and its label")
-        if pair[0].value is None:
+        if not pair[0].value:  # NULL or "", as RetroArch ends it
             if index != len(listed) - 1:
                 raise ScanError(f"{file}:{choice.line}: {key} has a choice after the one that ends its list")
             break

@@ -160,6 +160,13 @@ def test_compare_reports_the_options_that_differ_and_never_as_broken():
     assert report.gone == ['option a_old (was "Crop")']
     assert report.changed == ['option a_size: label "Scale" -> "Size", default "1x" -> "2x", open null -> true (o.h:14)']
     assert not report.failed
+
+    def choices(*values):
+        after = OptionsReading({"a": CoreOption("A", "x", values)}, {"a": "o.h:4"})
+        return compare("app", release, StoredCore("app", source, "App", {}, {"a": CoreOption("A", "x", (("x", None), ("y", "Y")))}), "App", "l.c:4", {}, after).changed
+
+    assert choices(("x", "X"), ("z", None)) == ['option a: values new "z"; gone "y"; "x" labelled null -> "X" (o.h:4)']
+    assert choices(("y", "Y"), ("x", None)) == ["option a: values in another order (o.h:4)"]
     assert compare("app", release, StoredCore("app", source, "App", {}, read.options), "App", "l.c:4", {}, read).render().endswith(f"  No change.\n{note}")
     assert compare("app", release, stored, "App", "l.c:4", {}, None).render().endswith("  No change.")  # not read: nothing is said of them
 
