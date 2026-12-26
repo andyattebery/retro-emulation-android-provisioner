@@ -48,10 +48,6 @@ the item, and where the detail is.
   written, and no config key names a game; reap reads a game's override in a core's folder only to note a managed
   key it sets. (plans/2026-11-08-impl-09-design.md, "Not in this plan"; docs/topics/writing.md "RetroArch's per-core
   and per-system files")
-- 2026-12-25 library-copy-design → the user's word to start building: copying a library from reap is designed and its five
-  decisions are made; six pieces, the first in copy-library (a JSON report, several systems in one run, free space and
-  artwork storage as options, macOS files on a device, a clean stop on Ctrl-C), each of which the user said yes to.
-  (plans/2026-12-25-library-copy-design.md, "The pieces in build order")
 - 2026-12-25 library-copy-design → the user, when reap is released: copy-library isn't published, so reap's docs would
   describe a `library.command` nobody else can get. Publish it, or describe the report so another tool could give it.
   (plans/2026-12-25-library-copy-design.md, "What it leaves open")
@@ -192,6 +188,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
+- 2026-12-25 library-copy-design → the orchestration session: copying a library from reap is designed, decided and approved
+  for building (the user: "Approved"), and not started. Six pieces, the first in copy-library (a JSON report, several
+  systems in one run, free space and artwork storage as options, macOS files on a device, a clean stop on Ctrl-C), each
+  of which the user said yes to. (plans/2026-12-25-library-copy-design.md, "The pieces in build order")
 - 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
   the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every
   run) before anything rests on it. (plans/2026-12-25-library-copy-design.md, "What it leaves open")

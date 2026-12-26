@@ -1,9 +1,9 @@
 # Copying a game library as part of a reap run: the design
 
 ## Status: Done
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:48 CST
-The design view is written, reviewed, revised, and its five decisions are made by the user. Nothing is built: building waits
-for the user's word.
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:51 CST
+The design view is written, reviewed and revised; the user made its five decisions and approved it for building
+("Approved"). Nothing is built: this thread wrote the design only.
 
 ## Goal
 A design view, `plans/2026-12-25-library-copy-design.md`, for the user's approval: how `reap apply` would call the user's
@@ -170,6 +170,9 @@ Not applied: nothing. One thing it could not check and neither could I: how long
 - 2026-12-25 18:48 CST — the user answered both cards; the answers are in the plan and above. Leftovers are in
   `tasks/backlog.md`.
 
+- 2026-12-25 18:51 CST — asked whether the design is approved to build, the user answered "Approved".
+
 ## Open / blocked
-- Building waits for the user's word to start. The pieces and their order are in the plan.
+- Building is approved and not started. It is the orchestration session's to start, piece 1 first, in copy-library. The
+  pieces and their order are in the plan.
 - What the design leaves open is in the plan's last section and, as lines, in `tasks/backlog.md`.
