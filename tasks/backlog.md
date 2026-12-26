@@ -7,8 +7,6 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-25 gc-ps2-rp5 → the user, in the desktop app: start the copy-library build (its five approved changes), in
-  `~/Projects/retro-emulation-library-copy`. Over Remote Control no session can start a thread in another folder. (tasks/2026-12-25-builds-to-start.md, brief 2)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
