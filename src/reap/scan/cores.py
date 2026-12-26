@@ -5,7 +5,7 @@ RetroArch names a core's config, remap and options folders after the library_nam
 retro_get_system_info, and only the core's source says what it is. One reader serves every core, driven by the core's
 Spec: the file that holds retro_get_system_info, and where the name's value lives when the assignment doesn't spell it
 out: a macro read from another file, or a value the build passes with -D. reap.scan.apps.native reads the frames, and
-reap.scan.coreoptions the options. The
+reap.scan.coreoptions the options, or reap.scan.assembled those of a core that puts its list together as it runs. The
 Specs are in reap.scan.corespecs: the names' were seeded from the earlier project's facts and checked against each
 repository. A missing file, a macro that matches nothing, or a line that matches nothing or two places is a ScanError
 naming it, fixed in the Spec (docs/topics/scanning.md#building-or-fixing-a-scanner).
@@ -22,6 +22,7 @@ from reap.appdata import StoredCore, option_json
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.native import Reading
+from reap.scan.assembled import read_assembled
 from reap.scan.compare import Report, _count, native_diff, native_text
 from reap.scan.coreoptions import OptionsReading, read_options
 from reap.scan.corespecs import SPECS, Spec
@@ -121,7 +122,9 @@ def _json(value: str) -> str:
 
 def options(tree: Tree, spec: Spec) -> OptionsReading | None:
     """The core's own options, or None for a core whose Spec says no reader reads them yet."""
-    return None if spec.options is None else read_options(tree, spec.options)
+    if spec.options is None:
+        return None
+    return (read_assembled if spec.options.assembled else read_options)(tree, spec.options)
 
 
 @dataclass

@@ -20,7 +20,7 @@ from reap.pack.fetch import PACK_API
 from reap.scan import models
 from reap.scan.apps.native import Frame, PerGame, Read, Stated
 from reap.scan.cli import NOT_READ, main
-from reap.scan.coreoptions import Family, Options, Unset
+from reap.scan.coreoptions import Family, Options, Structs, Unset
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
 from tests.fakenet import FakeWeb, Page
@@ -734,6 +734,17 @@ def test_cores_scan_and_accept_carry_the_options(tmp_path):
     code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec, web=buildbot(BUILT))
     assert code == 0  # a change isn't Broken
     assert out.endswith('  Gone (1):\n    option app_b (was "Label")\n  Changed (1):\n    option app_a: default "off" -> "on" (options.h:2)\n')
+
+
+def test_a_core_that_puts_its_list_together_is_read_by_the_reader_for_it(tmp_path):
+    source = (
+        'static struct retro_core_option_v2_definition opt = { "app_a", "Label", NULL, NULL, NULL, NULL, { { "off", NULL }, { "on", NULL } }, "off" };\n'
+        "void build(void)\n{\nadd(&opt);\nsend(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &list);\n}\n"
+    )
+    cache = BranchCache({"master": {**core_source("App"), "options.c": source}})
+    how = Structs("build", r"add \( & (?P<struct>\w+) \)", ("list",), (("options.c", "^send"),))
+    code, out, _err = run_cores(tmp_path, cache, "accept", "app", spec=replace(CORE, options=Options("options.c", assembled=how)), web=buildbot(BUILT))
+    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 1 option\n'
 
 
 def test_accept_stores_the_keys_the_core_makes_as_it_runs(tmp_path):
