@@ -1,7 +1,7 @@
 # Core options, piece 7: the readers for fbneo, mame2003_plus and neocd
 
 ## Status: In progress
-Started: ~2026-12-25 23:16 CST · Updated: 2026-12-25 23:41 CST
+Started: ~2026-12-25 23:16 CST · Updated: 2026-12-25 23:42 CST
 The plan is written from a draft that ran; its pre-flight is next.
 
 ## Goal
@@ -33,3 +33,11 @@ The orchestration session merges.
 - mame2003_plus's list would end early at a slot of its enum that nothing fills, so the reader checks every slot.
 
 ## Open / blocked
+- **Where this meets piece 3** (branch `claude/core-options-config-8c3674`; agreed with its thread, 2026-12-25). Whichever is merged second makes these
+  changes; names as they stood then, before its code was committed:
+  1. `_no_such_option` in `src/reap/config/validate.py`: ask `apps.core(core).made_key(name)` first, and refuse such a key by what it's made for.
+  2. `listing()` in `src/reap/config/options.py`: `option.typed(option.default)` takes text only, and `neocd_bios`'s default is `null`.
+  3. `src/reap/appdata/cores.py`: the import lines will likely conflict (it adds `difflib`, `re` and `yaml`); nothing else should.
+  4. `docs/topics/settings.md`, "A core's options", last bullet; `docs/spec.md`, Status; the words of `no_options()` in `validate.py`, which describe
+     these three cores and have to fit any core whose `options` is `null`.
+  5. `tests/test_config_options.py`, which uses fbneo as the real core with none stored.
