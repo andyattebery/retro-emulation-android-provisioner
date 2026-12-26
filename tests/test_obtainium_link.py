@@ -35,21 +35,24 @@ def entries(count):
 
 def test_the_link_holds_every_entry_exactly_as_published():
     pack = parse_pack({"apps": APPS, "settings": {"buryNonInstalled": True}}, "v7.19.0")
-    (link,) = pack_links(pack.published)
-    assert apps_in(link) == APPS
+    (part,) = pack_links(pack.published)
+    link = part.link
+    assert apps_in(link) == APPS == list(part.entries)
     assert link.isascii() and link.isprintable() and "'" not in link  # it goes inside single quotes, on one line
 
 
 def test_a_pack_of_a_hundred_entries_is_one_link():
     apps = entries(100)
-    (link,) = pack_links(apps)
-    assert apps_in(link) == apps
+    (part,) = pack_links(apps)
+    assert apps_in(part.link) == apps
 
 
 def test_a_pack_too_long_for_one_link_goes_in_as_few_as_hold_it():
     apps = entries(300)
-    links = pack_links(apps)
+    parts = pack_links(apps)
+    links = [part.link for part in parts]
     assert [app for link in links for app in apps_in(link)] == apps
+    assert all(list(part.entries) == apps_in(part.link) for part in parts)
     assert all(len(link) <= LIMIT for link in links)
     for link, following in zip(links, links[1:]):  # none had room for the entry the next one starts with
         assert len(pack_links([*apps_in(link), apps_in(following)[0]])) == 2

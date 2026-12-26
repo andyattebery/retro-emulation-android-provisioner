@@ -915,16 +915,18 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   the review's B4)
 
 From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-length.md`):
-- 2026-12-25 obtainium-link-length → whoever next has a handheld with Obtainium: the link's present form has never been seen imported. One
-  `reap apply --reimport` and one Continue tap settle it. (docs/topics/devices.md, check 62)
-- 2026-12-25 obtainium-link-length → the same handheld, before the pack grows by about 21 entries: whether two links give two dialogs, cold and
+- 2026-12-25 obtainium-link-length → whoever next has a handheld with Obtainium, before the pack grows by about 21 entries: whether two links give two dialogs, cold and
   warm. Until then nobody gets two. (docs/topics/devices.md, check 63)
 - 2026-12-25 obtainium-link-length → the next change to the Obtainium import: with `apps.obtainium.install: false` or a hold, a device can have
   an Obtainium older than 1.6.0, which can't read the link, or than 1.7.0, which can lose the second one. reap reads its version from `dumpsys` already
   and could say so in `plan`. (src/reap/obtainium/step.py)
-- 2026-12-25 obtainium-link-length, from reading the Nova → a design of its own, once checks 62 and 63 are in: reap can see whether the import took,
-  because adb can read Obtainium's app list. `plan` could list the import until the entries are there, where today a missed tap is recorded as
-  sent and never comes back without `--reimport`. (docs/topics/obtainium.md, "What reap can't verify"; src/reap/obtainium/step.py)
+
+From reading Obtainium's list back, 2026-12-25 (`tasks/2026-12-25-obtainium-import-read-back.md`):
+- 2026-12-25 obtainium-import-read-back → the next `reap apply` that imports the pack: that Obtainium takes the link's present form, and that reap sees
+  it, are from source alone. The run says so itself. (docs/topics/devices.md, check 62)
+- 2026-12-25 obtainium-import-read-back → the next change to the Obtainium import: when a release changes an entry with a placeholder id (six of
+  `v9.0.0`'s, RetroArch among them) that you have installed in Obtainium, the import adds it a second time, as every release did before.
+  reap could send it under the id it has there. (src/reap/obtainium/step.py, `_due`)
 
 From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
 - 2026-12-25 scanner fixes → the next change to `cpp`'s `#if` reader: `#elifdef` and `#elifndef` (C23) pass as plain text, so a branch would be

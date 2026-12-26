@@ -304,7 +304,8 @@ var/
 - for each core: its build id, CRC and install time;
 - RetroArch's `firstInstallTime`;
 - the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
-  sent;
+  sent; `arrived`, a hash of each entry in the form it arrived in; and `sent`, for each link, its entries' hashes and
+  what Obtainium's list lacked of them ([obtainium.md](obtainium.md#reading-the-list-back));
 - the settings step's two sections, `settings` (the instructions it listed) and `places` (where it found
   each place); their fields are in [writing.md](writing.md#what-reap-records).
 

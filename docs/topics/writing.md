@@ -252,6 +252,7 @@ instruction, whenever you ask:
 
 ```
 RP5A0001 (Retroid Retroid Pocket 5): 4 things for you to do
+`reap apply` still has changes of its own to make
 
 watermelonds
   to do  pick /storage/emulated/0/ROMs/nds as watermelonds's roms folder
@@ -259,7 +260,7 @@ watermelonds
   check  hotkeys.exit: Settings > Input > Key mapping: Exit game = select + start
 
 obtainium
-  check  tap Continue in its Import apps dialog, if you haven't (pack v9.0.0, sent 2026-12-24); reap apply --reimport opens it again
+  to do  tap Continue in its Import apps dialog (pack v9.0.0, sent 2026-12-24); if it isn't open, reap apply opens it again
 
 to do: reap can see it isn't done yet
 check: reap can't see whether it's done
@@ -267,8 +268,8 @@ north, east, south and west are the four face buttons, by where they sit
 ```
 
 - **It is for whoever holds the device,** who may not be the one who ran `apply`. It's plain text, to print or send.
-- **`to do`** is what reap can see isn't done: a pick it can read back, a BIOS the app lacks, an app to open once. It comes
-  first in each app, and goes when it's done.
+- **`to do`** is what reap can see isn't done: a pick it can read back, a BIOS the app lacks, an app to open once,
+  an import missing from Obtainium's list. It comes first in each app, and goes when it's done.
 - **`check`** is what reap can't see. It stays, whether or not you have done it: the line says what the app should show.
   reap keeps no record that you did it.
 - **What it leaves out** is what `plan` leaves out for good: a value the app starts with, a folder set to `none`. A system file
@@ -277,7 +278,7 @@ north, east, south and west are the four face buttons, by where they sit
   Where part of the plan failed, it says that an app may be missing, and exits 1.
 - **The reminders:** while there are instructions you were told before and reap can't check, `plan` notes how many, and that `reap
   by-hand` lists them; an `apply` that leaves anything pending ends by naming the command. `plan` doesn't count the Obtainium
-  tap, or every device would have the reminder for good.
+  tap where reap can't read Obtainium's list, or that device would have the reminder for good.
 
 ### Files that don't exist yet
 

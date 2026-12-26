@@ -41,8 +41,12 @@ version by the app's `id` (`getInstalledInfo(a.id)`).
 
 ### What reap sends
 
-- **The whole pack:** every entry in the `apps` list of the pack file reap fetched, exactly as
+- **The first time, the whole pack:** every entry in the `apps` list of the pack file reap fetched, exactly as
   published, ids included. That covers apps reap didn't install and the track-only entries too.
+- **After that, only what Obtainium's list lacks:** the entries a new pack release adds or changes, or those a missed tap left
+  out, each as published. An app you removed from Obtainium stays removed, and one you edited stays as you left it, unless the
+  pack changed that same entry. How reap tells is under [Reading the list back](#reading-the-list-back).
+- **The whole pack again** with `--reimport`, and wherever reap can't read Obtainium's list.
 - **Not the pack's settings:** a link carries apps only, so the pack's Obtainium `settings` aren't
   applied. To get them, follow the pack's README: download its JSON on the device, then use
   Obtainium's Import/Export → Obtainium Import.
@@ -63,7 +67,7 @@ reap goes by the smaller limit everywhere.
 
 If Obtainium wasn't running, it shows the first dialog, and the next one after you answer it. If it was, the dialogs lie on top
 of each other. Obtainium before 1.7.0 keeps only the first link when it starts cold (its link plugin, app_links, queues
-them since 7.2.2): with such a version, open Obtainium and run `reap apply --reimport`. All of this is read from source;
+them since 7.2.2): with such a version, open Obtainium and run `reap apply` again. All of this is read from source;
 several links haven't been sent to a device ([devices.md](devices.md#open-checks), check 63).
 
 ### How it is sent
@@ -81,9 +85,14 @@ several links haven't been sent to a device ([devices.md](devices.md#open-checks
    from `am start`, either a non-zero exit or a line starting with `Error`, counts as not sent, and
    nothing is recorded: the next `apply` sends every link again. The script merges `am`'s two output streams,
    so reap sees an `Error` line whichever stream `am` prints it on.
-4. It prints: "sent pack <tag> to Obtainium. Tap Continue in its Import apps dialog; reap can't check
-   that you did." With several links it says how many parts it sent, and to tap Continue once for each.
-   The run then exits with code 2 ([cli.md](cli.md#exit-codes)).
+4. It waits for your tap, about a minute at most, by [reading Obtainium's list](#reading-the-list-back) every two seconds. With
+   several links it asks for a tap on each. With `--all`, each device gets its own wait.
+   - **Once the entries are there** it prints "Obtainium has pack <tag>'s 84 apps", and nothing is left for you. If some of
+     them aren't there as the pack has them, it names them, once.
+   - **If they aren't there in time,** it says so, and the run exits with code 2 ([cli.md](cli.md#exit-codes)). Your tap still counts
+     later: the next `plan` reads the list again.
+   - **Where it can't read the list,** it says that it can't check, and exits with code 2. It waits only where there was no list
+     yet, since Obtainium makes one as it starts.
 
 Obtainium can show the import dialog a second time after the first import, with no other link sent
 (seen on the Nova, 2026-10-13). It can also ignore the first press of the dialog's Continue button: the
@@ -95,35 +104,52 @@ straight away, pull down on its app list.
 
 ### When it is sent
 
-With `obtainium.import` on and Obtainium installed, or about to be, an apply sends the pack when the
-first of these holds. `plan` prints the reason under the import line.
+With `obtainium.import` on and Obtainium installed, or about to be, `plan` lists the import while Obtainium's list lacks something
+the pack has for it, and prints the first of these reasons that holds under the import line. With five entries or fewer, it names them.
 
 | when | reason |
 |---|---|
-| you pass `--reimport`, for example after dismissing the dialog | `--reimport` |
+| you pass `--reimport` | `--reimport` |
 | reap has no record of sending the pack to this device | not sent to this device before |
 | Obtainium isn't installed yet, so the apps step installs it in this run, as after a factory reset or an uninstall | Obtainium isn't installed yet, and a new install starts with an empty app list |
 | Obtainium's `firstInstallTime` (from `dumpsys package`) differs from the record: it was reinstalled, and its app list went with its data | Obtainium was reinstalled (its firstInstallTime changed), so its app list is empty |
+| the pack had arrived, and the list is empty now, as after clearing Obtainium's data | Obtainium's app list is empty now |
 | the pack tag differs from the record, as on a new pack release | the pack tag changed from `<tag>` |
+| the pack was sent, and the tap was missed | sent on `<date>`, but it isn't in Obtainium's app list. Of several parts, it says which didn't arrive |
 
-After every link is sent, reap records the pack tag and Obtainium's `firstInstallTime` in the device's state
-([install.md](install.md#state-and-cache)).
+After a missed tap, `reap apply` opens the import again, for as long as it takes; `--reimport` isn't needed. If you don't want the
+import, set `obtainium.import: false`; the line for a missed tap says so. A list that already holds everything the pack has for it is sent
+nothing, whatever the record says: another computer may have sent it.
 
-reap can't detect the case where someone clears Obtainium's data in Android's settings, because
-`firstInstallTime` stays the same. Nor can it detect a reinstall on a device whose `dumpsys` shows no
-`firstInstallTime`, because reap then reads the same empty value before and after. Use `--reimport`
-after either.
+After every link is sent, reap records the pack tag, Obtainium's `firstInstallTime`, and what it needs to recognise the
+entries' arrival ([install.md](install.md#state-and-cache)). Importing an entry twice is safe: the pack's FAQ says re-importing updates
+existing entries without removing apps added separately.
 
-Re-sending is safe: the pack's FAQ says re-importing updates existing entries without removing apps
-added separately.
+### Reading the list back
 
-### What reap can't verify
+Obtainium keeps its app list in `Android/data/dev.imranr.obtainium/files/app_data/`, one JSON file for each app, named by the app's id
+(`lib/providers/apps_provider_lifecycle.dart`). adb could read it on the Nova (Android 13, Obtainium 1.7.4, 2026-12-25), the only
+device where that was tried. That a file is written by the import, on your tap, is from Obtainium's source; no device has
+shown reap seeing it ([devices.md](devices.md#open-checks), check 62).
 
-- **The tap:** reap doesn't check whether you tapped Continue in the Import apps dialog. It records only what it sent, and
-  when. The answer is on the device: Obtainium keeps one JSON file for each app in
-  `Android/data/dev.imranr.obtainium/files/app_data/`, named by the app's id, and adb can read them (read on the Nova, Android 13,
-  Obtainium 1.7.4, 2026-12-25). An entry's settings can hold a credential (`github-creds`), so whatever reads the files
-  leaves out every setting ending in `-creds`. If Obtainium can't use that folder, it falls back to private storage.
+- **What is compared:** the entry with the same id, by its address, its source and each setting the pack gives it. Obtainium adds
+  settings of its own beside them, and turns `versionDetection` off for an installed app whose versions it can't compare, so
+  neither counts as a difference. A setting ending in `-creds` can hold a credential, so reap neither compares, prints nor
+  records it.
+- **A placeholder id:** installing such an app in Obtainium gives its entry the package's id. So an entry under another id,
+  one the pack doesn't have, stands for it when address, source and settings are all the same.
+  When a later release changes such an entry, the import adds it again under the placeholder, beside the one you installed.
+- **An import that took:** as it sends a link, reap records which of its entries the list lacks. An import writes every entry of a link, so
+  once at least half of those are there, the link arrived. Fewer is a missed tap: you may have added an app or two by hand.
+  A file's date isn't used, because Obtainium's update check rewrites them all.
+- **What you change afterwards is yours:** reap records the form each entry arrived in, and doesn't send that form again. So
+  an app you remove or edit in Obtainium brings no import back, and neither does what Obtainium changes itself.
+- **`--reimport` onto a list that already holds everything:** your tap changes nothing reap could see, so it says that it can't check.
+- **Emptying the whole list** counts as clearing Obtainium's data, since the two look the same: the import is listed again.
+- **When reap can't read it:** there is no such folder, adb is refused, or a file isn't an entry as reap knows them. Obtainium makes
+  the folder when it first starts, and falls back to private storage if it can't. reap never takes this for an empty list. It goes by its
+  record alone: the pack is sent when the first of the reasons above that needs no list holds, and the tap is under `check` in
+  `reap by-hand`. `plan` notes that it can't see. Then clearing Obtainium's data goes unseen too: use `--reimport`.
 
 ## Updates
 
