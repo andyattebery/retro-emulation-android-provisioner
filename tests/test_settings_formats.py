@@ -312,3 +312,10 @@ def test_a_shader_preset_is_read_by_retroarchs_rules_and_never_edited_in_place()
         doc.set(("sat",), "0.9")
     odd = parse("shader_preset", b'#include "other.slangp"\nsat = 1\n')  # never a failed parse: loaded_text says why it's left
     assert odd.keys() == [] and odd.text == '#include "other.slangp"\nsat = 1\n'
+
+
+def test_a_retroarch_key_with_a_hyphen_is_read_and_changed_in_place():  # as four cores' options are named
+    doc = parse("retroarch_cfg", b'mupen64plus-43screensize = "640x480"\n# mupen64plus-aspect = "x"\n')
+    assert doc.keys() == [("mupen64plus-43screensize",)] and doc.get(("mupen64plus-43screensize",)) == "640x480"
+    doc.set(("mupen64plus-43screensize",), "960x720")
+    assert doc.render() == b'mupen64plus-43screensize = "960x720"\n# mupen64plus-aspect = "x"\n'

@@ -18,7 +18,7 @@ FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml",
 
 _BOM = "\ufeff"
 _LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
-_CFG_KEY = re.compile(r"^(\s*)([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$")
+_CFG_KEY = re.compile(r"^(\s*)([A-Za-z0-9_-]+)\s*=\s*(.*?)\s*$")  # a hyphen: four cores' options have one
 _INI_COMMENT = re.compile(r"^\s*[;#]")
 _INI_HEADER = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 _INI_KEY = re.compile(r"^\s*([^=;#\[][^=]*?)\s*=\s*(.*?)\s*$")
