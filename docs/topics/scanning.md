@@ -669,7 +669,7 @@ new pair needs a new `Frame`.
 
 A core declares its own options in its source, as one C list, and hands the list to RetroArch when it loads. RetroArch's
 menu shows them, and RetroArch keeps their values in its options files ([Places](#places)). reap stores the ones the
-core's Android arm64 build has:
+core's Android arm64 build has, and checks a config's against them ([settings.md](settings.md#a-cores-options)):
 
 | field | holds |
 |---|---|

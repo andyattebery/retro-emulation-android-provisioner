@@ -17,6 +17,7 @@ from reap.appdata import (
     Apps, Arrangement, Controller, Facts, Key, Mapping, Setting, StoredScan, controller_from, find_key, raw_text, same_value, text,
     written_copies,
 )
+from reap.config.options import names_any, unused_options
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -75,6 +76,15 @@ def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: Pa
     if reviewed is not None and not info.version_name.removeprefix("v").startswith(reviewed.version.removeprefix("v")):
         notes.append(f"{key}: {info.version_name} is newer than its mapping ({reviewed.version}); written anyway")
     return notes
+
+
+def _option_notes(run: DeviceRun, apps: Apps) -> list[str]:
+    """What `plan` says of the config's core options: that none is written yet, and each of yours that does nothing."""
+    if not names_any(run.values):
+        return []
+    notes = ["reap doesn't write core options yet, so `apply` does nothing with the ones in your config"]
+    unused = unused_options(run.values, apps)
+    return notes + [f"{'.'.join(path)} is unused: {why}" for path, why in unused.items() if path in run.resolved.yours]
 
 
 def _access(run: DeviceRun, app_plan: AppPlan, grants: list[Grant], info: PackageInfo | None, predicted: bool) -> Access:
@@ -328,6 +338,7 @@ class SettingsStep:
         notes = [note for note in (mode_plan.note, arrangement_for(controller, mode)[1]) if note]
         if screen_of(run.values) is None:
             notes.append("no screen facts for this model: nothing that depends on the screen is worked out")
+        notes += _option_notes(run, self.apps)
         problems: list[str] = []
         works: list[AppWork] = []
         apps: AppsPlan = earlier["apps"].data

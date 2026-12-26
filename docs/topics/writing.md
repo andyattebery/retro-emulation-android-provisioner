@@ -762,8 +762,9 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
-- **A core's options** (`cores.<core>.options`) aren't built yet, so refused
-  ([configuration.md](configuration.md#validation)).
+- **A core's options,** `cores.<core>.options` and `systems.<system>.options`, are checked and not written yet. `plan` says so in one note
+  where a config names any, and notes each of a system's that is yours and that its core hasn't got, or that is on a system
+  outside RetroArch ([settings.md](settings.md#a-cores-options)).
 
 ### RetroArch's shader presets
 

@@ -9,6 +9,7 @@ from typing import Any
 from reap.config.builtin import Builtin
 from reap.config.match import chipset_family, match_tier, matches
 from reap.config.merge import Layer, merge_layers
+from reap.config.options import settle
 from reap.config.validate import NO_SET, check_chipsets, validate_resolved
 from reap.device.facts import DeviceFacts
 from reap.errors import ConfigError
@@ -102,6 +103,8 @@ def resolve(builtin: Builtin, user: dict, facts: DeviceFacts) -> Resolved:
     # a look one of your tiers touches is checked against the shader facts; the built-in ones are a test's to check
     touched = {path[1] for path in yours if path[0] == "shaders" and len(path) > 1}
     validate_resolved(
-        merged.values, f"config for {facts.serial}", settings=builtin.settings, pack=builtin.apps.shader_pack, names=touched
+        merged.values, f"config for {facts.serial}", settings=builtin.settings, pack=builtin.apps.shader_pack, names=touched,
+        stored=builtin.apps,
     )
+    settle(merged.values, builtin.apps)
     return Resolved(merged.values, merged.sources, family, tuple(layer.label for layer in layers), yours)

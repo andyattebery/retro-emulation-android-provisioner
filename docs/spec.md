@@ -9,7 +9,7 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 partly built. Updated 2026-12-25.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
-  keys and `data_folder`, and `reap config show`.
+  keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
@@ -30,15 +30,15 @@ partly built. Updated 2026-12-25.
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
 - **Not built yet:**
-  - core options: reap knows the options of 21 of its 24 cores (feature 13) and writes none yet, so
-    `cores.<core>.options` is refused;
+  - writing core options: a config names them and reap checks them, for the 21 of its 24 cores whose options it knows
+    (feature 13), but `apply` writes none, and `plan` says so;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
   - the device probe for apps with no public source;
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
   - the nightly run in [Maintenance](#maintenance);
-  - core options, in [Planned](#planned-later-revisions).
+  - a setting that reaches a core's option, such as its resolution, in [Planned](#planned-later-revisions).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
@@ -244,8 +244,13 @@ checked, and on which device.
     configures every app reap has a mapping for. A setting with no default, such as whether the on-screen controls are
     drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
-    own keys, which beat a setting that writes the same key; a core's options aren't built yet.
-    `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
+    own keys, which beat a setting that writes the same key.
+  - A RetroArch core takes its own options, by the core's names for them and for their values, for the core or for one system
+    on it. `reap config options <core>` lists a core's options, their choices and their defaults. An option or a value the
+    core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
+    merged. One a system can't use, because it runs on another core or in another
+    app, is only unused, and `reap config show` marks it. None is written to a device yet.
+  - `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
     reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
@@ -266,12 +271,14 @@ checked, and on which device.
     draws with Vulkan.
   - Any value you set beats a built-in one, whether it's for every app or for one app, core or system. A setting nobody sets
     is left as the app has it.
-  - Everything merges through the waterfall. Settings are checked against reap's own list, and an app's
-    own keys against its stored scan (feature 13).
+  - Everything merges through the waterfall. Settings are checked against reap's own list, an app's
+    own keys against its stored scan, and a core's options against its stored facts (feature 13).
 - **Why:**
   - one scheme across every emulator, so muscle memory carries over;
   - the defaults make a near-empty config useful;
-  - a misspelt key fails before anything reaches a device.
+  - a misspelt key fails before anything reaches a device;
+  - a system's option for a core it no longer runs on is unused and not an error, because the waterfall has no unset: a line a
+    lower tier set would otherwise fail every switch of the system's core.
 - **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
 
 ### 13. Knowing each app's keys
