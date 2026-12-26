@@ -263,8 +263,12 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             )
     for shown, _text in work.adopt.values():  # a preset that is the config's look already, and not yet on record
         lines.append(f"  {'record':<16} {work.key:<14} {shown} is your config's look already; reap takes it as its own")
-    for shown, values in work.recorded.values():  # options that are as wanted already, and not yet on record
+    for shown, values, there in work.recorded.values():  # options that are as wanted already, and not yet on record
         them = "it" if len(values) == 1 else "them"
+        if not there:
+            lines.append(f"  {'record':<16} {work.key:<14} {shown} isn't needed: {_options(values)} {'is' if len(values) == 1 else 'are'} as"
+                         f" your config gives {them} without it; reap records {them}")
+            continue
         lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(values)} {'is' if len(values) == 1 else 'are'} as your config"
                      f" gives {them} already; reap records {them}")
     for copies in work.copies:
@@ -656,8 +660,9 @@ class SettingsStep:
         unplanned = [file.shown for file in extra]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         current = {(file.place, file.scoped) for file in now.files}
-        for file in planned.files:  # a preset the plan listed that is no longer reap's to write: you changed it since
-            if file.whole is not None and (file.place, file.scoped) not in current and file.path not in now.adopt:
+        for file in planned.files:  # a preset or an option the plan listed that is no longer reap's to write: you changed it since
+            decided = file.whole is not None or file.options is not None
+            if decided and (file.place, file.scoped) not in current and file.path not in now.adopt and file.path not in now.recorded:
                 outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: it changed on the device since the"
                                                " plan; run plan again"))
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
@@ -746,9 +751,9 @@ class SettingsStep:
                 if path in planned.adopt:
                     run.state.record_preset(key, path, written, work.first_install_time)
                     outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
-            for path, (shown, values) in now.recorded.items():  # as the config wants them already, by the time apply looked
+            for path, (shown, values, there) in now.recorded.items():  # as the config wants them already, by the time apply looked
                 if path in planned.recorded or any(file.path == path for file in planned.files):
-                    run.state.record_options(key, path, values, work.first_install_time)
+                    run.state.record_options(key, path, values, work.first_install_time, there=there)
                     outcomes.append(Outcome(True, f"{key}: {_options(values)} of {shown} on record"))
         return outcomes, lost
 

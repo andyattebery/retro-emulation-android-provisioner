@@ -797,13 +797,15 @@ doesn't hold takes the core's default. So each file reap writes carries everythi
   set              retroarch      Gambatte/Gambatte.opt (new) gambatte_gb_colorization       (absent) -> 'internal'
   set              retroarch      Genesis Plus GX/gamegear.opt (new) genesis_plus_gx_lcd_filter     'disabled' -> 'enabled'   (starts as Genesis Plus GX.opt; for the games directly in ROMs/gamegear)
   record           retroarch      Snes9x/Snes9x.opt: 2 options are as your config gives them already; reap records them
+  record           retroarch      Handy/Handy.opt isn't needed: 1 option is as your config gives it without it; reap records it
   ```
 - **A system whose folder has its core's name but for case** has one file, the core's, with the system's values, as for its override: Pokémon
   Mini.
 - **An option whose choices the core makes when it runs** is written as you typed it, and the `plan` that writes it notes `retroarch: <file> <option>:
   reap can't check this value; the core makes its list when it runs`.
 - **The rest of the core's folder,** a game's options file or a folder's that isn't an enabled system's, is never changed. Where reap wants
-  options for the core, each gets the note `retroarch: <path> is the options file for the games it covers; reap leaves it`.
+  options for the core, each gets the note `retroarch: <path> is the options file for the games it covers; reap leaves it`, and more than three get one
+  note that counts them.
 - **With `game_specific_options` false** RetroArch reads no folder's file. reap writes none and changes none, and one note names the systems that want
   a value their core's file doesn't give.
 - **With `global_core_options` true** RetroArch keeps every core's options in its one file, which reap doesn't write. No option is written, and one note
@@ -852,8 +854,12 @@ retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette is back at its def
   write its value over the next one you choose on the device.
 - **An option left in the core's file is left for its systems too:** a new system's file starts with the value the device has. So is a value of yours
   for a system with no file of its own: once it's on record and the core's file gives another value, chosen on the device, reap leaves it and says so. Where
-  your config is what changed the core's value, the system gets its file.
-- **A file that isn't there holds nothing of yours,** so one you remove is made again when a value wanted there needs it.
+  your config is what changed the core's value, the system gets its file. The note names the core's file and what gives the value, such as
+  `systems.sega_game_gear.options`.
+- **A file that isn't there holds nothing of yours,** so one you remove is made again when a value wanted there needs it. So is a system's, where the file
+  that gave it its value was its core's.
+- **A value chosen between `plan` and `apply`** that reap then leaves fails that file's outcome where nothing else is to be written there: `wasn't written: it changed on the
+  device since the plan; run plan again`.
 
 ### RetroArch's shader presets
 
@@ -1361,8 +1367,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   reap never wrote.
 - **`options` in `state.json`,** by app key: `first_install_time`, as for `presets` and dropped with it on a reinstall, and
   `files.<path on the device>`: `values`, by option, the value reap last wrote there or found there as wanted; `made`, whether reap made the
-  file; and `at`. `begun`, by option, is the value before and the one to come of a write reap hasn't seen finished: where the file then holds
-  neither, the write landed and you changed the option since. The next `apply` with anything to do for RetroArch moves the options
+  file; `there`, whether the file was there, since a value can be right with none; and `at`. `begun`, by option, is the value before and the one to
+  come of a write reap hasn't seen finished: where the file then holds anything but the one before, reap takes it that the write landed. The next `apply` with anything to do for RetroArch moves the options
   your config no longer names for a file to `dropped`: one you put back counts as new, while a value reap worked out still counts as reap's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it

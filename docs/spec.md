@@ -367,7 +367,8 @@ checked, and on which device.
     written for a system that a shader you set up in RetroArch covers, and `plan` names that shader and the systems.
   - A core's options go into RetroArch's options file for the core, and a system's into one for the system's folder, which starts as the
     core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
-    RetroArch's menu since is left, and `plan` says what differs. A value nobody typed never replaces one chosen on the device.
+    RetroArch's menu since is left, and `plan` says what differs. A value nobody typed goes only over the option's
+    default or reap's own.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;

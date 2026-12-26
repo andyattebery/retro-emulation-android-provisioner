@@ -110,8 +110,8 @@ class AppWork:
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
     adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `recorded`
-    maps a core options file to its shown name and its options that are as wanted already and aren't on record so: `plan` lists it
-    and `apply` records them. `in_effect` maps each options file's path to the options the config names for it."""
+    maps a core options file to its shown name, its options that are as wanted already and aren't on record so, and whether the file
+    is there: `plan` lists it and `apply` records them. `in_effect` maps each options file's path to the options the config names for it."""
 
     key: str
     package: str
@@ -139,7 +139,7 @@ class AppWork:
     later: bool = False
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
-    recorded: dict[str, tuple[str, dict[str, str]]] = field(default_factory=dict)
+    recorded: dict[str, tuple[str, dict[str, str], bool]] = field(default_factory=dict)
     in_effect: dict[str, frozenset[str]] = field(default_factory=dict)
 
 

@@ -119,6 +119,9 @@ def test_option_records_round_trip_and_go_with_a_reinstall(tmp_path, monkeypatch
     assert record.known({}.get, typed=False) == {"x": "4"} and record.known({}.get, typed=True) == {}
     state.record_options("retroarch", "/a.opt", {"x": "5"}, "t1")
     assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"x": "5"}, True)
+    state.record_options("retroarch", "/a.opt", {"y": "1"}, "t1", there=False)  # the file is gone, and what it had
+    state.record_options("retroarch", "/a.opt", {"z": "2"}, "t1", there=False)  # and one more that is right without it
+    assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"y": "1", "z": "2"}, there=False)
     assert state.options_recorded("retroarch", "t2") == {}
     state.record_options("retroarch", "/b.opt", {"z": "5"}, "t2")
     assert state.options_recorded("retroarch", "t2") == {"/b.opt": OptionsRecord({"z": "5"})}
