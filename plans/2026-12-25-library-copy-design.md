@@ -1,8 +1,8 @@
 # Copying your library as part of a reap run: design view
 
 **Status:** the user made its five decisions on 2026-12-25 ([The user's answers](#the-users-answers-2026-12-25)); each took the
-recommended answer, and every change asked of copy-library got a yes. Nothing is built, in reap or in copy-library, and
-nothing is until the user says to start.
+recommended answer, and every change asked of copy-library got a yes. The user approved it for building on 2026-12-25:
+"Approved". Nothing is built yet, in reap or in copy-library.
 **Facts behind it:** `tasks/2026-12-25-library-copy-design.md` (copy-library's command line, with file and line, and the
 review this went through), `tasks/2026-12-22-copy-library-facts.md` (what it puts where), `tasks/2026-12-23-rp5-run.md`
 (what went wrong by hand).
